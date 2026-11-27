@@ -63,7 +63,7 @@
     "bin/lib/run-entry-preflight.ts": "8d3d710defd1b1df27fa0e709c43db9f24aa5cae9f775f9014317802a8de7d0f",
     "bin/lib/run-open.ts": "50f6d5fcf0248162c058c126813b483da74bfda65af9909c5bfd8a29f3d76b48",
     "bin/lib/run-request-metrics.ts": "9c93fd104e3aae318dcab9a69fb00cd69e2a8c2a0a19a82c59e73a0413e89002",
-    "bin/lib/run-request-store.ts": "c3bf3a41699df62a003ae083542da0edaa6382f4309f935df43a7489e21a02aa",
+    "bin/lib/run-request-store.ts": "9f6766c106667eefae9c027d1086744597fd3844b200dc8aff950efec0d9471c",
     "bin/lib/run-return-map.ts": "1352d201369738f29fe6ce5cf35534efece9694dae2436199240ed90e894a723",
     "bin/lib/run-sdk-turns.ts": "d9dc0761d05fc7884c06124de2ea04058dda59a1d46365e4c0dddc7498a2673b",
     "bin/lib/run-stop-reason.ts": "90be5d4ec94d88201f46ea5a182462993818afaab2d09cc97d55dcbb2f47edca",
@@ -134,7 +134,7 @@
     "bin/lib/run-entry-preflight.js": "9ccb5dfda03aa0e58be496b3d32a7ea4ed6bcd26f14f0baa330b2adb4cdf1e06",
     "bin/lib/run-open.js": "3ac4200575fdbd14e286713989a09b757cb12fe02f0830ed7c9460c889ac2234",
     "bin/lib/run-request-metrics.js": "08206dc5b32f03535f752d73256b133cfd804fa5de64c733beaca062fc92eae9",
-    "bin/lib/run-request-store.js": "25083bb214768439d8b7605e1b7ac760cf2641becc9d1b25346063d20eda50cf",
+    "bin/lib/run-request-store.js": "c22137921ad92c809dbed136a47949a9cadcc9e23cacb55c4a055beb38fa742a",
     "bin/lib/run-return-map.js": "5d3e9b9b555879700e744df4d4cde5ac7abfda5a55cd6b88426007e4ac18ac48",
     "bin/lib/run-sdk-turns.js": "9d9fd643220af85c318391a7cd698a28a6d457251041771da428504719e3421b",
     "bin/lib/run-stop-reason.js": "85a50a203706db15e69de2c7d931f1d0c66f51b201394f6cfbe82bf6cd56098d",
@@ -154,5 +154,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "e940544f1e669c7fd8c1a86ee162f5fa8cfa2360a5ffc4ed26efd38c546d6a2f"
+  "output_digest": "796192431add7a1ef1f229f537c145c453553daab7e470fe12a65d920788a172"
 }

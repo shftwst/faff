@@ -63,7 +63,7 @@
     "bin/lib/run-entry-preflight.ts": "915b78ce751173682a0643337459d9186d2bc4a4f95bf715580b64171e44042b",
     "bin/lib/run-open.ts": "50f6d5fcf0248162c058c126813b483da74bfda65af9909c5bfd8a29f3d76b48",
     "bin/lib/run-request-metrics.ts": "b5f354d29c8d9e0cc39da5045cd8103b28306ef517166a25f51fb73bdad06692",
-    "bin/lib/run-request-store.ts": "af07283463b816a7e077cd483445bf739d58073d893a935de7848e48a9559b19",
+    "bin/lib/run-request-store.ts": "3cb751dfd57919deb0ca4c8eeef625978855e51e5cbf8f568aa59b5d856740ce",
     "bin/lib/run-return-map.ts": "1352d201369738f29fe6ce5cf35534efece9694dae2436199240ed90e894a723",
     "bin/lib/run-sdk-turns.ts": "d9dc0761d05fc7884c06124de2ea04058dda59a1d46365e4c0dddc7498a2673b",
     "bin/lib/run-stop-reason.ts": "90be5d4ec94d88201f46ea5a182462993818afaab2d09cc97d55dcbb2f47edca",
@@ -134,7 +134,7 @@
     "bin/lib/run-entry-preflight.js": "d7f03d0544049b0dece3c417e6f2562925f644e9f8aaf2caba5ae3a443c2040e",
     "bin/lib/run-open.js": "3ac4200575fdbd14e286713989a09b757cb12fe02f0830ed7c9460c889ac2234",
     "bin/lib/run-request-metrics.js": "ec1ad767a1d23356c51324aa1f9697386e8ed3a507501decf776794c771c5b15",
-    "bin/lib/run-request-store.js": "780e4910c034cd63fbf8897dd4202a243279f34daaa3b567dad6a62af07eb4c8",
+    "bin/lib/run-request-store.js": "fbe273892373698dbb704c2a976ba8d8266b14f0dade27402b7cc311d0b1345b",
     "bin/lib/run-return-map.js": "5d3e9b9b555879700e744df4d4cde5ac7abfda5a55cd6b88426007e4ac18ac48",
     "bin/lib/run-sdk-turns.js": "9d9fd643220af85c318391a7cd698a28a6d457251041771da428504719e3421b",
     "bin/lib/run-stop-reason.js": "85a50a203706db15e69de2c7d931f1d0c66f51b201394f6cfbe82bf6cd56098d",
@@ -154,5 +154,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "3a062d1f9fe8ab2c5f1d013aa59e6be490cf9db36ca7de47811a106ae7df67da"
+  "output_digest": "95736fe939f5ff801fcd2825506d560428073629dd1836cb52ebcea6adad1345"
 }

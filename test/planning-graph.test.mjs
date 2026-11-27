@@ -122,3 +122,12 @@ test("details require valid explicit roots and refuse oversized output without p
   assert.equal(tooLarge.stdout, "");
   assert.match(tooLarge.stderr, /query fewer roots/);
 });
+
+test("the help example counts the issue unlocked by its blocker", () => {
+  const help = invoke("--help");
+  assert.equal(help.status, 0, help.stderr);
+  const sample = help.stdout.match(/^Example \(--unlock\): (.+)$/m);
+  assert.ok(sample);
+  const result = JSON.parse(graph("--unlock", JSON.parse(sample[1])));
+  assert.deepEqual(result.unlock_counts, [["blocker", 1]]);
+});

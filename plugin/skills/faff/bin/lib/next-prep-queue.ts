@@ -71,7 +71,7 @@ function routeRows(input: unknown, prefix: string, names: Record<string, string>
   return routes;
 }
 
-function prepQueue(rows: ReturnType<typeof routeRows>): string[] {
+function prepQueue(rows: ReturnType<typeof routeRows>, plan: boolean) {
   const candidates = new Map<string, { id: string; needsPrep: boolean; blockers: string[] }>();
   for (const row of rows) {
     if (row.state.status !== "backlog" && row.state.status !== "todo") continue;
@@ -92,9 +92,26 @@ function prepQueue(rows: ReturnType<typeof routeRows>): string[] {
       if (!reachable.has(key) && row.blockers.every(id => reachable.has(id))) reachable.add(key);
     }
   } while (reachable.size !== previousSize);
-  return Array.from(candidates.entries())
-    .filter(([key, row]) => reachable.has(key) && row.needsPrep)
-    .map(([, row]) => row.id);
+  const members = Array.from(candidates.entries()).filter(([key, row]) => reachable.has(key) && row.needsPrep);
+  const prep = members.map(([, row]) => row.id);
+  if (!plan) return { prep };
+
+  // A specced intermediate still carries its upstream prep dependencies.
+  const waits = members.map(([, row]) => {
+    const pending = [...row.blockers];
+    const seen = new Set<string>();
+    const prerequisites: string[] = [];
+    while (pending.length) {
+      const id = pending.pop()!;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const blocker = candidates.get(id)!;
+      if (blocker.needsPrep) prerequisites.push(blocker.id);
+      else for (const upstream of blocker.blockers) pending.push(upstream);
+    }
+    return [row.id, prerequisites];
+  });
+  return { prep, wait_for: Object.fromEntries(waits) };
 }
 
 // Readiness is a consult. Only the later tracker gate knows which action actually ran.
@@ -113,10 +130,10 @@ function routeResults(rows: ReturnType<typeof routeRows>, root: string, dir: str
   return { routes: rows.map(({ id, step, reason }) => step === "error" ? { id, error: reason } : { id, next: step }) };
 }
 
-const spec = { flags: { "--root": { arity: 1 }, "--run-dir": { arity: 1 } }, positionals: { min: 0, max: 0 } };
+const spec = { flags: { "--plan": { arity: 0 }, "--root": { arity: 1 }, "--run-dir": { arity: 1 } }, positionals: { min: 0, max: 0 } };
 
 function cmdPrepQueue(args: string[], nextStep: NextStep, mode: "prep-queue" | "routes" = "prep-queue"): number {
-  const usage = `usage: faff next ${mode} [--root DIR] [--run-dir DIR] < facts.json`;
+  const usage = `usage: faff next ${mode} [--plan] [--root DIR] [--run-dir DIR] < facts.json`;
   const { values, errors } = argv.parseArgs(args, spec);
   if (errors.length) return argv.usageError(errors, usage);
   try {
@@ -131,7 +148,7 @@ function cmdPrepQueue(args: string[], nextStep: NextStep, mode: "prep-queue" | "
     const input: unknown = JSON.parse(raw.text);
     const dir = values["--run-dir"] ?? process.env.FAFF_RUN_DIR;
     const rows = routeRows(input, prefix.prefix, labels.names, nextStep, discoveredInWave(root, dir), mode);
-    const result = mode === "prep-queue" ? { prep: prepQueue(rows) } : routeResults(rows, root, dir);
+    const result = mode === "prep-queue" ? prepQueue(rows, Boolean(values["--plan"])) : routeResults(rows, root, dir);
     process.stdout.write(JSON.stringify(result) + "\n");
     return 0;
   } catch (error) {

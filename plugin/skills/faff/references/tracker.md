@@ -54,7 +54,9 @@ At each eligibility, routing or claim gate, take the current status and labels f
 
 ### Lean tracker reads (ask for only what the step consumes)
 
-Use the declared lookup argument for a known issue ID. Select advertised fields only; count identity returned by default. Use a full read when projection or required gate facts are missing. Limit lists to the step, newest first (`createdAt` descending) for recent rows. Page as needed. Expand relations, releases or customer needs only when required.
+Use the declared lookup argument for a known issue ID. Select advertised fields only; count identity returned by default. Use a full read when projection or required gate facts are missing. Where supported, limit lists to the step, newest first for recent rows. Page until all required rows are read. Expand relations, releases or customer needs only when required.
+
+Reuse only the immediately preceding discovery read for the same issue. After intervening work or at a gate requiring a fresh read, fetch again.
 
 Replies persist across turns. Isolate reads in a subagent or out-of-context CLI; return only needed values.
 

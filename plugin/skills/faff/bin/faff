@@ -259,6 +259,7 @@ const COMMANDS = {
   "rule-inventory": cmdRuleInventory,
   pr: cmdPr,
   worktree: cmdWorktree,
+  "shipped-closeout": (...args) => require("./lib/shipped-closeout").cmdShippedCloseout(...args),
   "post-merge-check": cmdPostMergeCheck,
   "pr-body": cmdPrBody,
   "governance-check": cmdGovernanceCheck,

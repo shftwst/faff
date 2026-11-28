@@ -71,6 +71,7 @@
     "bin/lib/issue-facts.ts",
     "bin/lib/build-queue-partition.ts",
     "bin/lib/spec-review-prepare.ts",
+    "bin/lib/shipped-closeout.ts",
     "bin/lib/run-return-map.ts",
     "bin/lib/spec-review-results.ts",
     "bin/lib/planning-graph.ts",

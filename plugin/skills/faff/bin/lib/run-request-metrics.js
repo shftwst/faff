@@ -271,6 +271,8 @@ function collectRunRequestMetrics({ runDir, root, sessionId, env = process.env, 
     const toolResults = new Map();
     const issued = new Map();
     const returns = new Map();
+    const backgroundLaunches = new Map();
+    const notifications = new Map();
     const verifications = new Map();
     const handoffs = new Map();
     function mark(table, issue, ms) {
@@ -309,6 +311,20 @@ function collectRunRequestMetrics({ runDir, root, sessionId, env = process.env, 
                 // A stream can interleave parent and worker results. Disk child transcripts
                 // also have a distinct scope when their stream parent ID is absent.
                 const scope = JSON.stringify([idx, row.parent_tool_use_id ?? null]);
+                // Claude persists background completion separately from its immediate launch acknowledgement.
+                const origin = obj(row.origin);
+                if (row.type === "user" && row.promptSource === "system" && origin.kind === "task-notification" &&
+                    origin.producer === "session-task" && ms >= lo && ms < hi && typeof msg.content === "string") {
+                    const header = /^<task-notification>\n<task-id>([\w-]+)<\/task-id>\n<tool-use-id>([\w-]+)<\/tool-use-id>\n(?:<output-file>[^\n]*<\/output-file>\n)?<status>(completed|failed|stopped)<\/status>\n/.exec(msg.content);
+                    if (header?.[1] && header[2]) {
+                        const body = /\n<result>([\s\S]*)<\/result>\n(?:<usage>[^\n]*<\/usage>\n)?<\/task-notification>\s*$/.exec(msg.content.slice(header[0].length));
+                        const at = new Date(ms).toISOString();
+                        const previous = notifications.get(header[2]);
+                        if (!previous || at > previous.at)
+                            notifications.set(header[2], { agent: header[1], at,
+                                bytes: body?.[1] !== undefined ? Buffer.byteLength(body[1]) : null, error: header[3] !== "completed" });
+                    }
+                }
                 // A structured receipt is evidence of a successful verification. A command invocation alone is not.
                 if (row.type === "user")
                     for (const b of blocks) {
@@ -316,6 +332,12 @@ function collectRunRequestMetrics({ runDir, root, sessionId, env = process.env, 
                             const resultKey = JSON.stringify([scope, b.tool_use_id]);
                             const bits = b.is_error === true ? 2 : b.is_error === undefined || b.is_error === false ? 1 : 3;
                             toolResults.set(resultKey, (toolResults.get(resultKey) ?? 0) | bits);
+                            const receipt = obj(row.toolUseResult);
+                            if (receipt.isAsync === true && receipt.status === "async_launched" && typeof receipt.agentId === "string" &&
+                                blocks.filter(block => block.type === "tool_result").length === 1) {
+                                backgroundLaunches.set(b.tool_use_id, { at: new Date(ms).toISOString(), agent: receipt.agentId });
+                                continue;
+                            }
                             const content = b.content;
                             if (hasCliUsageDiagnostic(content))
                                 usageDiagnostics.add(resultKey);
@@ -472,9 +494,11 @@ function collectRunRequestMetrics({ runDir, root, sessionId, env = process.env, 
         const calls = issued.get(r.id);
         if (calls)
             row.worker_handoffs = [...calls].map(call => {
-                const result = returns.get(call);
+                const launch = backgroundLaunches.get(call);
+                const done = notifications.get(call);
+                const result = launch ? (done && done.agent === launch.agent && done.at >= launch.at ? done : undefined) : returns.get(call);
                 const build = tagged.get(call);
-                return { requested_launch_mode: dispatches.get(call)?.mode ?? "unknown", ...(build ? { build_wave: build } : {}), dispatch_id: hash(sessionId + "\0" + call), returned_at: result?.at ?? null,
+                return { ...(launch ? { background_acknowledged_at: launch.at } : {}), requested_launch_mode: dispatches.get(call)?.mode ?? "unknown", ...(build ? { build_wave: build } : {}), dispatch_id: hash(sessionId + "\0" + call), returned_at: result?.at ?? null,
                     returned_text_bytes: result?.bytes ?? null, is_error: result?.error ?? null };
             });
         records.push(row);

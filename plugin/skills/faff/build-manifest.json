@@ -67,12 +67,12 @@
     "bin/lib/run-request-store.ts": "36dd82c02a4b8ee3a4c8c5bc4e70853c8271c6cbc8b3c7e0039e70ebb11ef30c",
     "bin/lib/run-return-map.ts": "1352d201369738f29fe6ce5cf35534efece9694dae2436199240ed90e894a723",
     "bin/lib/run-sdk-turns.ts": "d9dc0761d05fc7884c06124de2ea04058dda59a1d46365e4c0dddc7498a2673b",
-    "bin/lib/run-stop-reason.ts": "90be5d4ec94d88201f46ea5a182462993818afaab2d09cc97d55dcbb2f47edca",
+    "bin/lib/run-stop-reason.ts": "7fa6e54373d5d51ec32b05ce238d18b2a8789bb11a6f2bb0991e0a807305b2e1",
     "bin/lib/run-summary.ts": "73546426529c33bc016d2887c6b930a99c4f85393fff28020ef09fc668660ee5",
     "bin/lib/run-timing.ts": "4700501ce08bef41a94070669d32701c50d8878c838490f8bcf2ee137d0d0de6",
     "bin/lib/run-trigger.ts": "d7810195ea6ed69e075295988d1270943b6c49679f1f0ef121e8105e4c3c4b74",
     "bin/lib/run-wave-consult.ts": "f361796509b03db36e9ca305842a42ae104fed6f9dc82b805c821038b49be1ab",
-    "bin/lib/run-wave-mode.ts": "49631f329c03e5c5c2a0db3925397a45e059c25ad146d301b7b4d62c51bc8e7b",
+    "bin/lib/run-wave-mode.ts": "9be43f17053a6248fa2f647cd8af4fbcc9fbb9679f1ef9b7c43aff9473b835e8",
     "bin/lib/run.ts": "9b4755331fed7a83bf78263647f1bcc6b1f1a9f1fb3bc8d68ab6cec34c5286c4",
     "bin/lib/slot-authoring.ts": "8204bcc6316d905fbc58c595862cd2247ce01fe1152a3edeb271c33e3adec95e",
     "bin/lib/spec-commit.ts": "91ab3b81406bad62bf06f646c6e8db3974e45f4dff5c3ef7399eac6756f56a49",
@@ -140,12 +140,12 @@
     "bin/lib/run-request-store.js": "df9aed96c700733cd39c214f057fd86e9c035a66458c27dbef8b93a6c9c68de4",
     "bin/lib/run-return-map.js": "5d3e9b9b555879700e744df4d4cde5ac7abfda5a55cd6b88426007e4ac18ac48",
     "bin/lib/run-sdk-turns.js": "9d9fd643220af85c318391a7cd698a28a6d457251041771da428504719e3421b",
-    "bin/lib/run-stop-reason.js": "85a50a203706db15e69de2c7d931f1d0c66f51b201394f6cfbe82bf6cd56098d",
+    "bin/lib/run-stop-reason.js": "8484ba45af4115d3925cd1ebbac8460b3d8d355dcd8e78bf745a4c2aad06cd37",
     "bin/lib/run-summary.js": "65441ad43fe5493240b94df6759dc484284bd2f6c0b84e4a029a770c590ef847",
     "bin/lib/run-timing.js": "87282b90e6fd6ce6f4025658b5324facda4b5bffa47db457cd374f335f99c4ae",
     "bin/lib/run-trigger.js": "192f5952f1615633edad3dd934d6f4ea4782482ffc96ed3784395070afcfa7b6",
     "bin/lib/run-wave-consult.js": "0c69102a6466d4c7add859481bc928779e3b46d3cf1d61ea11ffaedc6d40c4d7",
-    "bin/lib/run-wave-mode.js": "3539e289379164e056320991607cb67c9399afb29951e6188dd6edb1e3dd6373",
+    "bin/lib/run-wave-mode.js": "7510f681538bd9e2be189bd4ea250105b84281e5953ff21939b0490969a0f4c6",
     "bin/lib/run.js": "b33d741a9534cfb4c330015329a545c2fd37f49be8c4c1ec65c7089a89ecedc2",
     "bin/lib/slot-authoring.js": "d977e73afef4a74bcb5c67d16ea081bb894c51331e548f6717525c5fc857eee5",
     "bin/lib/spec-commit.js": "cdfe156b56cc7ead61cc8162cba3fca58cba1e4a46969b77f5490f2c5530cba6",
@@ -158,5 +158,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "d65c9ffae526e6e5da904e84c786ee3ffc36db50f675d0a3e53a2cd975cdb376"
+  "output_digest": "972d320d4fd20aaf19f0f5c2f41daee1fb94ad7149e537c8e051042bb6a85967"
 }

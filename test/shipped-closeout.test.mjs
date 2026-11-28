@@ -1,3 +1,4 @@
+import bundle from "../plugin/skills/faff/bin/lib/bundle.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
@@ -20,6 +21,29 @@ function fixture(t, testCommand = "true") {
   const call=(...extra)=>runCli(["shipped-closeout","--issue","KIT-1","--pr","1","--run-dir",dir,...extra],{cwd:root});
   return {call,unit,root,sha};
 }
+
+test("a retry releases only the lease held by this issue and session", t => {
+  const {root,call}=fixture(t);
+  writeFileSync(join(root,".faffrc.yaml"),"bundle_store: local\npost_merge:\n  check: off\n");
+  const identity={issue:"KIT-1"};
+  const store=bundle.buildClaimStore(root);
+  const owner={status:"running",epoch:1,session_id:"dispatcher",pid:1,started_at:new Date().toISOString(),
+    last_heartbeat:new Date().toISOString(),machine_id:"fixture",heartbeating:true};
+  const first=store.acquire(identity,owner);
+  assert.ok(first.acquired);
+  const close=(session) => {
+    const r=call("--claim-sha",first.sha,"--session-id",session);
+    assert.equal(r.code,0,r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  assert.equal(close("other").lease.reason,"different-session");
+  assert.equal(close("dispatcher").lease.released,true);
+  assert.equal(close("dispatcher").lease.reason,"missing");
+  const next=store.acquire(identity,owner);
+  assert.ok(next.acquired);
+  assert.equal(close("dispatcher").lease.reason,"superseded");
+  assert.equal(store.readHolder(identity).sha,next.sha);
+});
 
 test("only an unchanged dispatcher-held verification can be replayed", t => {
   const {call,unit}=fixture(t);

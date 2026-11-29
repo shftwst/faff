@@ -237,7 +237,7 @@ After an interactive report, name the count and ask each applicable gate explici
 |---|---|
 | Mess fixes | Apply the recommended fixes? Apply those chosen. |
 | Stuck in prep | Walk through parked decisions in methodology order? Show each reason and decision. Once the human chooses a direction, offer unpark/re-prep. |
-| Almost ready | Run prep? Invoke `faff-prep` via the Skill tool for each chosen issue (gateway → **Sibling-skill invocation**). |
+| Almost ready, missing a spec | Run prep? Invoke `faff-prep` via the Skill tool for each chosen issue (gateway → **Sibling-skill invocation**). |
 | Ready | Promote to Todo in methodology order? Move chosen issues. Then ask separately whether to start a build; confirm which issue (default first in that order) and invoke `faff-graft`. |
 | Mechanical fixes applied | Report counts of cycles stripped, ghost pointers repointed and repeat-parks demoted. Review? Show findings and log path. |
 | Splittable specs | Review? Show both concerns per selected spec. The human chooses re-prep or separate tickets; never auto-split. |

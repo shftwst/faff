@@ -231,23 +231,22 @@ Output renders three new sections in addition to the existing buckets:
 
 All three sections precede the existing buckets in tidy's output.
 
-After presenting, drive action via yes/no gates (never passive suggestions):
+After an interactive report, name the count and ask each applicable gate explicitly. For selectable sets offer all/pick/skip. Act only on the operator's selection.
 
-- **Mess fixes:** "Apply the recommended actions for the mess? (y/n, or 'pick' to choose per issue)". On confirm, apply them.
-- **Stuck-in-prep → resolve:** "N issues are parked waiting on a human decision, ordered by the methodology's `pick-ordering`. Walk through them now? (y/n, or 'pick')". On confirm, present each with its park reason and the decision being asked, then offer to remove the park label / re-run `/faff-prep` once the human commits to a direction.
-- **Almost-ready → prep:** "N issues are almost ready — missing a spec. Run `/faff-prep` on all / pick some / skip? (all/pick/skip)". On `all` or `pick`, invoke the `faff-prep` skill via the Skill tool (resolve per gateway → **Sibling-skill invocation**) for the chosen issues.
-- **Ready → promote:** "N issues are ready for Todo, ordered by the methodology's `pick-ordering`. Promote all / pick some / skip? (all/pick/skip)". On confirm, move them.
-- **After promotion → build:** "Start building one of these now via `/faff-graft`? (y/n)". On confirm, ask which (default to the top of the methodology's `pick-ordering`) and invoke.
-- **Structural diagnostics found cycles or ghost pointers (mechanical fixes auto-applied):** "Auto-applied N mechanical fixes (M cycles stripped, K ghost pointers repointed, L repeat-parks demoted). Review the log? (y/n)" — on confirm, print the structural-diagnostics findings + log path.
-- **Structural diagnostics surfaced splittable specs:** "N specs look splittable (each covers two independent concerns). Review them now? (y/n, or 'pick')". On confirm, present each with the two concerns the diagnostic identified so the human can split it — re-prep it, or file separate tickets. faff does **not** auto-split: splitting a spec is a human judgement call, so this gate surfaces and recommends, it never carves automatically.
-- **Structural diagnostics surfaced resolved-elsewhere finding-tickets:** "N open finding-ticket(s) look already fixed under other ticket numbers (M strong / K weak). Review them now? (y/n, or 'pick')". On confirm, present each with its evidence (fix refs, kind, merged flag) and the disposition recipe (close Done with the case-appropriate comment trail — never Duplicate). faff does **not** auto-close: dispositioning is the human's call, so this gate surfaces and recommends only.
-- **Structural diagnostics surfaced chain gaps (low appetite, or ambiguous references):** "N chain gap(s) across M ticket(s) — spec'd work no ticket tracks (sub-ticket / upstream / downstream / peer). Walk through them now? (y/n, or 'pick')". On confirm, present each with: the active ticket, sub-type, referenced work, what's covered (sub-ticket gaps only), what's un-ticketed, and the recommended action. Offer to file the missing sub-ticket(s) for sub-ticket gaps; offer "file gap issue" for upstream / downstream / peer (creates a Backlog ticket with the appropriate relationship — blocker / blocked-by / sibling — to the active ticket).
-- **Structural diagnostics auto-created chain-gap tickets (`high`/`full` appetite, or `medium` with an opinionated methodology):** "Auto-created N ticket(s) to fill chain gaps across M active ticket(s) (e.g. SHF-AA: 5 sub-ticket-gap deliverables → 5 Backlog sub-tickets; SHF-CC: upstream prereq created + blocker link). Review the log? (y/n)" — on confirm, print the chain-gap findings + the created-ticket list (id, sub-type, source spec line, relationship target) + log path. In autonomous mode the auto-create runs without a gate; this gate is interactive-only post-action confirmation.
-- **Calibration signal threshold crossed:** "N calibration signal(s) surfaced. Show details? (y/n)" — on confirm, print the signal block(s) with the recommended actions.
-- **Methodology findings (surface-only in 2a):** "N methodology findings surfaced. Walk through them now? (y/n, or 'pick')". On confirm, present each with its diagnosis and the recommended action — the human applies the fix (rename, split, regroup, link). No auto-actions in 2a.
-- **State-coherence transitions (bucket 8):** "N container(s) are out of step with their children (e.g. PROJ-X → In Progress: first child started; PROJ-Y → Done: all children done, no DoD). Apply the forward-only transitions? (y/n, or 'pick')". On confirm, re-read each container's live status and apply via the tracker MCP. (Autonomous applies these without a gate; this gate is interactive-only.)
-
-Every chain point is an explicit gate. No "you should run" language.
+| Finding | Gate and confirmed action |
+|---|---|
+| Mess fixes | Apply the recommended fixes? Apply those chosen. |
+| Stuck in prep | Walk through parked decisions in methodology order? Show each reason and decision. Once the human chooses a direction, offer unpark/re-prep. |
+| Almost ready | Run prep? Invoke `faff-prep` via the Skill tool for each chosen issue (gateway → **Sibling-skill invocation**). |
+| Ready | Promote to Todo in methodology order? Move chosen issues. Then ask separately whether to start a build; confirm which issue (default first in that order) and invoke `faff-graft`. |
+| Mechanical fixes applied | Report counts of cycles stripped, ghost pointers repointed and repeat-parks demoted. Review? Show findings and log path. |
+| Splittable specs | Review? Show both concerns per selected spec. The human chooses re-prep or separate tickets; never auto-split. |
+| Resolved-elsewhere findings | Report strong/weak counts. Review? Show each fix ref, evidence kind, merged flag and case-specific Done/comment trail. The human dispositions; never auto-close or mark Duplicate. |
+| Surfaced chain gaps | Review? Show active ticket, sub-type, reference, un-ticketed work, recommended action and covered deliverables for sub-ticket gaps. Offer to file missing sub-tickets or a Backlog gap issue with the appropriate blocker, blocked-by or sibling relation. |
+| Chain gaps already filed | Report created and active-ticket counts. Review the log? Show findings, created IDs, sub-types, source spec lines, relationship targets and log path. |
+| Calibration signals | Show details? Present signals and recommendations. |
+| Methodology findings | Walk through? Show diagnoses and recommendations. The human applies fixes. |
+| Container state coherence | Apply proposed forward transitions? Re-read each chosen container's live status immediately before writing via the tracker MCP. |
 
 ## Autonomous Mode
 

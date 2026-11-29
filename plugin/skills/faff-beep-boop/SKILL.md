@@ -22,7 +22,7 @@ Beep-boop uses these `slots` from `.faff/config.yaml` when set:
 
 ## Install-health preflight (doctor-at-entry surfacing)
 
-The gateway-load preamble (gateway → **Install health (doctor-at-entry)**) already runs `"$faff" doctor` once on entry; in autonomous mode it never prompts and never runs `faff sync` — that rule is unchanged. What beep-boop adds is **surfacing**: the same doctor exit code is threaded into *this run's own* report, so a dirty install is loud up front instead of discoverable only via a mid-run symptom or the next `/faff-wtf`.
+The gateway entry check supplies `doctor_exit`. Log its install finding autonomously. The run summary checks install health again for the human report.
 
 - **exit 1 (install not clean)** — `faff run summary` puts doctor's own `RESULT: …` line first in `.faff/runs/<run-id>/summary.md` (it runs doctor in-process; see `## Reporting`), as a loud warning:
 

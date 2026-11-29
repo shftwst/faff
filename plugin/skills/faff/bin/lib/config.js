@@ -34,6 +34,7 @@ const CONFIG_SURFACE = {
   subcommands: {
     path: { required_flags: [] },
     check: { required_flags: [] },
+    entry: { required_flags: [] },
     get: { required_flags: [] },
     defaults: { required_flags: [] },
     "spec-docs-path": { required_flags: [] },
@@ -103,6 +104,23 @@ function cmdConfig(args) {
       printLocationNotice(root, baseLocation, "base");         // FAFF-1302: stderr only
       printLocationNotice(root, overlayLocation, "overlay");
       return 0;
+    }
+    if (cmd === "entry") {
+      if (rest.slice(1).some(arg => arg !== "--json")) {
+        process.stderr.write("usage: faff config entry [--root DIR] [--json]\n");
+        return 2;
+      }
+      const { inspectInstall, doctorResultLine } = require("./gates-doctor");
+      const install = inspectInstall(root);
+      const report = {
+        doctor_exit: install.exit,
+        install_finding: install.exit === 1 ? doctorResultLine(install) : null,
+        no_config: null,
+        findings: [],
+      };
+      const configExit = cmdConfigCheck([], root, report);
+      console.log(JSON.stringify(report));
+      return configExit;
     }
     if (cmd === "check") {
       return cmdConfigCheck(rest.slice(1), root);

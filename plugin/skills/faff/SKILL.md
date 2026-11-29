@@ -50,7 +50,7 @@ See `docs/guide/unattended.md` for the lights-out launch surface. Never infer st
 
 ## First run
 
-At interactive entry, if `faff config path` exits 3 (no `.faff/config.yaml`), offer once: `No faff config found. Set up faff for this repo now? (y/n)`.
+At interactive entry, when the kernel entry check reports `no_config:true`, offer once: `No faff config found. Set up faff for this repo now? (y/n)`.
 
 - **Accept:** invoke `faff-onboard` via the Skill tool using the shared sibling-skill resolution rule; resume the original command with the resulting config.
 - **Decline:** using the same already-resolved `"$faff"`, run `config init --set tracking.spec_docs_path=`, then `gitignore-ensure`, then `hooks-ensure`; continue the original command on defaults. Do not re-resolve or hardcode the executable.

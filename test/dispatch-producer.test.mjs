@@ -202,3 +202,40 @@ test("prep logs the worker review without printing it or continuing from missing
   assert.notEqual(run("").status, 0);
   assert.notEqual(run().status, 0);
 });
+
+test("a ready bundled Agent opens the same owned marker its caller closes", t => {
+  const root = project(t);
+  const key = "methodology-buildqueue-w1";
+  const run = join(root, ".faff/runs/example");
+  const env = { ...process.env, FAFF_RUN_DIR: run, FAFF_SESSION_ID: "OWNER" };
+  const args = ["dispatch", "prepare-producer", "methodology", "--root", root, "--open-marker", key];
+  const handoff = JSON.parse(output(runCli(args, { env })));
+  assert.equal(handoff.open_marker, key);
+  const [scope] = readdirSync(join(root, ".faff/inflight"));
+  const dir = join(root, ".faff/inflight", scope);
+  const marker = JSON.parse(readFileSync(join(dir, key + ".json")));
+  assert.deepEqual(marker.owner, { run_dir: run, session_id: "OWNER" });
+  assert.equal(marker.describe, "methodology");
+  output(runCli(["inflightcheck", "--close", "--key", key, "--root", root], { env }));
+  assert.deepEqual(readdirSync(dir), []);
+});
+
+test("transport, conformance and invalid inputs cannot leave a premature marker", t => {
+  const engine = "engines:\n  local:\n    provider: vllm\n    model: m1\n    host: http://h.test:8000\ndispatch:\n  methodology:\n    model: engine:local\n";
+  for (const [base, flags, code] of [
+    ["", ["--in-context"], 0],
+    [engine, [], 0],
+    ["slots:\n  methodology: custom:methodology\n", [], 0],
+    ["dispatch:\n  methodology:\n    effort: typo\n", [], 2],
+  ]) {
+    const root = project(t, base);
+    const result = runCli(["dispatch", "prepare-producer", "methodology", "--root", root, "--open-marker", "ready", ...flags]);
+    assert.equal(result.code, code, result.stderr);
+    if (!code) assert.equal(JSON.parse(result.stdout).open_marker, undefined);
+    assert.deepEqual(readdirSync(join(root, ".faff")), []);
+  }
+  const root = project(t);
+  const bad = runCli(["dispatch", "prepare-producer", "methodology", "--root", root, "--open-marker", "../other"]);
+  assert.equal(bad.code, 2);
+  assert.deepEqual(readdirSync(join(root, ".faff")), []);
+});

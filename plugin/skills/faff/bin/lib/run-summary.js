@@ -1026,4 +1026,50 @@ function cmdRunSummary(args, deps = realDeps()) {
     process.stdout.write(text);
     return 0;
 }
-module.exports = { cmdRunReconcile, cmdRunSummary, renderRunSummary, assembleReconcileInput, readFacts, factText, realDeps, LedgerFault };
+// Keep a large report out of the prompt. Its path is enough for a targeted park lookup.
+const INLINE_SUMMARY_BYTES = 8192;
+// Read the latest completed summary, even when a newer run directory has no summary.
+function cmdReadLatestSummary(args) {
+    const usage = "usage: faff run read-latest-summary [--root DIR]";
+    const { values, errors } = argvApi.parseArgs(args, { flags: { "--root": { arity: 1 } }, positionals: { min: 0, max: 0 } });
+    if (errors.length)
+        return argvApi.usageError(errors, usage);
+    try {
+        const root = str(values["--root"]) ?? sharedInfra.findRoot();
+        const runs = path.join(root, ".faff", "runs");
+        let latest = null;
+        let newest = -Infinity;
+        let bytes = 0;
+        if (fs.statSync(runs, { throwIfNoEntry: false })) {
+            for (const entry of fs.readdirSync(runs, { withFileTypes: true })) {
+                if (!entry.isDirectory())
+                    continue;
+                const relative = path.join(".faff", "runs", entry.name, "summary.md");
+                const info = fs.statSync(path.join(root, relative), { throwIfNoEntry: false });
+                if (!info?.isFile())
+                    continue;
+                if (info.mtimeMs > newest || (info.mtimeMs === newest && latest !== null && relative > latest)) {
+                    newest = info.mtimeMs;
+                    bytes = info.size;
+                    latest = relative;
+                }
+            }
+        }
+        let result = null;
+        if (latest !== null) {
+            result = { path: latest, bytes };
+            if (bytes <= INLINE_SUMMARY_BYTES) {
+                const summary = fs.readFileSync(path.join(root, latest), "utf8");
+                const actual = Buffer.byteLength(summary);
+                result = actual <= INLINE_SUMMARY_BYTES ? { path: latest, summary } : { path: latest, bytes: actual };
+            }
+        }
+        process.stdout.write(JSON.stringify(result) + "\n");
+        return 0;
+    }
+    catch (error) {
+        process.stderr.write(`faff run read-latest-summary: ${errText(error)}\n`);
+        return 2;
+    }
+}
+module.exports = { cmdReadLatestSummary, cmdRunReconcile, cmdRunSummary, renderRunSummary, assembleReconcileInput, readFacts, factText, realDeps, LedgerFault };

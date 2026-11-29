@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, unlinkSync, readdirSync } from "node:fs";
+import { rmSync, utimesSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, unlinkSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
@@ -482,4 +482,46 @@ test("integration smoke: the CLI on the reference fixture equals the golden outs
   };
   assert.equal(strip(r.out), strip(readFileSync(GOLDEN, "utf8")));
   assert.equal(readFileSync(join(fx.runDir, "summary.md"), "utf8"), r.out);
+});
+
+test("read-latest-summary picks file mtime across mixed run names, preserving legacy text", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "faff-latest-summary-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const read = () => cli(root, ["run", "read-latest-summary", "--root", root]);
+  assert.equal(read().out.trim(), "null");
+  const runs = join(root, ".faff", "runs");
+  for (const name of ["z-old", "a-recent", "newest-no-summary"]) mkdirSync(join(runs, name), { recursive: true });
+  const oldFile = join(runs, "z-old", "summary.md");
+  const recentFile = join(runs, "a-recent", "summary.md");
+  writeFileSync(oldFile, "# Older\n");
+  writeFileSync(recentFile, "# Legacy parks\r\nP-1: use full log\r\n");
+  utimesSync(oldFile, 100, 100);
+  utimesSync(recentFile, 200, 200);
+  utimesSync(join(runs, "z-old"), 300, 300);
+  const result = read();
+  assert.equal(result.code, 0, result.err);
+  assert.deepEqual(JSON.parse(result.out), {
+    path: join(".faff", "runs", "a-recent", "summary.md"), summary: readFileSync(recentFile, "utf8"),
+  });
+  const large = "é".repeat(4097);
+  writeFileSync(recentFile, large);
+  assert.deepEqual(JSON.parse(read().out), { path: join(".faff", "runs", "a-recent", "summary.md"), bytes: Buffer.byteLength(large) });
+  utimesSync(recentFile, 200, 200);
+  utimesSync(oldFile, 200, 200);
+  assert.equal(JSON.parse(read().out).path, join(".faff", "runs", "z-old", "summary.md"));
+});
+
+test("read-latest-summary distinguishes empty input and an unreadable store", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "faff-latest-summary-invalid-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const base = ["run", "read-latest-summary", "--root", root];
+  mkdirSync(join(root, ".faff", "runs"), { recursive: true });
+  assert.equal(cli(root, base).out.trim(), "null");
+  assert.equal(cli(root, [...base, "extra"]).code, 2);
+  rmSync(join(root, ".faff", "runs"), { recursive: true });
+  writeFileSync(join(root, ".faff", "runs"), "not a directory");
+  const result = cli(root, base);
+  assert.equal(result.code, 2);
+  assert.equal(result.out, "");
+  assert.match(result.err, /read-latest-summary/);
 });

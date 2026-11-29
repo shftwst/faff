@@ -26,6 +26,7 @@ const VERBS = {
     preflight: cmdRunEntryPreflight,
     "wave-consult": run_wave_consult_1.cmdWaveConsult,
     "wave-mode": run_wave_mode_1.cmdWaveMode,
+    "read-latest-summary": (args) => runSummary.cmdReadLatestSummary(args),
 };
 const RUN_USAGE = `usage: faff run <verb> [args...] — registered verbs: ${Object.keys(VERBS).join(", ")}`;
 function cmdRun(args) {

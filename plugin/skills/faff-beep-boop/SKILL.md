@@ -108,7 +108,7 @@ An aborted run is **resumable by design**, so a disputed abort is a paused night
 
 **Unreached issues.** Issues that reached build-ready (spec present, verdict-admitted, partitioned by conflict analysis) but were never dispatched because the budget fired land in a new **Unreached (budget hit)** bucket in the run summary. They are **not parked** — they retain Todo + spec state and the next run picks them up (no tracker comment; their state is unchanged from run start). Un-prepped Backlog candidates whose prep dispatch never fired because `--until` cut prep short do **not** appear in `Unreached` — they stay in Backlog (the prep-queue summary just has smaller counts), and the next run picks them up.
 
-**Within-run convergence (`--converge` / `--no-converge`).** Refuse both flags together at entry, before creating a run. After opening the run and before queue assembly, call `faff run wave-mode --run-dir "$run_dir"` with the supplied flag, adding `--git-only` in git-only mode. Keep its `fold` and `consult` values for all waves. Lights-out entry forces convergence and selects eager filing on build return. Otherwise the flag overrides `convergence.enabled` (default on); converging runs file at the wave boundary. With `fold`, file eligible discovered scope in this run until both tributaries dry up, subject to budget and value/dedup checks. Otherwise defer discovered scope to step 10. `convergence.max_waves` (default 6) bounds consecutive stalled waves, not total depth.
+**Within-run convergence (`--converge` / `--no-converge`).** Refuse both flags together at entry, before creating a run. Resolve wave mode in the open bracket below. For an inherited run that skips open, call `faff run wave-mode --run-dir "$FAFF_RUN_DIR"` with the same flags before queue assembly. Keep its `fold` and `consult` values for all waves. Lights-out entry forces convergence and selects eager filing on build return. Otherwise the flag overrides `convergence.enabled` (default on); converging runs file at the wave boundary. With `fold`, file eligible discovered scope in this run until both tributaries dry up, subject to budget and value/dedup checks. Otherwise defer discovered scope to step 10. `convergence.max_waves` (default 6) bounds consecutive stalled waves, not total depth.
 
 ## Phase selector (`--phases build | prep | all`)
 
@@ -369,14 +369,14 @@ Annotations add detail outside the completeness check. **Reporting** uses them t
 
 ### Owner stamp & heartbeat
 
-- **At run start** (before step 4), capture `measure_root=$PWD` (before any worktree work) and `session_id=$CLAUDE_CODE_SESSION_ID` — every later token call passes them as `--root "$measure_root" --session-id "$session_id"` — then call `run open` and branch on its exit before evaluating anything:
+- **At run start**, keep `measure_root=$PWD` and `session_id=$CLAUDE_CODE_SESSION_ID` for subsequent token calls. In one foreground shell call use `open_flags=(--mode <mode> …)` with any budget flags, or `(--adopt-run-dir "$FAFF_RUN_DIR")` without budgets for adoption. Set `wave_flags=()` with the supplied convergence flag and `--git-only` when resolved git-only.
 
   ```bash
-  out=$("$faff" run open --mode <mode> [--until HH:MM] [--max N] --root "$measure_root" --session-id "$session_id" --export); rc=$?
-  [ "$rc" -eq 2 ] || eval "$out"   # exports FAFF_RUN_DIR and FAFF_SESSION_ID, so this session's Stop hook recognises its run
+  rc=0; out=$("$faff" run open "${open_flags[@]}" --root "$measure_root" --session-id "$session_id" --export) || rc=$?
+  case "$rc" in 0|3) [ -n "$out" ] && eval "$out" && printf '%s\n' "$out" || exit 2 ;; esac
+  [ "$rc" -eq 0 ] || exit "$rc"; "$faff" run wave-mode --run-dir "$FAFF_RUN_DIR" --root "$measure_root" "${wave_flags[@]}"
   ```
-
-  A run minted by `faff lights-out` passes `--adopt-run-dir "$FAFF_RUN_DIR"` in place of `--mode` and no `--until`/`--max`. `run open` mints or adopts the run, fills `owner.harness`/`model`, writes the budget envelope once and the `budget baseline`, settles Commissaire governance (admit, `admit-required`, the fail-closed paths) through its existing verbs, runs `hooks-ensure`, then starts the sentry poller — which only acts on an unattended run. §0a's `inherited-l4` reuse never calls it. Route on `rc`:
+  Open mints or adopts the run, enriches the owner, writes the budget envelope and baseline, settles governance, installs Stop hooks and starts the sentry poller. §0a's inherited-run reuse skips open. If wave-mode fails, retain the opened directory and retry only wave-mode before dispatch. Otherwise route on the open status:
 
   | `rc` | Action |
   |---|---|

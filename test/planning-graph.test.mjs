@@ -83,3 +83,42 @@ test("answers batched diagnostics and ordering with one graph", () => {
     ...JSON.parse(graph("--unlock", { ...facts, roots: ["a"] })),
   });
 });
+
+test("unlock details distinguish the sole live blocker from transitive and external gates", () => {
+  const facts = {
+    issues: ["R", "other-team.B", "C", "D", "E", "F", "X", "Y", "isolated"],
+    live_edges: [["other-team.B", "R"], ["other-team.B", "R"], ["C", "R"], ["D", "other-team.B"], ["D", "C"],
+      ["E", "R"], ["E", "external"], ["F", "R"], ["F", "F"], ["X", "R"], ["X", "Y"], ["Y", "X"]],
+    roots: ["R", "R", "isolated"],
+  };
+  const modes = ["--unlock-details", "--unlock", "--cycles"];
+  const actual = JSON.parse(graph(modes, facts));
+  assert.deepEqual(actual.unlock_details, [
+    { root: "R", dependents: ["C", "D", "E", "F", "X", "Y", "other-team.B"], ready_after_root: ["C", "other-team.B"] },
+    { root: "isolated", dependents: [], ready_after_root: [] },
+  ]);
+  assert.deepEqual(actual.unlock_counts, [["R", 7], ["isolated", 0]]);
+  assert.deepEqual(actual, JSON.parse(graph(modes, { ...facts, issues: facts.issues.toReversed(), live_edges: facts.live_edges.toReversed() })));
+  assert.deepEqual(JSON.parse(graph("--unlock-details", { ...facts, roots: [] })), { unlock_details: [] });
+});
+
+test("external blocker changes are fresh per query; a cyclic root never appears as its own unlock", () => {
+  const facts = { issues: [1, "1", "X"], live_edges: [["1", 1], [1, "1"], ["X", 1], ["X", "outside"]], roots: [1] };
+  const details = edges => JSON.parse(graph("--unlock-details", { ...facts, live_edges: edges })).unlock_details[0];
+  assert.deepEqual(details(facts.live_edges), { root: 1, dependents: ["1", "X"], ready_after_root: ["1"] });
+  assert.deepEqual(details(facts.live_edges.slice(0, -1)).ready_after_root, ["1", "X"]);
+});
+
+test("details require valid explicit roots and refuse oversized output without partial results", () => {
+  for (const roots of [undefined, ["unknown"]]) {
+    const result = invoke("--unlock-details", { issues: [1], live_edges: [], roots });
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, "");
+  }
+  const issues = Array.from({ length: 600 }, (_, n) => "issue-" + n);
+  const live_edges = issues.slice(1).map((issue, i) => [issue, issues[i]]);
+  const tooLarge = invoke("--unlock-details", { issues, live_edges, roots: issues });
+  assert.equal(tooLarge.status, 2);
+  assert.equal(tooLarge.stdout, "");
+  assert.match(tooLarge.stderr, /query fewer roots/);
+});

@@ -107,14 +107,14 @@ Skip the entire `### 5a` subsection if no `methodology` skill is configured.
 
 The **L3 delegation view** shows which lever ships most downstream value and what an unattended run would pick up now (gateway → **Automation-routing verdict (fixed)**). It never displaces Today's Focus. **Always render**, including headers with "(none)" for empty queues.
 
-**Value chains to unlock (rendered when any ready issue has chainable unlock value ≥ 2).** For each ready or about-to-be-ready issue gating others, show the chain it opens, not just a count:
+**Value chains to unlock.** On the fresh cross-team structural-floor graph, run `faff planning-graph --unlock-details` with the ready and about-to-be-ready head IDs as `roots`. Include all live blockers of scoped issues, including outside blockers; omit satisfied edges (gateway → **Satisfied blockers — edges to terminal work**). Combine with `--unlock` or `--cycles` when using the same snapshot and roots. If the snapshot is incomplete, fetch missing edges before reporting readiness.
+
+Skip this block unless a ready head has ≥2 transitive dependents. Order heads by the methodology's `pick-ordering`. For each head with dependents, render the returned IDs along their actual blocker edges, branching parallel work and marking cycles. Of the reachable set, only `ready_after_root` lose their last live blocker when the head ships; count the rest as still gated. IDs in the response are sorted for lookup, not execution.
 
 ```
-SHF-12  add auth-token service        →  unlocks SHF-18 → SHF-19 → SHF-23   (3 issues, all currently blocked only by SHF-12)
-SHF-40  extract the billing client    →  unlocks SHF-41, SHF-42             (2 issues, parallel once SHF-40 ships)
+SHF-12 → SHF-18 → SHF-19 → SHF-23   (3 downstream; only SHF-18 unblocks immediately)
+SHF-40 → {SHF-41, SHF-42}           (2 downstream; both unblock immediately)
 ```
-
-Render the head issue (the one to build now), an arrow, then the transitive dependents in dependency order (a chain `A → B → C`) or as a flat set when they fan out in parallel. Note how many of the chain are blocked **only** by the head (would all become ready the moment it ships) versus still gated by other work — computed over live blocker edges only (gateway → **Satisfied blockers — edges to terminal work**); a satisfied edge to a Done target is never "still gated". **Cross-team edges are first-class:** since §2's fetch already unions every configured team into one graph, a chain whose head sits in one team and whose dependents sit in another (a PRODUCT feature unblocked by an IDEAS spike) renders as the SAME single chain — never split into a per-team view. Order the chains via the configured methodology's `pick-ordering` over the chain heads (gateway → **Ordering & judgement delegation**). Skip the block when nothing has unlock value ≥ 2 (an objective render-gate on a fact).
 
 **Build queue (verdicts admitted: `fire-and-forget` + `likely-fire`).** Renders as the queue partition grid (`rendering_adaptor` slot, default `faffidavit-rendering` — form (c)). Independents are ordered per the configured methodology's `pick-ordering` (gateway → **Ordering & judgement delegation**). Collision groups are serialised within themselves and placed by their lead issue's position in that same `pick-ordering`.
 
@@ -244,7 +244,7 @@ Workstream "Bugs Q2" is activity-named — sequencing inside it has no shared ou
 ### Automation preview — fire `/faff-beep-boop`?
 
 **Value chains to unlock** (when any ready issue gates ≥ 2)
-  SHF-12  add auth-token service  →  unlocks SHF-18 → SHF-19 → SHF-23  (3, blocked only by SHF-12)
+  SHF-12  add auth-token service  →  unlocks SHF-18 → SHF-19 → SHF-23  (3 downstream; only SHF-18 unblocks immediately)
 
 **Build queue** (4 ready · 2 fire-and-forget · 2 likely-fire serialised)
 

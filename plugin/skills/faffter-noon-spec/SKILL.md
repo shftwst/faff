@@ -90,7 +90,7 @@ Before emitting the spec + self-rating, dispatch a **clean-context subagent** to
 
 **No size threshold.** Small specs still risk vague ACs, false `**Assumes:**` and missed conventions. "It's a one-line change, the review is overkill" is a capacity-shaped rationalisation banned by the gateway's forbidden-park-reasons list. Dispatch the review.
 
-**Dispatch.** `Agent` tool with `subagent_type: Explore` (read-only — the reviewer must not edit the spec; it returns findings, this skill applies them). The prompt includes the full spec (markers and all), the issue title/description/dependency context, and an explicit brief to read the spec then verify each claim against the codebase, returning structured findings (one per issue, each with severity `blocker` / `major` / `minor` and a one-line fix). Keep findings under ~400 words. The reviewer must check:
+**Dispatch.** Use a read-only Explore Agent. Pass the issue title, description and dependencies. For a complete draft already on shared disk, pass its absolute path and require a full read. Otherwise include the full draft and markers. A missing or partial read needs the complete draft before review. Verify claims against the codebase. Return findings under ~400 words, each with severity (`blocker`, `major`, `minor`) and a one-line fix. The author applies fixes. Check:
 
 - **Codebase fit** — does each `**Chosen:**` match how the codebase already does similar things? Flag new patterns where an established one exists, or ignored existing utilities.
 - **Assumes-validity** — for every `**Assumes:**`, does the assumed thing actually exist in the repo? Flag any that don't.

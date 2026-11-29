@@ -4,13 +4,13 @@
 
 ### Workable vs terminal states
 
-Only beep-boop's unscoped queue queries select workable states (`backlog`, `todo`, `in-progress`, `in-review`). `faff next` treats `done`, `cancelled` and `duplicate` as terminal. WTF, map and tidy also fetch terminal work. Apply **Ignore cancelled and archived** after fetching.
+Unscoped queues select workable states. `faff next` treats done/cancelled/duplicate as terminal. WTF, map and tidy also fetch terminal work. Apply **Ignore cancelled and archived**.
 
 | Tracker | Workable query |
 |---|---|
-| Linear | Pass the wanted state/category to `list_issues`'s `state` (`backlog`, `unstarted`, `started`) with `includeArchived: false`. Completed and canceled are terminal. |
+| Linear | Use the discovered filter. Pass a category only if supported. For name/ID filters query every mapped team state in that category, reusing live mappings or resolving team statuses once. Preserve exact values; e.g. `Todo` can map to `unstarted`. Set `includeArchived: false` where supported. |
 | GitHub Issues | Fetch `state = open`. Closed-completed is Done. Closed with `state_reason = not_planned` is cancelled. |
-| Jira / other MCP | Select non-terminal categories when available. Otherwise use state names to exclude done/completed and cancellation states. |
+| Jira / other MCP | Use supported categories or mapped workable states. |
 
 
 ### Autonomous Mode Contract

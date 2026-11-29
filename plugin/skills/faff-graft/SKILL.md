@@ -403,7 +403,7 @@ Record concrete, separable out-of-scope review findings as discovered scope (see
 (cd -- "$wt" || exit 1
 scheme=$("$faff" conventions get pr_title) || exit $?
 case "$scheme" in conventional) pr_title="$prefix: $subject";; bare-imperative) pr_title=$subject;; *) exit 2;; esac
-"$faff" pr open --checkpoint --run-dir "$run_dir" --issue "$issue" --base "${base#origin/}" --title "$pr_title" \
+"$faff" pr open --run-dir "$run_dir" --issue "$issue" --checkpoint --base "${base#origin/}" --title "$pr_title" \
   --body-file "$draft" --append-ac-checklist ${spec:+--spec-review-fallback "$spec"} ${evidence:+--spec-review-evidence "$evidence"} --json)
 ```
 

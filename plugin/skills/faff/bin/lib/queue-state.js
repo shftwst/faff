@@ -39,8 +39,14 @@ function mintKey(now = new Date()) {
   return `gk-${y}${m}${d}-${suffix}`;
 }
 
-function cmdNewKey() {
-  console.log(mintKey());
+function cmdNewKey(count = "1") {
+  // Bound a single batch before minting anything or allocating its keys.
+  if (!/^[1-9]\d*$/.test(count) || Number(count) > 10000) {
+    return usageError(["--count must be a whole number from 1 to 10000"], "usage: faff queue-state new-key [--count N]");
+  }
+  const keys = new Set();
+  while (keys.size < Number(count)) keys.add(mintKey());
+  console.log([...keys].join("\n"));
   return 0;
 }
 
@@ -162,7 +168,7 @@ function deriveQueueState({ itemKeys, outcomes, terminalStates }) {
 
 const { parseArgs, usageError } = require("./argv");
 const { captureDecision } = require("./decision-capture");
-const QUEUE_STATE_SPEC = { flags: { "--selftest": { arity: 0 }, "--root": { arity: 1 }, "--run-dir": { arity: 1 } }, positionals: { min: 0, max: 1, name: "verb" } };
+const QUEUE_STATE_SPEC = { flags: { "--count": { arity: 1 }, "--selftest": { arity: 0 }, "--root": { arity: 1 }, "--run-dir": { arity: 1 } }, positionals: { min: 0, max: 1, name: "verb" } };
 
 function readQueueInputs(root, runDir) {
   const itemKeys = collectItemKeys(root);
@@ -207,7 +213,8 @@ function cmdQueueState(args) {
   const { values, positionals, errors } = parseArgs(args, QUEUE_STATE_SPEC);
   if (errors.length) return usageError(errors, "usage: faff queue-state <new-key|derive> [--root DIR] [--run-dir DIR]");
   const sub = positionals[0];
-  if (sub === "new-key") return cmdNewKey();
+  if (sub === "new-key") return cmdNewKey(values["--count"]);
+  if (values["--count"] !== undefined) return usageError(["--count applies only to new-key"], "usage: faff queue-state new-key [--count N]");
   if (sub === "derive") return cmdDerive(values);
   process.stderr.write(`faff queue-state: unknown subcommand ${JSON.stringify(sub || "")} (expected new-key|derive)\n`);
   return 2;

@@ -996,6 +996,12 @@ function authorDiagnosticsForDraft(specText) {
   for (const { id, pass, detail } of [donePresenceCheck(doneTexts.length), ...humanDoneChecks(doneTexts)]) {
     if (!pass) major.push({ done_check: id, detail });
   }
+  // A sentence-final tag in approved prose looks like a human-only condition to a
+  // builder, but the classifier only freezes a marker at the start of the item.
+  const misplaced = doneTexts.filter(text => !parseHumanMarker(text).marked && /[.!?]\s+needs-human:/i.test(text));
+  if (misplaced.length) {
+    major.push({ done_check: "human-marker-position", detail: "Place needs-human: <reason> immediately after the optional [ac-N] id on: " + misplaced.map(text => text.slice(0, 80)).join(" | ") });
+  }
   return { major, notes };
 }
 

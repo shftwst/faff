@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -128,4 +128,65 @@ test("wave prep includes reachable dependents and respects every external blocke
   ]));
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout).prep, ["KIT-18", "KIT-17", "KIT-26"]);
+});
+
+test("next routes agrees with the separate gates for every row, including external blockers", (t) => {
+  const root = fixture(t);
+  const rows = [
+    issue("RUN-1", { status: "todo", spec: "high" }),
+    issue("RUN-2", { spec: "high", blocked: true }),
+    issue("RUN-3", { labels: ["green-light", "manual-hold"] }),
+    issue("RUN-4", { labels: ["faff-automate"] }),
+    issue("RUN-5", { status: "todo", spec: "high", labels: ["mini-awaiting-spec-review", "green-light"] }),
+    issue("RUN-6", { status: "done" }),
+    issue("RUN-7", { status: "duplicate" }),
+    issue("RUN-8", { status: "custom" }),
+  ];
+  const expected = rows.map((r) => {
+    const eligible = cli(root, ["eligible", "--issue", r.id, ...r.labels.flatMap(l => ["--label", l])]);
+    assert.equal(eligible.status, 0, eligible.stderr);
+    const single = cli(root, ["next", "--status", r.status, "--spec", r.spec,
+      ...(eligible.stdout.trim() === "true" ? [] : ["--not-eligible"]),
+      ...(r.labels.includes("manual-hold") ? ["--parked"] : []),
+      ...(r.labels.includes("mini-awaiting-spec-review") ? ["--awaiting-spec-review"] : []),
+      ...(r.blocked ? ["--blocked"] : []),
+    ]);
+    if (r.status === "custom") {
+      assert.equal(single.status, 2);
+      return { id: r.id, error: single.stderr.trim().replace("faff next: ", "") };
+    }
+    assert.equal(single.status, 0, single.stderr);
+    return { id: r.id, next: JSON.parse(single.stdout).next };
+  });
+  const result = cli(root, ["next", "routes"], snapshot(rows));
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).routes, expected);
+});
+
+test("next routes captures both consults per issue after validating the full batch", (t) => {
+  const root = fixture(t);
+  appendFileSync(join(root, ".faffrc.yaml"), "capture:\n  decision_kernel: on\nbundle_store: local\n");
+  const runDir = join(root, ".faff", "runs", "run-routes");
+  mkdirSync(runDir, { recursive: true });
+  const args = ["next", "routes", "--run-dir", runDir];
+  const rows = [issue("RUN-1"), issue("RUN-2", { labels: [] })];
+  const file = join(runDir, "events.jsonl");
+  for (const bad of [snapshot(rows, { complete: false }), snapshot([...rows, issue("run-1")]),
+    snapshot([...rows, issue("RUN-3", { blocked: null })])]) {
+    const failed = cli(root, args, bad);
+    assert.equal(failed.status, 2);
+    assert.equal(failed.stdout, "");
+    assert.equal(existsSync(file), false);
+  }
+  const genesis = cli(root, ["events", "append", "--run", "run-routes"], { phase: "run", type: "run-start" });
+  assert.equal(genesis.status, 0, genesis.stderr);
+  const good = cli(root, args, snapshot(rows));
+  assert.equal(good.status, 0, good.stderr);
+  const events = readFileSync(file, "utf8").trim().split("\n").map(line => JSON.parse(line));
+  const bases = events.filter(e => e.type === "decision-capture");
+  assert.deepEqual(bases.map(e => [e.issue, e.data.kernel]), [
+    ["RUN-1", "eligible"], ["RUN-1", "next"], ["RUN-2", "eligible"], ["RUN-2", "next"],
+  ]);
+  assert.ok(bases.every(e => e.data.correlation_id));
+  assert.equal(new Set(bases.map(e => e.data.correlation_id)).size, 4);
 });

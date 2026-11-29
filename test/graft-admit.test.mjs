@@ -515,12 +515,21 @@ test("converging run admits its contained discoveries through prep and graft unt
   const batch = blocked => JSON.parse(cli(root, ["next","prep-queue"], ctx, JSON.stringify({
     complete:true, issues:[{id:issue, status:"backlog",spec:"none",labels:[],blocked}]
   })).out).prep;
+  const route = () => {
+    const response = cli(root, ["next", "routes"], ctx, JSON.stringify({
+      complete: true, issues: [{ id: issue, status: "backlog", spec: "none", labels: [], blocked: false }],
+    }));
+    assert.equal(response.code, 0, response.err);
+    return JSON.parse(response.out).routes[0].next;
+  };
   assert.equal(mode("--converge").code,0);
   append("discovered-scope-filed",issue,"outward-self-intake");
   append("discovered-scope-filed","FAFF-902","contained");
   assert.equal(labelled(),"false");
+  assert.equal(route(), "skip-ineligible");
   append("discovered-scope-filed",issue,"contained");
   assert.equal(labelled(),"true");
+  assert.equal(route(), "prep");
   assert.deepEqual(batch(false),[issue]);
   assert.deepEqual(batch(true),[]);
   assert.equal(admit(root,"autonomous",facts({labels:[]})).json.disposition,"proceed");
@@ -529,8 +538,10 @@ test("converging run admits its contained discoveries through prep and graft unt
   assert.equal(cli(root,["eligible","--issue",issue,"--run-dir",join(root,"other")],ctx).out,"false");
   assert.equal(mode("--no-converge").code,0);
   assert.equal(labelled(),"false");
+  assert.equal(route(), "skip-ineligible");
   assert.equal(mode("--converge").code,0);
   const close=cli(root,["events","append","--run",RUN_ID,"--root",root],{},JSON.stringify({phase:"run",type:"run-end"}));
   assert.equal(close.code,0,close.err);
   assert.equal(labelled(),"false");
+  assert.equal(route(), "skip-ineligible");
 });

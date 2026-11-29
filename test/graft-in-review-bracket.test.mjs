@@ -1,6 +1,8 @@
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -21,7 +23,7 @@ test("the skill calls the planner after the live read and leaves the MCP write b
   const block = inReviewBlock(readFileSync(SKILL_MD, "utf8"));
   assert.match(block, /Re-read the live status.*through tracker MCP/);
   assert.match(block, /Governed tracker-write record/);
-  const order = ["Re-read the live status", "faff pr plan-in-review", "--declare", "save_issue", "faff effects observe"];
+  const order = ["Re-read the live status", "faff pr plan-in-review --checkpoint", "save_issue", "--ack", "unconfirmed-write"];
   let previous = -1;
   for (const operation of order) {
     const at = block.indexOf(operation);
@@ -130,3 +132,46 @@ function fixture(t) {
   };
   return { root, run, plan, facts };
 }
+
+test("fresh continuations share one tracker write and recover an acknowledged audit append", async t => {
+  const { root, facts } = fixture(t);
+  const issue = "TEST-28";
+  const head = "a".repeat(40);
+  const pr = "https://example.invalid/pull/17";
+  const open = {pr_url:pr, head_sha:head, tracker_transition:facts.tracker_transition};
+  const { savePostOpen } = createRequire(import.meta.url)("../plugin/skills/faff/bin/lib/pr-open.js");
+  savePostOpen(root, issue, open);
+  const file = join(root, issue, "post-open.json");
+  const opts = ["pr","plan-in-review","--checkpoint","--issue",issue,"--run-dir",root];
+  function invoke(payload, ack = false) {
+    const child = spawn(process.execPath, [join(HERE,"../plugin/skills/faff/bin/faff"), ...opts, ...(ack ? ["--ack"] : [])],
+      {cwd:root,stdio:["pipe","pipe","pipe"]});
+    child.stdin.end(JSON.stringify(payload));
+    let stdout = "", stderr = "";
+    child.stdout.on("data", chunk => { stdout += chunk; });
+    child.stderr.on("data", chunk => { stderr += chunk; });
+    return new Promise((resolve,reject) => {
+      child.on("error",reject);
+      child.on("close",code => resolve({code, value:stdout ? JSON.parse(stdout) : null, stderr}));
+    });
+  }
+  const input = {head,pr,...facts};
+  const pair = await Promise.all([invoke(input),invoke(input)]);
+  assert.deepEqual(pair.map(x=>x.value.action).sort(),["unconfirmed-write","write"]);
+  const pending = JSON.parse(readFileSync(file));
+  const ack = {issue,pr,head,state:pending.state,operation:pending.operation};
+  savePostOpen(root,issue,open);
+  assert.throws(()=>savePostOpen(root,issue,{...open,head_sha:"b".repeat(40)}));
+  assert.equal((await invoke({...input,live_status:"Done"})).value.action,"unconfirmed-write");
+  for (const invalid of [{operation:"other"},{state:"other"},{head:"other"},{issue:"OTHER-1"}]) {
+    assert.equal((await invoke({...ack,...invalid},true)).code,2);
+  }
+  const observed = await Promise.all([invoke(ack,true),invoke(ack,true)]);
+  assert.ok(observed.every(x=>x.value.action==="complete"));
+  // Simulate termination after the observation but before completing the checkpoint.
+  writeFileSync(file, JSON.stringify({...pending,phase:"acknowledged"}));
+  assert.equal((await invoke(input)).value.action,"complete");
+  const rows=readFileSync(join(root,"declared-effects.jsonl"),"utf8").trim().split("\n").map(x=>JSON.parse(x));
+  assert.deepEqual(rows.map(r=>r.kind_of_entry),["declare","observe"]);
+  assert.equal(rows[0].origin, rows[1].origin);
+});

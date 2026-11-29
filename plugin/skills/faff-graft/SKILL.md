@@ -403,7 +403,7 @@ Record concrete, separable out-of-scope review findings as discovered scope (see
 (cd -- "$wt" || exit 1
 scheme=$("$faff" conventions get pr_title) || exit $?
 case "$scheme" in conventional) pr_title="$prefix: $subject";; bare-imperative) pr_title=$subject;; *) exit 2;; esac
-"$faff" pr open --run-dir "$run_dir" --issue "$issue" --base "${base#origin/}" --title "$pr_title" \
+"$faff" pr open --checkpoint --run-dir "$run_dir" --issue "$issue" --base "${base#origin/}" --title "$pr_title" \
   --body-file "$draft" --append-ac-checklist ${spec:+--spec-review-fallback "$spec"} ${evidence:+--spec-review-evidence "$evidence"} --json)
 ```
 
@@ -416,11 +416,11 @@ It refuses unless the review verdict is `pass`, checks governance, writes availa
 | `refused` with cause `body-unsafe` | Fix the draft once and re-call; refused again → park |
 | any other `refused`, `needs-human`, `errored` | Shared park protocol naming `cause`. `anchor-no-events` / `anchor-genesis-invalid` is a provisioning fault (fix what minted the run dir, never the build); `anchor-floor-incomplete` is a build-evidence defect (fix what dropped the Step 8/9 file) |
 
-**In Review transition (after PR opened or already open).** Re-read the live status and resolve the workflow's In Review-type state through tracker MCP. Pass `{live_status, review_state, tracker_transition}` to `faff pr plan-in-review --issue <ISSUE-XX> --declare`, with PR open’s `--run-dir` if present. Pass the live name or named state, destination ID or `{id}` or null, and PR-open descriptor.
+**In Review transition.** Resume interruptions with run, issue, merge authority, dispatch mode, original claim and scope. Re-read the live status name and destination ID through tracker MCP. Verify PR and head with the forge.
 
-The planner attempts the **Governed tracker-write record** declaration before returning `write`. Then use tracker MCP `save_issue` with the returned `state`, including after a declaration failure. With a `bracket` and confirmed MCP success, call `faff effects observe` with its `args` and JSON `payload`.
+`faff pr plan-in-review --checkpoint --issue "$issue" --run-dir "$run_dir"` takes `{pr,head,live_status,review_state}`. On `write`, `save_issue` once including after a declaration failure. Only on confirmed MCP success repeat with `--ack` and `{pr,head,issue,state,operation}`. Suspend on `unconfirmed-write`, identity mismatch or checkpoint fault. `noop`/`complete`: Step 10.
 
-Proceed to Step 10 on `noop` or after the attempt. Log planner, record and tracker failures and proceed.
+Legacy runs: use `--declare` with `{live_status,review_state,tracker_transition}`; save on `write`, then observe the bracket on success (Governed tracker-write record).
 
 ### Discovered scope (record, never file)
 

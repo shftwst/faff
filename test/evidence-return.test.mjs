@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { appendFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { runCli } from "./helpers/run-cli.mjs";
 import { installSwapOnFirstTouch } from "./helpers/fs-swap-stub.mjs";
 
@@ -660,4 +660,24 @@ test("concurrent duplicate record calls produce one ledger write and one evidenc
   assert.deepEqual(a,b);
   assert.equal(JSON.parse(readFileSync(f.ledgerPath)).evidence_persisted.length, 1);
   assert.equal(readFileSync(f.events, "utf8").trim().split("\n").map(JSON.parse).filter(e => e.type === "ledger-write").length, 1);
+});
+
+test("graft returns the original evidence claim and counts scope without exposing findings", (t) => {
+  const { root, runDir, issueDir, ret } = fixture(t);
+  const fields = () => runCli(["graft", "return-fields", "--issue", ISSUE, "--run-dir", runDir], { cwd: root });
+  const filename = "discovered-scope.json";
+  const file = join(issueDir, filename);
+  const scope = { concrete: 0, vague: 0, path: join(".faff", "runs", basename(runDir), ISSUE, filename) };
+  assert.deepEqual(line(fields()), { EvidenceReturn: line(ret()), discovered_scope: scope });
+  writeFileSync(file, JSON.stringify(["vague", "concrete", "concrete"].map(confidence => ({ confidence, title: "private finding" }))));
+  assert.deepEqual(line(fields()), { EvidenceReturn: line(ret()), discovered_scope: { ...scope, concrete: 2, vague: 1 } });
+  for (const malformed of ["{", "{}", "[null]", '[{"confidence":"unknown"}]']) {
+    writeFileSync(file, malformed);
+    const result = fields();
+    assert.equal(result.code, 2);
+    assert.equal(result.stdout, "");
+  }
+  unlinkSync(file);
+  symlinkSync(join(issueDir, AC), file);
+  assert.equal(fields().code, 2);
 });

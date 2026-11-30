@@ -7,7 +7,7 @@ const node_crypto_1 = require("node:crypto");
 const node_fs_1 = require("node:fs");
 const node_path_1 = require("node:path");
 const prep_attach_ts_1 = require("./prep-attach.js");
-const { markerPath, ISSUE_RE } = require("./prep-attach");
+const { markerPath, confirmedSourcePath, ISSUE_RE } = require("./prep-attach");
 const { specReviewDir } = require("./spec-review-pin");
 const { placeSpecReviewEvidence } = require("./evidence");
 const { writeEvidenceFrom } = require("./spec-review");
@@ -28,6 +28,22 @@ function ownedStage(m, issue, session, runDir) {
         return false;
     return (m.owner.session_id ?? "") === session &&
         (ownerRun ? (0, node_fs_1.realpathSync)(ownerRun) : null) === (runDir ? (0, node_fs_1.realpathSync)(runDir) : null);
+}
+// A changed or unreadable producer file remains a fault. Only its normal removal
+// after confirmation permits using the retained source, subject to the same digest.
+function readConfirmedSource(root, issue, marker, file) {
+    try {
+        return (0, node_fs_1.readFileSync)(file);
+    }
+    catch (error) {
+        if (!(error instanceof Error && "code" in error && error.code === "ENOENT"))
+            throw error;
+        if (marker.mode === "git-only")
+            return (0, node_fs_1.readFileSync)((0, node_path_1.join)(root, ".faff", "specs", issue + ".md"));
+        if (marker.mode === "tracker" && marker.confirmed_source === true)
+            return (0, node_fs_1.readFileSync)(confirmedSourcePath(root, issue));
+        throw error;
+    }
 }
 function retainReview(text, retain) {
     const lines = text.split("\n");
@@ -80,7 +96,7 @@ function prepareApprovedAttachment(ctx, latest, digest, records) {
         if (m.attached !== true || (m.mode === "tracker" && (typeof m.comment_id !== "string" || !m.comment_id.trim()))) {
             return { status: "stale", reason: "reviewed source attachment has not been confirmed" };
         }
-        const bytes = (0, node_fs_1.readFileSync)(m.body_path);
+        const bytes = readConfirmedSource(root, issue, m, m.body_path);
         if (sha256(bytes) !== digest) {
             return { status: "stale", reason: "spec changed since the reviewed stage" };
         }
@@ -163,7 +179,7 @@ function checkReviewedStage(root, issue, file, body, gitOnly, marker, session, r
     if (!attached || (!gitOnly && (typeof marker.comment_id !== "string" || !marker.comment_id.trim())))
         throw new Error("source attachment is unconfirmed");
     if (marker.body_path !== a.source_path || marker.spec_sha256 !== a.source_sha256 ||
-        sha256((0, node_fs_1.readFileSync)(a.source_path)) !== a.source_sha256 || preparedSha !== a.spec_sha256)
+        sha256(readConfirmedSource(root, issue, marker, a.source_path)) !== a.source_sha256 || preparedSha !== a.spec_sha256)
         throw new Error("reviewed bytes changed");
     return { action: "stage" };
 }

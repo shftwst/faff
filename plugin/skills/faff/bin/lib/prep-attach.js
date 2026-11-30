@@ -258,6 +258,7 @@ function readinessBlocks(text) {
 // Procedures over injected dependencies.
 // ---------------------------------------------------------------------------
 const markerPath = (root, issue) => path.join(root, ".faff", "prep", `${issue}.json`);
+const confirmedSourcePath = (root, issue) => path.join(root, ".faff", "prep", `${issue}.confirmed.md`);
 function stage(opts, deps) {
     const { issue, specPath, mode, gitOnly, gateHistory, extractionPath, root } = opts;
     let source;
@@ -467,7 +468,17 @@ function confirm(opts, deps) {
             return errored(issue, "stale-reviewed-attachment: " + (e instanceof Error ? e.message : String(e)));
         }
     }
-    const next = { ...m, attached: true, comment_id: commentId, attached_at: deps.now() };
+    // Producers may remove their temporary output as soon as the tracker post is confirmed.
+    // Bind a retained copy to this marker only after verifying the exact staged bytes.
+    if (m.mode === "tracker") {
+        try {
+            deps.writeTextAtomic(confirmedSourcePath(root, issue), body.toString("utf8"), 0o600);
+        }
+        catch (e) {
+            return errored(issue, `confirmed-source-unwritable: ${prop(e, "code") || prop(e, "message")}`);
+        }
+    }
+    const next = { ...m, attached: true, ...(m.mode === "tracker" ? { confirmed_source: true } : {}), comment_id: commentId, attached_at: deps.now() };
     try {
         deps.writeJsonAtomic(markerPath(root, issue), next);
     }
@@ -492,11 +503,16 @@ function park(opts, deps) {
 // ---------------------------------------------------------------------------
 // Impure shell: the real dependencies. Tests substitute fakes.
 // ---------------------------------------------------------------------------
-function atomicWrite(p, data) {
+function atomicWrite(p, data, mode) {
     fs.mkdirSync(path.dirname(p), { recursive: true });
-    const tmp = path.join(path.dirname(p), `.${path.basename(p)}.${process.pid}.tmp`);
-    fs.writeFileSync(tmp, data);
-    fs.renameSync(tmp, p);
+    const tmp = path.join(path.dirname(p), `.${path.basename(p)}.${crypto.randomUUID()}.tmp`);
+    try {
+        fs.writeFileSync(tmp, data, { mode, flag: "wx" });
+        fs.renameSync(tmp, p);
+    }
+    finally {
+        fs.rmSync(tmp, { force: true });
+    }
 }
 function defaultDeps(root) {
     return {
@@ -508,7 +524,7 @@ function defaultDeps(root) {
         readText: (p) => fs.readFileSync(p, "utf8"),
         readBytes: (p) => fs.readFileSync(p),
         writeText: (p, t) => fs.writeFileSync(p, t),
-        writeTextAtomic: (p, t) => atomicWrite(p, t),
+        writeTextAtomic: (p, t, mode) => atomicWrite(p, t, mode),
         readJson: (p) => { try {
             return JSON.parse(fs.readFileSync(p, "utf8"));
         }
@@ -611,5 +627,5 @@ function cmdPrep(args, depsOverride) {
 }
 module.exports = {
     ISSUE_RE, TOKENS, fenceMask, stampConfidence, trackerName, stampLine, applyStamp, applyTier, applyAdmissibility, readinessBlocks,
-    markerPath, stage, confirm, park, defaultDeps, cmdPrep,
+    markerPath, confirmedSourcePath, stage, confirm, park, defaultDeps, cmdPrep,
 };

@@ -3,6 +3,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 // === region:factory — apply the existing eligibility and next kernels to a scoped prep batch ===
 const run_wave_mode_1 = require("./run-wave-mode");
 const argv = require("./argv");
+const path = require("node:path");
+const capture = require("./decision-capture");
 const { findRoot } = require("./shared-infra");
 const { readStdinCapped, VALIDATE_MAX_BYTES } = require("./ratified-scope");
 const config = require("./config");
@@ -13,12 +15,12 @@ function object(value) {
 function strings(value) {
     return Array.isArray(value) && value.every((label) => typeof label === "string");
 }
-function prepQueue(input, prefix, names, nextStep, discovered) {
+function routeRows(input, prefix, names, nextStep, discovered, mode) {
     if (!object(input) || input.complete !== true || !Array.isArray(input.issues)) {
         throw new Error("expected complete:true and an ordered issues array");
     }
     const ids = new Set();
-    const candidates = new Map();
+    const routes = [];
     const name = (role) => names[role] ?? `${prefix}-${role}`;
     const automate = name("automate");
     const parked = name("parked");
@@ -36,23 +38,31 @@ function prepQueue(input, prefix, names, nextStep, discovered) {
             throw new Error(`duplicate issue at issues[${index}]`);
         ids.add(key);
         const normal = eligible.normalizeEligibilityLabels(row.labels, prefix, automate);
-        const [step, reason] = nextStep({
-            status: row.status, spec: row.spec, blocked: false,
-            eligible: eligible.automationEligible(normal, "opt-in", true) || discovered.has(row.id),
+        const labelEligible = eligible.automationEligible(normal, "opt-in", true);
+        const state = {
+            status: row.status, spec: row.spec, blocked: mode === "prep-queue" ? false : row.blocked,
+            eligible: labelEligible || discovered.has(row.id),
             parked: row.labels.includes(parked), ifEligible: false,
             awaitingSpecReview: row.labels.includes(awaitingReview) || row.awaiting_spec_review === true,
-        });
-        if (step === "error")
+        };
+        const [step, reason] = nextStep(state);
+        if (step === "error" && mode === "prep-queue")
             throw new Error(`issues[${index}]: ${reason}`);
-        if (row.status !== "backlog" && row.status !== "todo")
+        routes.push({ id: row.id, state, step, reason, normal, labelEligible, blocked: row.blocked, blockers: strings(row.open_blockers) ? row.open_blockers : undefined });
+    }
+    return routes;
+}
+function prepQueue(rows) {
+    const candidates = new Map();
+    for (const row of rows) {
+        if (row.state.status !== "backlog" && row.state.status !== "todo")
             continue;
-        if (step !== "prep" && !(step === "graft" && row.status === "todo"))
+        if (row.step !== "prep" && !(row.step === "graft" && row.state.status === "todo"))
             continue;
-        if (row.blocked && !strings(row.open_blockers))
+        if (row.blocked && !row.blockers)
             continue;
-        candidates.set(key, {
-            id: row.id, needsPrep: step === "prep",
-            blockers: strings(row.open_blockers) ? row.open_blockers.map(id => id.toLowerCase()) : [],
+        candidates.set(row.id.toLowerCase(), {
+            id: row.id, needsPrep: row.step === "prep", blockers: (row.blockers ?? []).map(id => id.toLowerCase()),
         });
     }
     // Only chains rooted in runnable work can enter the wave. Cycles and
@@ -70,9 +80,25 @@ function prepQueue(input, prefix, names, nextStep, discovered) {
         .filter(([key, row]) => reachable.has(key) && row.needsPrep)
         .map(([, row]) => row.id);
 }
-const usage = "usage: faff next prep-queue [--root DIR] [--run-dir DIR] < facts.json";
+// Readiness is a consult. Only the later tracker gate knows which action actually ran.
+function routeResults(rows, root, dir) {
+    if (dir) {
+        const run = path.basename(dir);
+        for (const row of rows) {
+            const record = (kernel, normalised_inputs, verdict) => {
+                const correlationId = capture.mintConsultCorrelationId(root, run, row.id, kernel);
+                capture.captureDecision({ kernel, normalised_inputs, verdict, issue: row.id, root, run, correlationId });
+            };
+            record("eligible", { labels: row.normal, automationDefault: "opt-in", trackerPresent: true }, { eligible: row.labelEligible });
+            if (row.step !== "error")
+                record("next", row.state, row.step);
+        }
+    }
+    return { routes: rows.map(({ id, step, reason }) => step === "error" ? { id, error: reason } : { id, next: step }) };
+}
 const spec = { flags: { "--root": { arity: 1 }, "--run-dir": { arity: 1 } }, positionals: { min: 0, max: 0 } };
-function cmdPrepQueue(args, nextStep) {
+function cmdPrepQueue(args, nextStep, mode = "prep-queue") {
+    const usage = `usage: faff next ${mode} [--root DIR] [--run-dir DIR] < facts.json`;
     const { values, errors } = argv.parseArgs(args, spec);
     if (errors.length)
         return argv.usageError(errors, usage);
@@ -87,12 +113,15 @@ function cmdPrepQueue(args, nextStep) {
         if (raw.over)
             throw new Error("facts exceed one MiB");
         const input = JSON.parse(raw.text);
-        process.stdout.write(JSON.stringify({ prep: prepQueue(input, prefix.prefix, labels.names, nextStep, (0, run_wave_mode_1.discoveredInWave)(root, values["--run-dir"] ?? process.env.FAFF_RUN_DIR)) }) + "\n");
+        const dir = values["--run-dir"] ?? process.env.FAFF_RUN_DIR;
+        const rows = routeRows(input, prefix.prefix, labels.names, nextStep, (0, run_wave_mode_1.discoveredInWave)(root, dir), mode);
+        const result = mode === "prep-queue" ? { prep: prepQueue(rows) } : routeResults(rows, root, dir);
+        process.stdout.write(JSON.stringify(result) + "\n");
         return 0;
     }
     catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
-        process.stderr.write(`faff next prep-queue: ${reason}\n`);
+        process.stderr.write(`faff next ${mode}: ${reason}\n`);
         return 2;
     }
 }

@@ -52,82 +52,35 @@ The WIP cap (principle 3) applies to `standup-digest` only — never to `build-q
 
 ## Re-homing gating chains into the stream they gate
 
-A **value stream** is a project / initiative with a machine-readable **Definition of Done**, a deliverable rather than a bucket. When grouping **surfaces** DoD presence, skip bare containers without one. Until the envelope supplies that marker, fall back to project/initiative grouping and **name the container in every finding** so a human can discount a non-deliverable boundary (step 1).
+For `pick-ordering` and `build-queue`, take each stream's external prerequisites into its critical path:
 
-A stream cannot finish until external blocking work ships. `pick-ordering` and `build-queue` therefore **re-home** its gating chain **into the stream itself** as owned critical-path work, rather than sequencing the stream while leaving cross-container blockers stranded.
-
-- **Gating blocker** — a ticket *outside* the stream that the stream's tickets are `blockedBy`, directly or transitively, and which must ship for the stream to complete.
-- **Gating chain** — the transitive `blockedBy` chain outside the stream, from the stream's direct blocker down to the deepest unstarted prerequisite.
-- **Re-home (verb)** — **reparent** that chain *into* the gated stream (a real container / `parentId` move, `blockedBy` edges preserved), deepest-first, rather than leaving it parked in its home container — then order it within the stream. Governed by the gateway topology-write-authority dial (see **Appetite integration**).
-- **Increment** — the thinnest set of work that lights up one observable unit of end-user value, possibly spanning multiple structural slices.
-
-**How the lens re-homes when answering `pick-ordering` / `build-queue` for a stream:**
-
-1. Identify stream membership from the workstream grouping it is handed. When the grouping surfaces DoD presence, a stream is a Definition-of-Done-bearing deliverable and a bare container is skipped; until it does, fall back to the project/initiative unit as the stream and name the container in the finding (so a non-cohesive, activity-named boundary is visible, not silently trusted).
-2. Walk `blockedBy` transitively *outward* from the stream's tickets toward the deepest unstarted prerequisite, stopping at the **deepest actionable** one. Defer cycles to the composed structural/topology floor's cycle detection — never order **or reparent** through a cycle (a member reachable only via a `circular-blocked` edge is left where it is and surfaces as the existing `circular-blocked` diagnostic for a human). A link that is externally blocked or otherwise not actionable stops the walk and is named as a dead-end (the deepest actionable prerequisite is the last reachable one before it).
-3. At acting appetite (per the gateway topology-write-authority dial — see **Appetite integration**), **reparent** each chain member not already homed for another stream **into the gated stream as critical path**, deepest-first — the deepest actionable prerequisite reparented ahead of the work it gates — with its `blockedBy` edges preserved. At surface-only appetite, present the same fold as a reordered view without writing the move.
-4. Emit a **principle-6** finding naming the chain, the gated stream, the deepest actionable prerequisite, and any dead-end.
-5. Order the combined set by **incremental end-user value** (principle 2), risk-aware (principle 7) — sequence to light up each increment, crossing structural slices as needed.
-
-**Why transitive, not direct-only.** A direct blocker may itself be blocked; walk to the deepest unstarted prerequisite for the next actionable pickup.
-
-**A blocker that gates two streams** is reparented **once**, into the earliest stream needing it, never double-homed: duplicate membership/WIP would misreport the work.
-
-**Re-homing reparents — governed by the gateway dial.** This is a real container / `parentId` move into the gated stream with `blockedBy` edges preserved, not just a reordered view. Gateway **Appetite for destruction → Topology-write authority** governs it: surface at `low`, act on clear chains at `high`, end-to-end at `full`; levels are not re-derived here. Its reversibility floor allows reparenting, never cancellation/deletion; its human-curated-structure floor limits writes to faff-authored topology, with human boundaries always propose-and-confirm. **Idempotent / anti-thrash:** re-read tracker state each pass. An already-homed blocker is no longer outside, so leave it there; never drag it in again or return it to its origin. Faff-beep-boop conflict analysis adds concurrent-safety serialisation downstream, never reparents or reorders.
-
-**Complementary outward direction.** **Cutting non-spine scope out of an MVP (rehome, never delete)** moves non-critical, non-blocking issues out. This inward walk pulls only `blockedBy` prerequisites; the sets are **disjoint**, so the directions never thrash.
+1. Use the supplied project/initiative grouping. Where DoD presence is supplied, skip containers without a machine-readable Definition of Done. Otherwise name the container in every finding so the human can correct the boundary.
+2. Walk live `blockedBy` edges outward to the deepest actionable unstarted prerequisite. Stop at an external or non-actionable blocker and name the dead end. Leave cycles to the structural floor's `circular-blocked` diagnostic. Never order or reparent through one.
+3. Put each external chain member into the earliest stream needing it, deepest first. Preserve `blockedBy` edges. At surface-only appetite show the reordered view. At acting appetite reparent into the stream under gateway **Topology-write authority**: clear chains at `high`, end-to-end at `full`. Human-curated boundaries always require confirmation. Re-read tracker state each pass and leave already-homed blockers in place.
+4. Emit a principle-6 finding naming the chain, gated stream, deepest actionable prerequisite and any dead end. Order by the thinnest observable end-user increment across slices, then account for risk (principles 2 and 7). Beep-boop conflict analysis adds concurrency-safe serialisation downstream.
 
 ## Cutting non-spine scope out of an MVP (rehome, never delete)
 
-Converge value early by shedding non-spine scope (principle 2). This complements **Re-homing gating chains into the stream they gate**: pull blockers in, **reparent non-critical issues out** into another deliverable. Reuse the same `parentId` move, reversibility floor and anti-thrash rules. Cutting scope and deleting it remain distinct:
+Cut only non-critical, non-blocking members. Both gates must clear:
 
-- **Lost scope** — cancel or delete an issue/workstream (irreversible; the work ceases to exist). Forbidden at every level, including `full` — the hard floor's existing never.
-- **Rehomed scope** — reparent a **non-critical** MVP issue (one *not* load-bearing on the MVP's Definition of Done) *out* into another **outcome-led, DoD-bearing project** (a `parentId` move, `blockedBy` edges preserved). Reversible ⇒ **permitted** under the gate below.
+- The MVP's remaining members can still satisfy its machine-readable DoD (`faff prdr`). Missing DoD: surface only. Keep the human-owned DoD fixed.
+- The destination is an outcome-led, DoD-bearing project, existing or proposed (e.g. harden the MVP). A thematic bucket or project-less Backlog cannot receive an MVP cut.
 
-**The gate — both must hold before any cut:**
-
-1. **DoD still satisfied** — after removing the issue, the MVP container's Definition of Done remains satisfiable by its remaining members (read against the `prdr-author` / `faff prdr` DoD machinery). If the MVP has no machine-readable DoD to read, the gate cannot clear ⇒ surface only.
-2. **Real deliverable home** — the target is itself an outcome-led project carrying a DoD (an existing one, or a proposed follow-up such as *harden / enhance / simplify the MVP*) — **never** the void (parentless / backlog) and **never** a thematic / activity bucket.
-
-**Per level** (the lens's flavour of the gateway **Appetite for destruction → Topology-write authority** dial — the levels are not re-derived here): `low` / `medium` **surface** the cut candidate + its proposed home as a finding, zero topology writes; `high` (default) **proposes** the cut + home and the human confirms the DoD-still-satisfied judgement, then the issue is reparented out, logged; `full` **acts** — evaluates the DoD gate and reparents in one pass, logged (cut + rehome together). A cut is a judgement, so it is never an autonomous reparent without the DoD gate clearing.
-
-**Reversibility floor (reused, not a new invariant).** Reparenting is reversible and allowed; cancellation/deletion loses scope and is always forbidden. This applies the gateway floor to cuts. The human-owned DoD remains the ceiling: move work between containers, never redefine the ends.
-
-**Idempotent / disjoint from the inward walk.** Re-read tracker state each pass: an issue moved out is no longer an MVP member or cut candidate. The inward walk pulls only `blockedBy` prerequisites, never these non-critical issues. The disjoint directions converge without A→B→A thrash.
-
-**Anti-pattern.** A cut to "no home" (parentless / backlog-void) or into a thematic bucket is **lost scope wearing a reparent's clothes** — the work loses its deliverable and its DoD. The real-home requirement forbids it.
+At `low` / `medium`, surface the candidate and home. At `high`, propose both and obtain human confirmation of the DoD judgement before reparenting. At `full`, evaluate the gate and reparent in one pass. Log each move and preserve blocker edges. Human-curated boundaries still require confirmation. Never cancel or delete scope. Re-read membership each pass: an issue already moved out cannot be cut again, and only gating prerequisites move inward.
 
 ## Default landing — new work to project-less Backlog
 
-This lens owns `ticket-shaping` landing, not the orchestrator. Newly captured or unsequenced work defaults to **project-less Backlog**. If the brief names one coherent, currently-actionable outcome that can be sequenced now, propose an outcome-named project (principle 1). Otherwise propose no container; sequencing into a project is a later tidy / plot / methodology step. Explicit "under new project" remains a human/`/faff-plot` choice; greenfield kickoff is exempt as explicit project creation. Execution-discovered and methodology-fill tickets use the same project-less Backlog default, never automatic filing into a standing project.
-
-**Why.** Capture-time project filing inflates convenient projects and hides blockers. Human-owned Backlog inflow preserves legibility as topology-write power grows: gateway **Appetite for destruction → Topology-write authority**, matched-pair legibility-preserver.
-
-**Appetite.** `low` — surface the recommendation only; the human places the ticket (zero topology writes). `medium` and up — apply the default: new captured work is shaped project-less in Backlog (the dial's named low-judgement default-landing op). This composes with the **Appetite integration** below and never reparents an existing ticket.
+For `ticket-shaping`, place new or unsequenced work, including execution discoveries and methodology-fill tickets, in project-less Backlog. If the brief names one coherent, actionable outcome that can be sequenced now, propose an outcome-named project. Explicit human/plot project creation and greenfield kickoff retain their requested placement. At `low`, recommend placement to the human; at `medium` and above apply the Backlog default. This creation rule never reparents existing tickets.
 
 ## Converting a thematic project to outcome-led
 
-Agile projects must be **outcome-led**. Grouping by capability, layer, technology or theme belongs to **structural** topology, not an agile shippable outcome. Diagnose that grouping error as `backlog-diagnostics` **thematic-project** and use the convert path below.
+In agile `backlog-diagnostics`, flag a capability, layer, technology or thematic grouping using the project name and the spread of member outcomes. A supplied real outcome DoD exempts the project. Otherwise name the project and the observed spread. Explain why its tickets lack one sequencable outcome and offer conversion; renaming alone cannot change their grouping. Preserve the structural cycle and ghost-project diagnostics.
 
-**Sharper than Principle 1.** Principle 1 fixes activity names by renaming. This tests the grouping itself: even "Verifiable delivery" is invalid if thematic. Convert its homes to outcomes; renaming alone cannot fix it.
+1. Leave Done/Cancelled tickets and their history in place. Map every live ticket to the outcome project it serves, whether the MVP or a follow-up such as hardening. Preserve blocker edges when reparenting.
+2. Place each live ticket without an outcome home in plain project-less Backlog for later sequencing. This is the conversion remainder; an MVP cut requires a deliverable home.
+3. Only once every live ticket has a destination and the shell is drained may it be retired (completed/closed). Retain the shell and its history; never delete or cancel it. On later passes leave retired shells and rehomed tickets in place.
 
-**Detection.** Flag grouping by capability / system layer / technology area / theme rather than a user-facing or business outcome. Unlike Principle 1's name test, use the name + member-outcome spread as observable evidence, and **name the project in every finding** for human correction. A surfaced real outcome DoD exempts the project; absent that signal, use name + spread and name the project, as in **Re-homing gating chains into the stream they gate**. This is additive; never change structural cycle / ghost-project detection.
-
-**Diagnosis template** (the three-part educational shape):
-> _"Project '[name]' groups by [capability / layer / theme], not by a shippable outcome. Under the agile lens you can't sequence inside it — there's no single outcome these tickets converge on, so 'done' for the project is undefined. Convert it: rehome each live ticket into the outcome project it serves (the MVP, or a follow-up harden / enhance / simplify outcome project), land the rest in plain backlog until it's sequencable, then retire the drained shell."_
-
-**The convert path** (governed by the gateway dial; runs only under the agile lens):
-
-1. **Identify the live work** — the project's non-terminal tickets. Terminal tickets (Done / Cancelled) stay put as historical record; conversion never reopens them.
-2. **Rehome each live ticket into the outcome project it serves** via the **reparent primitive** (**Re-homing gating chains into the stream they gate** — the structural `parentId` / project-membership move, `blockedBy` edges preserved). The outcome home is the MVP it belongs to, or a follow-up outcome project (*harden / enhance / simplify the MVP*). A reparent into another *real* outcome home is **rehomed** scope, not **lost** scope, so it stays on the permitted side of the **Cutting non-spine scope out of an MVP (rehome, never delete)** line.
-3. **Land the remainder in plain backlog** — any live ticket with no outcome home yet is reparented to **no project, plain Backlog** via the **Default landing — new work to project-less Backlog** rule, never into another thematic bucket and never into the void. It waits there until a later tidy / plot / methodology pass can sequence it into an outcome.
-4. **Retire the drained shell** — once the project holds no live work, retire / close the now-empty project (a reversible state move — a drained shell moves to a completed/closed state, the de-inflating retirement, not a delete). The shell and its terminal history survive; only its role as a live grouping unit ends.
-
-**No scope is ever lost.** Place every live ticket in an outcome project or plain backlog before retiring the shell. Never retire a shell that still holds live work.
-
-**Per level** (the lens's flavour of the gateway **Appetite for destruction → Topology-write authority** dial — the levels are not re-derived here): `low` **diagnoses only** — surface the thematic-project finding + the offered conversion, zero writes; `medium` surfaces the finding with the recommended conversion, no reparent / retire (conversion is a high-judgement op); `high` (default) **proposes the conversion** — the per-ticket rehome plan + remainder-to-backlog + shell retirement, acting on the clear rehomes and proposing the judgement where the outcome home is ambiguous; `full` **converts in one pass** — rehome all live work, land the remainder, retire the drained shell, fully logged.
-
-**Invariants, inherited from the dial (named, not restated):** reversibility (retire / close, never cancel / delete — at every level including `full`); idempotent / anti-thrash (a converted project stays converted — a retired drained shell is recognised as already-converted next pass, a rehomed ticket does not bounce back into a thematic home); the human-curated-structure floor (a project a human curated as a deliberate grouping stays propose-and-confirm at every level).
+At `low`, diagnose and offer conversion. At `medium`, recommend it without writes. At `high`, propose the per-ticket plan, Backlog remainder and eventual retirement, acting on clear rehomes and asking about ambiguous destinations. Only `full` retires the drained shell, completing and logging the whole conversion. A deliberately human-curated grouping always needs human confirmation.
 
 ## Proposing outcome-led groupings for loose work
 

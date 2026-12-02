@@ -539,3 +539,16 @@ test("author reports the same DONE human-marker failures as the actual lights-ou
     assert.deepEqual(verdict(author).major, failing.map(({ id, detail }) => ({ done_check: id, detail })));
   }
 });
+
+test("author catches a misplaced human marker before the frozen human-only set drops it", () => {
+  const misfiled = "[ac-8] The pull request is merged by a person. needs-human: the project requires human merge.";
+  const findings = verdict(run(["--author-diagnostics"], s0Plus(misfiled))).major;
+  assert.ok(findings.some(f => f.done_check === "human-marker-position" && f.detail.includes("pull request")));
+  for (const text of [
+    "[ac-8] needs-human: a person reviews and merges the PR.",
+    "[ac-8] The parser MUST preserve the literal `needs-human:` string.",
+  ]) {
+    const corrected = verdict(run(["--author-diagnostics"], s0Plus(text))).major;
+    assert.ok(!corrected.some(f => f.done_check === "human-marker-position"));
+  }
+});

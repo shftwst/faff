@@ -59,7 +59,7 @@ Surface every park, autonomous or interactive: overnight `/faff-beep-boop`, manu
 **The `faff-parked` label is authoritative, not run logs.** Every autonomous or interactive park applies it (gateway → **Park / Unpark protocol**); query it to catch both:
 
 - **Tracker query for issues tagged `faff-parked`** (or the tracker's equivalent label) — the authoritative source; covers interactive *and* autonomous parks.
-- The most-recently-modified `.faff/runs/*/summary.md` (if any run logs exist) — used only to enrich autonomous parks with a log path. Pick by mtime, not name — run-id mint formats vary and are not load-bearing here. Use `Bash(ls -t "$PWD/.faff/runs/" 2>/dev/null)` to check for existence — do **not** use Glob, which silently misses dot-prefixed directories in some environments (e.g. Docker containers). A missing or unreadable run-log directory **never** suppresses this section — the label query still runs.
+- For autonomous park context, run `faff run read-latest-summary` once. Use the returned summary, or inspect park evidence at its path when only the byte count is returned. On null or fault, report the live labelled parks and leave their origin unknown.
 
 For each parked issue, surface:
 - Issue id and title

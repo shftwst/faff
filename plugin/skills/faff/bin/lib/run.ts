@@ -10,6 +10,7 @@ import { cmdWaveMode } from "./run-wave-mode";
 import { cmdWaveConsult } from "./run-wave-consult";
 
 interface RunSummaryApi {
+  cmdReadLatestSummary(args: string[]): number;
   cmdRunReconcile(args: string[]): number;
   cmdRunSummary(args: string[]): number;
 }
@@ -45,6 +46,7 @@ const VERBS: { [verb: string]: (args: string[]) => number } = {
   preflight: cmdRunEntryPreflight,
   "wave-consult": cmdWaveConsult,
   "wave-mode": cmdWaveMode,
+  "read-latest-summary": (args) => runSummary.cmdReadLatestSummary(args),
 };
 
 const RUN_USAGE = `usage: faff run <verb> [args...] — registered verbs: ${Object.keys(VERBS).join(", ")}`;

@@ -87,7 +87,7 @@ function exampleCycle(members, blockedBy) {
     }
     throw new Error("cyclic component has no witness");
 }
-function countDependents(root, dependents) {
+function reachableDependents(root, dependents) {
     const visited = new Set([root]);
     const pending = [root];
     for (const issue of pending) {
@@ -98,7 +98,8 @@ function countDependents(root, dependents) {
             pending.push(dependent);
         }
     }
-    return visited.size - 1;
+    visited.delete(root);
+    return visited;
 }
 function record(value) {
     return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -110,7 +111,7 @@ function id(value) {
         return value;
     throw new Error("expected nonempty string or nonnegative safe integer issue ID");
 }
-function observe(input, cycles, unlock) {
+function observe(input, cycles, unlock, details) {
     if (!record(input) || !Array.isArray(input.issues) || !Array.isArray(input.live_edges)) {
         throw new Error("expected issues and live_edges arrays");
     }
@@ -119,18 +120,23 @@ function observe(input, cycles, unlock) {
     if (active.size !== ids.length)
         throw new Error("duplicate issue ID");
     const live = [];
+    // Outside blockers still gate their in-scope dependent, even though walks stop at scope.
+    const blockers = details ? graph(ids) : null;
     for (const edge of input.live_edges) {
         if (!Array.isArray(edge) || edge.length !== 2)
             throw new Error("expected [issue, blocker] edge");
         const issue = id(edge[0]), blocker = id(edge[1]);
         if (!active.has(issue))
             throw new Error("edge source is outside the active issues");
+        blockers?.get(issue)?.add(blocker);
         if (active.has(blocker))
             live.push([issue, blocker]);
     }
     const dependents = graph(ids, live.map(([issue, blocker]) => [blocker, issue]));
-    if (!unlock && input.roots !== undefined)
-        throw new Error("roots only apply to --unlock");
+    if (!unlock && !details && input.roots !== undefined)
+        throw new Error("roots require an unlock query");
+    if (details && !Array.isArray(input.roots))
+        throw new Error("--unlock-details requires explicit roots");
     const observations = {};
     if (cycles) {
         // Sort witnesses by ID, including when caller page order changes.
@@ -141,29 +147,50 @@ function observe(input, cycles, unlock) {
             .sort(([left], [right]) => left === undefined || right === undefined ? 0 : compare(left, right))
             .map(members => ({ members, witness: exampleCycle(members, blockedBy) }));
     }
-    if (unlock) {
+    if (unlock || details) {
         if (input.roots !== undefined && !Array.isArray(input.roots))
             throw new Error("expected a roots array");
         const roots = input.roots?.map(id) ?? ids;
         if (roots.some(root => !active.has(root)))
             throw new Error("root is outside the active issues");
-        observations.unlock_counts = [...new Set(roots)].sort(compare).map(root => [root, countDependents(root, dependents)]);
+        if (unlock)
+            observations.unlock_counts = [];
+        if (details)
+            observations.unlock_details = [];
+        let detailBytes = 0;
+        for (const root of [...new Set(roots)].sort(compare)) {
+            const reachable = reachableDependents(root, dependents);
+            observations.unlock_counts?.push([root, reachable.size]);
+            if (blockers && observations.unlock_details) {
+                const members = [...reachable].sort(compare);
+                const immediate = members.filter(issue => {
+                    const liveBlockers = blockers.get(issue);
+                    return liveBlockers?.size === 1 && liveBlockers.has(root);
+                });
+                const row = { root, dependents: members, ready_after_root: immediate };
+                detailBytes += Buffer.byteLength(JSON.stringify(row)) + 1;
+                if (detailBytes > 1024 * 1024)
+                    throw new Error("unlock details exceed one MiB; query fewer roots");
+                observations.unlock_details.push(row);
+            }
+        }
     }
     return observations;
 }
-const spec = { flags: { "--cycles": { arity: 0 }, "--unlock": { arity: 0 } }, positionals: { max: 0 } };
-const usage = "usage: faff planning-graph [--cycles] [--unlock] < facts.json";
+const spec = { flags: { "--cycles": { arity: 0 }, "--unlock": { arity: 0 }, "--unlock-details": { arity: 0 } }, positionals: { max: 0 } };
+const usage = "usage: faff planning-graph [--cycles] [--unlock] [--unlock-details] < facts.json";
 function cmdPlanningGraph(args) {
     const { values, errors } = parseArgs(args, spec);
     const cycles = values["--cycles"] === true, unlock = values["--unlock"] === true;
-    if (errors.length || (!cycles && !unlock))
+    const details = values["--unlock-details"] === true;
+    if (errors.length || (!cycles && !unlock && !details))
         return usageError(errors, usage);
     try {
         const input = readValidateInput(null);
         if (!input.ok)
             throw new Error("graph exceeds one MiB");
         const data = JSON.parse(input.text);
-        process.stdout.write(JSON.stringify(observe(data, cycles, unlock)) + "\n");
+        process.stdout.write(JSON.stringify(observe(data, cycles, unlock, details)) + "\n");
         return 0;
     }
     catch (error) {

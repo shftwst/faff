@@ -7,189 +7,90 @@ judgement_seam: gloss, explanatory-order
 
 # faffidavit-rendering
 
-Defines rendering for every faff sub-skill and validates or normalises its drafts. Set `slots.rendering_adaptor` to replace the default form rules and validation.
+Defines and normalises human-facing presentation for all sub-skills. Replace through `slots.rendering_adaptor`. Applies to terminal output, tracker descriptions and comments; skill source and internal `.faff/` logs are exempt. Each emitter applies the rules before printing or writing.
 
 ## No internal contract
 
-Rendering transforms supplied content for human readers. No pipeline code branches, counts or gates on its appearance. Unlike routing or producer contracts, it has no fixed internal contract. Changing its form rules cannot change workflow decisions.
-
-## Two faces
-
-- **Define:** callers read the form, synthesis and density rules and render accordingly.
-- **Validate / normalise:** given a draft, report violations or rewrite its presentation. Preserve its facts and recommendations; do not make new delivery decisions. Rendering remains one adaptor, not a separate producer or voice slot.
-
-## Scope
-
-Applies to terminal output, tracker descriptions and tracker comments. Excludes skill source files (`skills/*/SKILL.md`) and internal `.faff/` logs. Each emitting skill runs the final normalise pass before printing or writing; there is no central emit point.
+Presentation has no fixed pipeline contract. Preserve supplied facts, recommendations, decisions and machine-readable content. Keep approved or digest-bound artifacts byte-exact; format surrounding commentary separately. Flag a conflict for the producer before changing verified content.
 
 ## Voice
 
-The fixed voice source is repository-root `AGENTS.md`, section `# Writing style`. Follow it without copying its rules here. Gateway **Producer dispatch → Voice clause** owns the pointer injected into durable-prose dispatches, including the engine-lane carrier.
+Follow repository-root `AGENTS.md`, section `# Writing style`. Gateway **Producer dispatch → Voice clause** supplies that pointer to durable-prose producers, including engine lanes. Read the source fresh each dispatch. Replacing this adaptor changes form rules; the voice-source path stays fixed.
 
-A project changes voice by editing that section, read fresh on the next dispatch without caching. Swapping `rendering_adaptor` changes form and validation, never the voice-source path: dispatch sites stamp that pointer without reading this adaptor first.
+## Concise, self-contained output
 
-## Prose skimmability
-
-Rewrite violations:
-
-- Three or more enumerable items become a markdown list, never a comma- or middle-dot run-on. Two may stay inline.
-- Use bold-lead bullets, `- **Label:** detail`, for scannable items.
-- Keep a prose block within roughly three sentences or four lines, then split it into paragraphs or a list. Diagnosis, decisions and next actions may remain prose within that cap.
-
-## Output token economy
-
-Rewrite to remove preambles/postambles, echoes of the request, explanations of what a list/visual/diff already shows, and hedge or qualifier padding. Start with the substance and stop when it ends. A gloss of what shipped, diagnosis and a next action remain useful content; retain them where needed.
-
-## Visualisation over prose
-
-Render structure as a compact visual: chains, partitions, cycles, queues, workstreams, gate maps and dependency graphs. Use prose for diagnosis, decisions and next actions. A reader should be able to check the structure by pointing at the visual without rereading explanatory prose.
+Remove ceremony, request echoes, hedging, repeated tickets and narration of what a visual already shows. Retain the context, reason and next action the reader needs to understand the result without opening the tracker or asking for background. Explain unfamiliar terms where used. Keep paragraphs within roughly three sentences or four lines. Render three or more enumerable items as a list; use bold leads when they help scanning.
 
 ## Canonical visual forms
 
-The catalogue is closed. Add any required new form here before a caller uses it; never invent one inline.
+Prefer diagrams, tables and charts to prose for structure, relationships, comparisons and measurements. Show cycles and dependencies visually with accurate edge direction and a legend where needed. Keep prose for diagnosis, decisions and next actions. Start a long report with a ten-second prose summary.
 
-**(a) Cycle bracket:** inline cycles, collision-group serialisation or dependency chains with three or more items. Use prose for a two-item dependency.
+Use these forms. Add new forms here before callers use them.
 
-```
-[ISSUE-AA → ISSUE-BB → ISSUE-CC → ISSUE-AA]
-```
+- **(a) Cycle bracket.** Compact cycles, collision groups and chains of three or more items. Explain a simple two-item dependency in prose when that is clearer.
 
-**(b) Cycle box:** cycles with four or more edges, or branching that makes a bracket unreadable.
+  ```text
+  ISSUE-AA → ISSUE-BB → ISSUE-CC → ISSUE-AA
+  ```
 
-```
-ISSUE-AA ──► ISSUE-BB ──► ISSUE-CC
-   ▲                          │
-   └──────────────────────────┘
-```
+- **(b) Cycle box.** Four or more edges, or branching that makes a bracket unreadable. Show every edge and its meaning.
 
-**(c) Queue partition grid:** queues and build summaries. Each ID has a one-line synthesis gloss.
+  ```text
+  ISSUE-AA ──► ISSUE-BB ──► ISSUE-CC
+     ▲                          │
+     └──────────────────────────┘
+  ```
 
-```
-fire-and-forget (independents)        likely-fire (serialised)
-  ISSUE-XX  Login form                  [ISSUE-A → ISSUE-B]   src/auth/
-  ISSUE-YY  Session refresh             [ISSUE-C → ISSUE-D]   db migrations
-```
+- **(c) Queue partition grid.** Independents and serialised collision groups, each with a nearby issue gloss. Identify the shared surface for a collision group.
+- **(d) Workstream lane.** Initiative, Now/Next/Later projects, status, IDs and structural gaps.
+- **(e) Gate fire-status table.** Gate, whether it can fire, and the reason.
+- **(f) Measurement chart.** Label metric, units, comparison baseline and scale. Use supplied values, with unknowns and estimates marked. Keep exact values readable beside bars or points. Preserve uncertainty and distinguish populations.
 
-In a dense diagram, ground each ID's gloss subject nearby and key consequence footnotes by ID.
-
-**(d) Workstream lane:** initiative and Now/Next/Later stages, status, issue IDs and structural gaps.
-
-```
-Initiative: Audit reliability
-
-Now    Logging cleanup            [started]   ISSUE-XX, ISSUE-YY
-Next   Audit log retention        [planned]   ISSUE-ZZ
-Later  (no project planned)        structural gap
-```
-
-**(e) Gate fire-status table:** gate, current fireability and reason. Apply the table-width rule below when notes are long.
-
-```
-| Gate                 | Fireable? | Notes           |
-|----------------------|-----------|-----------------|
-| Logging → Retention  | Yes       | Logging shipped |
-| Retention → Audit    | Blocked   | Missing project |
-```
-
-Examples show schematic IDs; real output must use existing IDs with the grounding required below.
-
-## When prose still wins
-
-1. The synthesis gloss: a plain-English description of the work.
-2. Diagnosis and recommendation lines: what to do with the structure.
-3. TL;DR: a prose summary readable in ten seconds, before visuals.
+Use real IDs in live output. The examples above use schematic IDs only. Ground diagram nodes nearby and key consequence footnotes by ID. A visual carries the relationships; avoid repeating every edge in prose.
 
 ## Lead with the load-bearing model
 
-An explanation of a mechanism, decision or diagnosis begins with the source's governing idea in plain language. Then order the content as concrete mechanism, how it is measured/used, and what it means.
-
-Hoist an existing statement; never invent a governing model. If none exists, flag `where → no load-bearing model to lead with` for the producer. This changes which prose leads, not the TL;DR's prose-first rule.
+Lead with the result or decision. For explanations, lead with the source's governing idea, then the mechanism, measurement and consequence. Hoist supplied meaning; flag a missing governing explanation for the producer.
 
 ## Synthesis — the issue-gloss contract
 
-Every rendered issue carries its real tracker ID, a one-sentence plain-English gloss of the work, and a consequence only when the unlock chain is non-trivial. This applies everywhere issues are named: findings, briefs, diagnoses, queues, workstreams and verdicts. For a plain issue gloss, put one sentence beside the ID; do not repeat it as both a title and a body. Briefly explain an unfamiliar work term within that sentence: memoising reuses a computed result, for example. Tight queue clauses and dense-diagram subjects remain the exceptions below.
+Every rendered issue needs its real tracker ID and a plain-English description of the work at first mention. A reader must understand what it does, its current relevance and any necessary background without opening the tracker. Later references may use the bare ID within that output; re-ground it when a new section needs context.
 
 ### Canonical rendering
 
-```
-ISSUE-XX: Structured logging across the request path
-  Wire logging into every API handler so user ID, trace ID and route attach
-  automatically. The downstream alerting work can then use a real log schema.
-```
+`ISSUE-XX  Attach user ID, trace ID and route to API logs so failures can be traced across requests.`
 
-In a tight queue or ready list, compress the gloss to a clause. In dense grids or diagrams, show the gloss subject and put any consequence in a one-line footnote keyed by ID. Keep the consequence about what becomes possible, not a bare count.
-
-### First-mention grounding
-
-Put the gloss at an ID's first appearance. Later references in the same whole output may use the bare ID. An ID that is only ever bare violates the mechanical floor: insert its gloss at first mention when derivable, otherwise flag it.
-
-Grounding once does not waive the reader test. Re-ground a later reference when its new section would otherwise be unintelligible.
+Use one sentence per gloss. In tight queues, use a clause; dense diagrams may use a nearby subject and an ID-keyed consequence footnote. Avoid repeating a gloss as both title and body.
 
 ### Generation source order
 
-1. The spec's one-line summary, if present.
-2. The issue title plus the spec's first two or three sentences.
-3. The issue title plus description when no spec exists.
-
-Paraphrase rather than truncating the title. Replace shorthand such as "as discussed" with its meaning. Preserve the work's own terms, such as rate limiting, cold start or memoising, and explain around them so the reader can match the gloss to the ticket.
+Use the spec's one-line summary first; otherwise use the title plus the spec's opening sentences, or the description when no spec exists. Paraphrase the work instead of truncating a title. Replace shorthand such as "as discussed" with its actual meaning.
 
 ### Humanisation rule
 
-A reader without the project's CLAUDE.md, methodology spec or ADR archive must understand the finding. Rewrite when they cannot.
-
-- Explain what a principle, ADR, trigger, criterion or gate says; its number cannot substitute for that explanation. A reference alongside the explanation is allowed for traceability.
-- Name what each PR or step ships; avoid schematic ranges that hide the work.
-- Use real tracker/PR IDs. Never present invented sub-ticket IDs or placeholder ranges as live identifiers; describe the planned work until real IDs exist.
-- Explain what happened in human terms instead of making an internal label the subject.
-- Short, descriptive finding categories such as "sub-ticket gap" and "repeat-park" are allowed.
-- Surface checkable nouns already in the source: actual fields, files and subsystems. Preserve `cache_read_input_tokens` when that is the field involved. Never invent a precise field, file or number when the source supplies only an abstraction.
+- Explain a principle, criterion, gate or decision where it matters. A number or archive reference alone supplies insufficient context.
+- State what each PR or step delivers. Use existing IDs; describe planned work until its IDs exist.
+- Preserve source terms and concrete fields, files and subsystems. Explain unfamiliar terms, for example memoising reuses a computed result. Never invent a precise name or number.
+- Describe the human consequence of an internal state. Short categories such as "sub-ticket gap" and "repeat-park" are allowed when understandable.
 
 ### Unlock-chain language
 
-Include a consequence only for at least two direct dependents, or a dependent that itself gates at least two more issues. One isolated dependent gets no consequence line.
+Add a consequence for at least two direct dependents, or one dependent that itself gates at least two others. Explain what becomes possible, such as "Alerting can now use the log schema". A bare unlock count is insufficient; one isolated dependent needs no consequence line.
 
-Say what becomes possible, for example "The downstream alerting work can use a real log schema." A bare "Unlocks 3 issues" is insufficient.
+### Honesty and reuse
 
-### Honesty escape hatch
-
-State source ambiguity explicitly rather than resolving it without evidence: "Spec ambiguous: extend the logger or replace it; gloss reflects the title only."
-
-### Caching
-
-Reuse an issue's gloss within one invocation. Never cache it across invocations; fetch current tracker state each time.
-
-### Consumption
-
-Every sub-skill naming an issue applies this contract. Its `Output Format` points to `rendering_adaptor → Synthesis` instead of copying these rules.
+State source ambiguity, for example "The spec leaves logger extension versus replacement unresolved; this gloss follows the title." Flag missing context for the producer. Reuse a gloss within one invocation; use current tracker state on the next invocation. Every sub-skill naming issues follows this section rather than copying it.
 
 ## Tabular data: markdown tables vs definition lists
 
-Replace a markdown table when any cell exceeds roughly 30 characters, contains multiple sentences, or the whole table including separators likely exceeds roughly 80–120 characters. Short labels and counts stay in a markdown table when none of those conditions apply.
-
-For a replacement, make each row a block of `Key: value` lines. Lead with the primary identifier, then carry every remaining column. Separate rows with `─` repeated 40 times, never markdown `---`, which can disappear as a horizontal rule in terminal chat panes.
-
-```
-Ticket: ISSUE-X
-Title: Move the prompt files and their code generation
-State: Done
-Scope: Prompt location changed; stage logic retained
-────────────────────────────────────────
-Ticket: ISSUE-Y
-Title: Relocate the envelope wrapper and worker
-State: Done
-Scope: Wrapper location changed; stage logic retained
-```
-
-The scope exclusions above apply: skill documentation may keep wide specification tables, and internal logs are unconstrained.
+Use tables for compact comparisons, labels and counts. When any cell exceeds roughly 30 characters, spans multiple sentences, or makes a row exceed roughly 80–120 characters, replace the table with one block per row. Lead with its primary identifier and carry every column as `Key: value`. Separate blocks with 40 `─` characters. Preserve relationships and comparison context when reflowing. Skill documentation and internal logs are exempt.
 
 ## Density caps
 
-- **Cycles:** at most three visualisations per output. Remaining cycles are ID-only one-liners with `(see structural diagnostics log)`; ground those IDs elsewhere in the output.
-- **Queue grid:** at most ten visible rows; show `(+ N more)` and put the full list in the log.
-- **Workstream lane:** at most seven initiatives in the live view; put the remainder in the log.
+- Show at most three cycle diagrams, then ID-only cycle lines with `(see structural diagnostics log)`. Ground their IDs elsewhere in the output.
+- Show at most ten queue rows and seven initiatives per live view. Mark the exact remainder count and keep the complete list in the log.
+- Retain the decision-relevant diagnosis and context in the live output when the full enumeration overflows.
 
 ## Validation / normalise
 
-Before emission, or when explicitly invoked, check the draft against all rules above: voice, scope, skimmability, ceremony, visual form, table thresholds, density, issue grounding, explanation order and concrete source nouns.
-
-Return either `where → which rule → the fix` violations or the corrected block, as requested. Skimmability and token-economy violations are rewritten. Hoist a supplied governing statement, insert derivable glosses, and surface source nouns; flag missing source information rather than fabricating it. Preserve meaning and recommendations throughout.
+Given a draft, return the requested corrected block or `where → rule → fix` violations. Check voice, scope, economy, visual forms, table width, caps, first-mention glosses, explanatory order and source-grounded details. Rewrite presentation violations, preserve meaning and recommendations, and flag missing facts for the producer. Apply this pass before emission.

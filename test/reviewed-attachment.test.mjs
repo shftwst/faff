@@ -228,3 +228,39 @@ for (const owned of [true, false]) test("explicit root can write review evidence
   assert.equal(a.status, "prepared", JSON.stringify(a));
   assert.ok(existsSync(a.evidence_path));
 });
+
+for (const gitOnly of [false, true]) {
+  test("confirmed source survives producer cleanup through review and guarded staging, git-only=" + gitOnly, t => {
+    const f = fixture(t, { owned: true, gitOnly, body: spec.replace("Keep both entries.", "Keep both café entries.  \r") });
+    const original = readFileSync(f.file);
+    const stored = gitOnly ? f.store : join(f.root, ".faff", "prep", issue + ".confirmed.md");
+    assert.deepEqual(readFileSync(stored), original);
+    if (!gitOnly) assert.equal(statSync(stored).mode & 0o777, 0o600);
+    rmSync(f.file);
+    const approval = f.round(approve, f.flag).attachment;
+    assert.equal(approval.status, "prepared", JSON.stringify(approval));
+    assert.equal(approval.source_sha256, digest(original));
+    const staged = f.stage(approval.spec_path, "--reviewed");
+    assert.equal(staged.token, gitOnly ? "attached" : "ready-to-post");
+  });
+}
+
+for (const fault of ["source edited", "retained copy edited", "digest mismatch", "foreign owner", "unconfirmed", "old marker"]) {
+  test("retained tracker source refuses " + fault, t => {
+    const f = fixture(t, { confirmed: fault !== "unconfirmed", owned: true });
+    if (fault === "source edited") writeFileSync(f.file, "new local draft");
+    else rmSync(f.file);
+    if (fault === "retained copy edited") writeFileSync(join(f.root, ".faff", "prep", issue + ".confirmed.md"), "other");
+    if (fault === "old marker") {
+      const m = json(f.marker);
+      delete m.confirmed_source;
+      writeFileSync(f.marker, JSON.stringify(m));
+    }
+    const marker = readFileSync(f.marker);
+    const a = f.round(approve, fault === "digest mismatch" ? ["--prepare-attachment", "a".repeat(64)] : f.flag,
+      fault === "foreign owner" ? { FAFF_SESSION_ID: "peer" } : {}).attachment;
+    assert.equal(a.status, "stale");
+    assert.deepEqual(readFileSync(f.marker), marker);
+    assert.ok(!readdirSync(f.dir).some(n => n.startsWith("attachment-")));
+  });
+}

@@ -59,7 +59,7 @@ type PrepDeps = {
   readText(p: string): string;
   readBytes(p: string): Buffer;
   writeText(p: string, t: string): void;
-  writeTextAtomic(p: string, t: string): void;
+  writeTextAtomic(p: string, t: string, mode?: number): void;
   readJson(p: string): unknown;
   writeJsonAtomic(p: string, obj: unknown): void;
   identity(): { harness: string; model: string };
@@ -295,6 +295,7 @@ function readinessBlocks(text: string): string[] {
 // Procedures over injected dependencies.
 // ---------------------------------------------------------------------------
 const markerPath = (root: string, issue: string): string => path.join(root, ".faff", "prep", `${issue}.json`);
+const confirmedSourcePath = (root: string, issue: string): string => path.join(root, ".faff", "prep", `${issue}.confirmed.md`);
 
 function stage(opts: StageOpts, deps: PrepDeps): PrepResult {
   const { issue, specPath, mode, gitOnly, gateHistory, extractionPath, root } = opts;
@@ -431,7 +432,13 @@ function confirm(opts: { issue: string; commentId: string; root: string; reviewe
       if (state.action !== "reconcile") return errored(issue, "stale-reviewed-attachment: expected pending tracker post");
     } catch (e) { return errored(issue, "stale-reviewed-attachment: " + (e instanceof Error ? e.message : String(e))); }
   }
-  const next = { ...m, attached: true, comment_id: commentId, attached_at: deps.now() };
+  // Producers may remove their temporary output as soon as the tracker post is confirmed.
+  // Bind a retained copy to this marker only after verifying the exact staged bytes.
+  if (m.mode === "tracker") {
+    try { deps.writeTextAtomic(confirmedSourcePath(root, issue), body.toString("utf8"), 0o600); }
+    catch (e) { return errored(issue, `confirmed-source-unwritable: ${prop(e, "code") || prop(e, "message")}`); }
+  }
+  const next = { ...m, attached: true, ...(m.mode === "tracker" ? { confirmed_source: true } : {}), comment_id: commentId, attached_at: deps.now() };
   try { deps.writeJsonAtomic(markerPath(root, issue), next); } catch (e) { return errored(issue, `marker-unwritable: ${prop(e, "code") || prop(e, "message")}`); }
   return result(issue, "attached", { spec_sha256: m.spec_sha256 });
 }
@@ -447,11 +454,13 @@ function park(opts: { issue: string; root: string }, deps: PrepDeps): PrepResult
 // ---------------------------------------------------------------------------
 // Impure shell: the real dependencies. Tests substitute fakes.
 // ---------------------------------------------------------------------------
-function atomicWrite(p: string, data: string): void {
+function atomicWrite(p: string, data: string, mode?: number): void {
   fs.mkdirSync(path.dirname(p), { recursive: true });
-  const tmp = path.join(path.dirname(p), `.${path.basename(p)}.${process.pid}.tmp`);
-  fs.writeFileSync(tmp, data);
-  fs.renameSync(tmp, p);
+  const tmp = path.join(path.dirname(p), `.${path.basename(p)}.${crypto.randomUUID()}.tmp`);
+  try {
+    fs.writeFileSync(tmp, data, { mode, flag: "wx" });
+    fs.renameSync(tmp, p);
+  } finally { fs.rmSync(tmp, { force: true }); }
 }
 
 function defaultDeps(root: string): PrepDeps {
@@ -464,7 +473,7 @@ function defaultDeps(root: string): PrepDeps {
     readText: (p) => fs.readFileSync(p, "utf8"),
     readBytes: (p) => fs.readFileSync(p),
     writeText: (p, t) => fs.writeFileSync(p, t),
-    writeTextAtomic: (p, t) => atomicWrite(p, t),
+    writeTextAtomic: (p, t, mode) => atomicWrite(p, t, mode),
     readJson: (p): unknown => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } },
     writeJsonAtomic: (p, obj) => atomicWrite(p, JSON.stringify(obj) + "\n"),
     identity: () => { try { const id = harnessIdentify({ root }); return { harness: id.harness || "unknown", model: id.model || "unknown" }; } catch { return { harness: "unknown", model: "unknown" }; } },
@@ -536,5 +545,5 @@ function cmdPrep(args: string[], depsOverride?: PrepDeps): number {
 
 module.exports = {
   ISSUE_RE, TOKENS, fenceMask, stampConfidence, trackerName, stampLine, applyStamp, applyTier, applyAdmissibility, readinessBlocks,
-  markerPath, stage, confirm, park, defaultDeps, cmdPrep,
+  markerPath, confirmedSourcePath, stage, confirm, park, defaultDeps, cmdPrep,
 };

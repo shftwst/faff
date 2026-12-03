@@ -48,6 +48,24 @@ test("new-key: emits a gk-<YYYYMMDD>-<6xbase36> key, two calls differ", () => {
   assert.notEqual(k1, k2);
 });
 
+test("new-key --count emits a batch of distinct valid keys", () => {
+  const r = faff(["queue-state", "new-key", "--count", "12"]);
+  assert.equal(r.code, 0, r.stderr);
+  const keys = r.stdout.trimEnd().split("\n");
+  assert.equal(keys.length, 12);
+  assert.equal(new Set(keys).size, 12);
+  for (const key of keys) assert.match(key, /^gk-\d{8}-[0-9a-z]{6}$/);
+});
+
+test("new-key rejects malformed batch sizes without partial output", () => {
+  for (const count of ["0", "-1", "2.5", "10001", "1e2"]) {
+    const r = faff(["queue-state", "new-key", "--count", count]);
+    assert.equal(r.code, 2);
+    assert.equal(r.stdout, "");
+  }
+  assert.equal(faff(["queue-state", "derive", "--count", "2"]).code, 2);
+});
+
 test("derive: intake marker + spec filename, all shipped -> queue_empty true (AC 1)", (t) => {
   const root = mkRepo();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

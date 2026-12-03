@@ -117,7 +117,7 @@ An issue-id opens interactive inspection. Never invoke this interactor autonomou
 
 Resolve absence through gateway → Tracker availability resolution: honour `tracking.tracker`, discover before concluding absence, never infer from hidden tools. With no connector, run discovery/shaping and save the shaped checklist to `.faff/intake/<date>-<slug>.md` for the human. Note ticket creation was skipped; preserve the brief and structure.
 
-**Stable item-keys.** For each shaped-ticket line, mint a gitkey via `faff queue-state new-key` and append it as a trailing marker: `- [ ] <ticket title> <!-- gitkey:K -->`. This is the durable id `faff queue-state derive` diffs against the run-ledger to derive `queue_empty`/`all_parked` in git-only mode (gateway → Spec discovery location 4) — reference the CLI, never restate the key format here.
+**Stable item-keys.** For N new shaped tickets, run `faff queue-state new-key --count N` once. Append one returned key per checklist line as `<!-- gitkey:K -->`. Preserve existing keys on edits.
 
 ## Autonomous mode
 

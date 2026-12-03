@@ -6,7 +6,7 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "362cf4cbaf1ef81d4a57d09c4b278f3c7a616bc70c6e8b2642c0065d90b6c78f"
+    "tsconfig.json": "1a4a1afacec6b8879defcbd60d96fae272990728c50e6c818f056cb4f3cfb587"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
@@ -24,7 +24,7 @@
     "bin/lib/discovered-scope-plan.ts": "d35a35defe898fdabdc65275209fdbe2e1e139e1ddb96c3aea9f2c934ff8cb05",
     "bin/lib/dispatch-prepare.ts": "37dadfc37c4e3e5a99eaa960ffb36c8bb60137441d695ed15fe28be9612fca10",
     "bin/lib/dispatch-producer.ts": "eb3a3ecb99348e185db77e8796ca202c0ef312006f7478294a1a03a4347c446c",
-    "bin/lib/dispatch-verify.ts": "d2034ebec5743352f7f598ff1e2467e151ba69111052bbd019f1e06abcd08cf1",
+    "bin/lib/dispatch-verify.ts": "fd0710c17506e2ece4d97eae44706ce2fa88155b8cfdd35f8cfbd44204001824",
     "bin/lib/gates-progress.ts": "1b6a6a24ee5c19de679f18d85defef0871e8dcaef0a140f854e19a2001fc8394",
     "bin/lib/governor-admin.ts": "e8acab0a5166c8138265c9cd514f86269ca932a80be746e963588e863946bc02",
     "bin/lib/governor-install.ts": "964bcf08fbe828afbe96da644db691aebfaa8c31c9b2d4ccde36ecce1be7e7d7",
@@ -49,7 +49,7 @@
     "bin/lib/pr-open.ts": "cf7e52cd08e91d2fcb29e2749ae5903042b168ddf612ad1930089ea01e63fa66",
     "bin/lib/pr-preflight.ts": "e9719d94a3ac04f53c9578aeca8f8a2c23604c1e5f99cfde784cb1c7cfa1e39c",
     "bin/lib/prd-select.ts": "99ce451442e2f701828a17a4d882c70a75c8df15a0982f9fe8823d149a0a8c3b",
-    "bin/lib/prep-attach.ts": "c7b033b02b2f80e47963adb0a9db4ccf5f61c22ed2badea08f1d6f593b203937",
+    "bin/lib/prep-attach.ts": "b8aa961b26b23883d7b33b4461ddc4cdc95463fe063ab53ef58595e81def252f",
     "bin/lib/prep-context.ts": "d35d81a624aded78aef00178ca0d45fc787d628868a0940f89e83f1d97d5b88a",
     "bin/lib/producer-auth.ts": "fcaed615b47929a0db1d307553291ac8d15aca206003cdedd5e6807fc3914272",
     "bin/lib/prose-size.ts": "a359145a4d7d807f8b97cfe4e0f84eb03f6091baeaf2fbe658016832b671e9aa",
@@ -59,7 +59,7 @@
     "bin/lib/reviewed-attachment.ts": "dd3be59bd78a0987f2a8c59c59f69e3e2f8acca168a3879917a08d24258861e7",
     "bin/lib/rule-inventory.ts": "c4cb6d85b49519c4bca68d3b30b63a603eaf0590b8d31edbd7eaffe60dff4621",
     "bin/lib/run-checkpoint.ts": "3f53c139eb03ab0a4ecbd2774746a9700337ea694938833221ae17386ab97cd1",
-    "bin/lib/run-close.ts": "7e86e0b5ed14fb314745992bbb03c7abea490dfeb0780a9af6fc115b848dcd02",
+    "bin/lib/run-close.ts": "e4ebf0f54534575e8a21c41699f71c8ccb9232e42831acfb75092871d2d9273b",
     "bin/lib/run-entry-preflight.ts": "8d3d710defd1b1df27fa0e709c43db9f24aa5cae9f775f9014317802a8de7d0f",
     "bin/lib/run-open.ts": "50f6d5fcf0248162c058c126813b483da74bfda65af9909c5bfd8a29f3d76b48",
     "bin/lib/run-request-metrics.ts": "89a0e9e76ff7344b7cbe487195ad20b8981d16b8b9fa69a020edf88eccefd89e",
@@ -68,10 +68,11 @@
     "bin/lib/run-sdk-turns.ts": "d9dc0761d05fc7884c06124de2ea04058dda59a1d46365e4c0dddc7498a2673b",
     "bin/lib/run-stop-reason.ts": "90be5d4ec94d88201f46ea5a182462993818afaab2d09cc97d55dcbb2f47edca",
     "bin/lib/run-summary.ts": "fd93afdedba86f79e2553d0867e1209e6dac449393b052590a5b06fe6265998d",
+    "bin/lib/run-timing.ts": "4700501ce08bef41a94070669d32701c50d8878c838490f8bcf2ee137d0d0de6",
     "bin/lib/run-trigger.ts": "d7810195ea6ed69e075295988d1270943b6c49679f1f0ef121e8105e4c3c4b74",
     "bin/lib/run-wave-consult.ts": "f361796509b03db36e9ca305842a42ae104fed6f9dc82b805c821038b49be1ab",
     "bin/lib/run-wave-mode.ts": "49631f329c03e5c5c2a0db3925397a45e059c25ad146d301b7b4d62c51bc8e7b",
-    "bin/lib/run.ts": "0ee6a84e9f5522b14eea8d8539dbb4bea3b5a19e684b1d49b17858b2165abfb3",
+    "bin/lib/run.ts": "9b4755331fed7a83bf78263647f1bcc6b1f1a9f1fb3bc8d68ab6cec34c5286c4",
     "bin/lib/slot-authoring.ts": "8204bcc6316d905fbc58c595862cd2247ce01fe1152a3edeb271c33e3adec95e",
     "bin/lib/spec-commit.ts": "ff43d45c1f8153abd723cdac9495188ac86a234433171f407d2ec5ff894cc0cd",
     "bin/lib/spec-judge-sequence.ts": "aa4ab94142bef27d14d0a37fa6197a11aa58490044a7d468e88423afdb7a51e6",
@@ -95,7 +96,7 @@
     "bin/lib/discovered-scope-plan.js": "6ea08ef35853a48c80d6759cd42b85a3cd0711224bd4ef4831abfc78d5e74523",
     "bin/lib/dispatch-prepare.js": "a382e1518fb31b6e4fc1e242369f6889fa260349383083ffd73ea00bebb5eae7",
     "bin/lib/dispatch-producer.js": "23271a7a337197852dff686ad32880e08634ca4458316f00cb3745b8e2c8eb93",
-    "bin/lib/dispatch-verify.js": "566d1bd51d73263b02ae6f0c163795e1e7231723d96923f6cc5011a7d9f1e336",
+    "bin/lib/dispatch-verify.js": "b2e67dcfbbc987b6692cd2cd164c752c953318c09ae4252c4a99aa374d44aea6",
     "bin/lib/gates-progress.js": "403f7af8db98e136131c60f71d9321156ab240e08556e1961d51bd52d34a3ba9",
     "bin/lib/governor-admin.js": "fc92a97038713648e89fba10f9a33545c218c85353cc571905bc472c346160ee",
     "bin/lib/governor-install.js": "3798f447ba92c5660b89a7e90c2cfff0043257159b2a5023bb5b002328a8a12c",
@@ -120,7 +121,7 @@
     "bin/lib/pr-open.js": "1d5a16806a58d67bc82b1f989ce800a6c969e6c2b5b4b08827bb8d68210f6195",
     "bin/lib/pr-preflight.js": "52723d82309fde242397e1cbec766c01c62035740bcc4c61d79eb49277d5c22e",
     "bin/lib/prd-select.js": "37514692786f35a4b87c5b603b6332b882c293414714b587494a4e2f9aa451d5",
-    "bin/lib/prep-attach.js": "bf576c8653c6113d3a10be2048bd2297ed15040515120e6d744440869f0deabb",
+    "bin/lib/prep-attach.js": "7e4c7798fe515e09a388f2a720cd48aa7ff79a26321e1fa6a1cb9790534b6e7c",
     "bin/lib/prep-context.js": "ef676b281de3d40a193e448b3fd9acd1844ed9e8761f4657650036f0444e5eec",
     "bin/lib/producer-auth.js": "6ef8d8a93c885992b0f58c3156f1e2df96518cbedd4df95cd7e2b72fa9009baf",
     "bin/lib/prose-size.js": "df29582b5c00b007ad6dd3f135859edae851c540c2f254b5e7cf869981d5c5a7",
@@ -130,7 +131,7 @@
     "bin/lib/reviewed-attachment.js": "de8fa361c3749d8c8c405599f565ad0f2371f1135c460fd0d27361173013772c",
     "bin/lib/rule-inventory.js": "e4cc399a8b003fb062065d612f5b28b578fb14cc371611568f68b47150b9e69d",
     "bin/lib/run-checkpoint.js": "5f9a40fc4a72d70b1e9b22222cf1c49eee4793c7611fff4163a6f5bc1367b21f",
-    "bin/lib/run-close.js": "df76520b92b40bd3418c112050fbed2ede8637d2d9311178a2f965b3f3344643",
+    "bin/lib/run-close.js": "c19bcd5fd749639bbee2385a6db23dcd301a5cbbe113d03b9856b35bdc739d4e",
     "bin/lib/run-entry-preflight.js": "9ccb5dfda03aa0e58be496b3d32a7ea4ed6bcd26f14f0baa330b2adb4cdf1e06",
     "bin/lib/run-open.js": "3ac4200575fdbd14e286713989a09b757cb12fe02f0830ed7c9460c889ac2234",
     "bin/lib/run-request-metrics.js": "c5ac4d6e37455a4d5d4dca45dc586fada0d6780f6f084d47a4c83525311b1e5e",
@@ -139,10 +140,11 @@
     "bin/lib/run-sdk-turns.js": "9d9fd643220af85c318391a7cd698a28a6d457251041771da428504719e3421b",
     "bin/lib/run-stop-reason.js": "85a50a203706db15e69de2c7d931f1d0c66f51b201394f6cfbe82bf6cd56098d",
     "bin/lib/run-summary.js": "19744b819634dd985e14fd9fd23c6dd0a265b7f62b76e7c0e1e952dedd94fd23",
+    "bin/lib/run-timing.js": "87282b90e6fd6ce6f4025658b5324facda4b5bffa47db457cd374f335f99c4ae",
     "bin/lib/run-trigger.js": "192f5952f1615633edad3dd934d6f4ea4782482ffc96ed3784395070afcfa7b6",
     "bin/lib/run-wave-consult.js": "0c69102a6466d4c7add859481bc928779e3b46d3cf1d61ea11ffaedc6d40c4d7",
     "bin/lib/run-wave-mode.js": "3539e289379164e056320991607cb67c9399afb29951e6188dd6edb1e3dd6373",
-    "bin/lib/run.js": "85778c22233792299c5220e8122068c10ffa44c2296545f68ff7e7c731901709",
+    "bin/lib/run.js": "b33d741a9534cfb4c330015329a545c2fd37f49be8c4c1ec65c7089a89ecedc2",
     "bin/lib/slot-authoring.js": "d977e73afef4a74bcb5c67d16ea081bb894c51331e548f6717525c5fc857eee5",
     "bin/lib/spec-commit.js": "43db53253ac96ebe3a3f9b90a804697e1098328cfdf895ae8a1e7aabf2998616",
     "bin/lib/spec-judge-sequence.js": "9568699a5403e775775c09e88ed1d673b5873759d04b62417cb53c0783451063",
@@ -154,5 +156,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "2fe6a96ae9ec4be0dce1f6b187dddcb40ba055ae7779ed7f03818648f9db9c8f"
+  "output_digest": "798af71cf1b42ae5d990931b28221ac99e77a41000a1f1df7c001d2d10ad6ef6"
 }

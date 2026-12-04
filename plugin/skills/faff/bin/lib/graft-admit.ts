@@ -466,11 +466,12 @@ function cmdGraftAdmit(args: string[]): number {
 }
 
 function cmdGraft(args: string[]): number | Promise<number> {
+  if (args[0] === "return-fields") return require("./graft-return-fields").cmdGraftReturnFields(args.slice(1));
   if (args[0] === "admit") return cmdGraftAdmit(args.slice(1));
   const { cmdRecordCriteria, cmdGraftVerifyBuild, VERIFY_BUILD_USAGE, RECORD_CRITERIA_USAGE } = require("./graft-verify-build");
   if (args[0] === "record-criteria") return cmdRecordCriteria(args.slice(1));
   if (args[0] === "verify-build") return cmdGraftVerifyBuild(args.slice(1));
-  return argvApi.usageError([{ code: "bad-value", detail: "expected a verb: admit, verify-build or record-criteria" }], [ADMIT_USAGE, VERIFY_BUILD_USAGE, RECORD_CRITERIA_USAGE].join("\n"));
+  return argvApi.usageError([{ code: "bad-value", detail: "expected a verb: admit, verify-build, record-criteria or return-fields" }], [ADMIT_USAGE, VERIFY_BUILD_USAGE, RECORD_CRITERIA_USAGE].join("\n"));
 }
 
 module.exports = { cmdGraft, admit, validateFacts, AdmitFailure };

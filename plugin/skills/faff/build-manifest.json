@@ -6,7 +6,7 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "1a4a1afacec6b8879defcbd60d96fae272990728c50e6c818f056cb4f3cfb587"
+    "tsconfig.json": "ab2a2aa9b0cd451e6fc733fbe5d69188de62d54d41da075fbb79438e3165b4a9"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
@@ -29,7 +29,8 @@
     "bin/lib/governor-admin.ts": "e8acab0a5166c8138265c9cd514f86269ca932a80be746e963588e863946bc02",
     "bin/lib/governor-install.ts": "964bcf08fbe828afbe96da644db691aebfaa8c31c9b2d4ccde36ecce1be7e7d7",
     "bin/lib/governor.ts": "bb31286dd65cd94f7a0d551f570edffe90c102b83418fe7012cfc5a0800cc153",
-    "bin/lib/graft-admit.ts": "d18e957d63df6b59a8becb3acee0e3f77ae50b83c842d534698b534381c1f60d",
+    "bin/lib/graft-admit.ts": "663e76221e4e28c230f20ca612df0c951508cc6b3807b7eee5888f2905b96cc2",
+    "bin/lib/graft-return-fields.ts": "6ddd0c9635acac9ec2aca852a578973f200432071f18deb4bb81f99dcd337f4d",
     "bin/lib/graft-verify-build.ts": "1bdb14f03a571fea9013a40300bdffe23e4d121337a98f6dd5ca28284f53a9d3",
     "bin/lib/holdout-handoff.ts": "2d84734c4fe43c2b0ed40fc512c9cd05d44dc3ccaa39384bb704adf921b07d22",
     "bin/lib/human-only-acs.ts": "a133dd350629f28fc564768c589dd56099fd3a80e4e6335c9b2f44700859e990",
@@ -101,7 +102,8 @@
     "bin/lib/governor-admin.js": "fc92a97038713648e89fba10f9a33545c218c85353cc571905bc472c346160ee",
     "bin/lib/governor-install.js": "3798f447ba92c5660b89a7e90c2cfff0043257159b2a5023bb5b002328a8a12c",
     "bin/lib/governor.js": "d542bac2eda6dc17ec66d586a96b6e7a957d93d5a1f53f4b3e1bcd171599d78c",
-    "bin/lib/graft-admit.js": "8ad3c00eb24579b6ea03fb3208e1bd800395285b92bacd72f3190283f23f1149",
+    "bin/lib/graft-admit.js": "7aa1399eccdb51f8134fd8f684d39fe02e24ee3dae3d8b3bddaa92835838860c",
+    "bin/lib/graft-return-fields.js": "3f81c6867406e5540ce95c0122de9db6ac7d09b7b135cc3b41750e48ebf6868f",
     "bin/lib/graft-verify-build.js": "5ab0747c2ed771696e6445ba7465fcc9db7750b278088e2eb118508aa66e0972",
     "bin/lib/holdout-handoff.js": "c9baa2288c219395a570c396e72732180522bcb447d27956117a0a1287304991",
     "bin/lib/human-only-acs.js": "3972c683d4f34c9c9da60aff42ec903e64216fe05c8cc882b781cd3764b8c622",
@@ -156,5 +158,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "a6a322c8cded8d6106e90b70bafed003a111ead0793b2cdd0fa89810b2efbb96"
+  "output_digest": "b09ddf89b149b88b01c99b4afeca76e0a2deb4ee94b9a9cc06538010e1c9aa8f"
 }

@@ -375,7 +375,7 @@ function main(argv) {
     // FAFF-999: the governance-profile / strict-base-config / legacy-config-name catch
     // (FAFF-362/577/627) is extracted to shared-infra.js's runGovernedDispatch, shared
     // verbatim with the standalone `commissaire` binary — same stderr text, same exit codes.
-    const timedReturn = process.env.FAFF_WORKER_TIMING === "1" && sub === "evidence" && rest[0] === "return";
+    const timedReturn = process.env.FAFF_WORKER_TIMING === "1" && ((sub === "evidence" && rest[0] === "return") || (sub === "graft" && rest[0] === "return-fields"));
     const code = runGovernedDispatch(sub, handler, rest);
     if (timedReturn && code === 0) {
       const { values } = require("./lib/argv").parseArgs(rest.slice(1), {

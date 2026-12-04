@@ -361,7 +361,7 @@ function staleLocationPath(root, location, deprecatedNames) {
   return stale === undefined ? null : stale;
 }
 
-function cmdConfigCheck(args, root) {
+function cmdConfigCheck(args, root, entry = null) {
   if (args.includes("--selftest")) return configCheckSelftest();
   const json = args.includes("--json");
 
@@ -426,6 +426,12 @@ function cmdConfigCheck(args, root) {
     rootGitignore, faffDirPresent, faffDirGitignorePresent, faffDirGitignoreText,
   });
 
+  if (entry) {
+    // Legacy names must never trigger initialisation over a misnamed config.
+    entry.no_config = !basePath && !overlayPath && !legacyBase.length && !legacyOverlay.length;
+    entry.findings = findings;
+    return exit;
+  }
   if (json) {
     console.log(JSON.stringify({ ok: exit === 0, findings, skipped }, null, 2));
     return exit;

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "files": {
-    "faff-beep-boop/SKILL.md": 109252,
+    "faff-beep-boop/SKILL.md": 108973,
 
     "faff-graft/SKILL.md": 96962,
 
@@ -25,7 +25,7 @@
 
     "faff-wtf/SKILL.md": 28124,
 
-    "faff/SKILL.md": 5832,
+    "faff/SKILL.md": 5830,
 
     "faff/references/autonomous.md": 19729,
 
@@ -33,7 +33,7 @@
 
     "faff/references/create.md": 2232,
 
-    "faff/references/kernel.md": 50595,
+    "faff/references/kernel.md": 50227,
 
     "faff/references/l4.md": 23702,
 

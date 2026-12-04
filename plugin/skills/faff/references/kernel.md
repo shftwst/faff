@@ -11,18 +11,11 @@ Use these tie-breakers when specifying or building:
 - Integrate with the project's tracker MCP, git-only workflow and chosen agents or third-party skills at its chosen L1–L4 level.
 - Make actions and reasons easy for humans to follow through the `rendering_adaptor`, synthesis gloss and readable logs.
 
-**First run.** When no config file exists, offer `faff-onboard` interactively per **Sibling-skill invocation**. The bare gateway and onboard skill own the offer and decline stub. Autonomous runs proceed on defaults.
-
 ## Install health (doctor-at-entry)
 
-After resolving config presence, run `"$faff" doctor` once at gateway entry. Resolve the CLI per **Resolving the `faff` executable** below.
+At gateway entry run `"$faff" config entry` once (resolve the executable below). It checks install health and config together. On `no_config:true`, offer onboarding interactively per the gateway's **First run** and **Sibling-skill invocation**. After setup or decline creates a config, repeat the check before acting on findings. Autonomous runs continue on defaults.
 
-| Exit | Action |
-|---|---|
-| 0 (live symlinks) or 2 (no skills found) | Continue silently. |
-| 1 (copy install, dangling/worktree link, missing skill in a scanned directory, or missing merge fence) | Interactive: offer once: `faff skills look out of date on this machine — some harnesses may not see them. Re-link now? (y/n)`. On acceptance run `"$faff" sync` via the CLI, then continue the original command. On decline continue without asking again this turn. Autonomous: log the finding under `.faff/logs/` for `/faff-wtf` and continue. Never prompt, sync or change `~/.claude` autonomously. |
-
-`sync` runs `scripts/link-skills.sh --global --replace` and can replace global skill directories. At the same entry, run the read-only `faff config check`. Findings are advisory: surface one line once per turn interactively, or log them for `/faff-wtf` autonomously, then continue.
+For `doctor_exit:1`, offer once interactively: `faff skills look out of date on this machine — some harnesses may not see them. Re-link now? (y/n)`. On acceptance run `"$faff" sync` (can replace global skill directories); on decline continue. Autonomous runs log the finding under `.faff/logs/` for `/faff-wtf`; never prompt or sync. Doctor exits 0 and 2 need no action. Surface config findings once per turn interactively or log them autonomously. If the check cannot read config, surface its error.
 
 ## Configuration (shared across all sub-skills)
 

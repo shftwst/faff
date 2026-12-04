@@ -585,6 +585,17 @@ function renderJson(state) {
   return state.exit;
 }
 
+function inspectInstall(root, targetFlag = null) {
+  const pluginRootEnv = process.env.CLAUDE_PLUGIN_ROOT;
+  const { scanSet, collapseNotices, expectCopies } = resolveDoctorScanSet(targetFlag, pluginRootEnv, homeDir(), root);
+  // FAFF-675: --target wins the short-circuit outright (expectCopies is false whenever a
+  // target was given), but when a plugin root is ALSO set the operator is deliberately
+  // auditing it as dev-linked — name that in the COPY line rather than the plain wording.
+  const targetOverridesPluginRoot = !!(targetFlag && pluginRootEnv);
+
+  return gatherDoctorState(scanSet, collapseNotices, expectCopies, root, targetOverridesPluginRoot);
+}
+
 function cmdDoctor(args) {
   const { values, errors } = parseArgs(args, DOCTOR_SPEC);
   if (errors.length) return usageError(errors, "usage: faff doctor [--target DIR] [--root DIR] [--json]");
@@ -593,14 +604,7 @@ function cmdDoctor(args) {
   root = root || findRoot();
   const asJson = !!values["--json"];
 
-  const pluginRootEnv = process.env.CLAUDE_PLUGIN_ROOT;
-  const { scanSet, collapseNotices, expectCopies } = resolveDoctorScanSet(targetFlag, pluginRootEnv, homeDir(), root);
-  // FAFF-675: --target wins the short-circuit outright (expectCopies is false whenever a
-  // target was given), but when a plugin root is ALSO set the operator is deliberately
-  // auditing it as dev-linked — name that in the COPY line rather than the plain wording.
-  const targetOverridesPluginRoot = !!(targetFlag && pluginRootEnv);
-
-  const state = gatherDoctorState(scanSet, collapseNotices, expectCopies, root, targetOverridesPluginRoot);
+  const state = inspectInstall(root, targetFlag);
 
   // Neither renderer computes an exit; both return state.exit verbatim — parity by
   // construction, not by discipline (see gatherDoctorState's header comment).
@@ -673,4 +677,4 @@ function cmdSync(args) {
   return r.status === 0 ? 0 : (r.status === 2 ? 2 : 1);
 }
 
-module.exports = { assertScanSetExpectCopiesInvariant, readConfiguredInstallTargets, buildDoctorJson, cmdDoctor, cmdSync, doctorResultLine, gatherDoctorState, hookSettingsAt, mergeFencePresentAt, resolveDoctorScanSet, resolveSyncScript, scanDoctorDirectory };
+module.exports = { inspectInstall, assertScanSetExpectCopiesInvariant, readConfiguredInstallTargets, buildDoctorJson, cmdDoctor, cmdSync, doctorResultLine, gatherDoctorState, hookSettingsAt, mergeFencePresentAt, resolveDoctorScanSet, resolveSyncScript, scanDoctorDirectory };

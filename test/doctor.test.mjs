@@ -851,3 +851,46 @@ test("doctor: stale-emit human output is byte-identical to the golden", () => {
       "no absolute path may survive normalisation");
   } finally { [root, skills, home, nonRepo].forEach((d) => rmSync(d, { recursive: true, force: true })); }
 });
+
+test("gateway entry reports the same install, onboarding and config decisions as the three probes", t => {
+  const root = mkFencedRootHere();
+  const { home, nonRepo } = mkFixtureHome();
+  t.after(() => [root, home, nonRepo].forEach(dir => rmSync(dir, { recursive: true, force: true })));
+  function cli(...args) {
+    return runEnv({ HOME: home }, ...args, "--root", root);
+  }
+  function compare(expectedDoctor, expectedNoConfig) {
+    const entry = cli("config", "entry");
+    const doctor = cli("doctor");
+    const check = cli("config", "check", "--json");
+    const report = JSON.parse(entry.out);
+    assert.equal(entry.code, check.code);
+    assert.deepEqual(report.findings, JSON.parse(check.out).findings);
+    assert.equal(report.doctor_exit, doctor.code);
+    assert.equal(report.doctor_exit, expectedDoctor);
+    assert.equal(report.no_config, cli("config", "path").code === 3);
+    assert.equal(report.no_config, expectedNoConfig);
+    if (expectedDoctor === 1) assert.ok(doctor.out.includes(report.install_finding));
+    else assert.equal(report.install_finding, null);
+  }
+  compare(2, true);
+  const skills = join(home, ".agents/skills");
+  mkdirSync(skills, { recursive: true });
+  symlinkSync(nonRepo, join(skills, "faff"));
+  mkdirSync(join(home, ".claude"));
+  symlinkSync(skills, join(home, ".claude/skills"));
+  mkdirSync(join(root, ".faff"));
+  writeFileSync(join(root, ".faff/config.local.yaml"), "# overlay only\n");
+  compare(0, false);
+  mkdirSync(join(skills, "faff-prep"));
+  compare(1, false);
+  rmSync(join(root, ".faff/config.local.yaml"));
+  writeFileSync(join(root, ".faffrc.yml"), "# legacy\n");
+  compare(1, false);
+  rmSync(join(root, ".faffrc.yml"));
+  writeFileSync(join(root, ".faff/config.local.yaml"), "- a\n- b\n");
+  const invalid = cli("config", "entry");
+  assert.equal(invalid.code, 2);
+  assert.equal(JSON.parse(invalid.out).no_config, null);
+  assert.equal(cli("config", "entry", "--dry-run").code, 2);
+});

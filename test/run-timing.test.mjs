@@ -150,3 +150,15 @@ test("prep without a build attributes only requests inside its observed span", (
   assert.equal(windows.unattributed.requests, 1);
   assert.equal(windows.build_to_last_outcome.requests, 0);
 });
+
+
+test("combined graft return retains the worker evidence-ready timing hint", t => {
+  const { dir, call } = fixture(t);
+  const since = new Date(0).toISOString();
+  const result = call("graft", "return-fields", "--run-dir", dir, "--issue", "A");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).EvidenceReturn.issue, "A");
+  const waiting = call("run", "wait-ready", "--run-dir", dir, "--since", since, "--timeout-ms", "0", "A");
+  assert.equal(waiting.status, 0, waiting.stderr);
+  assert.equal(JSON.parse(waiting.stdout).wake, "evidence-ready");
+});

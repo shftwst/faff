@@ -120,7 +120,7 @@ test("lights-out.js: the L4 mint and the --resume epoch takeover", () => {
 
 function budgetFixture(root) {
   const sid = "sess-1258";
-  const enc = String(root).replace(/\//g, "-");
+  const enc = String(root).replace(/[/.]/g, "-");
   const projdir = path.join(root, "cfg", "projects", enc);
   mkdirSync(projdir, { recursive: true });
   writeFileSync(path.join(projdir, `${sid}.jsonl`),
@@ -162,7 +162,7 @@ test("events.js: append --tokens advances the checkpoint through the serialiser"
     const runDir = mintL2(root);
     const runId = path.basename(runDir);
     const sid = "sess-tok";
-    const enc = String(root).replace(/\//g, "-");
+    const enc = String(root).replace(/[/.]/g, "-");
     const projdir = path.join(root, "cfg", "projects", enc);
     mkdirSync(projdir, { recursive: true });
     writeFileSync(path.join(projdir, `${sid}.jsonl`),
@@ -280,7 +280,7 @@ test("the set of modules calling mutateLedgerUnderLock equals the inventory", ()
     .filter((f) => codeLines(f).some((l) => /\bmutateLedgerUnderLock\(/.test(l.code)))
     .map((f) => path.basename(f, ".js"))
     .sort();
-  assert.deepEqual(callers, ["budget", "bundle-recover", "dispatch-verify", "events", "lights-out", "park-reconsider", "resumecheck", "run-close", "run-ledger", "run-open", "run-record-prd", "sentry"]);
+  assert.deepEqual(callers, ["budget", "bundle-recover", "dispatch-verify", "events", "lights-out", "park-reconsider", "resumecheck", "run-close", "run-ledger", "run-open", "run-record-prd", "run-wave-consult", "sentry"]);
 });
 
 test("no non-selftest code writes run-ledger.json except the serialiser and the bundle-recover restore", () => {
@@ -400,7 +400,7 @@ test("record-outcome, capture-capability and budget baseline map LEDGER_SCHEMA t
     const cap = faffWith(cli, ["run-ledger", "capture-capability", "--issue", "FAFF-1", "--sut-env-stood", "true", "--run-dir", runDir]);
     const { sid, env } = (() => {
       const sidv = "sess-map";
-      const projdir = path.join(root, "cfg", "projects", String(root).replace(/\//g, "-"));
+      const projdir = path.join(root, "cfg", "projects", String(root).replace(/[/.]/g, "-"));
       mkdirSync(projdir, { recursive: true });
       writeFileSync(path.join(projdir, `${sidv}.jsonl`), JSON.stringify({ type: "assistant", sessionId: sidv, message: { usage: { input_tokens: 5, output_tokens: 1 } } }) + "\n");
       return { sid: sidv, env: { CLAUDE_CONFIG_DIR: path.join(root, "cfg"), CLAUDE_CODE_SESSION_ID: sidv } };

@@ -59,7 +59,7 @@
     "bin/lib/review-progress-resume.ts": "8d18dc02c284ed100257a60de893d2a24d706ce4e6689f8ff59ffca21651b4e9",
     "bin/lib/reviewed-attachment.ts": "dd3be59bd78a0987f2a8c59c59f69e3e2f8acca168a3879917a08d24258861e7",
     "bin/lib/rule-inventory.ts": "c4cb6d85b49519c4bca68d3b30b63a603eaf0590b8d31edbd7eaffe60dff4621",
-    "bin/lib/run-checkpoint.ts": "3f53c139eb03ab0a4ecbd2774746a9700337ea694938833221ae17386ab97cd1",
+    "bin/lib/run-checkpoint.ts": "3690e40f69567cd10257b558e8f4cde69f3286c06111c6524dffc31e3bff8779",
     "bin/lib/run-close.ts": "e4ebf0f54534575e8a21c41699f71c8ccb9232e42831acfb75092871d2d9273b",
     "bin/lib/run-entry-preflight.ts": "8d3d710defd1b1df27fa0e709c43db9f24aa5cae9f775f9014317802a8de7d0f",
     "bin/lib/run-open.ts": "50f6d5fcf0248162c058c126813b483da74bfda65af9909c5bfd8a29f3d76b48",
@@ -68,7 +68,7 @@
     "bin/lib/run-return-map.ts": "1352d201369738f29fe6ce5cf35534efece9694dae2436199240ed90e894a723",
     "bin/lib/run-sdk-turns.ts": "d9dc0761d05fc7884c06124de2ea04058dda59a1d46365e4c0dddc7498a2673b",
     "bin/lib/run-stop-reason.ts": "90be5d4ec94d88201f46ea5a182462993818afaab2d09cc97d55dcbb2f47edca",
-    "bin/lib/run-summary.ts": "ab42e7b033436ac2315326ea924e10252cf110867c34d5a5d8cc946572a8fc4b",
+    "bin/lib/run-summary.ts": "73546426529c33bc016d2887c6b930a99c4f85393fff28020ef09fc668660ee5",
     "bin/lib/run-timing.ts": "4700501ce08bef41a94070669d32701c50d8878c838490f8bcf2ee137d0d0de6",
     "bin/lib/run-trigger.ts": "d7810195ea6ed69e075295988d1270943b6c49679f1f0ef121e8105e4c3c4b74",
     "bin/lib/run-wave-consult.ts": "f361796509b03db36e9ca305842a42ae104fed6f9dc82b805c821038b49be1ab",
@@ -132,7 +132,7 @@
     "bin/lib/review-progress-resume.js": "e731d8670cb7a3fdfbaffa96b01c8fde7aa6967bb32239a3157439aabfde6315",
     "bin/lib/reviewed-attachment.js": "de8fa361c3749d8c8c405599f565ad0f2371f1135c460fd0d27361173013772c",
     "bin/lib/rule-inventory.js": "e4cc399a8b003fb062065d612f5b28b578fb14cc371611568f68b47150b9e69d",
-    "bin/lib/run-checkpoint.js": "5f9a40fc4a72d70b1e9b22222cf1c49eee4793c7611fff4163a6f5bc1367b21f",
+    "bin/lib/run-checkpoint.js": "b56996c00e20e75ad99e64baa57c37c375bdd4d19847c76c7390d8141b016595",
     "bin/lib/run-close.js": "c19bcd5fd749639bbee2385a6db23dcd301a5cbbe113d03b9856b35bdc739d4e",
     "bin/lib/run-entry-preflight.js": "9ccb5dfda03aa0e58be496b3d32a7ea4ed6bcd26f14f0baa330b2adb4cdf1e06",
     "bin/lib/run-open.js": "3ac4200575fdbd14e286713989a09b757cb12fe02f0830ed7c9460c889ac2234",
@@ -141,7 +141,7 @@
     "bin/lib/run-return-map.js": "5d3e9b9b555879700e744df4d4cde5ac7abfda5a55cd6b88426007e4ac18ac48",
     "bin/lib/run-sdk-turns.js": "9d9fd643220af85c318391a7cd698a28a6d457251041771da428504719e3421b",
     "bin/lib/run-stop-reason.js": "85a50a203706db15e69de2c7d931f1d0c66f51b201394f6cfbe82bf6cd56098d",
-    "bin/lib/run-summary.js": "475cb8d45014e38e0016d476c4b710b76479b43d386c291762dcae1ec90820ec",
+    "bin/lib/run-summary.js": "65441ad43fe5493240b94df6759dc484284bd2f6c0b84e4a029a770c590ef847",
     "bin/lib/run-timing.js": "87282b90e6fd6ce6f4025658b5324facda4b5bffa47db457cd374f335f99c4ae",
     "bin/lib/run-trigger.js": "192f5952f1615633edad3dd934d6f4ea4782482ffc96ed3784395070afcfa7b6",
     "bin/lib/run-wave-consult.js": "0c69102a6466d4c7add859481bc928779e3b46d3cf1d61ea11ffaedc6d40c4d7",
@@ -158,5 +158,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "b09ddf89b149b88b01c99b4afeca76e0a2deb4ee94b9a9cc06538010e1c9aa8f"
+  "output_digest": "d65c9ffae526e6e5da904e84c786ee3ffc36db50f675d0a3e53a2cd975cdb376"
 }

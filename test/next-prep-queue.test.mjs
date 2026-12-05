@@ -190,3 +190,15 @@ test("next routes captures both consults per issue after validating the full bat
   assert.ok(bases.every(e => e.data.correlation_id));
   assert.equal(new Set(bases.map(e => e.data.correlation_id)).size, 4);
 });
+
+test("prep plan retains waits through specced issues and admits independent roots together", t => {
+  const blocked = (id, blockers, facts = {}) => issue(id, { blocked: true, open_blockers: blockers, ...facts });
+  const result = cli(fixture(t), [...args, "--plan"], snapshot([
+    blocked("C", ["bridge"]), blocked("bridge", ["a"], { status: "todo", spec: "high" }),
+    issue("A"), issue("B"), blocked("D", ["outside"]),
+  ]));
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    prep: ["C", "A", "B"], wait_for: { C: ["A"], A: [], B: [] },
+  });
+});

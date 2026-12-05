@@ -18,6 +18,10 @@
 // Exit codes: 0 opened / already-open / no-op; 1 refused; 2 errored; 3 needs-human.
 // ===========================================================================
 Object.defineProperty(exports, "__esModule", { value: true });
+const node_fs_1 = require("node:fs");
+const node_crypto_1 = require("node:crypto");
+const { atomicWriteJSON } = require("./spec-review-pin");
+const { withFileLock } = require("./fs-lock");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -39,12 +43,12 @@ const ISSUE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const PR_OPEN_SPEC = {
     flags: {
         "--run-dir": { arity: 1 }, "--issue": { arity: 1 }, "--base": { arity: 1 }, "--title": { arity: 1 },
-        "--body-file": { arity: 1 }, "--append-ac-checklist": { arity: 0 }, "--spec-review-evidence": { arity: 1 }, "--spec-review-fallback": { arity: 1 }, "--json": { arity: 0 },
+        "--body-file": { arity: 1 }, "--checkpoint": { arity: 0 }, "--append-ac-checklist": { arity: 0 }, "--spec-review-evidence": { arity: 1 }, "--spec-review-fallback": { arity: 1 }, "--json": { arity: 0 },
     },
 };
 const HUMAN_ONLY_ACS = "human-only-acs.json";
 const LEVELS = ["L1", "L2", "L3", "L4"];
-const PR_OPEN_USAGE = "usage: faff pr open --run-dir DIR --issue ID --base BRANCH --title T --body-file FILE [--append-ac-checklist] [--spec-review-evidence FILE] [--spec-review-fallback SPEC] [--json]";
+const PR_OPEN_USAGE = "usage: faff pr open --run-dir DIR --issue ID --base BRANCH --title T --body-file FILE [--checkpoint] [--append-ac-checklist] [--spec-review-evidence FILE] [--spec-review-fallback SPEC] [--json]";
 // --- Helpers ---------------------------------------------------------------------------------------
 function isRecord(v) {
     return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -542,11 +546,21 @@ function cmdPrOpen(args) {
         specReviewEvidence: str(parsed.values["--spec-review-evidence"]),
         specReviewFallback: str(parsed.values["--spec-review-fallback"]),
     };
-    return emit(json, runPrOpen(opts, defaultDeps(process.cwd())));
+    const result = runPrOpen(opts, defaultDeps(process.cwd()));
+    if (parsed.values["--checkpoint"] && (result.token === "opened" || result.token === "already-open")) {
+        try {
+            savePostOpen(opts.runDir, opts.issue, result);
+        }
+        catch (error) {
+            result.warnings.push("PR is open; checkpoint unavailable: " + String(error));
+            return emit(json, { ...result, token: "errored", exit: 2, cause: "post-open-checkpoint" });
+        }
+    }
+    return emit(json, result);
 }
-const PLAN_REVIEW_USAGE = "usage: faff pr plan-in-review --issue ID [--run-dir DIR] [--declare] < facts.json";
+const PLAN_REVIEW_USAGE = "usage: faff pr plan-in-review --issue ID [--run-dir DIR] [--declare | --checkpoint [--ack]] < facts.json";
 const PLAN_REVIEW_SPEC = {
-    flags: { "--issue": { arity: 1 }, "--run-dir": { arity: 1 }, "--declare": { arity: 0 } },
+    flags: { "--issue": { arity: 1 }, "--run-dir": { arity: 1 }, "--declare": { arity: 0 }, "--checkpoint": { arity: 0 }, "--ack": { arity: 0 } },
     positionals: { min: 0, max: 0 },
 };
 function planInReview(facts, issue, runDir) {
@@ -574,6 +588,92 @@ function planInReview(facts, issue, runDir) {
     } : null;
     return { action: "write", state, bracket };
 }
+function checkpointPath(dir, issue) {
+    if (!ISSUE_RE.test(issue) || issue.includes(".."))
+        throw new Error("invalid issue");
+    return path.join(dir, issue, "post-open.json");
+}
+function loadPostOpen(file, issue) {
+    const doc = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (doc.issue !== issue || !doc.operation || !doc.head || !doc.pr ||
+        !["ready", "pending", "acknowledged", "complete"].includes(doc.phase) ||
+        typeof doc.transition?.governed !== "boolean" ||
+        doc.transition.effect?.target !== transition(issue, doc.transition.governed).effect.target)
+        throw new Error("invalid post-open checkpoint");
+    return doc;
+}
+function savePostOpen(dir, issue, opened) {
+    const file = checkpointPath(dir, issue);
+    const pr = opened.pr_url || (opened.pr_number ? "#" + opened.pr_number : "");
+    if (!opened.head_sha || !pr || !opened.tracker_transition)
+        throw new Error("missing PR identity");
+    (0, node_fs_1.mkdirSync)(path.join(dir, issue), { recursive: true });
+    withFileLock(file + ".lock", () => {
+        if ((0, node_fs_1.existsSync)(file)) {
+            const saved = loadPostOpen(file, issue);
+            if (saved.head !== opened.head_sha || saved.pr !== pr || saved.transition.governed !== opened.tracker_transition?.governed)
+                throw new Error("existing checkpoint belongs to a different PR, head or governance posture");
+            return;
+        }
+        atomicWriteJSON(file, { issue, pr, head: opened.head_sha, transition: opened.tracker_transition,
+            phase: "ready", operation: (0, node_crypto_1.randomUUID)() });
+    });
+}
+function checkpointTransition(dir, issue, facts, acknowledge) {
+    const file = checkpointPath(dir, issue);
+    return withFileLock(file + ".lock", () => {
+        const saved = loadPostOpen(file, issue);
+        if (!isRecord(facts) || facts.pr !== saved.pr || facts.head !== saved.head)
+            throw new Error("current PR identity or head differs from checkpoint");
+        if (acknowledge && (facts.operation !== saved.operation || facts.issue !== issue ||
+            !saved.state || facts.state !== saved.state || saved.phase === "ready"))
+            throw new Error("acknowledgement does not match pending tracker operation");
+        if (saved.phase === "complete")
+            return { action: "complete" };
+        if (saved.phase === "pending" && !acknowledge)
+            return { action: "unconfirmed-write" };
+        if (saved.phase === "ready") {
+            const plan = planInReview({ ...facts, tracker_transition: saved.transition }, issue, dir);
+            if (plan.action === "noop") {
+                atomicWriteJSON(file, { ...saved, phase: "complete" });
+                return plan;
+            }
+            atomicWriteJSON(file, { ...saved, phase: "pending", state: plan.state });
+            if (plan.bracket) {
+                // Declaration is detective. Its failure is reported, as on the legacy path.
+                try {
+                    const { appendEffectEntries } = require("./effects");
+                    const declared = appendEffectEntries(dir, "declare", issue, "tracker-write", plan.bracket.payload, undefined, { origin: "post-open/" + saved.operation });
+                    if (!declared.written?.length)
+                        throw new Error("effect record refused");
+                }
+                catch (error) {
+                    process.stderr.write("effects declare failed: " + String(error) + "\n");
+                }
+            }
+            return { action: "write", state: plan.state, operation: saved.operation };
+        }
+        if (saved.phase === "pending") {
+            saved.phase = "acknowledged";
+            atomicWriteJSON(file, saved);
+        }
+        if (saved.transition.governed) {
+            const ledger = path.join(dir, "declared-effects.jsonl");
+            const origin = "post-open/" + saved.operation;
+            const recorded = (0, node_fs_1.existsSync)(ledger) && fs.readFileSync(ledger, "utf8").split("\n").filter(Boolean)
+                .map(line => JSON.parse(line)).some(entry => entry.origin === origin && entry.kind_of_entry === "observe" &&
+                entry.issue === issue && entry.effect?.target === saved.transition.effect.target);
+            if (!recorded) {
+                const { appendEffectEntries } = require("./effects");
+                const result = appendEffectEntries(dir, "observe", issue, "tracker-write", [saved.transition.effect], undefined, { origin });
+                if (!result.written?.length)
+                    throw new Error("could not observe acknowledged tracker write");
+            }
+        }
+        atomicWriteJSON(file, { ...saved, phase: "complete" });
+        return { action: "complete" };
+    });
+}
 function cmdPlanInReview(args) {
     const parsed = argvApi.parseArgs(args, PLAN_REVIEW_SPEC);
     if (parsed.errors.length)
@@ -583,7 +683,16 @@ function cmdPlanInReview(args) {
         return argvApi.usageError([{ code: "missing-flag", detail: "--issue is required" }], PLAN_REVIEW_USAGE);
     try {
         const facts = JSON.parse(fs.readFileSync(0, "utf8"));
-        const plan = planInReview(facts, issue, str(parsed.values["--run-dir"]));
+        const dir = str(parsed.values["--run-dir"]);
+        if (parsed.values["--checkpoint"]) {
+            if (!dir || parsed.values["--declare"])
+                throw new Error("--checkpoint requires --run-dir and declares automatically");
+            console.log(JSON.stringify(checkpointTransition(path.resolve(dir), issue, facts, parsed.values["--ack"] === true)));
+            return 0;
+        }
+        if (parsed.values["--ack"])
+            throw new Error("--ack requires --checkpoint");
+        const plan = planInReview(facts, issue, dir);
         if (parsed.values["--declare"] && plan.bracket) {
             const { args, payload } = plan.bracket;
             const declaration = defaultDeps(process.cwd()).faff(["effects", "declare", ...args], JSON.stringify(payload), DEFAULT_TIMEOUT_MS);
@@ -608,4 +717,4 @@ function cmdPr(args) {
         return cmdPlanInReview(args.slice(1));
     return argvApi.usageError([{ code: "bad-value", detail: "expected a verb: open, preflight or plan-in-review" }], PR_OPEN_USAGE + "\n" + PLAN_REVIEW_USAGE);
 }
-module.exports = { cmdPr, runPrOpen, defaultDeps };
+module.exports = { cmdPr, runPrOpen, savePostOpen, defaultDeps };

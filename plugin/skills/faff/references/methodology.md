@@ -70,7 +70,7 @@ The `methodology` slot answers named questions about backlog and build state. Th
 
 ### Transport (per-output dispatch grain)
 
-Run `faff dispatch prepare-producer methodology` for each dispatch below. When the caller is itself a subagent, add `--in-context` and invoke the occupant in the current context. Follow gateway → **Producer dispatch** for validation and transport.
+For ready dispatches: `faff dispatch prepare-producer methodology --open-marker KEY`. Close returned `open_marker` on completion. Subagents invoke inline with `--in-context`. Follow **Producer dispatch** for validation, transport and other markers.
 
 Send an ordered `requests` array of `{output, input}` using each contract row's payload. Expect one `## <output-name>` section per request, in order. An optional output can return its section marked `unanswered`. Apply that row's fallback.
 

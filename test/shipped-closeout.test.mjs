@@ -12,6 +12,9 @@ function fixture(t, testCommand = "true") {
   t.after(() => rmSync(root,{recursive:true,force:true}));
   const git = (...args) => execFileSync("git",args,{cwd:root,encoding:"utf8"}).trim();
   git("init","-q");
+  git("config","user.name","Fixture");
+  git("config","user.email","test@example.invalid");
+  git("config","commit.gpgsign","false");
   writeFileSync(join(root,"package.json"),JSON.stringify({scripts:{test:testCommand}}));
   git("add","package.json");
   git("-c","user.name=Fixture","-c","user.email=test@example.invalid","-c","commit.gpgsign=false","commit","-qm","fixture");
@@ -30,7 +33,7 @@ test("a retry releases only the lease held by this issue and session", t => {
   const owner={status:"running",epoch:1,session_id:"dispatcher",pid:1,started_at:new Date().toISOString(),
     last_heartbeat:new Date().toISOString(),machine_id:"fixture",heartbeating:true};
   const first=store.acquire(identity,owner);
-  assert.ok(first.acquired);
+  assert.ok(first.acquired,JSON.stringify(first));
   const close=(session) => {
     const r=call("--claim-sha",first.sha,"--session-id",session);
     assert.equal(r.code,0,r.stderr);

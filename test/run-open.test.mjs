@@ -655,3 +655,36 @@ test("unknown verb: faff run with no verb names all four verbs", () => {
   assert.equal(r.code, 2);
   assert.match(r.err, /registered verbs: summary, checkpoint, open, close/);
 });
+
+test("beep-boop entry resolves wave mode only after a successful open", () => {
+  const skill = readFileSync(join(HERE, "../plugin/skills/faff-beep-boop/SKILL.md"), "utf8");
+  const bracket = skill.split("### Owner stamp & heartbeat")[1].split("```bash\n")[1].split("```")[0];
+  const setup = `
+    faff=entry_cli; measure_root='/test repo'; session_id=s
+    open_flags=(--mode full); wave_flags=(--no-converge --git-only)
+    entry_cli() {
+      if [ "$2" = open ]; then
+        [ "$open_status" = 2 ] || echo "export FAFF_RUN_DIR='/opened run'"
+        return "$open_status"
+      fi
+      printf '<%s>' "$@"
+      return "$wave_status"
+    }
+  `;
+  const invoke = (open_status, wave_status = "0") =>
+    spawnSync("bash", ["-eu", "-c", setup + bracket], {
+      encoding: "utf8", env: { ...process.env, open_status, wave_status },
+    });
+  const good = invoke("0");
+  assert.equal(good.status, 0, good.stderr);
+  assert.match(good.stdout, /<run><wave-mode><--run-dir><\/opened run><--root><\/test repo><--no-converge><--git-only>/);
+  for (const status of ["2", "3", "7"]) {
+    const failed = invoke(status);
+    assert.equal(failed.status, Number(status));
+    assert.doesNotMatch(failed.stdout, /wave-mode/);
+    assert.equal(failed.stdout.includes("/opened run"), status === "3");
+  }
+  const failedWave = invoke("0", "2");
+  assert.equal(failedWave.status, 2);
+  assert.match(failedWave.stdout, /export FAFF_RUN_DIR/);
+});

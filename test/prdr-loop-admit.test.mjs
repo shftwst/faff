@@ -1,7 +1,7 @@
 // FAFF-495 — Loop-path PRDR author+admit: a machine-authored (`provenance: loop`) PRDR either
 // admits through the two-phase YAGNI gate and lands via `faff prdr accept --actor loop`, or parks
 // with the refusing phase's reason. This is an INTEGRATION test of the documented Step-5c sequence
-// (faff-plot/SKILL.md → "Step 5c — admit or park the loop-PRDR") composed from the already-shipped
+// (faff-plot/references/autonomous.md → "Step 5c — admit or park the loop-PRDR") composed from the already-shipped
 // gates — it drives the real `faff prdr yagni` / `admit` / `accept` CLIs in the documented order,
 // with the LLM proposer/challenger stubbed as explicit flag values (a test has no model to call).
 //
@@ -144,7 +144,9 @@ test("the gate CLIs are unchanged — `faff prdr --selftest` still passes (FAFF-
 });
 
 test("Step 5c prose documents the composed sequence and the park-reason vocabulary (FAFF-495 prompt-regression guard)", () => {
-  const md = readFileSync(SKILL, "utf8");
+  const entry = readFileSync(SKILL, "utf8");
+  assert.match(entry, /explicit `--autonomous`:[^\n]*faff-plot\/references\/autonomous\.md/);
+  const md = readFileSync(join(REPO, "plugin", "skills", "faff-plot", "references", "autonomous.md"), "utf8");
   assert.match(md, /### Step 5c — admit or park the loop-PRDR/, "Step 5c heading must exist");
   // Composes the existing gateway contract — no parallel admission path.
   assert.match(md, /no parallel admission path/i, "must state it introduces no parallel admission path");

@@ -551,6 +551,7 @@ const REGION_MAP = {
   // FAFF-385: post-merge-check reuses gates.js's discoverRungs/runRung (factory identifiers,
   // same family as gates itself) and reads merge-gate.js's merge-record.json convention —
   // factory, not governance, for the identical reason merge-gate sits here.
+  "shipped-closeout": "factory",
   "post-merge-check": "factory",
   // FAFF-391: ci-triage references factory identifiers (deriveTriageAction, CI_TRIAGE_* enums from
   // contract-defs.js) and reuses merge-gate.js's own ghJson/ghRepoSlug gh-shell helpers — the same
@@ -812,6 +813,7 @@ const REGION_SELFTEST_ARGV = {
   merge: null,
   "branch-protection-check": ["branch-protection-check", "--selftest"],
   "github-auth-check": ["github-auth-check", "--selftest"],
+  "shipped-closeout": null,
   "post-merge-check": ["post-merge-check", "--selftest"],
   "ci-triage": ["ci-triage", "--selftest"],
   land: ["land", "--selftest"],

@@ -52,7 +52,7 @@
     "bin/lib/pr-open.ts": "699ef7cfe429cfc956710ab9ccde2bb859819be36363cc77b0bda1b90da788c7",
     "bin/lib/pr-preflight.ts": "e9719d94a3ac04f53c9578aeca8f8a2c23604c1e5f99cfde784cb1c7cfa1e39c",
     "bin/lib/prd-select.ts": "99ce451442e2f701828a17a4d882c70a75c8df15a0982f9fe8823d149a0a8c3b",
-    "bin/lib/prep-attach.ts": "eb31791bbcad77e68383d8dcb71de722655f2c14887dbe6497b47b1dfa83b51a",
+    "bin/lib/prep-attach.ts": "07f8f94f35a6939e9701c1d74f87c0f0c9f6274eca3ffe8b8aa53b841a62887b",
     "bin/lib/prep-context.ts": "d35d81a624aded78aef00178ca0d45fc787d628868a0940f89e83f1d97d5b88a",
     "bin/lib/producer-auth.ts": "fcaed615b47929a0db1d307553291ac8d15aca206003cdedd5e6807fc3914272",
     "bin/lib/prose-size.ts": "a359145a4d7d807f8b97cfe4e0f84eb03f6091baeaf2fbe658016832b671e9aa",
@@ -84,7 +84,7 @@
     "bin/lib/spec-review-hold.ts": "538479bf72ec1d3f63b6894fdaa462b7a40d0c07d44cb2d45a57a38cced91790",
     "bin/lib/spec-review-prepare.ts": "6b408218671893184281592f4274f2360429d3da69af10ad4136cb12595fcd43",
     "bin/lib/spec-review-results.ts": "e7be4c590cab15cc7e608e4a68b96dd30329db1eddc1d67346546078685ed667",
-    "bin/lib/spec-review-round.ts": "3d701579bfc2fb6ca384f97c33049616e920738a5d53b56095c394bf9a13e372",
+    "bin/lib/spec-review-round.ts": "f62b417a63cb23ceff320251dc3cf5b564425d43896e7f8a191f3716dc9c30dc",
     "bin/lib/ticket-template-fields.ts": "941c59ca966d83726037a38173615b34d2da2b1d249b784f576e7c25faf9caa6",
     "bin/lib/worktree-ensure.ts": "867b3e68a3344c95ef8f433090f53ee399d768c21accfd6836d678ebf26040df"
   },
@@ -128,7 +128,7 @@
     "bin/lib/pr-open.js": "85e364fbb1b67b5f2d82cbec0aefa36fa3f47ed8cb66984160cbcc7241a265cd",
     "bin/lib/pr-preflight.js": "52723d82309fde242397e1cbec766c01c62035740bcc4c61d79eb49277d5c22e",
     "bin/lib/prd-select.js": "37514692786f35a4b87c5b603b6332b882c293414714b587494a4e2f9aa451d5",
-    "bin/lib/prep-attach.js": "73ef0c5936f29c99363e3269a6025d40fba1c636636f7066c4f5ef21c06b231e",
+    "bin/lib/prep-attach.js": "15729c695ab66a5ee0d3684673d90cb247ffa5c90be70821b90d43f2657aae74",
     "bin/lib/prep-context.js": "ef676b281de3d40a193e448b3fd9acd1844ed9e8761f4657650036f0444e5eec",
     "bin/lib/producer-auth.js": "6ef8d8a93c885992b0f58c3156f1e2df96518cbedd4df95cd7e2b72fa9009baf",
     "bin/lib/prose-size.js": "df29582b5c00b007ad6dd3f135859edae851c540c2f254b5e7cf869981d5c5a7",
@@ -160,9 +160,9 @@
     "bin/lib/spec-review-hold.js": "1e3ab668ca1acbb249470c5dfd12f4d0d46c8b530a0fb9443bb79b26baa58f8d",
     "bin/lib/spec-review-prepare.js": "13a42aeab74d045d4d5dbf867a06720cb26700e18b4760ebac1c3a9438d85225",
     "bin/lib/spec-review-results.js": "33cb5015692874abb708d08ce5d40f78a0c692ed4c68126f1050deaa800762a3",
-    "bin/lib/spec-review-round.js": "0938b91e9e51f5ff89e1b221c2c189e121bb844ac538cc0c1bba70b71e226e06",
+    "bin/lib/spec-review-round.js": "3828b00b99c7cc8cc105711c0f54216d883c782b25376b2fb3d64d2d12d3b7d4",
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "07b58696399b3b97813e531d7c2a69fbeb3508ee59e0800465a88ac3438c0b79"
+  "output_digest": "2abf3369606d0a2e0fef30fa854e4c055e35ac86a4e44fa9e9c0c3058f59133e"
 }

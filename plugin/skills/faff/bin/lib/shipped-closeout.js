@@ -12,7 +12,7 @@ const { readLeafNoFollow } = require("./leaf-read");
 const { verifyPostMerge, postMergeCheckEnabled } = require("./post-merge");
 const { isValidIssueId } = require("./heartbeat");
 const sha = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
-const flags = Object.fromEntries(["--issue", "--run-dir", "--pr", "--claim-sha", "--session-id", "--verified-receipt-sha256"].map(key => [key, { arity: 1 }]));
+const flags = Object.fromEntries(["--issue", "--run-dir", "--pr", "--claim-sha", "--session-id", "--verified-receipt-sha256", "--tracker-mode"].map(key => [key, { arity: 1 }]));
 function receipt(file) {
     const leaf = readLeafNoFollow(file);
     if (leaf.kind === "absent")
@@ -21,13 +21,29 @@ function receipt(file) {
         throw Error("invalid receipt at " + file);
     return JSON.parse(leaf.bytes.toString("utf8"));
 }
+function trackerHandoff(root, issue, mode) {
+    if (!mode || mode === "git-only")
+        return null;
+    const { resolveLabelPrefix, resolveControlLabels } = require("./config");
+    const prefix = resolveLabelPrefix(root), names = resolveControlLabels(root);
+    if (prefix.error || names.error)
+        throw Error(prefix.error || names.error);
+    const labels = require("./labels").controlLabels(prefix.prefix, names.names);
+    const claimed = labels.find(label => label.role === "claimed");
+    if (!claimed || labels.filter(label => label.name === claimed.name).length !== 1)
+        throw Error("ambiguous claimed label");
+    const remove = require("./label").labelOp({ action: "remove", issue, label: claimed.name,
+        prefix: prefix.prefix, names: names.names, present: null });
+    return { issue, target_state_category: "completed", label_op: remove };
+}
 async function cmdShippedCloseout(args) {
     try {
         const { values, errors } = parseArgs(args, { flags, positionals: { min: 0, max: 0 } });
         const issue = values["--issue"], dir = values["--run-dir"], number = values["--pr"];
         const expectedReceipt = values["--verified-receipt-sha256"];
         const claim = values["--claim-sha"], session = values["--session-id"];
-        if (errors.length || !isValidIssueId(issue) || !dir || !/^(0|[1-9]\d*)$/.test(number) ||
+        const mode = values["--tracker-mode"];
+        if ((mode !== undefined && !["connector", "git-only"].includes(mode)) || errors.length || !isValidIssueId(issue) || !dir || !/^(0|[1-9]\d*)$/.test(number) ||
             !Number.isSafeInteger(Number(number)) || (expectedReceipt !== undefined && !/^[a-f0-9]{64}$/.test(expectedReceipt)) || (claim !== undefined && (!sha.test(claim) || !session?.trim())))
             throw Error("expected --issue ID --run-dir DIR --pr N [--claim-sha SHA --session-id ID]; use PR 0 for a local merge");
         const unit = (0, node_path_1.join)(dir, issue), pr = Number(number), root = findRoot();
@@ -36,6 +52,7 @@ async function cmdShippedCloseout(args) {
         const merged = receipt((0, node_path_1.join)(unit, "merge-record.json"));
         if (merged?.merged !== true || merged.pr !== pr || typeof merged.head_sha !== "string" || !sha.test(merged.head_sha))
             throw Error("missing or mismatched confirmed merge record");
+        const handoff = trackerHandoff(root, issue, mode);
         let verification = { verdict: "disabled", basis: "post_merge.check off" };
         let receiptDigest = null;
         if (postMergeCheckEnabled(root)) {
@@ -65,7 +82,7 @@ async function cmdShippedCloseout(args) {
                 "--issue", issue, "--sha", claim, "--session-id", session, "--root", root, "--json"], { encoding: "utf8" }));
             lease = { released: result.released, reason: result.reason };
         }
-        console.log(JSON.stringify({ issue, pr, merge_sha: merged.head_sha, verification, verification_receipt_sha256: receiptDigest, lease }));
+        console.log(JSON.stringify({ issue, pr, merge_sha: merged.head_sha, ...(mode ? { tracker_handoff: handoff } : {}), verification, verification_receipt_sha256: receiptDigest, lease }));
         return 0;
     }
     catch (error) {

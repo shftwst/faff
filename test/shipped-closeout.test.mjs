@@ -69,3 +69,19 @@ test("a regression stays visible and a different PR or malformed lease is refuse
   writeFileSync(join(unit,"merge-record.json"),JSON.stringify({merged:true,pr:2,head_sha:"1".repeat(40)}));
   assert.equal(call().code,2);
 });
+
+test("tracker handoff uses configured labels and leaves connector access to the caller", t => {
+  const {call,root}=fixture(t);
+  writeFileSync(join(root,".faffrc.yaml"),"tracking:\n  control_labels:\n    claimed: team-building\npost_merge:\n  check: off\n");
+  const response=call("--tracker-mode","connector");
+  assert.equal(response.code,0,response.stderr);
+  const {tracker_handoff:handoff}=JSON.parse(response.stdout);
+  assert.equal(handoff.issue,"KIT-1");
+  assert.equal(handoff.target_state_category,"completed");
+  assert.equal(handoff.label_op.label,"team-building");
+  assert.equal(handoff.label_op.action,"remove");
+  assert.equal(JSON.parse(call("--tracker-mode","git-only").stdout).tracker_handoff,null);
+  assert.equal(call("--tracker-mode","typo").code,2);
+  writeFileSync(join(root,".faffrc.yaml"),"tracking:\n  control_labels:\n    claimed: faff-automate\n");
+  assert.equal(call("--tracker-mode","connector").code,2);
+});

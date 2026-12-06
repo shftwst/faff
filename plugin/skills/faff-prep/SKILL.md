@@ -131,7 +131,7 @@ For that confirmed source use its digest. With either transport, act on the retu
 | `action` | Autonomous | Interactive |
 |---|---|---|
 | `approve` | Complete the approved attachment below, then apply the confidence gate | Same |
-| `fix-and-rerun` | Apply verified spec/track-link fixes, re-rate, re-review | Same, surfacing the objections |
+| `fix-and-rerun` | Fix spec and verified tracker links, re-rate, re-review | Same, surfacing the objections |
 | `park` | Park protocol with `cause`, plus the carried design-lens block when `carried_design_objections` is non-empty | Surface `cause` with `summary` and `cap`; the human decides |
 | `judge` | _Spec-review judge_ below | Never returned |
 | `re-slice` | _L4 autonomous re-slice_ below | Never returned |

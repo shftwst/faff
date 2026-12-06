@@ -96,6 +96,31 @@ FAFF-1302) exist too; all still validate.
 - `ac` and `verified` are single lines, so the rendered PR-body block cannot gain lines the anchor
   does not hold. `faff evidence render ac-checklist` prints that block from the written anchor.
 
+New AC checklists carry three derived completion flags:
+
+| Field | Meaning |
+|---|---|
+| `all_verified` | Every criterion passed. Remains false while human QA is pending. |
+| `all_machine_ac_verified` | Every criterion not explicitly human-only passed. |
+| `all_human_ac_verified` | Every explicitly human-only criterion passed. |
+
+Graft takes each row's `human_only` boolean from the verified spec. The writer derives the
+split flags from that classification and `passed`, ignoring caller-supplied split totals.
+A group with no criteria returns true: it has no outstanding checks, rather than evidence
+that a test ran. Legacy rows without classification count conservatively as machine criteria.
+Older anchors may omit these additive fields. The split flags grant no merge permission;
+the existing anchored human-only list and merge-floor checks still govern exemptions.
+
+For machine checks passed and human QA pending, the headline is:
+
+```json
+{
+  "all_verified": false,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": false
+}
+```
+
 Every merged finding and objection keeps an `occurrences` list with one entry per round it was
 raised in, so nothing a reviewer raised in any round is overwritten by a later round.
 `review-round` is the shape of one round record, published so the collator's input is pinned;

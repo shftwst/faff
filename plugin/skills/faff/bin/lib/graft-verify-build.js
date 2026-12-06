@@ -103,7 +103,7 @@ function cmdRecordCriteria(args) {
             if (human_only && (row.passed || row.verifications.length !== 1 || row.verifications[0]?.kind !== "human")) {
                 return { refused: ["a human-only criterion needs an unchecked human verification"] };
             }
-            criteria.push({ ac_id, ac: text, verified: row.verified, passed: row.passed, verifications: row.verifications });
+            criteria.push({ ac_id, human_only, ac: text, verified: row.verified, passed: row.passed, verifications: row.verifications });
         }
         const input = criteria.length ? { all_verified: criteria.every(row => row.passed), criteria } : { all_verified: true };
         return writeAcChecklist(values["--run-dir"], issue, JSON.stringify(input), secrets);

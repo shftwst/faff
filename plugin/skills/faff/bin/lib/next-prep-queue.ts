@@ -83,7 +83,13 @@ function prepQueue(rows: ReturnType<typeof routeRows>, plan: boolean, parents: M
     });
   }
 
-  const observed = new Set(rows.map(row => row.id.toLowerCase()));
+  const observed = new Map(rows.map(row => [row.id.toLowerCase(), row]));
+  const externalBase = (id: string): boolean => {
+    const row = observed.get(id);
+    // Review work supplies a base, not another prep/build admission. Its
+    // automation opt-in is irrelevant; explicit park and terminal facts still win.
+    return row === undefined || (row.state.status === "in-review" && !row.state.parked);
+  };
   const externalParents = (key: string): DependencyPr[] => {
     const seen = new Set<string>();
     const inherited: DependencyPr[] = [];
@@ -93,13 +99,13 @@ function prepQueue(rows: ReturnType<typeof routeRows>, plan: boolean, parents: M
       if (id === undefined || seen.has(id)) continue;
       seen.add(id);
       const parent = parents.get(id);
-      if (parent && !observed.has(id)) inherited.push(parent);
+      if (parent && externalBase(id)) inherited.push(parent);
       else pending.push(...(candidates.get(id)?.blockers ?? []));
     }
     return inherited;
   };
   const reachable = new Set<string>(Array.from(parents.entries())
-    .filter(([id, parent]) => !observed.has(id) && selectedDependencyBase([parent], root) !== null).map(([id]) => id));
+    .filter(([id, parent]) => externalBase(id) && selectedDependencyBase([parent], root) !== null).map(([id]) => id));
   let previousSize: number;
   do {
     previousSize = reachable.size;
@@ -124,7 +130,7 @@ function prepQueue(rows: ReturnType<typeof routeRows>, plan: boolean, parents: M
       if (id === undefined) break;
       if (seen.has(id)) continue;
       seen.add(id);
-      if (parents.has(id) && !observed.has(id)) continue;
+      if (parents.has(id) && externalBase(id)) continue;
       const blocker = candidates.get(id);
       if (!blocker) throw new Error("unresolved prerequisite " + id);
       if (blocker.needsPrep) prerequisites.push(blocker.id);

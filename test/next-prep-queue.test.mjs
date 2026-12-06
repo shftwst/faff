@@ -263,3 +263,25 @@ test("stack prep refuses unrelated external parent tips and missing local commit
   const missing={...left,head_sha:"a".repeat(40)};
   assert.deepEqual(JSON.parse(cli(root,[...args,"--plan"],snapshot([issue("RUN-1",{blocked:true,open_blockers:["OLD-1"]})],{dependency_prs:[missing]})).stdout).prep,[]);
 });
+
+test("an observed in-review parent supplies its open PR base without being prepped again", t => {
+  const root=fixture(t);
+  appendFileSync(join(root,".faffrc.yaml"),"graft:\n  dependency_wait: stack\n");
+  const parent=seedDependency(root);
+  const child=issue("RUN-1",{status:"todo",blocked:true,open_blockers:[parent.issue]});
+  const reviewed=issue(parent.issue,{status:"in-review",spec:"high",labels:[]});
+  const output=cli(root,[...args,"--plan"],snapshot([child,reviewed],{dependency_prs:[parent]}));
+  assert.equal(output.status,0,output.stderr);
+  assert.deepEqual(JSON.parse(output.stdout),{prep:["RUN-1"],wait_for:{"RUN-1":[]},
+    stack_parents:{"RUN-1":[parent]},stack_bases:{"RUN-1":parent}});
+  for (const observed of [
+    {...reviewed,labels:["manual-hold"]}, {...reviewed,status:"cancelled"}, {...reviewed,status:"done"},
+    {...reviewed,status:"duplicate"}, {...reviewed,status:"todo"}, {...reviewed,status:"backlog"},
+  ]) {
+    const denied=cli(root,[...args,"--plan"],snapshot([child,observed],{dependency_prs:[parent]}));
+    assert.equal(denied.status,0,denied.stderr);
+    assert.deepEqual(JSON.parse(denied.stdout).prep,[]);
+  }
+  const invalid=cli(root,[...args,"--plan"],snapshot([child,{...reviewed,status:"unknown"}],{dependency_prs:[parent]}));
+  assert.equal(invalid.status,2); assert.equal(invalid.stdout,"");
+});

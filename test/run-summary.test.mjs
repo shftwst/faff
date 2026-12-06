@@ -581,3 +581,53 @@ test("summary explains the last effects warning and decision using bounded safe 
 
   assert.equal((out.match(/Effects warning:/g) || []).length, 1);
 });
+
+test("prep parks and unadmitted holds render reasons without double-counting completed work", () => {
+  const fx = buildRun({ admitted: ["DONE", "BUILD-PARK"], outcomes: { DONE: "shipped", "BUILD-PARK": "parked" } });
+  const out = render(fx, F({
+    park_records: [{ issue_id: "PREP-1", root_cause_class: "punt-not-closed" },
+      { issue_id: "PREP-1", root_cause_class: "punt-not-closed" },
+      { issue_id: "PREP-2", root_cause_class: "spec-review" },
+      { issue_id: "DONE", root_cause_class: "old-park" }],
+    reasons: { "PREP-1": "needs a decision", "PREP-2": "review could not resolve", "HOLD-3": "blocked behind PREP-2" },
+  }, { titles: { "PREP-1": "Choose the storage policy", "PREP-2": "Set retention", "HOLD-3": "Apply retention" } }));
+  assert.match(out, /## Parked: 3/);
+  const parked = out.split("## Parked:")[1].split("```faff-parks")[0];
+  assert.equal((parked.match(/- PREP-1:/g) ?? []).length, 1);
+  assert.match(parked, /PREP-1: Choose the storage policy.*needs a decision/);
+  assert.match(parked, /PREP-2: Set retention.*review could not resolve/);
+  assert.doesNotMatch(parked, /- DONE/);
+  assert.match(out, /## Not admitted: 1/);
+  assert.match(out, /HOLD-3: Apply retention.*blocked behind PREP-2.*\(reported\)/);
+});
+
+test("PR-open summaries use checkpoint URL receipts before forge discovery", () => {
+  const fx = buildRun({ admitted: ["TASK-1"], outcomes: { "TASK-1": "pr-open" }, files: {
+    "TASK-1/post-open.json": { issue: "TASK-1", pr: "https://github.com/team/project/pull/1031", head: "a".repeat(40), phase: "complete" },
+  } });
+  const out = render(fx, F());
+  assert.match(out, /TASK-1 \(PR #1031\)/);
+  assert.doesNotMatch(out, /could not read forge: PR lookup/);
+});
+
+test("forge discovery accepts the graft feature prefix but rejects another issue", () => {
+  const fx = buildRun({ admitted: ["TASK-1"], outcomes: { "TASK-1": "pr-open" } });
+  const out = render(fx, F(), { ghJson: () => ({ ok: true, data: [
+    { number: 99, headRefName: "feature-TASK-10-other" },
+    { number: 42, headRefName: "feature-TASK-1-fix" },
+  ], stderr: "" }) });
+  assert.match(out, /TASK-1 \(PR #42\)/);
+  assert.doesNotMatch(out, /PR #99/);
+});
+
+test("malformed or foreign checkpoint receipts do not supply a PR number", () => {
+  for (const record of [
+    { issue: "OTHER", pr: "https://github.com/team/project/pull/99" },
+    { issue: "TASK-1", pr: "https://github.com/team/project/issues/99" },
+    { issue: "TASK-1", pr: "not-a-url/pull/99" },
+  ]) {
+    const fx = buildRun({ admitted: ["TASK-1"], outcomes: { "TASK-1": "pr-open" }, files: { "TASK-1/post-open.json": record } });
+    const out = render(fx, F(), { ghJson: () => ({ ok: true, data: [], stderr: "" }) });
+    assert.doesNotMatch(out, /PR #99/);
+  }
+});

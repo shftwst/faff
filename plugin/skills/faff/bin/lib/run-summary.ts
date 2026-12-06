@@ -370,7 +370,7 @@ function renderRunSummary(input: RenderInput, deps: Deps): string {
   };
   const label = (line: string, reported: boolean): string => (reported ? line + REPORTED : line);
 
-  // PR numbers: merge-record.json, then landing-loop.json, then the forge.
+  // Prefer run-local delivery receipts before querying the forge.
   const forgeFailures: string[] = [];
   const prOf = (id: string): number | null => {
     const record = readJson(path.join(runDir, id, "merge-record.json"));
@@ -378,6 +378,18 @@ function renderRunSummary(input: RenderInput, deps: Deps): string {
     if (mergedPr === 0 && field(record, "merged") === true) return null; // Local merge records have no hosted PR.
     const fromDisk = mergedPr ?? num(field(readJson(path.join(runDir, id, "landing-loop.json")), "pr"));
     if (fromDisk !== undefined && fromDisk > 0) return fromDisk;
+    const checkpoint = readJson(path.join(runDir, id, "post-open.json"));
+    if (field(checkpoint, "issue") === id) {
+      const pr = str(field(checkpoint, "pr"));
+      if (pr !== undefined) {
+        try {
+          const url = new URL(pr);
+          const match = /^\/[^/]+\/[^/]+\/pull\/([1-9]\d*)\/?$/.exec(url.pathname);
+          const n = match === null ? NaN : Number(match[1]);
+          if (url.protocol === "https:" && Number.isSafeInteger(n)) return n;
+        } catch { /* An invalid receipt cannot supply a PR identity. */ }
+      }
+    }
     const r = deps.ghJson(["pr", "list", "--search", `${id} in:title`, "--state", "all", "--json", "number,headRefName"], input.root);
     if (!r.ok) { forgeFailures.push(`- could not read forge: PR lookup for ${factText(id)}: ${factText(r.stderr || "gh failed")}`); return null; }
     const prefix = id.toLowerCase();
@@ -386,7 +398,7 @@ function renderRunSummary(input: RenderInput, deps: Deps): string {
         const head = str(field(row, "headRefName"));
         const n = num(field(row, "number"));
         if (head === undefined || n === undefined) continue;
-        const branch = head.toLowerCase();
+        const branch = head.toLowerCase().replace(/^feature-/, "");
         if (branch.startsWith(prefix) && !/[a-z0-9]/.test(branch.charAt(prefix.length))) return n;
       }
     }
@@ -675,9 +687,13 @@ function renderRunSummary(input: RenderInput, deps: Deps): string {
   const reviewOutage = idList(ledger, "review_outage_pending");
   const parkedAll = idsWith("parked", "parked-window");
   const outageHeld = parkedAll.filter((id) => reviewOutage.ids.includes(id));
-  const parked = parkedAll.filter((id) => !reviewOutage.ids.includes(id));
   const parkRecords = field(run, "park_records");
   const records: unknown[] = Array.isArray(parkRecords) ? parkRecords : [];
+  const prepParks = records.map((r) => str(field(r, "issue_id")))
+    .filter((id): id is string => id !== undefined && id.length > 0 &&
+      !outcomes.some(([other]) => other === id));
+  const parked = [...new Set([...parkedAll, ...prepParks])]
+    .filter((id) => !reviewOutage.ids.includes(id));
   L.push("");
   L.push(`## Parked: ${parked.length}${REPORTED}`);
   for (const id of parked) {
@@ -715,6 +731,19 @@ function renderRunSummary(input: RenderInput, deps: Deps): string {
     L.push("");
     L.push(`## ${heading}: ${list.ids.length}`);
     for (const id of list.ids) { const t = titleOf(id); L.push(label(`- ${factText(id)}${t.text} — ${tail}`, t.reported)); }
+  }
+
+  const heldIds = ["review_outage_pending", "spec_review_outage_pending", "spec_review_turn_budget_pending"]
+    .flatMap((name) => idList(ledger, name).ids);
+  const unadmitted = keysOf(reasons).filter((id) => !parked.includes(id) && !heldIds.includes(id) &&
+    !outcomes.some(([other]) => other === id) && !Object.hasOwn(field(ledger, "declined") ?? {}, id));
+  if (unadmitted.length > 0) {
+    L.push("");
+    L.push(`## Not admitted: ${unadmitted.length}${REPORTED}`);
+    for (const id of unadmitted) {
+      const t = titleOf(id);
+      L.push(`- ${factText(id)}${t.text} — ${reasonOf(id) ?? "reason unavailable"}${REPORTED}`);
+    }
   }
 
   // A16: errored.

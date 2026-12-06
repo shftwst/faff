@@ -70,7 +70,7 @@
     "bin/lib/run-return-map.ts": "1352d201369738f29fe6ce5cf35534efece9694dae2436199240ed90e894a723",
     "bin/lib/run-sdk-turns.ts": "d9dc0761d05fc7884c06124de2ea04058dda59a1d46365e4c0dddc7498a2673b",
     "bin/lib/run-stop-reason.ts": "7fa6e54373d5d51ec32b05ce238d18b2a8789bb11a6f2bb0991e0a807305b2e1",
-    "bin/lib/run-summary.ts": "73546426529c33bc016d2887c6b930a99c4f85393fff28020ef09fc668660ee5",
+    "bin/lib/run-summary.ts": "6ee32422e50d9c2599d047a1c2a6587ce76354c16982a67843a844ba3ee859dc",
     "bin/lib/run-timing.ts": "4700501ce08bef41a94070669d32701c50d8878c838490f8bcf2ee137d0d0de6",
     "bin/lib/run-trigger.ts": "d7810195ea6ed69e075295988d1270943b6c49679f1f0ef121e8105e4c3c4b74",
     "bin/lib/run-wave-consult.ts": "d412f72ed37aa00679f2d1842a2ed24736e622b3768d567af54915080cbb2d6d",
@@ -146,7 +146,7 @@
     "bin/lib/run-return-map.js": "5d3e9b9b555879700e744df4d4cde5ac7abfda5a55cd6b88426007e4ac18ac48",
     "bin/lib/run-sdk-turns.js": "9d9fd643220af85c318391a7cd698a28a6d457251041771da428504719e3421b",
     "bin/lib/run-stop-reason.js": "8484ba45af4115d3925cd1ebbac8460b3d8d355dcd8e78bf745a4c2aad06cd37",
-    "bin/lib/run-summary.js": "65441ad43fe5493240b94df6759dc484284bd2f6c0b84e4a029a770c590ef847",
+    "bin/lib/run-summary.js": "676c2dc1ec709cfd05c59322a7f5ea36341d5566fdda6e9f39a844fa8185567a",
     "bin/lib/run-timing.js": "87282b90e6fd6ce6f4025658b5324facda4b5bffa47db457cd374f335f99c4ae",
     "bin/lib/run-trigger.js": "192f5952f1615633edad3dd934d6f4ea4782482ffc96ed3784395070afcfa7b6",
     "bin/lib/run-wave-consult.js": "322e962d1f8cfd386d3a6d279b29386af3d03a013951526ed30917a20ec8be4a",
@@ -164,5 +164,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "2abf3369606d0a2e0fef30fa854e4c055e35ac86a4e44fa9e9c0c3058f59133e"
+  "output_digest": "4c67e044eb10054df030da4298021700c92fd3ae92841c07183d5df96153c6da"
 }

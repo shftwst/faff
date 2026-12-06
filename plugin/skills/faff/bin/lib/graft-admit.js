@@ -11,6 +11,7 @@
 // ===========================================================================
 Object.defineProperty(exports, "__esModule", { value: true });
 const run_wave_mode_1 = require("./run-wave-mode");
+const dependency_readiness_1 = require("./dependency-readiness");
 const fs = require("node:fs");
 const path = require("node:path");
 const nextApi = require("./next");
@@ -58,8 +59,21 @@ function validateFacts(raw) {
         || typeof tracker.configured !== "boolean" || typeof tracker.pinned !== "boolean" || typeof tracker.reachable !== "boolean") {
         return { error: `facts.tracker must be { mode: ${TRACKER_MODES.join("|")}, configured: boolean, pinned: boolean, reachable: boolean }` };
     }
+    let parents;
+    try {
+        parents = (0, dependency_readiness_1.dependencyPrs)(raw.dependency_prs);
+    }
+    catch (error) {
+        return { error: error instanceof Error ? error.message : String(error) };
+    }
+    if (raw.open_blockers !== undefined && (!isStringArray(raw.open_blockers) ||
+        raw.open_blockers.some(id => !ISSUE_RE.test(id)) || externally_blocked !== (raw.open_blockers.length > 0))) {
+        return { error: "facts.open_blockers must list every external blocker consistently" };
+    }
     return {
         facts: {
+            ...(raw.open_blockers !== undefined ? { open_blockers: raw.open_blockers } : {}),
+            ...(raw.dependency_prs !== undefined ? { dependency_prs: parents } : {}),
             issue,
             status,
             labels,
@@ -192,13 +206,40 @@ function admit(opts) {
     const eligible = labelled || (!interactive && (0, run_wave_mode_1.discoveredInWave)(root, opts.runDir).has(facts.issue));
     out.kernels.eligible = { eligible };
     cap.base("eligible", { labels: normLabels, automationDefault: "opt-in", trackerPresent }, { eligible: labelled });
+    const parentPrs = (0, dependency_readiness_1.usableDependencyPrs)(facts.dependency_prs ?? [], trackerPresent && (0, dependency_readiness_1.dependencyStackEnabled)(root));
+    const blockers = facts.open_blockers;
+    const stackParents = blockers?.length && blockers.every(id => parentPrs.has(id.toLowerCase()))
+        ? blockers.map(id => parentPrs.get(id.toLowerCase())).filter((p) => p !== undefined) : [];
+    const stackBase = (0, dependency_readiness_1.selectedDependencyBase)(stackParents, root);
+    let stackReady = false;
+    if (stackBase) {
+        try {
+            (0, dependency_readiness_1.dependencyHandoff)(root, opts.runDir, facts.issue, stackParents, stackBase, env);
+            stackReady = true;
+        }
+        catch (error) {
+            out.warnings.push(error instanceof Error ? error.message : String(error));
+        }
+    }
+    if (stackParents.length) {
+        out.stack_parents = stackParents;
+        if (stackBase) {
+            out.stack_base = stackBase;
+            if (opts.runDir)
+                out.stack_handoff = { ready: stackReady, anchor_path: (0, dependency_readiness_1.stackAnchorPath)(opts.runDir, facts.issue),
+                    anchor: (0, dependency_readiness_1.dependencyAnchor)(opts.runDir, facts.issue, stackBase, stackParents),
+                    base_env: "FAFF_WORKTREE_BASE_REF", commit_env: "FAFF_STACK_ANCHOR_COMMIT" };
+        }
+        else
+            out.warnings.push("open dependency PRs have no verified common stack base; reconcile their branches before dispatch");
+    }
     // 3. next, always consulted. Terminal statuses win, as nextStep itself orders them.
     const nextInput = {
         status: facts.status,
         spec: facts.spec.found ? facts.spec.confidence : "none",
         eligible,
         parked,
-        blocked: facts.externally_blocked,
+        blocked: facts.externally_blocked && !stackReady,
         ifEligible: interactive,
         awaitingSpecReview,
     };

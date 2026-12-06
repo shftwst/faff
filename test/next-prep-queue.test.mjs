@@ -202,3 +202,86 @@ test("prep plan retains waits through specced issues and admits independent root
     prep: ["C", "A", "B"], wait_for: { C: ["A"], A: [], B: [] },
   });
 });
+
+test("stack mode preps a labelled dependent on an open PR from outside this run", t => {
+  const root=fixture(t);
+  appendFileSync(join(root,".faffrc.yaml"),"graft:\n  dependency_wait: stack\n");
+  const parent=seedDependency(root);
+  const input=snapshot([issue("RUN-1",{blocked:true,open_blockers:["OLD-1"]})],{dependency_prs:[parent]});
+  const out=cli(root,[...args,"--plan"],input);
+  assert.equal(out.status,0,out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).prep,["RUN-1"]);
+  assert.deepEqual(JSON.parse(out.stdout).stack_parents,{"RUN-1":[parent]});
+  const closed=cli(root,[...args,"--plan"],{...input,dependency_prs:[{...parent,state:"CLOSED"}]});
+  assert.deepEqual(JSON.parse(closed.stdout).prep,[]);
+  writeFileSync(join(root,".faffrc.yaml"),"graft:\n  dependency_wait: off\ntracking:\n  control_labels:\n    automate: green-light\n");
+  assert.deepEqual(JSON.parse(cli(root,[...args,"--plan"],input).stdout).prep,[]);
+});
+
+test("stack planning does not admit drafts, ineligible dependents or unresolved sibling blockers", t => {
+  const root=fixture(t);
+  appendFileSync(join(root,".faffrc.yaml"),"graft:\n  dependency_wait: stack\n");
+  const parent=seedDependency(root);
+  for (const [row,parents] of [
+    [issue("RUN-1",{blocked:true,open_blockers:["OLD-1"]}),[{...parent,draft:true}]],
+    [issue("RUN-1",{blocked:true,open_blockers:["OLD-1"],labels:[]}),[parent]],
+    [issue("RUN-1",{blocked:true,open_blockers:["OLD-1","OLD-2"]}),[parent]],
+  ]) {
+    const out=cli(root,[...args,"--plan"],snapshot([row],{dependency_prs:parents}));
+    assert.equal(out.status,0,out.stderr);
+    assert.deepEqual(JSON.parse(out.stdout).prep,[]);
+  }
+  for (const invalid of [{...parent,head_sha:"main"},{...parent,branch:"--help"},{...parent,pr:0}]) {
+    assert.equal(cli(root,[...args,"--plan"],snapshot([],{dependency_prs:[invalid]})).status,2);
+  }
+});
+
+function seedDependency(root) {
+  for (const args of [["init", "-q"], ["remote", "add", "origin", root], ["config", "user.name", "Test"], ["config", "user.email", "test@example.invalid"],
+    ["-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "parent"]]) {
+    const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+  }
+  const sha = spawnSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
+  return { issue: "OLD-1", state: "OPEN", draft: false, pr: 77, branch: "feature/OLD-1", head_sha: sha };
+}
+
+test("stack prep refuses unrelated external parent tips and missing local commits", t => {
+  const root=fixture(t);
+  appendFileSync(join(root,".faffrc.yaml"),"graft:\n  dependency_wait: stack\n");
+  const parent=seedDependency(root);
+  const git = (...args) => {
+    const r=spawnSync("git",["-c","commit.gpgsign=false","-C",root,...args],{encoding:"utf8"});
+    assert.equal(r.status,0,r.stderr); return r.stdout.trim();
+  };
+  git("checkout","-qb","left"); git("commit","--allow-empty","-qm","left");
+  const left={...parent,head_sha:git("rev-parse","HEAD")};
+  git("checkout","-qb","right",parent.head_sha); git("commit","--allow-empty","-qm","right");
+  const right={...parent,issue:"OLD-2",pr:78,branch:"right",head_sha:git("rev-parse","HEAD")};
+  const row=issue("RUN-1",{blocked:true,open_blockers:["OLD-1","OLD-2"]});
+  assert.deepEqual(JSON.parse(cli(root,[...args,"--plan"],snapshot([row],{dependency_prs:[left,right]})).stdout).prep,[]);
+  const missing={...left,head_sha:"a".repeat(40)};
+  assert.deepEqual(JSON.parse(cli(root,[...args,"--plan"],snapshot([issue("RUN-1",{blocked:true,open_blockers:["OLD-1"]})],{dependency_prs:[missing]})).stdout).prep,[]);
+});
+
+test("an observed in-review parent supplies its open PR base without being prepped again", t => {
+  const root=fixture(t);
+  appendFileSync(join(root,".faffrc.yaml"),"graft:\n  dependency_wait: stack\n");
+  const parent=seedDependency(root);
+  const child=issue("RUN-1",{status:"todo",blocked:true,open_blockers:[parent.issue]});
+  const reviewed=issue(parent.issue,{status:"in-review",spec:"high",labels:[]});
+  const output=cli(root,[...args,"--plan"],snapshot([child,reviewed],{dependency_prs:[parent]}));
+  assert.equal(output.status,0,output.stderr);
+  assert.deepEqual(JSON.parse(output.stdout),{prep:["RUN-1"],wait_for:{"RUN-1":[]},
+    stack_parents:{"RUN-1":[parent]},stack_bases:{"RUN-1":parent}});
+  for (const observed of [
+    {...reviewed,labels:["manual-hold"]}, {...reviewed,status:"cancelled"}, {...reviewed,status:"done"},
+    {...reviewed,status:"duplicate"}, {...reviewed,status:"todo"}, {...reviewed,status:"backlog"},
+  ]) {
+    const denied=cli(root,[...args,"--plan"],snapshot([child,observed],{dependency_prs:[parent]}));
+    assert.equal(denied.status,0,denied.stderr);
+    assert.deepEqual(JSON.parse(denied.stdout).prep,[]);
+  }
+  const invalid=cli(root,[...args,"--plan"],snapshot([child,{...reviewed,status:"unknown"}],{dependency_prs:[parent]}));
+  assert.equal(invalid.status,2); assert.equal(invalid.stdout,"");
+});

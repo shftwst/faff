@@ -156,7 +156,7 @@ function summaryLine(o) {
 // renderSpecReviewComment(record, rounds) -> the whole comment body, ending with the sha256 line.
 function renderSpecReviewComment(record, rounds) {
   const stripped = record.objections.map(({ key, ...rest }) => rest);
-  const block = JSON.stringify({ verdict: record.verdict, final_verdict: record.final_verdict, rounds_total: record.rounds_total, objections: stripped });
+  const block = JSON.stringify({ verdict: record.verdict, final_verdict: record.final_verdict, ...(record.admission ? { admission: record.admission } : {}), rounds_total: record.rounds_total, objections: stripped });
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const perRound = rounds.map((r) => `round ${r.n}: ${r.count}`).join(", ");
   const headline = `${plural(record.rounds_total, "round")}, ${plural(record.objections.length, "objection")} (${perRound})`;
@@ -164,6 +164,7 @@ function renderSpecReviewComment(record, rounds) {
     "## Spec-review evidence",
     "",
     headline,
+    ...(record.admission ? ["", `Recorded admission: ${record.admission.decision} by ${record.admission.decided_by} (${record.admission.source}); ${record.admission.rationale}; decision: ${record.admission.decision_ref}; spec sha256: ${record.admission.spec_sha256}`.replace(/[\r\n]+/g, " ")] : []),
     "",
     ...record.objections.map(summaryLine),
     "",

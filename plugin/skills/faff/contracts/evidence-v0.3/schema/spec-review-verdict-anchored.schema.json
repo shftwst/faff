@@ -146,6 +146,64 @@
           }
         }
       }
+    },
+    "admission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decided_by",
+        "rationale",
+        "decision_ref",
+        "issue",
+        "recorded_at",
+        "decision",
+        "source",
+        "spec_sha256",
+        "review_sha256",
+        "round"
+      ],
+      "description": "Recorded post-review admission provenance, independent of historical reviewer verdicts. It grants no runtime permission.",
+      "properties": {
+        "decided_by": {
+          "type": "string"
+        },
+        "rationale": {
+          "type": "string"
+        },
+        "decision_ref": {
+          "type": "string"
+        },
+        "issue": {
+          "type": "string"
+        },
+        "recorded_at": {
+          "type": "string"
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "accepted"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "human",
+            "judge"
+          ]
+        },
+        "spec_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "review_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "round": {
+          "type": "integer"
+        }
+      }
     }
   }
 }

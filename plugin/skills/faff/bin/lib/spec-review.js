@@ -117,7 +117,10 @@ function cmdCollateEvidence(values) {
   let secrets;
   try { secrets = resolveKnownSecretValues(findRoot()); } catch { return fail(2, "the redaction config could not be read; nothing printed"); }
   let collated;
-  try { collated = collateSpecReviewRounds(dir, secrets); } catch { return fail(2, `cannot read round files from ${dir}`); }
+  try { collated = collateSpecReviewRounds(dir, secrets); } catch (e) {
+    if (e instanceof EvidenceRefusal) return fail(1, e.message);
+    return fail(2, `cannot read round files from ${dir}`);
+  }
   for (const name of collated.skipped) process.stderr.write(`faff spec-review collate-evidence: skipped ${name} (not a conformant round)\n`);
   let record = collated.record;
   const dispositionsPath = values["--dispositions"];

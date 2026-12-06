@@ -59,7 +59,7 @@
     "bin/lib/result.ts": "9faed77603fd2095150b6b405444d9fe4c6783a0da9339e8dc6121cb1921c4a3",
     "bin/lib/review-hold.ts": "abc8c91ca27cbd3206fffae3ea1daace0047e231b6f29761b0894bec051319f4",
     "bin/lib/review-progress-resume.ts": "8d18dc02c284ed100257a60de893d2a24d706ce4e6689f8ff59ffca21651b4e9",
-    "bin/lib/reviewed-attachment.ts": "dd3be59bd78a0987f2a8c59c59f69e3e2f8acca168a3879917a08d24258861e7",
+    "bin/lib/reviewed-attachment.ts": "7c7d6befcdd48aef9e2476fa4649b705a00635b9c77e01a3da7cb96dd860cddb",
     "bin/lib/rule-inventory.ts": "c4cb6d85b49519c4bca68d3b30b63a603eaf0590b8d31edbd7eaffe60dff4621",
     "bin/lib/run-checkpoint.ts": "7f5ed61a6e980680ed69948655fb315b879fdebb9820b95c6557fa0909138d19",
     "bin/lib/run-close.ts": "fa09a5bfdbf5834a3193a6ed3e9e983f60a55d46f0e7d8dc748f3a851840d7be",
@@ -135,7 +135,7 @@
     "bin/lib/result.js": "09f1ec919a2ff84a38e1fe1e8ac5ed983ddabb90f75bfa8647cfccce561ff03e",
     "bin/lib/review-hold.js": "6600cdba79cc804dc94e52cf00a438a1732d72c03a996c3ccc0918a2eb6c2979",
     "bin/lib/review-progress-resume.js": "e731d8670cb7a3fdfbaffa96b01c8fde7aa6967bb32239a3157439aabfde6315",
-    "bin/lib/reviewed-attachment.js": "de8fa361c3749d8c8c405599f565ad0f2371f1135c460fd0d27361173013772c",
+    "bin/lib/reviewed-attachment.js": "d4d2d73ea1adb6be094cee3372978b2a905a2f6113e8f11e216ffbfb0970f6a9",
     "bin/lib/rule-inventory.js": "e4cc399a8b003fb062065d612f5b28b578fb14cc371611568f68b47150b9e69d",
     "bin/lib/run-checkpoint.js": "abac0b7114f473a506faf0f5a3b9118b4a267c6baa05ab1a808b9151b5b49f23",
     "bin/lib/run-close.js": "78a716ced14c0cd2fe59a1692a0dcd566bdb45461327a4f08630e15dbb751ab9",
@@ -164,5 +164,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "05867cbeee357b9a1f25a39363469c574227df078d7ac7e3c8e8247c37dbef09"
+  "output_digest": "b7f04d2c0ff5578a886d5d49dad140d9f410a3fe3e31e47dc206f9f67e27b2fc"
 }

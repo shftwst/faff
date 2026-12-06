@@ -799,6 +799,7 @@ function anchoredSpecReview(collated) {
 
 function specReviewWriterViolations(doc) {
   const out = [];
+  if (!Number.isInteger(doc.rounds_total) || doc.rounds_total < 1) out.push("rounds_total: at least one recorded review round is required");
   if ((doc.verdict === "approve") !== (doc.objections.length === 0)) out.push("verdict: approve exactly when objections is empty");
   doc.objections.forEach((o, i) => {
     const at = `objections[${i}]`;

@@ -88,10 +88,17 @@ function collateSpecReviewRounds(dir, secrets = []) {
   const found = [];
   for (const name of names) {
     const m = name.match(/^round-(\d+)\.json$/);
-    if (m) found.push({ name, n: parseInt(m[1], 10) });
+    if (m) {
+      const n = Number(m[1]);
+      if (!Number.isSafeInteger(n) || n < 1 || String(n) !== m[1]) throw new EvidenceRefusal(`${name}: round filename must use a positive canonical integer`);
+      found.push({ name, n });
+    }
   }
   found.sort((a, b) => a.n - b.n);
   if (found.length === 0) throw new EvidenceRefusal("no spec-review rounds recorded");
+  found.forEach(({ name, n }, i) => {
+    if (n !== i + 1) throw new EvidenceRefusal(`${name}: missing round-${i + 1}.json`);
+  });
   const rounds = [];
   const skipped = [];
   const objections = [];

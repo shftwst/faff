@@ -378,3 +378,16 @@ test("a digest-valid zero-round approval is refused by the evidence writer", t =
   assert.match(result.stderr, /rounds_total/);
   assert.equal(existsSync(f.out()), false);
 });
+
+test("collation refuses missing earlier rounds, gaps and numeric filename aliases", t => {
+  const f = fixture(t);
+  const valid = JSON.stringify({ verdict: "approve", objections: [] });
+  for (const names of [["round-2.json"], ["round-0.json"], ["round-1.json", "round-01.json"], ["round-1.json", "round-3.json"]]) {
+    for (const name of readdirSync(f.scratch)) rmSync(join(f.scratch, name), { recursive: true, force: true });
+    for (const name of names) writeFileSync(join(f.scratch, name), valid);
+    const r = f.collate("--comment");
+    assert.equal(r.code, 1, names.join(", ") + ": " + r.stderr);
+    assert.equal(r.stdout, "");
+    assert.match(r.stderr, /round/);
+  }
+});

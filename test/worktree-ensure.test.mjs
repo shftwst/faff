@@ -1517,3 +1517,28 @@ writeFileSync(1, Buffer.from([0, 13, 10]));
     assert.deepEqual(readdirSync(scratch), []);
   } finally { cleanup(fx); }
 });
+
+test("stack handoff is committed in the exact pinned worktree before ensure returns ready", () => {
+  const fx = fixture();
+  try {
+    writeFileSync(path.join(fx.repo, ".faffrc.yaml"), "graft:\n  dependency_wait: stack\n");
+    const tip = git(fx.repo, "rev-parse", "HEAD");
+    const parent = { issue: "OLD-1", state: "OPEN", draft: false, pr: 77, branch: "old-parent", head_sha: tip };
+    const anchorPath = `.faff/anchors/${path.basename(fx.runDir)}/${ISSUE}/stack-parent.json`;
+    mkdirSync(path.dirname(path.join(fx.repo, anchorPath)), { recursive: true });
+    writeFileSync(path.join(fx.repo, anchorPath), JSON.stringify({ run_id: path.basename(fx.runDir), dependent: ISSUE,
+      parent_issue: parent.issue, parent_pr: parent.pr, parent_branch: parent.branch, parent_tip_sha: tip, parents: [parent] }));
+    writeFileSync(path.join(fx.repo, "orchestrator-only.txt"), "must stay outside dependent\n");
+    git(fx.repo, "add", "-f", anchorPath, "orchestrator-only.txt"); git(fx.repo, "commit", "-qm", "handoff");
+    const env = { FAFF_WORKTREE_BASE_REF: tip, FAFF_STACK_ANCHOR_COMMIT: git(fx.repo, "rev-parse", "HEAD") };
+    const { out } = run(fx, { runDir: fx.runDir }, {}, env);
+    assert.equal(out.disposition, "ready", JSON.stringify(out));
+    assert.equal(out.base_sha, tip);
+    assert.equal(JSON.parse(git(out.wt, "show", "HEAD:" + anchorPath)).parent_tip_sha, tip);
+    assert.equal(existsSync(path.join(out.wt, "orchestrator-only.txt")), false);
+    writeFileSync(path.join(out.wt, anchorPath), "changed\n");
+    const { out: refused } = run(fx, { runDir: fx.runDir }, {}, env);
+    assert.equal(refused.cause, "stack-handoff-refused", JSON.stringify(refused));
+    assert.notEqual(refused.disposition, "ready");
+  } finally { cleanup(fx); }
+});

@@ -618,3 +618,37 @@ test("concurrent final admissions preserve both issues and finish a missing admi
   await run(final.issue);
   assert.deepEqual(events(runDir).filter(e => e.type==="issue-admitted").map(e => e.issue).sort(), ["FAFF-901","FAFF-902"]);
 });
+
+test("stack admission requires a pinned committed handoff for an earlier-run open parent", () => {
+  const {root,runDir}=scratch({git:true,config:"graft:\n  dependency_wait: stack\n"});
+  const git = (...args) => {
+    const r = spawnSync("git", ["-c", "commit.gpgsign=false", "-C", root, ...args], {encoding:"utf8"});
+    assert.equal(r.status,0,r.stderr); return r.stdout.trim();
+  };
+  git("remote","add","origin",root);
+  git("commit","--allow-empty","-qm","parent");
+  const parent={issue:"OLD-1",state:"OPEN",draft:false,pr:77,branch:"feature/OLD-1",head_sha:git("rev-parse","HEAD")};
+  const input=facts({externally_blocked:true,open_blockers:["OLD-1"],dependency_prs:[parent]});
+  const candidate=admit(root,"autonomous",input);
+  assert.equal(candidate.code,0,candidate.err);
+  assert.equal(candidate.json.disposition,"excluded");
+  assert.deepEqual(candidate.json.stack_base,parent);
+  assert.match(candidate.json.warnings.join(" "),/handoff/);
+  const dir=join(root,".faff","anchors",RUN_ID,"FAFF-901"); mkdirSync(dir,{recursive:true});
+  writeFileSync(join(dir,"stack-parent.json"),JSON.stringify({run_id:RUN_ID,dependent:"FAFF-901",parent_issue:parent.issue,
+    parent_pr:parent.pr,parent_branch:parent.branch,parent_tip_sha:parent.head_sha,parents:[parent]}));
+  git("add","-f",join(dir,"stack-parent.json")); git("commit","-qm","stack anchor");
+  const env={FAFF_WORKTREE_BASE_REF:parent.head_sha,FAFF_STACK_ANCHOR_COMMIT:git("rev-parse","HEAD")};
+  const result=admit(root,"autonomous",input,{env});
+  assert.equal(result.json.disposition,"proceed");
+  assert.deepEqual(result.json.stack_parents,[parent]);
+  assert.equal(result.json.stack_handoff.ready,true);
+  assert.notEqual(admit(root,"autonomous",{...input,labels:[]},{env}).json.disposition,"proceed");
+  assert.notEqual(admit(root,"autonomous",{...input,labels:["faff-automate","faff-parked"]},{env}).json.disposition,"proceed");
+  assert.notEqual(admit(root,"autonomous",{...input,status:"done"},{env}).json.disposition,"proceed");
+  assert.notEqual(admit(root,"autonomous",{...input,tracker:{...input.tracker,mode:"git-only"}},{env}).json.disposition,"proceed");
+  for (const invalid of [{...parent,state:"CLOSED"},{...parent,draft:true},{...parent,head_sha:"a".repeat(40)}]) {
+    assert.equal(admit(root,"autonomous",{...input,dependency_prs:[invalid]},{env}).json.disposition,"excluded");
+  }
+  assert.equal(admit(root,"autonomous",input,{env:{...env,FAFF_WORKTREE_BASE_REF:"b".repeat(40)}}).json.disposition,"excluded");
+});

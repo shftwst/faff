@@ -1,5 +1,6 @@
 // === region:factory — apply the existing eligibility and next kernels to a scoped prep batch ===
 import { discoveredInWave } from "./run-wave-mode";
+import { dependencyPrs, dependencyStackEnabled, usableDependencyPrs, selectedDependencyBase, type DependencyPr } from "./dependency-readiness";
 const argv = require("./argv");
 const path = require("node:path");
 const capture = require("./decision-capture");
@@ -71,7 +72,7 @@ function routeRows(input: unknown, prefix: string, names: Record<string, string>
   return routes;
 }
 
-function prepQueue(rows: ReturnType<typeof routeRows>, plan: boolean) {
+function prepQueue(rows: ReturnType<typeof routeRows>, plan: boolean, parents: Map<string, DependencyPr>, root: string) {
   const candidates = new Map<string, { id: string; needsPrep: boolean; blockers: string[] }>();
   for (const row of rows) {
     if (row.state.status !== "backlog" && row.state.status !== "todo") continue;
@@ -82,14 +83,31 @@ function prepQueue(rows: ReturnType<typeof routeRows>, plan: boolean) {
     });
   }
 
-  // Only chains rooted in runnable work can enter the wave. Cycles and
-  // dependencies on missing or ineligible candidates stay outside it.
-  const reachable = new Set<string>();
+  const observed = new Set(rows.map(row => row.id.toLowerCase()));
+  const externalParents = (key: string): DependencyPr[] => {
+    const seen = new Set<string>();
+    const inherited: DependencyPr[] = [];
+    const pending = [...(candidates.get(key)?.blockers ?? [])];
+    while (pending.length) {
+      const id = pending.pop();
+      if (id === undefined || seen.has(id)) continue;
+      seen.add(id);
+      const parent = parents.get(id);
+      if (parent && !observed.has(id)) inherited.push(parent);
+      else pending.push(...(candidates.get(id)?.blockers ?? []));
+    }
+    return inherited;
+  };
+  const reachable = new Set<string>(Array.from(parents.entries())
+    .filter(([id, parent]) => !observed.has(id) && selectedDependencyBase([parent], root) !== null).map(([id]) => id));
   let previousSize: number;
   do {
     previousSize = reachable.size;
     for (const [key, row] of candidates) {
-      if (!reachable.has(key) && row.blockers.every(id => reachable.has(id))) reachable.add(key);
+      if (!reachable.has(key) && row.blockers.every(id => reachable.has(id))) {
+        const inherited = externalParents(key);
+        if (!inherited.length || selectedDependencyBase(inherited, root) !== null) reachable.add(key);
+      }
     }
   } while (reachable.size !== previousSize);
   const members = Array.from(candidates.entries()).filter(([key, row]) => reachable.has(key) && row.needsPrep);
@@ -106,6 +124,7 @@ function prepQueue(rows: ReturnType<typeof routeRows>, plan: boolean) {
       if (id === undefined) break;
       if (seen.has(id)) continue;
       seen.add(id);
+      if (parents.has(id) && !observed.has(id)) continue;
       const blocker = candidates.get(id);
       if (!blocker) throw new Error("unresolved prerequisite " + id);
       if (blocker.needsPrep) prerequisites.push(blocker.id);
@@ -113,7 +132,15 @@ function prepQueue(rows: ReturnType<typeof routeRows>, plan: boolean) {
     }
     return [row.id, prerequisites];
   });
-  return { prep, wait_for: Object.fromEntries(waits) };
+  const stackParents: Record<string, DependencyPr[]> = {};
+  const stackBases: Record<string, DependencyPr> = {};
+  for (const [key, row] of members) {
+    const inherited = externalParents(key);
+    const base = selectedDependencyBase(inherited, root);
+    if (base) { stackParents[row.id] = inherited; stackBases[row.id] = base; }
+  }
+  return { prep, wait_for: Object.fromEntries(waits), ...(Object.keys(stackParents).length
+    ? { stack_parents: stackParents, stack_bases: stackBases } : {}) };
 }
 
 // Readiness is a consult. Only the later tracker gate knows which action actually ran.
@@ -150,7 +177,8 @@ function cmdPrepQueue(args: string[], nextStep: NextStep, mode: "prep-queue" | "
     const input: unknown = JSON.parse(raw.text);
     const dir = values["--run-dir"] ?? process.env.FAFF_RUN_DIR;
     const rows = routeRows(input, prefix.prefix, labels.names, nextStep, discoveredInWave(root, dir), mode);
-    const result = mode === "prep-queue" ? prepQueue(rows, Boolean(values["--plan"])) : routeResults(rows, root, dir);
+    const parents = usableDependencyPrs(dependencyPrs(object(input) ? input.dependency_prs : undefined), dependencyStackEnabled(root));
+    const result = mode === "prep-queue" ? prepQueue(rows, Boolean(values["--plan"]), parents, root) : routeResults(rows, root, dir);
     process.stdout.write(JSON.stringify(result) + "\n");
     return 0;
   } catch (error) {

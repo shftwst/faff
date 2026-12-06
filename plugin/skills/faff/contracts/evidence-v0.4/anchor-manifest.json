@@ -70,6 +70,11 @@
       "schema": "schema/ac-tool-evidence.schema.json",
       "format": "json",
       "versioned_by": "field"
+    },
+    "spec-commit.json": {
+      "schema": "schema/spec-commit.schema.json",
+      "format": "json",
+      "versioned_by": "manifest"
     }
   }
 }

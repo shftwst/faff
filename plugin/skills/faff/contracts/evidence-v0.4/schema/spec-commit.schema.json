@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "faff/evidence/v0.4/spec-commit",
+  "title": "Spec revision bound to tool evidence",
+  "type": "object",
+  "required": [
+    "issue",
+    "path",
+    "committed_sha256"
+  ],
+  "properties": {
+    "issue": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
+    "committed_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "commit": {
+      "type": "string"
+    },
+    "source_sha256": {
+      "type": "string"
+    },
+    "source_check": {
+      "type": "string"
+    },
+    "faff_version": {
+      "type": "string"
+    },
+    "commit_subject_scheme": {
+      "type": "string"
+    },
+    "holdouts_withheld": {
+      "type": "integer"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

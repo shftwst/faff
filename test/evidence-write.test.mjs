@@ -48,7 +48,7 @@ test("ac-checklist: stamps schema_version, keeps criteria in order and drops unk
   const w = f.ac({ ac_complete: true, criteria: CRITERIA.map((c) => ({ ...c, extra: 1 })), all_verified: true, note: "x" });
   assert.equal(w.code, 0, w.stderr);
   assert.equal(w.stdout.trim(), f.out("ac-checklist.json"));
-  assert.equal(readFileSync(f.out("ac-checklist.json"), "utf8"), JSON.stringify({ schema_version: 1, faff_version: FAFF_VERSION, all_verified: true, criteria: CRITERIA.map((c) => ({ ...c, verifications: null })) }, null, 2) + "\n");
+  assert.equal(readFileSync(f.out("ac-checklist.json"), "utf8"), JSON.stringify({ schema_version: 1, faff_version: FAFF_VERSION, all_verified: true, all_machine_ac_verified: true, all_human_ac_verified: true, criteria: CRITERIA.map((c) => ({ ...c, verifications: null, human_only: false })) }, null, 2) + "\n");
   assert.deepEqual(validateAgainstSchema(f.read("ac-checklist.json"), schema("ac-checklist")), []);
   assert.equal(readAcComplete(f.runDir, ISSUE), true);
 });
@@ -56,7 +56,7 @@ test("ac-checklist: stamps schema_version, keeps criteria in order and drops unk
 test("ac-checklist: a zero-AC input omits criteria and reads as complete", (t) => {
   const f = fixture(t);
   assert.equal(f.ac({ all_verified: true }).code, 0);
-  assert.deepEqual(f.read("ac-checklist.json"), { schema_version: 1, faff_version: FAFF_VERSION, all_verified: true });
+  assert.deepEqual(f.read("ac-checklist.json"), { schema_version: 1, faff_version: FAFF_VERSION, all_verified: true, all_machine_ac_verified: true, all_human_ac_verified: true });
   assert.equal(readAcComplete(f.runDir, ISSUE), true);
 });
 
@@ -246,4 +246,46 @@ test("smoke: a graft run through the writers mints an anchor that validates as p
   assert.ok(["ac-checklist.json", "review-verdict.json", "spec-review-verdict.json"].every((n) => report.files.some((x) => x.path === n && x.status === "ok")));
   const anchored = readFileSync(join(root, dest, "events.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
   assert.equal(anchored.filter((e) => e.type === "evidence-terminal-only" && e.issue === "FAFF-1").length, 1);
+});
+
+test("AC rollups distinguish passed machine work from pending human QA", t => {
+  const f = fixture(t);
+  const machine = { ...CRITERIA[0], human_only: false, verifications: [{ kind: "test", locator: "test/api.test.mjs::returns 201" }] };
+  const human = { ...CRITERIA[1], human_only: true, passed: false, verified: "Needs human verification: mobile layout", verifications: [{ kind: "human" }] };
+  assert.equal(f.ac({ all_verified: false, all_machine_ac_verified: false, all_human_ac_verified: true, criteria: [machine, human] }).code, 0);
+  const doc = f.read("ac-checklist.json");
+  assert.equal(doc.all_verified, false);
+  assert.equal(doc.all_machine_ac_verified, true);
+  assert.equal(doc.all_human_ac_verified, false);
+  assert.deepEqual(doc.criteria.map(c => c.human_only), [false, true]);
+  assert.equal(readAcComplete(f.runDir, ISSUE), false, "display rollups never bypass merge eligibility");
+});
+
+for (const kind of ["machine-fails", "all-pass", "human-only", "machine-only", "unclassified-pending", "zero"]) test("AC rollups: " + kind, t => {
+  const f = fixture(t);
+  const machine = { ...CRITERIA[0], human_only: false };
+  const human = { ...CRITERIA[1], human_only: true, passed: false, verifications: [{ kind: "human" }] };
+  const cases = {
+    "machine-fails": [[{ ...machine, passed: false }, human], false, false, false],
+    "all-pass": [[machine, { ...human, passed: true }], true, true, true],
+    "human-only": [[human], false, true, false],
+    "machine-only": [[machine], true, true, true],
+    "unclassified-pending": [[{ ...CRITERIA[0], passed: false, verifications: [{ kind: "human" }] }], false, false, true],
+    "zero": [undefined, true, true, true]
+  };
+  const [criteria, all, machines, humans] = cases[kind];
+  assert.equal(f.ac({ all_verified: all, ...(criteria ? { criteria } : {}) }).code, 0);
+  const doc = f.read("ac-checklist.json");
+  assert.deepEqual([doc.all_verified, doc.all_machine_ac_verified, doc.all_human_ac_verified], [all, machines, humans]);
+});
+
+test("AC rollups reject invalid classification and inconsistent stored totals", t => {
+  const f = fixture(t);
+  assert.equal(f.ac({ all_verified: true, criteria: [{ ...CRITERIA[0], human_only: "yes" }] }).code, 1);
+  assert.equal(f.ac({ all_verified: true, criteria: CRITERIA }).code, 0);
+  const doc = f.read("ac-checklist.json");
+  doc.all_machine_ac_verified = false;
+  writeFileSync(f.out("ac-checklist.json"), JSON.stringify(doc));
+  const rendered = runCli(["evidence", "render", "ac-checklist", "--run-dir", f.runDir, "--issue", ISSUE], { cwd: f.root });
+  assert.equal(rendered.code, 1, rendered.stderr);
 });

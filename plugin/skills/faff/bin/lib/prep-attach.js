@@ -24,7 +24,8 @@ const { computeSpecReadiness } = require("./contract-defs-review");
 const { bundledSlotStatus } = require("./validate-adapters");
 const { resolveFaffVersion } = require("./faff-version");
 const { harnessIdentify } = require("./harness");
-const { admissibleVerdict, dodClassify, parseScenarios } = require("./admissibility");
+const { admissibleVerdict, dodClassify, parseScenarios, parseDoneChecklist, parseHumanMarker } = require("./admissibility");
+const { parseLocalAcId } = require("./ac-id");
 function prepWindow(value) {
     return isRecord(value) && typeof value.id === "string" && /^[a-f0-9-]{36}$/.test(value.id)
         && typeof value.since === "string" && Number.isFinite(Date.parse(value.since))
@@ -47,15 +48,16 @@ const TRACKER_NAMES = { linear: "Linear", github: "GitHub", jira: "Jira" };
 const ATTACH_SPEC = {
     flags: {
         "--issue": { arity: 1 }, "--spec": { arity: 1 }, "--stage-on-approval": { arity: 0 }, "--include-body": { arity: 0 }, "--mode": { arity: 1 }, "--git-only": { arity: 0 },
-        "--reviewed": { arity: 0 }, "--fresh": { arity: 0 }, "--gate-history": { arity: 1 }, "--extraction": { arity: 1 }, "--confirm": { arity: 0 },
+        "--source-sha": { arity: 1 }, "--reviewed": { arity: 0 }, "--fresh": { arity: 0 }, "--gate-history": { arity: 1 }, "--extraction": { arity: 1 }, "--confirm": { arity: 0 },
         "--reviewed-spec": { arity: 1 }, "--review-comment-id": { arity: 1 }, "--comment-id": { arity: 1 }, "--park": { arity: 0 }, "--root": { arity: 1 }, "--json": { arity: 0 },
     },
     positionals: { min: 0, max: 0 },
 };
 const ATTACH_USAGE = [
-    "usage: faff prep attach --issue ID --spec FILE --mode interactive|autonomous [--stage-on-approval] [--include-body --json] [--git-only] [--reviewed] [--fresh] [--gate-history N] [--extraction FILE] [--root DIR] [--json]",
+    "usage: faff prep attach --issue ID --spec FILE --mode interactive|autonomous [--source-sha SHA256] [--stage-on-approval] [--include-body --json] [--git-only] [--reviewed] [--fresh] [--gate-history N] [--extraction FILE] [--root DIR] [--json]",
     "       faff prep attach --issue ID --confirm --comment-id ID [--reviewed-spec FILE --review-comment-id ID] [--root DIR] [--json]",
     "       faff prep attach --issue ID --park [--root DIR] [--json]",
+    "       faff prep source --issue ID --description FILE [--root DIR] --json",
 ].join("\n");
 // ---------------------------------------------------------------------------
 // Pure helpers.
@@ -268,6 +270,86 @@ function readinessBlocks(text) {
 // ---------------------------------------------------------------------------
 const markerPath = (root, issue) => path.join(root, ".faff", "prep", `${issue}.json`);
 const confirmedSourcePath = (root, issue) => path.join(root, ".faff", "prep", `${issue}.confirmed.md`);
+const sourcePath = (root, issue) => path.join(root, ".faff", "prep", `${issue}.source.json`);
+function sourceHumanIds(description) {
+    const lines = description.split("\n");
+    const mask = fenceMask(lines);
+    const ids = [];
+    for (const [i, line] of lines.entries()) {
+        if (mask[i])
+            continue;
+        const item = /^\s*[-*+]\s+\[[ xX]\]\s+(.*)$/.exec(line);
+        if (!item)
+            continue;
+        const parsed = parseLocalAcId(item[1]?.trim());
+        if (!parsed.local || !parseHumanMarker(parsed.text).human_only)
+            continue;
+        if (ids.includes(parsed.local))
+            throw new Error("duplicate source human AC id");
+        ids.push(parsed.local);
+    }
+    return ids;
+}
+function sourceBinding(root, issue, expected, deps) {
+    let snapshot;
+    try {
+        snapshot = JSON.parse(deps.readBytes(sourcePath(root, issue)).toString("utf8"));
+    }
+    catch (error) {
+        if (expected === undefined && isRecord(error) && error.code === "ENOENT")
+            return { status: "unavailable", reason: "not-captured" };
+        throw new Error("source-unavailable-or-stale");
+    }
+    if (!isRecord(snapshot) || snapshot.issue !== issue || typeof snapshot.description !== "string" ||
+        typeof snapshot.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(snapshot.sha256) ||
+        sha256(snapshot.description) !== snapshot.sha256 || (expected !== undefined && expected !== snapshot.sha256)) {
+        throw new Error("source-unavailable-or-stale");
+    }
+    return { status: "checked", source_sha256: snapshot.sha256, human_ac_ids: sourceHumanIds(snapshot.description) };
+}
+function missingSourceHumanIds(text, source) {
+    if (source.status !== "checked")
+        return [];
+    const rows = parseDoneChecklist(text).map((item) => parseLocalAcId(item));
+    return source.human_ac_ids.filter(id => {
+        const matches = rows.filter((row) => row.local === id);
+        return matches.length !== 1 || !parseHumanMarker(matches[0].text).human_only;
+    });
+}
+function captureSource(args, depsOverride) {
+    const parsed = parseArgs(args, { flags: { "--issue": { arity: 1 }, "--description": { arity: 1 }, "--root": { arity: 1 }, "--json": { arity: 0 } }, positionals: { min: 0, max: 0 } });
+    const { values, errors } = parsed;
+    const issue = values["--issue"];
+    if (errors.length || !issue || !ISSUE_RE.test(issue) || !values["--description"] || !values["--json"])
+        return usageError(errors, ATTACH_USAGE);
+    const root = path.resolve(values["--root"] || findRoot());
+    const deps = depsOverride || defaultDeps(root);
+    const apply = () => {
+        const bytes = deps.readBytes(values["--description"]);
+        const description = bytes.toString("utf8");
+        if (!Buffer.from(description, "utf8").equals(bytes))
+            throw new Error("source description must be UTF-8");
+        const humanAcIds = sourceHumanIds(description);
+        const digest = sha256(bytes);
+        deps.writeTextAtomic(sourcePath(root, issue), JSON.stringify({ issue, sha256: digest, description }) + "\n", 0o600);
+        const marker = readStagedMarker(root, issue, deps);
+        if (marker && marker.source_sha256 !== digest) {
+            deps.writeJsonAtomic(markerPath(root, issue), { ...marker, attached: false, source_preservation: { status: "stale" } });
+        }
+        console.log(JSON.stringify({ issue, token: "source-captured", source_sha256: digest, human_ac_ids: humanAcIds }));
+    };
+    try {
+        if (deps.withMarkerLock)
+            deps.withMarkerLock(issue, apply);
+        else
+            apply();
+        return 0;
+    }
+    catch (e) {
+        emit(errored(issue, `source-capture-failed: ${e instanceof Error ? e.message : String(e)}`), true);
+        return 2;
+    }
+}
 function stage(opts, deps) {
     const { issue, specPath, mode, gitOnly, gateHistory, extractionPath, root } = opts;
     let source;
@@ -279,17 +361,29 @@ function stage(opts, deps) {
     }
     const mp = markerPath(root, issue);
     const existing = deps.readJson(mp);
+    let preservation;
+    const expectedSource = opts.sourceSha ?? (isRecord(existing) ? existing.source_sha256 : undefined);
+    try {
+        preservation = sourceBinding(root, issue, expectedSource, deps);
+    }
+    catch (e) {
+        return errored(issue, e instanceof Error ? e.message : "source-unavailable-or-stale");
+    }
+    if (opts.reviewed && preservation.status === "checked" && (!isRecord(existing) || existing.source_sha256 !== preservation.source_sha256)) {
+        return errored(issue, "source-unavailable-or-stale");
+    }
+    const missingHuman = missingSourceHumanIds(source, preservation);
     const preparedSha = opts.reviewed ? sha256(source) : null;
     let reviewEvidence;
-    if (opts.reviewed) {
+    if (opts.reviewed && missingHuman.length === 0) {
         try {
             const { checkReviewedStage } = require("./reviewed-attachment");
             const next = checkReviewedStage(root, issue, specPath, source, gitOnly, existing, deps.env.FAFF_SESSION_ID || "", deps.env.FAFF_RUN_DIR);
             reviewEvidence = next.details?.review_evidence;
             if (next.action === "attached")
-                return result(issue, "attached", { ...next.details, spec_sha256: sha256(source) });
+                return result(issue, "attached", { ...next.details, spec_sha256: sha256(source), source_preservation: preservation });
             if (next.action === "reconcile")
-                return result(issue, "needs-judgement", { ...next.details, reason: "reconcile-tracker-post", body_path: path.resolve(specPath), spec_sha256: sha256(source) });
+                return result(issue, "needs-judgement", { ...next.details, reason: "reconcile-tracker-post", body_path: path.resolve(specPath), spec_sha256: sha256(source), source_preservation: preservation });
         }
         catch (e) {
             return errored(issue, "stale-reviewed-attachment: " + (e instanceof Error ? e.message : String(e)));
@@ -308,6 +402,8 @@ function stage(opts, deps) {
     const marker = {
         issue, spec_produced: true, attached: false, mode: gitOnly ? "git-only" : "tracker", ts: deps.now(),
         owner, harness: id.harness, model: id.model, faff_version: version,
+        ...(preservation.status === "checked" ? { source_sha256: preservation.source_sha256 } : {}),
+        ...(missingHuman.length === 0 ? { source_preservation: preservation } : {}),
     };
     if (!deps.env.FAFF_RUN_DIR && !deps.env.FAFF_SESSION_ID) {
         const sid = deps.env.CLAUDE_CODE_SESSION_ID;
@@ -331,6 +427,8 @@ function stage(opts, deps) {
     catch (e) {
         return errored(issue, `marker-unwritable: ${prop(e, "code") || prop(e, "message")}`);
     }
+    if (missingHuman.length)
+        return result(issue, "invalid", { reason: "source-human-acs-not-preserved", violations: missingHuman });
     let cfg;
     try {
         cfg = deps.config();
@@ -385,7 +483,7 @@ function stage(opts, deps) {
     const tiered = applyTier(adm.text, gateHistory);
     const text = tiered.text;
     const common = { confidence, build_tier: tiered.tier };
-    const success = { ...common, admissibility: adm.admissibility, admissibility_line: adm.line };
+    const success = { ...common, source_preservation: preservation, admissibility: adm.admissibility, admissibility_line: adm.line };
     const writeBack = () => deps.writeText(specPath, text);
     if (blocks.length > 1)
         return errored(issue, "multiple-readiness-blocks", common);
@@ -478,6 +576,15 @@ function confirm(opts, deps) {
     const m = readStagedMarker(root, issue, deps);
     if (!m)
         return errored(issue, "no-staged-spec");
+    let preservation;
+    try {
+        preservation = sourceBinding(root, issue, m.source_sha256, deps);
+        if (preservation.status === "checked" && m.source_sha256 !== preservation.source_sha256)
+            throw new Error("source-unavailable-or-stale");
+    }
+    catch (e) {
+        return errored(issue, e instanceof Error ? e.message : "source-unavailable-or-stale");
+    }
     let body;
     try {
         body = typeof m.body_path === "string" ? deps.readBytes(m.body_path) : null;
@@ -506,7 +613,7 @@ function confirm(opts, deps) {
             const { checkReviewedStage } = require("./reviewed-attachment");
             const state = checkReviewedStage(root, issue, opts.reviewedPath, body.toString("utf8"), false, m, deps.env.FAFF_SESSION_ID || "", deps.env.FAFF_RUN_DIR);
             if (state.action === "attached" && m.comment_id === commentId)
-                return result(issue, "attached", { spec_sha256: m.spec_sha256 });
+                return result(issue, "attached", { spec_sha256: m.spec_sha256, source_preservation: preservation });
             if (state.action !== "reconcile")
                 return errored(issue, "stale-reviewed-attachment: expected pending tracker post");
         }
@@ -532,7 +639,7 @@ function confirm(opts, deps) {
     catch (e) {
         return errored(issue, `marker-unwritable: ${prop(e, "code") || prop(e, "message")}`);
     }
-    return result(issue, "attached", { spec_sha256: m.spec_sha256 });
+    return result(issue, "attached", { spec_sha256: m.spec_sha256, source_preservation: preservation });
 }
 function park(opts, deps) {
     const { issue, root } = opts;
@@ -760,6 +867,8 @@ function stageOnApproval(root, issue, specPath, gitOnly) {
     }
 }
 function cmdPrep(args, depsOverride) {
+    if (args[0] === "source")
+        return captureSource(args.slice(1), depsOverride);
     if (args[0] !== "attach")
         return usageError([{ code: "bad-value", detail: "expected the verb attach" }], ATTACH_USAGE);
     const { values, errors } = parseArgs(args.slice(1), ATTACH_SPEC);
@@ -776,7 +885,7 @@ function cmdPrep(args, depsOverride) {
         return bad("exactly one of --spec, --confirm and --park is required");
     if (values["--include-body"] && !values["--json"])
         return bad("--include-body requires --json");
-    const stageOnly = ["--stage-on-approval", "--include-body", "--mode", "--git-only", "--reviewed", "--fresh", "--gate-history", "--extraction"].filter((f) => values[f] !== undefined);
+    const stageOnly = ["--source-sha", "--stage-on-approval", "--include-body", "--mode", "--git-only", "--reviewed", "--fresh", "--gate-history", "--extraction"].filter((f) => values[f] !== undefined);
     if (modes[0] !== "--spec" && stageOnly.length)
         return bad(`${stageOnly.join(", ")} only apply with --spec`);
     if (values["--reviewed-spec"] !== undefined && (modes[0] !== "--confirm" || !values["--reviewed-spec"]))
@@ -785,6 +894,8 @@ function cmdPrep(args, depsOverride) {
         return bad("--review-comment-id requires --confirm --reviewed-spec", "--review-comment-id");
     if (modes[0] !== "--confirm" && values["--comment-id"] !== undefined)
         return bad("--comment-id only applies with --confirm", "--comment-id");
+    if (values["--source-sha"] !== undefined && !/^[a-f0-9]{64}$/.test(values["--source-sha"]))
+        return bad("--source-sha must be a SHA256 digest", "--source-sha");
     if (values["--stage-on-approval"] && values["--reviewed"])
         return bad("--stage-on-approval applies to the initial stage");
     let gateHistory = null;
@@ -803,7 +914,7 @@ function cmdPrep(args, depsOverride) {
     const deps = depsOverride || defaultDeps(root);
     const apply = () => {
         if (modes[0] === "--spec") {
-            return stage({ issue, specPath: values["--spec"], mode: values["--mode"], gitOnly: !!values["--git-only"], stageOnApproval: !!values["--stage-on-approval"], includeBody: !!values["--include-body"], fresh: !!values["--fresh"], reviewed: !!values["--reviewed"], gateHistory, extractionPath: values["--extraction"] || null, root }, deps);
+            return stage({ issue, ...(values["--source-sha"] ? { sourceSha: values["--source-sha"] } : {}), specPath: values["--spec"], mode: values["--mode"], gitOnly: !!values["--git-only"], stageOnApproval: !!values["--stage-on-approval"], includeBody: !!values["--include-body"], fresh: !!values["--fresh"], reviewed: !!values["--reviewed"], gateHistory, extractionPath: values["--extraction"] || null, root }, deps);
         }
         if (modes[0] === "--confirm")
             return confirm({ issue, commentId: values["--comment-id"], reviewedPath: values["--reviewed-spec"], reviewCommentId: values["--review-comment-id"], root }, deps);

@@ -717,3 +717,118 @@ test("resolved self-review findings remain visible without capping the corrected
     assert.deepEqual(ready.self_review,findings,"resolution history survives attachment");
   }
 });
+
+const SOURCE_DESCRIPTION = '## Acceptance criteria\n- [ ] [ac-7] needs-human: Review colours by eye\n- [ ] [ac-8] ordinary prose about a manual review\n';
+function captureSource(f, description = SOURCE_DESCRIPTION, issue = 'EX-1') {
+  const file = join(f.root, 'description.md');
+  writeFileSync(file, description);
+  return cli(f.root, ['prep', 'source', '--issue', issue, '--description', file, '--root', f.root, '--json']);
+}
+const sourceSpec = () => spec({ body: ['## DONE', '- [ ] [ac-7] needs-human: Review colours by eye', '- [ ] [ac-8] returns 200'] });
+
+test('source capture binds exact native description bytes and explicit human AC IDs to the issue', () => {
+  const f = fixture({ text: sourceSpec() });
+  const capture = captureSource(f, SOURCE_DESCRIPTION + '\n');
+  assert.equal(capture.status, 0, capture.stderr);
+  const out = capture.json();
+  assert.equal(out.source_sha256, sha(SOURCE_DESCRIPTION + '\n'));
+  const stored = readJson(join(f.root, '.faff', 'prep', 'EX-1.source.json'));
+  assert.equal(stored.description, SOURCE_DESCRIPTION + '\n');
+  assert.equal(stored.issue, 'EX-1');
+  const attached = stage(f, ['--source-sha', out.source_sha256]).json();
+  assert.equal(attached.token, 'ready-to-post');
+  assert.deepEqual(attached.source_preservation, { status: 'checked', source_sha256: out.source_sha256, human_ac_ids: ['ac-7'] });
+  assert.deepEqual(readJson(f.marker()).source_preservation, attached.source_preservation);
+});
+
+for (const [name, replacement] of [['dropped', ''], ['reclassified', '- [ ] [ac-7] Review colours by eye'], ['empty reason', '- [ ] [ac-7] needs-human:   '], ['fenced', '```md\n- [ ] [ac-7] needs-human: Review colours by eye\n```']]) {
+  test('source preservation refuses a ' + name + ' explicit human AC', () => {
+    const f = fixture({ text: sourceSpec().replace('- [ ] [ac-7] needs-human: Review colours by eye', replacement) });
+    const capture = captureSource(f);
+    assert.equal(capture.status, 0, capture.stderr);
+    const out = stage(f, ['--source-sha', capture.json().source_sha256]).json();
+    assert.equal(out.token, 'invalid');
+    assert.equal(out.reason, 'source-human-acs-not-preserved');
+    assert.deepEqual(out.violations, ['ac-7']);
+    assert.equal(readJson(f.marker()).attached, false);
+  });
+}
+
+test('source binding rejects a stale digest, mismatched issue and modified snapshot', () => {
+  for (const change of ['digest', 'issue', 'description', 'missing', 'malformed']) {
+    const f = fixture({ text: sourceSpec() });
+    const capture = captureSource(f);
+    assert.equal(capture.status, 0, capture.stderr);
+    const digest = capture.json().source_sha256;
+    const file = join(f.root, '.faff', 'prep', 'EX-1.source.json');
+    const snap = readJson(file);
+    if (change === 'digest') snap.sha256 = '0'.repeat(64);
+    if (change === 'issue') snap.issue = 'EX-2';
+    if (change === 'description') snap.description += 'changed';
+    if (change === 'missing') fs.unlinkSync(file);
+    else writeFileSync(file, change === 'malformed' ? '{' : JSON.stringify(snap));
+    const out = stage(f, ['--source-sha', digest]).json();
+    assert.equal(out.token, 'errored', change);
+    assert.match(out.reason, /^source-unavailable-or-stale/, change);
+  }
+});
+
+test('source binding survives restages and confirmation refuses recaptured source', () => {
+  const f = fixture({ text: sourceSpec() });
+  assert.equal(captureSource(f).status, 0);
+  const first = stage(f).json();
+  assert.equal(first.source_preservation.status, 'checked');
+  assert.deepEqual(stage(f).json().source_preservation, first.source_preservation);
+  const confirmed = cli(f.root, ['prep', 'attach', '--issue', 'EX-1', '--confirm', '--comment-id', 'original', '--root', f.root, '--json']).json();
+  assert.equal(confirmed.token, 'attached');
+  assert.equal(readJson(f.marker()).attached, true);
+  assert.equal(captureSource(f, SOURCE_DESCRIPTION + '\nChanged context\n').status, 0);
+  assert.equal(readJson(f.marker()).attached, false);
+  assert.equal(readJson(f.marker()).source_preservation.status, 'stale');
+  const confirm = cli(f.root, ['prep', 'attach', '--issue', 'EX-1', '--confirm', '--comment-id', 'comment', '--root', f.root, '--json']).json();
+  assert.equal(confirm.token, 'errored');
+  assert.match(confirm.reason, /^source-unavailable-or-stale/);
+  assert.equal(stage(f).json().token, 'errored');
+});
+
+test('legacy source absence is recorded as unavailable, never checked', () => {
+  const f = fixture();
+  const out = stage(f).json();
+  assert.deepEqual(out.source_preservation, { status: 'unavailable', reason: 'not-captured' });
+  assert.deepEqual(readJson(f.marker()).source_preservation, out.source_preservation);
+});
+
+
+test('source capture excludes fences, unmarked prose and unqualified human checkboxes', () => {
+  const f = fixture();
+  const description = '```md\n- [ ] [ac-1] needs-human: example\n```\n- [ ] [ac-2] ordinary manual review\n- [ ] needs-human: no explicit id\n- [ ] [ac-3] needs-human:    \n';
+  const capture = captureSource(f, description);
+  assert.equal(capture.status, 0, capture.stderr);
+  assert.deepEqual(capture.json().human_ac_ids, []);
+  assert.equal(stage(f).json().source_preservation.status, 'checked');
+});
+
+test('bound source cannot be downgraded by omitting the digest or removing the snapshot', () => {
+  const f = fixture({ text: sourceSpec() });
+  assert.equal(captureSource(f).status, 0);
+  assert.equal(stage(f).json().source_preservation.status, 'checked');
+  fs.unlinkSync(join(f.root, '.faff', 'prep', 'EX-1.source.json'));
+  assert.equal(stage(f).json().token, 'errored');
+  assert.equal(readJson(f.marker()).source_preservation.status, 'checked');
+});
+
+
+test('source capture preserves CRLF and Unicode bytes and rejects invalid UTF-8', () => {
+  const f = fixture({ text: sourceSpec() });
+  const native = SOURCE_DESCRIPTION.replace(/\n/g, '\r\n') + 'Native café\r\n';
+  const capture = captureSource(f, native);
+  assert.equal(capture.status, 0, capture.stderr);
+  assert.equal(capture.json().source_sha256, sha(Buffer.from(native)));
+  assert.equal(readJson(join(f.root, '.faff', 'prep', 'EX-1.source.json')).description, native);
+  const file = join(f.root, 'invalid-description.md');
+  writeFileSync(file, Buffer.from([0xff]));
+  const r = cli(f.root, ['prep', 'source', '--issue', 'EX-1', '--description', file, '--root', f.root, '--json']);
+  assert.equal(r.status, 2);
+  assert.match(r.json().reason, /must be UTF-8/);
+  assert.equal(readJson(join(f.root, '.faff', 'prep', 'EX-1.source.json')).sha256, capture.json().source_sha256);
+});

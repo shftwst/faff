@@ -20,6 +20,7 @@ a file whose version is set by this manifest (the two logs, the chain heads and 
 | `run-ledger.json` | `schema/run-ledger.schema.json` | json | field |
 | `build-progress.json` | `schema/build-progress.schema.json` | json | field |
 | `landing-progress.json` | `schema/landing-progress.schema.json` | json | field |
+| `spec-commit.json` | `schema/spec-commit.schema.json` | json | manifest |
 | `ac-tool-evidence.json` | `schema/ac-tool-evidence.schema.json` | json | field |
 | `ac-checklist.json` | `schema/ac-checklist.schema.json` | json | field |
 | `review-verdict.json` | `schema/review-verdict-anchored.schema.json` | json | field |

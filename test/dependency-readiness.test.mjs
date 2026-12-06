@@ -53,7 +53,8 @@ test("immutable handoff carries only the exact committed anchor and refuses mism
   mkdirSync(dirname(join(root, path)), { recursive: true });
   const anchor = { run_id: run, dependent: issue, parent_issue: base.issue, parent_pr: base.pr,
     parent_branch: base.branch, parent_tip_sha: base.head_sha, parents, stacked_at: "2026-12-06T00:00:00Z" };
-  writeFileSync(join(root, path), JSON.stringify(anchor));
+  const sourceBytes = " \n" + JSON.stringify(anchor, null, 2) + "\n \t";
+  writeFileSync(join(root, path), sourceBytes);
   writeFileSync(join(root, "unrelated"), "must not transfer");
   git("add", "-f", path, "unrelated"); git("commit", "-qm", "anchor and unrelated source change");
   const source = git("rev-parse", "HEAD");
@@ -81,6 +82,7 @@ test("immutable handoff carries only the exact committed anchor and refuses mism
   carryDependencyHandoff(root, wt, run, issue, env, true);
   const committed = spawnSync("git", ["-C", wt, "show", "HEAD:" + path], { encoding: "utf8" });
   assert.equal(JSON.parse(committed.stdout).parent_tip_sha, second);
+  assert.equal(readFileSync(join(wt, path), "utf8"), sourceBytes);
   assert.equal(existsSync(join(wt, "unrelated")), false);
   carryDependencyHandoff(root, wt, run, issue, env, false);
   writeFileSync(join(wt, path), readFileSync(join(wt, path)) + " ");

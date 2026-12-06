@@ -66,7 +66,13 @@ function prepQueue(rows, plan, parents, root) {
             id: row.id, needsPrep: row.step === "prep", blockers: (row.blockers ?? []).map(id => id.toLowerCase()),
         });
     }
-    const observed = new Set(rows.map(row => row.id.toLowerCase()));
+    const observed = new Map(rows.map(row => [row.id.toLowerCase(), row]));
+    const externalBase = (id) => {
+        const row = observed.get(id);
+        // Review work supplies a base, not another prep/build admission. Its
+        // automation opt-in is irrelevant; explicit park and terminal facts still win.
+        return row === undefined || (row.state.status === "in-review" && !row.state.parked);
+    };
     const externalParents = (key) => {
         const seen = new Set();
         const inherited = [];
@@ -77,7 +83,7 @@ function prepQueue(rows, plan, parents, root) {
                 continue;
             seen.add(id);
             const parent = parents.get(id);
-            if (parent && !observed.has(id))
+            if (parent && externalBase(id))
                 inherited.push(parent);
             else
                 pending.push(...(candidates.get(id)?.blockers ?? []));
@@ -85,7 +91,7 @@ function prepQueue(rows, plan, parents, root) {
         return inherited;
     };
     const reachable = new Set(Array.from(parents.entries())
-        .filter(([id, parent]) => !observed.has(id) && (0, dependency_readiness_1.selectedDependencyBase)([parent], root) !== null).map(([id]) => id));
+        .filter(([id, parent]) => externalBase(id) && (0, dependency_readiness_1.selectedDependencyBase)([parent], root) !== null).map(([id]) => id));
     let previousSize;
     do {
         previousSize = reachable.size;
@@ -113,7 +119,7 @@ function prepQueue(rows, plan, parents, root) {
             if (seen.has(id))
                 continue;
             seen.add(id);
-            if (parents.has(id) && !observed.has(id))
+            if (parents.has(id) && externalBase(id))
                 continue;
             const blocker = candidates.get(id);
             if (!blocker)

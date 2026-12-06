@@ -57,9 +57,9 @@ function selectedDependencyBase(records, root, selected) {
     }
     return null;
 }
-function git(root, args) {
+function git(root, args, raw = false) {
     const result = (0, node_child_process_1.spawnSync)("git", args, { cwd: root, encoding: "utf8", timeout: 10000 });
-    return { ok: result.status === 0, text: (result.stdout ?? "").trim() };
+    return { ok: result.status === 0, text: raw ? (result.stdout ?? "") : (result.stdout ?? "").trim() };
 }
 function commitExists(root, sha) {
     if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha))
@@ -80,7 +80,7 @@ function dependencyHandoff(root, runDir, issue, parents, base, env) {
     if (!commit || !commitExists(root, commit))
         throw new Error("stack handoff requires FAFF_STACK_ANCHOR_COMMIT naming a local committed anchor");
     const path = stackAnchorPath(runDir, issue);
-    const content = git(root, ["show", `${commit}:${path}`]);
+    const content = git(root, ["show", `${commit}:${path}`], true);
     if (!content.ok)
         throw new Error("stack handoff commit has no anchor at the exact run/issue path");
     const anchor = JSON.parse(content.text);
@@ -92,7 +92,7 @@ function dependencyHandoff(root, runDir, issue, parents, base, env) {
     }
     if (selectedDependencyBase(parents, root, base.head_sha) === null)
         throw new Error("stack handoff base does not contain all verified parent commits");
-    return { path, text: content.text + "\n" };
+    return { path, text: content.text };
 }
 function carryDependencyHandoff(root, wt, runDir, issue, env, fresh) {
     const commit = env.FAFF_STACK_ANCHOR_COMMIT;
@@ -103,7 +103,7 @@ function carryDependencyHandoff(root, wt, runDir, issue, env, fresh) {
     if (!runDir || !dependencyStackEnabled(root))
         throw new Error("stack handoff requires stack mode and the owning run");
     const path = stackAnchorPath(runDir, issue);
-    const source = git(root, ["show", `${commit}:${path}`]);
+    const source = git(root, ["show", `${commit}:${path}`], true);
     if (!source.ok)
         throw new Error("stack handoff source anchor is unreadable");
     const anchor = JSON.parse(source.text);
@@ -126,9 +126,9 @@ function carryDependencyHandoff(root, wt, runDir, issue, env, fresh) {
     const dirty = git(wt, ["status", "--porcelain", "--", path]);
     if (!dirty.ok || dirty.text)
         throw new Error("dependent stack anchor is dirty");
-    const existing = git(wt, ["show", `HEAD:${path}`]);
+    const existing = git(wt, ["show", `HEAD:${path}`], true);
     if (existing.ok) {
-        if (existing.text !== handoff.text.trim())
+        if (existing.text !== handoff.text)
             throw new Error("dependent committed stack anchor conflicts with this handoff");
         return;
     }
@@ -142,7 +142,7 @@ function carryDependencyHandoff(root, wt, runDir, issue, env, fresh) {
         !git(wt, ["commit", "-s", "--only", "-m", `Record stack parent for ${issue}`, "--", path]).ok) {
         throw new Error("stack anchor carry could not be committed; inspect the dependent checkout before retrying");
     }
-    if (git(wt, ["show", `HEAD:${path}`]).text !== handoff.text.trim())
+    if (git(wt, ["show", `HEAD:${path}`], true).text !== handoff.text)
         throw new Error("stack anchor carry verification failed");
 }
 function dependencyAnchor(runDir, issue, base, parents) {

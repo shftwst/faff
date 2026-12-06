@@ -546,7 +546,8 @@ such as testing or security. `--appetite` takes `low`, `medium`, `high` or
 
 | Command | What it produces |
 |---|---|
-| `spec-review collate-evidence --dir DIR [--comment]` | Combine all rounds, starting at `round-1.json`. Missing, unreadable or malformed rounds stop collation. Supply `--dispositions FILE` or `--from-judge --spec FILE` to include decisions. Use `--comment` to render the evidence and check stderr to confirm the verdict file was saved. |
+| `spec-review collate-evidence --dir DIR [--admission FILE --spec FILE] [--comment]` | Combine all rounds, starting at `round-1.json`. Missing, unreadable or malformed rounds stop collation. Supply `--dispositions FILE` or `--from-judge --spec FILE` to include decisions. Use `--comment` to render the evidence and check stderr to confirm the verdict file was saved. |
+| `spec-review record-admission --dir DIR --spec FILE --decision FILE --mode interactive` | Record explicit human admission with the actor, rationale and decision reference. The receipt binds the decision to the spec and review history. |
 | `spec-review prepare-comment --dir DIR --file FILE [--root DIR]` | Validate a new or carried review comment and save its exact contents. For `ready-to-post`, post the file at `body_path` unchanged. For `posted`, skip the duplicate. For `embed`, append the file to the spec in git-only mode. |
 | `spec-review confirm-comment --dir DIR --comment-id ID [--root DIR]` | Pass the evidence comment ID returned by the tracker. faff checks the owner and digest before recording the receipt. Pending evidence blocks `prepcheck`. Confirm the spec post separately. |
 | `spec-review extract-evidence [--file FILE]` | Extract the review record carried in the spec or comment. |

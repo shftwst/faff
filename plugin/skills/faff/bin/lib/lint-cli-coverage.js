@@ -37,7 +37,7 @@ const LINT_CLI_COVERAGE_SPEC = { flags: { "--root": { arity: 1 }, "--selftest": 
 // file, or an array of them when a command's coverage is split (FAFF-1414); each named
 // file must exist and exercise the command.
 const TEST_FILE_COVERAGE = {
-  "spec-review": ["test/reviewed-attachment.test.mjs", "test/spec-review-evidence-write.test.mjs", "test/spec-review-route.test.mjs"],
+  "spec-review": ["test/spec-review-admission.test.mjs", "test/reviewed-attachment.test.mjs", "test/spec-review-evidence-write.test.mjs", "test/spec-review-route.test.mjs"],
   "shipped-closeout": "test/shipped-closeout.test.mjs",
   "resume-store": "test/review-hold.test.mjs",
   "build-review-round": "test/build-review-round.test.mjs",

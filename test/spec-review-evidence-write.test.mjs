@@ -442,3 +442,29 @@ test("write-evidence --file - on a terminal stdin exits 2 instead of waiting for
   assert.match(err, /nothing was piped/);
   assert.ok(!existsSync(f.file(f.runTarget)));
 });
+
+test("explicit human admission reaches anchor evidence without rewriting the rejection", t => {
+  const f = fixture(t);
+  const dir = f.interactive;
+  rmSync(join(dir, "round-2.json"));
+  const raw = JSON.stringify({ verdict: "reject-approach", objections: [obj("architectural")] });
+  writeFileSync(join(dir, "round-1.json"), raw);
+  const spec = join(f.root, "admitted-spec.md");
+  const decision = join(f.root, "owner-decision.json");
+  writeFileSync(spec, "# Existing design\nconfidence: high\n");
+  writeFileSync(decision, JSON.stringify({ decision: "accept", decided_by: "tracker-user-7", rationale: "The existing approach meets the agreed product boundary", decision_ref: "tracker-comment-123" }));
+  const recorded = f.cli(["spec-review", "record-admission", "--dir", dir, "--spec", spec, "--decision", decision, "--mode", "interactive"]);
+  assert.equal(recorded.code, 0, recorded.stderr);
+  const a = JSON.parse(recorded.stdout);
+  assert.equal(a.source, "human");
+  const comment = f.collate(dir, "--admission", join(dir, "admission.json"), "--spec", spec, "--comment");
+  assert.equal(comment.code, 0, comment.stderr);
+  const anchored = JSON.parse(readFileSync(f.file(dir), "utf8"));
+  assert.equal(anchored.verdict, "reject-approach");
+  assert.equal(anchored.final_verdict, "reject-approach");
+  assert.deepEqual(anchored.admission, a);
+  assert.match(comment.stdout, /Recorded admission: accepted by tracker-user-7/);
+  assert.equal(readFileSync(join(dir, "round-1.json"), "utf8"), raw);
+  writeFileSync(spec, "# Changed design\n");
+  assert.equal(f.collate(dir, "--admission", join(dir, "admission.json"), "--spec", spec, "--comment").code, 1);
+});

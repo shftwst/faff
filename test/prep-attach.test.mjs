@@ -692,3 +692,28 @@ test("tracker stage can return the exact stamped bytes without a separate file r
   assert.equal(sha(out.post_body), out.spec_sha256);
   assert.equal(stage(f, ["--include-body", "--git-only"]).json().post_body, undefined);
 });
+
+test("resolved self-review findings remain visible without capping the corrected draft", () => {
+  const {computeSpecReadiness}=require("../plugin/skills/faff/bin/lib/contract-defs-review.js");
+  const fixed={severity:"major",disposition:"fixed",disposition_rationale:"Added the missing acceptance case and checked its code path."};
+  const refuted={severity:"blocker",disposition:"refuted",disposition_rationale:"Verified the existing API already supplies this field."};
+  for (const confidence of ["high","medium","low"]) {
+    const result=computeSpecReadiness({confidence,decisions:[],self_review:[fixed,fixed,fixed,refuted]});
+    assert.equal(result.failLoud,null);
+    assert.equal(result.contractData.confidence,confidence);
+  }
+  for (const unresolved of [["blocker"], Array(3).fill({severity:"major",disposition:"open"}), Array(3).fill({severity:"major",disposition:"accepted-risk"})]) {
+    assert.equal(computeSpecReadiness({confidence:"high",decisions:[],self_review:[fixed,...unresolved]}).contractData.confidence,"medium");
+  }
+  for (const bad of [{...fixed,disposition_rationale:" "},{...fixed,disposition:"dismissed"},{severity:"major",disposition:"fixed"}]) {
+    assert.ok(computeSpecReadiness({confidence:"high",decisions:[],self_review:[bad]}).failLoud);
+  }
+  for (const producer of ["faffter-noon-spec","faffter-dark-nlspec"]) {
+    const findings=[fixed,fixed,fixed];
+    const f=fixture({producer,text:spec({block:reviewedBlock("high",findings)})});
+    const out=stage(f,["--fresh","--git-only"]).json();
+    assert.deepEqual([out.token,out.confidence],["attached","high"]);
+    const ready=JSON.parse(prepAttach.readinessBlocks(readFileSync(f.specFile,"utf8"))[0]);
+    assert.deepEqual(ready.self_review,findings,"resolution history survives attachment");
+  }
+});

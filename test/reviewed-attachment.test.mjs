@@ -90,7 +90,7 @@ for (const gitOnly of [true, false]) for (const revised of [true, false]) {
     else {
       assert.equal(json(f.marker).attached, false);
       assert.equal(f.stage(a.spec_path, "--reviewed").reason, "reconcile-tracker-post");
-      const confirm = ["prep", "attach", "--issue", issue, "--confirm", "--comment-id", "fixture-comment", "--reviewed-spec", a.spec_path, "--json"];
+      const confirm = ["prep", "attach", "--issue", issue, "--confirm", "--comment-id", "fixture-comment", "--reviewed-spec", a.spec_path, "--review-comment-id", "fixture-review-comment", "--json"];
       const confirmed = f.ok(confirm);
       const markerAfter = readFileSync(f.marker);
       assert.equal(f.ok(confirm).token, "attached");
@@ -193,7 +193,7 @@ for (const gitOnly of [true, false]) test("a plain restage cannot establish revi
   const m = readFileSync(f.marker);
   const r = f.cli(["prep", "attach", "--issue", issue, "--spec", a.spec_path, "--mode", "autonomous", "--reviewed", "--json", ...(gitOnly ? ["--git-only"] : [])]);
   assert.equal(r.status, 2);
-  assert.match(JSON.parse(r.stdout).reason, /descend/);
+  assert.match(JSON.parse(r.stdout).reason, /stale-reviewed-attachment/);
   assert.deepEqual(readFileSync(f.marker), m);
 });
 
@@ -202,7 +202,7 @@ test("a superseding stage or a different session cannot receive the reviewed tra
   const a = f.round(approve, f.flag).attachment;
   f.stage(a.spec_path, "--reviewed");
   const confirm = ["prep", "attach", "--issue", issue, "--confirm", "--comment-id", "reviewed-post", "--json"];
-  const withProof = [...confirm, "--reviewed-spec", a.spec_path];
+  const withProof = [...confirm, "--reviewed-spec", a.spec_path, "--review-comment-id", "fixture-review-comment"];
   const pending = readFileSync(f.marker);
   assert.equal(f.cli(confirm).status, 2);
   assert.equal(f.cli(withProof, "", { FAFF_SESSION_ID: "someone-else" }).status, 2);
@@ -282,7 +282,7 @@ for (const gitOnly of [true, false]) test("an opted-in ordinary approval stages 
   assert.equal(json(join(together.dir, "decision-1.json")).staged_attachment, undefined);
   if (!gitOnly) {
     assert.equal(together.stage(decision.attachment.spec_path, "--reviewed").reason, "reconcile-tracker-post");
-    together.ok(["prep", "attach", "--issue", issue, "--confirm", "--comment-id", "reviewed-id", "--reviewed-spec", decision.attachment.spec_path, "--json"]);
+    together.ok(["prep", "attach", "--issue", issue, "--confirm", "--comment-id", "reviewed-id", "--reviewed-spec", decision.attachment.spec_path, "--review-comment-id", "reviewed-evidence-id", "--json"]);
     assert.equal(json(together.marker).comment_id, "reviewed-id");
   }
   assert.equal(together.stage(decision.attachment.spec_path, "--reviewed").token, "attached");
@@ -316,4 +316,48 @@ test("a recorded clean approval supplies a tracker comment and reaches the actua
   const minted = f.cli(["events", "anchor", "--run-dir", runDir, "--issue", issue, "--dest", dest]);
   assert.equal(minted.status, 0, minted.stderr);
   assert.deepEqual(readFileSync(join(dest, "spec-review-verdict.json")), before);
+});
+
+test("tracker review evidence stays pending until its distinct publication ID is confirmed", t => {
+  const f = fixture(t);
+  const a = f.round(approve, f.flag).attachment;
+  const state = () => JSON.parse(f.cli(["prepcheck", "--issue", issue, "--json"]).stdout).state;
+  assert.equal(state(), "open", "the earlier source-spec confirmation cannot hide pending evidence");
+  assert.equal(f.stage(a.spec_path, "--reviewed").token, "ready-to-post");
+  const confirm = ["prep", "attach", "--issue", issue, "--confirm", "--comment-id", "reviewed-spec-post", "--reviewed-spec", a.spec_path, "--json"];
+  const pending = readFileSync(f.marker);
+  const missing = f.cli(confirm);
+  assert.equal(missing.status, 2);
+  assert.match(missing.stdout, /review.*comment/i);
+  assert.deepEqual(readFileSync(f.marker), pending);
+  assert.equal(state(), "open");
+  assert.equal(f.cli([...confirm, "--review-comment-id", "reviewed-spec-post"]).status, 2);
+  const good = [...confirm, "--review-comment-id", "review-evidence-post"];
+  for (const [field, value] of [["path", join(f.root, "other-comment.md")], ["sha256", "f".repeat(64)], ["comment_id", { bad: true }], ["comment_id", "unconfirmed-id"], ["confirmed_at", "not-a-date"]]) {
+    const changed = JSON.parse(pending);
+    changed.review_evidence[field] = value;
+    writeFileSync(f.marker, JSON.stringify(changed));
+    const before = readFileSync(f.marker);
+    assert.equal(f.cli(good).status, 2, "changed receipt " + field);
+    assert.deepEqual(readFileSync(f.marker), before);
+    writeFileSync(f.marker, pending);
+  }
+  const commentBytes = readFileSync(a.comment_path);
+  writeFileSync(a.comment_path, "tampered");
+  assert.equal(f.cli(good).status, 2);
+  writeFileSync(a.comment_path, commentBytes);
+
+  assert.equal(f.ok(good).token, "attached");
+  assert.equal(state(), "attached");
+  const marker = json(f.marker);
+  assert.equal(marker.review_evidence.comment_id, "review-evidence-post");
+  assert.equal(marker.review_evidence.sha256, digest(readFileSync(a.comment_path)));
+  const receipt = readFileSync(f.marker);
+  assert.equal(f.ok(good).token, "attached");
+  assert.deepEqual(readFileSync(f.marker), receipt);
+  assert.equal(f.cli([...confirm, "--review-comment-id", "another-post"]).status, 2);
+  marker.review_evidence.comment_id = { bad: true };
+  writeFileSync(f.marker, JSON.stringify(marker));
+  assert.equal(state(), "open", "a malformed receipt is never confirmation");
+
 });

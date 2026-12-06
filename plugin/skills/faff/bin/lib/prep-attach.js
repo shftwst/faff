@@ -46,13 +46,13 @@ const ATTACH_SPEC = {
     flags: {
         "--issue": { arity: 1 }, "--spec": { arity: 1 }, "--stage-on-approval": { arity: 0 }, "--include-body": { arity: 0 }, "--mode": { arity: 1 }, "--git-only": { arity: 0 },
         "--reviewed": { arity: 0 }, "--fresh": { arity: 0 }, "--gate-history": { arity: 1 }, "--extraction": { arity: 1 }, "--confirm": { arity: 0 },
-        "--reviewed-spec": { arity: 1 }, "--comment-id": { arity: 1 }, "--park": { arity: 0 }, "--root": { arity: 1 }, "--json": { arity: 0 },
+        "--reviewed-spec": { arity: 1 }, "--review-comment-id": { arity: 1 }, "--comment-id": { arity: 1 }, "--park": { arity: 0 }, "--root": { arity: 1 }, "--json": { arity: 0 },
     },
     positionals: { min: 0, max: 0 },
 };
 const ATTACH_USAGE = [
     "usage: faff prep attach --issue ID --spec FILE --mode interactive|autonomous [--stage-on-approval] [--include-body --json] [--git-only] [--reviewed] [--fresh] [--gate-history N] [--extraction FILE] [--root DIR] [--json]",
-    "       faff prep attach --issue ID --confirm --comment-id ID [--reviewed-spec FILE] [--root DIR] [--json]",
+    "       faff prep attach --issue ID --confirm --comment-id ID [--reviewed-spec FILE --review-comment-id ID] [--root DIR] [--json]",
     "       faff prep attach --issue ID --park [--root DIR] [--json]",
 ].join("\n");
 // ---------------------------------------------------------------------------
@@ -278,10 +278,12 @@ function stage(opts, deps) {
     const mp = markerPath(root, issue);
     const existing = deps.readJson(mp);
     const preparedSha = opts.reviewed ? sha256(source) : null;
+    let reviewEvidence;
     if (opts.reviewed) {
         try {
             const { checkReviewedStage } = require("./reviewed-attachment");
             const next = checkReviewedStage(root, issue, specPath, source, gitOnly, existing, deps.env.FAFF_SESSION_ID || "", deps.env.FAFF_RUN_DIR);
+            reviewEvidence = next.details?.review_evidence;
             if (next.action === "attached")
                 return result(issue, "attached", { ...next.details, spec_sha256: sha256(source) });
             if (next.action === "reconcile")
@@ -429,6 +431,8 @@ function stage(opts, deps) {
     if (opts.stageOnApproval && !extractionPath) {
         marker.approval_stage = { fresh: Boolean(opts.fresh), gate_history: gateHistory, include_body: Boolean(opts.includeBody), prep_mode: mode };
     }
+    if (reviewEvidence)
+        marker.review_evidence = reviewEvidence;
     if (preparedSha)
         marker.reviewed_attachment = { prepared_sha256: preparedSha, staged_sha256: digest, ...common, admissibility_line: adm.line };
     marker.body_path = bodyPath;
@@ -473,6 +477,16 @@ function confirm(opts, deps) {
     }
     if (!body || typeof m.spec_sha256 !== "string" || sha256(body) !== m.spec_sha256)
         return errored(issue, "spec-changed-since-stage");
+    if (Object.hasOwn(m, "review_evidence")) {
+        if (!isRecord(m.review_evidence))
+            return errored(issue, "review-comment-receipt-invalid");
+        if (!opts.reviewedPath || !opts.reviewCommentId?.trim() || opts.reviewCommentId === commentId)
+            return errored(issue, "review-comment-unconfirmed: pass the distinct evidence post ID with --review-comment-id");
+        if (isRecord(m.review_evidence) && m.review_evidence.comment_id && m.review_evidence.comment_id !== opts.reviewCommentId)
+            return errored(issue, "review-comment-receipt-changed");
+    }
+    else if (opts.reviewCommentId)
+        return errored(issue, "no-pending-review-comment");
     if (opts.reviewedPath || m.reviewed_attachment) {
         if (!opts.reviewedPath || path.resolve(opts.reviewedPath) !== m.body_path || m.mode !== "tracker")
             return errored(issue, "stale-reviewed-attachment: expected tracker body");
@@ -498,7 +512,7 @@ function confirm(opts, deps) {
             return errored(issue, `confirmed-source-unwritable: ${prop(e, "code") || prop(e, "message")}`);
         }
     }
-    const next = { ...m, attached: true, ...(m.mode === "tracker" ? { confirmed_source: true } : {}), comment_id: commentId, attached_at: deps.now() };
+    const next = { ...m, ...(isRecord(m.review_evidence) ? { review_evidence: { ...m.review_evidence, comment_id: opts.reviewCommentId, confirmed_at: deps.now() } } : {}), attached: true, ...(m.mode === "tracker" ? { confirmed_source: true } : {}), comment_id: commentId, attached_at: deps.now() };
     closeWindow(m.request_window, "attached", next.attached_at);
     try {
         deps.writeJsonAtomic(markerPath(root, issue), next);
@@ -674,6 +688,8 @@ function cmdPrep(args, depsOverride) {
         return bad(`${stageOnly.join(", ")} only apply with --spec`);
     if (values["--reviewed-spec"] !== undefined && (modes[0] !== "--confirm" || !values["--reviewed-spec"]))
         return bad("--reviewed-spec FILE requires --confirm", "--reviewed-spec");
+    if (values["--review-comment-id"] !== undefined && (modes[0] !== "--confirm" || !values["--reviewed-spec"]))
+        return bad("--review-comment-id requires --confirm --reviewed-spec", "--review-comment-id");
     if (modes[0] !== "--confirm" && values["--comment-id"] !== undefined)
         return bad("--comment-id only applies with --confirm", "--comment-id");
     if (values["--stage-on-approval"] && values["--reviewed"])
@@ -697,7 +713,7 @@ function cmdPrep(args, depsOverride) {
             return stage({ issue, specPath: values["--spec"], mode: values["--mode"], gitOnly: !!values["--git-only"], stageOnApproval: !!values["--stage-on-approval"], includeBody: !!values["--include-body"], fresh: !!values["--fresh"], reviewed: !!values["--reviewed"], gateHistory, extractionPath: values["--extraction"] || null, root }, deps);
         }
         if (modes[0] === "--confirm")
-            return confirm({ issue, commentId: values["--comment-id"], reviewedPath: values["--reviewed-spec"], root }, deps);
+            return confirm({ issue, commentId: values["--comment-id"], reviewedPath: values["--reviewed-spec"], reviewCommentId: values["--review-comment-id"], root }, deps);
         return park({ issue, root }, deps);
     };
     const withReceipt = () => {

@@ -72,7 +72,7 @@ Forward the single fenced block from dispatch or the retry aggregate unchanged.
 { "verdict": "reject-approach", "objections": [ { "lens": "architectural", "severity": "blocker" } ] }
 ```
 
-`approve` carries no objections; every other verdict carries at least one. `faff spec-review route` chooses prep or plot from lens, severity and optional remediation. Methodology emits `remediation: revise-spec` for missing dependency/link/ordering metadata within a sound slice, `reslice` for an unsound increment. Blockers always route to plot. Keep every objection and severity.
+`approve` carries no objections; every other verdict carries at least one. `faff spec-review route` chooses prep/plot from lens, severity and optional remediation. Methodology emits `remediation: revise-spec` for missing dependency/link/ordering metadata within a sound slice, `reslice` for an unsound increment. Methodology blockers go to plot. Keep every objection and severity.
 
 ## Rendering
 

@@ -61,7 +61,7 @@ PROCEDURE map_verdict(objections):
   IF objections is empty:                          → approve
   IF any objection is a blocker:
      IF the blocking lens is architectural         → reject-approach   # design wrong, right scope → prep re-specs
-     IF the blocking lens is methodology (scope)   → reject-approach   # wrong increment → plot re-slices
+     IF the blocking lens is methodology (scope)   → reject-approach   # route selects the repair
      IF the blocking lens is infosec               → needs-human       # threat calls need a human at L1–L3
      IF the blocking lens is QA                     → revise            # unverifiable → add scenarios/DoD in place
   ELSE (only major/minor objections, no blocker)   → revise            # fixable in place
@@ -69,7 +69,7 @@ PROCEDURE map_verdict(objections):
 
 The **founded-verdict invariant** (enforced by the contract): `approve` carries zero objections; every other verdict carries at least one. Keep the emitted objections consistent with the verdict — when a blocker drives the verdict, that blocker is in the array.
 
-Where a `reject-approach` routes (prep vs plot) is the **consumer's** concern, computed by `faff spec-review route` from lens and severity — this producer just emits the founded verdict.
+`faff spec-review route` selects prep/plot using lens, severity and remediation; the consumer applies it. Preserve the founded verdict.
 
 ## Output (the contract artifact)
 

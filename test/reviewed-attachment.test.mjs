@@ -20,7 +20,7 @@ const objections = [{ lens: "architectural", severity: "minor", claim: "Keep sta
 const digest = b => createHash("sha256").update(b).digest("hex");
 const json = p => JSON.parse(readFileSync(p, "utf8"));
 
-function fixture(t, { gitOnly = false, owned = false, confirmed = true, body = spec, stageFlags = [] } = {}) {
+function fixture(t, { gitOnly = false, owned = false, confirmed = true, body = spec, stageFlags = [], sourceDescription } = {}) {
   const root = mkdtempSync(join(tmpdir(), "faff-attachment-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const run = owned ? join(root, ".faff", "runs", "parent") : "";
@@ -41,6 +41,11 @@ function fixture(t, { gitOnly = false, owned = false, confirmed = true, body = s
   }
   function stage(path, ...opts) {
     return ok(["prep", "attach", "--issue", issue, "--spec", path, "--mode", "autonomous", "--json", ...opts, ...(gitOnly ? ["--git-only"] : [])]);
+  }
+  if (sourceDescription !== undefined) {
+    const description = join(root, "description.md");
+    writeFileSync(description, sourceDescription);
+    ok(["prep", "source", "--issue", issue, "--description", description, "--json"]);
   }
   const staged = stage(file, ...stageFlags);
   if (!gitOnly && confirmed) ok(["prep", "attach", "--issue", issue, "--confirm", "--comment-id", "original-spec", "--json"]);
@@ -360,6 +365,49 @@ test("tracker review evidence stays pending until its distinct publication ID is
   writeFileSync(f.marker, JSON.stringify(marker));
   assert.equal(state(), "open", "a malformed receipt is never confirmation");
 
+});
+
+const sourceDescription = '## Acceptance criteria\n- [ ] [ac-7] needs-human: Review colours by eye\n';
+const sourceBody = spec + '\n## DONE\n- [ ] [ac-7] needs-human: Review colours by eye\n- [ ] [ac-8] GET /x MUST return 200\n';
+test('approved automatic restaging preserves the original description binding', t => {
+  const f = fixture(t, { body: sourceBody, sourceDescription, stageFlags: ['--stage-on-approval', '--include-body'] });
+  const before = json(f.marker).source_preservation;
+  assert.equal(before.status, 'checked');
+  const decision = f.round(approve, f.flag);
+  assert.equal(decision.staged_attachment.token, 'ready-to-post');
+  assert.deepEqual(decision.staged_attachment.source_preservation, before);
+  assert.deepEqual(json(f.marker).source_preservation, before);
+  assert.equal(f.stage(decision.attachment.spec_path, '--reviewed').reason, 'reconcile-tracker-post');
+  const confirm = ['prep', 'attach', '--issue', issue, '--confirm', '--comment-id', 'source-bound-spec-post',
+    '--reviewed-spec', decision.attachment.spec_path, '--json'];
+  assert.equal(f.cli(confirm).status, 2, 'source preservation does not acknowledge review evidence');
+  const acknowledged = [...confirm, '--review-comment-id', 'source-bound-evidence-post'];
+  assert.deepEqual(f.ok(acknowledged).source_preservation, before);
+  assert.deepEqual(f.ok(acknowledged).source_preservation, before, 'repeat confirmation retains source metadata');
+  const marker = json(f.marker);
+  assert.deepEqual(marker.source_preservation, before);
+  assert.equal(marker.review_evidence.comment_id, 'source-bound-evidence-post');
+  assert.equal(marker.attached, true);
+});
+
+test('reviewed restaging refuses loss of a tagged source human AC and stale source capture', t => {
+  for (const change of ['dropped', 'reclassified', 'recaptured']) {
+    const f = fixture(t, { body: sourceBody, sourceDescription });
+    const d = f.round(approve, f.flag);
+    assert.equal(d.attachment.status, 'prepared');
+    if (change === 'recaptured') {
+      const file = join(f.root, 'new-description.md');
+      writeFileSync(file, sourceDescription + '\nChanged source\n');
+      f.ok(['prep', 'source', '--issue', issue, '--description', file, '--json']);
+    } else {
+      const text = readFileSync(d.attachment.spec_path, 'utf8');
+      writeFileSync(d.attachment.spec_path, text.replace('- [ ] [ac-7] needs-human: Review colours by eye',
+        change === 'dropped' ? '' : '- [ ] [ac-7] Review colours by eye'));
+    }
+    const r = f.cli(['prep', 'attach', '--issue', issue, '--spec', d.attachment.spec_path, '--mode', 'autonomous', '--reviewed', '--json']);
+    const out = JSON.parse(r.stdout);
+    assert.equal(out.token, change === 'recaptured' ? 'errored' : 'invalid');
+  }
 });
 
 for (const clearedBy of ["reviewer", "judge"]) test("standalone " + clearedBy + " evidence remains pending until its exact comment is acknowledged", t => {

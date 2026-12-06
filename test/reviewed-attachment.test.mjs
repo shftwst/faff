@@ -550,3 +550,17 @@ test("Claude-only owner digest protects standalone preparation and confirmation"
   assert.equal(f.ok(args, "", ownerEnv).body_path, prepared.body_path);
   assert.equal(f.ok(confirm, "", ownerEnv).token, "posted");
 });
+
+test("a new prep owner can replace completed review evidence but cannot discard a pending post", t => {
+  const f = fixture(t);
+  pendingStandalone(f);
+  const args = ["prep", "attach", "--issue", issue, "--spec", f.file, "--mode", "autonomous", "--json"];
+  const foreign = { FAFF_SESSION_ID: "next-session" };
+  const before = readFileSync(f.marker);
+  assert.equal(f.cli(args, "", foreign).status, 2);
+  assert.deepEqual(readFileSync(f.marker), before);
+  f.ok(["spec-review", "confirm-comment", "--dir", f.dir, "--comment-id", "completed-review"]);
+  assert.equal(f.ok(args, "", foreign).token, "ready-to-post");
+  assert.equal(json(f.marker).owner.session_id, "next-session");
+  assert.equal(json(f.marker).review_evidence, undefined, "a new spec needs its own review receipt");
+});

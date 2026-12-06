@@ -349,9 +349,9 @@ function stage(opts: StageOpts, deps: PrepDeps): PrepResult {
       ? prior : { id: crypto.randomUUID(), since: marker.ts, spec_path_digest: specPathDigest, owner_digest: ownerDigest };
   }
   if (isRecord(existing) && Object.hasOwn(existing, "review_evidence")) {
-    if (!samePrepOwner(existing, deps.env)) return errored(issue, "review publication has no matching prep owner");
     if (!validReviewReceipt(existing.review_evidence)) return errored(issue, "review-comment-receipt-invalid");
-    marker.review_evidence = existing.review_evidence;
+    if (samePrepOwner(existing, deps.env)) marker.review_evidence = existing.review_evidence;
+    else if (!existing.review_evidence.comment_id) return errored(issue, "review publication has no matching prep owner");
   }
   try { deps.writeJsonAtomic(mp, marker); } catch (e) { return errored(issue, `marker-unwritable: ${prop(e, "code") || prop(e, "message")}`); }
 

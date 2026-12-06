@@ -17,6 +17,7 @@
         "properties": {
           "lens": { "type": "string" },
           "severity": { "type": "string" },
+          "remediation": { "type": "string", "enum": ["revise-spec", "reslice"] },
           "claim": { "type": "string" },
           "evidence": { "type": "string" },
           "predicted_consequence": { "type": "string" },
@@ -35,6 +36,7 @@
               "properties": {
                 "round": { "type": "integer" },
                 "severity": { "type": "string" },
+                "remediation": { "type": "string", "enum": ["revise-spec", "reslice"] },
                 "claim": { "type": ["string", "null"] },
                 "spec_anchor": { "type": ["string", "null"] }
               }

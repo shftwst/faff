@@ -783,6 +783,7 @@ function anchoredSpecReview(collated) {
     objections: collated.objections.map((o) => ({
       lens: o.lens,
       severity: o.severity,
+      ...(Object.hasOwn(o, "remediation") ? { remediation: o.remediation } : {}),
       claim: nullable(o.claim),
       evidence: nullable(o.evidence),
       predicted_consequence: nullable(o.predicted_consequence),
@@ -792,7 +793,7 @@ function anchoredSpecReview(collated) {
       disposition_rationale: nullable(o.disposition_rationale),
       first_round: o.first_round,
       last_round: o.last_round,
-      occurrences: o.occurrences.map((occ) => ({ round: occ.round, severity: occ.severity, claim: nullable(occ.claim), spec_anchor: nullable(occ.spec_anchor) })),
+      occurrences: o.occurrences.map((occ) => ({ round: occ.round, severity: occ.severity, ...(Object.hasOwn(occ, "remediation") ? { remediation: occ.remediation } : {}), claim: nullable(occ.claim), spec_anchor: nullable(occ.spec_anchor) })),
     })),
   });
 }

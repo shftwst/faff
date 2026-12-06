@@ -50,7 +50,7 @@ Severities are `blocker` / `major` / `minor`. Emit at most one objection per len
 
 The enrichment fields are additive: they never change the verdict roll-up below, and a legacy `{lens, severity}`-only objection still validates.
 
-**Methodology lens — consume, never recompute.** Read the attached critique and translate it into at most one `methodology` objection (e.g. a critique flagging a too-large slice → a `methodology` blocker on scope). It must issue **zero** value/scope re-derivation. **If no `## Methodology critique` block is present** (prep ran with no methodology slot), the lens degrades to "no signal available", emits no methodology objection, and notes the gap — it never falls back to recomputing value or scope.
+**Methodology consumes the attached critique**, never recomputes value/scope/risk, and raises at most one objection. Without a critique, emit none and note the gap. Set `remediation: revise-spec` for missing dependency/link/ordering metadata within a sound slice; `reslice` for an unsound increment. Preserve severity; blockers always return to plot.
 
 ## The verdict roll-up (severity → verdict)
 

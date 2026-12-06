@@ -46,7 +46,7 @@ const UNRECOGNISED_FINDING_REASON = "finding section without a recognised severi
 
 // A triple/anchor bullet: "- <key>: <value>". Case-insensitive key, same closed vocabulary the
 // refuter prompts emit. The key may carry markdown emphasis ("- **claim:**", "- _claim_:").
-export const BULLET_RE = /^-\s*(?:\*{1,2}|_{1,2})?(claim|evidence|predicted_consequence|spec_anchor)(?:\*{1,2}|_{1,2})?\s*:\s*(?:\*{1,2}|_{1,2})?\s*(.*)$/i;
+export const BULLET_RE = /^-\s*(?:\*{1,2}|_{1,2})?(claim|evidence|predicted_consequence|spec_anchor|remediation)(?:\*{1,2}|_{1,2})?\s*:\s*(?:\*{1,2}|_{1,2})?\s*(.*)$/i;
 // A heading line of any level — stops a bullet-value continuation from swallowing past a section
 // boundary. Bodies are already sliced to one section, so this is a defensive guard only.
 const ANY_HEADING_RE = /^#{2,}\s(?!#)/;
@@ -98,7 +98,7 @@ function parseBullets(body) {
       flush();
       key = m[1].toLowerCase();
       buf = [m[2]];
-      closed = key === "spec_anchor";
+      closed = key === "spec_anchor" || key === "remediation";
       continue;
     }
     if (ANY_HEADING_RE.test(line)) {
@@ -229,6 +229,7 @@ export function parseRefutation(content, lens) {
       if (typeof fields[field] === "string" && fields[field].trim() !== "") obj[field] = fields[field].trim();
     }
     if (typeof fields.spec_anchor === "string" && fields.spec_anchor.trim() !== "") obj.spec_anchor = fields.spec_anchor.trim();
+    if (Object.hasOwn(fields, "remediation")) obj.remediation = fields.remediation.trim();
     objections.push(obj);
   }
 

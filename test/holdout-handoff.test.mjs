@@ -76,7 +76,9 @@ test("offer follows the live autonomous posture, counts the full spec and writes
     const { action, decided_at, ...record } = checked(offer(f, "autonomous", "--holdout"));
     assert.equal(action, "recorded");
     assert.equal(new Date(decided_at).toISOString(), decided_at);
-    assert.deepEqual(record, { decision, attended: false, ...counts });
+    assert.equal(record.issue, f.key);
+    assert.match(record.source_sha256, /^[a-f0-9]{64}$/);
+    assert.deepEqual(record, { issue: f.key, source_sha256: record.source_sha256, decision, attended: false, ...counts });
     assert.deepEqual(JSON.parse(readFileSync(marker)), { ...record, decided_at });
     assert.equal(existsSync(f.runFile), false);
     assert.equal(existsSync(f.storeFile), false);
@@ -87,7 +89,9 @@ test("attended offer asks for consent or accepts an existing explicit posture", 
   const f = fixture(t);
   writeFileSync(join(f.runDir, "run-ledger.json"), JSON.stringify({ level: "L2" }));
   const marker = join(f.runDir, f.key, "holdout-offer.json");
-  assert.equal(checked(offer(f, "interactive")).action, "ask");
+  const pending = checked(offer(f, "interactive"));
+  assert.equal(pending.action, "ask");
+  assert.match(pending.next, /operator.*explicit reply/);
   assert.equal(existsSync(marker), false);
   for (const [args, decision] of [[["--answer", "yes"], "accept"], [["--answer", "no"], "decline"], [["--holdout"], "accept"]]) {
     assert.equal(checked(offer(f, "interactive", ...args)).decision, decision);

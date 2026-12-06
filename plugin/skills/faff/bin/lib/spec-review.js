@@ -63,8 +63,8 @@ function routeRejectApproach(record) {
   return { route: { destination: "prep", reason: "no-methodology-major", carried_design_objections: [] } };
 }
 
-const SPEC_REVIEW_SPEC = { flags: { "--selftest": { arity: 0 }, "--file": { arity: 1 }, "--dir": { arity: 1 }, "--dispositions": { arity: 1 }, "--comment": { arity: 0 }, "--comment-id": { arity: 1 }, "--from-judge": { arity: 0 }, "--spec": { arity: 1 }, "--judge-dir": { arity: 1 }, "--before": { arity: 1 }, "--after": { arity: 1 }, "--root": { arity: 1 } }, positionals: { min: 0, max: 1, name: "verb selector" } };
-const SPEC_REVIEW_USAGE = "usage: faff spec-review (extract-evidence [--file <spec> | --file -] | collate-evidence --dir <scratch> [--dispositions <file> | --from-judge --spec <file> [--judge-dir <dir>]] [--comment] | write-evidence --dir <scratch> --file <file|-> | prepare-comment --dir <scratch> --file <file> | confirm-comment --dir <scratch> --comment-id ID | carry-check --before <file> --after <file> [--root <dir>] | route [--file <verdict.json> | --file -] | dispatch … | prepare-requests … | record-results … | round … | hold …)";
+const SPEC_REVIEW_SPEC = { flags: { "--selftest": { arity: 0 }, "--file": { arity: 1 }, "--dir": { arity: 1 }, "--dispositions": { arity: 1 }, "--comment": { arity: 0 }, "--comment-id": { arity: 1 }, "--from-judge": { arity: 0 }, "--admission": { arity: 1 }, "--decision": { arity: 1 }, "--mode": { arity: 1 }, "--run-dir": { arity: 1 }, "--spec": { arity: 1 }, "--judge-dir": { arity: 1 }, "--before": { arity: 1 }, "--after": { arity: 1 }, "--root": { arity: 1 } }, positionals: { min: 0, max: 1, name: "verb selector" } };
+const SPEC_REVIEW_USAGE = "usage: faff spec-review (extract-evidence [--file <spec> | --file -] | collate-evidence --dir <scratch> [--dispositions <file> | --from-judge --spec <file> [--judge-dir <dir>]] [--comment] | record-admission --dir <scratch> --spec FILE --decision FILE --mode interactive | write-evidence --dir <scratch> --file <file|-> | prepare-comment --dir <scratch> --file <file> | confirm-comment --dir <scratch> --comment-id ID | carry-check --before <file> --after <file> [--root <dir>] | route [--file <verdict.json> | --file -] | dispatch … | prepare-requests … | record-results … | round … | hold …)";
 const CARRY_CHECK_USAGE = "usage: faff spec-review carry-check --before <file> --after <file> [--root <dir>]";
 
 // makePathExists(root) -> pathExists(token) -> boolean. The sole I/O the carry-check verb adds
@@ -113,7 +113,7 @@ function cmdCollateEvidence(values) {
   if (dir == null) return fail(2, "--dir <scratch> is required");
   if (values["--from-judge"] && values["--dispositions"] != null) return fail(2, "--from-judge and --dispositions cannot be used together");
   if (values["--from-judge"] && values["--spec"] == null) return fail(2, "--from-judge requires --spec <file>");
-  if (!values["--from-judge"] && (values["--spec"] != null || values["--judge-dir"] != null)) return fail(2, "--spec and --judge-dir only apply with --from-judge");
+  if (!values["--from-judge"] && !values["--admission"] && (values["--spec"] != null || values["--judge-dir"] != null)) return fail(2, "--spec and --judge-dir only apply with --from-judge");
   let secrets;
   try { secrets = resolveKnownSecretValues(findRoot()); } catch { return fail(2, "the redaction config could not be read; nothing printed"); }
   let collated;
@@ -123,6 +123,16 @@ function cmdCollateEvidence(values) {
   }
   for (const name of collated.skipped) process.stderr.write(`faff spec-review collate-evidence: skipped ${name} (not a conformant round)\n`);
   let record = collated.record;
+  if (values["--admission"]) {
+    if (!values["--spec"] || values["--from-judge"]) return fail(2, "--admission requires --spec and is separate from --from-judge");
+    try {
+      const root = path.resolve(values["--root"] || findRoot());
+      const { issue } = require("./evidence").placeSpecReviewEvidence(dir, root);
+      const admission = require("./spec-review-admission").readAdmission({ file: values["--admission"], specPath: values["--spec"], record, issue, dir, secrets });
+      if (!admission) throw new Error("explicit admission record is missing");
+      record = { ...record, admission: redactKnownSecrets(admission, secrets) };
+    } catch (e) { return fail(1, e.message); }
+  }
   const dispositionsPath = values["--dispositions"];
   if (values["--from-judge"]) {
     const { judgeDispositionsFromDisk, JudgeDispositionError } = require("./judge-dispositions");
@@ -260,6 +270,14 @@ function cmdSpecReview(args) {
   const { values, positionals, errors } = parseArgs(args, SPEC_REVIEW_SPEC);
   if (errors.length) return usageError(errors, SPEC_REVIEW_USAGE);
   const action = positionals[0];
+  if (action === "record-admission") {
+    if (!values["--dir"] || !values["--spec"] || !values["--decision"] || !values["--mode"]) return usageError([{ code: "missing-value", detail: "record-admission needs --dir --spec --decision --mode interactive" }], SPEC_REVIEW_USAGE);
+    try {
+      const admission = require("./spec-review-admission").recordHumanAdmission({ dir: values["--dir"], specPath: values["--spec"], decisionPath: values["--decision"], root: path.resolve(values["--root"] || findRoot()), mode: values["--mode"], runDir: values["--run-dir"] || process.env.FAFF_RUN_DIR });
+      process.stdout.write(JSON.stringify(admission) + "\n");
+      return 0;
+    } catch (e) { process.stderr.write(`faff spec-review record-admission: ${e.message}\n`); return 2; }
+  }
   if (action === "collate-evidence") return cmdCollateEvidence(values);
   if (action === "write-evidence") return cmdWriteEvidence(values);
   if (action === "prepare-comment" || action === "confirm-comment") return cmdReviewComment(action, values);

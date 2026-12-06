@@ -779,6 +779,7 @@ function anchoredSpecReview(collated) {
     schema_version: 1,
     verdict: collated.verdict,
     final_verdict: collated.final_verdict,
+    ...(Object.hasOwn(collated, "admission") ? { admission: collated.admission } : {}),
     rounds_total: collated.rounds_total,
     objections: collated.objections.map((o) => ({
       lens: o.lens,
@@ -800,6 +801,13 @@ function anchoredSpecReview(collated) {
 function specReviewWriterViolations(doc) {
   const out = [];
   if (!Number.isInteger(doc.rounds_total) || doc.rounds_total < 1) out.push("rounds_total: at least one recorded review round is required");
+  if (Object.hasOwn(doc, "admission")) {
+    const a = doc.admission;
+    if (!isObject(a) || a.decision !== "accepted" || !["human", "judge"].includes(a.source) ||
+        !["decided_by", "rationale", "decision_ref", "issue"].every(k => typeof a[k] === "string" && a[k].trim() !== "") ||
+        !Number.isInteger(a.round) || a.round !== doc.rounds_total ||
+        typeof a.recorded_at !== "string" || !Number.isFinite(Date.parse(a.recorded_at))) out.push("admission: invalid or not bound to the final recorded round");
+  }
   if ((doc.verdict === "approve") !== (doc.objections.length === 0)) out.push("verdict: approve exactly when objections is empty");
   doc.objections.forEach((o, i) => {
     const at = `objections[${i}]`;
@@ -834,6 +842,7 @@ function writeSpecReviewVerdictTo(issueDir, text, secrets) {
     throw e;
   }
   const doc = anchoredSpecReview(redactKnownSecrets(collated, secrets));
+  if (doc.admission && String(doc.admission.issue).toLowerCase() !== path.basename(issueDir).toLowerCase()) return { refused: ["admission: issue differs from the evidence target"] };
   const violations = [...validateAgainstSchema(doc, schemaFor("spec-review-verdict.json")).map(tidy), ...specReviewWriterViolations(doc)];
   if (violations.length > 0) return { refused: violations };
   return { written: writeEvidenceFile(issueDir, "spec-review-verdict.json", doc) };

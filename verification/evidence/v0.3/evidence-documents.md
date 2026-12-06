@@ -96,6 +96,20 @@ FAFF-1302) exist too; all still validate.
 - `ac` and `verified` are single lines, so the rendered PR-body block cannot gain lines the anchor
   does not hold. `faff evidence render ac-checklist` prints that block from the written anchor.
 
+Spec-review evidence separates historical reviewer verdicts from an explicit recorded human
+admission. Optional `admission` carries `decision: accepted`, `source: human`, the native
+`decided_by` identity, `rationale`, `decision_ref`, issue, exact `spec_sha256`, raw review-file
+`review_sha256`, final recorded `round` and `recorded_at` timestamp. The original `verdict`,
+`final_verdict`, objections and raw round files remain unchanged.
+
+Use `spec-review record-admission` only after the human explicitly authorises proceeding,
+then `collate-evidence --admission FILE --spec FILE`. Changed spec bytes, review files or
+issue invalidate the receipt. This is provenance, not an authenticated signature or a new
+runtime grant: review/governance floors still apply. Ratification cap markers and accepted-risk
+dispositions alone do not establish admission. Legacy anchors may lack the optional field;
+that absence does not prove either admission or refusal. Automated judge admission remains
+recorded through its existing judge evidence, not inferred as a human decision.
+
 Every merged finding and objection keeps an `occurrences` list with one entry per round it was
 raised in, so nothing a reviewer raised in any round is overwritten by a later round.
 `review-round` is the shape of one round record, published so the collator's input is pinned;

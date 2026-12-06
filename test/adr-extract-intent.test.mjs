@@ -169,7 +169,7 @@ test("Step 4b selects the tracker comment or the spec path returned in Step 4", 
   assert.match(block, /For `tracker`, use the original comment/);
 });
 
-test("wiring: all four Step 4b sub-steps (scaffold / author / 3b supersede / commit) are textually unchanged", () => {
+test("wiring: Step 4b retains authoring, supersession and commit with merge acceptance opt-in", () => {
   const entry = extractStep4bBlock(readFileSync(SKILL_MD, "utf8"));
   const target = "references/materialise-decisions.md";
   assert.match(entry, /`off` or `absent` skips this step/);
@@ -177,9 +177,7 @@ test("wiring: all four Step 4b sub-steps (scaffold / author / 3b supersede / com
   const reference = readFileSync(join(dirname(SKILL_MD), target), "utf8");
   const block = reference.split("## ADR promotions")[1].split("## Decisions-register entries")[0];
 
-  // Spot-check load-bearing fragments from each unchanged sub-step — a change to any of these
-  // (FAFF-969's territory or an accidental edit) fails this test rather than shipping silently.
-  assert.match(block, /1\. \*\*Scaffold\*\* — `faff adr new --title "<decision>" --issue <ISSUE-XX>/);
+  assert.match(block, /faff adr new --title "<decision>" --issue <ISSUE-XX> --accept-on-merge/);
   assert.match(block, /2\. \*\*Author the body via the `adr` slot\*\*/);
   assert.match(block, /3\. \*\*Confidence handling \(advisory, never a hard gate/);
   assert.match(block, /3b\. \*\*Detect contradictions \+ offer\/admit supersession/);

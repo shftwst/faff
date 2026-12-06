@@ -65,7 +65,7 @@ function runBlock(block, cwd, echoVar, env) {
     encoding: "utf8",
     // graft_skill_dir is the faff-graft skill dir the blocks resolve remote-diff-base.sh under
     // (in a real graft run the skill knows its own dir, resolved as in Step 3).
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", graft_skill_dir: GRAFT_SKILL_DIR, ...env },
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", graft_skill_dir: GRAFT_SKILL_DIR, faff: FAFF_BIN, issue: "TT-1", ...env },
   });
   assert.equal(r.status, 0, `block for $${echoVar} exited non-zero: ${r.stderr}`);
   return { value: r.stdout.trim().split("\n").pop().trim(), stdout: r.stdout };
@@ -130,6 +130,21 @@ function ensureFromCheckpoint(fx, runDir, hash) {
   return JSON.parse(r.stdout);
 }
 
+test('the executed review block captures the final Accepted ADR head', () => {
+  const fx = setupFixture('trunk');
+  const diffFile = path.join(fx.parent, 'review.diff');
+  try {
+    mkdirSync(path.join(fx.work, 'docs/adr'), { recursive: true });
+    commitFile(fx.work, 'docs/adr/0001-queue.md', '# ADR 0001 - Queue\n\n- **Status:** Proposed\n- **Date:** 2026-12-06\n- **Issue:** TT-1\n- **Acceptance:** Implementation merge\n\n## Context\nRetry work.\n\n## Decision\nUse a queue.\n\n## Consequences\nJobs are durable.\n', 'Record implementation decision');
+    const review = runBlock(REVIEW_BLOCK, fx.work, 'cur_hash', { branch: fx.branch, diff_file: diffFile });
+    const captured = readFileSync(diffFile, 'utf8');
+    assert.match(captured, /\+- \*\*Status:\*\* Accepted/);
+    assert.doesNotMatch(captured, /\+- \*\*Status:\*\* Proposed/);
+    assert.equal(review.value, createHash('sha256').update(captured).digest('hex'));
+    assert.match(git(fx.work, 'log', '-1', '--format=%B'), /Signed-off-by:/);
+  } finally { rmParent(fx.parent); }
+});
+
 test("review, worktree checkpoint, and worktree ensure share one remote-based diff identity (FAFF-708)", () => {
   // The origin's default is `trunk`, so any derivation that hardcodes `main`/`origin/main` instead of
   // asking remote-diff-base.sh fails the match (no such ref), in the review prose and in the commands alike.
@@ -180,7 +195,7 @@ test("a diff with no merge base stops before producing a review handoff", () => 
     git(fx.work, "checkout", "-q", "--orphan", "unrelated");
     commitFile(fx.work, "unrelated.txt", "different history", "unrelated root");
     const res = spawnSync("bash", ["-c", REVIEW_BLOCK + '\nprintf "handoff %s\\n" "$cur_hash"'], { cwd: fx.work, encoding: "utf8", env: {
-      ...process.env, graft_skill_dir: GRAFT_SKILL_DIR, diff_file: path.join(fx.parent, "review.diff"),
+      ...process.env, graft_skill_dir: GRAFT_SKILL_DIR, faff: FAFF_BIN, issue: "TT-1", diff_file: path.join(fx.parent, "review.diff"),
       GIT_TERMINAL_PROMPT: "0",
     } });
     assert.notEqual(res.status, 0);

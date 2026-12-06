@@ -154,6 +154,17 @@ test("review-not-pass", () => {
   }
 });
 
+test("implementation ADR finalisation is required before publishing a reviewed PR", () => {
+  const { deps, calls } = fakeDeps();
+  deps.adrReadiness = () => 'finalise implementation ADRs before review';
+  const r = runPrOpen(OPTS, deps);
+  assert.equal(r.token, 'refused');
+  assert.equal(r.cause, 'adr-finalization-required');
+  assert.deepEqual(noneOf(calls, ['status', ...outwardCalls]), []);
+  deps.adrReadiness = () => { throw new Error('target unreadable'); };
+  assert.equal(runPrOpen(OPTS, deps).token, 'errored');
+});
+
 test("body-unsafe", () => {
   const thrown = run({ sanitize: () => { throw new Error("bad target"); } });
   assert.equal(thrown.r.token, "refused");

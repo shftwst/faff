@@ -242,6 +242,14 @@ function runPrOpen(opts, deps) {
     const review = deps.readReviewVerdict(runDir, issue);
     if (review !== "pass")
         return done({ token: "refused", exit: 1, cause: "review-not-pass", blockers: [`review verdict is ${review}, not pass`] });
+    try {
+        const pending = deps.adrReadiness?.(base, issue);
+        if (pending)
+            return done({ token: "refused", exit: 1, cause: "adr-finalization-required", blockers: [pending] });
+    }
+    catch (error) {
+        return errored(`ADR readiness check failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
     // 5. Governed-run check.
     const status = governedCheck(deps.faff(["commissaire", "contract", "status", "--run-dir", runDir], null, STATUS_TIMEOUT_MS));
     if ("fault" in status)
@@ -470,6 +478,10 @@ function spawned(r) {
 function defaultDeps(cwd) {
     let tmpDir = null;
     return {
+        adrReadiness: (base, issue) => {
+            const adr = require('./adr-finalize');
+            return adr.adrReadiness(cwd, base, issue);
+        },
         git: (args) => spawned(childProcess.spawnSync("git", args, { cwd, encoding: "utf8", timeout: DEFAULT_TIMEOUT_MS })),
         gh: (args) => spawned(ghApi.runGh(args, { timeout: 60000 })),
         faff: (args, input, timeoutMs) => spawned(childProcess.spawnSync(process.execPath, [FAFF_BIN, ...args], input === null ? { cwd, encoding: "utf8", timeout: timeoutMs } : { cwd, encoding: "utf8", timeout: timeoutMs, input })),

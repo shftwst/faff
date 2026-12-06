@@ -297,6 +297,19 @@ test("the --from-judge path writes the same file as the --dispositions path", (t
   assert.equal(viaFile.code, 0, viaFile.stderr);
   assert.equal(readFileSync(f.file(dir), "utf8"), viaJudge);
   assert.equal(viaFile.stdout, judgeRun.stdout);
+  const prep = join(f.root, ".faff", "prep");
+  mkdirSync(prep, { recursive: true });
+  writeFileSync(join(prep, "FAFF-8.json"), JSON.stringify({ issue: "FAFF-8", spec_produced: true, attached: true, mode: "tracker", owner: {} }));
+  const comment = join(f.root, "judge-comment.md");
+  writeFileSync(comment, judgeRun.stdout);
+  const ruling = readFileSync(join(judge, "ruling-p-01.json"));
+  const prepared = f.cli(["spec-review", "prepare-comment", "--dir", dir, "--file", comment]);
+  assert.equal(prepared.code, 0, prepared.stderr);
+  assert.equal(readFileSync(JSON.parse(prepared.stdout).body_path, "utf8"), judgeRun.stdout);
+  const confirmed = f.cli(["spec-review", "confirm-comment", "--dir", dir, "--comment-id", "judge-evidence-id"]);
+  assert.equal(confirmed.code, 0, confirmed.stderr);
+  assert.deepEqual(readFileSync(join(judge, "ruling-p-01.json")), ruling);
+  assert.equal(readFileSync(f.file(dir), "utf8"), viaJudge);
 });
 
 test("round readers ignore spec-review-verdict.json and its temp sibling in an interactive scratch", (t) => {

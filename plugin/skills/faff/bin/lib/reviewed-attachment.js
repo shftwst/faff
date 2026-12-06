@@ -7,7 +7,7 @@ const node_crypto_1 = require("node:crypto");
 const node_fs_1 = require("node:fs");
 const node_path_1 = require("node:path");
 const prep_attach_ts_1 = require("./prep-attach.js");
-const { markerPath, confirmedSourcePath, defaultDeps, ISSUE_RE } = require("./prep-attach");
+const { markerPath, confirmedSourcePath, prepareReviewComment, ISSUE_RE } = require("./prep-attach");
 const { specReviewDir } = require("./spec-review-pin");
 const { placeSpecReviewEvidence } = require("./evidence");
 const { writeEvidenceFrom } = require("./spec-review");
@@ -128,15 +128,8 @@ function prepareApprovedAttachment(ctx, latest, digest, records) {
             source_path: m.body_path, source_sha256: digest, mode: m.mode, session_id: session,
             spec_sha256: sha256(body), comment_sha256: commentPath ? sha256(comment) : null,
         };
-        if (commentPath) {
-            const deps = defaultDeps(root);
-            deps.withMarkerLock(issue, () => {
-                const live = deps.readJson(markerPath(root, issue));
-                if (JSON.stringify(live) !== JSON.stringify(m))
-                    throw new Error("prep marker changed during review");
-                deps.writeJsonAtomic(markerPath(root, issue), { ...m, review_evidence: { path: commentPath, sha256: sha256(comment) } });
-            });
-        }
+        if (commentPath)
+            prepareReviewComment(root, issue, commentPath, comment, m);
         if (written && !written.written)
             result.warning = "spec-review evidence not written: " +
                 (written.refused?.join("; ") || written.fault) + (written.stale ? " (" + written.stale + ")" : "");

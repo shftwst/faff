@@ -20,6 +20,7 @@ const { findRoot, readLedger } = require("./shared-infra");
 
 function reviewEvidenceConfirmed(receipt) {
   return !!receipt && typeof receipt === "object" && !Array.isArray(receipt) &&
+    (receipt.kind === undefined || receipt.kind === "comment") &&
     typeof receipt.path === "string" && receipt.path.trim() !== "" &&
     typeof receipt.sha256 === "string" && /^[a-f0-9]{64}$/.test(receipt.sha256) &&
     typeof receipt.comment_id === "string" && receipt.comment_id.trim() !== "" &&

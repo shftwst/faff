@@ -31,7 +31,7 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { parseArgs, usageError } = require("./argv");
 const { SPEC_REVIEW_LENSES, SPEC_REVIEW_SEVERITIES } = require("./review-vocab");
-const { resolveKnownSecretValues } = require("./redact");
+const { resolveKnownSecretValues, redactKnownSecrets } = require("./redact");
 const { findRoot } = require("./shared-infra");
 const { classifyRefresh } = require("./spec-refresh-carry");
 const {
@@ -63,8 +63,8 @@ function routeRejectApproach(record) {
   return { route: { destination: "prep", reason: "no-methodology-major", carried_design_objections: [] } };
 }
 
-const SPEC_REVIEW_SPEC = { flags: { "--selftest": { arity: 0 }, "--file": { arity: 1 }, "--dir": { arity: 1 }, "--dispositions": { arity: 1 }, "--comment": { arity: 0 }, "--from-judge": { arity: 0 }, "--spec": { arity: 1 }, "--judge-dir": { arity: 1 }, "--before": { arity: 1 }, "--after": { arity: 1 }, "--root": { arity: 1 } }, positionals: { min: 0, max: 1, name: "verb selector" } };
-const SPEC_REVIEW_USAGE = "usage: faff spec-review (extract-evidence [--file <spec> | --file -] | collate-evidence --dir <scratch> [--dispositions <file> | --from-judge --spec <file> [--judge-dir <dir>]] [--comment] | write-evidence --dir <scratch> --file <file|-> | carry-check --before <file> --after <file> [--root <dir>] | route [--file <verdict.json> | --file -] | dispatch … | prepare-requests … | record-results … | round … | hold …)";
+const SPEC_REVIEW_SPEC = { flags: { "--selftest": { arity: 0 }, "--file": { arity: 1 }, "--dir": { arity: 1 }, "--dispositions": { arity: 1 }, "--comment": { arity: 0 }, "--comment-id": { arity: 1 }, "--from-judge": { arity: 0 }, "--spec": { arity: 1 }, "--judge-dir": { arity: 1 }, "--before": { arity: 1 }, "--after": { arity: 1 }, "--root": { arity: 1 } }, positionals: { min: 0, max: 1, name: "verb selector" } };
+const SPEC_REVIEW_USAGE = "usage: faff spec-review (extract-evidence [--file <spec> | --file -] | collate-evidence --dir <scratch> [--dispositions <file> | --from-judge --spec <file> [--judge-dir <dir>]] [--comment] | write-evidence --dir <scratch> --file <file|-> | prepare-comment --dir <scratch> --file <file> | confirm-comment --dir <scratch> --comment-id ID | carry-check --before <file> --after <file> [--root <dir>] | route [--file <verdict.json> | --file -] | dispatch … | prepare-requests … | record-results … | round … | hold …)";
 const CARRY_CHECK_USAGE = "usage: faff spec-review carry-check --before <file> --after <file> [--root <dir>]";
 
 // makePathExists(root) -> pathExists(token) -> boolean. The sole I/O the carry-check verb adds
@@ -210,6 +210,32 @@ function cmdWriteEvidence(values) {
   return fail(2, `${r.fault}${r.stale ? ` (${r.stale})` : ""}`);
 }
 
+function cmdReviewComment(action, values) {
+  const fail = (code, message) => { process.stderr.write(`faff spec-review ${action}: ${message}\n`); return code; };
+  const dir = values["--dir"];
+  if (!dir || (action === "prepare-comment" ? !values["--file"] : !values["--comment-id"])) return fail(2, "--dir and --file or --comment-id are required");
+  const root = path.resolve(values["--root"] || findRoot());
+  try {
+    const { placeSpecReviewEvidence } = require("./evidence");
+    const { prepareReviewComment, confirmReviewComment, defaultDeps } = require("./prep-attach");
+    const { issue } = placeSpecReviewEvidence(dir, root);
+    const prepared = path.join(fs.realpathSync(dir), "review-comment.md");
+    let result;
+    if (action === "prepare-comment") {
+      const text = fs.readFileSync(values["--file"], "utf8");
+      const secrets = resolveKnownSecretValues(root);
+      if (redactKnownSecrets(text, secrets) !== text) return fail(1, "review comment contains known secrets; render it with the current redaction config");
+      result = prepareReviewComment(root, issue, prepared, text, undefined, true, () => {
+        const written = writeEvidenceFrom(dir, text, secrets, root);
+        if (!written.written) throw new EvidenceRefusal((written.refused || [written.fault]).join("; "));
+        defaultDeps(root).writeTextAtomic(prepared, text, 0o600);
+      });
+    } else result = confirmReviewComment(root, issue, prepared, values["--comment-id"]);
+    process.stdout.write(JSON.stringify({ issue, ...result }) + "\n");
+    return 0;
+  } catch (e) { return fail(e instanceof EvidenceRefusal ? 1 : 2, e.message); }
+}
+
 function cmdSpecReview(args) {
   const skillDir = path.resolve(__dirname, "../../../faffter-dark-spec-review");
   if (args[0] === "prepare-requests") {
@@ -236,6 +262,7 @@ function cmdSpecReview(args) {
   const action = positionals[0];
   if (action === "collate-evidence") return cmdCollateEvidence(values);
   if (action === "write-evidence") return cmdWriteEvidence(values);
+  if (action === "prepare-comment" || action === "confirm-comment") return cmdReviewComment(action, values);
   if (action === "carry-check") {
     if (positionals.length > 1) return usageError([{ code: "too-many-positionals", detail: "unexpected argument(s)" }], CARRY_CHECK_USAGE);
     return cmdCarryCheck(values);
@@ -259,7 +286,7 @@ function cmdSpecReview(args) {
     return 0;
   }
   if (action !== "extract-evidence") {
-    process.stderr.write("faff spec-review: expected: extract-evidence | collate-evidence | write-evidence | carry-check | route | round | hold (or --selftest)\n");
+    process.stderr.write("faff spec-review: expected: extract-evidence | collate-evidence | write-evidence | prepare-comment | confirm-comment | carry-check | route | round | hold (or --selftest)\n");
     return 2;
   }
   const filePath = values["--file"];

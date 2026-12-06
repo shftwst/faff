@@ -1,3 +1,4 @@
+import { carryDependencyHandoff } from "./dependency-readiness";
 // ===========================================================================
 // === region:factory — worktree-ensure — FAFF-1415: graft's Step 3 worktree provisioning as one command ===
 //
@@ -633,6 +634,8 @@ function ensure(args: EnsureArgs, deps: Deps): EnsureResult {
       Object.assign(s.detail, extra);
     }
   }
+  try { carryDependencyHandoff(args.root, wt, args.runDir, args.issue, deps.env, placed.mode === "fresh"); }
+  catch (error) { return blocked(s, "stack-handoff-refused", wt, { reason: error instanceof Error ? error.message : String(error) }); }
   const current = deps.git(["-C", wt, "branch", "--show-current"], args.root);
   if (current.status === 0 && current.stdout.trim() !== "") s.branch = current.stdout.trim();
   const ready = result(s, "ready", placed.mode, placed.cause, placed.resumeAt, wt, placed.setupScript, placed.resume);

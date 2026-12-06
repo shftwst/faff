@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "files": {
-    "faff-beep-boop/SKILL.md": 104535,
+    "faff-beep-boop/SKILL.md": 104474,
 
     "faff-graft/SKILL.md": 92858,
 
@@ -39,7 +39,7 @@
 
     "faff/references/kernel.md": 47076,
 
-    "faff/references/l4.md": 23912,
+    "faff/references/l4.md": 23135,
 
     "faff/references/methodology.md": 19993,
 
@@ -69,7 +69,7 @@
 
     "faffter-noon-architecture/SKILL.md": 4428,
 
-    "faffter-noon-concurrency-sequential/SKILL.md": 10972,
+    "faffter-noon-concurrency-sequential/SKILL.md": 10240,
 
     "faffter-noon-env-code-interface/SKILL.md": 9140,
 

@@ -1,8 +1,6 @@
 ## Autonomous mode (`--autonomous`) — the gate-answering harness
 
-`/faff-plot` is **primarily interactive**, for the same reason `/faff-jot` is: deciding the shape of a whole application is direction-setting. `/faff-beep-boop` does **not** invoke `/faff-plot` (unchanged) — beep-boop drains the backlog; it does not plan new applications.
-
-The **`--autonomous` argument** is the sole exception: a *manually-ignited* pass answers its per-level gates within the L4 topology-write envelope, down to first-slice epics without prompts. Bare `/faff-plot` and `/faff-plot rehome` stay unchanged. An accidental autonomous invocation **without** `--autonomous` still writes only `.faff/intake/…`, surfaces the skeleton and creates nothing. The **gate→verdict seam** below supplies this exception's authority; other sections drive, log and park it.
+Bare `/faff-plot` and `/faff-plot rehome` remain interactive. Explicit `--autonomous` drives the L4 gate harness, including orchestrator re-slicing of inherited scope. Without the flag, an autonomous invocation writes only `.faff/intake/…`, proposes the skeleton and creates nothing. The gate→verdict seam below governs writes.
 
 ### Ignition (`/faff-plot --autonomous`) + the outward-only guard
 
@@ -26,7 +24,7 @@ For each interactive per-level gate, build **op** `{kind, level:"L4", provenance
 |---|---|---|---|
 | Container under the accepted root | `container-create`, faff-authored, `contained_under_accepted_prd=true` | **admit** | create idempotently, stamp `initiated: autonomous`, log; descend |
 | Container outside the accepted root | `container-create`, `contained_under_accepted_prd=false` | **propose-only** | create nothing; surface; HALT descent; park |
-| Epic under a confirmed project | `epic-create`, faff-authored, `parent_confirmed=true` | **admit** | create idempotently, stamp, `intake-record --initiated autonomous`, log |
+| Epic under a confirmed project | `epic-create`, faff-authored, `parent_confirmed=true` | **admit** | create idempotently; gateway **Automation eligibility**, source `split`; log |
 | Epic under an unconfirmed parent | `epic-create`, `parent_confirmed=false` | **propose-only** | surface; HALT descent; park |
 | Reparent/convert/rehome of a loop node | `reparent`\|`convert`\|`rehome`, faff-authored | **admit** | do idempotently (reversible), stamp, log |
 | Any op on human-curated structure | any kind, `provenance=human-curated` | **propose-only** | never restructure; surface + park |
@@ -44,7 +42,7 @@ The three admit-gating booleans are **derived from live reads at construction ti
 - **`parent_confirmed`** is `true` **only** for a parent created/confirmed earlier in *this* pass (the pass's created-set) or the admitted root itself — never inferred for a pre-existing node.
 - **`provenance`** is `faff-authored` **only** for a node this pass created (or a prior loop node carrying `initiated: autonomous`); anything else is `human-curated`. **When in doubt → `human-curated`** (fail-safe to propose-only).
 
-**Write-time containment gate.** Immediately precede every autonomous container/epic create with its recorded `faff contain --record … --phase plot` containment-check. Without a matching recorded `contained` verdict, `faff audit` flags an integrity violation by recomputing/comparing recorded ancestry: a detective, mechanically verifiable check. Falsified live ancestry remains the separate custody/write-authority residual, out of scope here.
+**Write-time containment gate.** Before every autonomous create, record `faff contain --record … --phase plot`. Only `contained` permits creation. After acknowledgement, record the shared receipt in the inherited converging run; never mint a child run to gain eligibility. Standalone: export `FAFF_RUN_DIR="$runDir"` and run `faff run wave-mode --run-dir "$FAFF_RUN_DIR"` first. Audit detects missing/mismatched containment; falsified tracker ancestry remains a custody risk.
 
 ### Decompose-only HALT
 

@@ -518,7 +518,7 @@ test("checkpoint hands back the contiguous ledger receipt across its budget and 
   const a="a".repeat(64), b="b".repeat(64), c="c".repeat(64);
   const result=run(makeRun(),fakeDeps({
     "budget check":ok({...BUDGET_NONE,ledger_sha256_before:a,ledger_sha256_after:b}),
-    "events append":args => ok(args.includes("--tokens") ? {data:{ledger_sha256_before:b,ledger_sha256_after:c}} : {}),
+    "events append":args => ok(args.includes("--tokens") ? {data:{tokens_source:"transcript",ledger_sha256_before:b,ledger_sha256_after:c}} : {}),
   }));
   assert.deepEqual(result.ledger_write,{ledger_sha256_before:a,ledger_sha256_after:c});
 });
@@ -526,7 +526,7 @@ test("checkpoint hands back the contiguous ledger receipt across its budget and 
 test("checkpoint refuses to combine writer receipts with an unexplained ledger change between them", () => {
   const result=run(makeRun(),fakeDeps({
     "budget check":ok({...BUDGET_NONE,ledger_sha256_before:"a".repeat(64),ledger_sha256_after:"b".repeat(64)}),
-    "events append":args => ok(args.includes("--tokens") ? {data:{ledger_sha256_before:"c".repeat(64),ledger_sha256_after:"d".repeat(64)}} : {}),
+    "events append":args => ok(args.includes("--tokens") ? {data:{tokens_source:"transcript",ledger_sha256_before:"c".repeat(64),ledger_sha256_after:"d".repeat(64)}} : {}),
   }));
   assert.equal(result.ledger_write,undefined);
   assert.ok(result.faults.includes("custody-ledger-receipt-gap"));
@@ -541,7 +541,7 @@ test("checkpoint's real writer receipt advances custody without absorbing later 
   const deps=fakeDeps({"events append":args => {
     if (!args.includes("--tokens")) return ok({});
     const write=mutateLedgerUnderLock(fx.runDir,ledger=>({...ledger,budget:{tokens_at_last_event:{input:10}}}));
-    return ok({data:{ledger_sha256_before:write.before_sha256,ledger_sha256_after:write.after_sha256}});
+    return ok({data:{tokens_source:"transcript",ledger_sha256_before:write.before_sha256,ledger_sha256_after:write.after_sha256}});
   }});
   const result=run(fx,deps);
   assert.equal(result.ledger_write.ledger_sha256_before,held.members["run-ledger.json"].sha256);
@@ -554,4 +554,15 @@ test("checkpoint's real writer receipt advances custody without absorbing later 
   assert.equal(refused.ok,false);
   assert.match(refused.reason,/intended-content mismatch/);
   assert.equal(refused.manifest,undefined);
+});
+
+
+test("an estimate-only token event repeats budget facts without claiming a second ledger write", () => {
+  const pair={ledger_sha256_before:"a".repeat(64),ledger_sha256_after:"b".repeat(64)};
+  const result=run(makeRun(),fakeDeps({
+    "budget check":ok({...BUDGET_NONE,...pair}),
+    "events append":args=>ok(args.includes("--tokens")?{data:{...pair,tokens_source:"estimate"}}:{}),
+  }));
+  assert.deepEqual(result.ledger_write,pair);
+  assert.ok(!result.faults.includes("custody-ledger-receipt-gap"));
 });

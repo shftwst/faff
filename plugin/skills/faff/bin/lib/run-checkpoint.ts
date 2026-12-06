@@ -326,7 +326,12 @@ function runCheckpoint(args: CheckpointArgs, deps: Deps): CheckpointResult {
     try {
       const result = deps.faff(argv, input === undefined ? { cwd: root } : { cwd: root, input });
       const payload = parseJsonObject(result.stdout);
-      const receipt = argv[0] === "events" ? field(payload, "data") : payload;
+      // Only a transcript token event owns a ledger write. Its input data may
+      // otherwise merely repeat the preceding budget writer's receipt.
+      const data = field(payload, "data");
+      const receipt = argv[0] === "events"
+        ? (argv.includes("--tokens") && field(data, "tokens_source") === "transcript" ? data : undefined)
+        : payload;
       const before = field(receipt, "ledger_sha256_before");
       const after = field(receipt, "ledger_sha256_after");
       if (result.status === 0 && typeof after === "string") {

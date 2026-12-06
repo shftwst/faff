@@ -49,6 +49,7 @@ const CFG = {
 
 function fixtureRepo(faffrc) {
   const d = mkdtempSync(join(tmpdir(), "faff-srp-fix-"));
+  mkdirSync(join(d, ".faff"));
   writeFileSync(join(d, ".faffrc.yaml"), faffrc);
   return d;
 }
@@ -371,7 +372,7 @@ for (const [label, stage] of [
 // --- CLI seam ---
 
 test("CLI resolve unpinned prints a chain byte-identical to `adversarial-backends`", () => {
-  const repo = fixtureRepo("adversarial:\n  backends:\n    - { provider: openai, model: mA, host: https://a/v1, api_key_env: KA }\n    - { provider: nvidia, model: mB, host: https://b/v1, api_key_env: KB }\n");
+  const repo = fixtureRepo("adversarial:\n  backends:\n    - provider: openai\n      model: mA\n      host: https://a/v1\n      api_key_env: KA\n    - provider: nvidia\n      model: mB\n      host: https://b/v1\n      api_key_env: KB\n");
   try {
     const scratch = mkdtempSync(join(tmpdir(), "faff-srp-scr-"));
     const pin = runCli(["spec-review-pin", "--resolve", "--dir", scratch, "--consumer", "spec_review"], { cwd: repo });
@@ -384,7 +385,7 @@ test("CLI resolve unpinned prints a chain byte-identical to `adversarial-backend
 });
 
 test("CLI resolve --json wraps as {chain, pinned}; pinned resolve prints bare [pin, ...rest]", () => {
-  const repo = fixtureRepo("adversarial:\n  backends:\n    - { provider: openai, model: mA, host: https://a/v1, api_key_env: KA }\n    - { provider: nvidia, model: mB, host: https://b/v1, api_key_env: KB }\n");
+  const repo = fixtureRepo("adversarial:\n  backends:\n    - provider: openai\n      model: mA\n      host: https://a/v1\n      api_key_env: KA\n    - provider: nvidia\n      model: mB\n      host: https://b/v1\n      api_key_env: KB\n");
   try {
     const scratch = mkdtempSync(join(tmpdir(), "faff-srp-scr-"));
     const wrapped = runCli(["spec-review-pin", "--resolve", "--dir", scratch, "--consumer", "spec_review", "--json"], { cwd: repo });
@@ -403,7 +404,7 @@ test("CLI resolve --json wraps as {chain, pinned}; pinned resolve prints bare [p
 });
 
 test("CLI resolve on a malformed pin → exit 2, never a chain on stdout", () => {
-  const repo = fixtureRepo("adversarial:\n  backends:\n    - { provider: openai, model: mA, host: https://a/v1, api_key_env: KA }\n");
+  const repo = fixtureRepo("adversarial:\n  backends:\n    - provider: openai\n      model: mA\n      host: https://a/v1\n      api_key_env: KA\n");
   try {
     const scratch = mkdtempSync(join(tmpdir(), "faff-srp-scr-"));
     writeFileSync(join(scratch, "pinned-reviewer.json"), "{ broken");

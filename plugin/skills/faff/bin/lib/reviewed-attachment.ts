@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSyn
 import { join, resolve } from "node:path";
 import { fenceMask } from "./prep-attach.ts";
 
-const { markerPath, confirmedSourcePath, ISSUE_RE } = require("./prep-attach");
+const { markerPath, confirmedSourcePath, prepareReviewComment, ISSUE_RE } = require("./prep-attach");
 const { specReviewDir } = require("./spec-review-pin");
 const { placeSpecReviewEvidence } = require("./evidence");
 const { writeEvidenceFrom } = require("./spec-review");
@@ -114,24 +114,22 @@ export function prepareApprovedAttachment(ctx: Context, latest: Round, digest: s
       return { status: "manual", reason: "review history requires explicit dispositions" };
     }
 
-    let comment = "";
-    if (collated.record.objections.length) {
-      const dispositions = collated.record.objections.map(({ key, lens }: { key: string; lens: string }) =>
-        ({ key, lens, disposition: "fixed" }));
-      comment = renderSpecReviewComment(applyDispositions(collated.record, dispositions, secrets), collated.rounds);
-    }
+    const dispositions = collated.record.objections.map(({ key, lens }: { key: string; lens: string }) =>
+      ({ key, lens, disposition: "fixed" }));
+    const comment = renderSpecReviewComment(applyDispositions(collated.record, dispositions, secrets), collated.rounds);
     work = mkdtempSync(join(realpathSync(dir), "attachment-"));
     const specPath = join(work, "spec.md");
-    const commentPath = comment && m.mode === "tracker" ? join(work, "comment.md") : null;
+    const commentPath = m.mode === "tracker" ? join(work, "comment.md") : null;
     if (commentPath) writeFileSync(commentPath, comment, { mode: 0o600 });
-    const body = comment && m.mode === "git-only" ? spec + (spec.endsWith("\n") ? "\n" : "\n\n") + comment : spec;
+    const body = m.mode === "git-only" ? spec + (spec.endsWith("\n") ? "\n" : "\n\n") + comment : spec;
     writeFileSync(specPath, body, { mode: 0o600 });
-    const written = comment ? writeEvidenceFrom(dir, comment, secrets, root) : null;
+    const written = writeEvidenceFrom(dir, comment, secrets, root);
     const result: Attachment = {
       status: "prepared", spec_path: specPath, comment_path: commentPath, evidence_path: written?.written ?? null,
       source_path: m.body_path, source_sha256: digest, mode: m.mode, session_id: session,
       spec_sha256: sha256(body), comment_sha256: commentPath ? sha256(comment) : null,
     };
+    if (commentPath) prepareReviewComment(root, issue, commentPath, comment, m);
     if (written && !written.written) result.warning = "spec-review evidence not written: " +
       (written.refused?.join("; ") || written.fault) + (written.stale ? " (" + written.stale + ")" : "");
     return result;
@@ -157,6 +155,15 @@ export function checkReviewedStage(root: string, issue: string, file: string, bo
       a.spec_path !== path || a.session_id !== session || a.mode !== mode) throw new Error("no matching reviewed attachment");
   if (a.comment_path && sha256(readFileSync(a.comment_path)) !== a.comment_sha256) throw new Error("review comment changed");
   if (!ownedStage(marker, issue, session, runDir) || marker.mode !== mode) throw new Error("reviewed stage marker or owner changed");
+  if (a.comment_path && (marker.body_path === path || Object.hasOwn(marker, "review_evidence"))) {
+    const evidence = marker.review_evidence;
+    if (!record(evidence) || evidence.path !== a.comment_path || evidence.sha256 !== a.comment_sha256 ||
+        (evidence.comment_id !== undefined && (typeof evidence.comment_id !== "string" || !evidence.comment_id.trim() ||
+          typeof evidence.confirmed_at !== "string" || !Number.isFinite(Date.parse(evidence.confirmed_at)))) ||
+        (evidence.comment_id === undefined && evidence.confirmed_at !== undefined)) {
+      throw new Error("review evidence receipt changed or malformed");
+    }
+  }
   const attached = marker.attached === true;
   if (gitOnly && (!attached || sha256(readFileSync(join(root, ".faff", "specs", issue + ".md"))) !== marker.spec_sha256)) {
     throw new Error("git-only attachment changed");
@@ -168,11 +175,11 @@ export function checkReviewedStage(root: string, issue: string, file: string, bo
         marker.spec_sha256 !== preparedSha) throw new Error("staged body does not descend from this approval");
     return {
       action: attached ? "attached" : "reconcile",
-      details: { confidence: proof.confidence, build_tier: proof.build_tier, admissibility: marker.admissibility, admissibility_line: proof.admissibility_line },
+      details: { review_evidence: a.comment_path ? { path: a.comment_path, sha256: a.comment_sha256 } : undefined, confidence: proof.confidence, build_tier: proof.build_tier, admissibility: marker.admissibility, admissibility_line: proof.admissibility_line },
     };
   }
   if (!attached || (!gitOnly && (typeof marker.comment_id !== "string" || !marker.comment_id.trim()))) throw new Error("source attachment is unconfirmed");
   if (marker.body_path !== a.source_path || marker.spec_sha256 !== a.source_sha256 ||
       sha256(readConfirmedSource(root, issue, marker, a.source_path)) !== a.source_sha256 || preparedSha !== a.spec_sha256) throw new Error("reviewed bytes changed");
-  return { action: "stage" };
+  return { action: "stage", details: { review_evidence: a.comment_path ? { path: a.comment_path, sha256: a.comment_sha256 } : undefined } };
 }

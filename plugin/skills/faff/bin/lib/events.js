@@ -1895,7 +1895,7 @@ function mintIssueAnchor(runDir, issue, destDir) {
   // Phase-0 recovery (bundle-recover.js's reconstructProjection copies it back out).
   // FAFF-1157: spec-review-verdict.json rides the same best-effort byte-copy — the anchored
   // spec-review evidence (objections + dispositions). Best-effort, never required: it is legitimately
-  // absent for a clean first-round approve, a git-only spec without the block, or an outage-resumed
+  // absent for legacy or review-disabled builds, a git-only spec without the block, or an outage-resumed
   // path, so it is NOT added to the FAFF-1155 floor-incomplete required guard.
   const optionalFloorFiles = ["ac-checklist.json", "review-verdict.json", "spec-review-verdict.json", "holdout.json", "build-progress.json", "landing-progress.json", "human-only-acs.json"];
   const issueDir = path.join(runDir, issue);

@@ -170,21 +170,35 @@ test("a dispositions file built before a later round was written leaves that key
   assert.equal(r.stdout, "");
 });
 
-test("a round that is not a conformant round is skipped and named, and the rest collate", (t) => {
+test("unreadable, malformed or nonconformant rounds refuse collation without an approval", (t) => {
   const f = fixture(t);
-  f.round(1, "revise", [obj("architectural", "major")]);
-  f.round(2, "revise", [obj("security", "major")]);
-  writeFileSync(join(f.scratch, "round-3.json"), "{ not json");
-  f.round(4, "approve", [obj("QA", "minor")]);
-  f.round(5, "approve", []);
-  const r = f.collate("--dispositions", f.dispositions([{ key: "1#0", lens: "architectural", disposition: "fixed" }]), "--comment");
-  assert.equal(r.code, 0, r.stderr);
-  for (const name of ["round-2.json", "round-3.json", "round-4.json"]) assert.match(r.stderr, new RegExp(name));
-  const block = JSON.parse(blockLine(r.stdout));
-  assert.equal(block.rounds_total, 2);
-  assert.equal(block.objections.length, 1);
-  assert.equal(runCli(["contract", "spec-review-verdict"], { input: blockLine(r.stdout) }).code, 0);
-  assert.equal(f.write(r.stdout).code, 0);
+  const source = join(f.scratch, "round-1.json");
+  for (const raw of ["{ not json", JSON.stringify({ verdict: "approve", objections: [obj("QA", "minor")] }),
+    JSON.stringify({ verdict: "revise", objections: [obj("security", "major")] }),
+    JSON.stringify({ verdict: "approve", objections: [], conformant: false })]) {
+    writeFileSync(source, raw);
+    const r = f.collate("--comment");
+    assert.equal(r.code, 1, r.stderr);
+    assert.equal(r.stdout, "");
+    assert.match(r.stderr, /round-1.json/);
+    assert.equal(readFileSync(source, "utf8"), raw, "the historical round stays unchanged");
+  }
+  rmSync(source);
+  mkdirSync(source);
+  const unreadable = f.collate("--comment");
+  assert.equal(unreadable.code, 1, unreadable.stderr);
+  assert.equal(unreadable.stdout, "");
+});
+
+test("no recorded rounds refuses collation instead of fabricating an empty approval", (t) => {
+  const f = fixture(t);
+  const r = f.collate("--comment");
+  assert.equal(r.code, 1, r.stderr);
+  assert.equal(r.stdout, "");
+  assert.match(r.stderr, /no.*round/i);
+  const missing = runCli(["spec-review", "collate-evidence", "--dir", join(f.root, "missing"), "--comment"], { cwd: f.root });
+  assert.equal(missing.code, 2);
+  assert.equal(missing.stdout, "");
 });
 
 test("a loop accepted with objections in its last round carries that verdict as both verdicts", (t) => {
@@ -352,4 +366,28 @@ test("smoke: the written file validates as ok in an anchor directory", (t) => {
   const report = JSON.parse(runCli(["evidence", "validate", dest, "--json"], { cwd: f.root }).stdout);
   assert.equal(report.status, "pass");
   assert.equal(report.files.find((e) => e.path === "spec-review-verdict.json").status, "ok");
+});
+
+test("a digest-valid zero-round approval is refused by the evidence writer", t => {
+  const f = fixture(t);
+  const body = JSON.stringify({ verdict: "approve", final_verdict: "approve", rounds_total: 0, objections: [] });
+  const sha = createHash("sha256").update(body).digest("hex");
+  const text = `## Spec-review evidence\n\n\`\`\`faff-contract:spec-review-verdict\n${body}\n\`\`\`\nsha256: ${sha}\n`;
+  const result = f.write(text);
+  assert.equal(result.code, 1, result.stderr);
+  assert.match(result.stderr, /rounds_total/);
+  assert.equal(existsSync(f.out()), false);
+});
+
+test("collation refuses missing earlier rounds, gaps and numeric filename aliases", t => {
+  const f = fixture(t);
+  const valid = JSON.stringify({ verdict: "approve", objections: [] });
+  for (const names of [["round-2.json"], ["round-0.json"], ["round-1.json", "round-01.json"], ["round-1.json", "round-3.json"]]) {
+    for (const name of readdirSync(f.scratch)) rmSync(join(f.scratch, name), { recursive: true, force: true });
+    for (const name of names) writeFileSync(join(f.scratch, name), valid);
+    const r = f.collate("--comment");
+    assert.equal(r.code, 1, names.join(", ") + ": " + r.stderr);
+    assert.equal(r.stdout, "");
+    assert.match(r.stderr, /round/);
+  }
 });

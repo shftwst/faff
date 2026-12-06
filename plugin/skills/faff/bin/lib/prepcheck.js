@@ -18,8 +18,18 @@ const { overlayHeartbeat, readHeartbeatFile } = require("./heartbeat");
 const { runIsHeld } = require("./runcheck");
 const { findRoot, readLedger } = require("./shared-infra");
 
+function reviewEvidenceConfirmed(receipt) {
+  return !!receipt && typeof receipt === "object" && !Array.isArray(receipt) &&
+    (receipt.kind === undefined || receipt.kind === "comment") &&
+    typeof receipt.path === "string" && receipt.path.trim() !== "" &&
+    typeof receipt.sha256 === "string" && /^[a-f0-9]{64}$/.test(receipt.sha256) &&
+    typeof receipt.comment_id === "string" && receipt.comment_id.trim() !== "" &&
+    typeof receipt.confirmed_at === "string" && Number.isFinite(Date.parse(receipt.confirmed_at));
+}
+
 function isPrepMarkerOpen(m) {
-  return !!m && m.spec_produced === true && m.attached !== true && m.disposition !== "parked";
+  return !!m && m.spec_produced === true && m.disposition !== "parked" &&
+    (m.attached !== true || (Object.hasOwn(m, "review_evidence") && !reviewEvidenceConfirmed(m.review_evidence)));
 }
 
 // Pure audit over a marker array (mirrors computeParkHistory's pure shape so the
@@ -52,7 +62,7 @@ function readPrepMarkers(root) {
 function prepReason(open) {
   return (
     `faff prepcheck: faff-prep produced a spec for ${open.length} issue(s) but never ` +
-    `attached it: ${open.join(", ")}. The spec was rendered but not written to the tracker ` +
+    `confirmed its spec and review evidence: ${open.join(", ")}. A required publication is missing from the tracker ` +
     `(or .faff/specs in git-only mode) — that is a dropped spec, not a finished prep. Attach ` +
     `it (stamp → validate → save_comment → Todo), or record the park disposition, before stopping.`
   );
@@ -222,6 +232,7 @@ function classifyPrepIssue(issueId, read, runDir) {
     owner_matches_run,
   };
   if (m.disposition === "parked") return { payload: { ...payload, state: "parked" }, exitCode: 0 };
+  if (isPrepMarkerOpen(m)) return { payload: { ...payload, state: "open" }, exitCode: 1 };
   if (m.spec_produced === true && m.attached === true) return { payload: { ...payload, state: "attached" }, exitCode: 0 };
   if (m.spec_produced === true && m.attached !== true) return { payload: { ...payload, state: "open" }, exitCode: 1 };
   return { payload: { ...payload, state: "missing" }, exitCode: 2 }; // spec_produced not true → produced nothing yet

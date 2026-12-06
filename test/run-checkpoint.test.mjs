@@ -371,7 +371,7 @@ test("abort spawn fails: the action stays abort, sentry_aborted false, fault rec
   const marked = fakeDeps(abort);
   const r1 = run(fx, marked);
   assert.deepEqual([r1.action, r1.sentry_aborted], ["abort", true]);
-  assert.deepEqual(called(marked, "sentry abort")[0].args, ["sentry", "abort", "--run-dir", join(fx.root, ".faff", "runs", RUN_ID)]);
+  assert.deepEqual(called(marked, "sentry abort")[0].args, ["sentry", "abort", "--run-dir", join(fx.root, ".faff", "runs", RUN_ID), "--json"]);
   const r2 = run(fx, fakeDeps({ ...abort, "sentry abort": { status: 2, stdout: "", stderr: "bad" } }));
   assert.deepEqual([r2.action, r2.sentry_aborted], ["abort", false]);
   assert.ok(r2.faults.includes("sentry-abort-failed"));
@@ -512,4 +512,46 @@ test("effects warnings distinguish unreconciled inputs from observed escapes wit
   assert.match(rc.describeEffectsWarning(result.effects_warning,result.intervention), /TEST-1\/tracker-write \(effects seq 31\)/);
   assert.deepEqual([result.action, result.acted, result.sentry_aborted], ["abort", true, true]);
   assert.doesNotMatch(JSON.stringify(result.effects_warning), /sensitive|private/);
+});
+
+test("checkpoint hands back the contiguous ledger receipt across its budget and token writes", () => {
+  const a="a".repeat(64), b="b".repeat(64), c="c".repeat(64);
+  const result=run(makeRun(),fakeDeps({
+    "budget check":ok({...BUDGET_NONE,ledger_sha256_before:a,ledger_sha256_after:b}),
+    "events append":args => ok(args.includes("--tokens") ? {data:{ledger_sha256_before:b,ledger_sha256_after:c}} : {}),
+  }));
+  assert.deepEqual(result.ledger_write,{ledger_sha256_before:a,ledger_sha256_after:c});
+});
+
+test("checkpoint refuses to combine writer receipts with an unexplained ledger change between them", () => {
+  const result=run(makeRun(),fakeDeps({
+    "budget check":ok({...BUDGET_NONE,ledger_sha256_before:"a".repeat(64),ledger_sha256_after:"b".repeat(64)}),
+    "events append":args => ok(args.includes("--tokens") ? {data:{ledger_sha256_before:"c".repeat(64),ledger_sha256_after:"d".repeat(64)}} : {}),
+  }));
+  assert.equal(result.ledger_write,undefined);
+  assert.ok(result.faults.includes("custody-ledger-receipt-gap"));
+});
+
+test("checkpoint's real writer receipt advances custody without absorbing later ledger changes", () => {
+  const {buildManifest,diffAgainstManifest,rebaselineFold}=require("../plugin/skills/faff/bin/lib/integrity-digest.js");
+  const {mutateLedgerUnderLock}=require("../plugin/skills/faff/bin/lib/heartbeat.js");
+  const fx=makeRun();
+  writeFileSync(join(fx.runDir,"events.jsonl"),"");
+  const held=buildManifest(fx.runDir,null,true);
+  const deps=fakeDeps({"events append":args => {
+    if (!args.includes("--tokens")) return ok({});
+    const write=mutateLedgerUnderLock(fx.runDir,ledger=>({...ledger,budget:{tokens_at_last_event:{input:10}}}));
+    return ok({data:{ledger_sha256_before:write.before_sha256,ledger_sha256_after:write.after_sha256}});
+  }});
+  const result=run(fx,deps);
+  assert.equal(result.ledger_write.ledger_sha256_before,held.members["run-ledger.json"].sha256);
+  const next=rebaselineFold(fx.runDir,held,"run-ledger.json",result.ledger_write.ledger_sha256_after,null,true);
+  assert.equal(next.ok,true,next.reason);
+  assert.deepEqual(diffAgainstManifest(fx.runDir,next.manifest),[]);
+  const bytes=readFileSync(join(fx.runDir,"run-ledger.json"),"utf8");
+  writeFileSync(join(fx.runDir,"run-ledger.json"),bytes+" ");
+  const refused=rebaselineFold(fx.runDir,held,"run-ledger.json",result.ledger_write.ledger_sha256_after,null,true);
+  assert.equal(refused.ok,false);
+  assert.match(refused.reason,/intended-content mismatch/);
+  assert.equal(refused.manifest,undefined);
 });

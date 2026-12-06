@@ -1329,6 +1329,7 @@ function budgetCheckCompose({ root, runDir, ledger, flags, sessionIdFlag = null,
   // instant. Once open, the anchor/reset/baseline are read-only for the
   // remainder of the window (only mutated on open/re-open) — no per-check lock
   // write is needed to merely accumulate draw against an already-open window.
+  let windowWrite = null;
   let windowTokens = null;
   let windowResetEpoch = null;
   if (env.window != null && runDir != null) {
@@ -1342,7 +1343,7 @@ function budgetCheckCompose({ root, runDir, ledger, flags, sessionIdFlag = null,
         const resetEpoch = anchorEpoch + winMs;
         const tokensAtAnchor = cumulativeForWindow;
         if (persistWindow) try {
-          mutateLedgerUnderLock(runDir, (fresh) => {
+          windowWrite = mutateLedgerUnderLock(runDir, (fresh) => {
             // FAFF-594 (adversarial review finding): `fresh` is the re-read-UNDER-THE-LOCK
             // ledger — the up-to-date base that correctly carries any concurrent mutation
             // (heartbeat, outcome recording, another session's budget write) that landed
@@ -1375,6 +1376,10 @@ function budgetCheckCompose({ root, runDir, ledger, flags, sessionIdFlag = null,
     window_tokens: windowTokens,
     window_reset_epoch: windowResetEpoch,
   }, tokensSource);
+  if (windowWrite && windowWrite.written) {
+    state.ledger_sha256_before = windowWrite.before_sha256;
+    state.ledger_sha256_after = windowWrite.after_sha256;
+  }
   // FAFF-1444: the deadline this check compared against — present only when an until
   // ceiling is set, so a run without one prints byte-identical JSON.
   if (env.ceilings.until != null) state.spent.until_at = untilDeadline.until_at;
@@ -1460,7 +1465,7 @@ function budgetCheckCompose({ root, runDir, ledger, flags, sessionIdFlag = null,
 
 // FAFF-1435: the BudgetState `faff budget check --json` prints for a run dir, computed in-process.
 // Read-only by default: the window anchor is persisted only when a caller passes persistWindow:true
-// (the returned state is the same either way). Every stderr line the CLI would echo is also in
+// A persisted window also returns its writer hash pair. Every stderr line the CLI would echo is also in
 // state.warnings. Throws when the run ledger cannot be read.
 function budgetCheckForRun(runDir, { root, sessionId = null, env = process.env, nowMs = Date.now(), resolveUnmetered = () => [], persistWindow = false } = {}) {
   const ledger = readLedger(runDir);

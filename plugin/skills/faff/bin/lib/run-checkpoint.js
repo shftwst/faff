@@ -248,9 +248,23 @@ function runCheckpoint(args, deps) {
     const level = str(field(ledger, "level")) ?? null;
     const sessionArgs = args.sessionId === null ? [] : ["--session-id", args.sessionId];
     // A spawn that throws is a failed read like any other non-zero exit, so it lands as its step's fault.
+    let ledgerWrite;
+    let receiptGap = false;
     const faff = (argv, input) => {
         try {
-            return deps.faff(argv, input === undefined ? { cwd: root } : { cwd: root, input });
+            const result = deps.faff(argv, input === undefined ? { cwd: root } : { cwd: root, input });
+            const payload = parseJsonObject(result.stdout);
+            const receipt = argv[0] === "events" ? field(payload, "data") : payload;
+            const before = field(receipt, "ledger_sha256_before");
+            const after = field(receipt, "ledger_sha256_after");
+            if (result.status === 0 && typeof after === "string") {
+                if (typeof before !== "string" || !/^[a-f0-9]{64}$/.test(before) || !/^[a-f0-9]{64}$/.test(after) ||
+                    (ledgerWrite !== undefined && ledgerWrite.ledger_sha256_after !== before))
+                    receiptGap = true;
+                else
+                    ledgerWrite = { ledger_sha256_before: ledgerWrite?.ledger_sha256_before ?? before, ledger_sha256_after: after };
+            }
+            return result;
         }
         catch (e) {
             return { status: null, stdout: "", stderr: errText(e) };
@@ -339,7 +353,7 @@ function runCheckpoint(args, deps) {
     // 7. The abort mark. The action stands whether or not the CLI could record it.
     let sentryAborted = false;
     if (decision.abort_required) {
-        const r = faff(["sentry", "abort", "--run-dir", runDir]);
+        const r = faff(["sentry", "abort", "--run-dir", runDir, "--json"]);
         if (r.status === 0)
             sentryAborted = true;
         else
@@ -351,7 +365,10 @@ function runCheckpoint(args, deps) {
     if (phase === "wave" || decision.stop_reason !== null || decision.action === "fail-closed") {
         captureRunRequests(runDir, root, args.sessionId ?? undefined);
     }
+    if (receiptGap)
+        faults.push("custody-ledger-receipt-gap");
     return {
+        ...(!receiptGap && ledgerWrite ? { ledger_write: ledgerWrite } : {}),
         action: decision.action,
         stop_reason: decision.stop_reason,
         budget: budget === null ? null : budget.state,

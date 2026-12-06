@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "faff/evidence/v0.4/landing-progress",
+  "title": "<anchor-dir>/landing-progress.json",
+  "description": "Written by `faff landing-progress record-fix-cycle` and `faff land fix-attempt`. Legacy history entries have no attempt ID.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "issue",
+    "fix_cycles",
+    "last_head_sha",
+    "history",
+    "updated_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "enum": [
+        1
+      ],
+      "description": "evidence document version; stamped by the writer"
+    },
+    "faff_version": {
+      "type": "string",
+      "description": "faff plugin release version that wrote this document (FAFF-1395); \"unknown\" when unresolved; absent on documents written before FAFF-1395"
+    },
+    "issue": {
+      "type": "string"
+    },
+    "fix_cycles": {
+      "type": "integer"
+    },
+    "last_head_sha": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cycle",
+          "kind",
+          "failing_checks",
+          "tried",
+          "at"
+        ],
+        "properties": {
+          "cycle": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "conflict",
+              "regression"
+            ]
+          },
+          "failing_checks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tried": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "attempt_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "at": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "pr",
+        "mode",
+        "kind",
+        "head_sha",
+        "failing_checks",
+        "check_keys"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "pr": {
+          "type": "integer"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "shadow",
+            "unattended"
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "conflict",
+            "regression"
+          ]
+        },
+        "head_sha": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "failing_checks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "check_keys": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "implementation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pushed",
+            "tried"
+          ],
+          "properties": {
+            "pushed": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+            },
+            "tried": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "recorded",
+            "continue",
+            "park-shadow",
+            "superseded"
+          ]
+        }
+      }
+    },
+    "updated_at": {
+      "type": "string"
+    }
+  }
+}

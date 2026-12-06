@@ -46,7 +46,7 @@ function fakeDeps(replies = {}, gitReplies = {}) {
     "sentry-poller stop": ok(),
     "commissaire contract status": ok({ governed: false }),
     "commissaire effect reconcile": ok(),
-    "commissaire verdict conclude": ok(),
+    "commissaire verdict conclude": ok({verdict:"conformed_to_contract"}),
     "events anchor-run": ok(),
     "bundle publish": ok(),
     "judge-trail mint": ok(),
@@ -311,13 +311,13 @@ test("poller stop fault: a failed poller stop is a fault and the close proceeds"
 
 test("conclude loop: a governed run reconciles then concludes each admitted issue in ledger order, never stopping on one", () => {
   const fx = makeRun({ admitted: ["B", "A", "C"], outcomes: { A: "shipped", B: "parked", C: "shipped" } });
-  const deps = fakeDeps({ "commissaire contract status": ok({ governed: true }), "commissaire verdict conclude": (args) => (args.includes("A") ? fail(2) : ok()) });
+  const deps = fakeDeps({ "commissaire contract status": ok({ governed: true }), "commissaire verdict conclude": (args) => (args.includes("A") ? fail(2) : ok({verdict:"conformed_to_contract"})) });
   const r = close(fx, deps);
   assert.equal(r.code, 0);
   assert.deepEqual(r.result.steps.conclude, [
-    { issue: "B", reconcile_exit: 0, conclude_exit: 0 },
+    { issue: "B", reconcile_exit: 0, conclude_exit: 0, verdict: "conformed_to_contract" },
     { issue: "A", reconcile_exit: 0, conclude_exit: 2 },
-    { issue: "C", reconcile_exit: 0, conclude_exit: 0 },
+    { issue: "C", reconcile_exit: 0, conclude_exit: 0, verdict: "conformed_to_contract" },
   ]);
   const seq = deps.calls.filter((c) => c.args[0] === "commissaire" && c.args[1] !== "contract").map((c) => `${c.args[1]}:${c.args.at(-1)}`);
   assert.deepEqual(seq, ["effect:B", "verdict:B", "effect:A", "verdict:A", "effect:C", "verdict:C"]);
@@ -728,4 +728,27 @@ test("real CLI: the git-only commit is path-limited, so a pre-staged unrelated f
   const committed = git("show", "--name-only", "--format=", "HEAD").stdout.trim().split("\n");
   assert.deepEqual(committed, [join(".faff", "anchors", RUN_ID, "anchor.json")]);
   assert.match(git("diff", "--cached", "--name-only").stdout, /unrelated/);
+});
+
+
+test("zero exit refusal is visible and does not prevent concluding other issues", () => {
+  const fx = makeRun({admitted:["A","B"],outcomes:{A:"shipped",B:"shipped"}});
+  const r = close(fx, fakeDeps({
+    "commissaire contract status":ok({governed:true}),
+    "commissaire verdict conclude":args => ok(args.includes("A")
+      ? {verdict:"refused",reason:"unreconciled-escape"}
+      : {verdict:"conformed_to_contract",seq:9}),
+  }));
+  assert.ok(r.result.faults.includes("conclude-refused:A:unreconciled-escape"));
+  assert.equal(r.result.steps.conclude[0].verdict,"refused");
+  assert.equal(r.result.steps.conclude[0].reason,"unreconciled-escape");
+  assert.equal(r.result.steps.conclude[1].verdict,"conformed_to_contract");
+});
+
+
+test("zero exit with no conclusion verdict remains unconfirmed", () => {
+  const r=close(makeRun({admitted:["A"],outcomes:{A:"shipped"}}),fakeDeps({
+    "commissaire contract status":ok({governed:true}),"commissaire verdict conclude":ok({}),
+  }));
+  assert.ok(r.result.faults.includes("conclude-unconfirmed:A"));
 });

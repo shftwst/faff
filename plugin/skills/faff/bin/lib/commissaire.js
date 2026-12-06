@@ -65,7 +65,7 @@ const { spawnSync } = require("node:child_process");
 const producerAuth = require("./producer-auth");
 const { deriveKey, signRecord, verifyRecord, mintGovernorKeypair, pkFingerprint, signDecision, verifyDecision, producerAuthSelftest, buildEnvelope, assertEnvelopeBody, } = producerAuth;
 const { appendRecordsUnderLock, verifyEffectsChain, sha256Hex, parseJsonlEntries, mintIssueAnchor, tailReadState } = require("./events");
-const { effectDescriptorViolations, normEffect, computeEscapes, matchesUnit, conclusionKindOf, isProtectedKind, CONCLUSION_KIND } = require("./effects");
+const { effectDescriptorViolations, normEffect, computeEscapes, readRunEffects, matchesUnit, conclusionKindOf, isProtectedKind, CONCLUSION_KIND } = require("./effects");
 const { evaluateDecisionRequest, evaluateLevelPolicy, composeDecision, chokepointPermit, grantCoverage } = require("./decision-policy");
 const { ENTRYPOINT, findRoot, readLedger, requiresSelfConsistencyStamp, ensureOwnerOnlyDir, writeOwnerOnlyJson } = require("./shared-infra");
 // FAFF-1140 — the run-start `admit-required` read resolves `unattended` from the SAME shared abort-axis
@@ -1134,7 +1134,7 @@ function cmdReconcile(flags) {
     if (!runDir)
         return 3;
     const unit = strFlag(flags, "--unit-id") || null;
-    const result = computeEscapes(readLedgerEntries(runDir), unit);
+    const result = readRunEffects(runDir, unit);
     console.log(JSON.stringify({ ...result, escapes: withUnitId(result.escapes) }));
     return 0;
 }
@@ -1200,7 +1200,7 @@ function cmdTerminalVerdict(flags) {
         return refuseVerdict("producer-not-admitted", issue, { producer_id: producerId });
     // Over the whole ledger with the unit filter, so a dual-key record (unattributable, so possibly
     // this unit's) surfaces as a rejected-unit-key escape and refuses the conclusion.
-    const escapeResult = computeEscapes(ledger, issue);
+    const escapeResult = readRunEffects(runDir, issue);
     if (escapeResult.any_escape)
         return refuseVerdict("unreconciled-escape", issue, { escapes: withUnitId(escapeResult.escapes) });
     // FAFF-1179 — governor-client conclude: the local preconditions above (admitted, no escape,

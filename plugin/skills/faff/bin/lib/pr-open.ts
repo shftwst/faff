@@ -679,6 +679,12 @@ function checkpointTransition(dir: string, issue: string, facts: unknown, acknow
     if (saved.phase === "complete") return { action: "complete" };
     if (saved.phase === "pending" && !acknowledge) return { action: "unconfirmed-write" };
     if (saved.phase === "ready") {
+      const live = facts.live_status;
+      const name = isRecord(live) ? str(live.name) : str(live);
+      const destination = facts.review_state;
+      const state = isRecord(destination) ? str(destination.id) : str(destination);
+      if (!name?.trim() || (name === "In Progress" && !state?.trim()))
+        throw new Error("live status and a review state for an In Progress issue are required");
       const plan = planInReview({ ...facts, tracker_transition: saved.transition }, issue, dir);
       if (plan.action === "noop") {
         atomicWriteJSON(file, { ...saved, phase: "complete" });

@@ -175,3 +175,33 @@ test("fresh continuations share one tracker write and recover an acknowledged au
   assert.deepEqual(rows.map(r=>r.kind_of_entry),["declare","observe"]);
   assert.equal(rows[0].origin, rows[1].origin);
 });
+
+
+test("checkpoint refuses incomplete live facts without completing or writing", t => {
+  const { root, run, facts } = fixture(t);
+  const { savePostOpen } = createRequire(import.meta.url)("../plugin/skills/faff/bin/lib/pr-open.js");
+  const issue = "TEST-28", head = "a".repeat(40), pr = "https://example.invalid/pull/17";
+  savePostOpen(root, issue, {pr_url:pr,head_sha:head,tracker_transition:facts.tracker_transition});
+  for (const changed of [{review_state:null}, {live_status:null}]) {
+    const result = run(["pr","plan-in-review","--checkpoint","--issue",issue,"--run-dir",root], JSON.stringify({head,pr,...facts,...changed}));
+    assert.equal(result.code, 2, result.stdout);
+    assert.equal(JSON.parse(readFileSync(join(root,issue,"post-open.json"))).phase, "ready");
+    assert.equal(existsSync(join(root,"declared-effects.jsonl")),false);
+  }
+});
+
+
+test("effects check detects a confirmed governed post-open write whose audit pair is missing", t => {
+  const { root,run,facts } = fixture(t);
+  const { savePostOpen } = createRequire(import.meta.url)("../plugin/skills/faff/bin/lib/pr-open.js");
+  savePostOpen(root,"TEST-28",{pr_url:"https://example.invalid/pull/17",head_sha:"a".repeat(40),tracker_transition:facts.tracker_transition});
+  const file = join(root,"TEST-28","post-open.json");
+  const saved = JSON.parse(readFileSync(file));
+  const check = () => JSON.parse(run(["effects","check","--run-dir",root,"--json"]).stdout);
+  assert.equal(check().any_escape,false,"an intent alone proves no write");
+  writeFileSync(file,JSON.stringify({...saved,phase:"complete",state:"review-state-id"}));
+  const result = check();
+  assert.equal(result.any_escape,true);
+  assert.equal(result.escapes[0].issue,"TEST-28");
+  assert.deepEqual(result.escapes[0].missing_audit,["declare","observe"]);
+});

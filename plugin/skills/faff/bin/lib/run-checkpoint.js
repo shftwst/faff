@@ -47,8 +47,18 @@ function isOid(v) {
 // Also used by run summary for retained events. Treat their fields as untrusted.
 function describeEffectsWarning(warning, intervention) {
     const reasons = [];
-    if (field(warning, "check_escape") === true)
-        reasons.push("effects check found an undeclared effect");
+    if (field(warning, "check_escape") === true) {
+        const effects = field(warning, "effects");
+        const sources = Array.isArray(effects) ? effects.slice(0, 3).flatMap(value => {
+            const issue = field(value, "issue"), step = field(value, "step"), seq = field(value, "effects_seq");
+            if (typeof issue !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(issue) ||
+                typeof step !== "string" || !/^[a-z0-9_-]{1,80}$/.test(step))
+                return [];
+            const ids = Array.isArray(seq) ? seq.filter(Number.isSafeInteger).slice(0, 3) : [];
+            return [`${issue}/${step}${ids.length ? " (effects seq " + ids.join(", ") + ")" : ""}`];
+        }) : [];
+        reasons.push("effects check found an undeclared effect" + (sources.length ? ": " + sources.join("; ") : ""));
+    }
     if (field(warning, "merge_escape") === true) {
         const count = field(warning, "uncovered_count");
         const commits = field(warning, "commits");
@@ -302,8 +312,13 @@ function runCheckpoint(args, deps) {
     const commits = Array.isArray(uncovered) ? uncovered.slice(0, 3).map((v) => field(v, "commit")).filter(isOid) : [];
     const ref = field(rec, "checked_ref");
     const head = field(rec, "checked_head");
+    const escaped = field(check, "escapes");
+    const effectSources = Array.isArray(escaped) ? escaped.map(value => ({
+        issue: field(value, "issue"), step: field(value, "step"), effects_seq: field(value, "effects_seq"),
+    })).filter(value => typeof value.issue === "string" && typeof value.step === "string") : [];
     const evidence = forbidden ? { effects_warning: {
             check_escape: checkEscape, merge_escape: recEscape, unreconciled: recNotReconciled,
+            ...(effectSources.length ? { effects: effectSources } : {}),
             uncovered_count: Array.isArray(uncovered) ? uncovered.length : 0, commits,
             ...(ref === "main" || ref === "master" ? { checked_ref: ref } : {}),
             ...(isOid(head) ? { checked_head: head } : {}),

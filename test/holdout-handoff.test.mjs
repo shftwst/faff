@@ -76,7 +76,9 @@ test("offer follows the live autonomous posture, counts the full spec and writes
     const { action, decided_at, ...record } = checked(offer(f, "autonomous", "--holdout"));
     assert.equal(action, "recorded");
     assert.equal(new Date(decided_at).toISOString(), decided_at);
-    assert.deepEqual(record, { decision, attended: false, ...counts });
+    assert.equal(record.issue, f.key);
+    assert.match(record.source_sha256, /^[a-f0-9]{64}$/);
+    assert.deepEqual(record, { issue: f.key, source_sha256: record.source_sha256, decision, attended: false, ...counts });
     assert.deepEqual(JSON.parse(readFileSync(marker)), { ...record, decided_at });
     assert.equal(existsSync(f.runFile), false);
     assert.equal(existsSync(f.storeFile), false);

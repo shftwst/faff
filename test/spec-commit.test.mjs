@@ -789,3 +789,39 @@ test("record-criteria preserves the zero-DONE writer format", () => {
   assert.equal(doc.all_verified, true);
   assert.ok(!Object.hasOwn(doc, "criteria"));
 });
+
+test("declined holdouts stay visible and require ordinary AC evidence", () => {
+  const f = fixture();
+  f.rd = join(f.main, ".faff", "runs", "decline-test");
+  mkdirSync(join(f.rd, "EX-3"), { recursive: true });
+  writeFileSync(join(f.rd, "EX-3", "holdout-offer.json"), JSON.stringify({ issue: "EX-3", source_sha256: sha(readFileSync(f.specFile)), decision: "decline", attended: true }));
+  const c = commit(f);
+  assert.equal(c.status, 0, c.stderr);
+  assert.match(readFileSync(join(f.wt, c.json().path), "utf8"), /Given a withheld scenario/);
+  const v = cli(["spec", "verify", "--issue", "EX-3", "--spec", f.specFile, "--worktree", f.wt, "--run-dir", f.rd, "--criteria", "--json"]);
+  assert.equal(v.status, 0, v.stderr);
+  const doc = v.json();
+  assert.equal(doc.criteria.length, 3);
+  assert.equal(doc.criteria[2].ac_id, "ex-3#done:4");
+  assert.equal(doc.criteria[2].human_only, false);
+  assert.match(doc.criteria[2].text, /Given a withheld scenario/);
+  assert.equal(JSON.parse(readFileSync(join(f.rd, "EX-3", "spec-commit.json"))).holdouts_withheld, 0);
+  const { emitGenesisRunStart } = require("../plugin/skills/faff/bin/lib/events.js");
+  emitGenesisRunStart(f.rd);
+  const args = [CLI, "graft", "record-criteria", "--issue", "EX-3", "--spec", f.specFile, "--worktree", f.wt, "--run-dir", f.rd, "--builder-sha", doc.builder_sha256];
+  const rows = doc.criteria.map(row => ({ ac_id: row.ac_id, passed: true, verified: "test passed", verifications: [{ kind: "test", locator: "test/example.test.mjs::scenario" }] }));
+  const omitted = spawnSync(process.execPath, args, { input: JSON.stringify(rows.slice(0, 2)), encoding: "utf8", cwd: f.main });
+  assert.equal(omitted.status, 1, omitted.stderr);
+  const recorded = spawnSync(process.execPath, args, { input: JSON.stringify(rows), encoding: "utf8", cwd: f.main });
+  assert.equal(recorded.status, 0, recorded.stderr);
+  assert.equal(JSON.parse(readFileSync(join(f.rd, "EX-3", "ac-checklist.json"))).criteria.length, 3);
+});
+
+for (const change of [{ source_sha256: "0".repeat(64) }, { issue: "EX-4" }, { attended: false }]) test("stale or invalid declined offer refuses " + JSON.stringify(change), () => {
+  const f = fixture();
+  mkdirSync(join(f.rd, "EX-3"), { recursive: true });
+  writeFileSync(join(f.rd, "EX-3", "holdout-offer.json"), JSON.stringify({ issue: "EX-3", source_sha256: sha(readFileSync(f.specFile)), decision: "decline", attended: true, ...change }));
+  const r = commit(f);
+  assert.equal(r.status, 2, r.stderr);
+  assert.equal(r.json().token, "errored");
+});

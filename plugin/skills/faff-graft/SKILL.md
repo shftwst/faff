@@ -160,9 +160,16 @@ On `mode: resumed-from-store`, log "resumed from store" to `graft.md`; `resume` 
 - **`dialogue` or absent** → `faff build-review-round resume --run-dir "$run_dir" --issue <ISSUE> --round <resume.dialogue.next_round>`. Follow the returned Step 9 action. `legacy: true` → invoke the reviewer at `next_round`, passing the stashed `--fix-rounds-used` and `--rebuttal-rounds-used` to its first `record`.
 - **`judge`** → run no reviewer round (a new round changes the adjudication set). Recapture `--diff` in `$wt` with the **Remote-backed review diff** block, then run Step 9's chunked judge loop with Step 9's own `--assemble` invocation verbatim (any flag Step 9 does not pass changes the ledger identity and costs a fresh pass) plus `--reopen-for-hold <resume.dialogue.hold_count>` on every call, then `--admit` routed as in Step 9. A turn ending mid-loop is the same hold: the stash re-derives `stage: judge`.
 
+**Holdout OFFER (intent only).** Before committing a fresh spec, record the decision using the full spec captured from the tracker or git-only store, never the builder view:
+```bash
+full_spec="$repo_root/.faff/graft/$issue/captured-spec.md"
+"$faff" holdout offer --spec "$full_spec" --issue "$issue" --run-dir "$run_dir" --mode <interactive|autonomous>
+```
+Forward `--holdout` for `--verify` or `--verify-holdout`. On `ask`, ask “Run the code-blind holdout after build completes? (y/n)” and repeat with the operator's `--answer yes|no`. On `recorded`, the CLI wrote `<run-dir>/<issue>/holdout-offer.json`; proceed. Declining retains the scenarios as ordinary tested ACs, never drops them. Correct errors before continuing. Step 8c owns execution and checks live unattended posture.
+
 **Step 4: Commit spec to feature branch**
 
-`faff spec commit` writes the builder view of the captured spec into the worktree and commits only that file. It is the first commit on the branch, so the spec ships with the code it describes. The command commits the builder view and never the full spec; the agent never writes, retypes or pipes the spec's bytes. It names the file `<spec-docs-path>/YYYY-MM-DD-<issue-id>-<slug>-design.md`, takes the subject from the `commit_subject` convention, and records the digest in `<run-dir>/<ISSUE>/spec-commit.json`. It returns and records the scheme it used as `commit_subject_scheme`, which Step 4c and the merge-time ADR renumber read. `warnings`, when present, are logged to `graft.md` and never gate.
+`faff spec commit` writes and commits only the captured spec’s builder view as the branch’s first commit. Accepted holdouts stay withheld; an interactive decline retains them and requires normal AC verification. Never retype or pipe spec bytes. The file is `<spec-docs-path>/YYYY-MM-DD-<issue-id>-<slug>-design.md`; the subject uses `commit_subject`. `<run-dir>/<ISSUE>/spec-commit.json` records digests and `commit_subject_scheme`, consumed by Step 4c and merge-time ADR renumbering. Log `warnings` to `graft.md`; never gate.
 
 ```bash
 "$faff" spec commit --issue <ISSUE-XX> --title "<issue title>" --spec "$repo_root/.faff/graft/<ISSUE-XX>/captured-spec.md" --worktree "$wt" --run-dir "$run_dir" --json
@@ -172,7 +179,7 @@ On `mode: resumed-from-store`, log "resumed from store" to `graft.md`; `resume` 
 |---|---|
 | `committed`, `already-committed` | Log any `warnings` to `graft.md`. Continue to Step 5. |
 | `needs-judgement` (`committed-spec-differs`, `uncommitted-file-at-path`) | Autonomous: park needs-human naming `path`. Interactive: surface the path(s). |
-| `errored` (exit 2) | Refuse the build and log `reason`. Never commit the full spec instead. |
+| `errored` (exit 2) | Refuse the build and log `reason`. Never improvise a projection. |
 
 `source_check` in the result is advisory: log it to `graft.md`, never route on it. If the worktree already existed (a re-run), skip this step.
 
@@ -208,14 +215,6 @@ Validate the spec's freshness against the current codebase. Then present a summa
 - **build** — proceed to Step 7 (build loop)
 - **review** — walk through the spec in detail before starting, then return here
 - **reprep** — something changed; invoke the `faff-prep` skill via the Skill tool in respec mode on `ISSUE-XX`
-
-**Holdout OFFER (intent only).** On build, record the decision using the full spec captured from the tracker or git-only store, never the builder view:
-
-```bash
-"$faff" holdout offer --spec "$full_spec" --issue "$issue" --run-dir "$run_dir" --mode <interactive|autonomous>
-```
-
-Forward `--holdout` for `--verify` or `--verify-holdout`. On `ask`, ask “Run the code-blind holdout after build completes? (y/n)” and repeat with the operator's `--answer yes|no`. On `recorded`, the CLI wrote `<run-dir>/<issue>/holdout-offer.json`; proceed. Correct errors before continuing. Step 8c owns execution and checks live unattended posture.
 
 **Step 7: Build**
 
@@ -460,7 +459,7 @@ When invoked autonomously (by `/faff-beep-boop`), follow the shared autonomous c
 **Build-time premise-superseded close-path.** The pre-worktree **Build-time premise-superseded gate** (Step 3, above) runs here too: on a `main`-verified, non-empty delivering-ticket set it auto-closes (no human prompt) — writes `supersession.json`, moves the issue **Done**, opens **no PR**, returns `superseded-done` (admitted work → `superseded` bucket); any uncertainty → NONE → the flow below builds normally.
 
 **Flow:**
-1. **Delivery pre-flight (before building).** For default delivery run `"$faff" pr preflight --issue "$issue" --slug "$slug"` with Step 3's slug and optional `--tracker-branch "$hint"` from Step 1. Correct usage errors (exit 2) and retry. Exit 1 (`blocked`, push or merge-method): commit nothing built, park **retry-later**, apply `faff label transition <issue> parked --present-label <each current state label>`, write its descriptor and post the returned cause + remedy. Return `parked`. On `clear` or `indeterminate`, check token-scope / actions-policy if the spec declares their surface (e.g. `.github/workflows/*`); ship rechecks the actual diff. Git-only needs no remote probe. A custom delivery toolchain uses its own read-only checks. On clear entry run Step 6's Holdout OFFER with `--mode autonomous` alongside the next build-start actions. Continue to Step 7.
+1. **Delivery pre-flight (before building).** For default delivery run `"$faff" pr preflight --issue "$issue" --slug "$slug"` with Step 3's slug and optional `--tracker-branch "$hint"` from Step 1. Correct usage errors (exit 2) and retry. Exit 1 (`blocked`, push or merge-method): commit nothing built, park **retry-later**, apply `faff label transition <issue> parked --present-label <each current state label>`, write its descriptor and post the returned cause + remedy. Return `parked`. On `clear` or `indeterminate`, check token-scope / actions-policy if the spec declares their surface (e.g. `.github/workflows/*`); ship rechecks the actual diff. Git-only needs no remote probe. A custom delivery toolchain uses its own read-only checks. On clear entry reuse Step 4’s holdout offer. Continue to Step 7.
 2. During Step 7, if a decision arises that the spec doesn't resolve, run resolve-attempt first (see Resolve-attempt before park section below). If resolve-attempt proceeds, log to `.faff/runs/<run-id>/ISSUE-XX/resolve-attempt.md` and write the audit-trail tracker comment, then continue. If resolve-attempt fails, invoke the `faff-prep` skill respec. If respec is still ambiguous, park.
    - Before invoking respec, apply the gateway's "spec-closed decisions stay closed" rule (see the sibling `faff/references/autonomous.md` Autonomous Mode Contract) — parse for `Chosen:` / `Decision:` / `Punt:` markers, not topic keywords. Only invoke respec when the spec has a real punt, missing external dependency, or cost/irreversibility trigger.
 2b. After build, run **Step 7.5 (engineering gate ladder)** before AC verification, review or PR/CI. At L3 (the autonomous default) rungs are required. Fix and retry `fail`. For `needs-human`, park with no PR per the shared protocol.

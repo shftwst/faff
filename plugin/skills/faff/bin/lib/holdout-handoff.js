@@ -62,7 +62,8 @@ function cmdHoldoutOffer(args, classify, resolveRunDir) {
         const file = writer.resolveContained(runDir, path.join(issue, "holdout-offer.json"));
         if (!file)
             throw new Error("unavailable marker");
-        const { judged_count, integration_count, delegated_count } = classify(fs.readFileSync(spec, "utf8"));
+        const source = fs.readFileSync(spec);
+        const { judged_count, integration_count, delegated_count } = classify(source.toString("utf8"));
         const counts = { judged_count, integration_count, delegated_count };
         const posture = require("./config-resolve").verificationPosture(ledger, require("./config-core").loadConfig(root)[0], values);
         const attended = mode === "interactive";
@@ -79,7 +80,7 @@ function cmdHoldoutOffer(args, classify, resolveRunDir) {
                 return 0;
             }
         }
-        const marker = { decision, attended, ...counts, decided_at: new Date().toISOString() };
+        const marker = { issue, source_sha256: require("node:crypto").createHash("sha256").update(source).digest("hex"), decision, attended, ...counts, decided_at: new Date().toISOString() };
         fs.mkdirSync(path.dirname(file), { recursive: true });
         writeOwnerOnlyJson(file, marker);
         process.stdout.write(JSON.stringify({ action: "recorded", ...marker }) + "\n");

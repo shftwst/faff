@@ -114,19 +114,16 @@ export function prepareApprovedAttachment(ctx: Context, latest: Round, digest: s
       return { status: "manual", reason: "review history requires explicit dispositions" };
     }
 
-    let comment = "";
-    if (collated.record.objections.length) {
-      const dispositions = collated.record.objections.map(({ key, lens }: { key: string; lens: string }) =>
-        ({ key, lens, disposition: "fixed" }));
-      comment = renderSpecReviewComment(applyDispositions(collated.record, dispositions, secrets), collated.rounds);
-    }
+    const dispositions = collated.record.objections.map(({ key, lens }: { key: string; lens: string }) =>
+      ({ key, lens, disposition: "fixed" }));
+    const comment = renderSpecReviewComment(applyDispositions(collated.record, dispositions, secrets), collated.rounds);
     work = mkdtempSync(join(realpathSync(dir), "attachment-"));
     const specPath = join(work, "spec.md");
-    const commentPath = comment && m.mode === "tracker" ? join(work, "comment.md") : null;
+    const commentPath = m.mode === "tracker" ? join(work, "comment.md") : null;
     if (commentPath) writeFileSync(commentPath, comment, { mode: 0o600 });
-    const body = comment && m.mode === "git-only" ? spec + (spec.endsWith("\n") ? "\n" : "\n\n") + comment : spec;
+    const body = m.mode === "git-only" ? spec + (spec.endsWith("\n") ? "\n" : "\n\n") + comment : spec;
     writeFileSync(specPath, body, { mode: 0o600 });
-    const written = comment ? writeEvidenceFrom(dir, comment, secrets, root) : null;
+    const written = writeEvidenceFrom(dir, comment, secrets, root);
     const result: Attachment = {
       status: "prepared", spec_path: specPath, comment_path: commentPath, evidence_path: written?.written ?? null,
       source_path: m.body_path, source_sha256: digest, mode: m.mode, session_id: session,

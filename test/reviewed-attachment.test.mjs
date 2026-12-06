@@ -67,23 +67,21 @@ for (const gitOnly of [true, false]) for (const revised of [true, false]) {
     assert.equal(statSync(a.spec_path).mode & 0o777, 0o600);
     assert.match(readFileSync(a.spec_path, "utf8"), /spec-review: approve/);
     assert.match(readFileSync(a.spec_path, "utf8"), /confidence: low\nspec-review: pretend/);
-    if (revised) {
-      const disp = join(f.root, "dispositions.json");
-      writeFileSync(disp, JSON.stringify([{ key: "1#0", lens: "architectural", disposition: "fixed" }]));
-      const evidence = readFileSync(a.evidence_path);
-      const expected = f.cli(["spec-review", "collate-evidence", "--dir", f.dir, "--dispositions", disp, "--comment"]);
-      assert.equal(expected.status, 0, expected.stderr);
-      assert.deepEqual(readFileSync(a.evidence_path), evidence);
-      if (gitOnly) {
-        assert.equal(a.comment_path, null);
-        assert.ok(readFileSync(a.spec_path, "utf8").endsWith(expected.stdout));
-      } else {
-        assert.equal(readFileSync(a.comment_path, "utf8"), expected.stdout);
-        assert.doesNotMatch(readFileSync(a.spec_path, "utf8"), /## Spec-review evidence/);
-      }
-    } else {
-      assert.equal(a.evidence_path, null);
+    const disp = join(f.root, "dispositions.json");
+    writeFileSync(disp, JSON.stringify(revised ? [{ key: "1#0", lens: "architectural", disposition: "fixed" }] : []));
+    const evidence = readFileSync(a.evidence_path);
+    const expected = f.cli(["spec-review", "collate-evidence", "--dir", f.dir, "--dispositions", disp, "--comment"]);
+    assert.equal(expected.status, 0, expected.stderr);
+    assert.deepEqual(readFileSync(a.evidence_path), evidence);
+    const doc = JSON.parse(evidence);
+    assert.equal(doc.rounds_total, revised ? 2 : 1);
+    assert.equal(doc.final_verdict, "approve");
+    if (!revised) assert.deepEqual(doc.objections, []);
+    if (gitOnly) {
       assert.equal(a.comment_path, null);
+      assert.ok(readFileSync(a.spec_path, "utf8").endsWith(expected.stdout));
+    } else {
+      assert.equal(readFileSync(a.comment_path, "utf8"), expected.stdout);
       assert.doesNotMatch(readFileSync(a.spec_path, "utf8"), /## Spec-review evidence/);
     }
     const staged = f.stage(a.spec_path, "--reviewed");
@@ -298,4 +296,24 @@ test("revision and stale approvals leave the confirmed stage alone", t => {
   assert.equal(d.attachment.status, "stale");
   assert.equal(d.staged_attachment, undefined);
   assert.deepEqual(readFileSync(f.marker), before);
+});
+
+test("a recorded clean approval supplies a tracker comment and reaches the actual issue anchor", async t => {
+  const f = fixture(t, { owned: true });
+  const approved = f.round(approve, f.flag);
+  const a = approved.attachment;
+  assert.equal(a.status, "prepared");
+  assert.ok(a.comment_path);
+  const before = readFileSync(a.evidence_path);
+  assert.equal(JSON.parse(before).rounds_total, 1);
+  assert.deepEqual(JSON.parse(before).objections, []);
+  assert.match(readFileSync(a.comment_path, "utf8"), /1 round, 0 objections/);
+  const { mkScopeRun } = await import("./helpers/evidence-anchor-fixtures.mjs");
+  const { runDir } = mkScopeRun(f.root, { runName: "parent", admitted: [issue], rows: [
+    { phase: "build", type: "build-start", issue, data: {} },
+  ] });
+  const dest = join(f.root, ".faff", "anchors", "parent", issue);
+  const minted = f.cli(["events", "anchor", "--run-dir", runDir, "--issue", issue, "--dest", dest]);
+  assert.equal(minted.status, 0, minted.stderr);
+  assert.deepEqual(readFileSync(join(dest, "spec-review-verdict.json")), before);
 });

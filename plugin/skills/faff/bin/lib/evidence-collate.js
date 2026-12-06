@@ -3,7 +3,7 @@
 // FAFF-1268: collateReviewRounds merges recorded code-review rounds on the id resolveRoundChain decides.
 //
 // Pure cores behind `faff spec-review collate-evidence` and `faff evidence write spec-review-verdict`.
-// The collator lists every objection from every valid `round-<n>.json` as its own item (never merged),
+// The collator requires readable, conformant recorded rounds and retains every objection separately,
 // redacted before anything is rendered, because the sha256 line forbids changing the bytes afterwards.
 // The renderer prints the whole `## Spec-review evidence` comment body; the parser reads it back and
 // refuses any block whose digest no longer matches. Governance code: it requires only governance and
@@ -63,7 +63,7 @@ function extractSpecReviewEvidence(text) {
 }
 
 function conformantRound(rec) {
-  if (!isObject(rec) || !SPEC_REVIEW_VERDICTS.includes(rec.verdict) || !Array.isArray(rec.objections)) return false;
+  if (!isObject(rec) || rec.conformant === false || !SPEC_REVIEW_VERDICTS.includes(rec.verdict) || !Array.isArray(rec.objections)) return false;
   const objectionsOk = rec.objections.every((o) => isObject(o) && SPEC_REVIEW_LENSES.includes(o.lens) && SPEC_REVIEW_SEVERITIES.includes(o.severity));
   return objectionsOk && (rec.verdict === "approve") === (rec.objections.length === 0);
 }
@@ -83,8 +83,8 @@ function collatedItem(o, n, i) {
 }
 
 // collateSpecReviewRounds(dir, secrets) -> { record, rounds: [{n, count}], skipped: [fileName] }.
-// Every valid round across the whole loop, never the convergence window. A round file that is not a
-// conformant round is skipped and named. Throws when `dir` cannot be read.
+// Every recorded round across the whole loop, never the convergence window. Missing rounds or any
+// unreadable, malformed or nonconformant round refuse collation, without inventing a verdict.
 function collateSpecReviewRounds(dir, secrets = []) {
   const names = fs.readdirSync(dir);
   const found = [];
@@ -93,6 +93,7 @@ function collateSpecReviewRounds(dir, secrets = []) {
     if (m) found.push({ name, n: parseInt(m[1], 10) });
   }
   found.sort((a, b) => a.n - b.n);
+  if (found.length === 0) throw new EvidenceRefusal("no spec-review rounds recorded");
   const rounds = [];
   const skipped = [];
   const objections = [];
@@ -100,8 +101,9 @@ function collateSpecReviewRounds(dir, secrets = []) {
   let finalVerdict = "approve";
   for (const { name, n } of found) {
     let rec;
-    try { rec = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")); } catch { rec = null; }
-    if (!conformantRound(rec)) { skipped.push(name); continue; }
+    try { rec = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")); }
+    catch { throw new EvidenceRefusal(`${name}: unreadable or not valid JSON`); }
+    if (!conformantRound(rec)) throw new EvidenceRefusal(`${name}: not a conformant spec-review round`);
     if (rec.objections.some((o) => Object.hasOwn(o, "remediation") && !SPEC_REVIEW_REMEDIATIONS.includes(o.remediation))) {
       throw new EvidenceRefusal(`${name}: remediation must be revise-spec or reslice`);
     }

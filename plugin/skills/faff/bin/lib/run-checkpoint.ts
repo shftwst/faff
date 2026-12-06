@@ -77,7 +77,17 @@ function isOid(v: unknown): v is string {
 // Also used by run summary for retained events. Treat their fields as untrusted.
 function describeEffectsWarning(warning: unknown, intervention: unknown): string | null {
   const reasons: string[] = [];
-  if (field(warning, "check_escape") === true) reasons.push("effects check found an undeclared effect");
+  if (field(warning, "check_escape") === true) {
+    const effects = field(warning, "effects");
+    const sources = Array.isArray(effects) ? effects.slice(0, 3).flatMap(value => {
+      const issue = field(value, "issue"), step = field(value, "step"), seq = field(value, "effects_seq");
+      if (typeof issue !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(issue) ||
+          typeof step !== "string" || !/^[a-z0-9_-]{1,80}$/.test(step)) return [];
+      const ids = Array.isArray(seq) ? seq.filter(Number.isSafeInteger).slice(0, 3) : [];
+      return [`${issue}/${step}${ids.length ? " (effects seq " + ids.join(", ") + ")" : ""}`];
+    }) : [];
+    reasons.push("effects check found an undeclared effect" + (sources.length ? ": " + sources.join("; ") : ""));
+  }
   if (field(warning, "merge_escape") === true) {
     const count = field(warning, "uncovered_count");
     const commits = field(warning, "commits");

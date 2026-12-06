@@ -61,7 +61,7 @@
     "bin/lib/review-progress-resume.ts": "8d18dc02c284ed100257a60de893d2a24d706ce4e6689f8ff59ffca21651b4e9",
     "bin/lib/reviewed-attachment.ts": "dd3be59bd78a0987f2a8c59c59f69e3e2f8acca168a3879917a08d24258861e7",
     "bin/lib/rule-inventory.ts": "c4cb6d85b49519c4bca68d3b30b63a603eaf0590b8d31edbd7eaffe60dff4621",
-    "bin/lib/run-checkpoint.ts": "6c8ff1f61ec5b6b391303fcb86696a4effbdb42d100cf6f38a447b89d866cb68",
+    "bin/lib/run-checkpoint.ts": "6c101d9c75cd781c60d9c880a5bd06a3bc209539e0c6033c8ec43ec0c31e888f",
     "bin/lib/run-close.ts": "fa09a5bfdbf5834a3193a6ed3e9e983f60a55d46f0e7d8dc748f3a851840d7be",
     "bin/lib/run-entry-preflight.ts": "8d3d710defd1b1df27fa0e709c43db9f24aa5cae9f775f9014317802a8de7d0f",
     "bin/lib/run-open.ts": "50f6d5fcf0248162c058c126813b483da74bfda65af9909c5bfd8a29f3d76b48",
@@ -137,7 +137,7 @@
     "bin/lib/review-progress-resume.js": "e731d8670cb7a3fdfbaffa96b01c8fde7aa6967bb32239a3157439aabfde6315",
     "bin/lib/reviewed-attachment.js": "de8fa361c3749d8c8c405599f565ad0f2371f1135c460fd0d27361173013772c",
     "bin/lib/rule-inventory.js": "e4cc399a8b003fb062065d612f5b28b578fb14cc371611568f68b47150b9e69d",
-    "bin/lib/run-checkpoint.js": "e8fbdde25b7c24b2a81033d9ea6cbd1a67e1283d11f978bb8a9f044384d2d8ea",
+    "bin/lib/run-checkpoint.js": "dea691d0aeec681949e5d8a8b0442a63d55432545a8b369a8d412ddd443da103",
     "bin/lib/run-close.js": "78a716ced14c0cd2fe59a1692a0dcd566bdb45461327a4f08630e15dbb751ab9",
     "bin/lib/run-entry-preflight.js": "9ccb5dfda03aa0e58be496b3d32a7ea4ed6bcd26f14f0baa330b2adb4cdf1e06",
     "bin/lib/run-open.js": "3ac4200575fdbd14e286713989a09b757cb12fe02f0830ed7c9460c889ac2234",
@@ -164,5 +164,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "664d8cda385e333905929cf718188631a15df2ff9e8287f00a5905770c1575ed"
+  "output_digest": "697a5f3849ea155f223964d69388158b3a8a30cd1257b86d69c54b85245b7a66"
 }

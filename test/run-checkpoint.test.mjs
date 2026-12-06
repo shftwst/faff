@@ -509,6 +509,7 @@ test("effects warnings distinguish unreconciled inputs from observed escapes wit
   assert.equal(result.effects_warning.unreconciled, true);
   assert.equal(result.effects_warning.merge_escape, false);
   assert.deepEqual(result.effects_warning.effects, [{issue:"TEST-1",step:"tracker-write",effects_seq:[31]}]);
+  assert.match(rc.describeEffectsWarning(result.effects_warning,result.intervention), /TEST-1\/tracker-write \(effects seq 31\)/);
   assert.deepEqual([result.action, result.acted, result.sentry_aborted], ["abort", true, true]);
   assert.doesNotMatch(JSON.stringify(result.effects_warning), /sensitive|private/);
 });

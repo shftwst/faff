@@ -435,7 +435,8 @@ function runCheckpoint(args: CheckpointArgs, deps: Deps): CheckpointResult {
   }
   if (receiptGap) faults.push("custody-ledger-receipt-gap");
   return {
-    ...(!receiptGap && ledgerWrite ? { ledger_write: ledgerWrite } : {}),
+    ...(!receiptGap && ledgerWrite && ledgerWrite.ledger_sha256_before !== ledgerWrite.ledger_sha256_after
+      ? { ledger_write: ledgerWrite } : {}),
     action: decision.action,
     stop_reason: decision.stop_reason,
     budget: budget === null ? null : budget.state,

@@ -548,6 +548,9 @@ test("checkpoint's real writer receipt advances custody without absorbing later 
   const next=rebaselineFold(fx.runDir,held,"run-ledger.json",result.ledger_write.ledger_sha256_after,null,true);
   assert.equal(next.ok,true,next.reason);
   assert.deepEqual(diffAgainstManifest(fx.runDir,next.manifest),[]);
+  const replay=run(fx,deps);
+  assert.equal(replay.ledger_write,undefined,"an unchanged ledger retains its existing baseline");
+  assert.deepEqual(diffAgainstManifest(fx.runDir,next.manifest),[]);
   const bytes=readFileSync(join(fx.runDir,"run-ledger.json"),"utf8");
   writeFileSync(join(fx.runDir,"run-ledger.json"),bytes+" ");
   const refused=rebaselineFold(fx.runDir,held,"run-ledger.json",result.ledger_write.ledger_sha256_after,null,true);

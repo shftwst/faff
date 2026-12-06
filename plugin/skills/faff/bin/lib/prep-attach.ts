@@ -42,7 +42,7 @@ type StageMarker = {
   spec_sha256?: string; body_path?: string; attached_at?: string; admissibility?: Admissibility;
   request_window?: PrepWindow;
   approval_stage?: { fresh: boolean; gate_history: number | null; include_body: boolean; prep_mode: string };
-  review_evidence?: { path: string; sha256: string; comment_id?: string; confirmed_at?: string };
+  review_evidence?: { path: string; sha256: string; kind?: "comment"; comment_id?: string; confirmed_at?: string };
   reviewed_attachment?: { prepared_sha256: string; staged_sha256: string; confidence: string; build_tier: string; admissibility_line: string };
 };
 // An open marker survives readiness retries. The owner digest lets a different session dispose
@@ -348,6 +348,11 @@ function stage(opts: StageOpts, deps: PrepDeps): PrepResult {
     marker.request_window = prepWindow(prior) && prior.owner_digest === ownerDigest && prior.spec_path_digest === specPathDigest
       ? prior : { id: crypto.randomUUID(), since: marker.ts, spec_path_digest: specPathDigest, owner_digest: ownerDigest };
   }
+  if (isRecord(existing) && Object.hasOwn(existing, "review_evidence")) {
+    if (!samePrepOwner(existing, deps.env)) return errored(issue, "review publication has no matching prep owner");
+    if (!validReviewReceipt(existing.review_evidence)) return errored(issue, "review-comment-receipt-invalid");
+    marker.review_evidence = existing.review_evidence;
+  }
   try { deps.writeJsonAtomic(mp, marker); } catch (e) { return errored(issue, `marker-unwritable: ${prop(e, "code") || prop(e, "message")}`); }
 
   let cfg: { producer: string; tracker: string };
@@ -453,8 +458,9 @@ function confirm(opts: { issue: string; commentId: string; root: string; reviewe
   if (!body || typeof m.spec_sha256 !== "string" || sha256(body) !== m.spec_sha256) return errored(issue, "spec-changed-since-stage");
   if (Object.hasOwn(m, "review_evidence")) {
     if (!isRecord(m.review_evidence)) return errored(issue, "review-comment-receipt-invalid");
-    if (!opts.reviewedPath || !opts.reviewCommentId?.trim() || opts.reviewCommentId === commentId) return errored(issue, "review-comment-unconfirmed: pass the distinct evidence post ID with --review-comment-id");
-    if (isRecord(m.review_evidence) && m.review_evidence.comment_id && m.review_evidence.comment_id !== opts.reviewCommentId) return errored(issue, "review-comment-receipt-changed");
+    if (m.review_evidence.kind === "comment" && opts.reviewCommentId !== undefined) return errored(issue, "standalone-review-requires-confirm-comment");
+    if (m.review_evidence.kind !== "comment" && (!opts.reviewedPath || !opts.reviewCommentId?.trim() || opts.reviewCommentId === commentId)) return errored(issue, "review-comment-unconfirmed: pass the distinct evidence post ID with --review-comment-id");
+    if (m.review_evidence.kind !== "comment" && m.review_evidence.comment_id && m.review_evidence.comment_id !== opts.reviewCommentId) return errored(issue, "review-comment-receipt-changed");
   } else if (opts.reviewCommentId) return errored(issue, "no-pending-review-comment");
   if (opts.reviewedPath || m.reviewed_attachment) {
     if (!opts.reviewedPath || path.resolve(opts.reviewedPath) !== m.body_path || m.mode !== "tracker") return errored(issue, "stale-reviewed-attachment: expected tracker body");
@@ -471,7 +477,7 @@ function confirm(opts: { issue: string; commentId: string; root: string; reviewe
     try { deps.writeTextAtomic(confirmedSourcePath(root, issue), body.toString("utf8"), 0o600); }
     catch (e) { return errored(issue, `confirmed-source-unwritable: ${prop(e, "code") || prop(e, "message")}`); }
   }
-  const next = { ...m, ...(isRecord(m.review_evidence) ? { review_evidence: { ...m.review_evidence, comment_id: opts.reviewCommentId, confirmed_at: deps.now() } } : {}), attached: true, ...(m.mode === "tracker" ? { confirmed_source: true } : {}), comment_id: commentId, attached_at: deps.now() };
+  const next = { ...m, ...(isRecord(m.review_evidence) && opts.reviewCommentId ? { review_evidence: { ...m.review_evidence, comment_id: opts.reviewCommentId, confirmed_at: deps.now() } } : {}), attached: true, ...(m.mode === "tracker" ? { confirmed_source: true } : {}), comment_id: commentId, attached_at: deps.now() };
   closeWindow(m.request_window, "attached", next.attached_at);
   try { deps.writeJsonAtomic(markerPath(root, issue), next); } catch (e) { return errored(issue, `marker-unwritable: ${prop(e, "code") || prop(e, "message")}`); }
   return result(issue, "attached", { spec_sha256: m.spec_sha256 });
@@ -571,6 +577,77 @@ function emit(res: PrepResult, json: boolean): void {
   console.log(`prep attach ${res.issue}: ${res.token}${res.reason ? `:${res.reason}` : ""}${bits.length ? ` (${bits.join("; ")})` : ""}`);
 }
 
+function validReviewReceipt(value: unknown): value is NonNullable<StageMarker["review_evidence"]> {
+  return isRecord(value) && typeof value.path === "string" && typeof value.sha256 === "string" &&
+    /^[a-f0-9]{64}$/.test(value.sha256) && (value.kind === undefined || value.kind === "comment") &&
+    ((value.comment_id === undefined && value.confirmed_at === undefined) ||
+      (typeof value.comment_id === "string" && Boolean(value.comment_id.trim()) &&
+       typeof value.confirmed_at === "string" && Number.isFinite(Date.parse(value.confirmed_at))));
+}
+
+function samePrepOwner(m: unknown, env: NodeJS.ProcessEnv): boolean {
+  if (!isRecord(m) || !isRecord(m.owner)) return false;
+  if ((m.owner.session_id ?? "") !== (env.FAFF_SESSION_ID || "")) return false;
+  if ((m.owner.run_dir ? fs.realpathSync(String(m.owner.run_dir)) : "") !==
+      (env.FAFF_RUN_DIR ? fs.realpathSync(env.FAFF_RUN_DIR) : "")) return false;
+  if (!env.FAFF_SESSION_ID && !env.FAFF_RUN_DIR && isRecord(m.request_window)) {
+    return m.request_window.owner_digest === (env.CLAUDE_CODE_SESSION_ID ? sha256(env.CLAUDE_CODE_SESSION_ID) : null);
+  }
+  return true;
+}
+
+function reviewCommentMarker(root: string, issue: string, deps: PrepDeps): StoredMarker {
+  const m = deps.readJson(markerPath(root, issue));
+  if (!isRecord(m) || m.issue !== issue || m.spec_produced !== true || m.disposition === "parked" || !samePrepOwner(m, deps.env)) {
+    throw new Error("review publication has no matching prep owner");
+  }
+  return m;
+}
+
+export function prepareReviewComment(root: string, issue: string, file: string, text: string, expected?: unknown, standalone = false, publish?: () => void) {
+  const deps = defaultDeps(root);
+  const work = () => {
+    const m = reviewCommentMarker(root, issue, deps);
+    if (expected !== undefined && JSON.stringify(m) !== JSON.stringify(expected)) throw new Error("prep marker changed during review");
+    if (publish) publish();
+    if (deps.readText(file) !== text) throw new Error("prepared review comment changed");
+    if (m.mode === "git-only") return { token: "embed", body_path: file, sha256: sha256(text) };
+    if (m.mode !== "tracker") throw new Error("review publication requires a tracker or git-only prep");
+    const receipt = { path: file, sha256: sha256(text), ...(standalone ? { kind: "comment" as const } : {}) };
+    const prior = m.review_evidence;
+    if (isRecord(prior) && prior.path === receipt.path && prior.sha256 === receipt.sha256 && prior.kind === receipt.kind) {
+      if (prior.comment_id !== undefined) {
+        if (typeof prior.comment_id !== "string" || !prior.comment_id.trim() || typeof prior.confirmed_at !== "string" || !Number.isFinite(Date.parse(prior.confirmed_at))) throw new Error("review comment receipt is malformed");
+        return { token: "posted", body_path: file, sha256: receipt.sha256, comment_id: prior.comment_id };
+      }
+      if (prior.confirmed_at !== undefined) throw new Error("review comment receipt is malformed");
+      return { token: "ready-to-post", body_path: file, sha256: receipt.sha256 };
+    }
+    deps.writeJsonAtomic(markerPath(root, issue), { ...m, review_evidence: receipt });
+    return { token: "ready-to-post", body_path: file, sha256: receipt.sha256 };
+  };
+  return deps.withMarkerLock ? deps.withMarkerLock(issue, work) : work();
+}
+
+export function confirmReviewComment(root: string, issue: string, file: string, commentId: string) {
+  const deps = defaultDeps(root);
+  const work = () => {
+    const m = reviewCommentMarker(root, issue, deps);
+    const receipt = m.review_evidence;
+    if (m.mode !== "tracker" || !isRecord(receipt) || receipt.kind !== "comment" || receipt.path !== file ||
+        typeof receipt.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(receipt.sha256) || !commentId.trim() || commentId === m.comment_id ||
+        sha256(deps.readBytes(file)) !== receipt.sha256) throw new Error("prepared review comment is missing or changed");
+    if (receipt.comment_id !== undefined) {
+      if (receipt.comment_id !== commentId || typeof receipt.confirmed_at !== "string" || !Number.isFinite(Date.parse(receipt.confirmed_at))) throw new Error("review comment receipt changed");
+      return { token: "posted", comment_id: commentId, sha256: receipt.sha256 };
+    }
+    if (receipt.confirmed_at !== undefined) throw new Error("review comment receipt is malformed");
+    deps.writeJsonAtomic(markerPath(root, issue), { ...m, review_evidence: { ...receipt, comment_id: commentId, confirmed_at: deps.now() } });
+    return { token: "posted", comment_id: commentId, sha256: receipt.sha256 };
+  };
+  return deps.withMarkerLock ? deps.withMarkerLock(issue, work) : work();
+}
+
 // Called after the approved decision and its proof are durable. Propagate the
 // ordinary stage token; tracker acknowledgement remains a separate operation.
 export function stageOnApproval(root: string, issue: string, specPath: string, gitOnly: boolean): PrepResult | undefined {
@@ -651,5 +728,5 @@ function cmdPrep(args: string[], depsOverride?: PrepDeps): number {
 
 module.exports = {
   ISSUE_RE, TOKENS, fenceMask, stampConfidence, trackerName, stampLine, applyStamp, applyTier, applyAdmissibility, readinessBlocks,
-  markerPath, confirmedSourcePath, stage, stageOnApproval, confirm, park, defaultDeps, cmdPrep,
+  markerPath, confirmedSourcePath, prepareReviewComment, confirmReviewComment, stage, stageOnApproval, confirm, park, defaultDeps, cmdPrep,
 };

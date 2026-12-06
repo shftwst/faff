@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, renameSync, unlinkSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -86,6 +86,53 @@ test("each issue's anchor passes independently, and a non-conforming FAFF-B row 
     assert.equal(validate(a).code, 0, "FAFF-A unaffected by FAFF-B's malformed row");
     // FAFF-B's own malformed row DOES fail FAFF-B's anchor (it is OWN there).
     assert.equal(validate(b).code, 1, "FAFF-B's own malformed row fails its own anchor");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("CLI anchor staging preserves issue scope through dry-run and mint", () => {
+  const root = tmp();
+  try {
+    const { runDir, runName } = mkScopeRun(root, { rows: [
+      { phase: "build", type: "build-start", issue: "FAFF-A", data: {} },
+      { phase: "build", type: "decision-capture", issue: "FAFF-B", data: {} },
+    ] });
+    const dest = path.join(root, "anchors", runName, "FAFF-A");
+    const args = ["events", "anchor", "--run-dir", runDir, "--issue", "FAFF-A", "--dest", dest];
+    const checked = runCli([...args, "--check", "--json"]);
+    assert.equal(checked.code, 0, checked.stderr);
+    const report = JSON.parse(checked.stdout.split("\n")[0]);
+    const scoped = report.files.find((f) => f.path === "events.jsonl");
+    assert.equal(scoped.scope, "FAFF-A");
+    assert.deepEqual(scoped.scope_refusals, []);
+    assert.equal(scoped.out_of_scope_rows, 1);
+    const minted = runCli(args);
+    assert.equal(minted.code, 0, minted.stderr);
+    assert.equal(validate(dest).code, 0);
+    assert.equal(readFileSync(path.join(dest, "events.jsonl"), "utf8"), readFileSync(path.join(runDir, "events.jsonl"), "utf8"));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("CLI staging refuses an own-issue defect or a destination with no issue agreement", () => {
+  const root = tmp();
+  try {
+    const { runDir, runName } = mkScopeRun(root, { rows: [
+      { phase: "build", type: "build-start", issue: "FAFF-A", data: {} },
+      { phase: "build", type: "decision-capture", issue: "FAFF-B", data: {} },
+    ] });
+    for (const [issue, dirname, refusals] of [
+      ["FAFF-B", "FAFF-B", []],
+      ["FAFF-A", "wrong-destination", ["path-disagrees"]],
+    ]) {
+      const dest = path.join(root, "anchors", runName, dirname);
+      const args = ["events", "anchor", "--run-dir", runDir, "--issue", issue, "--dest", dest];
+      const checked = runCli([...args, "--check", "--json"]);
+      assert.equal(checked.code, 3, checked.stderr);
+      const report = JSON.parse(checked.stdout.split("\n")[0]);
+      const scoped = report.files.find((f) => f.path === "events.jsonl");
+      assert.deepEqual(scoped.scope_refusals, refusals);
+      assert.equal(runCli(args).code, 3);
+      assert.equal(existsSync(dest), false, "a refused mint never writes the destination");
+    }
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 

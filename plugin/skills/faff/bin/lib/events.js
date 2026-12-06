@@ -1791,8 +1791,10 @@ function commitMint(staging, dest, stagedFiles, evidence) {
 
 function stagedAnchorMint(runDir, issue, dest, { check, json }) {
   const evidence = require("./evidence");
-  let staging;
-  try { staging = fs.mkdtempSync(path.join(os.tmpdir(), "faff-anchor-")); } catch { anchorSay("cannot create a staging directory"); return 2; }
+  let stagingRoot;
+  try { stagingRoot = fs.mkdtempSync(path.join(os.tmpdir(), "faff-anchor-")); } catch { anchorSay("cannot create a staging directory"); return 2; }
+  // Scope validation corroborates the issue against the destination basename.
+  const staging = path.join(stagingRoot, path.basename(path.resolve(dest)));
   try {
     const result = mintIssueAnchor(runDir, issue, staging);
     if (!result.ok) {
@@ -1839,7 +1841,7 @@ function stagedAnchorMint(runDir, issue, dest, { check, json }) {
     console.log(`events anchor: ${runDir} → ${dest} (head_seq ${head.head_seq}, head_sha256 ${head.head_sha256 ? head.head_sha256.slice(0, 12) + "…" : "null"}, ${head.line_count} lines, schema_floor ${head.schema_floor})${floorNote}${effectsNote}`);
     return 0;
   } finally {
-    fs.rmSync(staging, { recursive: true, force: true });
+    fs.rmSync(stagingRoot, { recursive: true, force: true });
   }
 }
 

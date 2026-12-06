@@ -12,6 +12,7 @@ For a job report, [review the run](../../docs/guide/inspect-a-run.md).
 
 | Version | Status | What it covers |
 |---|---|---|
+| [`v0.4/`](v0.4/) | tool-verification extension | Adds browser, vision and interaction verification methods with digest-bound artifact envelopes. Existing v0.3 anchors remain readable. |
 | [`v0.3/`](v0.3/) | current | The anchor manifest, schemas for each permitted file and `faff evidence validate`. The plugin bundles a copy. |
 | [`v0.2/`](v0.2/) | current integrity checks | The saved chain head, event verification, anchoring and the [six-part conformance statement](v0.2/conformance.md). |
 | [`v0.1/`](v0.1/) | baseline | The ledger, events, acceptance checklist, review and holdout verdicts, merge and supersession records, build progress and lane boundary. |

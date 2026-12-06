@@ -196,3 +196,18 @@ test("no resolvable faff binary exits 1 and never falls back to $HOME", () => {
     assert.deepEqual(readdirSync(fx.wtroot), []);
   } finally { cleanup(fx); }
 });
+
+test("a slashed branch keeps its Git identity while only its directory is flattened", () => {
+  const fx=fixture();
+  try {
+    const branch="feature/FAFF-9-x";
+    const r=runScript(fx,branch);
+    assert.equal(r.status,0,setupLog(fx));
+    const wt=path.join(fx.wtroot,"feature-FAFF-9-x");
+    assert.equal(r.stdout.trim(),wt);
+    assert.equal(git(wt,"branch","--show-current"),branch);
+    assert.equal(localBranch(fx,"feature-FAFF-9-x"),false);
+    git(wt,"push","-q","-u","origin",branch);
+    assert.equal(git(wt,"rev-parse","--abbrev-ref","@{upstream}"),"origin/"+branch);
+  } finally {cleanup(fx);}
+});

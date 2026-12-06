@@ -658,8 +658,8 @@ test("branch naming per scheme", () => {
   const scheme = (s) => ({ faff: (a) => (a[0] === "conventions" && a[1] === "get" ? reply(0, `${s}\n`) : undefined) });
   for (const [s, hint, want, wantDir] of [
     ["issue-slug", "faff-9-ignored", "FAFF-9-demo", "FAFF-9-demo"],
-    ["slash-scoped", null, "feature-FAFF-9-demo", "feature-FAFF-9-demo"],
-    ["tracker-hint", "alec/faff-9-from-linear", "alec-faff-9-from-linear", "alec-faff-9-from-linear"],
+    ["slash-scoped", null, "feature/FAFF-9-demo", "feature-FAFF-9-demo"],
+    ["tracker-hint", "alec/faff-9-from-linear", "alec/faff-9-from-linear", "alec-faff-9-from-linear"],
     ["tracker-hint", null, "FAFF-9-demo", "FAFF-9-demo"],
   ]) {
     const fx = fixture();

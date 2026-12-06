@@ -139,10 +139,24 @@
                     "string",
                     "null"
                   ]
+                },
+                "remediation": {
+                  "type": "string",
+                  "enum": [
+                    "revise-spec",
+                    "reslice"
+                  ]
                 }
               }
             },
             "minItems": 1
+          },
+          "remediation": {
+            "type": "string",
+            "enum": [
+              "revise-spec",
+              "reslice"
+            ]
           }
         }
       }

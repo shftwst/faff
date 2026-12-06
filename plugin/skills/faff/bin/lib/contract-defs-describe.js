@@ -7,7 +7,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { HERE } = require("./shared-infra");
-const { REVIEW_DISPOSITIONS, REVIEW_FINDING_SOURCES, REVIEW_SEVERITIES, SPEC_REVIEW_LENSES, SPEC_REVIEW_SEVERITIES, SPEC_REVIEW_VERDICTS } = require("./review-vocab");
+const { REVIEW_DISPOSITIONS, REVIEW_FINDING_SOURCES, REVIEW_SEVERITIES, SPEC_REVIEW_LENSES, SPEC_REVIEW_REMEDIATIONS, SPEC_REVIEW_SEVERITIES, SPEC_REVIEW_VERDICTS } = require("./review-vocab");
 const { RUN_DONE_VERDICTS } = require("./run-done");
 const { RUN_TRIGGER_REASONS, RUN_TRIGGER_VERDICTS } = require("./run-start");
 const { ARCHITECTURE_RECOMMENDATIONS, BUILD_JUDGE_OUTCOMES, MARKER_CLASS, SPEC_JUDGE_OUTCOMES } = require("./contract-defs-review");
@@ -379,6 +379,7 @@ const CONTRACT_DESCRIBES = {
       // routing enum every consumer pipes through `faff contract spec-review-verdict`).
       { field: "objections[].lens", enum: SPEC_REVIEW_LENSES, lintable: false, semantics: { architectural: "a structural/design-fit objection", infosec: "a security or privacy objection", methodology: "a delivery-process or sequencing objection", QA: "a testability or verification-coverage objection" } },
       { field: "objections[].severity", enum: SPEC_REVIEW_SEVERITIES, lintable: false, semantics: { blocker: "must be resolved before the spec can be built", major: "should be resolved but isn't necessarily build-blocking on its own", minor: "a nice-to-fix, not build-blocking" } },
+      { field: "objections[].remediation", enum: SPEC_REVIEW_REMEDIATIONS, lintable: false, semantics: { "revise-spec": "optional repair within the current slice; every methodology major must explicitly choose this for prep, and methodology blockers still route to plot", reslice: "a different increment is needed; missing remediation preserves conservative routing to plot" } },
       // FAFF-1157: the objection's resolution, mirroring review-verdict's findings[].disposition
       // (FAFF-1146) by reference — enum-checked, lintable:false (provenance the objection carries,
       // not a routing verdict a consumer branches on).

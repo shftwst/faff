@@ -30,7 +30,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { parseArgs, usageError } = require("./argv");
-const { SPEC_REVIEW_LENSES, SPEC_REVIEW_SEVERITIES } = require("./review-vocab");
+const { SPEC_REVIEW_LENSES, SPEC_REVIEW_REMEDIATIONS, SPEC_REVIEW_SEVERITIES } = require("./review-vocab");
 const { resolveKnownSecretValues } = require("./redact");
 const { findRoot } = require("./shared-infra");
 const { classifyRefresh } = require("./spec-refresh-carry");
@@ -39,8 +39,8 @@ const {
 } = require("./evidence-collate");
 
 // routeRejectApproach(record) -> { route } | { error }. Pure partition of a validated
-// `reject-approach` verdict's objections over {lens, severity}: a methodology objection at
-// blocker/major sends the spec to plot (carrying every design-lens objection as {lens, severity});
+// `reject-approach` verdict's objections: methodology blockers and majors without explicit
+// revise-spec remediation go to plot (carrying design objections as {lens, severity});
 // anything else re-specs in place on prep (nothing carried). Accepts the raw block body or the
 // `faff contract spec-review-verdict` stdout. No fs, no network.
 function routeRejectApproach(record) {
@@ -53,14 +53,15 @@ function routeRejectApproach(record) {
     const lens = o && o.lens;
     const severity = o && o.severity;
     if (!SPEC_REVIEW_LENSES.includes(lens)) return { error: `objection[${i}] lens ${JSON.stringify(lens)} not in {${SPEC_REVIEW_LENSES.join(",")}}` };
+    if (o && Object.hasOwn(o, "remediation") && !SPEC_REVIEW_REMEDIATIONS.includes(o.remediation)) return { error: `objection[${i}] remediation must be revise-spec or reslice` };
     if (!SPEC_REVIEW_SEVERITIES.includes(severity)) return { error: `objection[${i}] severity ${JSON.stringify(severity)} not in {${SPEC_REVIEW_SEVERITIES.join(",")}}` };
   }
   const scope = record.objections.filter((o) => o.lens === "methodology" && (o.severity === "blocker" || o.severity === "major"));
-  if (scope.length > 0) {
+  if (scope.some((o) => o.severity === "blocker" || o.remediation !== "revise-spec")) {
     const design = record.objections.filter((o) => o.lens !== "methodology").map((o) => ({ lens: o.lens, severity: o.severity }));
     return { route: { destination: "plot", reason: "methodology-major-or-above", carried_design_objections: design } };
   }
-  return { route: { destination: "prep", reason: "no-methodology-major", carried_design_objections: [] } };
+  return { route: { destination: "prep", reason: scope.length ? "methodology-revise-spec" : "no-methodology-major", carried_design_objections: [] } };
 }
 
 const SPEC_REVIEW_SPEC = { flags: { "--selftest": { arity: 0 }, "--file": { arity: 1 }, "--dir": { arity: 1 }, "--dispositions": { arity: 1 }, "--comment": { arity: 0 }, "--from-judge": { arity: 0 }, "--spec": { arity: 1 }, "--judge-dir": { arity: 1 }, "--before": { arity: 1 }, "--after": { arity: 1 }, "--root": { arity: 1 } }, positionals: { min: 0, max: 1, name: "verb selector" } };
@@ -117,7 +118,10 @@ function cmdCollateEvidence(values) {
   let secrets;
   try { secrets = resolveKnownSecretValues(findRoot()); } catch { return fail(2, "the redaction config could not be read; nothing printed"); }
   let collated;
-  try { collated = collateSpecReviewRounds(dir, secrets); } catch { return fail(2, `cannot read round files from ${dir}`); }
+  try { collated = collateSpecReviewRounds(dir, secrets); } catch (e) {
+    if (e instanceof EvidenceRefusal) return fail(1, e.message);
+    return fail(2, `cannot read round files from ${dir}`);
+  }
   for (const name of collated.skipped) process.stderr.write(`faff spec-review collate-evidence: skipped ${name} (not a conformant round)\n`);
   let record = collated.record;
   const dispositionsPath = values["--dispositions"];

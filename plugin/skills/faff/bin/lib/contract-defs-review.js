@@ -8,7 +8,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { HERE } = require("./shared-infra");
 const { schemaCheck, validateAgainstSchema } = require("./contract-engine");
-const { REVIEW_DISPOSITIONS, REVIEW_FINDING_SOURCES, REVIEW_SEVERITIES, SPEC_REVIEW_LENSES, SPEC_REVIEW_SEVERITIES, SPEC_REVIEW_VERDICTS } = require("./review-vocab");
+const { REVIEW_DISPOSITIONS, REVIEW_FINDING_SOURCES, REVIEW_SEVERITIES, SPEC_REVIEW_LENSES, SPEC_REVIEW_REMEDIATIONS, SPEC_REVIEW_SEVERITIES, SPEC_REVIEW_VERDICTS } = require("./review-vocab");
 
 // The marker → classification map (deterministic; FAFF-77 Decision B).
 
@@ -209,6 +209,10 @@ function computeSpecReviewVerdict(extraction) {
     if (o && typeof o === "object") {
       for (const field of ["claim", "evidence", "predicted_consequence", "spec_anchor"]) {
         if (typeof o[field] === "string") out[field] = o[field];
+      }
+      if (Object.hasOwn(o, "remediation")) {
+        out.remediation = o.remediation;
+        if (!SPEC_REVIEW_REMEDIATIONS.includes(o.remediation)) violations.push(`objection[${i}] remediation must be revise-spec or reslice`);
       }
       // FAFF-1157: the objection carries how it was ultimately resolved, mirroring FAFF-1146's
       // review-verdict finding triple exactly — enum-checked `disposition` (out-of-enum → soft

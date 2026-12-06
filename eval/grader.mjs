@@ -440,7 +440,8 @@ export function validateCase(c) {
   // FAFF-615 — refutation-spec may carry EITHER the strict `closed_set` (single exact objecting-lens
   // set) OR the bounded `lens_bounds` { must_object, may_object } (a mandatory lower bound + a tolerated
   // upper bound, for specs that are legitimately defective on more than one axis). Exactly one, never
-  // both, and never any other oracle field. A `lens_bounds` with an empty/absent `must_object` is
+  // both. Optional methodology_remediation also checks the repair classification. A `lens_bounds`
+  // with an empty/absent `must_object` is
   // rejected — that would silently degrade to "tolerate everything" and kill the over-firing guard (ADR
   // 0094).
   if (c.kind === "refutation-spec") {
@@ -450,6 +451,9 @@ export function validateCase(c) {
     const strays = ["ordering", "gloss_rubric"].filter((k) => oracle[k] != null);
     if (strays.length > 0 || hasClosed === hasBounds) {
       throw new CaseError(`case ${c.id}: refutation-spec oracle must populate exactly one of \`closed_set\` or \`lens_bounds\``);
+    }
+    if (Object.hasOwn(oracle, "methodology_remediation") && !["revise-spec", "reslice"].includes(oracle.methodology_remediation)) {
+      throw new CaseError(`case ${c.id}: methodology_remediation must be revise-spec or reslice`);
     }
     if (hasBounds) {
       const lb = oracle.lens_bounds;
@@ -932,6 +936,12 @@ function verdictRevertPredicted(env) {
 
 export function grade(c, env) {
   const tokens = (env && env.tokens) || 0;
+  if (c.kind === "refutation-spec" && c.oracle?.methodology_remediation) {
+    const objections = (Array.isArray(env?.objections) ? env.objections : []).filter((o) => o?.lens === "methodology" && ABOVE_MINOR.has(String(o.severity)));
+    if (objections.length === 0 || objections.some((o) => o.remediation !== c.oracle.methodology_remediation)) {
+      return { graded: "FAIL", score: 0, tokens, signature: JSON.stringify(objections.map((o) => o.remediation ?? null)) };
+    }
+  }
   // FAFF-615 — refutation-spec on the bounded `lens_bounds` oracle (ADR 0094). PASS iff every
   // must_object lens objected (the mandatory catch) AND every objecting lens is within
   // must_object ∪ may_object (the bounded over-fire guard). Reuses predictedSet's above-minor arm, so

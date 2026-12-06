@@ -39,8 +39,8 @@ const { readLeafNoFollow } = require("./leaf-read");
 const crypto = require("node:crypto");
 const { holdoutConstraintViolations } = require("./holdout-record");
 
-const SPEC_VERSION = "v0.3";
-const BUNDLE_DIR = path.resolve(HERE, "..", "contracts", "evidence-v0.3");
+const SPEC_VERSION = "v0.4";
+const BUNDLE_DIR = path.resolve(HERE, "..", "contracts", "evidence-v0.4");
 
 const EVIDENCE_SPEC = { flags: {
   "--json": { arity: 0 }, "--selftest": { arity: 0 }, "--require-evidence-schema": { arity: 0 },
@@ -610,6 +610,10 @@ function validateAnchorDir(anchorDir, opts = {}) {
       ? validateAnchorEventsScoped(file, schema, LINE_VALIDATORS[rel], anchorDir, activeProfile())
       : entry.format === "jsonl" ? validateJsonlFile(file, schema, LINE_VALIDATORS[rel]) : validateJsonFile(file, schema);
     if (rel === "holdout.json") result.violations.push(...holdoutBindingViolations(anchorDir, file));
+    if (rel === "ac-checklist.json") {
+      try { result.violations.push(...require("./ac-tool-evidence").readToolEvidenceAgainstSpec(anchorDir, JSON.parse(fs.readFileSync(file, "utf8")), path.basename(anchorDir))); }
+      catch { result.violations.push("AC tool evidence could not be read"); }
+    }
     const out = { path: rel, status: result.violations.length === 0 ? "ok" : "fail", violations: result.violations };
     if (withCandidate) out.schema_source = sourceOf.get(entry.schema);
     if (result.torn_tail) out.torn_tail = true;
@@ -907,6 +911,7 @@ function verificationViolation(method) {
   if (!isObject(method)) return null;
   const { kind, locator } = method;
   if (kind === "human") return locator === undefined ? null : "a human method carries no locator";
+  if (kind === "tool") return typeof locator === "string" && /^ac-tool-evidence\.json#[a-f0-9]{64}$/.test(locator) ? null : "a tool verification must reference anchored ac-tool-evidence.json";
   if (kind === "command") return isOneLine(locator) && locator.trim() !== "" ? null : "a command locator must be a non-empty single line";
   if (kind !== "test") return null;
   if (!isOneLine(locator)) return "a test locator must be a single line <file>::<test title>";
@@ -970,7 +975,8 @@ function writeAcChecklist(runDir, issue, text, secrets) {
   const input = parseStdinObject(text);
   if (input === null) return { refused: [NOT_AN_OBJECT] };
   const doc = anchoredAcChecklist(redactKnownSecrets(input, secrets));
-  const violations = [...validateAgainstSchema(doc, schemaFor("ac-checklist.json")).map(tidy), ...acChecklistWriterViolations(doc, issue), ...acIdRequiredViolations(doc)];
+  const violations = [...validateAgainstSchema(doc, schemaFor("ac-checklist.json")).map(tidy), ...acChecklistWriterViolations(doc, issue), ...acIdRequiredViolations(doc),
+    ...require("./ac-tool-evidence").readToolEvidenceAgainstSpec(issueDir, doc, issue)];
   if (violations.length > 0) return { refused: violations };
   return { written: writeEvidenceFile(issueDir, "ac-checklist.json", doc) };
 }
@@ -1481,6 +1487,7 @@ const EVIDENCE_FILES = [
   { key: "ac_checklist", name: "ac-checklist.json", shaKey: "ac_sha256" },
   { key: "review_verdict", name: "review-verdict.json", shaKey: "review_verdict_sha256" },
   { key: "human_only_acs", name: "human-only-acs.json", shaKey: "human_only_acs_sha256" },
+  { key: "ac_tool_evidence", name: "ac-tool-evidence.json", shaKey: "ac_tool_evidence_sha256" },
 ];
 const HEX64_RE = /^[0-9a-f]{64}$/;
 const NO_DIGEST = { present: false, sha256: null };
@@ -1547,6 +1554,7 @@ function claimFromStdin(text, issue) {
   let parsed;
   try { parsed = JSON.parse(text); } catch { return { malformed: true }; }
   if (parsed === null) return { noClaim: true, returned: noClaimDigests() };
+  if (isObject(parsed) && !Object.hasOwn(parsed, "ac_tool_evidence")) parsed.ac_tool_evidence = { ...NO_DIGEST };
   if (!wellFormedReturn(parsed, issue)) return { malformed: true };
   return { noClaim: false, returned: parsed };
 }

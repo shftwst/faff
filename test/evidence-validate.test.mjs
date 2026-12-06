@@ -120,7 +120,7 @@ test("evidence validate: scenario 1, a stamped copy of a real anchor passes with
   assert.equal(code, 0, stdout);
   const report = JSON.parse(stdout);
   assert.equal(report.status, "pass");
-  assert.equal(report.spec_version, "v0.3");
+  assert.equal(report.spec_version, "v0.4");
   assert.equal(report.files.length, 7);
   assert.ok(report.files.every((f) => f.status === "ok"), JSON.stringify(report.files));
   rmSync(dir, { recursive: true, force: true });
@@ -219,7 +219,7 @@ test("evidence validate: usage errors and a missing directory exit 2", () => {
 test("evidence validate: an unreadable bundled manifest exits 2 with schema-unavailable", () => {
   const tree = scratch();
   cpSync(join(REPO, "plugin", "skills", "faff"), join(tree, "faff"), { recursive: true, filter: (src) => !src.includes("node_modules") });
-  rmSync(join(tree, "faff", "contracts", "evidence-v0.3", "anchor-manifest.json"));
+  rmSync(join(tree, "faff", "contracts", "evidence-v0.4", "anchor-manifest.json"));
   const r = spawnSync(process.execPath, [join(tree, "faff", "bin", "faff"), "evidence", "validate", REAL_ANCHOR], { encoding: "utf8" });
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /schema-unavailable/);
@@ -269,7 +269,7 @@ import { symlinkSync } from "node:fs";
 const { classifySchemaChange } = require("../plugin/skills/faff/bin/lib/evidence.js");
 const { validateAgainstSchema } = require("../plugin/skills/faff/bin/lib/contract-engine.js");
 const PLUGIN = path.join(REPO, "plugin", "skills", "faff");
-const BUNDLE = path.join(PLUGIN, "contracts", "evidence-v0.3");
+const BUNDLE = path.join(PLUGIN, "contracts", "evidence-v0.4");
 
 const cliValidate = (args) => {
   const r = spawnSync("node", [path.join(PLUGIN, "bin", "faff"), "evidence", "validate", ...args], { encoding: "utf8", cwd: REPO });

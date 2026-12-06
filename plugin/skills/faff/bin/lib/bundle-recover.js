@@ -411,6 +411,13 @@ function reconstructProjection(targetRoot, identity, memberBytes, written = { fi
     mkdir(issueDir);
     fs.copyFileSync(landingSrc, target(path.join(issueDir, "landing-progress.json")));
   }
+  for (const name of fs.existsSync(path.join(anchorDir, "ac-tool-evidence.json")) ? ["ac-checklist.json", "ac-tool-evidence.json", "review-verdict.json", "human-only-acs.json", "spec-commit.json"] : []) {
+    const src = path.join(anchorDir, name);
+    if (!fs.existsSync(src)) continue;
+    const issueDir = path.join(runDir, boundaryKey);
+    mkdir(issueDir);
+    fs.copyFileSync(src, target(path.join(issueDir, name)));
+  }
   return { runDir, anchorDir };
 }
 

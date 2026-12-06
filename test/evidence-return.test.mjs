@@ -14,15 +14,17 @@ const require = createRequire(import.meta.url);
 const { validateAgainstSchema } = require("../plugin/skills/faff/bin/lib/contract-engine.js");
 const { cmdEvidence } = require("../plugin/skills/faff/bin/lib/evidence.js");
 
-const LEDGER_SCHEMA = JSON.parse(readFileSync(join(import.meta.dirname, "..", "plugin", "skills", "faff", "contracts", "evidence-v0.3", "schema", "run-ledger.schema.json"), "utf8"));
+const LEDGER_SCHEMA = JSON.parse(readFileSync(join(import.meta.dirname, "..", "plugin", "skills", "faff", "contracts", "evidence-v0.4", "schema", "run-ledger.schema.json"), "utf8"));
 const PERSISTED_ITEM = LEDGER_SCHEMA.properties.evidence_persisted.items;
 const ISSUE = "ISSUE-1";
 const AC = "ac-checklist.json";
 const RV = "review-verdict.json";
 const HO = "human-only-acs.json";
+const TP = "ac-tool-evidence.json";
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 const AC_BODY = '{"note":"<unknown> -> &","all_verified":true}\n';
 const RV_BODY = '{"signal":"pass"}\n';
+const TP_BODY = '{"issue":"ISSUE-1","criteria":[{"ac_id":"issue-1#ac-1","observed":"exit 0"}]}\n';
 const HO_BODY = '{"schema_version":1,"issue":"ISSUE-1","level":"L3","unattended":true,"human_only":["issue-1#ac-2"]}\n';
 
 function fixture(t, { files = { [AC]: AC_BODY, [RV]: RV_BODY, [HO]: HO_BODY }, ledger } = {}) {
@@ -43,8 +45,8 @@ function fixture(t, { files = { [AC]: AC_BODY, [RV]: RV_BODY, [HO]: HO_BODY }, l
 const line = (r) => JSON.parse(r.stdout.trim());
 const digest = (body) => ({ present: true, sha256: sha(body) });
 const NONE = { present: false, sha256: null };
-const claim = (a, r, h, issue = ISSUE) => JSON.stringify({ issue, ac_checklist: a, review_verdict: r, human_only_acs: h });
-const goodClaim = () => claim(digest(AC_BODY), digest(RV_BODY), digest(HO_BODY));
+const claim = (a, r, h, issue = ISSUE, tool = NONE) => JSON.stringify({ issue, ac_checklist: a, review_verdict: r, human_only_acs: h, ac_tool_evidence: tool });
+const goodClaim = (tool = NONE) => claim(digest(AC_BODY), digest(RV_BODY), digest(HO_BODY), ISSUE, tool);
 const snapshot = (dir) => {
   const out = {};
   const walk = (d) => {
@@ -62,7 +64,7 @@ test("return prints one EvidenceReturn line with lowercase hex digests and exits
   const r = f.ret();
   assert.equal(r.code, 0);
   assert.equal(r.stdout.split("\n").length, 2);
-  assert.deepEqual(line(r), { issue: ISSUE, ac_checklist: digest(AC_BODY), review_verdict: digest(RV_BODY), human_only_acs: digest(HO_BODY) });
+  assert.deepEqual(line(r), { issue: ISSUE, ac_checklist: digest(AC_BODY), review_verdict: digest(RV_BODY), human_only_acs: digest(HO_BODY), ac_tool_evidence: NONE });
   assert.match(line(r).ac_checklist.sha256, /^[0-9a-f]{64}$/);
 });
 
@@ -70,7 +72,7 @@ test("return reports an absent file as present:false with a null sha256", (t) =>
   const f = fixture(t, { files: { [AC]: AC_BODY } });
   const r = f.ret();
   assert.equal(r.code, 0);
-  assert.deepEqual(line(r), { issue: ISSUE, ac_checklist: digest(AC_BODY), review_verdict: NONE, human_only_acs: NONE });
+  assert.deepEqual(line(r), { issue: ISSUE, ac_checklist: digest(AC_BODY), review_verdict: NONE, human_only_acs: NONE, ac_tool_evidence: NONE });
 });
 
 test("return exits 2 with nothing on stdout for a symlink, a bad run dir, a bad issue id and missing flags", (t) => {
@@ -100,8 +102,8 @@ test("verify-return agrees on an untouched return and the evidence_persisted ent
   const v = line(r);
   assert.equal(v.verdict, "agree");
   assert.equal(v.issue, ISSUE);
-  assert.deepEqual(v.files.map((x) => x.file), [AC, RV, HO]);
-  assert.deepEqual(v.files.map((x) => x.result), ["match", "match", "match"]);
+  assert.deepEqual(v.files.map((x) => x.file), [AC, RV, HO, TP]);
+  assert.deepEqual(v.files.map((x) => x.result), ["match", "match", "match", "absent-both"]);
   assert.deepEqual(v.evidence_persisted, { issue: ISSUE, ac_sha256: sha(AC_BODY), review_verdict_sha256: sha(RV_BODY), human_only_acs_sha256: sha(HO_BODY) });
   assert.deepEqual(validateAgainstSchema(v.evidence_persisted, PERSISTED_ITEM), []);
   assert.equal(v.park_cause, null);
@@ -125,7 +127,7 @@ test("evidence_persisted is null when no file is present and both are absent on 
   const r = f.verify(claim(NONE, NONE, NONE));
   assert.equal(r.code, 0);
   assert.equal(line(r).verdict, "agree");
-  assert.deepEqual(line(r).files.map((x) => x.result), ["absent-both", "absent-both", "absent-both"]);
+  assert.deepEqual(line(r).files.map((x) => x.result), ["absent-both", "absent-both", "absent-both", "absent-both"]);
   assert.equal(line(r).evidence_persisted, null);
 });
 
@@ -204,16 +206,16 @@ test("stdin null with a file on disk is no-claim: a missing cause, no tampered p
 test("a mixed no-claim and hash-mismatch run lists only the changed file as tampered", (t) => {
   const f = fixture(t, { ledger: {} });
   const v = line(f.against());
-  assert.deepEqual(v.files.map((x) => x.result), ["no-claim", "no-claim", "no-claim"]);
+  assert.deepEqual(v.files.map((x) => x.result), ["no-claim", "no-claim", "no-claim", "absent-both"]);
   const f2 = fixture(t, { ledger: { evidence_persisted: [{ issue: ISSUE, ac_sha256: sha(AC_BODY) }] } });
   const v2 = line(f2.against());
-  assert.deepEqual(v2.files.map((x) => x.result), ["match", "presence-disagreement", "presence-disagreement"]);
+  assert.deepEqual(v2.files.map((x) => x.result), ["match", "presence-disagreement", "presence-disagreement", "absent-both"]);
   assert.deepEqual(v2.tampered_paths, [`${ISSUE}/${RV}`, `${ISSUE}/${HO}`]);
 });
 
 test("the malformed family: bad JSON, legacy body, uppercase or short hex, null sha with present, extra key, other issue", (t) => {
   const f = fixture(t);
-  const good = { issue: ISSUE, ac_checklist: digest(AC_BODY), review_verdict: digest(RV_BODY), human_only_acs: digest(HO_BODY) };
+  const good = { issue: ISSUE, ac_checklist: digest(AC_BODY), review_verdict: digest(RV_BODY), human_only_acs: digest(HO_BODY), ac_tool_evidence: NONE };
   const variants = {
     "bad json": '{"issue":',
     "empty stdin": "",
@@ -230,6 +232,8 @@ test("the malformed family: bad JSON, legacy body, uppercase or short hex, null 
     "old two-file shape": JSON.stringify({ issue: ISSUE, ac_checklist: good.ac_checklist, review_verdict: good.review_verdict }),
     "human_only_acs with a body": JSON.stringify({ ...good, human_only_acs: { present: true, body: HO_BODY } }),
     "other issue": JSON.stringify({ ...good, issue: "ISSUE-2" }),
+    "tool proof with body": JSON.stringify({ ...good, ac_tool_evidence: { present: true, body: TP_BODY } }),
+    "tool proof invalid digest": JSON.stringify({ ...good, ac_tool_evidence: { present: true, sha256: "bad" } }),
   };
   for (const [label, input] of Object.entries(variants)) {
     const r = f.verify(input);
@@ -353,7 +357,7 @@ test("a change to human-only-acs.json after the return is a hash-mismatch naming
   assert.equal(r.code, 1);
   const v = line(r);
   assert.equal(v.verdict, "mismatch");
-  assert.deepEqual(v.files.map((x) => x.result), ["match", "match", "hash-mismatch"]);
+  assert.deepEqual(v.files.map((x) => x.result), ["match", "match", "hash-mismatch", "absent-both"]);
   assert.equal(v.park_cause, `evidence-return mismatch — ${ISSUE}/${HO} (returned copy ≠ on-disk copy)`);
   assert.deepEqual(v.tampered_paths, [`${ISSUE}/${HO}`]);
   assert.equal(v.evidence_persisted, null);
@@ -373,7 +377,7 @@ test("a file created after an entry written without it is a presence disagreemen
   const r = f.against();
   assert.equal(r.code, 1);
   const v = line(r);
-  assert.deepEqual(v.files.map((x) => x.result), ["match", "match", "presence-disagreement"]);
+  assert.deepEqual(v.files.map((x) => x.result), ["match", "match", "presence-disagreement", "absent-both"]);
   assert.equal(v.park_cause, `evidence-return mismatch — ${ISSUE}/${HO} (presence disagreement)`);
   assert.deepEqual(v.tampered_paths, [`${ISSUE}/${HO}`]);
 });
@@ -422,7 +426,7 @@ test("smoke: return, verify-return, a ledger entry, --against-ledger, then a one
   const f = fixture(t, { ledger: {} });
   const printed = f.ret();
   assert.equal(printed.code, 0);
-  assert.deepEqual(Object.keys(line(printed)), ["issue", "ac_checklist", "review_verdict", "human_only_acs"]);
+  assert.deepEqual(Object.keys(line(printed)), ["issue", "ac_checklist", "review_verdict", "human_only_acs", "ac_tool_evidence"]);
   const verified = f.verify(printed.stdout);
   assert.equal(verified.code, 0);
   const entry = line(verified).evidence_persisted;
@@ -680,4 +684,69 @@ test("graft returns the original evidence claim and counts scope without exposin
   unlinkSync(file);
   symlinkSync(join(issueDir, AC), file);
   assert.equal(fields().code, 2);
+});
+
+
+test("tool proof return persists its digest and detects changed or missing proof bytes", t => {
+  const f = fixture(t, { files: { [AC]: AC_BODY, [RV]: RV_BODY, [HO]: HO_BODY, [TP]: TP_BODY } });
+  const returned = f.ret();
+  assert.equal(returned.code, 0, returned.stderr);
+  assert.deepEqual(line(returned).ac_tool_evidence, digest(TP_BODY));
+  const verified = f.verify(returned.stdout);
+  assert.equal(verified.code, 0, verified.stderr);
+  const entry = line(verified).evidence_persisted;
+  assert.equal(entry.ac_tool_evidence_sha256, sha(TP_BODY));
+  assert.deepEqual(validateAgainstSchema(entry, PERSISTED_ITEM), []);
+  writeFileSync(join(f.runDir, "run-ledger.json"), JSON.stringify({ evidence_persisted: [entry] }));
+  assert.equal(f.against().code, 0);
+  appendFileSync(join(f.issueDir, TP), "x");
+  for (const result of [f.verify(returned.stdout), f.against()]) {
+    assert.equal(result.code, 1, result.stderr);
+    const report = line(result);
+    assert.equal(report.files[3].file, TP);
+    assert.equal(report.files[3].result, "hash-mismatch");
+    assert.equal(report.files[3].returned_sha256, sha(TP_BODY));
+    assert.equal(report.files[3].disk_sha256, sha(TP_BODY + "x"));
+    assert.deepEqual(report.tampered_paths, [ISSUE + "/" + TP]);
+    assert.equal(report.evidence_persisted, null);
+  }
+  unlinkSync(join(f.issueDir, TP));
+  const missing = f.verify(returned.stdout);
+  assert.equal(missing.code, 1);
+  assert.equal(line(missing).files[3].result, "presence-disagreement");
+  assert.deepEqual(line(missing).tampered_paths, [ISSUE + "/" + TP]);
+});
+
+test("legacy three-field returns normalize only an absent tool proof and cannot omit an existing proof", t => {
+  const f = fixture(t);
+  const legacy = JSON.stringify({ issue: ISSUE, ac_checklist: digest(AC_BODY), review_verdict: digest(RV_BODY), human_only_acs: digest(HO_BODY) });
+  const absent = f.verify(legacy);
+  assert.equal(absent.code, 0, absent.stderr);
+  assert.equal(line(absent).files[3].file, TP);
+  assert.equal(line(absent).files[3].result, "absent-both");
+  assert.equal(line(absent).files[3].returned_present, false);
+  assert.equal(line(absent).files[3].returned_sha256, null);
+  assert.equal(line(absent).evidence_persisted.ac_tool_evidence_sha256, undefined);
+  writeFileSync(join(f.issueDir, TP), TP_BODY);
+  const present = f.verify(legacy);
+  assert.equal(present.code, 1);
+  assert.equal(line(present).files[3].result, "presence-disagreement");
+  assert.deepEqual(line(present).tampered_paths, [ISSUE + "/" + TP]);
+  assert.equal(line(present).evidence_persisted, null);
+});
+
+test("dispatch proof return binds tool evidence and detects its mutation without recording success", t => {
+  const f = dispatchFixture(t, { files: { [AC]: AC_BODY, [RV]: RV_BODY, [HO]: HO_BODY, [TP]: TP_BODY } });
+  const returned = f.ret().stdout;
+  const agreed = f.verifyMember(returned);
+  assert.equal(agreed.code, 0, agreed.stderr);
+  assert.equal(line(agreed).evidence_persisted.ac_tool_evidence_sha256, sha(TP_BODY));
+  appendFileSync(join(f.issueDir, TP), "changed");
+  const before = snapshot(f.runDir);
+  const mismatched = f.verifyMember(returned);
+  assert.equal(mismatched.code, 1, mismatched.stderr);
+  assert.equal(line(mismatched).scope, "member");
+  assert.deepEqual(line(mismatched).tampered_paths, [ISSUE + "/" + TP]);
+  assert.equal(line(mismatched).evidence_persisted, null);
+  assert.deepEqual(snapshot(f.runDir), before);
 });

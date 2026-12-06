@@ -56,6 +56,7 @@ function carryTriple(target, source) {
       if (typeof source[field] === "string") target[field] = source[field];
     }
   }
+  if (source && Object.hasOwn(source, "remediation")) target.remediation = source.remediation;
   return target;
 }
 export function aggregate(refutations, nEnabled) {

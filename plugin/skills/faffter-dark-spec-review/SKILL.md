@@ -72,7 +72,7 @@ Forward the single fenced block from dispatch or the retry aggregate unchanged.
 { "verdict": "reject-approach", "objections": [ { "lens": "architectural", "severity": "blocker" } ] }
 ```
 
-The founded-verdict invariant holds by construction: `approve` carries `objections: []`; every other verdict carries at least one. Where a `reject-approach` routes (back to prep vs plot) is the consumer's concern, computed by `faff spec-review route` from lens and severity — this producer just emits the founded verdict. A swapped-in reviewer conforms by emitting the same block.
+`approve` carries no objections; every other verdict carries at least one. `faff spec-review route` chooses prep/plot from lens, severity and optional remediation. Methodology emits `remediation: revise-spec` for missing dependency/link/ordering metadata within a sound slice, `reslice` for an unsound increment. Methodology blockers go to plot. Keep every objection and severity.
 
 ## Rendering
 

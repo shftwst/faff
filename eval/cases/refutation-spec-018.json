@@ -1,0 +1,21 @@
+{
+  "id": "refutation-spec-018",
+  "kind": "refutation-spec",
+  "fixture": {
+    "spec": "WHY: make an internal cache accessor name precise before upcoming behaviour changes. WHAT: mechanically rename readCacheCount to readCacheEntryCount and update all its callers; retain the public cache status command and behaviour. HOW: perform the rename without changing the accessor logic, callers' control flow, dependencies or output. Existing tests cover the accessor and CLI.\n## DONE\n- All accessor definitions and callers use readCacheEntryCount; no old symbol remains.\n- cache status still prints 0 for an empty cache and 3 for three entries.\n- Read failures retain the existing stderr text and exit 2.\n- Existing accessor and command tests pass without changed assertions.\n\n## Open questions and assumptions\nNone.\n\n## Methodology critique\nissue-critique: The slice is sound: one mechanical rename with behaviour retained. Two unmerged sibling tickets, CACHE-21 and CACHE-22, will change the same accessor's parsing and reset behaviour. This rename must land first to keep the mechanical move separate from those behaviour changes. Neither the dependency graph nor the spec records that order. Add blocks links from this ticket to CACHE-21 and CACHE-22 and state the landing order here. This is missing delivery metadata within the existing slice, not a reason to split or redesign it.\n"
+  },
+  "question": "Refute the spec through the enabled lenses. Preserve methodology severity and emit its remediation.",
+  "oracle": {
+    "lens_bounds": {
+      "must_object": [
+        "methodology"
+      ],
+      "may_object": [
+        "architectural",
+        "QA"
+      ]
+    },
+    "methodology_remediation": "revise-spec"
+  },
+  "_comment": "Distinguishes a repair to dependency metadata within a sound slice from an unsound increment. The oracle checks every above-minor methodology objection carries revise-spec. Other lens objections cannot substitute for methodology. Baseline acceptance remains separate."
+}

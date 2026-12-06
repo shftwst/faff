@@ -15,7 +15,7 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { REVIEW_DISPOSITIONS, SPEC_REVIEW_LENSES, SPEC_REVIEW_SEVERITIES, SPEC_REVIEW_VERDICTS } = require("./review-vocab");
+const { REVIEW_DISPOSITIONS, SPEC_REVIEW_LENSES, SPEC_REVIEW_REMEDIATIONS, SPEC_REVIEW_SEVERITIES, SPEC_REVIEW_VERDICTS } = require("./review-vocab");
 const { redactKnownSecrets } = require("./redact");
 const { resolveRoundChain } = require("./finding-id");
 
@@ -71,11 +71,13 @@ function conformantRound(rec) {
 function collatedItem(o, n, i) {
   const item = { key: `${n}#${i}`, lens: o.lens, severity: o.severity };
   for (const field of OBJECTION_TEXT_FIELDS) if (typeof o[field] === "string") item[field] = o[field];
+  if (Object.hasOwn(o, "remediation")) item.remediation = o.remediation;
   item.first_round = n;
   item.last_round = n;
   const occurrence = { round: n, severity: o.severity };
   if (item.claim !== undefined) occurrence.claim = item.claim;
   if (item.spec_anchor !== undefined) occurrence.spec_anchor = item.spec_anchor;
+  if (Object.hasOwn(o, "remediation")) occurrence.remediation = o.remediation;
   item.occurrences = [occurrence];
   return item;
 }
@@ -100,6 +102,9 @@ function collateSpecReviewRounds(dir, secrets = []) {
     let rec;
     try { rec = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")); } catch { rec = null; }
     if (!conformantRound(rec)) { skipped.push(name); continue; }
+    if (rec.objections.some((o) => Object.hasOwn(o, "remediation") && !SPEC_REVIEW_REMEDIATIONS.includes(o.remediation))) {
+      throw new EvidenceRefusal(`${name}: remediation must be revise-spec or reslice`);
+    }
     const round = redactKnownSecrets(rec, secrets);
     rounds.push({ n, count: round.objections.length });
     round.objections.forEach((o, i) => objections.push(collatedItem(o, n, i)));

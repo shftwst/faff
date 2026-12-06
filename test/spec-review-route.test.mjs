@@ -2,7 +2,7 @@
 // `faff spec-review route` CLI verb that wraps it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCli } from "./helpers/run-cli.mjs";
@@ -178,4 +178,66 @@ test("pipe: faff contract spec-review-verdict stdout routes (prep, then plot)", 
   assert.equal(plot.code, 0);
   assert.deepEqual(JSON.parse(plot.stdout).carried_design_objections, [o("infosec", "minor"), o("infosec", "minor"), o("QA", "minor")]);
   assert.equal(JSON.parse(plot.stdout).destination, "plot");
+});
+
+test("explicit methodology revisions return to prep only when every major is revisable", () => {
+  const revise = o("methodology", "major", { remediation: "revise-spec" });
+  assert.equal(route(rv([revise, revise, o("QA", "major")])).destination, "prep");
+  for (const other of [o("methodology", "major"), o("methodology", "major", { remediation: "reslice" }), o("methodology", "blocker", { remediation: "revise-spec" })]) {
+    assert.equal(route(rv([revise, other])).destination, "plot");
+  }
+  assert.match(routeRejectApproach(rv([{ ...revise, remediation: "unknown" }])).error, /remediation/);
+});
+
+test("methodology remediation survives parser, aggregate, contract and collated evidence", async () => {
+  const { parseRefutation } = await import("../plugin/skills/faffter-dark-spec-review/parse-refutation.mjs");
+  const { aggregate } = await import("../plugin/skills/faffter-dark-spec-review/aggregate.mjs");
+  const { contractSpecReviewVerdict } = await import("../plugin/skills/faff/bin/lib/contract-defs-review.js");
+  const { collateSpecReviewRounds, renderSpecReviewComment } = await import("../plugin/skills/faff/bin/lib/evidence-collate.js");
+  const parsed = parseRefutation("### major: missing dependency link\n- claim: prerequisite exists but has no tracker link\n- remediation: revise-spec\n", "methodology");
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.entry.objections[0].remediation, "revise-spec");
+  const aggregated = aggregate([parsed.entry], 1);
+  assert.equal(aggregated.verdict, "reject-approach");
+  const normalized = contractSpecReviewVerdict(aggregated);
+  assert.equal(normalized.contractData.conformant, true);
+  assert.equal(normalized.contractData.objections[0].severity, "major");
+  assert.equal(normalized.contractData.objections[0].remediation, "revise-spec");
+  assert.equal(route(normalized.contractData).destination, "prep");
+  const dir = mkdtempSync(join(tmpdir(), "faff-remediation-"));
+  try {
+    writeFileSync(join(dir, "round-1.json"), JSON.stringify(normalized.contractData));
+    const collated = collateSpecReviewRounds(dir).record;
+    assert.equal(collated.objections[0].remediation, "revise-spec");
+    const runDir = join(dir, ".faff", "runs", "run-1");
+    mkdirSync(runDir, { recursive: true });
+    const written = runCli(["evidence", "write", "spec-review-verdict", "--run-dir", runDir, "--issue", "FAFF-1"], { cwd: dir, input: renderSpecReviewComment(collated, [{ n: 1, count: 1 }]) });
+    assert.equal(written.code, 0, written.stderr);
+    const { readFileSync } = await import("node:fs");
+    const doc = JSON.parse(readFileSync(join(runDir, "FAFF-1", "spec-review-verdict.json")));
+    assert.equal(doc.objections[0].remediation, "revise-spec");
+    assert.equal(doc.objections[0].occurrences[0].remediation, "revise-spec");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("unknown explicit remediation fails normalization and cannot disappear in aggregation", async () => {
+  const { contractSpecReviewVerdict } = await import("../plugin/skills/faff/bin/lib/contract-defs-review.js");
+  const { aggregate } = await import("../plugin/skills/faffter-dark-spec-review/aggregate.mjs");
+  for (const remediation of ["unknown", null, 42, ""]) {
+    const raw = rv([o("methodology", "major", { remediation })]);
+    const result = contractSpecReviewVerdict(raw);
+    assert.ok(result.failLoud || result.contractData.conformant === false);
+    const rolled = aggregate([{ lens: "methodology", outcome: "refuted", objections: [{ severity: "major", remediation }] }], 1);
+    assert.ok(Object.hasOwn(rolled.objections[0], "remediation"));
+    assert.ok(routeRejectApproach(rolled).error);
+  }
+});
+
+test("collation refuses unknown remediation instead of dropping the objection-bearing round", async () => {
+  const { collateSpecReviewRounds } = await import("../plugin/skills/faff/bin/lib/evidence-collate.js");
+  const dir = mkdtempSync(join(tmpdir(), "faff-remediation-invalid-"));
+  try {
+    writeFileSync(join(dir, "round-1.json"), JSON.stringify(rv([o("methodology", "major", { remediation: "unknown" })])));
+    assert.throws(() => collateSpecReviewRounds(dir), /remediation/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

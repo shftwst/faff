@@ -670,3 +670,13 @@ test("corpus replay: every historical round re-records identically and churn and
   }
   assert.deepEqual(seen, { churn: true, cap: true, outage: true, plot: true });
 });
+
+test("revisable methodology rejection keeps its objection and runs another full review", () => {
+  const fx = scratch();
+  const objection = o("methodology", "major", { remediation: "revise-spec", claim: "missing dependency link" });
+  const { code, res, stderr } = round(fx, block(rec("reject-approach", [objection])), { mode: "interactive" });
+  assert.equal(code, 0, stderr);
+  assert.equal(res.verdict, "reject-approach");
+  assert.equal(res.action, "fix-and-rerun");
+  assert.deepEqual(readJson(join(fx.dir, "round-1.json")).objections, [objection]);
+});

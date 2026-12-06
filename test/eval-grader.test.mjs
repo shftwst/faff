@@ -975,3 +975,16 @@ test("FAFF-1259 holdout-exercise without check_detail ignores the detail map (ex
   const c = { id: "he-plain", kind: "holdout-exercise", oracle: { closed_set: ["a:met"] } };
   assert.equal(grade(c, { "holdout-exercise": { a: "met" }, "holdout-exercise-detail": { a: { exercised: "x", expected: "y", observed: "z" } } }).graded, "PASS");
 });
+
+test("refutation-spec remediation oracle rejects missing or wrong methodology repair routes", () => {
+  const c = { id: "rs-remediation", kind: "refutation-spec", fixture: { spec: "spec" }, oracle: { lens_bounds: { must_object: ["methodology"] }, methodology_remediation: "revise-spec" } };
+  assert.doesNotThrow(() => validateCase(c));
+  for (const remediation of [undefined, "reslice", "unknown"]) {
+    const objections = [{ lens: "methodology", severity: "major", ...(remediation === undefined ? {} : { remediation }) }];
+    assert.equal(grade(c, { objections }).graded, "FAIL");
+  }
+  const valid = { lens: "methodology", severity: "major", remediation: "revise-spec" };
+  assert.equal(grade(c, { objections: [valid] }).graded, "PASS");
+  assert.equal(grade(c, { objections: [valid, { ...valid, remediation: "reslice" }] }).graded, "FAIL");
+  assert.throws(() => validateCase({ ...c, oracle: { ...c.oracle, methodology_remediation: "unknown" } }), CaseError);
+});

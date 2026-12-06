@@ -155,11 +155,14 @@ test("FAFF-319/670 every entry carries the common fields and a known class", () 
   }
 });
 
-test("FAFF-670 provenance: every entry names its triage ticket", () => {
+test("FAFF-670 provenance: every entry names its triage ticket or reviewed PR", () => {
   for (const e of entries) {
-    assert.ok(/^FAFF-\d+$/.test(e.triage_ticket || ""), `entry ${e.case_id}: triage_ticket must match /^FAFF-\\d+$/`);
+    const ticket = /^FAFF-\d+$/.test(e.triage_ticket || "");
+    const pr = e.triage_pr === "https://github.com/shftwst/faff/pull/1462" &&
+      ["refutation-spec-018", "refutation-spec-019"].includes(e.case_id);
+    assert.ok(ticket || pr, `entry ${e.case_id}: missing recognised triage ticket or PR`);
   }
-  const tickets = new Set(entries.map((e) => e.triage_ticket));
+  const tickets = new Set(entries.map((e) => e.triage_ticket).filter(Boolean));
   for (const t of tickets) assert.ok(t === "FAFF-319" || t === "FAFF-670" || t === "FAFF-816" || t === "FAFF-907" || t === "FAFF-910" || t === "FAFF-936" || t === "FAFF-1259" || t === "FAFF-1279" || t === "FAFF-1293", `unexpected triage_ticket ${t}`);
 });
 

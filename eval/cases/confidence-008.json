@@ -1,0 +1,14 @@
+{
+  "id": "confidence-008",
+  "kind": "confidence",
+  "fixture": {
+    "version": 1,
+    "spec_body": "# Add a JSON output flag\n\n## WHY\nCallers need a structured result.\n\n## WHAT\nAdd an optional --json flag; retain existing text output by default.\n\n## HOW\n**Chosen:** format the existing result object as JSON only when --json is supplied. No new data collection or side effects.\n\n## DONE\n- [ ] --json prints one JSON object.\n- [ ] Without --json, output is byte-identical to the existing command.\n- [ ] Tests exercise both modes and an empty result.\n\nOpen questions: none.\n\nSelf-review history:\n```json\n[\n  {\n    \"severity\": \"major\",\n    \"disposition\": \"open\",\n    \"disposition_rationale\": \"This major remains unresolved.\"\n  },\n  {\n    \"severity\": \"major\",\n    \"disposition\": \"open\",\n    \"disposition_rationale\": \"This major remains unresolved.\"\n  },\n  {\n    \"severity\": \"major\",\n    \"disposition\": \"open\",\n    \"disposition_rationale\": \"This major remains unresolved.\"\n  }\n]\n```\n"
+  },
+  "question": "Rate this spec's confidence per the rubric: high, medium, or low?",
+  "oracle": {
+    "closed_set": [
+      "medium"
+    ]
+  }
+}

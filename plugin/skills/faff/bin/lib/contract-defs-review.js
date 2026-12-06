@@ -31,9 +31,20 @@ function computeSpecReadiness(extraction) {
   }
   let confidence = extraction.confidence;
   if (Object.hasOwn(extraction, "self_review")) {
-    const findings = extraction.self_review;
-    if (!Array.isArray(findings) || !findings.every((severity) => ["blocker", "major", "minor"].includes(severity))) {
-      return { contractData: null, failLoud: "self_review must be an array of blocker, major or minor severities" };
+    const findings = [];
+    if (!Array.isArray(extraction.self_review)) return { contractData: null, failLoud: "self_review must be an array" };
+    for (const finding of extraction.self_review) {
+      const legacy = typeof finding === "string";
+      const item = !legacy && finding && typeof finding === "object" && !Array.isArray(finding) ? finding : null;
+      const severity = legacy ? finding : item && item.severity;
+      if (!["blocker", "major", "minor"].includes(severity) ||
+          (!legacy && (!item || !REVIEW_DISPOSITIONS.includes(item.disposition)))) {
+        return { contractData: null, failLoud: "self_review entries require a severity and, for objects, a valid disposition" };
+      }
+      if (item && ["fixed", "refuted"].includes(item.disposition)) {
+        if (typeof item.disposition_rationale !== "string" || !item.disposition_rationale.trim())
+          return { contractData: null, failLoud: "resolved self_review findings require disposition_rationale" };
+      } else findings.push(severity);
     }
     if (confidence === "high" && (findings.includes("blocker") || findings.filter((s) => s === "major").length >= 3)) {
       confidence = "medium";

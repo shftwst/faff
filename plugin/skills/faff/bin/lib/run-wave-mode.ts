@@ -39,35 +39,58 @@ export function cmdWaveMode(args: string[]): number {
   }
 }
 
-// Only a tracker-acknowledged contained create from this run can supplement its labels.
-// Legacy events also counted deferred/self-intake filings, so their mere presence is insufficient.
-export function discoveredInWave(root: string, dir?: string): Set<string> {
-  const found = new Set<string>();
-  if (!dir) return found;
-  try {
-    const actual = fs.realpathSync(dir);
-    const parent = path.dirname(actual);
-    const localRuns = path.join(fs.realpathSync(root), ".faff", "runs");
-    if (parent !== localRuns) {
-      const main = mainWorktreeRoot(root);
-      if (!main || parent !== path.join(fs.realpathSync(main), ".faff", "runs")) return found;
+type ActiveRun = { actual: string; run: string; found: Set<string> };
+
+function activeConvergingRun(root: string, dir: string): ActiveRun {
+  const actual = fs.realpathSync(dir);
+  const parent = path.dirname(actual);
+  const localRuns = path.join(fs.realpathSync(root), ".faff", "runs");
+  if (parent !== localRuns) {
+    const main = mainWorktreeRoot(root);
+    if (!main || parent !== path.join(fs.realpathSync(main), ".faff", "runs")) {
+      throw new Error("created-in-run requires a canonical run directory for this repository");
     }
-    const run = path.basename(actual);
-    const mode = JSON.parse(fs.readFileSync(path.join(actual, "wave-mode.json"), "utf8"));
-    const ledger = readLedger(actual);
-    if (mode.run_id !== run || mode.fold !== true || ledger.run_id !== run || ledger.stop_reason) return found;
-    const lines = fs.readFileSync(path.join(actual, "events.jsonl"), "utf8").trim().split("\n");
-    let started = false;
-    for (const line of lines) {
-      const event = JSON.parse(line);
-      if (event.run_id !== run || event.type === "run-end") return new Set();
-      if (event.phase !== "run") continue;
-      if (event.type === "run-start") started = true;
-      if (started && event.type === "discovered-scope-filed" && event.data?.source === "contained"
-          && typeof event.issue === "string") found.add(event.issue);
-    }
-    return found;
-  } catch {
-    return new Set();
   }
+  const run = path.basename(actual);
+  const mode = JSON.parse(fs.readFileSync(path.join(actual, "wave-mode.json"), "utf8"));
+  const ledger = readLedger(actual);
+  if (mode.run_id !== run || mode.fold !== true || ledger.run_id !== run || ledger.stop_reason) {
+    throw new Error("created-in-run requires the current active converging run");
+  }
+  const lines = fs.readFileSync(path.join(actual, "events.jsonl"), "utf8").trim().split("\n");
+  const found = new Set<string>();
+  let started = false;
+  for (const line of lines) {
+    const event = JSON.parse(line);
+    if (event.run_id !== run || event.type === "run-end") throw new Error("created-in-run requires an unended run");
+    if (event.phase !== "run") continue;
+    if (event.type === "run-start") started = true;
+    if (started && event.type === "discovered-scope-filed" && event.data?.source === "contained"
+        && typeof event.issue === "string") found.add(event.issue);
+  }
+  if (!started) throw new Error("created-in-run requires a recorded run-start");
+  return { actual, run, found };
+}
+
+// Only acknowledged contained creates from this active run supplement labels.
+export function discoveredInWave(root: string, dir?: string): Set<string> {
+  try { return dir ? activeConvergingRun(root, dir).found : new Set(); }
+  catch { return new Set(); }
+}
+
+// The caller writes intake inside the event lock. A failed append leaves repairable
+// intake provenance, never a successful descriptor claiming an absent receipt.
+export function recordCreatedInRun(root: string, dir: string, issue: string, writeIntake: (run: string) => void): void {
+  const ambient = process.env.FAFF_RUN_DIR;
+  if (ambient && fs.realpathSync(ambient) !== fs.realpathSync(dir)) throw new Error("created-in-run differs from the current FAFF_RUN_DIR");
+  const initial = activeConvergingRun(root, dir);
+  const { appendRecordUnderLock } = require("./events");
+  appendRecordUnderLock(initial.actual, (seq: number, _previous: unknown, prev: string) => {
+    const current = activeConvergingRun(root, dir);
+    writeIntake(current.run);
+    if (current.found.has(issue)) return null;
+    return { schema: 2, run_id: current.run, seq, prev, ts: new Date().toISOString(),
+      phase: "run", type: "discovered-scope-filed", issue, data: { source: "contained" } };
+  });
+  if (!discoveredInWave(root, dir).has(issue)) throw new Error("same-run receipt missing after intake record");
 }

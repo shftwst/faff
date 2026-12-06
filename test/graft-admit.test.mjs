@@ -618,3 +618,97 @@ test("concurrent final admissions preserve both issues and finish a missing admi
   await run(final.issue);
   assert.deepEqual(events(runDir).filter(e => e.type==="issue-admitted").map(e => e.issue).sort(), ["FAFF-901","FAFF-902"]);
 });
+
+for (const source of ["discovered", "split", "chain-gap"]) {
+  test(`post-ack ${source} intake records same-run eligibility through every admission path`, () => {
+    const { root, runDir } = scratch({ git: true });
+    writeFileSync(join(runDir, "run-ledger.json"), JSON.stringify({ run_id: RUN_ID, level: "L3" }));
+    assert.equal(cli(root, ["run", "wave-mode", "--run-dir", runDir]).code, 0);
+    const issue = "FAFF-901", ctx = { FAFF_RUN_DIR: runDir };
+    const args = ["intake-record", issue, "--via", "jot", "--initiated", "autonomous", "--created-in-run", runDir,
+      "--containment", "contained", "--creation-source", source, "--json"];
+    const first = cli(root, args, ctx);
+    assert.equal(first.code, 0, first.err);
+    const markerFile = join(root, ".faff", "provenance", issue + ".json");
+    const before = readFileSync(markerFile, "utf8");
+    assert.equal(cli(root, args, ctx).code, 0);
+    assert.equal(readFileSync(markerFile, "utf8"), before);
+    assert.equal(events(runDir).filter(e => e.type === "discovered-scope-filed" && e.issue === issue).length, 1);
+    assert.equal(cli(root, ["eligible", "--issue", issue], ctx).out, "true");
+    const row = { id: issue, status: "backlog", spec: "none", labels: [], blocked: false };
+    const snapshot = JSON.stringify({ complete: true, issues: [row] });
+    assert.deepEqual(JSON.parse(cli(root, ["next", "prep-queue"], ctx, snapshot).out).prep, [issue]);
+    assert.equal(JSON.parse(cli(root, ["next", "routes"], ctx, snapshot).out).routes[0].next, "prep");
+    assert.equal(admit(root, "autonomous", facts({ labels: [] })).json.disposition, "proceed");
+    assert.notEqual(admit(root, "autonomous", facts({ labels: ["faff-parked"] })).json.disposition, "proceed");
+    assert.notEqual(admit(root, "autonomous", facts({ labels: [], externally_blocked: true })).json.disposition, "proceed");
+    assert.notEqual(admit(root, "autonomous", facts({ labels: [], status: "done" })).json.disposition, "proceed");
+    assert.equal(cli(root, ["eligible", "--issue", issue]).out, "false");
+  });
+}
+
+test("old autonomous intake cannot be re-enrolled as a fresh same-run create", () => {
+  const { root, runDir } = scratch({ git: true });
+  writeFileSync(join(runDir, "run-ledger.json"), JSON.stringify({ run_id: RUN_ID, level: "L3" }));
+  assert.equal(cli(root, ["run", "wave-mode", "--run-dir", runDir]).code, 0);
+  assert.equal(cli(root, ["intake-record", "FAFF-901", "--via", "jot", "--initiated", "autonomous"]).code, 0);
+  const result = cli(root, ["intake-record", "FAFF-901", "--via", "jot", "--initiated", "autonomous", "--created-in-run", runDir,
+    "--containment", "contained", "--creation-source", "split"]);
+  assert.equal(result.code, 2);
+  assert.equal(cli(root, ["eligible", "--issue", "FAFF-901"], { FAFF_RUN_DIR: runDir }).out, "false");
+});
+
+for (const invalid of ["outside-run", "no-converge", "stopped", "run-end", "wrong-run-id", "outward-self-intake", "outward-new-root", "no-start", "foreign-ambient"]) {
+  test(`created-in-run refuses ${invalid} before writing intake or eligibility`, () => {
+    const { root, runDir } = scratch({ git: true });
+    const ledger = { run_id: RUN_ID, level: "L3", ...(invalid === "stopped" ? { stop_reason: "budget-hit" } : {}) };
+    writeFileSync(join(runDir, "run-ledger.json"), JSON.stringify(ledger));
+    assert.equal(cli(root, ["run", "wave-mode", "--run-dir", runDir, ...(invalid === "no-converge" ? ["--no-converge"] : [])]).code, 0);
+    if (invalid === "run-end") assert.equal(cli(root, ["events", "append", "--run", RUN_ID], {}, '{"phase":"run","type":"run-end"}').code, 0);
+    if (invalid === "wrong-run-id") writeFileSync(join(runDir, "run-ledger.json"), JSON.stringify({ ...ledger, run_id: "other" }));
+    if (invalid === "no-start") writeFileSync(join(runDir, "events.jsonl"), "");
+    const result = cli(root, ["intake-record", "FAFF-901", "--via", "jot", "--initiated", "autonomous",
+      "--created-in-run", invalid === "outside-run" ? root : runDir, "--containment", invalid.startsWith("outward-") ? invalid : "contained", "--creation-source", "split"],
+      invalid === "foreign-ambient" ? { FAFF_RUN_DIR: join(root, "other-run") } : {});
+    assert.equal(result.code, 2, result.err);
+    assert.equal(result.out, "");
+    assert.equal(existsSync(join(root, ".faff", "provenance", "FAFF-901.json")), false);
+    assert.doesNotMatch(readFileSync(join(runDir, "events.jsonl"), "utf8"), /discovered-scope-filed/);
+  });
+}
+
+test("failed receipt append is loud and retry repairs the same creation without duplication", () => {
+  const { root, runDir } = scratch({ git: true });
+  writeFileSync(join(runDir, "run-ledger.json"), JSON.stringify({ run_id: RUN_ID, level: "L3" }));
+  assert.equal(cli(root, ["run", "wave-mode", "--run-dir", runDir]).code, 0);
+  const preload = join(root, "fail-event.cjs");
+  writeFileSync(preload, 'const fs = require("node:fs"), original = fs.appendFileSync; fs.appendFileSync = function(file, ...args) { if (String(file).endsWith("events.jsonl")) throw new Error("fixture event write failed"); return original.call(this, file, ...args); };');
+  const args = ["intake-record", "FAFF-901", "--via", "jot", "--initiated", "autonomous", "--created-in-run", runDir,
+    "--containment", "contained", "--creation-source", "split", "--json"];
+  const failed = cli(root, args, { NODE_OPTIONS: '--require "' + preload + '"' });
+  assert.equal(failed.code, 2, failed.err);
+  assert.equal(failed.out, "");
+  assert.match(failed.err, /receipt.*not recorded|receipt.*missing/);
+  assert.equal(JSON.parse(readFileSync(join(root, ".faff", "provenance", "FAFF-901.json"))).created_in_run.run_id, RUN_ID);
+  assert.equal(cli(root, ["eligible", "--issue", "FAFF-901"], { FAFF_RUN_DIR: runDir }).out, "false");
+  assert.equal(cli(root, args).code, 0);
+  assert.equal(cli(root, args).code, 0);
+  assert.equal(events(runDir).filter(e => e.type === "discovered-scope-filed").length, 1);
+  assert.equal(cli(root, ["eligible", "--issue", "FAFF-901"], { FAFF_RUN_DIR: runDir }).out, "true");
+});
+
+test("a prior run creation receipt never carries eligibility into the next run", () => {
+  const { root, runDir } = scratch({ git: true });
+  writeFileSync(join(runDir, "run-ledger.json"), JSON.stringify({ run_id: RUN_ID, level: "L3" }));
+  assert.equal(cli(root, ["run", "wave-mode", "--run-dir", runDir]).code, 0);
+  const args = ["intake-record", "FAFF-901", "--via", "jot", "--initiated", "autonomous", "--containment", "contained", "--creation-source", "split"];
+  assert.equal(cli(root, [...args, "--created-in-run", runDir]).code, 0);
+  const nextId = "run-next", nextDir = join(root, ".faff", "runs", nextId);
+  mkdirSync(nextDir);
+  writeFileSync(join(nextDir, "run-ledger.json"), JSON.stringify({ run_id: nextId, level: "L3" }));
+  assert.equal(cli(root, ["events", "append", "--run", nextId], {}, '{"phase":"run","type":"run-start"}').code, 0);
+  assert.equal(cli(root, ["run", "wave-mode", "--run-dir", nextDir]).code, 0);
+  assert.equal(cli(root, ["eligible", "--issue", "FAFF-901"], { FAFF_RUN_DIR: nextDir }).out, "false");
+  assert.equal(cli(root, [...args, "--created-in-run", nextDir]).code, 2);
+  assert.equal(events(nextDir).filter(e => e.type === "discovered-scope-filed").length, 0);
+});

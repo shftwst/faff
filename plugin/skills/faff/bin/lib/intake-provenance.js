@@ -164,9 +164,9 @@ function interactiveBypassNotice(issue, basis) {
 // value is itself another flag (a shell-quoting slip like `--labels --json`) is
 // detected rather than silently swallowing the next flag as a label value.
 const { parseArgs, usageError } = require("./argv");
-const INTAKE_VALUE_FLAGS = new Set(["--labels", "--root", "--via", "--reason", "--initiated"]);
+const INTAKE_VALUE_FLAGS = new Set(["--labels", "--root", "--via", "--reason", "--initiated", "--created-in-run", "--containment", "--creation-source"]);
 const INTAKECHECK_SPEC = { flags: { "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--interactive": { arity: 0 }, "--labels": { arity: 1 }, "--root": { arity: 1 } }, positionals: { min: 0, max: 1, name: "issue" } };
-const INTAKE_RECORD_SPEC = { flags: { "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--via": { arity: 1 }, "--reason": { arity: 1 }, "--initiated": { arity: 1 }, "--root": { arity: 1 } }, positionals: { min: 0, max: 1, name: "issue" } };
+const INTAKE_RECORD_SPEC = { flags: { "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--via": { arity: 1 }, "--reason": { arity: 1 }, "--initiated": { arity: 1 }, "--root": { arity: 1 }, "--created-in-run": { arity: 1 }, "--containment": { arity: 1 }, "--creation-source": { arity: 1 } }, positionals: { min: 0, max: 1, name: "issue" } };
 // Back-compat union spec for the exported helper (a no-spec call still parses both commands' flags).
 function intakeUnionSpec() {
   const flags = { "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--interactive": { arity: 0 } };
@@ -280,6 +280,17 @@ function cmdIntakeRecord(args) {
     return 2;
   }
 
+  const createdInRun = flags["--created-in-run"];
+  const creationSource = flags["--creation-source"];
+  const containment = flags["--containment"];
+  if (createdInRun !== undefined || creationSource !== undefined || containment !== undefined) {
+    if (!createdInRun || via !== "jot" || initiated !== "autonomous" || containment !== "contained" ||
+        !["discovered", "split", "chain-gap"].includes(creationSource)) {
+      process.stderr.write("faff intake-record: a contained acknowledged create requires --via jot --initiated autonomous --created-in-run DIR --containment contained --creation-source discovered|split|chain-gap\n");
+      return 2;
+    }
+  }
+
   const p = provenancePath(root, issue);
   // load-or-init, preserving any reserved prep block (observability only, never gated in v1)
   let marker = { schema: PROVENANCE_SCHEMA, issue, intake: null };
@@ -300,20 +311,48 @@ function cmdIntakeRecord(args) {
     return 0;
   }
 
-  marker.schema = PROVENANCE_SCHEMA;
-  // FAFF-1395: every intake-record write restamps the release that wrote it, beside `schema`. The
-  // no-downgrade path above returns before this line, so that marker keeps whatever it had.
-  marker.faff_version = resolveFaffVersion().version;
-  marker.intake = { via, ts: new Date().toISOString(), ...(via === "fast_track" ? { reason: reason.trim() } : {}) };
-  // FAFF-220: stamp `initiated` only when supplied (a valid mode). When absent we leave the key
-  // exactly as load-or-init found it — merge-preserving any prior value — and never set it to
-  // null, so a mode-unknown marker is byte-identical (no `initiated` key) to a legacy v1 marker.
-  if (initiated !== undefined) marker.initiated = initiated;
+  if (createdInRun) {
+    try {
+      require("./run-wave-mode").recordCreatedInRun(root, createdInRun, issue, (run) => {
+        try {
+          marker = { schema: PROVENANCE_SCHEMA, issue, intake: null, ...JSON.parse(fs.readFileSync(p, "utf8")) };
+        } catch (error) {
+          if (error.code !== "ENOENT") throw new Error("existing intake could not be read safely");
+        }
+        const prior = marker.created_in_run;
+        if (marker.intake && (!prior || prior.run_id !== run || prior.source !== creationSource || prior.containment !== containment)) {
+          throw new Error("existing intake is not this run's acknowledged create; prior-run tickets require ordinary eligibility");
+        }
+        if (!marker.intake) {
+          marker.schema = PROVENANCE_SCHEMA;
+          marker.faff_version = resolveFaffVersion().version;
+          marker.intake = { via, ts: new Date().toISOString() };
+          marker.initiated = initiated;
+          marker.created_in_run = { run_id: run, source: creationSource, containment };
+          fs.mkdirSync(path.dirname(p), { recursive: true });
+          fs.writeFileSync(p, JSON.stringify(marker, null, 2) + "\n");
+        }
+      });
+    } catch (error) {
+      process.stderr.write(`faff intake-record: same-run receipt not recorded; intake may remain; retry the same post-ack command: ${error.message}\n`);
+      return 2;
+    }
+  } else {
+    marker.schema = PROVENANCE_SCHEMA;
+    // FAFF-1395: every intake-record write restamps the release that wrote it, beside `schema`. The
+    // no-downgrade path above returns before this line, so that marker keeps whatever it had.
+    marker.faff_version = resolveFaffVersion().version;
+    marker.intake = { via, ts: new Date().toISOString(), ...(via === "fast_track" ? { reason: reason.trim() } : {}) };
+    // FAFF-220: stamp `initiated` only when supplied (a valid mode). When absent we leave the key
+    // exactly as load-or-init found it — merge-preserving any prior value — and never set it to
+    // null, so a mode-unknown marker is byte-identical (no `initiated` key) to a legacy v1 marker.
+    if (initiated !== undefined) marker.initiated = initiated;
 
-  fs.mkdirSync(path.dirname(p), { recursive: true });
-  fs.writeFileSync(p, JSON.stringify(marker, null, 2) + "\n");
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, JSON.stringify(marker, null, 2) + "\n");
+  }
 
-  const descriptor = { issue, via, ts: marker.intake.ts, ...(via === "fast_track" ? { reason: reason.trim() } : {}), ...(marker.initiated ? { initiated: marker.initiated } : {}), path: path.relative(root, p) };
+  const descriptor = { issue, via, ts: marker.intake.ts, ...(createdInRun ? { created_in_run: marker.created_in_run } : {}), ...(via === "fast_track" ? { reason: reason.trim() } : {}), ...(marker.initiated ? { initiated: marker.initiated } : {}), path: path.relative(root, p) };
   if (asJson) {
     console.log(JSON.stringify(descriptor, null, 2));
   } else {

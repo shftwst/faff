@@ -4,12 +4,18 @@
 
 ### Automation eligibility
 
-Use `faff eligible --issue "$issue"` with the fresh labels (one `--label` per name) and the current FAFF_RUN_DIR. It prints true for the configured automate label or a contained ticket filed by this converging run. Both verdicts exit 0. The filing receipt expires at run-end. Git-only tickets have no tracker status moves.
+Run `faff eligible --issue "$issue"` with fresh labels (`--label` each) and current FAFF_RUN_DIR. True means Automate or this run's contained receipt, expiring at run-end; both exit 0. Git-only has no tracker moves.
 
-- In autonomous prep/tidy, skip spec, refresh and promotion on `false`. When consulting `faff next` directly, pass `--not-eligible` for its `skip-ineligible` route. Autonomous `faff graft admit` already checks eligibility before build. Beep-boop may filter early. Queue skips stay out of the ledger's `admitted` array.
-- Explicit interactive `/faff-prep` and `/faff-graft` proceed through the usual gates. Note when the ticket is ineligible and leave its opt-in unchanged.
-- **Release / crank-up.** Only a human toggles the label in the tracker UI. Interactive jot, tidy and prep may suggest adding or removing the exact name from `faff labels`. Never write it through tracker MCP. `faff label add` and `remove` refuse both directions for this role. Cranking up restores eligibility for the next pass without promoting the issue.
-- Keep active ineligible work visible in maps, counts and diagnostics. WTF and tidy list it under **On hold**. **Parked work** records a blocker hit on an attempt. The same issue can appear in both. Tidy may clear a resolved park. Eligibility stays human-controlled. Apply the usual cancelled/archived exclusion.
+- Autonomous false skips spec, refresh and promotion. Direct `faff next` takes `--not-eligible`; batches use `next prep-queue` / `next routes`, never label-only filtering. Graft checks again. Skips stay outside `admitted`.
+- Interactive prep/graft retain normal gates; note ineligibility and preserve opt-in.
+- Only humans toggle eligibility in tracker UI. Jot/tidy/prep may suggest `faff labels` names; never write through MCP. `faff label` refuses both directions. Cranking up does not promote.
+- Show ineligible work **On hold** in WTF/tidy, maps, counts and diagnostics. Parks record attempt blockers; both can apply. Tidy clears resolved parks, preserving eligibility. Exclude cancelled/archived work.
+
+After acknowledged creation and containment/appetite/topology gates, record intake and eligibility:
+
+`faff intake-record <new> --via jot --initiated autonomous --created-in-run "$FAFF_RUN_DIR" --containment contained --creation-source <discovered|split|chain-gap>`
+
+On failure retry the ID before scheduling; never recreate. Retries are idempotent. Old/prior-run tickets and outward self-intake/new-root never qualify. Outside convergence use ordinary intake. Labels stay unchanged; parks, blockers, terminal states and budgets still govern.
 
 ### Human curation is authoritative
 

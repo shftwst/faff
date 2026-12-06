@@ -239,7 +239,7 @@ async function cmdMergeGateLocal({ issue, runDir, branchFlag, baseFlag, flagLeve
   // FAFF-1212: the git-only path has no remote, so the trust file is read from the local base ref (never evidence).
   const mergeLeg = resolveCommissaireDecisionGrantDetail(runDir, issue, base, makeTrustContext({ transport: "local", repo_dir: cwd, base_ref: base }));
   const grantReport = legReport([mergeLeg]);
-  const acFloor = readAcFloor(runDir, issue, readAnchoredHumanOnly(cwd, null, runDir, issue, headShaBefore, ledgerLevel)); // FAFF-1475: head-pinned, null means no skip
+  const acFloor = readAcFloor(runDir, issue, readAnchoredHumanOnly(cwd, null, runDir, issue, headShaBefore, ledgerLevel), { cwd, headSha: headShaBefore }); // FAFF-1475: head-pinned, null means no skip
   const floor = {
     ac_complete: acFloor.complete,
     review_verdict: readReviewVerdict(runDir, issue),

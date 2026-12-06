@@ -6,13 +6,14 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "064d07e331b5cda6f0b57e3832bd5558f6a065366b2a22866fc69df759ac0df3"
+    "tsconfig.json": "38ff87547422d7730ffe00acc8bdf6cd23b817e63f4144211b8c2677dc01573e"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
     "package.json": "249331b02133d368292b2a867c07f4fce92083acd3d892850b74e23f95b2ea7c"
   },
   "inputs": {
+    "bin/lib/ac-tool-evidence.ts": "f252966c0e2a85e1b1cf4c124c2447ecfedef601204affb671dcdb8226ed4879",
     "bin/lib/adr-finalize.ts": "45f03c97080731088843836131d43cb7b989794f43319a3f0c10719f337f2959",
     "bin/lib/adr-promotion.ts": "555808b190c81e670d79feca4b842f593d8ae1eee3908b7f57da5927801bebf0",
     "bin/lib/build-queue-partition.ts": "90d0d46ca6183ce3ceedac2807a89529a025625936f38fa27ca0e6c0698416bc",
@@ -34,7 +35,7 @@
     "bin/lib/governor.ts": "bb31286dd65cd94f7a0d551f570edffe90c102b83418fe7012cfc5a0800cc153",
     "bin/lib/graft-admit.ts": "8b5db13e23a79fd2491ce1597de73b75cd428cce3647f29e0c267bb04aca99b3",
     "bin/lib/graft-return-fields.ts": "6ddd0c9635acac9ec2aca852a578973f200432071f18deb4bb81f99dcd337f4d",
-    "bin/lib/graft-verify-build.ts": "294a5e7e17bd2ce43064d767ed51f006672500053255fbcbb4ea14581ec714c7",
+    "bin/lib/graft-verify-build.ts": "1be8f9d967962daac4725a21dac57c76d8beb7adc1389e6dcfe00d3b513710ab",
     "bin/lib/holdout-handoff.ts": "7161a51359dfc6c72504fd1c5593190f3337cd50c2ca3253a04eec03198beba2",
     "bin/lib/human-only-acs.ts": "a133dd350629f28fc564768c589dd56099fd3a80e4e6335c9b2f44700859e990",
     "bin/lib/ids.ts": "720d6b6aec20128bf7e7433407fd399610e64663f81418d418cc7f705de196d6",
@@ -95,6 +96,7 @@
     "bin/lib/worktree-ensure.ts": "fb87cd52679b5bdf2a8f15c063ff54d37abd5ac0a25a05a07f6debfd4a3dc27d"
   },
   "outputs": {
+    "bin/lib/ac-tool-evidence.js": "32972b8fcd538f2cd172d678c412579a143e3435f4bdfcc47d21461883987957",
     "bin/lib/adr-finalize.js": "3f3abd53e46cd2121b7bc3a44ac14c12ea91d3493e4f68c68f1b3da9c2a77c61",
     "bin/lib/adr-promotion.js": "453e6ab3a018e2f2e72a8170dac761985dda2726864c20529d2fce2d62c9c8d4",
     "bin/lib/build-queue-partition.js": "ad4128e8032bb6642ca6765a750e82825521ea8d8e22ca8e9895b088774c2e9e",
@@ -116,7 +118,7 @@
     "bin/lib/governor.js": "d542bac2eda6dc17ec66d586a96b6e7a957d93d5a1f53f4b3e1bcd171599d78c",
     "bin/lib/graft-admit.js": "9697b3933a20bd1947892d2b7184333dc7a71954921d5ca36f70ab40de81db4e",
     "bin/lib/graft-return-fields.js": "3f81c6867406e5540ce95c0122de9db6ac7d09b7b135cc3b41750e48ebf6868f",
-    "bin/lib/graft-verify-build.js": "55fec5b54bb7d8122159b242ed4f9ebf24228fafdbfeea276910c386bab0d636",
+    "bin/lib/graft-verify-build.js": "e9a58e95c6fca6b5ab36acf67f8fb14016aeb750b1c70d1d8eb04bea7ace06eb",
     "bin/lib/holdout-handoff.js": "c3aa5615a5459b2939221441579ab4762206d9693fd8497b05959333f2dadc6c",
     "bin/lib/human-only-acs.js": "3972c683d4f34c9c9da60aff42ec903e64216fe05c8cc882b781cd3764b8c622",
     "bin/lib/ids.js": "ab49dd55a6a4aba4d2cfed5a9d5fa1a58da7c6da88ed4bced94085b92931fe40",
@@ -176,5 +178,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "944b119ab2eb429348fed24a542ff1de883b4b6d07126c68f593bdb275536439"
+  "output_digest": "7e5dabc1d511388f31cd04af7fdbff97691b54d7101b9fa4646d5f357d86a55e"
 }

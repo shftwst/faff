@@ -208,7 +208,7 @@ function cmdMergeGate(args) {
   // — an already-merged PR whose AC/review/(at-L4)holdout/integrity cannot be re-proven refuses (exit
   // 1) and writes no merge-record.json. Never spawns `gh pr merge` either way.
   if (hv.data.state === "MERGED") {
-    return alreadyMergedReconcile(emit, runDir, issue, pr, headSha, level, integrity, humanOnly, landedCommit(hv.data, repo, pr, headSha, hv.data.baseRefName));
+    return alreadyMergedReconcile(emit, runDir, issue, pr, headSha, level, integrity, humanOnly, landedCommit(hv.data, repo, pr, headSha, hv.data.baseRefName), { cwd, headSha });
   }
 
   // FAFF-1077: the stacked-dependency merge-order interlock. ADDITIVE — it can only push the
@@ -237,7 +237,7 @@ function cmdMergeGate(args) {
   const decisionGrant = andGrants(...legChecks.map((c) => c.state));
   const grantReport = legReport(legChecks);
   // FAFF-1475: a stacked-dependency rebase can advance the head, so the skip evidence is read again at the head being merged.
-  const acFloor = readAcFloor(runDir, issue, headSha === anchorHeadSha ? humanOnly : readAnchoredHumanOnly(cwd, repo, runDir, issue, headSha, ledgerLevel));
+  const acFloor = readAcFloor(runDir, issue, headSha === anchorHeadSha ? humanOnly : readAnchoredHumanOnly(cwd, repo, runDir, issue, headSha, ledgerLevel), { cwd, headSha });
   const floor = {
     ac_complete: acFloor.complete,
     review_verdict: readReviewVerdict(runDir, issue),

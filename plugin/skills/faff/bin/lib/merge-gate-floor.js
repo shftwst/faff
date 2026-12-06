@@ -130,9 +130,9 @@ function anchorRefusal(runDir, issue, headSha, status) {
 // `ci_state:"not-observed-already-merged"` (NEVER fed to decideFloor). Success evidence
 // (merge-record.json) is written ONLY when the retrospective floor passes; a failing floor returns
 // refuse (exit 1) with the failing legs and writes NOTHING. It never spawns `gh pr merge`.
-function alreadyMergedReconcile(emit, runDir, issue, pr, headSha, level, integrity, humanOnly = null, landing = null) {
+function alreadyMergedReconcile(emit, runDir, issue, pr, headSha, level, integrity, humanOnly = null, landing = null, specContext) {
   const reasons = [];
-  const acFloor = readAcFloor(runDir, issue, humanOnly);
+  const acFloor = readAcFloor(runDir, issue, humanOnly, specContext);
   if (!acFloor.complete) reasons.push("ACs not all verified");
   const rv = readReviewVerdict(runDir, issue);
   if (rv !== "pass") reasons.push(`review verdict is ${rv}`);
@@ -339,11 +339,12 @@ function buildMergeFloorDigestVerify(runDir, issue, custodyPathArg, custodyShaAr
 // aggregate authoritative, unchanged. The cross-check can only ever tighten the gate
 // (fail-closed): an inconsistent schema-2 file (all_verified=true but a criterion passed=false)
 // now fails, and a non-array/empty `criteria` fails too.
-function readAcComplete(runDir, issue) {
+function readAcComplete(runDir, issue, specContext) {
   let j;
   try { j = JSON.parse(fs.readFileSync(path.join(runDir, issue, "ac-checklist.json"), "utf8")); }
   catch { return false; }                                                // fail-closed
   if (!j || typeof j !== "object") return false;
+  if (require("./ac-tool-evidence").readToolEvidenceAgainstSpec(path.join(runDir, issue), j, issue, specContext).length) return false;
   const aggregate = j.all_verified === true || j.ac_complete === true;   // schema-1 signal, unchanged
   if (!("criteria" in j)) return aggregate;                              // schema-1 path
   if (!Array.isArray(j.criteria)) return false;                          // malformed → fail-closed
@@ -357,14 +358,15 @@ function readAcComplete(runDir, issue) {
 // all_verified:false with a non-empty criteria list, each pending criterion carries an ac_id the file
 // lists and only human verifications, and at least one criterion passed. The skipped ids come back so
 // every caller can list them; this never edits the checklist, so a skipped row stays passed:false.
-function readAcFloor(runDir, issue, humanOnly) {
-  if (readAcComplete(runDir, issue)) return { complete: true, called_out: [] };
+function readAcFloor(runDir, issue, humanOnly, specContext) {
+  if (readAcComplete(runDir, issue, specContext)) return { complete: true, called_out: [] };
   const blocked = { complete: false, called_out: [] };
   if (!humanOnly || humanOnly.unattended !== true) return blocked;
   let doc;
   try { doc = JSON.parse(fs.readFileSync(path.join(runDir, issue, "ac-checklist.json"), "utf8")); }
   catch { return blocked; }
   if (!doc || typeof doc !== "object" || doc.all_verified !== false) return blocked;
+  if (require("./ac-tool-evidence").readToolEvidenceAgainstSpec(path.join(runDir, issue), doc, issue, specContext).length) return blocked;
   if (!Array.isArray(doc.criteria) || doc.criteria.length === 0) return blocked;
   const listed = new Set(humanOnly.ids.map((id) => id.toLowerCase()));
   const pending = doc.criteria.filter((c) => !c || c.passed !== true);

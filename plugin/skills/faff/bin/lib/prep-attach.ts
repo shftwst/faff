@@ -613,7 +613,8 @@ export function prepareReviewComment(root: string, issue: string, file: string, 
     if (deps.readText(file) !== text) throw new Error("prepared review comment changed");
     if (m.mode === "git-only") return { token: "embed", body_path: file, sha256: sha256(text) };
     if (m.mode !== "tracker") throw new Error("review publication requires a tracker or git-only prep");
-    const receipt = { path: file, sha256: sha256(text), ...(standalone ? { kind: "comment" as const } : {}) };
+    const receipt: NonNullable<StageMarker["review_evidence"]> = { path: file, sha256: sha256(text) };
+    if (standalone) receipt.kind = "comment";
     const prior = m.review_evidence;
     if (isRecord(prior) && prior.path === receipt.path && prior.sha256 === receipt.sha256 && prior.kind === receipt.kind) {
       if (prior.comment_id !== undefined) {

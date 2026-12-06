@@ -10,13 +10,14 @@ const { parseArgs, usageError } = require("./argv");
 const { withFileLock } = require("./fs-lock");
 const { SPEC_REVIEW_LENSES } = require("./review-vocab");
 const { captureNoLensServed, capturePin, captureReadFailure } = require("./spec-review-pin");
-const usage = "usage: faff spec-review record-results --dir DIR --round N [--lenses CSV] [--receipts-only] [--strategy NAME] (--results FILE --backends-json FILE | --no-results)";
+const usage = "usage: faff spec-review record-results --dir DIR --round N [--lenses CSV] [--receipts-only] [--strategy NAME] (--results FILE --backends-json FILE | --no-results [--no-results-cause preparation-failed|fan-out-failed|fan-out-empty])";
 const argumentSpec = {
     positionals: { min: 0, max: 0 },
     flags: {
         "--dir": { arity: 1 }, "--round": { arity: 1 }, "--lenses": { arity: 1 },
         "--results": { arity: 1 }, "--backends-json": { arity: 1 }, "--no-results": { arity: 0 },
         "--receipts-only": { arity: 0 }, "--strategy": { arity: 1 },
+        "--no-results-cause": { arity: 1, enum: ["preparation-failed", "fan-out-failed", "fan-out-empty"] },
     },
 };
 function record(value) {
@@ -52,7 +53,7 @@ function unavailable(lens, kind = "config-fault") {
 }
 function writeTranscript(dir, round, lens, diagnostic) {
     const base = (0, node_path_1.join)(dir, `round-${round}-${lens.lens}`);
-    const full = lens.stdout + (lens.stderr ? "\n\n## Transport stderr\n" + lens.stderr : "") +
+    const full = lens.stdout + (lens.exit !== 0 ? `\n\n## Transport outcome\nexit: ${lens.exit}\n` : "") + (lens.stderr ? "\n\n## Transport stderr\n" + lens.stderr : "") +
         (diagnostic ? "\n\n## Parser diagnostics\n" + diagnostic + "\n" : "");
     for (let attempt = 0; attempt <= 1000; attempt++) {
         const path = (attempt === 0 ? base : `${base}.retry-${attempt}`) + ".md";
@@ -99,8 +100,9 @@ function cmdRecordResults(argv, tools, retainVotes, enabledLenses, consume) {
     const chainFile = values["--backends-json"];
     const noResults = Boolean(values["--no-results"]);
     const receiptsOnly = Boolean(values["--receipts-only"]);
+    const noResultsCause = values["--no-results-cause"];
     if (!dir || !/^\d+$/.test(values["--round"] ?? "") || !Number.isSafeInteger(round) || round < 1 ||
-        (noResults ? (resultsFile || chainFile) : (!resultsFile || !chainFile))) {
+        (noResults ? (resultsFile || chainFile) : (!resultsFile || !chainFile || noResultsCause !== undefined))) {
         return usageError([{ code: "missing-value", detail: "a round, directory and exactly one batch source are required" }], usage);
     }
     const lenses = enabledLenses ?? (values["--lenses"] === undefined
@@ -118,14 +120,14 @@ function cmdRecordResults(argv, tools, retainVotes, enabledLenses, consume) {
         const refutations = results.map(row => row.exit === 0
             ? tools.classifyRefutation(row.stdout, row.lens, row.truncated)
             : { entry: unavailable(row.lens, [5, 8, 12].includes(row.exit) ? "infra-configured" : "config-fault") });
-        const entries = noResults ? lenses.map(lens => unavailable(lens)) : refutations.map(item => item.entry);
+        const noResultsKind = noResultsCause === "fan-out-failed" || noResultsCause === "fan-out-empty"
+            ? "infra-configured" : "config-fault";
+        const entries = noResults ? lenses.map(lens => unavailable(lens, noResultsKind)) : refutations.map(item => item.entry);
         const verdict = receiptsOnly ? undefined : tools.aggregate(entries, lenses.length);
         const output = receiptsOnly ? JSON.stringify(entries) + "\n" : tools.renderBlock(verdict);
         const served = results.filter(row => row.exit === 0);
         (0, node_fs_1.mkdirSync)(dir, { recursive: true });
         for (const [index, row] of results.entries()) {
-            if (row.exit !== 0)
-                continue;
             const parsed = refutations[index];
             writeTranscript(dir, round, row, parsed && "diagnostic" in parsed ? parsed.diagnostic : undefined);
         }

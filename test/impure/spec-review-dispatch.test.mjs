@@ -144,6 +144,7 @@ test("healthy slow transport hands back without a verdict or pin, then resumes o
   const selection = ["--enabled-lenses", "QA"];
   const blocked = await f.call(...selection, "--turn-budget-secs", "1");
   assert.equal(blocked.code, 124, blocked.stderr);
+  assert.match(blocked.stderr, /round 1.*1s.*review pending.*no verdict recorded/);
   assert.equal(blocked.stdout, "");
   assert.equal(f.requests.length, 1);
   for (const name of ["served-1.json", "pin-capture.json", "round-1.json"]) assert.equal(existsSync(join(f.root, "pin", name)), false);
@@ -436,3 +437,47 @@ test("a live spec edit between independent lenses cannot change their input or p
   const decision = JSON.parse(result.stdout);
   assert.equal(decision.attachment.status, "stale", JSON.stringify(decision.attachment));
 });
+
+for (const exit of [0, 1]) {
+  test(`fan-out exits ${exit} without results: record a retryable outage and retain diagnostics`, async t => {
+    const f = await fixture(t, false);
+    const preload = join(f.root, "empty-fan-out.cjs");
+    writeFileSync(preload, `if (require("node:path").basename(process.argv[1] || "") === "fan-out.mjs") { process.stderr.write("fan-out fixture diagnostic\\n"); process.exit(${exit}); }`);
+    f.env.NODE_OPTIONS = [f.env.NODE_OPTIONS, '--require "' + preload + '"'].filter(Boolean).join(" ");
+    const result = await f.call("--turn-budget-secs", "15");
+    assert.equal(result.code, 0, result.stderr);
+    const verdict = JSON.parse(result.stdout.split("\n")[1]);
+    assert.equal(verdict.verdict, "unavailable");
+    assert.ok(verdict.objections.every(objection => objection.severity === "major"));
+    assert.match(result.stderr, /fan-out fixture diagnostic/);
+    assert.match(result.stderr, exit ? /round 1.*fan-out failed.*exit 1/ : /round 1.*fan-out returned no results/);
+    const retained = result.stderr.match(/retained prepared requests and results for recovery in (.+)/);
+    assert.ok(retained, result.stderr);
+    assert.ok(existsSync(retained[1]));
+    assert.equal(f.requests.length, 0);
+    assert.equal(existsSync(join(f.root, "pin", "round-1.json")), false);
+    delete f.env.FAFF_RUN_DIR;
+    f.pinDir = join(f.root, ".faff", "spec-review", "ABC-1");
+    const recorded = await f.call("--record-round", "autonomous", "--issue", "ABC-1", "--turn-budget-secs", "15");
+    assert.equal(recorded.code, 0, recorded.stderr);
+    const decision = JSON.parse(recorded.stdout);
+    assert.equal(decision.verdict, "unavailable");
+    assert.equal(decision.action, "retry-outage");
+    assert.deepEqual(decision.outaged_lenses, ["QA", "architectural", "infosec", "methodology"]);
+    assert.equal(JSON.parse(readFileSync(join(f.pinDir, "round-1.json"))).verdict, "unavailable");
+  });
+}
+
+for (const body of ["not json", '{"round":1}']) {
+  test(`malformed preparation descriptor remains a configuration fault: ${body}`, async t => {
+    const f = await fixture(t, false);
+    const preload = join(f.root, "bad-prepare.cjs");
+    writeFileSync(preload, `if (process.argv[2] === "spec-review" && process.argv[3] === "prepare-requests") { process.stdout.write(${JSON.stringify(body)}); process.exit(0); }`);
+    f.env.NODE_OPTIONS = [f.env.NODE_OPTIONS, '--require "' + preload + '"'].filter(Boolean).join(" ");
+    const result = await f.call("--turn-budget-secs", "15");
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout.split("\n")[1]).verdict, "needs-human");
+    assert.match(result.stderr, /preparation failed/);
+    assert.equal(f.requests.length, 0);
+  });
+}

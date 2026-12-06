@@ -149,13 +149,16 @@ async function dispatchBatch(args: string[], dir: string, lenses: string[], seco
   const round = Number.isSafeInteger(descriptor?.round) && descriptor.round > 0 ? descriptor.round : nextRoundNumber(dir);
   const recordArgs = ["--dir", dir, "--round", String(round)];
   if (retry) recordArgs.push("--receipts-only");
-  const noResults = () => {
-    const code = finish(round, [...recordArgs, "--no-results"]);
+  const noResults = (cause: "preparation-failed" | "fan-out-failed" | "fan-out-empty") => {
+    const code = finish(round, [...recordArgs, "--no-results", "--no-results-cause", cause]);
     if (!code) process.stderr.write(`spec-review: served 0/${lenses.length} lenses\n`);
     return code;
   };
   if (prepared.status !== 0 || typeof descriptor?.requests_path !== "string" ||
-      typeof descriptor.backends_path !== "string" || typeof descriptor.strategy !== "string") return noResults();
+      typeof descriptor.backends_path !== "string" || typeof descriptor.strategy !== "string") {
+    process.stderr.write(`spec-review dispatch: round ${round} preparation failed (exit ${prepared.status}); no lens results returned\n`);
+    return noResults("preparation-failed");
+  }
 
   // prepare-requests owns this private scratch directory. Both handoff files survive a recording failure.
   const scratch = dirname(descriptor.requests_path);
@@ -175,6 +178,9 @@ async function dispatchBatch(args: string[], dir: string, lenses: string[], seco
     } finally { closeSync(fd); }
     if (outcome.status === "killed-deadline" || outcome.status === "killed-abort" || outcome.signal) {
       keep = false;
+      if (outcome.status === "killed-deadline") {
+        process.stderr.write(`spec-review dispatch: round ${round} exceeded ${seconds}s turn budget; review pending; no verdict recorded\n`);
+      }
       return outcome.status === "killed-deadline" ? 124 : 130;
     }
     const complete = outcome.status === "exited" && outcome.innerExit === 0;
@@ -190,9 +196,10 @@ async function dispatchBatch(args: string[], dir: string, lenses: string[], seco
       keep = status !== 0 || savedVotes;
       return status;
     }
-    const status = noResults();
-    keep = status !== 0;
-    return status;
+    const cause = complete ? "fan-out-empty" : "fan-out-failed";
+    const diagnostic = complete ? "fan-out returned no results" : `fan-out failed (exit ${outcome.innerExit ?? "unknown"})`;
+    process.stderr.write(`spec-review dispatch: round ${round} ${diagnostic}; review unavailable\n`);
+    return noResults(cause);
   } finally {
     if (keep) process.stderr.write("spec-review dispatch: retained prepared requests and results for recovery in " + scratch + "\n");
     else rmSync(scratch, { recursive: true, force: true });

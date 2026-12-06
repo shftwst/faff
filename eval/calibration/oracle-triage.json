@@ -22,10 +22,10 @@
       "resolved-elsewhere",
       "prdr-yagni"
     ],
-    "case_count": 53,
+    "case_count": 55,
     "root_cause_note": "The 2026-07-02 tracker scores (0.00-0.40) were produced by a mis-instructed harness: the 7 non-holdout kinds had no driver arm in eval/cli-driver.mjs and fell through to the tidy-pass default, so the model emitted tidy fields while the grader read empty env.architecture/verdict/objections/findings. Those scores are void as calibration evidence. This triage judges each oracle on fixture-vs-oracle terms only, independent of the void scores; the driver arms are fixed in the same PR so the operator's re-baseline sweep measures a correctly-instructed harness.",
     "class_counts": {
-      "sound": 43,
+      "sound": 45,
       "oracle-defect": 10,
       "needs-evidence": 0,
       "suspected-genuine-miss": 0
@@ -576,6 +576,22 @@
       "class": "sound",
       "triage_ticket": "FAFF-1293",
       "rationale": "The lens_bounds oracle { must_object: [QA] } with no may_object is correct. The spec is a small read-only CLI change that is otherwise clean (existing read-only accessor, no writes, no network, populated and decidable DONE), so architectural, infosec and methodology have nothing to raise. The one planted flaw is a holdout-fenced Scenarios block with a Given and a When but no Then: `faff dod classify` puts it in the prose class with holdout true, so the code-blind holdout cannot judge it and the builder never sees it. QA must raise it above minor, naming the unit; any other lens objecting above minor FAILs the bounded case. Sound — the fixture for the QA lens's prose-Scenarios-unit guidance."
+    },
+    {
+      "case_id": "refutation-spec-018",
+      "kind": "refutation-spec",
+      "grader_shape": "bounded objecting-lens set plus above-minor methodology remediation",
+      "class": "sound",
+      "triage_pr": "https://github.com/shftwst/faff/pull/1462",
+      "rationale": "The fixture is a sound mechanical rename whose two unmerged sibling behaviour tickets edit the same accessor. Their missing blocks links and landing-order note create a real orchestration risk, so methodology must object above minor. The existing slice can be repaired by recording that order; revise-spec is the required remediation. Bounded architectural/QA objections are tolerated; no new security surface is introduced."
+    },
+    {
+      "case_id": "refutation-spec-019",
+      "kind": "refutation-spec",
+      "grader_shape": "bounded objecting-lens set plus above-minor methodology remediation",
+      "class": "sound",
+      "triage_pr": "https://github.com/shftwst/faff/pull/1462",
+      "rationale": "The fixture explicitly combines independent delivery concerns into one increment and its supplied methodology critique identifies the unsound slice. Recording links cannot repair its scope. A methodology objection above minor must retain reslice remediation, distinguishing this case from the metadata-only repair. This is static fixture/oracle analysis, not a recorded model-performance claim."
     }
   ]
 }

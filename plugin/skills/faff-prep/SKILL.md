@@ -8,8 +8,6 @@ judgement_seam: reconciliation, prep-architecture-trigger, park-reconsider-class
 
 > **Next step:** `/faff-graft ISSUE-XX` to start building
 
-Turn a vague ticket into something buildable.
-
 Faff-prep is an **orchestrator**: it owns tracker lifecycle and codebase exploration, **always delegates spec production to the `spec` slot** (default `faffter-noon-spec`), gates the result and manages attachment. It never drafts the spec body.
 
 **Methodology lens.** When a `methodology` slot is configured, prep appends a **`## Methodology critique`** block after the spec body (before any chaining gates), per gateway → **The `methodology` slot** (display convention).
@@ -52,13 +50,14 @@ The agile-delivery lens checks sizing (split independent concerns or merge insep
 
 Every produced or refreshed spec must satisfy the **fixed spec-readiness contract in the gateway** (_Spec readiness (fixed)_): canonical decision markers (`**Chosen:**` / `**Punt:**` / `**Assumes:**`), marker rules, skimmable-not-coded style, confidence and provenance stamp. Pass the gateway's JSON example with the contract. Stage the result before attaching it. The retired `spec_adaptor` is replaced by producer-emitted, consumer-parsed conformance. Elsewhere, "_spec contract_" means this gateway contract.
 
-**Validation — the consumer-fold.** faff-prep is the consumer of the producer's `faff-contract:spec-readiness` block. `faff prep attach` runs the fold at stage: it locates the single block, parses it, adds `provenance_present` from the stamp it has just written, and runs the spec-readiness contract, the sole source of contract data. A producer that emitted no block yields `needs-judgement:no-readiness-block`: read the markers and confidence from the spec prose into extraction JSON (`{ confidence, decisions }`, the only surviving LLM seam), write it to a file, and stage again with `--extraction <file>`. Autonomous `invalid` → park; interactive `invalid` → add the missing markers and stage again.
+**Validation.** `faff prep attach` folds the producer's single `faff-contract:spec-readiness` block with stamped `provenance_present`. On `needs-judgement:no-readiness-block`, extract `{ confidence, decisions }` from the spec to JSON and restage with `--extraction <file>`. Autonomous `invalid` parks; interactive prep fixes the violations and restages.
 
 ### Stage and attach (`faff prep attach`)
 
-Same-turn attach is a **mechanical guarantee**: `faff prepcheck --hook` blocks session end on a produced-but-not-attached spec, reading the `.faff/prep/<ISSUE>.json` marker written when `faff prep attach` starts staging. The command also writes the provenance stamp the gateway's _Spec readiness (fixed)_ defines, the retained `build-tier:` line, the retained advisory `admissibility:` line (the `faff admissible --lights-out` result, which never changes the token) and the marker's `spec_sha256`, which graft's `faff spec commit` checks against the posted spec.
+`faff prepcheck --hook` blocks session end on a produced, unattached spec via `.faff/prep/<ISSUE>.json`. Stage writes the gateway provenance stamp, `build-tier:`, advisory `admissibility:` and `spec_sha256`; graft compares that digest with the captured spec.
 
-- **When.** Stage the instant the `spec` slot returns, before rendering the spec into the conversation, on every attach path: Scenario A, Scenario B refresh or iterate, autonomous Path 1 and Path 2. Stage again before every re-post (a revise round, the retained `spec-review:` line, the methodology critique, a refresh). Stage replaces the stamp and tier lines; it never duplicates them.
+- **Source (tracker).** Before production, narrowing or refresh, save the freshly read native issue description exactly to `$description`. Run `faff prep source --issue <ISSUE> --description "$description" --json` once; retain its `source_sha256` as `$source_sha` and pass the description unchanged to the producer. Preserve explicit `[ac-N] needs-human: <reason>` source checkboxes as marked DONE IDs. Stage with `--source-sha "$source_sha"`; tracker prep requires `source_preservation.status: checked`. Legacy/manual capture absence is recorded as `unavailable`, never checked. The check covers explicit tagged IDs only, not ordinary human prose. Source changes require recapture and a new digest.
+- **When.** Stage immediately after production, before rendering, on every path. Restage before each revision, retained-review edit, methodology critique or refresh; stamps and tier lines are replaced.
 - **Stage.** `faff prep attach --issue <ISSUE> --spec <spec-file> --stage-on-approval --mode interactive|autonomous [--fresh] [--git-only] [--gate-history N] --json`. For trackers add `--include-body`. Pass `--fresh` on fresh production or redraft, including Path 2 narrowing. Omit it on an already-vetted narrowing-only refresh. Use the returned confidence for routing. `N` is the prior park or needs-human count when known.
 - **Confirm.** After `save_comment` returns, `faff prep attach --issue <ISSUE> --confirm --comment-id <returned id> --json`. Confirm re-hashes the staged file and refuses if it changed since stage.
 - **Park.** On a by-design park, `faff prep attach --issue <ISSUE> --park --json` records `disposition:"parked"`, so `prepcheck` does not false-block a legitimate non-attach.

@@ -72,7 +72,7 @@ budget:
 
 ### The check — `faff run checkpoint`
 
-Between units, call `faff run checkpoint` as in **The interrupt**. Its local `faff budget check` reads the ledger, config and transcripts and maps the ceiling policy (`stop`, `narrow`, `escalate`) to the checkpoint action.
+Between units, use **The interrupt** checkpoint and gateway obligation 5 custody. Its `faff budget check` maps ledger, config and transcript spend to ceiling action (`stop`, `narrow`, `escalate`).
 
 Report the meter's spend for this run. It applies the run baseline and counts the selected session's transcript and its own children, excluding foreign or unattributable children regardless of mtime. If the session transcript is unavailable, surface `tokens_source = estimate` (attempts × est_tokens_per_attempt).
 
@@ -250,7 +250,7 @@ After a wave drains, scan Backlog and Todo for newly unlocked work. Todo holds o
 4. Re-run step 4 (build queue assembly). The Todo set now includes any items prep just promoted. Re-assembly inherits step 4's **at-the-gate** discipline (gateway → **Re-ground before gate**): each admission call's live read — the labels, status and claim facts `faff graft admit` judges — is taken **live at this re-entry**, never from the wave-1 read — so an issue a human cranked up *between waves* is correctly judged eligible on re-entry, not on its stale pre-crank labels. Re-running step 4 also **re-assembles the `prd-distance` input** for this wave boundary (one fresh `faff prdr distance` call per wave under a resolved target PRD) — so as siblings advance toward `met` mid-run the ordering re-heads for the now-nearest PRDR; no target PRD in scope → no call, byte-identical to today.
 5. **Wave-boundary stop.** With `fold`, pass `--admitted-work yes` to the consult if this wave admitted chain-unlocked or eligible discovered work, else `no`. Filing alone is not admission. The consult updates `no_progress_waves` once per wave and applies `convergence.max_waves` (default 6). Without `fold`, omit the flag.
 
-   With saved `consult` (including every git-only run), call `faff run wave-consult --run-dir "$run_dir" --wave "$w" --budget "$checkpoint_budget"` even at drain. Pass step 8.1's budget and optional methodology `--policy JSON`. Use separate argv values.
+   With saved `consult` (including every git-only run), call `faff run wave-consult --run-dir "$run_dir" --wave "$w" --budget "$checkpoint_budget"` even at drain. Pass step 8.1's budget and optional methodology `--policy JSON`. Use separate argv and gateway obligation 5 custody.
    - Tracker: pass `--queue '{"queue_empty":…,"all_parked":…}'` from fresh step 8.4 facts and `--coverage JSON` for the in-scope PRD, otherwise `--no-prd`.
    - Git-only: pass `--git-only` and either `--prd PATH` for an in-scope checklist, even when unreadable. The CLI returns a coverage warning and applies the existing no-coverage fallback. Use `--no-prd` only when no PRD is in scope.
 

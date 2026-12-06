@@ -1464,6 +1464,8 @@ test("FAFF-594 CLI integration: first budget-check invocation with no prior ledg
     assert.equal(ledgerAfter.budget.window.anchor_epoch, Number(now), "anchored at the injected now — the first-draw instant");
     assert.equal(ledgerAfter.budget.window.reset_epoch, Number(now) + 5 * 3600 * 1000, "reset_epoch = anchor + 5h");
     assert.equal(ledgerAfter.budget.window.tokens_at_anchor, 1500);
+    assert.match(s.ledger_sha256_before, /^[a-f0-9]{64}$/);
+    assert.equal(s.ledger_sha256_after, createHash("sha256").update(readFileSync(join(f.runDir,"run-ledger.json"))).digest("hex"));
   } finally { f.cleanup(); }
 });
 

@@ -141,7 +141,9 @@ interface Decision {
   needs_judgement: Judgement[];
 }
 
+type LedgerReceipt = { ledger_sha256_before: string; ledger_sha256_after: string };
 interface CheckpointResult {
+  ledger_write?: LedgerReceipt;
   action: string;
   stop_reason: string | null;
   budget: object | null;
@@ -318,8 +320,27 @@ function runCheckpoint(args: CheckpointArgs, deps: Deps): CheckpointResult {
   const level = str(field(ledger, "level")) ?? null;
   const sessionArgs = args.sessionId === null ? [] : ["--session-id", args.sessionId];
   // A spawn that throws is a failed read like any other non-zero exit, so it lands as its step's fault.
+  let ledgerWrite: LedgerReceipt | undefined;
+  let receiptGap = false;
   const faff = (argv: string[], input?: string): SpawnResult => {
-    try { return deps.faff(argv, input === undefined ? { cwd: root } : { cwd: root, input }); }
+    try {
+      const result = deps.faff(argv, input === undefined ? { cwd: root } : { cwd: root, input });
+      const payload = parseJsonObject(result.stdout);
+      // Only a transcript token event owns a ledger write. Its input data may
+      // otherwise merely repeat the preceding budget writer's receipt.
+      const data = field(payload, "data");
+      const receipt = argv[0] === "events"
+        ? (argv.includes("--tokens") && field(data, "tokens_source") === "transcript" ? data : undefined)
+        : payload;
+      const before = field(receipt, "ledger_sha256_before");
+      const after = field(receipt, "ledger_sha256_after");
+      if (result.status === 0 && typeof after === "string") {
+        if (typeof before !== "string" || !/^[a-f0-9]{64}$/.test(before) || !/^[a-f0-9]{64}$/.test(after) ||
+            (ledgerWrite !== undefined && ledgerWrite.ledger_sha256_after !== before)) receiptGap = true;
+        else ledgerWrite = { ledger_sha256_before: ledgerWrite?.ledger_sha256_before ?? before, ledger_sha256_after: after };
+      }
+      return result;
+    }
     catch (e) { return { status: null, stdout: "", stderr: errText(e) }; }
   };
 
@@ -401,7 +422,7 @@ function runCheckpoint(args: CheckpointArgs, deps: Deps): CheckpointResult {
   // 7. The abort mark. The action stands whether or not the CLI could record it.
   let sentryAborted = false;
   if (decision.abort_required) {
-    const r = faff(["sentry", "abort", "--run-dir", runDir]);
+    const r = faff(["sentry", "abort", "--run-dir", runDir, "--json"]);
     if (r.status === 0) sentryAborted = true;
     else faults.push("sentry-abort-failed");
   }
@@ -412,7 +433,10 @@ function runCheckpoint(args: CheckpointArgs, deps: Deps): CheckpointResult {
   if (phase === "wave" || decision.stop_reason !== null || decision.action === "fail-closed") {
     captureRunRequests(runDir, root, args.sessionId ?? undefined);
   }
+  if (receiptGap) faults.push("custody-ledger-receipt-gap");
   return {
+    ...(!receiptGap && ledgerWrite && ledgerWrite.ledger_sha256_before !== ledgerWrite.ledger_sha256_after
+      ? { ledger_write: ledgerWrite } : {}),
     action: decision.action,
     stop_reason: decision.stop_reason,
     budget: budget === null ? null : budget.state,

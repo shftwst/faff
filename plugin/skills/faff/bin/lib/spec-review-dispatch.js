@@ -150,15 +150,17 @@ async function dispatchBatch(args, dir, lenses, seconds, runDir, retry, faff, fa
     const recordArgs = ["--dir", dir, "--round", String(round)];
     if (retry)
         recordArgs.push("--receipts-only");
-    const noResults = () => {
-        const code = finish(round, [...recordArgs, "--no-results"]);
+    const noResults = (cause) => {
+        const code = finish(round, [...recordArgs, "--no-results", "--no-results-cause", cause]);
         if (!code)
             process.stderr.write(`spec-review: served 0/${lenses.length} lenses\n`);
         return code;
     };
     if (prepared.status !== 0 || typeof descriptor?.requests_path !== "string" ||
-        typeof descriptor.backends_path !== "string" || typeof descriptor.strategy !== "string")
-        return noResults();
+        typeof descriptor.backends_path !== "string" || typeof descriptor.strategy !== "string") {
+        process.stderr.write(`spec-review dispatch: round ${round} preparation failed (exit ${prepared.status}); no lens results returned\n`);
+        return noResults("preparation-failed");
+    }
     // prepare-requests owns this private scratch directory. Both handoff files survive a recording failure.
     const scratch = (0, node_path_1.dirname)(descriptor.requests_path);
     if (reviewedSha && descriptor.spec_sha256 !== reviewedSha) {
@@ -180,6 +182,9 @@ async function dispatchBatch(args, dir, lenses, seconds, runDir, retry, faff, fa
         }
         if (outcome.status === "killed-deadline" || outcome.status === "killed-abort" || outcome.signal) {
             keep = false;
+            if (outcome.status === "killed-deadline") {
+                process.stderr.write(`spec-review dispatch: round ${round} exceeded ${seconds}s turn budget; review pending; no verdict recorded\n`);
+            }
             return outcome.status === "killed-deadline" ? 124 : 130;
         }
         const complete = outcome.status === "exited" && outcome.innerExit === 0;
@@ -195,9 +200,10 @@ async function dispatchBatch(args, dir, lenses, seconds, runDir, retry, faff, fa
             keep = status !== 0 || savedVotes;
             return status;
         }
-        const status = noResults();
-        keep = status !== 0;
-        return status;
+        const cause = complete ? "fan-out-empty" : "fan-out-failed";
+        const diagnostic = complete ? "fan-out returned no results" : `fan-out failed (exit ${outcome.innerExit ?? "unknown"})`;
+        process.stderr.write(`spec-review dispatch: round ${round} ${diagnostic}; review unavailable\n`);
+        return noResults(cause);
     }
     finally {
         if (keep)

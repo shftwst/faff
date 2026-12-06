@@ -63,10 +63,10 @@ function fixture(t) {
     },
     receipts: (rows, round = 1) => capture(rows, rows.map(row => row.lens), round, true),
     publish: (rows, round = 1) => capture(rows, rows.map(row => row.lens), round, false),
-    missing: (lenses, round = 1) => {
+    missing: (lenses, round = 1, cause) => {
       const partial = lenses.length < 4;
       const options = partial ? ["--receipts-only"] : [];
-      const result = run("--round", String(round), "--lenses", lenses.join(","), "--no-results", ...options);
+      const result = run("--round", String(round), "--lenses", lenses.join(","), "--no-results", ...(cause ? ["--no-results-cause", cause] : []), ...options);
       return partial ? fold(result, lenses.length) : result;
     },
   };
@@ -163,7 +163,7 @@ test("record-results classifies every documented nonzero transport exit without 
     const unserved = receipt("QA", { exit, stdout: served("QA", 0, critical).stdout });
     assert.deepEqual(verdict(f.record([unserved])), expected, "transport exit " + exit);
   }
-  assert.ok(!readdirSync(f.dir).some(name => name.startsWith("round-")));
+  assert.equal(readdirSync(f.dir).filter(name => /^round-1-QA.*\.md$/.test(name)).length, 7);
 });
 
 test("record-results leaves an established pin and initial capture marker intact when a later chain cannot be read", (t) => {
@@ -216,4 +216,31 @@ test("record-results refuses to publish a partial batch without caller-owned agg
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /partial lens sets require --receipts-only/);
   assert.deepEqual(readdirSync(f.dir).sort(), ["backends.json", "results.json"]);
+});
+
+for (const cause of ["fan-out-failed", "fan-out-empty"]) {
+  test(`record-results treats ${cause} as an outage without inventing blocker findings`, t => {
+    const f = fixture(t);
+    const lenses = ["architectural", "infosec", "methodology", "QA"];
+    assert.deepEqual(verdict(f.missing(lenses, 1, cause)), {
+      verdict: "unavailable", objections: lenses.map(lens => ({ lens, severity: "major" })),
+    });
+    assert.equal(f.json("pin-capture.json").state, "skipped-no-lens");
+  });
+}
+
+test("record-results keeps explicit preparation failures at the configuration floor", t => {
+  const f = fixture(t);
+  assert.equal(verdict(f.missing(["QA"], 1, "preparation-failed")).verdict, "needs-human");
+});
+
+test("record-results retains failed transport diagnostics without parsing or serving them", t => {
+  const f = fixture(t);
+  const failed = receipt("QA", { exit: 8, stdout: "partial transport output", stderr: "provider timed out" });
+  assert.equal(verdict(f.record([failed])).verdict, "unavailable");
+  const text = f.read("round-1-QA.md");
+  assert.match(text, /partial transport output/);
+  assert.match(text, /Transport outcome\nexit: 8/);
+  assert.match(text, /provider timed out/);
+  assert.equal(f.json("pin-capture.json").state, "skipped-no-lens");
 });

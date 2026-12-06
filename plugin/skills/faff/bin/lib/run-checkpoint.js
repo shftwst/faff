@@ -302,8 +302,13 @@ function runCheckpoint(args, deps) {
     const commits = Array.isArray(uncovered) ? uncovered.slice(0, 3).map((v) => field(v, "commit")).filter(isOid) : [];
     const ref = field(rec, "checked_ref");
     const head = field(rec, "checked_head");
+    const escaped = field(check, "escapes");
+    const effectSources = Array.isArray(escaped) ? escaped.map(value => ({
+        issue: field(value, "issue"), step: field(value, "step"), effects_seq: field(value, "effects_seq"),
+    })).filter(value => typeof value.issue === "string" && typeof value.step === "string") : [];
     const evidence = forbidden ? { effects_warning: {
             check_escape: checkEscape, merge_escape: recEscape, unreconciled: recNotReconciled,
+            ...(effectSources.length ? { effects: effectSources } : {}),
             uncovered_count: Array.isArray(uncovered) ? uncovered.length : 0, commits,
             ...(ref === "main" || ref === "master" ? { checked_ref: ref } : {}),
             ...(isOid(head) ? { checked_head: head } : {}),

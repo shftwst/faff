@@ -276,7 +276,14 @@ function runClose(args, deps) {
         for (const issue of issues) {
             const rec = faff(["commissaire", "effect", "reconcile", "--run-dir", runDir, "--unit-id", issue]);
             const con = faff(["commissaire", "verdict", "conclude", "--run-dir", runDir, "--unit-id", issue]);
-            entries.push({ issue, reconcile_exit: rec.status, conclude_exit: con.status });
+            const conclusion = parseJsonObject(con.stdout.trim());
+            const verdict = field(conclusion, "verdict");
+            const reason = field(conclusion, "reason");
+            entries.push({ issue, reconcile_exit: rec.status, conclude_exit: con.status,
+                ...(typeof verdict === "string" ? { verdict } : {}),
+                ...(typeof reason === "string" ? { reason } : {}) });
+            if (con.status === 0 && verdict !== "conformed_to_contract")
+                faults.push(typeof reason === "string" ? `conclude-refused:${issue}:${reason}` : `conclude-unconfirmed:${issue}`);
             if (rec.status !== 0)
                 faults.push(`reconcile-failed:${issue}`);
             if (con.status !== 0)

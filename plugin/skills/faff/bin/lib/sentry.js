@@ -1159,12 +1159,7 @@ function cmdSentry(args) {
   if (!runDir) runDir = latestRunDir(root);
 
   if (sub === "check") {
-    // FAFF-352: the CLI surface of the effects→sentry bridge. The orchestrator runs
-    // `faff effects check` immediately before this call and passes the flag IFF
-    // any_escape is true — a two-line reach onto the signals.forbidden_side_effect
-    // seam that already existed (normalizeSentrySignals / evalForbiddenSideEffect,
-    // untouched). Boolean, no value; absent ⇒ unchanged degraded (no-signal) behaviour.
-    const forbiddenSideEffect = args.includes("--forbidden-side-effect");
+    let forbiddenSideEffect = args.includes("--forbidden-side-effect");
     // FAFF-577: the watchdog must never die of a config fault. The poller counts any
     // non-zero exit as a fault and fault-caps out, so a strict exit here would kill
     // the very kill-switch machinery whose ceilings strictness protects. Degrade
@@ -1276,7 +1271,22 @@ function cmdSentry(args) {
         }
       }
     }
+    let effects = [];
+    if (checkedRunDir) {
+      try {
+        const checked = require("./effects").readRunEffects(checkedRunDir);
+        forbiddenSideEffect ||= checked.any_escape;
+        effects = checked.escapes.map(escape => ({ issue: escape.issue, step: escape.step,
+          effects_seq: escape.effects_seq, ...(escape.missing_audit ? { missing_audit: escape.missing_audit } : {}) }));
+      } catch {
+        return sentryIndeterminate("effects audit unreadable", asJson, checkedRunDir);
+      }
+    }
     const result = evaluateDerailment({ events, ledger, budget, now_ms: nowRes.now_ms, heartbeat_source: heartbeatSource, forbidden_side_effect: forbiddenSideEffect, member_beats: memberBeats }, th, authority, profile, skipCeilingWhenLive);
+    if (effects.length) {
+      const verdict = result.verdicts.find(v => v.signal === "forbidden-side-effect-attempt");
+      if (verdict) verdict.evidence.effects = effects;
+    }
     // FAFF-887: the wrong-lane flag rides every payload (false in the healthy case),
     // mirroring config_malformed, so the poller writes it verbatim into the
     // sentry-checkpoint event in events.jsonl — the one channel that survives the

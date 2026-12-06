@@ -500,7 +500,7 @@ test("uncovered merges persist bounded evidence and the effective checkpoint act
 
 test("effects warnings distinguish unreconciled inputs from observed escapes without copying raw diagnostics", () => {
   const deps = fakeDeps({
-    "effects check": ok({ any_escape: true, escapes: [{ target: "sensitive-path" }] }),
+    "effects check": ok({ any_escape: true, escapes: [{ issue: "TEST-1", step: "tracker-write", effects_seq: [31], target: "sensitive-path" }] }),
     "effects reconcile-merges": ok({ reconciled: false, fault: "private-git-error" }),
     "sentry check": ok(CONSULT("abort", [{ signal: "forbidden-side-effect-attempt", severity: "trip" }])),
   });
@@ -508,6 +508,7 @@ test("effects warnings distinguish unreconciled inputs from observed escapes wit
   assert.equal(result.effects_warning.check_escape, true);
   assert.equal(result.effects_warning.unreconciled, true);
   assert.equal(result.effects_warning.merge_escape, false);
+  assert.deepEqual(result.effects_warning.effects, [{issue:"TEST-1",step:"tracker-write",effects_seq:[31]}]);
   assert.deepEqual([result.action, result.acted, result.sentry_aborted], ["abort", true, true]);
   assert.doesNotMatch(JSON.stringify(result.effects_warning), /sensitive|private/);
 });

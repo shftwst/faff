@@ -313,3 +313,20 @@ test("8e. a grant minted after the effect (ask-forgiveness) refuses ungranted-pr
     assert.equal(sha256File(ledger), before, "nothing was appended");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test("confirmed post-open writes with missing audit records refuse reconciliation and conclusion", () => {
+  const {root,runDir} = governedCleanRun("TEST-1");
+  try {
+    mkdirSync(join(runDir,"TEST-1"));
+    writeFileSync(join(runDir,"TEST-1","post-open.json"),JSON.stringify({
+      issue:"TEST-1",phase:"complete",state:"review-state",operation:"operation-1",
+      transition:{governed:true,effect:{kind:"tracker-write",target:"TEST-1:In Progress->In Review",reversible:true}},
+    }));
+    const reconciled=json(runCom(["effect","reconcile","--run-dir",runDir,"--unit-id","TEST-1"]));
+    assert.equal(reconciled.any_escape,true);
+    const result=runCom(["verdict","conclude","--run-dir",runDir,"--unit-id","TEST-1"]);
+    assert.equal(result.code,0,result.stderr);
+    assert.equal(json(result).verdict,"refused");
+    assert.equal(json(result).reason,"unreconciled-escape");
+  } finally {rmSync(root,{recursive:true,force:true});}
+});

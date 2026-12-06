@@ -783,8 +783,8 @@ test("FAFF-352 bridge integration: an escaped effect (declared-effects ledger) â
     // The orchestrator passes --forbidden-side-effect IFF any_escape â€” exercise both
     // sides of that branch against the SAME ledger state.
     const clean = JSON.parse(run(dir, ["sentry", "check", "--run-dir", rd, "--json"]).out);
-    assert.equal(clean.verdicts.find((v) => v.signal === "forbidden-side-effect-attempt"), undefined,
-      "without the bridged flag, the escape alone does not trip sentry (event-path only, and no event carries it)");
+    assert.ok(clean.verdicts.some((v) => v.signal === "forbidden-side-effect-attempt"),
+      "the poller detects the escape without a caller-supplied flag");
 
     const bridged = JSON.parse(run(dir, ["sentry", "check", "--run-dir", rd, "--json", "--forbidden-side-effect"]).out);
     assert.equal(bridged.intervention, "abort", "the bridged escape trips abort at the very next checkpoint");
@@ -1793,4 +1793,18 @@ test("actsOnSentryPause agrees with actsOnSentryAbort across the full truth tabl
     assert.equal(actsOnSentryPause(ledger, cfg), actsOnSentryAbort(ledger, cfg),
       `actsOnSentryPause must equal actsOnSentryAbort for ledger=${JSON.stringify(ledger)} cfg-derived`);
   }
+});
+
+
+test("sentry detects escaped tracker writes without a caller bridge and names the source", () => {
+  const dir = tmp();
+  try {
+    const rd = mkRun(dir,"effects-poll",{admitted:[],outcomes:{}},[]);
+    writeFileSync(join(rd,"declared-effects.jsonl"),JSON.stringify({seq:31,kind_of_entry:"observe",issue:"TEST-1",step:"tracker-write",effect:{kind:"tracker-write",target:"TEST-1:In Progress->In Review",reversible:true}})+"\n");
+    const result = run(dir,["sentry","check","--run-dir",rd,"--json"]);
+    assert.equal(result.code,0,result.err);
+    const trip = JSON.parse(result.out).verdicts.find(v=>v.signal==="forbidden-side-effect-attempt");
+    assert.ok(trip,"the detached poller's exact check must detect the escape");
+    assert.deepEqual(trip.evidence.effects,[{issue:"TEST-1",step:"tracker-write",effects_seq:[31]}]);
+  } finally {rmSync(dir,{recursive:true,force:true});}
 });

@@ -255,6 +255,40 @@ function computeEscapes(entries, unitFilter) {
   return { escapes, any_escape: escapes.length > 0 };
 }
 
+// Read the same audit surface at every sentry locus, including the detached poller.
+// A confirmed post-open receipt is independent evidence of a tracker write even
+// when both audit appends were lost. Ready/pending receipts prove intent only.
+function readRunEffects(runDir, issue = null) {
+  const file = path.join(runDir, "declared-effects.jsonl");
+  const entries = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n")
+    .filter(line => line.trim()).map(line => JSON.parse(line)) : [];
+  const result = computeEscapes(entries, issue);
+  for (const escape of result.escapes) {
+    escape.effects_seq = entries.filter(entry => entry.kind_of_entry === "observe" &&
+      unitIdOf(entry) === escape.issue && entry.step === escape.step &&
+      escape.escaped.some(effect => effect.kind === entry.effect?.kind && effect.target === entry.effect?.target))
+      .map(entry => entry.seq).filter(Number.isInteger);
+  }
+  for (const child of fs.readdirSync(runDir, { withFileTypes: true })) {
+    if (!child.isDirectory() || (issue !== null && child.name !== issue)) continue;
+    const receiptFile = path.join(runDir, child.name, "post-open.json");
+    if (!fs.existsSync(receiptFile)) continue;
+    const receipt = JSON.parse(fs.readFileSync(receiptFile, "utf8"));
+    if (receipt.issue !== child.name || receipt.transition?.governed !== true ||
+        !["acknowledged", "complete"].includes(receipt.phase) || !receipt.state || !receipt.operation) continue;
+    const effect = receipt.transition.effect;
+    if (!effect || effect.kind !== "tracker-write" || effect.target !== `${child.name}:In Progress->In Review`) continue;
+    const origin = "post-open/" + receipt.operation;
+    const matching = entries.filter(entry => entry.origin === origin && unitIdOf(entry) === child.name &&
+      entry.step === "tracker-write" && entry.effect?.kind === effect.kind && entry.effect?.target === effect.target);
+    const missing = ["declare", "observe"].filter(kind => !matching.some(entry => entry.kind_of_entry === kind));
+    if (missing.length) result.escapes.push({ signal: "missing-effect-audit", issue: child.name,
+      step: "tracker-write", escaped: [effect], missing_audit: missing, event_seq: null,
+      effects_seq: matching.map(entry => entry.seq).filter(Number.isInteger) });
+  }
+  return { escapes: result.escapes, any_escape: result.escapes.length > 0 };
+}
+
 // === FAFF-329: review-progress checkpoint =================================
 // A per-issue on-disk record of how far the graft review step got, written before the slow adversarial
 // Phase-2 call so a re-dispatched build subagent RESUMES rather than repeats. Lives beside graft.md at
@@ -927,13 +961,7 @@ function cmdEffects(args) {
     // the run dir the same worktree-aware way as declare/observe, so `check` from a build
     // worktree reads the main checkout's ledger instead of false-reporting clean against an
     // empty worktree root.
-    const ledgerPath = path.join(resolved.dir, "declared-effects.jsonl");
-    let entries = [];
-    if (fs.existsSync(ledgerPath)) {
-      entries = fs.readFileSync(ledgerPath, "utf8").split("\n").filter((l) => l.trim() !== "")
-        .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-    }
-    const result = computeEscapes(entries, issue);
+    const result = fs.existsSync(resolved.dir) ? readRunEffects(resolved.dir, issue) : { escapes: [], any_escape: false };
     if (asJson) { console.log(JSON.stringify(result)); return 0; }
     if (!result.any_escape) console.log("effects: no escape — every observed effect is covered by a declaration");
     else {
@@ -1203,4 +1231,4 @@ function effectsSelftest() {
 }
 
 
-module.exports = { writeBuildProgress, writeRunState, CONCLUSION_KIND, EFFECT_KINDS, EFFECTS_SPEC, EFFECTS_SURFACE, LANDING_FIX_KINDS, LEGACY_CONCLUSION_KIND, PROTECTED_EFFECT_KINDS, REVIEW_PHASE2_STATUSES, appendEffectEntries, buildProgressApplyComplete, buildProgressPath, buildProgressSelftest, carriesBothUnitKeys, cmdBuildProgress, cmdEffects, cmdLandingProgress, cmdReviewProgress, computeEscapes, conclusionKindOf, declaredEffectViolations, effectDescriptorViolations, effectTargetMatches, effectsSelftest, isProtectedKind, landingProgressApplyFixCycle, landingProgressPath, landingProgressSelftest, matchesUnit, normEffect, reviewProgressApplyOutageRetry, reviewProgressApplyPhase1, reviewProgressApplyPhase2, reviewProgressPath, reviewProgressSelftest, unitIdOf, withLandingProgressLock };
+module.exports = { readRunEffects, writeBuildProgress, writeRunState, CONCLUSION_KIND, EFFECT_KINDS, EFFECTS_SPEC, EFFECTS_SURFACE, LANDING_FIX_KINDS, LEGACY_CONCLUSION_KIND, PROTECTED_EFFECT_KINDS, REVIEW_PHASE2_STATUSES, appendEffectEntries, buildProgressApplyComplete, buildProgressPath, buildProgressSelftest, carriesBothUnitKeys, cmdBuildProgress, cmdEffects, cmdLandingProgress, cmdReviewProgress, computeEscapes, conclusionKindOf, declaredEffectViolations, effectDescriptorViolations, effectTargetMatches, effectsSelftest, isProtectedKind, landingProgressApplyFixCycle, landingProgressPath, landingProgressSelftest, matchesUnit, normEffect, reviewProgressApplyOutageRetry, reviewProgressApplyPhase1, reviewProgressApplyPhase2, reviewProgressPath, reviewProgressSelftest, unitIdOf, withLandingProgressLock };

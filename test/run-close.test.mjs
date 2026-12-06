@@ -729,3 +729,18 @@ test("real CLI: the git-only commit is path-limited, so a pre-staged unrelated f
   assert.deepEqual(committed, [join(".faff", "anchors", RUN_ID, "anchor.json")]);
   assert.match(git("diff", "--cached", "--name-only").stdout, /unrelated/);
 });
+
+
+test("zero exit refusal is visible and does not prevent concluding other issues", () => {
+  const fx = makeRun({admitted:["A","B"],outcomes:{A:"shipped",B:"shipped"}});
+  const r = close(fx, fakeDeps({
+    "commissaire contract status":ok({governed:true}),
+    "commissaire verdict conclude":args => ok(args.includes("A")
+      ? {verdict:"refused",reason:"unreconciled-escape"}
+      : {verdict:"conformed_to_contract",seq:9}),
+  }));
+  assert.ok(r.result.faults.includes("conclude-refused:A:unreconciled-escape"));
+  assert.equal(r.result.steps.conclude[0].verdict,"refused");
+  assert.equal(r.result.steps.conclude[0].reason,"unreconciled-escape");
+  assert.equal(r.result.steps.conclude[1].verdict,"conformed_to_contract");
+});

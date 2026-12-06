@@ -36,7 +36,11 @@ if [ -z "$NAME" ] || [ -z "$CWD" ]; then
   exit 1
 fi
 
-SAFE_NAME=$(echo "$NAME" | tr '/' '-')
+if ! git -C "$CWD" check-ref-format --branch "$NAME" >/dev/null 2>&1; then
+  echo "setup-worktree: invalid branch name" >&2
+  exit 1
+fi
+SAFE_NAME=$(printf '%s' "$NAME" | tr '/' '-')
 
 # Resolve the worktree root via the single canonical resolver (FAFF-382). `faff worktree-root`
 # owns the precedence (FAFF_WORKTREE_ROOT env -> .faffrc worktree_root -> ~/.faff/worktrees/<repo>;
@@ -115,10 +119,8 @@ else
   echo "$(date '+%H:%M:%S') [worktree] no origin remote — git-only mode, basing new branch on local HEAD" >&2
 fi
 
-# FAFF-1454: with an origin, refuse when the branch already exists there (after the fetch above),
-# so a fresh local branch never shadows a pushed one. The flattened name is what this script
-# creates; the unflattened name is checked too when it differs. A failed check fails closed. A
-# pinned FAFF_WORKTREE_BASE_REF chooses the base only; it does not skip this check.
+# Check the requested branch and its legacy flattened spelling to avoid shadowing
+# either remote identity. An unknown remote result fails closed, including with a pinned base.
 if git remote get-url origin >/dev/null 2>&1; then
   REMOTE_TIMEOUT="${FAFF_GIT_NET_TIMEOUT:-}"
   case "$REMOTE_TIMEOUT" in ''|*[!0-9]*|0) REMOTE_TIMEOUT=30 ;; esac
@@ -144,7 +146,7 @@ if git remote get-url origin >/dev/null 2>&1; then
 fi
 
 # Create the worktree on a new branch based on the resolved base ref.
-git worktree add -b "${SAFE_NAME}" "$WORKTREE_PATH" "$BASE_REF" >&2 2>&1
+git worktree add -b "${NAME}" "$WORKTREE_PATH" "$BASE_REF" >&2 2>&1
 cd "$WORKTREE_PATH"
 
 # Copy common gitignored config files from main worktree. .faffrc.yaml is per-repo faff config

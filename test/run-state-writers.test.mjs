@@ -129,7 +129,7 @@ test("with the bundled schema narrowed to reject the record each writer exits 1,
     const copy = path.join(tmp, "faff");
     cpSync(PLUGIN, copy, { recursive: true, filter: (src) => !src.includes("node_modules") });
     const narrow = (name, mutate) => {
-      const p = path.join(copy, "contracts", "evidence-v0.3", "schema", `${name}.schema.json`);
+      const p = path.join(copy, "contracts", "evidence-v0.4", "schema", `${name}.schema.json`);
       const s = JSON.parse(readFileSync(p, "utf8"));
       mutate(s);
       writeFileSync(p, JSON.stringify(s));

@@ -25,7 +25,7 @@ before(() => {
   scratch = mkdtempSync(path.join(tmpdir(), "faff-1280-"));
   const copy = path.join(scratch, "faff");
   cpSync(PLUGIN, copy, { recursive: true, filter: (src) => !src.includes("node_modules") });
-  rmSync(path.join(copy, "contracts", "evidence-v0.3", "anchor-manifest.json"));
+  rmSync(path.join(copy, "contracts", "evidence-v0.4", "anchor-manifest.json"));
   brokenCli = path.join(copy, "bin", "faff");
 });
 

@@ -356,7 +356,7 @@ const PLUGIN = path.join(REPO, "plugin", "skills", "faff");
 function narrowedCli(tmp, narrow) {
   const copy = path.join(tmp, "faff");
   cpSync(PLUGIN, copy, { recursive: true, filter: (src) => !src.includes("node_modules") });
-  const p = path.join(copy, "contracts", "evidence-v0.3", "schema", "run-ledger.schema.json");
+  const p = path.join(copy, "contracts", "evidence-v0.4", "schema", "run-ledger.schema.json");
   const schema = JSON.parse(readFileSync(p, "utf8"));
   narrow(schema.properties);
   writeFileSync(p, JSON.stringify(schema));
@@ -477,7 +477,7 @@ test("a ledger-write note with the bundled manifest missing exits 0, appends the
     const runDir = mintL2(root);
     const copy = path.join(tmp, "faff");
     cpSync(PLUGIN, copy, { recursive: true, filter: (src) => !src.includes("node_modules") });
-    rmSync(path.join(copy, "contracts", "evidence-v0.3", "anchor-manifest.json"));
+    rmSync(path.join(copy, "contracts", "evidence-v0.4", "anchor-manifest.json"));
     const before = eventTypes(runDir).length;
     const r = ledgerWriteNote(root, runDir, path.join(copy, "bin", "faff"));
     assert.equal(r.code, 0, r.err);

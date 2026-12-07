@@ -379,6 +379,16 @@ runs:
             process.exit(c && Array.isArray(c.validate) && c.validate.includes(process.argv[2]) ? 0 : 1);' "$CAPS" "$1"
         }
         has_cap candidate-schemas || CANDIDATE=""
+        if [ -n "$CANDIDATE" ]; then
+          CANDIDATE_VERSION="$(node -e 'let c; try { c = JSON.parse(process.argv[1]); } catch { c = null; }
+            const v = c && c.spec_version !== undefined ? c.spec_version : "v0.3";
+            if (typeof v === "string" && /^v[0-9]+\.[0-9]+$/.test(v)) process.stdout.write(v);' "$CAPS")"
+          if [ -n "$CANDIDATE_VERSION" ]; then
+            CANDIDATE="$GITHUB_WORKSPACE/$PLUGIN/contracts/evidence-$CANDIDATE_VERSION"
+          else
+            CANDIDATE=""
+          fi
+        fi
         if has_cap holdout-binding; then HOLDOUT_BINDING=true; else HOLDOUT_BINDING=false; fi
         {
           echo "unavailable=false"

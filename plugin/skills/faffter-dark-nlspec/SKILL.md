@@ -203,11 +203,9 @@ Format:
 - [ ] Concurrent expiry + renewal race condition handled per pseudocode
 ```
 
-Each item must be concrete enough to write a test against. "Works correctly" is not a DONE item. "Returns 401 with body `{ error: "session_expired" }`" is.
-
 Put a check the running system cannot show (a repository test file passing, a symbol being exported) in its own DONE item, apart from any CLI or HTTP behaviour. `faff dod classify` sends such an item to the review/merge test floor, so behaviour stated in the same item is not judged by the holdout.
 
-Tag a done-item only a person can check with `needs-human: <reason>`, after any `[ac-N]` id. Every other done-item must be machine-checkable.
+Separate facts, entry conditions and approval. PR text, git and tracker relations are checkable. Human QA uses `needs-human: <reason>`; consent uses `needs-human: approval: <who and what>`. Cite existing approval. Never relabel failed checks human-only.
 
 **Eval coverage.** If the work introduces or changes an LLM-judgement seam, a DONE item registers its grader `KIND` + ≥1 eval case + the seam-registry row in this same ticket — all autonomous-doable. Recording/accepting the baseline value is a separate human-supervised step and is never required by this DONE item.
 

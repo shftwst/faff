@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -346,7 +346,9 @@ const hasFail = (r, category) => new RegExp(`^FAIL\\s+\\S.*\\(${category}\\)`, "
 test("FAFF-584: the two hub files' real committed size sits exactly at their SKILL_LINE_BASELINE (zero headroom, no RATCHET)", () => {
   const r = spawnSync(process.execPath, [BIN, "validate-adapters"], { cwd: REPO, encoding: "utf8" });
   for (const name of ["faff", "faff-beep-boop"]) {
-    assert.equal(new RegExp(`RATCHET\\s+${name}\\b`).test(r.stdout), false,
+    const lineCount = readFileSync(join(REPO, "plugin", "skills", name, "SKILL.md"), "utf8").split("\n").length;
+    assert.equal(lineCount, SKILL_LINE_BASELINE[name], `${name} must have zero baseline headroom`);
+    assert.equal(new RegExp(`RATCHET\\s+${name}\\s`).test(r.stdout), false,
       `${name}'s SKILL_LINE_BASELINE entry should equal its exact committed size — a RATCHET advisory means the baseline has headroom above the real file`);
   }
 });

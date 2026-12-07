@@ -22,6 +22,70 @@ const TOKENS = ["committed", "already-committed", "needs-judgement", "verified",
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const today = () => { const d = new Date(); const p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 
+test('machine criteria cannot become human QA, and unavailable checks need no invented method', () => {
+  const f = fixture();
+  f.rd = join(f.main, '.faff', 'runs', 'example');
+  assert.equal(commit(f).json().token, 'committed');
+  const checked = cli(["spec", "verify", "--issue", "EX-3", "--spec", f.specFile, "--worktree", f.wt, "--run-dir", f.rd, "--criteria", "--json"]).json();
+  const rows = checked.criteria.map(row => ({ac_id:row.ac_id,passed:true,verified:'Command passed',verifications:[{kind:'command',locator:'npm test'}]}));
+  const args = [CLI,'graft','record-criteria','--worktree',f.wt,'--spec',f.specFile,'--issue','EX-3','--run-dir',f.rd,'--builder-sha',checked.builder_sha256];
+  const record = input => spawnSync('node',args,{cwd:f.main,encoding:'utf8',input:JSON.stringify(input)});
+  const bad = rows.map((row,i) => i ? row : {...row,passed:false,verified:'PR content is reviewer judgement',verifications:[{kind:'human'}]});
+  const refusal = record(bad);
+  assert.equal(refusal.status, 1, refusal.stderr);
+  const unknown = rows.map((row,i) => i ? row : {...row,passed:false,outcome:'unverified',verified:'Required database is unavailable',verifications:[]});
+  const result = record(unknown);
+  assert.equal(result.status, 0, result.stderr);
+  const saved = JSON.parse(readFileSync(join(f.rd,'EX-3/ac-checklist.json'),'utf8'));
+  assert.equal(saved.criteria[0].human_only, false);
+  assert.equal(saved.criteria[0].passed, false);
+  assert.match(saved.criteria[0].verified, /^Unverified:/);
+  assert.equal(saved.criteria[0].verifications, null);
+});
+
+test('PR content grades bind the prepared narrative rather than deferring it to a reviewer', () => {
+  const f = fixture({spec:SPEC.replace('first item must hold','The PR description records the dump version and source commit SHA.')});
+  f.rd = join(f.main, '.faff', 'runs', 'example');
+  assert.equal(commit(f).json().token, 'committed');
+  const checked = cli(['spec','verify','--issue','EX-3','--spec',f.specFile,'--worktree',f.wt,'--run-dir',f.rd,'--criteria','--json']).json();
+  const rows = checked.criteria.map(row => ({ac_id:row.ac_id,passed:true,verified:'Dump version and SHA were checked',verifications:[{kind:'command',locator:'git show HEAD'}]}));
+  const args = [CLI,'graft','record-criteria','--worktree',f.wt,'--spec',f.specFile,'--issue','EX-3','--run-dir',f.rd,'--builder-sha',checked.builder_sha256];
+  const record = more => spawnSync('node',[...args,...more],{cwd:f.main,encoding:'utf8',input:JSON.stringify(rows)});
+  const missing = record([]);
+  assert.equal(missing.status, 1, missing.stderr);
+  const body = join(f.root,'pr-body.md');
+  writeFileSync(body, 'Dump version: pg_dump 17\nSource SHA: '+ 'a'.repeat(40)+'\n');
+  const r = record(['--pr-body',body]);
+  assert.equal(r.status, 0, r.stderr);
+  const doc = JSON.parse(readFileSync(join(f.rd,'EX-3/ac-checklist.json'),'utf8'));
+  assert.equal(doc.criteria[0].human_only,false);
+  assert.ok(doc.criteria[0].verifications.some(method => method.kind === 'tool'));
+  const proof = JSON.parse(readFileSync(join(f.rd,'EX-3/ac-tool-evidence.json'),'utf8'));
+  assert.equal(proof.entries.length,1);
+  const artifact = JSON.parse(Buffer.from(proof.entries[0].artifact.base64,'base64').toString('utf8'));
+  assert.equal(artifact.kind,'faff-pr-narrative');
+  assert.match(artifact.narrative,/pg_dump 17/);
+  const { readAcComplete } = require('../plugin/skills/faff/bin/lib/merge-gate-floor.js');
+  const { prNarrativeProblem } = require('../plugin/skills/faff/bin/lib/pr-narrative-evidence.js');
+  const published = readFileSync(body,'utf8').trimEnd() + '\n\n## Acceptance Criteria\n\nGenerated checklist\n\nCloses EX-3\n';
+  const ctx = {cwd:f.wt,headSha:git(f.wt,'rev-parse','HEAD').trim(),prBody:published,publishedPr:true};
+  assert.equal(readAcComplete(f.rd,'EX-3',ctx),true);
+  assert.equal(readAcComplete(f.rd,'EX-3',{...ctx,prBody:published.replace('pg_dump 17','pg_dump 18')}),false);
+  assert.equal(readAcComplete(f.rd,'EX-3',{...ctx,prBody:null}),false);
+  assert.equal(prNarrativeProblem(doc,proof,'EX-3',published,true),null);
+  assert.notEqual(prNarrativeProblem(doc,{...proof,entries:[]},'EX-3',published,true),null);
+
+  const { defaultDeps, runPrOpen } = require('../plugin/skills/faff/bin/lib/pr-open.js');
+  git(f.wt,'remote','add','origin','https://example.invalid/project.git');
+  const deps = defaultDeps(f.wt);
+  deps.readReviewVerdict = () => 'pass';
+  deps.faff = () => { throw new Error('stale content must refuse before outward operations'); };
+  deps.gh = () => { throw new Error('stale content must refuse before forge access'); };
+  writeFileSync(body,readFileSync(body,'utf8').replace('pg_dump 17','pg_dump 18'));
+  const opened = runPrOpen({runDir:f.rd,issue:'EX-3',base:'main',title:'Dump proof',bodyFile:body,specReviewEvidence:null},deps);
+  assert.equal(opened.cause,'pr-content-evidence-stale');
+});
+
 const SPEC = [
   "# EX: a fixture spec", "", "## Scenarios", "",
   "```", "Given a visible scenario", "When it runs", "Then it passes", "```", "",

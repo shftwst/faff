@@ -6,7 +6,7 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "38ff87547422d7730ffe00acc8bdf6cd23b817e63f4144211b8c2677dc01573e"
+    "tsconfig.json": "ba64f1ef729b155082f88e135c7e8a3d51ef8872186596173cce1891d114d960"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
@@ -14,6 +14,7 @@
   },
   "inputs": {
     "bin/lib/ac-tool-evidence.ts": "f252966c0e2a85e1b1cf4c124c2447ecfedef601204affb671dcdb8226ed4879",
+    "bin/lib/ac-verification-policy.ts": "9e02b8129a9d4303ea0bbb654fe672cb78aa325d3e42970608a8230682efa174",
     "bin/lib/adr-finalize.ts": "45f03c97080731088843836131d43cb7b989794f43319a3f0c10719f337f2959",
     "bin/lib/adr-promotion.ts": "555808b190c81e670d79feca4b842f593d8ae1eee3908b7f57da5927801bebf0",
     "bin/lib/build-queue-partition.ts": "90d0d46ca6183ce3ceedac2807a89529a025625936f38fa27ca0e6c0698416bc",
@@ -35,7 +36,7 @@
     "bin/lib/governor.ts": "bb31286dd65cd94f7a0d551f570edffe90c102b83418fe7012cfc5a0800cc153",
     "bin/lib/graft-admit.ts": "8b5db13e23a79fd2491ce1597de73b75cd428cce3647f29e0c267bb04aca99b3",
     "bin/lib/graft-return-fields.ts": "6ddd0c9635acac9ec2aca852a578973f200432071f18deb4bb81f99dcd337f4d",
-    "bin/lib/graft-verify-build.ts": "1be8f9d967962daac4725a21dac57c76d8beb7adc1389e6dcfe00d3b513710ab",
+    "bin/lib/graft-verify-build.ts": "8bbc5b152248881c5ebf36393c8a0902dab2df58e2a0c84551277cfad65012ed",
     "bin/lib/holdout-handoff.ts": "7161a51359dfc6c72504fd1c5593190f3337cd50c2ca3253a04eec03198beba2",
     "bin/lib/human-only-acs.ts": "a133dd350629f28fc564768c589dd56099fd3a80e4e6335c9b2f44700859e990",
     "bin/lib/ids.ts": "720d6b6aec20128bf7e7433407fd399610e64663f81418d418cc7f705de196d6",
@@ -52,7 +53,8 @@
     "bin/lib/peer-cred.ts": "cae4373dd609abe1198786cbb4099792e128d9e1cded88b69d0ebfbee534ab95",
     "bin/lib/planning-graph.ts": "c61d8a17ea216b76206f44546c40be20c057b094fb9ae76febb71478ed98eef1",
     "bin/lib/post-merge-rollup.ts": "2158f9c0f9a6ea3ebf6f01971929b9850f78692cb8979c130404fd23740f1ac5",
-    "bin/lib/pr-open.ts": "105011e56b4b9651230a7aabb7735dae53ece32e979aa19ab6ac135d447c42c8",
+    "bin/lib/pr-narrative-evidence.ts": "55fc58ed185d8e4e92bbc320ac7e011c6627d2f80683351438d233c246323b06",
+    "bin/lib/pr-open.ts": "3ce8b82fd4f3f2865d363ec3f672a207c451b510bf5ca1c45da50d61b7125ad5",
     "bin/lib/pr-preflight.ts": "e9719d94a3ac04f53c9578aeca8f8a2c23604c1e5f99cfde784cb1c7cfa1e39c",
     "bin/lib/prd-select.ts": "99ce451442e2f701828a17a4d882c70a75c8df15a0982f9fe8823d149a0a8c3b",
     "bin/lib/prep-attach.ts": "4caafc16a0e6bc3a0937cb4d9bb2e826842400a840b837a03f4c29e17206680a",
@@ -85,7 +87,7 @@
     "bin/lib/run.ts": "11716b6f9df1d48fb6368e07e9cc7bf99e4ed175896fc1888f4fbaaf540bd6a2",
     "bin/lib/shipped-closeout.ts": "002df6baab6ad9a0bea98c86ab44ec78284ea4791d22b785dbec11200b3b0761",
     "bin/lib/slot-authoring.ts": "8204bcc6316d905fbc58c595862cd2247ce01fe1152a3edeb271c33e3adec95e",
-    "bin/lib/spec-commit.ts": "aa724d21d6250fa180d13d6250cbd9817b33110b4fef2b7de9e0e2a4d987005d",
+    "bin/lib/spec-commit.ts": "8bc776dd5a1ca1994b9f8ae20d88f4f4bada3bc1a91891dbf33dfd6410173fb7",
     "bin/lib/spec-judge-sequence.ts": "aa4ab94142bef27d14d0a37fa6197a11aa58490044a7d468e88423afdb7a51e6",
     "bin/lib/spec-review-dispatch.ts": "c04a50aeec5197a89ce2ab00b7dc51a46dcc28d584ea867c31ddca69934c0336",
     "bin/lib/spec-review-hold.ts": "538479bf72ec1d3f63b6894fdaa462b7a40d0c07d44cb2d45a57a38cced91790",
@@ -97,6 +99,7 @@
   },
   "outputs": {
     "bin/lib/ac-tool-evidence.js": "32972b8fcd538f2cd172d678c412579a143e3435f4bdfcc47d21461883987957",
+    "bin/lib/ac-verification-policy.js": "ad9408cff243ef16efb6fb4d4f6df2c15594e026999ae7205e3e86a60bf78ad7",
     "bin/lib/adr-finalize.js": "3f3abd53e46cd2121b7bc3a44ac14c12ea91d3493e4f68c68f1b3da9c2a77c61",
     "bin/lib/adr-promotion.js": "453e6ab3a018e2f2e72a8170dac761985dda2726864c20529d2fce2d62c9c8d4",
     "bin/lib/build-queue-partition.js": "ad4128e8032bb6642ca6765a750e82825521ea8d8e22ca8e9895b088774c2e9e",
@@ -118,7 +121,7 @@
     "bin/lib/governor.js": "d542bac2eda6dc17ec66d586a96b6e7a957d93d5a1f53f4b3e1bcd171599d78c",
     "bin/lib/graft-admit.js": "9697b3933a20bd1947892d2b7184333dc7a71954921d5ca36f70ab40de81db4e",
     "bin/lib/graft-return-fields.js": "3f81c6867406e5540ce95c0122de9db6ac7d09b7b135cc3b41750e48ebf6868f",
-    "bin/lib/graft-verify-build.js": "e9a58e95c6fca6b5ab36acf67f8fb14016aeb750b1c70d1d8eb04bea7ace06eb",
+    "bin/lib/graft-verify-build.js": "f4cf3dc44b46e03ba432d73bc16f69b6b026587743d4c0ea660055d2f04dd056",
     "bin/lib/holdout-handoff.js": "c3aa5615a5459b2939221441579ab4762206d9693fd8497b05959333f2dadc6c",
     "bin/lib/human-only-acs.js": "3972c683d4f34c9c9da60aff42ec903e64216fe05c8cc882b781cd3764b8c622",
     "bin/lib/ids.js": "ab49dd55a6a4aba4d2cfed5a9d5fa1a58da7c6da88ed4bced94085b92931fe40",
@@ -135,7 +138,8 @@
     "bin/lib/peer-cred.js": "ff6a21e82bfa839e2aa234687e37b7267fa164d49a58ff41ea6986b50ea536de",
     "bin/lib/planning-graph.js": "4e487a45f7e579b4fd8168f937f21a043a6209dde53290003ab043586f5e6c30",
     "bin/lib/post-merge-rollup.js": "7cc114caa8fe22595aef12ea4cdad9c291fd8ab99d219c2ec70f50f411c5ee54",
-    "bin/lib/pr-open.js": "7ae0a64fdce3798afd90a50ce90c6e6d3775f1baaf6f49f71227d4a113816395",
+    "bin/lib/pr-narrative-evidence.js": "5cb008e4fe4392855800c64694c22f7a846ca768096bddbca432421113c244cb",
+    "bin/lib/pr-open.js": "20594f79e885186e91d45b56ef9220a37375939ba2345c59a744154cc8365660",
     "bin/lib/pr-preflight.js": "52723d82309fde242397e1cbec766c01c62035740bcc4c61d79eb49277d5c22e",
     "bin/lib/prd-select.js": "37514692786f35a4b87c5b603b6332b882c293414714b587494a4e2f9aa451d5",
     "bin/lib/prep-attach.js": "25aa9089debb280bf711785f7ff94685af4e0ca927d3da150326a2e9485801b8",
@@ -178,5 +182,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "7e5dabc1d511388f31cd04af7fdbff97691b54d7101b9fa4646d5f357d86a55e"
+  "output_digest": "c89cb0b78b03c65c1665b42b7381c427aa5e7fa9019a7492731cf36f04bcae82"
 }

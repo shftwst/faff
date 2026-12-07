@@ -357,7 +357,7 @@ test("FAFF-1477: the passing details are the pinned strings", () => {
 test("FAFF-1477: the new checks follow R2b in order and a failing check adds its detail to reasons", () => {
   const { v } = lights(s0Plus("needs-human:", "confirmed by eye"));
   const ids = v.checks.map((c) => c.id);
-  assert.deepEqual(ids.slice(ids.indexOf("R2b.done-concrete")), ["R2b.done-concrete", "R2c.human-judgement-untagged", "R2d.not-all-human-only", "R2e.human-marker-reason"]);
+  assert.deepEqual(ids.slice(ids.indexOf("R2b.done-concrete")), ["R2b.done-concrete", "R2c.human-judgement-untagged", "R2d.not-all-human-only", "R2e.human-marker-reason", "R2f.verification-boundary"]);
   assert.equal(v.reasons.length, v.checks.filter((c) => !c.pass).length);
 });
 

@@ -156,14 +156,14 @@ test("review-not-pass", () => {
 
 test('PR opening does not mint approval, factual PR or entry requirements as deferred human QA', () => {
   const { dodClassify } = require('../plugin/skills/faff/bin/lib/admissibility.js');
-  const source = '# Example\n\n## DONE\n- [ ] needs-human: The PR must describe the API changes.\n- [ ] needs-human: Before starting the branch, the dependency must be merged.\n- [ ] needs-human: Legal sign-off is required before merge.\n- [ ] needs-human: The display looks right on mobile.\n';
+  const source = '# Example\n\n## DONE\n- [ ] needs-human: The PR must describe the API changes.\n- [ ] needs-human: Before starting the branch, the dependency must be merged.\n- [ ] needs-human: Legal sign-off is required before merge.\n- [ ] needs-human: Both follow-up tickets exist with required entries on the tracker.\n- [ ] needs-human: The display looks right on mobile.\n';
   const classified = dodClassify(source,{issue:'TT-1'});
   const f = fakeDeps({files:{'/main/.faff/graft/TT-1/captured-spec.md':source,'/runs/run-1/run-ledger.json':JSON.stringify({level:'L3'})},resp:{rm:ok(),dod:ok(JSON.stringify(classified))}});
   f.deps.mainCheckout = () => '/main'; f.deps.removeStale = () => {};
   f.deps.unattendedFor = () => true;
   const result = runPrOpen(OPTS,f.deps);
   assert.equal(result.token,'opened');
-  assert.deepEqual(JSON.parse(f.inputs['evidence-write']).human_only,['tt-1#done:4']);
+  assert.deepEqual(JSON.parse(f.inputs['evidence-write']).human_only,['tt-1#done:5']);
 });
 
 test('PR narrative drift refuses before publication, including changed committed proof', () => {

@@ -46,6 +46,8 @@ test('an unattended human-only receipt cannot waive explicit approval or checkab
   assert.equal(grade('The PR must describe the API changes.').complete, false);
   assert.equal(grade('Before starting the branch, the dependency must be merged.').complete, false);
   assert.equal(grade('Legal sign-off is required before merge.').complete, false);
+  assert.equal(grade('Both follow-up tickets exist in UBIP with the entries listed in Follow-up tickets. needs-human: confirm the tickets content on the tracker.').complete, false);
+  assert.equal(grade('Confirm the issue description and blocker relations on the tracker.').complete, false);
   assert.equal(grade('The checkout looks right on a mobile viewport.').complete, true, 'genuine later QA remains supported');
   assert.equal(grade('The operator confirms the checkout looks right on mobile.').complete, true);
 });
@@ -55,8 +57,22 @@ test('prep asks for repair instead of silently stripping a false human marker or
     'needs-human: The PR description records the dump commands and full commit SHA.',
     'needs-human: Before starting the branch, the dependency must be merged.',
     'The PR description lists the changes. needs-human: the product owner confirms the boundary edit when approving.',
+    'Both follow-up tickets exist in UBIP with the entries listed in Follow-up tickets. needs-human: confirm the tickets content on the tracker.',
+    'needs-human: Confirm the issue description and blocker relations on the tracker.',
   ]) {
     const result = admissibleVerdict(`# Example\n\n## DONE\n- [ ] ${text}\n`, true);
     assert.equal(result.checks.find(check => check.id === 'R2f.verification-boundary').pass, false, text);
   }
+});
+
+test('follow-up filing bookkeeping is repaired out of DONE, while ticket creation can be product behaviour', () => {
+  const followup = 'Both follow-up tickets exist in UBIP with the entries listed in Follow-up tickets.';
+  const result = admissibleVerdict(`# Example\n\n## DONE\n- [ ] ${followup}\n`, true);
+  const check = result.checks.find(check => check.id === 'R2f.verification-boundary');
+  assert.equal(check.pass, false);
+  assert.match(check.detail, /outside DONE/);
+  const feature = admissibleVerdict('# Example\n\n## DONE\n- [ ] The support API creates follow-up tickets with the customer ID when the case is escalated.\n',true);
+  assert.equal(feature.checks.find(check => check.id === 'R2f.verification-boundary').pass,true);
+  const observable = admissibleVerdict('# Example\n\n## DONE\n- [ ] Both follow-up tickets exist when the API receives an escalation request.\n',true);
+  assert.equal(observable.checks.find(check => check.id === 'R2f.verification-boundary').pass,true);
 });

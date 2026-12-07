@@ -72,11 +72,12 @@ class Runner(TestCase):
         for n, (body, expected) in enumerate([
             ("import test from 'node:test'; test('bad',()=>{throw Error('real mismatch')})", 'fail'),
             ("import test from 'node:test'; test.skip('not exercised',()=>{})", 'incomplete'),
+            ("import test from 'node:test'; test.todo('not implemented')", 'incomplete'),
             ("import test from 'node:test'; test('valid',()=>{})", 'pass'),
         ]):
             script.write_text(body)
             result = suite.execute_case(scenario, target, target, self.root/str(n), 'none', 10)
-            self.assertEqual(result['status'], expected)
+            self.assertEqual(result['status'], expected, (self.root/str(n)/'command.log').read_text())
 
     def test_model_is_not_started_when_claude_is_unavailable(self):
         with patch.object(suite.shutil, 'which', return_value=None):
@@ -101,6 +102,38 @@ class Runner(TestCase):
                 suite.run_process([sys.executable,'-c',parent],self.root,None,log,0.2)
         time.sleep(0.9)
         self.assertFalse(marker.exists())
+
+    def test_terminating_runner_stops_its_children_and_records_incomplete(self):
+        source=self.root/'source'
+        (source/'test').mkdir(parents=True)
+        (source/'test/hermetic-env.mjs').write_text('')
+        ready=self.root/'ready'
+        escaped=self.root/'escaped'
+        child="const fs=require('fs');process.on('SIGTERM',()=>{});fs.writeFileSync("+json.dumps(str(ready))+",'ready');setTimeout(()=>fs.writeFileSync("+json.dumps(str(escaped))+",'escaped'),900)"
+        node="import {spawn} from 'node:child_process';spawn(process.execPath,['-e',"+json.dumps(child)+"],{stdio:'ignore'});setTimeout(()=>{},10000)"
+        (source/'test/long.test.mjs').write_text(node)
+        for args in [['init','-q'],['config','user.name','Runner'],['config','user.email','runner@example.invalid'],['config','commit.gpgSign','false'],['add','.'],['commit','-qm','Fixture']]:
+            subprocess.run(['git',*args],cwd=source,check=True,capture_output=True)
+        catalog=self.root/'catalog'
+        catalog.mkdir()
+        suite.save(catalog/'scenarios.json',{'scenarios':[{'id':'long','kind':'contracts','files':['test/long.test.mjs']}],'coverage_gaps':[]})
+        out=self.root/'result'
+        wrapper="import sys,signal;sys.path.insert(0,"+repr(str(Path(__file__).parent))+");import run as suite;from pathlib import Path;suite.ROOT=Path("+repr(str(source))+");suite.HERE=Path("+repr(str(catalog))+");signal.signal(signal.SIGTERM,suite.terminate);sys.exit(suite.main(['--output',"+repr(str(out))+"]))"
+        with (self.root/'driver.log').open('w') as log:
+            process=subprocess.Popen([sys.executable,'-c',wrapper],stdout=log,stderr=subprocess.STDOUT)
+            try:
+                deadline=time.monotonic()+15
+                while not ready.exists() and process.poll() is None and time.monotonic()<deadline:
+                    time.sleep(0.02)
+                self.assertTrue(ready.exists(),(self.root/'driver.log').read_text())
+                process.terminate()
+                self.assertEqual(process.wait(timeout=10),2)
+            finally:
+                if process.poll() is None:
+                    process.kill();process.wait()
+        self.assertEqual(json.loads((out/'report.json').read_text())['status'],'incomplete')
+        time.sleep(1)
+        self.assertFalse(escaped.exists())
 
 
 if __name__ == '__main__':

@@ -80,6 +80,8 @@ def installed_result(directory, code):
         score = json.loads((directory/'score.json').read_text())
     except (OSError, ValueError):
         return 'incomplete', 'missing or unreadable installed-workflow receipts'
+    if not all(isinstance(value, dict) for value in (invocation, workflow, score)):
+        return 'incomplete', 'installed-workflow receipts are not objects'
     if (invocation.get('installed') is not True or invocation.get('terminal') is not True
             or invocation.get('error') or invocation.get('returncode') != 0):
         return 'incomplete', 'installation/provider/process did not complete; inspect invocation.json'
@@ -147,6 +149,7 @@ def execute_case(scenario, target, harness, dest, model, timeout):
     result = {'status': 'incomplete', 'detail': '', 'seconds': 0}
     started = time.monotonic()
     env = dict(os.environ)
+    env.pop('NODE_TEST_CONTEXT', None)  # This is an independent test invocation, even from node:test.
     # Fixtures own their git identity. The operator signing key is never needed.
     env.update(GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='commit.gpgSign', GIT_CONFIG_VALUE_0='false')
     try:
@@ -195,9 +198,9 @@ def execute_case(scenario, target, harness, dest, model, timeout):
             # Zero tests and skipped tests must never produce a qualification pass.
             if scenario['kind'] == 'contracts':
                 count = re.search(r'^# tests (\d+)\s*$', log, re.M)
-                skipped = re.search(r'^# skipped (\d+)\s*$', log, re.M)
+                counts = {name: re.search(r'^# '+name+r' (\d+)\s*$', log, re.M) for name in ('skipped', 'todo', 'cancelled')}
                 result['tests'] = int(count[1]) if count else 0
-                complete = bool(count) and result['tests'] > 0 and bool(skipped) and int(skipped[1]) == 0
+                complete = bool(count) and result['tests'] > 0 and all(match and int(match[1]) == 0 for match in counts.values())
             else:
                 count = re.search(r'^Ran (\d+) tests?', log, re.M)
                 result['tests'] = int(count[1]) if count else 0
@@ -284,5 +287,10 @@ def main(argv=None):
     return {'pass': 0, 'fail': 1, 'incomplete': 2}[state['status']]
 
 
+def terminate(signum, frame):
+    raise KeyboardInterrupt('termination requested')
+
+
 if __name__ == '__main__':
+    signal.signal(signal.SIGTERM, terminate)
     sys.exit(main())

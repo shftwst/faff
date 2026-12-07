@@ -119,3 +119,5 @@ Keep the enforcing check intact.
   shipped at landing time. Chain construction documented as normative; chain
   anchoring/verification explicitly out of scope (see v0.2 above — that exclusion no
   longer holds).
+
+2026-12-07: v0.4 optionally records closed AC assessment facts. Schema lands before runtime writers. Historical documents remain valid; no existing enum or event vocabulary changes.

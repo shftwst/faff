@@ -73,3 +73,6 @@ docs/whitepapers/ideas
 !verification/external-verification/results/**/evidence/**
 !verification/external-verification/results/**/reports/
 !verification/external-verification/results/**/reports/**
+
+# Durable local qualification evidence, shared across worktrees.
+/.local-verification/

@@ -124,5 +124,21 @@
   "verification:verification/external-verification/protocol/v0.1/schema/experiment-report.schema.json:verification/external-verification/protocol/v0.1/schema/examples/negative/supports-with-failed-criterion.json": "pass",
   "verification:verification/external-verification/protocol/v0.1/schema/experiment-report.schema.json:verification/external-verification/protocol/v0.1/schema/examples/negative/undeclared-criterion-outcome.json": "pass",
   "verification:verification/external-verification/protocol/v0.1/schema/experiment-report.schema.json:verification/external-verification/protocol/v0.1/schema/examples/negative/unresolved-without-reason.json": "pass",
-  "verification:verification/external-verification/protocol/v0.1/schema/experiment-report.schema.json:verification/external-verification/protocol/v0.1/schema/examples/negative/wrong-type.json": "fail"
+  "verification:verification/external-verification/protocol/v0.1/schema/experiment-report.schema.json:verification/external-verification/protocol/v0.1/schema/examples/negative/wrong-type.json": "fail",
+  "verification:verification/evidence/v0.4/schema/ac-checklist.schema.json:verification/evidence/v0.4/schema/examples/ac-checklist.example.json": "pass",
+  "verification:verification/evidence/v0.4/schema/ac-tool-evidence.schema.json:verification/evidence/v0.4/schema/examples/ac-tool-evidence.example.json": "pass",
+  "verification:verification/evidence/v0.4/schema/anchor-manifest.schema.json:verification/evidence/v0.4/schema/examples/anchor-manifest.example.json": "pass",
+  "verification:verification/evidence/v0.4/schema/build-progress.schema.json:verification/evidence/v0.4/schema/examples/build-progress.example.json": "pass",
+  "verification:verification/evidence/v0.4/schema/chain-head.schema.json:verification/evidence/v0.4/schema/examples/chain-head.example.json": "pass",
+  "verification:verification/evidence/v0.4/schema/declared-effect.schema.json:verification/evidence/v0.4/schema/examples/declared-effect.example.json": "pass",
+  "verification:verification/evidence/v0.4/schema/holdout-anchored.schema.json:verification/evidence/v0.4/schema/examples/holdout-anchored.example.json": "pass",
+  "verification:verification/evidence/v0.4/schema/human-only-acs.schema.json:verification/evidence/v0.4/schema/examples/human-only-acs.example.json": "pass",
+  "verification:verification/evidence/v0.4/schema/landing-progress.schema.json:verification/evidence/v0.4/schema/examples/landing-progress.example.json": "pass",
+  "verification:verification/evidence/v0.4/schema/producer-pk.schema.json:verification/evidence/v0.4/schema/examples/producer-pk.example.json": "pass",
+  "verification:verification/evidence/v0.4/schema/review-round.schema.json:verification/evidence/v0.4/schema/examples/review-round.example.json": "pass",
+  "verification:verification/evidence/v0.4/schema/review-verdict-anchored.schema.json:verification/evidence/v0.4/schema/examples/review-verdict-anchored.example.json": "pass",
+  "verification:verification/evidence/v0.4/schema/run-event.schema.json:verification/evidence/v0.4/schema/examples/run-event.example.json": "pass",
+  "verification:verification/evidence/v0.4/schema/run-ledger.schema.json:verification/evidence/v0.4/schema/examples/run-ledger.example.json": "pass",
+  "verification:verification/evidence/v0.4/schema/spec-commit.schema.json:verification/evidence/v0.4/schema/examples/spec-commit.example.json": "pass",
+  "verification:verification/evidence/v0.4/schema/spec-review-verdict-anchored.schema.json:verification/evidence/v0.4/schema/examples/spec-review-verdict-anchored.example.json": "pass"
 }

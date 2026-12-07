@@ -515,8 +515,8 @@ const RUN = "/runs/run-1";
 const CLASSIFY_OUT = JSON.stringify({ criteria: [
   { source: "scenario", ac_id: "faff-9#scenario:1", human_only: false },
   { source: "done", ac_id: "faff-9#ac-1", human_only: false },
-  { source: "done", ac_id: "faff-9#ac-2", human_only: true },
-  { source: "done", ac_id: "faff-9#done:3", human_only: true },
+  { source: "done", ac_id: "faff-9#ac-2", human_only: true, text: "Checkout layout looks right on mobile" },
+  { source: "done", ac_id: "faff-9#done:3", human_only: true, text: "Labels are legible to a user" },
   { source: "scenario", ac_id: "faff-9#scenario:2", human_only: true },
 ] });
 
@@ -605,6 +605,7 @@ describe("faff pr open mint (fake dependencies)", () => {
     ["an unreadable captured spec", { files: { [CAPTURED]: undefined } }, /not minted: captured spec unreadable/, ["classify", "write"]],
     ["a classify non-zero exit", { faff: { classify: sp(2, "", "boom\n") } }, /not minted: faff dod classify exited 2: boom/, ["write"]],
     ["unparseable classify output", { faff: { classify: sp(0, "not json") } }, /not minted: faff dod classify printed unparseable output/, ["write"]],
+    ["a human criterion with missing source text", { faff: { classify: sp(0, JSON.stringify({criteria:[{source:"done",ac_id:"faff-9#ac-2",human_only:true}]})) } }, /not minted: a human-only criterion has no source text/, ["write"]],
     ["classify output with no criteria", { faff: { classify: sp(0, "{}") } }, /not minted: faff dod classify printed no criteria/, ["write"]],
     ["an unreadable run ledger", { files: { [`${RUN}/run-ledger.json`]: undefined } }, /not minted: run-ledger level unreadable/, ["write"]],
     ["an unparseable run ledger", { files: { [`${RUN}/run-ledger.json`]: "{" } }, /not minted: run-ledger level unreadable/, ["write"]],

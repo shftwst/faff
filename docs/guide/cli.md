@@ -253,7 +253,7 @@ particularly free text and command output.
 | `governance-check --run-dir DIR [--issue ID] [--json]` | Check completion, recorded budget decisions, integrity and the required merge evidence. Read individual results even on exit 0. |
 | `governance-check --anchor-dir DIR [--summary-md FILE]` | Check committed evidence. Repeat the directory flag for more than one anchor. Use `--legacy-policy warn` or `fail` for older chains. The default is `pass`. |
 | `governance-check --derive-anchor-dirs PATH [--from-tree]` | Find anchor directories from changed paths or search a tree, optionally limiting the tree scan to `--run RUN`. |
-| `evidence capabilities --json` | List validation features supported by the installed CLI. |
+| `evidence capabilities --json` | Report supported validation flags and the active schema version, currently `v0.4`. Governance CI uses the trusted base CLI to select candidate schemas. Older capability reports without a version use `v0.3`. |
 | `evidence validate DIR [--require-evidence-schema] [--json]` | Check evidence documents in an anchor. Distinguish a valid document from a legacy record, invalid data or an unavailable schema. Use `--candidate-schemas DIR` to test proposed schemas. |
 | `evidence-readiness --since <rev> [--anchors-root DIR] [--json]` | Check anchors added after the baseline. An enforcement change requires `faff evidence-readiness --since <rev>` to exit 0 at the commit it branches from and again at its own head. Include one beep-boop list run and one graft run with a holdout scenario. |
 

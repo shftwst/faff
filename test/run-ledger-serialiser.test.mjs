@@ -231,7 +231,7 @@ test("an unavailable schema refuses in enforce mode and writes with a warning in
   try {
     const copy = path.join(tmp, "faff");
     require("node:fs").cpSync(plugin, copy, { recursive: true, filter: (src) => !src.includes("node_modules") });
-    rmSync(path.join(copy, "contracts", "evidence-v0.3", "anchor-manifest.json"));
+    rmSync(path.join(copy, "contracts", "evidence-v0.4", "anchor-manifest.json"));
     const script = `
       const { mutateLedgerUnderLock } = require(${JSON.stringify(path.join(copy, "bin", "lib", "heartbeat.js"))});
       const led = ${JSON.stringify(validLedger())};
@@ -343,13 +343,13 @@ test("the three run-state schemas contain no discriminator keyword", () => {
     return false;
   };
   for (const name of ["run-ledger", "build-progress", "landing-progress"]) {
-    const schema = JSON.parse(readFileSync(path.join(REPO, "plugin/skills/faff/contracts/evidence-v0.3/schema", `${name}.schema.json`), "utf8"));
+    const schema = JSON.parse(readFileSync(path.join(REPO, "plugin/skills/faff/contracts/evidence-v0.4/schema", `${name}.schema.json`), "utf8"));
     assert.equal(walk(schema), false, `${name} uses no discriminator`);
   }
 });
 
 test("validateEvidenceDocument matches validate-schema.mjs messages and reports unavailable when the manifest is missing", async () => {
-  const schema = JSON.parse(readFileSync(path.join(REPO, "plugin/skills/faff/contracts/evidence-v0.3/schema/run-ledger.schema.json"), "utf8"));
+  const schema = JSON.parse(readFileSync(path.join(REPO, "plugin/skills/faff/contracts/evidence-v0.4/schema/run-ledger.schema.json"), "utf8"));
   const { validateAgainstSchema } = await import("../plugin/skills/faff/contracts/validate-schema.mjs");
   const table = [
     validLedger({ schema_version: 1 }),
@@ -400,7 +400,7 @@ function withNarrowedSchema(narrow, scriptBody) {
   try {
     const copy = path.join(tmp, "faff");
     require("node:fs").cpSync(path.join(REPO, "plugin", "skills", "faff"), copy, { recursive: true, filter: (src) => !src.includes("node_modules") });
-    const p = path.join(copy, "contracts", "evidence-v0.3", "schema", "run-ledger.schema.json");
+    const p = path.join(copy, "contracts", "evidence-v0.4", "schema", "run-ledger.schema.json");
     const schema = JSON.parse(readFileSync(p, "utf8"));
     narrow(schema.properties);
     writeFileSync(p, JSON.stringify(schema));

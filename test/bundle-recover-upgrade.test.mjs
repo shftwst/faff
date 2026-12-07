@@ -63,7 +63,7 @@ test("a recovery whose upgrade is forced to fail leaves the ledger unstamped; th
   try {
     const copy = path.join(tmp, "faff");
     cpSync(PLUGIN, copy, { recursive: true, filter: (src) => !src.includes("node_modules") });
-    rmSync(path.join(copy, "contracts", "evidence-v0.3", "anchor-manifest.json"));
+    rmSync(path.join(copy, "contracts", "evidence-v0.4", "anchor-manifest.json"));
     const failed = recover(fx, [], { cli: path.join(copy, "bin", "faff") });
     assert.equal(failed.code, 0, failed.err);
     assert.equal(JSON.parse(failed.out).disposition, "reconstructed");

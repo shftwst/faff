@@ -540,7 +540,7 @@ test("a holdout.json committed before FAFF-1291 (no delegated key) is not held t
 
 test("evidence capabilities lists holdout-binding", () => {
   const r = runCli(["evidence", "capabilities", "--json"]);
-  assert.deepEqual(JSON.parse(r.stdout), { validate: ["require-evidence-schema", "candidate-schemas", "holdout-binding"] });
+  assert.deepEqual(JSON.parse(r.stdout), { validate: ["require-evidence-schema", "candidate-schemas", "holdout-binding"], spec_version: "v0.4" });
 });
 
 test("the warn-only check is gone from events.js", () => {

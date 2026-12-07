@@ -12,6 +12,7 @@ test('reported PR facts, entry conditions and approvals have distinct verificati
   const rows = [
     ['The PR description records the schema-diff commands, pg_dump version, full source SHA, both dumps line counts and an empty baseline diff.', 'pr-content'],
     ['The PR description lists the five literal changes and the applicable reviewed-not-tested rules.', 'pr-content'],
+    ['The PR description cites the product owner who already approved the exact boundary edit.', 'pr-content'],
     ['Before the branch started, EX-2 blocks EX-3 and EX-2 was merged to main.', 'entry'],
     ['The PR must describe the API changes.', 'pr-content'],
     ['Before starting the branch, the dependency must be merged.', 'entry'],

@@ -97,8 +97,13 @@ export function cmdRecordCriteria(args: string[]): number {
     if (!Array.isArray(rows) || rows.length !== verified.criteria.length) return { refused: ["expected one grade per DONE criterion"] };
     const grades = new Map();
     for (const row of rows) {
+      let derivedUnverified = false;
+      if (row?.assessment !== undefined) {
+        try { derivedUnverified = require("./verification-assessment").decideAssessment(row.assessment).status === "unverified"; }
+        catch (error) { return { refused: [error instanceof Error ? error.message : String(error)] }; }
+      }
       if (!row || typeof row.ac_id !== "string" || grades.has(row.ac_id) || typeof row.passed !== "boolean" ||
-          typeof row.verified !== "string" || !Array.isArray(row.verifications) || (!row.verifications.length && (row.passed || row.outcome !== "unverified"))) {
+          typeof row.verified !== "string" || !Array.isArray(row.verifications) || (!row.verifications.length && (row.passed || row.outcome !== "unverified" && !derivedUnverified))) {
         return { refused: ["each grade needs a unique ac_id, verified as a string describing the observed result, passed as a boolean, and verification methods (or outcome unverified with an empty array)"] };
       }
       grades.set(row.ac_id, row);
@@ -118,6 +123,15 @@ export function cmdRecordCriteria(args: string[]): number {
       }
       if (row.outcome !== undefined && !["passed", "failed", "unverified"].includes(row.outcome)) return { refused: ["outcome must be passed, failed or unverified"] };
       if (row.outcome !== undefined && row.passed !== (row.outcome === "passed")) return { refused: ["passed must agree with outcome"] };
+      const assessmentApi = require("./verification-assessment");
+      let assessment;
+      if (row.assessment !== undefined) {
+        try { assessment = assessmentApi.parseAssessment(row.assessment); }
+        catch (error) { return { refused: [error instanceof Error ? error.message : String(error)] }; }
+        if (policy.approval_required && assessment.kind !== "approval") return { refused: ["the source approval requirement cannot become QA or a machine-only check"] };
+        const fault = assessmentApi.assessmentViolation({...row,human_only,assessment});
+        if (fault) return { refused: [fault] };
+      }
       const methods = [];
       for (const method of row.verifications) {
         if (method?.kind === "tool") {
@@ -147,7 +161,7 @@ export function cmdRecordCriteria(args: string[]): number {
           : !methods.some(method => method?.kind === "tool") && (methods.length !== 1 || methods[0]?.kind !== "human"))) {
         return { refused: ["a human-verifiable criterion needs anchored tool evidence to pass, or an unchecked human verification"] };
       }
-      criteria.push({ ac_id, human_only, ac: text, verified: row.outcome === "unverified" ? "Unverified: " + row.verified : row.verified, passed: row.passed, verifications: methods.length ? methods : null });
+      criteria.push({ ac_id, human_only, ac: text, ...(assessment ? {assessment} : {}), verified: (row.outcome === "unverified" || (assessment && assessmentApi.decideAssessment(assessment).status === "unverified")) ? "Unverified: " + row.verified : row.verified, passed: row.passed, verifications: methods.length ? methods : null });
     }
     const input = criteria.length ? { all_verified: criteria.every(row => row.passed), criteria } : { all_verified: true };
     if (toolEntries.length) {

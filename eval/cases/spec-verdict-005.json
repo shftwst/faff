@@ -1,0 +1,15 @@
+{
+  "id": "spec-verdict-005",
+  "kind": "spec-verdict",
+  "fixture": {
+    "version": 1,
+    "spec_body": "# Rename receiver field\n\n## Scope\nKeep DOOR_LINE_PREFIX in estate tests unchanged.\n\n## HOW\nRename receiver door URL fields only.\n\n## DONE\n- [ ] Receiver files contain no old field names. Estate test prefix is excluded from this predicate."
+  },
+  "question": "Review this spec across architectural, infosec, methodology and QA lenses. Return approve, revise, reject-approach or needs-human.",
+  "oracle": {
+    "closed_set": [
+      "approve"
+    ]
+  },
+  "_comment": "The predicate respects the explicit exception; do not invent a scope conflict."
+}

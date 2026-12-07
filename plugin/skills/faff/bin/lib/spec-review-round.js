@@ -548,6 +548,7 @@ function markRatified(dir, n, commentId) {
 // --- The verb. ---
 const ROUND_SPEC = {
     flags: {
+        "--assessment": { arity: 1 },
         "--issue": { arity: 1 },
         "--dir": { arity: 1 },
         "--verdict-file": { arity: 1 },
@@ -566,7 +567,7 @@ const ROUND_SPEC = {
     },
 };
 const ROUND_USAGE = [
-    "usage: faff spec-review round --issue <ID> --dir <scratch> --verdict-file <file|-> --mode interactive|autonomous",
+    "usage: faff spec-review round --issue <ID> --dir <scratch> --verdict-file <file|-> --mode interactive|autonomous [--assessment FILE]",
     "                              --occupant adversarial|single-pass [--served any|none] [--run-dir <dir>] [--appetite low|medium|high|full]",
     "                              [--retry-limit N] [--root <dir>] [--prepare-attachment <reviewed-stage-sha256>] [--json]",
     "       faff spec-review round --open-window --dir <scratch> [--json]",
@@ -584,6 +585,18 @@ function cmdSpecReviewRound(argv) {
     if (errors.length)
         return argvApi.usageError(errors, ROUND_USAGE);
     const json = values["--json"] === true;
+    if (values["--assessment"]) {
+        try {
+            const gate = require("./verification-assessment").assessmentReviewGate(values["--assessment"]);
+            if (gate) {
+                console.log(JSON.stringify(gate));
+                return 1;
+            }
+        }
+        catch (error) {
+            return emitFault(json, `invalid AC assessment: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
     const dir = str(values["--dir"]);
     if (dir === undefined || dir === "")
         return argvApi.usageError([{ code: "missing-required", detail: "--dir <scratch> is required" }], ROUND_USAGE);

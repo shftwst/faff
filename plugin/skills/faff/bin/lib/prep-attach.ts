@@ -97,14 +97,14 @@ const TRACKER_NAMES: { [k: string]: string } = { linear: "Linear", github: "GitH
 
 const ATTACH_SPEC = {
   flags: {
-    "--issue": { arity: 1 }, "--spec": { arity: 1 }, "--stage-on-approval": { arity: 0 }, "--include-body": { arity: 0 }, "--mode": { arity: 1 }, "--git-only": { arity: 0 },
+    "--assessment": { arity: 1 }, "--issue": { arity: 1 }, "--spec": { arity: 1 }, "--stage-on-approval": { arity: 0 }, "--include-body": { arity: 0 }, "--mode": { arity: 1 }, "--git-only": { arity: 0 },
     "--reviewed": { arity: 0 }, "--fresh": { arity: 0 }, "--gate-history": { arity: 1 }, "--extraction": { arity: 1 }, "--confirm": { arity: 0 },
     "--reviewed-spec": { arity: 1 }, "--comment-id": { arity: 1 }, "--park": { arity: 0 }, "--root": { arity: 1 }, "--json": { arity: 0 },
   },
   positionals: { min: 0, max: 0 },
 };
 const ATTACH_USAGE = [
-  "usage: faff prep attach --issue ID --spec FILE --mode interactive|autonomous [--stage-on-approval] [--include-body --json] [--git-only] [--reviewed] [--fresh] [--gate-history N] [--extraction FILE] [--root DIR] [--json]",
+  "usage: faff prep attach --issue ID --spec FILE --mode interactive|autonomous [--stage-on-approval] [--include-body --json] [--git-only] [--reviewed] [--fresh] [--gate-history N] [--extraction FILE] [--assessment FILE] [--root DIR] [--json]",
   "       faff prep attach --issue ID --confirm --comment-id ID [--reviewed-spec FILE] [--root DIR] [--json]",
   "       faff prep attach --issue ID --park [--root DIR] [--json]",
 ].join("\n");
@@ -591,11 +591,17 @@ function cmdPrep(args: string[], depsOverride?: PrepDeps): number {
   const modes = ["--spec", "--confirm", "--park"].filter((f) => values[f] !== undefined);
   if (modes.length !== 1) return bad("exactly one of --spec, --confirm and --park is required");
   if (values["--include-body"] && !values["--json"]) return bad("--include-body requires --json");
-  const stageOnly = ["--stage-on-approval", "--include-body", "--mode", "--git-only", "--reviewed", "--fresh", "--gate-history", "--extraction"].filter((f) => values[f] !== undefined);
+  const stageOnly = ["--stage-on-approval", "--include-body", "--mode", "--git-only", "--reviewed", "--fresh", "--gate-history", "--extraction", "--assessment"].filter((f) => values[f] !== undefined);
   if (modes[0] !== "--spec" && stageOnly.length) return bad(`${stageOnly.join(", ")} only apply with --spec`);
   if (values["--reviewed-spec"] !== undefined && (modes[0] !== "--confirm" || !values["--reviewed-spec"])) return bad("--reviewed-spec FILE requires --confirm", "--reviewed-spec");
   if (modes[0] !== "--confirm" && values["--comment-id"] !== undefined) return bad("--comment-id only applies with --confirm", "--comment-id");
 
+  if (values["--assessment"]) {
+    try {
+      const gate = require("./verification-assessment").assessmentReviewGate(values["--assessment"]);
+      if (gate) { console.log(JSON.stringify({token:"needs-revision",...gate}));return 1; }
+    } catch (error) { return bad(`invalid AC assessment: ${error instanceof Error ? error.message : String(error)}`, "--assessment"); }
+  }
   if (values["--stage-on-approval"] && values["--reviewed"]) return bad("--stage-on-approval applies to the initial stage");
   let gateHistory: number | null = null;
   if (modes[0] === "--spec") {

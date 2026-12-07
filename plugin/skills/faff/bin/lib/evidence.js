@@ -895,7 +895,7 @@ function anchoredAcChecklist(input) {
   const doc = withFaffVersion({ schema_version: 1, all_verified: input.all_verified, all_machine_ac_verified: true, all_human_ac_verified: true });
   if ("criteria" in input) {
     doc.criteria = Array.isArray(input.criteria)
-      ? input.criteria.map((c) => (isObject(c) ? { ...pick(c, ["ac", "verified", "passed"]), ac_id: orNull(c.ac_id), verifications: orNull(c.verifications), human_only: c.human_only === undefined ? false : c.human_only } : c))
+      ? input.criteria.map((c) => (isObject(c) ? { ...pick(c, ["ac", "verified", "passed", "assessment"]), ac_id: orNull(c.ac_id), verifications: orNull(c.verifications), human_only: c.human_only === undefined ? false : c.human_only } : c))
       : input.criteria;
   }
   const rows = Array.isArray(doc.criteria) ? doc.criteria : [];
@@ -948,6 +948,8 @@ function acChecklistWriterViolations(doc, issue) {
   doc.criteria.forEach((c, i) => {
     if (!isObject(c)) return;
     if ((typeof c.ac === "string" && !isOneLine(c.ac)) || (typeof c.verified === "string" && !isOneLine(c.verified))) out.push(`criteria[${i}]: ac and verified must be one line`);
+    const assessmentFault = require("./verification-assessment").assessmentViolation(c);
+    if (assessmentFault) out.push(`criteria[${i}]: ${assessmentFault}`);
     if (!Array.isArray(c.verifications)) return;
     c.verifications.forEach((m, j) => {
       const broken = verificationViolation(m);
@@ -992,6 +994,7 @@ function codeSpan(text) {
 function renderCriterion(c) {
   const id = typeof c.ac_id === "string" ? ` ${codeSpan(c.ac_id)}` : "";
   const lines = [`- [${c.passed ? "x" : " "}]${id} ${c.ac}`, `  Verified: ${c.verified}`];
+  if (c.assessment) lines.push(`  Result: ${require("./verification-assessment").decideAssessment(c.assessment).status}`);
   for (const m of c.verifications || []) lines.push(m.kind === "human" ? "  Method: human" : `  Method: ${m.kind} ${codeSpan(m.locator)}`);
   return lines;
 }

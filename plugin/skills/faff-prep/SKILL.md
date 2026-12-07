@@ -217,9 +217,9 @@ When the deadline fires with no verdict and no outage, interactive prep surfaces
 
 ## Spec quality bar (owned by the producer)
 
-The producer verifies fresh specs against the codebase. Both bundled producers return the self-review severities in their readiness block. Stage requires them on fresh production and retains the confidence returned by the readiness contract. Custom producers may supply the same evidence.
+Producers verify fresh specs against code and return self-review severities in readiness; stage requires these and retains the rating. Apply kernel **Acceptance assessment** in this pass; save facts to `$assessment` and pass `--assessment "$assessment"` to attach/review-round. On `revise`, repair before staging.
 
-What prep still owns around the producer's output:
+Prep also owns:
 
 - **Marker validation** via the consumer-fold (`faff prep attach` stage, see _Spec contract_) before attach (autonomous failure → park; interactive → add the missing marker).
 - **Logging.** Record each producer's findings and resolutions once, alongside prep's decisions. A missing review record is a process failure. Set `prep_log` to the run's `.faff/runs/<run-id>/ISSUE-XX/prep.md` whenever in a run. Outside a run, use `.faff/logs/YYYY-MM-DD/HHMMSS-prep-ISSUE-XX.md` for narrative logging or an empty value for `logging: essential`.

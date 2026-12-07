@@ -99,6 +99,7 @@
     "bin/lib/run-sdk-turns.ts",
     "bin/lib/ac-tool-evidence.ts",
     "bin/lib/ac-verification-policy.ts",
-    "bin/lib/pr-narrative-evidence.ts"
+    "bin/lib/pr-narrative-evidence.ts",
+    "bin/lib/verification-assessment.ts"
   ]
 }

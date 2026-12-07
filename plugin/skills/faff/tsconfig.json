@@ -97,6 +97,8 @@
     "bin/lib/run-request-metrics.ts",
     "bin/lib/run-request-store.ts",
     "bin/lib/run-sdk-turns.ts",
-    "bin/lib/ac-tool-evidence.ts"
+    "bin/lib/ac-tool-evidence.ts",
+    "bin/lib/ac-verification-policy.ts",
+    "bin/lib/pr-narrative-evidence.ts"
   ]
 }

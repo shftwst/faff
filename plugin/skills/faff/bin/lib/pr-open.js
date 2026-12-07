@@ -105,7 +105,7 @@ function parseOpenPrs(stdout) {
         if (!isRecord(e))
             return null;
         const n = e["number"];
-        out.push({ number: typeof n === "number" ? n : null, url: str(e["url"]), baseRefName: str(e["baseRefName"]), headRefOid: str(e["headRefOid"]) });
+        out.push({ number: typeof n === "number" ? n : null, url: str(e["url"]), baseRefName: str(e["baseRefName"]), headRefOid: str(e["headRefOid"]), body: str(e["body"]) });
     }
     return out;
 }
@@ -190,7 +190,10 @@ function humanOnlyIds(stdout) {
         const id = str(row["ac_id"]);
         if (id === null)
             return { fault: "a human-only criterion has no ac_id" };
-        ids.push(id);
+        if (typeof row["text"] !== "string" || !String(row["text"]).trim())
+            return { fault: "a human-only criterion has no source text" };
+        if (require("./ac-verification-policy").criterionPolicy(String(row["text"] ?? ""), true).human_deferral_allowed)
+            ids.push(id);
     }
     return { ids };
 }
@@ -242,6 +245,19 @@ function runPrOpen(opts, deps) {
     const review = deps.readReviewVerdict(runDir, issue);
     if (review !== "pass")
         return done({ token: "refused", exit: 1, cause: "review-not-pass", blockers: [`review verdict is ${review}, not pass`] });
+    let narrative = draft.trimEnd();
+    let needsNarrative = false;
+    try {
+        if (deps.verifyPrNarrative)
+            narrative = deps.sanitize(draft, issue).trimEnd();
+        needsNarrative = deps.needsPrNarrative?.(runDir, issue) === true;
+        const fault = deps.verifyPrNarrative?.(runDir, issue, narrative, false);
+        if (fault)
+            return done({ token: "refused", exit: 1, cause: "pr-content-evidence-stale", blockers: [fault] });
+    }
+    catch {
+        return errored("PR narrative evidence could not be verified");
+    }
     // 5. Governed-run check.
     const status = governedCheck(deps.faff(["commissaire", "contract", "status", "--run-dir", runDir], null, STATUS_TIMEOUT_MS));
     if ("fault" in status)
@@ -291,7 +307,7 @@ function runPrOpen(opts, deps) {
         if (draftRefusal)
             return draftRefusal;
         // 8. The existing PR, before anything outward.
-        const list = deps.gh(["pr", "list", "--head", branch, "--state", "open", "--json", "number,url,baseRefName,headRefOid"]);
+        const list = deps.gh(["pr", "list", "--head", branch, "--state", "open", "--json", "number,url,baseRefName,headRefOid,body"]);
         const prs = list.status === 0 ? parseOpenPrs(list.stdout) : null;
         if (prs === null)
             return errored(`gh-unavailable: gh pr list ${list.status === 0 ? "printed unparseable output" : `exited ${String(list.status)}`}`);
@@ -300,6 +316,11 @@ function runPrOpen(opts, deps) {
             return done({ token: "refused", exit: 1, cause: "open-pr-other-base", blockers: otherBase.map((p) => `open PR ${p.url ?? `#${String(p.number)}`} targets ${p.baseRefName ?? "an unknown base"}, not ${base}`), governed });
         }
         const existing = prs[0] ?? null;
+        if (existing && needsNarrative) {
+            const fault = deps.verifyPrNarrative?.(runDir, issue, existing.body, true);
+            if (fault)
+                return done({ token: "refused", exit: 1, cause: "pr-content-evidence-stale", blockers: [fault] });
+        }
         if (existing !== null && governed && deps.prCreateGrantState(runDir, issue, base) !== "valid-grant") {
             return done({ token: "needs-human", exit: 3, cause: `already-open-ungranted: open PR ${existing.url ?? `#${String(existing.number)}`} has no valid pr-create grant on this governed run`, governed });
         }
@@ -380,6 +401,14 @@ function runPrOpen(opts, deps) {
             catch (e) {
                 return errored(`cannot render the committed acceptance checklist: ${e instanceof Error ? e.message : String(e)}`);
             }
+        }
+        try {
+            const fault = deps.verifyPrNarrative?.(runDir, issue, narrative, false, dest);
+            if (fault)
+                return done({ token: "refused", exit: 1, cause: "pr-content-evidence-stale", blockers: [fault] });
+        }
+        catch {
+            return errored("committed PR narrative evidence could not be verified");
         }
         // 12. Push, bracketed on a governed run.
         const pushEffect = JSON.stringify([{ kind: "push", target: branch, reversible: true }]);
@@ -470,6 +499,30 @@ function spawned(r) {
 function defaultDeps(cwd) {
     let tmpDir = null;
     return {
+        needsPrNarrative: (runDir, issue) => {
+            try {
+                return require("./pr-narrative-evidence").needsPrNarrativeProof(JSON.parse(fs.readFileSync(path.join(runDir, issue, "ac-checklist.json"), "utf8")));
+            }
+            catch {
+                return false;
+            }
+        },
+        verifyPrNarrative: (runDir, issue, body, published, anchorDest) => {
+            const read = (name) => {
+                try {
+                    const raw = anchorDest ? childProcess.spawnSync("git", ["show", `HEAD:${anchorDest}${name}`], { cwd, encoding: "utf8" }).stdout
+                        : fs.readFileSync(path.join(runDir, issue, name), "utf8");
+                    return JSON.parse(raw ?? "");
+                }
+                catch {
+                    return null;
+                }
+            };
+            const checklist = read("ac-checklist.json");
+            if (anchorDest && checklist === null)
+                return "committed AC checklist is unavailable";
+            return require("./pr-narrative-evidence").prNarrativeProblem(checklist, read("ac-tool-evidence.json"), issue, body, published);
+        },
         git: (args) => spawned(childProcess.spawnSync("git", args, { cwd, encoding: "utf8", timeout: DEFAULT_TIMEOUT_MS })),
         gh: (args) => spawned(ghApi.runGh(args, { timeout: 60000 })),
         faff: (args, input, timeoutMs) => spawned(childProcess.spawnSync(process.execPath, [FAFF_BIN, ...args], input === null ? { cwd, encoding: "utf8", timeout: timeoutMs } : { cwd, encoding: "utf8", timeout: timeoutMs, input })),

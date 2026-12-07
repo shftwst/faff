@@ -345,6 +345,7 @@ function readAcComplete(runDir, issue, specContext) {
   catch { return false; }                                                // fail-closed
   if (!j || typeof j !== "object") return false;
   if (require("./ac-tool-evidence").readToolEvidenceAgainstSpec(path.join(runDir, issue), j, issue, specContext).length) return false;
+  if (require("./pr-narrative-evidence").readPrNarrativeProblem(path.join(runDir, issue), issue, specContext?.prBody ?? null, specContext?.publishedPr === true)) return false;
   const aggregate = j.all_verified === true || j.ac_complete === true;   // schema-1 signal, unchanged
   if (!("criteria" in j)) return aggregate;                              // schema-1 path
   if (!Array.isArray(j.criteria)) return false;                          // malformed → fail-closed
@@ -361,6 +362,8 @@ function readAcComplete(runDir, issue, specContext) {
 function readAcFloor(runDir, issue, humanOnly, specContext) {
   if (readAcComplete(runDir, issue, specContext)) return { complete: true, called_out: [] };
   const blocked = { complete: false, called_out: [] };
+  const narrativeProblem = require("./pr-narrative-evidence").readPrNarrativeProblem(path.join(runDir, issue), issue, specContext?.prBody ?? null, specContext?.publishedPr === true);
+  if (narrativeProblem) return { ...blocked, reason: narrativeProblem };
   if (!humanOnly || humanOnly.unattended !== true) return blocked;
   let doc;
   try { doc = JSON.parse(fs.readFileSync(path.join(runDir, issue, "ac-checklist.json"), "utf8")); }
@@ -371,7 +374,7 @@ function readAcFloor(runDir, issue, humanOnly, specContext) {
   const listed = new Set(humanOnly.ids.map((id) => id.toLowerCase()));
   const pending = doc.criteria.filter((c) => !c || c.passed !== true);
   if (pending.length === 0) return blocked; // nothing to call out: an all-passed list under all_verified:false stays inconsistent
-  const skippable = (c) => c && typeof c.ac_id === "string" && listed.has(c.ac_id.toLowerCase())
+  const skippable = (c) => c && require("./ac-verification-policy").criterionPolicy(c.ac || "", true).human_deferral_allowed && typeof c.ac_id === "string" && listed.has(c.ac_id.toLowerCase())
     && Array.isArray(c.verifications) && c.verifications.length > 0
     && c.verifications.every((v) => v && v.kind === "human");
   if (!pending.every(skippable)) return blocked;

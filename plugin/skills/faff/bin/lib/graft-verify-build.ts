@@ -50,8 +50,8 @@ export async function cmdGraftVerifyBuild(args: string[]): Promise<number> {
   });
 }
 
-export const RECORD_CRITERIA_USAGE = "usage: faff graft record-criteria --worktree DIR --issue ID --spec FILE --run-dir DIR --builder-sha SHA256 < JSON array of {ac_id, verified: string (observation), passed: boolean, verifications: [method, ...]}";
-const RECORD_SPEC = { ...SPEC, flags: { ...SPEC.flags, "--builder-sha": { arity: 1 } } };
+export const RECORD_CRITERIA_USAGE = "usage: faff graft record-criteria --worktree DIR --issue ID --spec FILE --run-dir DIR --builder-sha SHA256 [--pr-body FILE] < JSON array of {ac_id, verified: string (observation), passed: boolean, verifications: [method, ...]}";
+const RECORD_SPEC = { ...SPEC, flags: { ...SPEC.flags, "--builder-sha": { arity: 1 }, "--pr-body": { arity: 1 } } };
 
 export function cmdRecordCriteria(args: string[]): number {
   const { values, errors } = argv.parseArgs(args, RECORD_SPEC);
@@ -98,8 +98,8 @@ export function cmdRecordCriteria(args: string[]): number {
     const grades = new Map();
     for (const row of rows) {
       if (!row || typeof row.ac_id !== "string" || grades.has(row.ac_id) || typeof row.passed !== "boolean" ||
-          typeof row.verified !== "string" || !Array.isArray(row.verifications) || !row.verifications.length) {
-        return { refused: ["each grade needs a unique ac_id, verified as a string describing the observed result, passed as a boolean, and a nonempty verifications array"] };
+          typeof row.verified !== "string" || !Array.isArray(row.verifications) || (!row.verifications.length && (row.passed || row.outcome !== "unverified"))) {
+        return { refused: ["each grade needs a unique ac_id, verified as a string describing the observed result, passed as a boolean, and verification methods (or outcome unverified with an empty array)"] };
       }
       grades.set(row.ac_id, row);
     }
@@ -111,6 +111,13 @@ export function cmdRecordCriteria(args: string[]): number {
       const row = grades.get(ac_id);
       if (!row) return { refused: ["missing or mismatched criterion ID"] };
       grades.delete(ac_id);
+      const policy = require("./ac-verification-policy").criterionPolicy(text, human_only);
+      if (policy.authoring_problem) return { refused: [policy.authoring_problem] };
+      if (!human_only && row.verifications.some((method: {kind?: string}) => method?.kind === "human")) {
+        return { refused: ["a machine-checkable criterion cannot become human QA; record the failed check or an unverified outcome"] };
+      }
+      if (row.outcome !== undefined && !["passed", "failed", "unverified"].includes(row.outcome)) return { refused: ["outcome must be passed, failed or unverified"] };
+      if (row.outcome !== undefined && row.passed !== (row.outcome === "passed")) return { refused: ["passed must agree with outcome"] };
       const methods = [];
       for (const method of row.verifications) {
         if (method?.kind === "tool") {
@@ -121,11 +128,26 @@ export function cmdRecordCriteria(args: string[]): number {
           } catch (error) { return { refused: [error instanceof Error ? error.message : "tool evidence could not be prepared"] }; }
         } else methods.push(method);
       }
+      if (policy.pr_content && row.passed) {
+        if (!values["--pr-body"]) return { refused: ["passing PR-content criteria require --pr-body with the prepared narrative"] };
+        try {
+          const pr = require("./pr-body");
+          const narrative = pr.sanitizePrBody(fs.readFileSync(values["--pr-body"], "utf8"), issue).trimEnd();
+          if (/^ {0,3}##[ \t]+Acceptance Criteria[ \t#]*$/im.test(narrative)) return { refused: ["the prepared narrative must omit the generated Acceptance Criteria section"] };
+          if (redactKnownSecrets(narrative, secrets) !== narrative) return { refused: ["the prepared narrative contains a secret value"] };
+          const artifact = require("./pr-narrative-evidence").prNarrativeArtifact(issue, narrative);
+          writeEvidenceFile(issueDir, "pr-narrative.json", artifact);
+          const prepared = prepareToolEvidence({ issue, builderSha: verified.builder_sha256, acId: ac_id,
+            verified: redactKnownSecrets(row.verified, secrets), passed: true,
+            method: {kind:"tool",tool:"interaction",artifact:"pr-narrative.json",media_type:"application/json"}, issueDir });
+          toolEntries.push(prepared.entry); methods.push(prepared.method);
+        } catch { return { refused: ["the prepared PR narrative could not be bound to its grade"] }; }
+      }
       if (human_only && (row.passed ? !methods.some(method => method?.kind === "tool") || methods.some(method => method?.kind === "human")
           : !methods.some(method => method?.kind === "tool") && (methods.length !== 1 || methods[0]?.kind !== "human"))) {
         return { refused: ["a human-verifiable criterion needs anchored tool evidence to pass, or an unchecked human verification"] };
       }
-      criteria.push({ ac_id, human_only, ac: text, verified: row.verified, passed: row.passed, verifications: methods });
+      criteria.push({ ac_id, human_only, ac: text, verified: row.outcome === "unverified" ? "Unverified: " + row.verified : row.verified, passed: row.passed, verifications: methods.length ? methods : null });
     }
     const input = criteria.length ? { all_verified: criteria.every(row => row.passed), criteria } : { all_verified: true };
     if (toolEntries.length) {

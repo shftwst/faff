@@ -153,7 +153,7 @@ function cmdMergeGate(args) {
   if (!repo) { process.stderr.write("faff merge-gate: cannot resolve repo slug (gh repo view failed)\n"); return 2; }
   // headRefName (FAFF-383): the branch-delete observe target, derived mechanically alongside the
   // identity fetch that already runs on every path — never a second gh call.
-  const prFields = "headRefOid,headRefName,baseRefName,state,url,number,mergeCommit";
+  const prFields = "headRefOid,headRefName,baseRefName,state,url,number,mergeCommit,body";
   const hv = ghJson(["pr", "view", String(pr), "--json", prFields]);
   if (!hv.ok || !hv.data || !hv.data.headRefOid) { process.stderr.write(`faff merge-gate: cannot establish PR identity for #${pr}: ${hv.stderr}\n`); return 2; }
   // FAFF-1212: a governed run's legs need the PR's base (and, under --delete-branch, head) ref from this
@@ -208,7 +208,7 @@ function cmdMergeGate(args) {
   // — an already-merged PR whose AC/review/(at-L4)holdout/integrity cannot be re-proven refuses (exit
   // 1) and writes no merge-record.json. Never spawns `gh pr merge` either way.
   if (hv.data.state === "MERGED") {
-    return alreadyMergedReconcile(emit, runDir, issue, pr, headSha, level, integrity, humanOnly, landedCommit(hv.data, repo, pr, headSha, hv.data.baseRefName), { cwd, headSha });
+    return alreadyMergedReconcile(emit, runDir, issue, pr, headSha, level, integrity, humanOnly, landedCommit(hv.data, repo, pr, headSha, hv.data.baseRefName), { cwd, headSha, prBody: hv.data.body ?? null, publishedPr: true });
   }
 
   // FAFF-1077: the stacked-dependency merge-order interlock. ADDITIVE — it can only push the
@@ -237,7 +237,7 @@ function cmdMergeGate(args) {
   const decisionGrant = andGrants(...legChecks.map((c) => c.state));
   const grantReport = legReport(legChecks);
   // FAFF-1475: a stacked-dependency rebase can advance the head, so the skip evidence is read again at the head being merged.
-  const acFloor = readAcFloor(runDir, issue, headSha === anchorHeadSha ? humanOnly : readAnchoredHumanOnly(cwd, repo, runDir, issue, headSha, ledgerLevel), { cwd, headSha });
+  const acFloor = readAcFloor(runDir, issue, headSha === anchorHeadSha ? humanOnly : readAnchoredHumanOnly(cwd, repo, runDir, issue, headSha, ledgerLevel), { cwd, headSha, prBody: hv.data.body ?? null, publishedPr: true });
   const floor = {
     ac_complete: acFloor.complete,
     review_verdict: readReviewVerdict(runDir, issue),
@@ -254,7 +254,7 @@ function cmdMergeGate(args) {
     dependency_gate: interlock.gate,
   };
   const { verdict, blockers: floorBlockers } = decideFloor(floor);
-  const blockers = [...floorBlockers, ...grantReport.blockers];
+  const blockers = [...floorBlockers, ...grantReport.blockers, ...(acFloor.reason ? [acFloor.reason] : [])];
   const result = { verdict, blockers, merged: false, ci_state: ci.ci_state, head_sha: headSha, ci_detail: ci.detail, integrity: integrity.display, ac_called_out: acFloor.called_out, holdout_posture: holdoutLeg.holdout_posture, holdout_missing: holdoutLeg.holdout_missing, holdout_fault: holdoutLeg.holdout_fault, ...(grantReport.details.length ? { commissaire_grants: grantReport.details } : {}) };
   // FAFF-1077: surface the interlock's owner-park intent (never enacted here) and any transient
   // note so the owning layer can escalate a "leave pr-open" refuse to a park at the merge locus.
@@ -298,6 +298,18 @@ function cmdMergeGate(args) {
     }
   }
   if (mode === "check-only") return emit({ ...result, verdict: "merge-ok" }, 0);
+
+  if (!(interactive && humanOverride)) {
+    let needsNarrative = false;
+    try { needsNarrative = require("./pr-narrative-evidence").needsPrNarrativeProof(JSON.parse(fs.readFileSync(path.join(runDir, issue, "ac-checklist.json"), "utf8"))); } catch { /* The AC floor already refuses an unreadable checklist. */ }
+    if (needsNarrative) {
+      const fresh = ghJson(["pr", "view", String(pr), "--json", "headRefOid,body"]);
+      const problem = fresh.ok && fresh.data?.headRefOid === headSha
+        ? require("./pr-narrative-evidence").readPrNarrativeProblem(path.join(runDir, issue), issue, fresh.data.body ?? null, true)
+        : "PR identity or narrative could not be refreshed before merge";
+      if (problem) return emit({ ...result, verdict: "refuse", blockers: [problem] }, 1);
+    }
+  }
 
   // Head pin (FAFF-376): --match-head-commit makes the forge itself refuse any merge whose live head no
   // longer equals `headSha` — the SAME variable CI was classified against (:observed sha). Gate-composed,

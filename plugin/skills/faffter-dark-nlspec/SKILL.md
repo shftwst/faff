@@ -180,9 +180,9 @@ Temporal anchors where relevant: "At the time of writing, library X does not sup
 
 A testable checklist that **mirrors the body sections 1:1**. The closed-loop rule:
 
-- Every WHY/WHAT/HOW section that introduces a requirement gets a matching DONE item
-- Missing DONE items reveal untestable requirements — the spec has a gap
-- Orphaned DONE items reveal ungrounded requirements — the body has a gap
+- WHY/WHAT/HOW delivery requirements and constraints get matching DONE items; execution bookkeeping stays separate
+- Missing delivery checks reveal a spec gap
+- Orphaned DONE items reveal a body gap
 
 Format:
 
@@ -203,11 +203,9 @@ Format:
 - [ ] Concurrent expiry + renewal race condition handled per pseudocode
 ```
 
-Each item must be concrete enough to write a test against. "Works correctly" is not a DONE item. "Returns 401 with body `{ error: "session_expired" }`" is.
-
 Put a check the running system cannot show (a repository test file passing, a symbol being exported) in its own DONE item, apart from any CLI or HTTP behaviour. `faff dod classify` sends such an item to the review/merge test floor, so behaviour stated in the same item is not judged by the holdout.
 
-Tag a done-item only a person can check with `needs-human: <reason>`, after any `[ac-N]` id. Every other done-item must be machine-checkable.
+DONE checks delivered work; follow-up filing belongs under Follow-up tickets. Separate facts from approval. Human QA uses `needs-human: <reason>`; consent uses `needs-human: approval: <who and what>`. Verify existing consent. Failed checks stay failed.
 
 **Eval coverage.** If the work introduces or changes an LLM-judgement seam, a DONE item registers its grader `KIND` + ≥1 eval case + the seam-registry row in this same ticket — all autonomous-doable. Recording/accepting the baseline value is a separate human-supervised step and is never required by this DONE item.
 

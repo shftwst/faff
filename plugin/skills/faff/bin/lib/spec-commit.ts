@@ -30,7 +30,7 @@ export type SpecResult = {
   commit?: string | undefined;
   source_check?: string | undefined;
   differs?: string[] | undefined;
-  criteria?: { text: string; ac_id: string; human_only: boolean }[];
+  criteria?: { text: string; ac_id: string; human_only: boolean; verification_stage?: string }[];
   builder_sha256?: string;
   warnings?: string[] | undefined;
   commit_subject_scheme?: string | undefined;

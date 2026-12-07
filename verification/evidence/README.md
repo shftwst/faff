@@ -131,3 +131,5 @@ cross-link rather than merge.
   longer holds).
 
 - **v0.4, 2026-12-06.** New `tool` verification method and optional `ac-tool-evidence.json` artifact envelope. Schema package lands before the runtime writer. Human-verifiable classification is preserved; AI verification is distinct from human sign-off.
+
+2026-12-07: v0.4 optionally records closed AC assessment facts. Schema lands before runtime writers. Historical documents remain valid; no existing enum or event vocabulary changes.

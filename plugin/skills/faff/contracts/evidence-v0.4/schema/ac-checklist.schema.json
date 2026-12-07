@@ -86,6 +86,63 @@
           "human_only": {
             "type": "boolean",
             "description": "Human-verifiable source classification. Successful tool-backed checks can pass without claiming human sign-off. This field grants no merge exemption."
+          },
+          "assessment": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "purpose",
+              "kind",
+              "alignment",
+              "evidence"
+            ],
+            "properties": {
+              "purpose": {
+                "enum": [
+                  "delivery",
+                  "workflow"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "machine",
+                  "human-qa",
+                  "approval"
+                ]
+              },
+              "alignment": {
+                "enum": [
+                  "consistent",
+                  "conflict"
+                ]
+              },
+              "evidence": {
+                "enum": [
+                  "satisfied",
+                  "violated",
+                  "unavailable"
+                ]
+              },
+              "conflict": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "requirement_ref",
+                  "scope_ref"
+                ],
+                "properties": {
+                  "requirement_ref": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "scope_ref": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "description": "Assessment facts for the shared verification decision. Outcome is derived, never selected from prose. A scope conflict needs requirement and scope references. Optional for legacy records."
           }
         }
       },

@@ -131,7 +131,7 @@ For that confirmed source use its digest. With either transport, act on the retu
 | `action` | Autonomous | Interactive |
 |---|---|---|
 | `approve` | Complete the approved attachment below, then apply the confidence gate | Same |
-| `fix-and-rerun` | Apply the lensed fixes in place, re-rate, re-review | Same, surfacing the objections |
+| `fix-and-rerun` | Fix spec and verified tracker links, re-rate, re-review | Same, surfacing the objections |
 | `park` | Park protocol with `cause`, plus the carried design-lens block when `carried_design_objections` is non-empty | Surface `cause` with `summary` and `cap`; the human decides |
 | `judge` | _Spec-review judge_ below | Never returned |
 | `re-slice` | _L4 autonomous re-slice_ below | Never returned |
@@ -148,7 +148,7 @@ A present human may ratify a `major` or `minor` design-lens objection to a speci
 | “The migration has no rollback.” | No. It disputes implementation. |
 | “Postgres is fine, but the schema will lock the table.” | No. Mixed or ambiguous claims stay in review. |
 
-Show all three choices to the human for every qualifying claim, even below the cap. Ask "Revise the spec, park as needs-human if the round cap is reached, or ratify this named choice?" Keep ordinary revision/park routing for critical, implementation-level or unclear objections. Methodology `reject-approach` follows the plot route. Autonomous prep never offers ratify or adds a tag.
+Show all three choices to the human for every qualifying claim, even below the cap. Ask "Revise the spec, park as needs-human if the round cap is reached, or ratify this named choice?" Keep ordinary revision/park routing for critical, implementation-level or unclear objections. Methodology follows the computed route. Autonomous prep never offers ratify or adds a tag.
 
 Only an explicit human ratification authorises these steps:
 

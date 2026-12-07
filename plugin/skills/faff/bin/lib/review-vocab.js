@@ -11,6 +11,7 @@
 
 const SPEC_REVIEW_VERDICTS = ["approve", "revise", "reject-approach", "needs-human", "unavailable"];
 const SPEC_REVIEW_LENSES = ["architectural", "infosec", "methodology", "QA"];
+const SPEC_REVIEW_REMEDIATIONS = ["revise-spec", "reslice"];
 const SPEC_REVIEW_SEVERITIES = ["blocker", "major", "minor"];
 const REVIEW_DISPOSITIONS = ["fixed", "refuted", "accepted-risk", "open"];
 const REVIEW_SEVERITIES = ["critical", "major", "minor", "observation"];
@@ -22,4 +23,4 @@ function reviewVerdictInput(text) {
   return fence ? fence[1] : text;
 }
 
-module.exports = { reviewVerdictInput, REVIEW_DISPOSITIONS, REVIEW_FINDING_SOURCES, REVIEW_SEVERITIES, SPEC_REVIEW_LENSES, SPEC_REVIEW_SEVERITIES, SPEC_REVIEW_VERDICTS };
+module.exports = { SPEC_REVIEW_REMEDIATIONS, reviewVerdictInput, REVIEW_DISPOSITIONS, REVIEW_FINDING_SOURCES, REVIEW_SEVERITIES, SPEC_REVIEW_LENSES, SPEC_REVIEW_SEVERITIES, SPEC_REVIEW_VERDICTS };

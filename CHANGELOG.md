@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.47.1](https://github.com/shftwst/faff/compare/faff--v0.47.0...faff--v0.47.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **audit:** detect post-open gaps at every sentry check ([#1455](https://github.com/shftwst/faff/issues/1455)) ([b6c81d0](https://github.com/shftwst/faff/commit/b6c81d0839ae255cc527e44cd013a61441d4fc1d))
+* **custody:** return checkpoint ledger write receipts ([#1456](https://github.com/shftwst/faff/issues/1456)) ([659c65b](https://github.com/shftwst/faff/commit/659c65ba9562c60c2b2913ad5ac734988769770b))
+* **events:** preserve destination scope while staging anchors ([#1459](https://github.com/shftwst/faff/issues/1459)) ([387ebd0](https://github.com/shftwst/faff/commit/387ebd0db212c487cec3f96d62067f3c828afda4))
+* **prep:** count unresolved self-review findings in the confidence cap ([#1460](https://github.com/shftwst/faff/issues/1460)) ([d580068](https://github.com/shftwst/faff/commit/d580068c79868f66dbb236b10129aa378f904a4c))
+* **spec-review:** distinguish metadata revisions from unsound slices ([#1462](https://github.com/shftwst/faff/issues/1462)) ([a6f241f](https://github.com/shftwst/faff/commit/a6f241f056288679f840483fcba257081644395b))
+* **spec-review:** distinguish transport failures and explain deadlines ([#1461](https://github.com/shftwst/faff/issues/1461)) ([c669962](https://github.com/shftwst/faff/commit/c66996265f79cb03c08eb99819c33db82a766db9))
+* **summary:** show prep parks, holds and recorded PRs ([#1454](https://github.com/shftwst/faff/issues/1454)) ([8fe5c9b](https://github.com/shftwst/faff/commit/8fe5c9bcb4d00d3ff2d69c8b105fe0d7007453d2))
+* **worktree:** preserve requested slash-separated branch names ([#1458](https://github.com/shftwst/faff/issues/1458)) ([3bafe3f](https://github.com/shftwst/faff/commit/3bafe3fcde68075f0805a60153994356c93d71a8))
+
 ## [0.47.0](https://github.com/shftwst/faff/compare/faff--v0.46.0...faff--v0.47.0) (2026-12-05)
 
 

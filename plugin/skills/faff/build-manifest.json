@@ -14,7 +14,7 @@
   },
   "inputs": {
     "bin/lib/ac-tool-evidence.ts": "f252966c0e2a85e1b1cf4c124c2447ecfedef601204affb671dcdb8226ed4879",
-    "bin/lib/ac-verification-policy.ts": "5ee469fb684c923b8ef997cb5046ecbffaed741dd8f3111c98aac5a71c744440",
+    "bin/lib/ac-verification-policy.ts": "155c409e943d0bb46a6b688b6a095e78f22985e4cd7d5d1cbf1ab2f35883bee8",
     "bin/lib/adr-finalize.ts": "45f03c97080731088843836131d43cb7b989794f43319a3f0c10719f337f2959",
     "bin/lib/adr-promotion.ts": "555808b190c81e670d79feca4b842f593d8ae1eee3908b7f57da5927801bebf0",
     "bin/lib/build-queue-partition.ts": "90d0d46ca6183ce3ceedac2807a89529a025625936f38fa27ca0e6c0698416bc",
@@ -99,7 +99,7 @@
   },
   "outputs": {
     "bin/lib/ac-tool-evidence.js": "32972b8fcd538f2cd172d678c412579a143e3435f4bdfcc47d21461883987957",
-    "bin/lib/ac-verification-policy.js": "54f41c8e1401b6fbf097306dfad383023b972109f9fa58fead7123e7ecd3fca8",
+    "bin/lib/ac-verification-policy.js": "fdef5235223ffc36b97aa4d4fdd37849efa19b220455319f80096d8bee5d9f1a",
     "bin/lib/adr-finalize.js": "3f3abd53e46cd2121b7bc3a44ac14c12ea91d3493e4f68c68f1b3da9c2a77c61",
     "bin/lib/adr-promotion.js": "453e6ab3a018e2f2e72a8170dac761985dda2726864c20529d2fce2d62c9c8d4",
     "bin/lib/build-queue-partition.js": "ad4128e8032bb6642ca6765a750e82825521ea8d8e22ca8e9895b088774c2e9e",
@@ -182,5 +182,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "1c2ef245b6b85d66a7f179b8981db8586b2a9d6e742fb2e16e9c1197142f144a"
+  "output_digest": "fffefad306514ea0d8be9ed06c8f6e7ba1d368c20534878023503c9136d7a635"
 }

@@ -75,9 +75,9 @@ Motivation to verifiable done, in four phases. Every non-trivial decision carrie
 
 ### 4. DONE — Definition of Done (closed-loop)
 
-- Write `- [ ]` checkboxes. Each WHY/WHAT/HOW requirement has a testable DONE item, and each item maps back to a requirement.
+- Map WHY/WHAT/HOW delivery requirements and constraints to testable `- [ ]` items. Keep execution bookkeeping outside DONE.
 - Put a check the running system cannot show (a repository test file passing, a symbol being exported) in its own DONE item, apart from any CLI or HTTP behaviour. `faff dod classify` sends such an item to the review/merge test floor, so behaviour stated in the same item is not judged by the holdout.
-- Separate facts, entry conditions and approval. PR text, git and tracker relations are checkable. Human QA uses `needs-human: <reason>`; consent uses `needs-human: approval: <who and what>`. Cite existing approval. Never relabel failed checks human-only.
+- DONE checks delivered work; follow-up filing belongs under Follow-up tickets. Separate facts from approval. Human QA uses `needs-human: <reason>`; consent uses `needs-human: approval: <who and what>`. Verify existing consent. Failed checks stay failed.
 - **Eval coverage.** If the work introduces or changes an LLM-judgement seam, add a DONE item to register its grader `KIND` + ≥1 eval case + the seam-registry row in this same ticket (recording the baseline value is a separate human step, never blocked on here).
 - If the work spans a structural boundary (two independent concerns), recommend a split instead of speccing both.
 

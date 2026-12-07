@@ -759,7 +759,9 @@ test("record-criteria joins observations by ID against the exact graded builder 
   assert.match(record([{ ...first, verified: true }, second]).stderr, /verified as a string/);
   const destination = join(f.rd, "EX-3", "ac-checklist.json");
   const before = readFileSync(destination, "utf8");
-  const full = [first, second].map((r, i) => ({ ...r, ac: criteria[i].text }));
+  const summary = JSON.parse(before);
+  assert.deepEqual([summary.all_verified, summary.all_machine_ac_verified, summary.all_human_ac_verified], [false, true, false]);
+  const full = [first, second].map((r, i) => ({ ...r, ac: criteria[i].text, human_only: criteria[i].human_only }));
   const legacy = spawnSync("node", [CLI, "evidence", "write", "ac-checklist", "--issue", "EX-3", "--run-dir", f.rd],
     {cwd:f.main, encoding:"utf8", input:JSON.stringify({all_verified:false, criteria:full})});
   assert.equal(legacy.status, 0, legacy.stderr);

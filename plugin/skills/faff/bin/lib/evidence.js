@@ -889,12 +889,15 @@ const orNull = (v) => (v === undefined ? null : v);
 // `criteria` present only when the input carries it; each criterion carries `ac_id` and
 // `verifications`, null when the input omits them.
 function anchoredAcChecklist(input) {
-  const doc = withFaffVersion({ schema_version: 1, all_verified: input.all_verified });
+  const doc = withFaffVersion({ schema_version: 1, all_verified: input.all_verified, all_machine_ac_verified: true, all_human_ac_verified: true });
   if ("criteria" in input) {
     doc.criteria = Array.isArray(input.criteria)
-      ? input.criteria.map((c) => (isObject(c) ? { ...pick(c, ["ac", "verified", "passed"]), ac_id: orNull(c.ac_id), verifications: orNull(c.verifications) } : c))
+      ? input.criteria.map((c) => (isObject(c) ? { ...pick(c, ["ac", "verified", "passed"]), ac_id: orNull(c.ac_id), verifications: orNull(c.verifications), human_only: c.human_only === undefined ? false : c.human_only } : c))
       : input.criteria;
   }
+  const rows = Array.isArray(doc.criteria) ? doc.criteria : [];
+  doc.all_machine_ac_verified = rows.filter(c => !isObject(c) || c.human_only !== true).every(c => isObject(c) && c.passed === true);
+  doc.all_human_ac_verified = rows.filter(c => isObject(c) && c.human_only === true).every(c => c.passed === true);
   return doc;
 }
 
@@ -932,6 +935,11 @@ function acChecklistWriterViolations(doc, issue) {
   const out = [];
   const everyPassed = doc.criteria.every((c) => isObject(c) && c.passed === true);
   if (doc.all_verified !== everyPassed) out.push("all_verified: must equal every criterion passed");
+  for (const [field, human] of [["all_machine_ac_verified", false], ["all_human_ac_verified", true]]) {
+    const expected = doc.criteria.filter(c => (isObject(c) && c.human_only === true) === human)
+      .every(c => isObject(c) && c.passed === true);
+    if (Object.hasOwn(doc, field) && doc[field] !== expected) out.push(`${field}: must match its criterion results`);
+  }
   out.push(...acIdViolations(doc.criteria, issue));
   doc.criteria.forEach((c, i) => {
     if (!isObject(c)) return;

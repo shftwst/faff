@@ -19,6 +19,8 @@ license to relax the validator.
 | [`v0.2/`](v0.2/) | current | Adds the `chain-head.json` witness artifact, the `faff events verify` / `faff events anchor` verbs, and governance-check's sixth `integrity` leg — the hash-chain anchoring/verification surface FAFF-568 shipped after v0.1 was approved. v0.1's nine pages are otherwise unchanged; see `v0.2/conformance.md` for the six-leg conformance statement FAFF-610's Action should cite going forward. |
 | [`v0.3/`](v0.3/) | current | A closed schema for every file a per-PR anchor can hold, the anchor manifest, and the read-only `faff evidence validate` command (FAFF-1256, slice 1 of FAFF-1255). A copy ships with the plugin. Enforced since FAFF-1261: the mint refuses and CI fails a non-conforming anchor. Changes follow the versioning rule below. |
 
+| [`v0.4/`](v0.4/) | current tool-verification extension | Adds browser, vision and interaction verification methods with digest-bound artifact envelopes. Existing v0.3 anchors remain readable. |
+
 Each version directory is a **full, self-contained description of its own scope** —
 `v0.2/` does not restate v0.1's unchanged pages; it documents only what's new and points
 back to `v0.1/` for everything else. `v0.1/conformance.md` stays on disk unedited as the
@@ -127,3 +129,5 @@ cross-link rather than merge.
   shipped at landing time. Chain construction documented as normative; chain
   anchoring/verification explicitly out of scope (see v0.2 above — that exclusion no
   longer holds).
+
+- **v0.4, 2026-12-06.** New `tool` verification method and optional `ac-tool-evidence.json` artifact envelope. Schema package lands before the runtime writer. Human-verifiable classification is preserved; AI verification is distinct from human sign-off.

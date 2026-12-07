@@ -1,0 +1,234 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "faff/evidence/v0.4/holdout-anchored",
+  "title": "<anchor-dir>/holdout.json",
+  "description": "The code-blind holdout verdict with per-criterion detail. Cross-field rules (verdict vs exercised/expected/observed/reason) and the 2000-character limit are writer-only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "issue",
+    "aggregate",
+    "code_blind",
+    "spawner_attested",
+    "attestation",
+    "violations",
+    "criteria"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "enum": [
+        1
+      ],
+      "description": "evidence document version; stamped by the writer"
+    },
+    "faff_version": {
+      "type": "string",
+      "description": "faff plugin release version that wrote this document (FAFF-1395); \"unknown\" when unresolved; absent on documents written before FAFF-1395"
+    },
+    "issue": {
+      "type": "string",
+      "description": "the issue the verdict was produced for"
+    },
+    "aggregate": {
+      "type": "string",
+      "enum": [
+        "meets-spec",
+        "gaps",
+        "fails",
+        "needs-human"
+      ]
+    },
+    "code_blind": {
+      "type": "boolean"
+    },
+    "spawner_attested": {
+      "type": "boolean"
+    },
+    "attestation": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "spawner",
+        "withheld",
+        "preflight"
+      ],
+      "properties": {
+        "spawner": {
+          "type": "string"
+        },
+        "withheld": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "repo",
+            "worktree_cwd",
+            "diff"
+          ],
+          "properties": {
+            "repo": {
+              "type": "boolean"
+            },
+            "worktree_cwd": {
+              "type": "boolean"
+            },
+            "diff": {
+              "type": "boolean"
+            }
+          }
+        },
+        "preflight": {
+          "type": "string"
+        }
+      }
+    },
+    "violations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "text",
+          "holdout",
+          "class",
+          "verdict",
+          "evidence_present",
+          "exercised",
+          "expected",
+          "observed",
+          "evidence_ref",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "<source>:<index> from `faff dod classify`"
+          },
+          "text": {
+            "type": "string"
+          },
+          "holdout": {
+            "type": "boolean"
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "scenario",
+              "assertion",
+              "prose"
+            ]
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "met",
+              "unmet",
+              "needs-human"
+            ]
+          },
+          "evidence_present": {
+            "type": "boolean"
+          },
+          "exercised": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "observed": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidence_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "FAFF-1292: the machine-readable per-criterion code on a needs-human criterion explaining why it could not be machine-judged (human-only | no-surface | wire-error | credentials-unavailable | env-not-ready); non-null iff verdict is needs-human. Absent on documents written before FAFF-1292. The closed enum and the cross-field rules are a writer/validator concern, not a schema constraint."
+          }
+        }
+      }
+    },
+    "delegated": {
+      "type": "array",
+      "description": "criteria the holdout judge did not judge, each with the verifier that covers it; optional, written by FAFF-1291 from `faff dod classify`. The tier and verifier pairing (delegated with ac-checklist, integration with review-merge-floor) is a writer and validator rule, not a schema constraint.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "text",
+          "holdout",
+          "verification_tier",
+          "verifier",
+          "ac_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(scenarios|done):[1-9][0-9]*$",
+            "description": "<source>:<index> from `faff dod classify`"
+          },
+          "text": {
+            "type": "string"
+          },
+          "holdout": {
+            "type": "boolean"
+          },
+          "verification_tier": {
+            "type": "string",
+            "enum": [
+              "delegated",
+              "integration"
+            ]
+          },
+          "verifier": {
+            "type": "string",
+            "enum": [
+              "ac-checklist",
+              "review-merge-floor"
+            ]
+          },
+          "ac_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the qualified ac_id for a done row when the record's issue is an issue id; otherwise null"
+          }
+        }
+      }
+    }
+  }
+}

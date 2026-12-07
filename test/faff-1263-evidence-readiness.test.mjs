@@ -241,7 +241,7 @@ test("exit 2 when the bundled manifest is unavailable, even with an empty window
   try {
     repo.commit("init");
     execFileSync("cp", ["-R", path.join(repoRoot, "plugin", "skills", "faff"), path.join(copy, "faff")]);
-    rmSync(path.join(copy, "faff", "contracts", "evidence-v0.3", "anchor-manifest.json"));
+    rmSync(path.join(copy, "faff", "contracts", "evidence-v0.4", "anchor-manifest.json"));
     const r = execFileSync(process.execPath, ["-e", `process.exitCode = require(${JSON.stringify(path.join(copy, "faff", "bin", "lib", "evidence-readiness.js"))}).cmdEvidenceReadiness(["--since","HEAD"])`], { cwd: repo.dir, stdio: "pipe", encoding: "utf8" });
     assert.fail(`expected a non-zero exit, got ${r}`);
   } catch (e) {

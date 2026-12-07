@@ -71,7 +71,7 @@ function pluginCopy(edit) {
   const dir = mkdtempSync(path.join(tmpdir(), "faff-1261-plugin-"));
   const copy = path.join(dir, "faff");
   cpSync(path.join(repoRoot, "plugin", "skills", "faff"), copy, { recursive: true, filter: (src) => !src.includes("node_modules") });
-  edit(path.join(copy, "contracts", "evidence-v0.3"));
+  edit(path.join(copy, "contracts", "evidence-v0.4"));
   const run = (args, opts = {}) => {
     const r = spawnSync(process.execPath, [path.join(copy, "bin", "faff"), ...args], { encoding: "utf8", env: process.env, ...opts });
     return { code: r.status, stdout: r.stdout, stderr: r.stderr };
@@ -243,7 +243,7 @@ test("a torn final line in events.jsonl or declared-effects.jsonl is skipped: th
   } finally { cleanup(f); }
   const g = fixture();
   try {
-    const effect = readFileSync(path.join(repoRoot, "plugin", "skills", "faff", "contracts", "evidence-v0.3", "schema", "examples", "declared-effect.example.json"), "utf8").replace(/\s*\n\s*/g, " ");
+    const effect = readFileSync(path.join(repoRoot, "plugin", "skills", "faff", "contracts", "evidence-v0.4", "schema", "examples", "declared-effect.example.json"), "utf8").replace(/\s*\n\s*/g, " ");
     writeFileSync(path.join(g.run, "declared-effects.jsonl"), `${effect}\n{"schema":3,"run_id":"x`);
     const r = g.mint();
     assert.equal(r.code, 0, r.stderr);
@@ -540,7 +540,7 @@ test("a holdout.json committed before FAFF-1291 (no delegated key) is not held t
 
 test("evidence capabilities lists holdout-binding", () => {
   const r = runCli(["evidence", "capabilities", "--json"]);
-  assert.deepEqual(JSON.parse(r.stdout), { validate: ["require-evidence-schema", "candidate-schemas", "holdout-binding"] });
+  assert.deepEqual(JSON.parse(r.stdout), { validate: ["require-evidence-schema", "candidate-schemas", "holdout-binding"], spec_version: "v0.4" });
 });
 
 test("the warn-only check is gone from events.js", () => {

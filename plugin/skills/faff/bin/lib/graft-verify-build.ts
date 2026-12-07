@@ -63,8 +63,24 @@ export function cmdRecordCriteria(args: string[]): number {
     return 2;
   }
   const fs: typeof import("node:fs") = require("node:fs");
-  const { runWriter, writeAcChecklist } = require("./evidence");
+  const { runWriter, writeAcChecklist, writeEvidenceFile } = require("./evidence");
   return runWriter("faff graft record-criteria", values, (secrets: string[]) => {
+    const issueDir = path.join(values["--run-dir"], issue);
+    try {
+      if (fs.existsSync(issueDir) && fs.lstatSync(issueDir).isSymbolicLink()) return { refused: ["issue evidence directory must not be a symbolic link"] };
+      const previous = ["ac-checklist.json", "ac-tool-evidence.json"].filter(name => {
+        try { fs.lstatSync(path.join(issueDir, name)); return true; }
+        catch (error) { if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") return false; throw error; }
+      });
+      if (previous.length) {
+        const history = path.join(issueDir, "grade-history");
+        try { if (fs.lstatSync(history).isSymbolicLink()) throw new Error("grade history must not be a symbolic link"); }
+        catch (error) { if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) throw error; }
+        fs.mkdirSync(history, { recursive: true, mode: 0o700 });
+        const snapshot = fs.mkdtempSync(path.join(history, "attempt-"));
+        for (const name of previous) fs.renameSync(path.join(issueDir, name), path.join(snapshot, name));
+      }
+    } catch { return { refused: ["prior criterion evidence could not be revoked"] }; }
     let verified: SpecResult;
     try {
       verified = runSpecVerify({ worktree: path.resolve(values["--worktree"]), issue,
@@ -88,16 +104,36 @@ export function cmdRecordCriteria(args: string[]): number {
       grades.set(row.ac_id, row);
     }
     const criteria = [];
+    const toolEntries = [];
+    const { prepareToolEvidence } = require("./ac-tool-evidence");
+    const { redactKnownSecrets } = require("./redact");
     for (const { ac_id, text, human_only } of verified.criteria) {
       const row = grades.get(ac_id);
       if (!row) return { refused: ["missing or mismatched criterion ID"] };
       grades.delete(ac_id);
-      if (human_only && (row.passed || row.verifications.length !== 1 || row.verifications[0]?.kind !== "human")) {
-        return { refused: ["a human-only criterion needs an unchecked human verification"] };
+      const methods = [];
+      for (const method of row.verifications) {
+        if (method?.kind === "tool") {
+          try {
+            const prepared = prepareToolEvidence({ issue, builderSha: verified.builder_sha256, acId: ac_id, verified: redactKnownSecrets(row.verified, secrets), passed: row.passed, method, issueDir });
+            toolEntries.push(prepared.entry);
+            methods.push(prepared.method);
+          } catch (error) { return { refused: [error instanceof Error ? error.message : "tool evidence could not be prepared"] }; }
+        } else methods.push(method);
       }
-      criteria.push({ ac_id, human_only, ac: text, verified: row.verified, passed: row.passed, verifications: row.verifications });
+      if (human_only && (row.passed ? !methods.some(method => method?.kind === "tool") || methods.some(method => method?.kind === "human")
+          : !methods.some(method => method?.kind === "tool") && (methods.length !== 1 || methods[0]?.kind !== "human"))) {
+        return { refused: ["a human-verifiable criterion needs anchored tool evidence to pass, or an unchecked human verification"] };
+      }
+      criteria.push({ ac_id, human_only, ac: text, verified: row.verified, passed: row.passed, verifications: methods });
     }
     const input = criteria.length ? { all_verified: criteria.every(row => row.passed), criteria } : { all_verified: true };
+    if (toolEntries.length) {
+      writeEvidenceFile(issueDir, "ac-tool-evidence.json", { schema_version: 1, issue, builder_sha256: verified.builder_sha256, entries: toolEntries });
+    } else {
+      try { fs.unlinkSync(path.join(issueDir, "ac-tool-evidence.json")); }
+      catch (error) { if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) throw error; }
+    }
     return writeAcChecklist(values["--run-dir"], issue, JSON.stringify(input), secrets);
   });
 }

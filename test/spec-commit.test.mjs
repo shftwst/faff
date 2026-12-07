@@ -756,8 +756,10 @@ test("record-criteria joins observations by ID against the exact graded builder 
     "--issue", "EX-3", "--run-dir", f.rd, "--builder-sha", digest], {cwd:f.main, encoding:"utf8", input:JSON.stringify(rows)});
   const ok = record([second, first]);
   assert.equal(ok.status, 0, ok.stderr);
-  assert.match(record([{ ...first, verified: true }, second]).stderr, /verified as a string/);
   const destination = join(f.rd, "EX-3", "ac-checklist.json");
+  assert.match(record([{ ...first, verified: true }, second]).stderr, /verified as a string/);
+  assert.equal(existsSync(destination), false, "invalid new grading revokes previous checklist");
+  assert.equal(record([second, first]).status, 0);
   const before = readFileSync(destination, "utf8");
   const summary = JSON.parse(before);
   assert.deepEqual([summary.all_verified, summary.all_machine_ac_verified, summary.all_human_ac_verified], [false, true, false]);
@@ -775,7 +777,7 @@ test("record-criteria joins observations by ID against the exact graded builder 
   git(f.wt, "add", rel);
   git(f.wt, "commit", "-qm", "replace spec consistently");
   assert.match(record([first,second]).stderr, /graded revision/);
-  assert.equal(readFileSync(destination, "utf8"), before);
+  assert.equal(existsSync(destination), false, "spec drift must not retain a previous grade");
 });
 
 test("record-criteria preserves the zero-DONE writer format", () => {
@@ -790,4 +792,65 @@ test("record-criteria preserves the zero-DONE writer format", () => {
   const doc = JSON.parse(readFileSync(join(f.rd, "EX-3", "ac-checklist.json")));
   assert.equal(doc.all_verified, true);
   assert.ok(!Object.hasOwn(doc, "criteria"));
+});
+
+test("AI tool evidence can verify a human-verifiable AC without claiming human sign-off", () => {
+  const f = fixture({ spec: SPEC.replace("second item must hold", "needs-human: Checkout controls are usable on a mobile viewport") });
+  f.rd = join(f.main, ".faff", "runs", "ai-check");
+  commit(f);
+  gateRunner(f);
+  const { criteria, builder_sha256 } = verifyBuild(f).json().spec;
+  const issueDir = join(f.rd, "EX-3");
+  mkdirSync(issueDir, { recursive: true });
+  const report = JSON.stringify({ page: "/checkout", viewport: "mobile", observed: "Submit button visible and clickable", result: "pass" });
+  writeFileSync(join(issueDir, "browser-check.json"), report);
+  const rows = [
+    { ac_id: criteria[0].ac_id, passed: true, verified: "npm test passed", verifications: [{ kind: "command", locator: "npm test" }] },
+    { ac_id: criteria[1].ac_id, passed: true, verified: "Browser observed submit button visible and clickable on mobile", verifications: [{ kind: "tool", tool: "browser", artifact: "browser-check.json", media_type: "application/json" }] }
+  ];
+  const args = [CLI, "graft", "record-criteria", "--worktree", f.wt, "--spec", f.specFile, "--issue", "EX-3", "--run-dir", f.rd, "--builder-sha", builder_sha256];
+  const run = input => spawnSync(process.execPath, args, { cwd: f.main, input: JSON.stringify(input), encoding: "utf8" });
+  assert.equal(run(rows).status, 0);
+  const doc = JSON.parse(readFileSync(join(issueDir, "ac-checklist.json")));
+  const tool = JSON.parse(readFileSync(join(issueDir, "ac-tool-evidence.json")));
+  assert.deepEqual([doc.all_verified, doc.all_machine_ac_verified, doc.all_human_ac_verified], [true, true, true]);
+  assert.equal(doc.criteria[1].human_only, true);
+  assert.equal(doc.criteria[1].verifications[0].kind, "tool");
+  assert.equal(Buffer.from(tool.entries[0].artifact.base64, "base64").toString(), report);
+  const { readAcComplete } = require("../plugin/skills/faff/bin/lib/merge-gate-floor.js");
+  assert.equal(readAcComplete(f.rd, "EX-3"), true);
+  const revisionPath = join(issueDir, "spec-commit.json");
+  const revision = readFileSync(revisionPath);
+  const changed = JSON.parse(revision);
+  changed.committed_sha256 = "b".repeat(64);
+  writeFileSync(revisionPath, JSON.stringify(changed));
+  assert.equal(readAcComplete(f.rd, "EX-3"), false, "proof from another builder revision cannot pass");
+  writeFileSync(revisionPath, revision);
+  const { readAcFloor } = require("../plugin/skills/faff/bin/lib/merge-gate-floor.js");
+  const context = { cwd: f.wt, headSha: git(f.wt, "rev-parse", "HEAD").trim() };
+  assert.equal(readAcFloor(f.rd, "EX-3", null, context).complete, true);
+  changed.committed_sha256 = builder_sha256;
+  changed.path = "missing-builder-spec.md";
+  writeFileSync(revisionPath, JSON.stringify(changed));
+  assert.equal(readAcFloor(f.rd, "EX-3", null, context).complete, false, "current head must contain the bound spec bytes at its recorded path");
+  writeFileSync(revisionPath, revision);
+  const failed = structuredClone(rows);
+  failed[1].passed = false;
+  failed[1].verified = "Browser observed checkout failure but artifact capture was lost";
+  failed[1].verifications[0].artifact = "missing.png";
+  assert.equal(run(failed).status, 1);
+  assert.equal(readAcComplete(f.rd, "EX-3"), false, "a failed unrecordable attempt revokes the old passing grade");
+  const history = join(issueDir, "grade-history");
+  assert.ok(readdirSync(history).some(name => {
+    const saved = join(history, name);
+    return existsSync(join(saved, "ac-checklist.json")) && existsSync(join(saved, "ac-tool-evidence.json")) &&
+      JSON.parse(readFileSync(join(saved, "ac-checklist.json"))).all_verified === true;
+  }), "the previous passing checklist and proof remain in issue-local history");
+  assert.equal(run(rows).status, 0);
+  tool.entries[0].observation = "tampered";
+  writeFileSync(join(issueDir, "ac-tool-evidence.json"), JSON.stringify(tool));
+  assert.equal(readAcComplete(f.rd, "EX-3"), false, "tampered proof cannot use the all-passed fast path");
+  const missing = structuredClone(rows);
+  missing[1].verifications[0].artifact = "missing.png";
+  assert.equal(run(missing).status, 1);
 });

@@ -19,7 +19,7 @@ const { resolveFaffVersion } = require("../plugin/skills/faff/bin/lib/faff-versi
 // FAFF-1395: every anchored evidence document carries the writing release as its second key.
 const FAFF_VERSION = resolveFaffVersion().version;
 
-const SCHEMAS = join(import.meta.dirname, "..", "plugin", "skills", "faff", "contracts", "evidence-v0.3", "schema");
+const SCHEMAS = join(import.meta.dirname, "..", "plugin", "skills", "faff", "contracts", "evidence-v0.4", "schema");
 const schema = (name) => JSON.parse(readFileSync(join(SCHEMAS, `${name}.schema.json`), "utf8"));
 const SECRET = "supersecretvalue-0123456789";
 const ISSUE = "ISSUE-1";

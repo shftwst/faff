@@ -110,7 +110,8 @@ test("the writer keeps ac_id and verifications and emits both on every criterion
   assert.equal(f.write(doc(criterion(1, { verifications: [TEST_METHOD, COMMAND_METHOD, { kind: "human" }] }), criterion(2))).code, 0);
   const written = readJson(f.file);
   assert.deepEqual(written.criteria[0].verifications, [TEST_METHOD, COMMAND_METHOD, { kind: "human" }]);
-  assert.deepEqual(Object.keys(written.criteria[0]), ["ac", "verified", "passed", "ac_id", "verifications"]);
+  assert.deepEqual(Object.keys(written.criteria[0]), ["ac", "verified", "passed", "ac_id", "verifications", "human_only"]);
+  assert.equal(written.criteria[0].human_only, false);
   rmSync(f.file);
   const refused = f.write({ all_verified: true, criteria: [plain] });
   assert.equal(refused.code, 1, "an omitted ac_id is refused (FAFF-1261)");

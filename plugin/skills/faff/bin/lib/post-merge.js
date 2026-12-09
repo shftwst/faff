@@ -72,6 +72,11 @@ function postMergeCheckEnabled(root) {
   }
 }
 
+function tickPostMergeOwner(runDir, issue) {
+  if (!fs.existsSync(path.join(runDir, "run-ledger.json"))) return;
+  try { require("./heartbeat").cmdHeartbeat([runDir, "--unit", issue]); } catch { /* best effort */ }
+}
+
 // The impure shell: resolve sha → discover the UNIT rung → run it in an ephemeral DETACHED
 // worktree (named under the system tmpdir, deliberately OUTSIDE any configured worktree_root so
 // `faff worktree-prune`'s scoped-to-this-run cleanup and `faff doctor`'s install-health scan never
@@ -96,6 +101,7 @@ async function verifyPostMerge({ issue, pr, runDir, shaOverride, root }) {
   } else {
     command = unitRung.command;
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-post-merge-"));
+    tickPostMergeOwner(runDir, issue);
     try {
       // Best-effort: the sha may not yet be locally resolvable (a fresh merge on a shallow/stale
       // fetch) — never fail the check on a network hiccup here; `worktree add` itself is the
@@ -114,8 +120,10 @@ async function verifyPostMerge({ issue, pr, runDir, shaOverride, root }) {
     } finally {
       // ALWAYS remove — success, fail, or an exception mid-run-ladder. A stray `git worktree`
       // entry surviving this step is the one failure mode the FINALLY exists to prevent.
-      spawnSync("git", ["worktree", "remove", "--force", tmp], { cwd: repoRoot, encoding: "utf8" });
-      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* best effort */ }
+      try {
+        spawnSync("git", ["worktree", "remove", "--force", tmp], { cwd: repoRoot, encoding: "utf8" });
+        try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* best effort */ }
+      } finally { tickPostMergeOwner(runDir, issue); }
     }
   }
 

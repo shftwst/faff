@@ -706,7 +706,28 @@ test("a stable tree's snapshot is unchanged by the leaf read: plain, events, sym
       "FAFF-9/ac-tool-evidence.json": { present: false },
       "FAFF-9/merge-record.json": { present: false },
       "FAFF-9/post-merge-verification.json": { present: false },
+      "FAFF-9/delivery-scope.json": { present: false },
+      "FAFF-9/spec-commit.json": { present: false },
       "events.jsonl": { present: true, events: { length: 10, prefix_sha256: h('{"seq":0}\n') } },
     },
   });
+});
+
+test('delivery scope and spec custody bytes enter snapshots and independently detect tampering', () => {
+  const rd=evidenceDir();
+  try {
+    const absent=snap(rd);
+    assert.equal(absent.code,0,absent.stderr);
+    for(const name of ['delivery-scope.json','spec-commit.json'])assert.equal(JSON.parse(absent.stdout).members['FAFF-9/'+name]?.present,false,name);
+    assert.equal(verify(rd,absent.stdout).code,0);
+    for(const name of ['delivery-scope.json','spec-commit.json'])writeFileSync(path.join(rd,'FAFF-9',name),'original bytes\n');
+    const bound=snap(rd);assert.equal(bound.code,0,bound.stderr);
+    assert.equal(verify(rd,bound.stdout).code,0);
+    for(const name of ['delivery-scope.json','spec-commit.json']) {
+      const file=path.join(rd,'FAFF-9',name);writeFileSync(file,'changed bytes\n');
+      const result=verify(rd,bound.stdout);assert.equal(result.code,1,result.stderr);
+      assert.match(result.stdout,/tampered/);assert.ok(result.stdout.includes(name));
+      writeFileSync(file,'original bytes\n');assert.equal(verify(rd,bound.stdout).code,0);
+    }
+  } finally {rmSync(rd,{recursive:true,force:true});}
 });

@@ -222,3 +222,47 @@ which person or AI performed them.
 ### AC assessment facts
 
 A criterion may carry `assessment` with closed `purpose` (delivery/workflow), `kind` (machine/human-qa/approval), `alignment` (consistent/conflict) and `evidence` (satisfied/violated/unavailable). A conflict carries `conflict.requirement_ref` and `conflict.scope_ref`. These are assessment facts, not a human waiver or a claim that a model independently proved a predicate. The runtime folds them into pass, fail, unverified, spec conflict, pending approval, pending QA or a workflow obligation. Only a passing delivery assessment may set `passed:true`. Old documents may omit the field.
+
+## Optional delivery scope
+
+`delivery-scope.json` is an optional, closed `schema_version: 1` document for one
+approved delivery from a larger source specification. Its manifest entry does not
+make the file mandatory for historical or whole-issue deliveries. The schema
+lands before runtime writers and readers begin using it.
+
+| Field | Meaning |
+|---|---|
+| `issue`, `run_id`, `delivery_id` | Canonical uppercase ticket, nonempty run identifier and lowercase delivery slug |
+| `spec.path`, `spec.sha256` | Relative committed builder-spec path and digest of its exact bytes |
+| `spec.source_sha256` | Digest of the full confirmed source specification |
+| `plan_sha256` | Digest of the confirmed delivery plan |
+| `approval.reference`, `approval.source_comment_id`, `approval.source_sha256` | Nonempty approval reference, source comment identifier and digest of the approval source bytes |
+| `included_ac_ids` | Nonempty, unique qualified AC IDs included in this delivery |
+| `deferred` | Remaining ACs, each with `ac_id`, destination `delivery_id`, `title` and `reason`; empty when none remain |
+
+Each deferred field is nonempty. Digests are lowercase SHA-256 hex. Paths cannot
+be absolute, contain backslashes or dot/traversal segments. Included/deferred AC
+IDs use the existing lowercase qualified-ID vocabulary. The shipped validator subset has no array-uniqueness constraint. Runtime must
+enforce uniqueness by AC ID, including projected deferred IDs, and refuse duplicate membership, missing source criteria, foreign-issue IDs
+and overlap between included and deferred sets. Schema validity alone cannot
+establish that those cross-field conditions hold.
+
+The runtime derives the delivery from the full confirmed source fence and grades
+only the included criteria. It must check the full source/plan/approval bindings
+and exact partition before treating the subset as complete. Deferred criteria
+remain visible with their destination and reason; excluding them is not evidence
+that they passed or were waived. No runtime subset behaviour ships in this
+schema-only extension.
+
+`ac-checklist.json` and `spec-commit.json` accept optional `delivery_id` and
+`delivery_scope_sha256` fields. The digest binds the exact delivery-scope file
+bytes. Run-ledger `evidence_persisted` entries accept optional
+`delivery_scope_sha256` and `spec_commit_sha256` for dispatcher return custody.
+Legacy documents omit these fields and retain their previous schema result.
+Pairing the optional fields, matching their delivery identity and verifying file
+bytes are runtime checks, not new schema requirements on historical records.
+
+These artifacts remain emitter-authored. Approval references and hashes permit
+consistency checks against retained source bytes; conformance does not prove who
+authored, approved or signed those bytes. Human authenticity and independent
+attestation are not granted by the presence of this file.

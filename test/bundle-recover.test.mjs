@@ -8,7 +8,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, chmodSync, existsSync, cpSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -18,7 +18,7 @@ import { runCli } from "./helpers/run-cli.mjs";
 const require = createRequire(import.meta.url);
 const {
   selectMostRecent, idempotencyDecision, foldEscapesIntoPlan, refusedDisposition,
-  discoverLocalCandidates, bundleRecover, bundleRecoverExitCode,
+  discoverLocalCandidates, bundleRecover, bundleRecoverExitCode, reconstructProjection,
 } = require("../plugin/skills/faff/bin/lib/bundle-recover.js");
 const { publishBundle, localBundleStore, gitRemoteBundleStore } = require("../plugin/skills/faff/bin/lib/bundle.js");
 const { mintIssueAnchor } = require("../plugin/skills/faff/bin/lib/events.js");
@@ -375,4 +375,47 @@ test("bundle-recover: reconstructProjection stays additive when the bundle carri
     rmSync(root, { recursive: true, force: true });
     rmSync(freshRoot, { recursive: true, force: true });
   }
+});
+
+test('scoped command evidence restores byte-for-byte without tool evidence and retains anchored run identity', () => {
+  const root=mkdtempSync(path.join(tmpdir(),'faff-recover-scope-'));
+  try {
+    const git=(...args)=>execFileSync('git',['-C',root,...args],{encoding:'utf8'}).trim();
+    git('init','-q');git('config','user.name','Fixture');git('config','user.email','fixture@example.invalid');git('config','commit.gpgSign','false');
+    const issue='EX-3',run='run-scoped-recovery',specPath='docs/specs/2026-12-09-EX-3-delivery-design.md';
+    const plan={schema_version:1,issue,approval_ref:'tracker-comment:approval-1',deliveries:[
+      {id:'first',title:'First',reason:'Deliver first',ac_ids:['ex-3#ac-1'],depends_on:[]},
+      {id:'second',title:'Second',reason:'Deliver later',ac_ids:['ex-3#ac-2'],depends_on:['first']}]};
+    const source='# Source\n\n## DONE\n- [ ] [ac-1] First command exits zero.\n- [ ] [ac-2] Later command prints READY.\n\n## Partition\n```faff-contract:delivery-plan\n'+JSON.stringify(plan)+'\n```\n\nspec-review: approve\n';
+    mkdirSync(path.dirname(path.join(root,specPath)),{recursive:true});writeFileSync(path.join(root,specPath),source);
+    writeFileSync(path.join(root,'.gitignore'),'/.faff/\n');git('add','.');git('commit','-qm','Source');
+    const {createHash}=require('node:crypto'),hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+    const {resolveDeliveryScope}=require('../plugin/skills/faff/bin/lib/delivery-scope.js');
+    const {readDeliveryScopeAgainstSpec}=require('../plugin/skills/faff/bin/lib/delivery-scope-reader.js');
+    const scope=resolveDeliveryScope({specText:source,issue,deliveryId:'first',runId:run,specPath,sourceSha256:hash(source),approval:{reference:plan.approval_ref,source_comment_id:'approval-1',source_sha256:hash(source)}}).scope;
+    const scopeBytes=Buffer.from(JSON.stringify(scope)+'\n');
+    const specBytes=Buffer.from(JSON.stringify({issue,path:specPath,committed_sha256:hash(source),source_sha256:hash(source),delivery_id:'first',delivery_scope_sha256:hash(scopeBytes)})+'\n');
+    const checklist={schema_version:1,all_verified:true,delivery_id:'first',delivery_scope_sha256:hash(scopeBytes),criteria:[{ac_id:'ex-3#ac-1',ac:'First command exits zero.',human_only:false,passed:true,verified:'Command exited zero',verifications:[{kind:'command',locator:'true'}]}]};
+    const blobs={'events.jsonl':Buffer.from(''), 'delivery-scope.json':scopeBytes,'spec-commit.json':specBytes,'ac-checklist.json':Buffer.from(JSON.stringify(checklist)),'review-verdict.json':Buffer.from('{"schema_version":1,"signal":"pass","findings":[]}')};
+    const members={ledger_snapshot:Buffer.from(JSON.stringify({schema_version:1,run_id:run})),anchors:Buffer.from(JSON.stringify({files:Object.fromEntries(Object.entries(blobs).map(([name,bytes])=>[name,bytes.toString('base64')]))}))};
+    const identity={run_id:run,boundary_kind:'issue-merge-floor',boundary_key:issue};
+    const restored=reconstructProjection(root,identity,members),unit=path.join(restored.runDir,issue),context={cwd:root,headSha:git('rev-parse','HEAD')};
+    assert.equal(existsSync(path.join(unit,'ac-tool-evidence.json')),false);
+    for(const name of ['delivery-scope.json','spec-commit.json','ac-checklist.json','review-verdict.json'])assert.deepEqual(readFileSync(path.join(unit,name)),blobs[name],name);
+    assert.deepEqual(readDeliveryScopeAgainstSpec(unit,checklist,issue,context),[]);
+    const moved=reconstructProjection(root,{...identity,run_id:'run-different'},members);
+    assert.deepEqual(readFileSync(path.join(moved.runDir,issue,'delivery-scope.json')),scopeBytes,'recovery never rewrites receipt run identity');
+    assert.deepEqual(readDeliveryScopeAgainstSpec(path.join(moved.runDir,issue),checklist,issue,context),['delivery scope identity mismatch'],'another run cannot adopt the restored receipt');
+  } finally {rmSync(root,{recursive:true,force:true});}
+});
+
+test('tool-only anchor recovery still copies the existing verification bundle', () => {
+  const root=mkdtempSync(path.join(tmpdir(),'faff-recover-tools-'));
+  try {
+    const files=Object.fromEntries(['events.jsonl','ac-checklist.json','review-verdict.json','ac-tool-evidence.json','spec-commit.json'].map(name=>[name,Buffer.from('preserved '+name+'\n').toString('base64')]));
+    const identity={run_id:'run-tools',boundary_kind:'issue-merge-floor',boundary_key:'EX-3'};
+    const restored=reconstructProjection(root,identity,{ledger_snapshot:Buffer.from('{"run_id":"run-tools"}'),anchors:Buffer.from(JSON.stringify({files}))});
+    for(const name of ['ac-checklist.json','review-verdict.json','ac-tool-evidence.json','spec-commit.json'])assert.equal(readFileSync(path.join(restored.runDir,'EX-3',name),'utf8'),'preserved '+name+'\n');
+    assert.equal(existsSync(path.join(restored.runDir,'EX-3','delivery-scope.json')),false);
+  } finally {rmSync(root,{recursive:true,force:true});}
 });

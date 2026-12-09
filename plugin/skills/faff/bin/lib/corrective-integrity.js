@@ -185,27 +185,19 @@ function foldMergeFloorAuthority(mountGate, digestVerify) {
   return { trusted: false, disposition: "unasserted", basis: "none" }; // branch 6: no bracket ran — caller applies today's level-branch
 }
 
-// The forge-surface path set for a run: the corrective-artifact dir + run-ledger.json
-// (FAFF-373), PLUS — when `issue` is given — the six per-issue evidence members:
-// the four merge-floor artifacts F1's audit fold added (FAFF-325, and FAFF-1478 for the last):
-// <run-dir>/<issue>/ac-checklist.json, <run-dir>/<issue>/review-verdict.json,
-// <run-dir>/<issue>/holdout.json, <run-dir>/<issue>/human-only-acs.json, and (FAFF-751, ADR-0077 Decision 7 delivered) the
-// two merge-tail records now written on the trusted side after slices 1–2 relocated
-// their writers above the dispatch cut: <run-dir>/<issue>/merge-record.json and
-// <run-dir>/<issue>/post-merge-verification.json. Omitting `issue` (the L4 run-start
-// preflight call site, which runs before any issue is dispatched and before a run-dir
-// even exists) yields the original 2-entry set — existing callers are unaffected.
-// Single-sourced from the SAME run-dir layout readAcComplete/readReviewVerdict/
-// readHoldout use in merge-gate.js; never a second, divergent hand-written list.
+// Custody members are the run ledger and corrective directory, plus per-issue
+// acceptance, review, holdout, tool, merge-tail, and source/scope evidence when an
+// issue is supplied. Missing optional members are snapshotted as absent, so later
+// addition or removal is detected. Omitting issue preserves the run-start pair.
 // PURE — derives paths only.
 // FAFF-466: an additive, opt-in third `opts.events` param appends events.jsonl to
 // the forge surface for the `detection` consumer only — the `corrective`/`merge-floor`
-// 2-/8-entry shapes those callers (`merge-gate.js`'s `resolveIntegrity`, `corrective.js`)
+// 2-/11-entry shapes those callers (`merge-gate.js`'s `resolveIntegrity`, `corrective.js`)
 // depend on stay byte-identical (opts omitted ⇒ unchanged return).
 // Member-count contract: correctiveIntegrityDirs(runDir) -> 2;
-// correctiveIntegrityDirs(runDir, issue) -> 8;
+// correctiveIntegrityDirs(runDir, issue) -> 11;
 // correctiveIntegrityDirs(runDir, null, {events:true}) -> 3;
-// correctiveIntegrityDirs(runDir, issue, {events:true}) -> 9.
+// correctiveIntegrityDirs(runDir, issue, {events:true}) -> 12.
 // The two merge-tail members are byte-exact (default snapshotMember branch), NOT
 // prefix-preserving; only events.jsonl keeps the append-tolerant carve-out (Decision 5).
 function correctiveIntegrityDirs(runDir, issue, opts) {
@@ -222,6 +214,8 @@ function correctiveIntegrityDirs(runDir, issue, opts) {
       path.join(runDir, issue, "ac-tool-evidence.json"),
       path.join(runDir, issue, "merge-record.json"),
       path.join(runDir, issue, "post-merge-verification.json"),
+      path.join(runDir, issue, "delivery-scope.json"),
+      path.join(runDir, issue, "spec-commit.json"),
     );
   }
   if (opts && opts.events === true) {

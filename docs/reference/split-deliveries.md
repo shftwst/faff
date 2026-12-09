@@ -54,9 +54,14 @@ is not supported for split delivery in this version.
 
 ## Execute a delivery
 
-Use separate runs and isolated branches ending `-delivery-<id>`. Same-ticket
-concurrent workers and issue-only resume reuse are refused rather than inferred.
-Keep the full captured spec unchanged across deliveries.
+Use separate runs and isolated branches ending `-delivery-<id>`. Execute a
+ticket's deliveries serially; the issue-only scheduler and resume store do not
+select delivery-specific identities. Start from the confirmed source through
+the commands below, keeping its full captured bytes unchanged across deliveries.
+This version exposes explicit spec, grading, anchor and closeout commands. It does
+not automatically split tickets, admit later deliveries through `/faff-graft`, or
+schedule them. Ordinary graft status guards remain unchanged. Establish the
+dedicated run, worktree and claim before using this lower-level flow.
 
 ```sh
 faff spec commit --issue EX-3 --title 'Module layout' \
@@ -70,6 +75,9 @@ Grade only the returned criteria through `faff graft record-criteria`. It derive
 the selection from spec custody, never from the submitted grade array. Missing,
 extra, duplicated or mismatched IDs refuse the write and revoke an old pass.
 A different delivery cannot reuse the same run's custody.
+
+Each `depends_on` delivery must have verified evidence on observed main before
+its successor's spec commit. Missing or unreachable evidence refuses the start.
 
 The anchor retains:
 

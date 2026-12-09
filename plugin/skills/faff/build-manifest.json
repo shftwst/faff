@@ -24,8 +24,8 @@
     "bin/lib/commissaire-verify.ts": "acd14993082da3d214eda5fc69b604e0bdb5ce654de2733d0e25876e64756114",
     "bin/lib/commissaire.ts": "eccd6ce0ebb776f30d2c6c476d29f0c5c1508a71ddff3175aae74c43b86888d3",
     "bin/lib/decision-policy.ts": "bdae9ebbaf8b55c1434c6d5e2e19f1e242e73399cd1a470a823faadc2a5edc85",
-    "bin/lib/delivery-scope-reader.ts": "972bb73fa77b5b4103d16b52cbc01f7172c3ca33cfe57a0aef2cc3fac8457878",
-    "bin/lib/delivery-scope.ts": "7860b2c7d87a9f522f9ab4edd07456cf6d4c9641efacae82cb8de3a2793c1f9f",
+    "bin/lib/delivery-scope-reader.ts": "40826177d278beddcb760748618441752df1ce7431343a826a708d3be3078d08",
+    "bin/lib/delivery-scope.ts": "9cbdaefcc629d10d8b134f56c64addcb2e43a652f94df2b527dd5f9110654863",
     "bin/lib/discovered-scope-plan.ts": "a992a466ae17f4f54a3e990e90206d072950a1e5682ed99fab403da4f48efaa1",
     "bin/lib/dispatch-prepare.ts": "37dadfc37c4e3e5a99eaa960ffb36c8bb60137441d695ed15fe28be9612fca10",
     "bin/lib/dispatch-producer.ts": "74c27ce26fea4ded0ca0c1eeeb91bafe9f2da7c0f66a16b47b9aa1465d570e87",
@@ -83,7 +83,7 @@
     "bin/lib/run.ts": "9b4755331fed7a83bf78263647f1bcc6b1f1a9f1fb3bc8d68ab6cec34c5286c4",
     "bin/lib/shipped-closeout.ts": "002df6baab6ad9a0bea98c86ab44ec78284ea4791d22b785dbec11200b3b0761",
     "bin/lib/slot-authoring.ts": "8204bcc6316d905fbc58c595862cd2247ce01fe1152a3edeb271c33e3adec95e",
-    "bin/lib/spec-commit.ts": "b2c521421e04cbb7e575d2c662603f986c6980ed01e77dd61dda5fa52ec59b14",
+    "bin/lib/spec-commit.ts": "10321b7805ce184b43c4f6f525a7049e35c7d69fdadd59ade38979176f1afd06",
     "bin/lib/spec-judge-sequence.ts": "aa4ab94142bef27d14d0a37fa6197a11aa58490044a7d468e88423afdb7a51e6",
     "bin/lib/spec-review-dispatch.ts": "c04a50aeec5197a89ce2ab00b7dc51a46dcc28d584ea867c31ddca69934c0336",
     "bin/lib/spec-review-hold.ts": "538479bf72ec1d3f63b6894fdaa462b7a40d0c07d44cb2d45a57a38cced91790",
@@ -106,8 +106,8 @@
     "bin/lib/commissaire-verify.js": "18fb7d91fdf58433053a543580bb0d6225d133255a7ee53c90f1f97c512292d7",
     "bin/lib/commissaire.js": "b9d84eef9b4918c7168b8ce2524d6ec058ca00ca280a21cb49d5bbd3bcc83cd5",
     "bin/lib/decision-policy.js": "f734a0f4a670ebd738bf476e0b5c9c9f6a44c59c1dafca1c5d31c3bb33a43095",
-    "bin/lib/delivery-scope-reader.js": "d7710e9b79ac623c2fe0f50f671df0171412a77947730ddd4016635a7c8f6cdd",
-    "bin/lib/delivery-scope.js": "cc3f176fd66293505827b42592feaa2dc2c19c75f439ab9129cb249eb5e7364a",
+    "bin/lib/delivery-scope-reader.js": "648d3abfbf025d440466801765e2733740faaee9bfae93b46700556ce0b91f06",
+    "bin/lib/delivery-scope.js": "5179d819e8e0cc902b9b243fde2fda9d4a6cc4f233ca271099000fc77fe8800e",
     "bin/lib/discovered-scope-plan.js": "100746087b3fe592c5be198188a598de904b266dc8af9815d9753e4d1bfc60f4",
     "bin/lib/dispatch-prepare.js": "a382e1518fb31b6e4fc1e242369f6889fa260349383083ffd73ea00bebb5eae7",
     "bin/lib/dispatch-producer.js": "b2c5f8c46233fd6e0343a43871444502d6a90c04a0b2abf9288cc68bca67cb10",
@@ -165,7 +165,7 @@
     "bin/lib/run.js": "b33d741a9534cfb4c330015329a545c2fd37f49be8c4c1ec65c7089a89ecedc2",
     "bin/lib/shipped-closeout.js": "627cddd6c464084fe5f2fce5e73505a3636cc5bcaa12bc6fbc24548c3e5163bc",
     "bin/lib/slot-authoring.js": "d977e73afef4a74bcb5c67d16ea081bb894c51331e548f6717525c5fc857eee5",
-    "bin/lib/spec-commit.js": "8cff940c5fca2a4ed524d0531137e1d86783e0c2a8a196530e70abaf9fcd196c",
+    "bin/lib/spec-commit.js": "af38955cb85dcba0496bb716622e5e8039c8f86f77ce728f0e9297dfb4fd159d",
     "bin/lib/spec-judge-sequence.js": "9568699a5403e775775c09e88ed1d673b5873759d04b62417cb53c0783451063",
     "bin/lib/spec-review-dispatch.js": "2f7d39d261b153e4553fd3dc87e950c4821570ff5dd7ff6173159c8e97ec64f8",
     "bin/lib/spec-review-hold.js": "1e3ab668ca1acbb249470c5dfd12f4d0d46c8b530a0fb9443bb79b26baa58f8d",
@@ -176,5 +176,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "a89cd80ff71fb9abea6fb4a854da8736d7f1f22d0115cf32f46588aaddfdd241"
+  "output_digest": "768e85732a6457e24cdf99e0db2d7da6696ce4f121d5cbef9b38ec85dedf1f5c"
 }

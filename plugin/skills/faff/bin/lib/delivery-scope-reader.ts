@@ -27,7 +27,7 @@ export function readDeliveryScopeAgainstSpec(issueDir: string, checklist: Record
         });
         for (const file of candidates) {
           const blob = spawnSync("git", ["show", `${ref}:${file}`], {cwd, encoding:"utf8"});
-          if (blob.status !== 0 || /faff-contract:delivery-plan/.test(blob.stdout)) return ["committed split plan requires delivery scope"];
+          if (blob.status !== 0 || require("./delivery-scope").hasDeliveryPlan(blob.stdout)) return ["committed split plan requires delivery scope"];
         }
       }
       return [];

@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.extractDoneCriteria = extractDoneCriteria;
 exports.extractDoneIds = extractDoneIds;
+exports.hasDeliveryPlan = hasDeliveryPlan;
 exports.readDeliveryPlan = readDeliveryPlan;
 exports.resolveDeliveryScope = resolveDeliveryScope;
 exports.validateDeliveryScope = validateDeliveryScope;
@@ -85,8 +86,9 @@ function extractDoneCriteria(specText, issue) {
 function extractDoneIds(specText, issue) {
     return extractDoneCriteria(specText, issue).map(row => row.ac_id);
 }
-function sourcePlan(specText) {
+function scanSource(specText) {
     const blocks = [], review = [];
+    let present = false;
     let fence = null;
     for (const line of specText.split(/\r?\n/)) {
         if (fence) {
@@ -102,15 +104,21 @@ function sourcePlan(specText) {
         }
         const opening = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
         if (opening?.[1] !== undefined) {
-            fence = { char: opening[1][0] ?? '', length: opening[1].length,
-                plan: opening[2]?.trim() === 'faff-contract:delivery-plan', lines: [] };
+            const plan = opening[2]?.trim() === 'faff-contract:delivery-plan';
+            present ||= plan;
+            fence = { char: opening[1][0] ?? '', length: opening[1].length, plan, lines: [] };
             continue;
         }
         const marker = /^spec-review:\s*(.+)$/.exec(line.trim())?.[1];
         if (marker !== undefined)
             review.push(marker.trim());
     }
-    if (fence?.plan || blocks.length !== 1)
+    return { blocks, review, present, unclosedPlan: fence?.plan === true };
+}
+function hasDeliveryPlan(specText) { return scanSource(specText).present; }
+function sourcePlan(specText) {
+    const { blocks, review, unclosedPlan } = scanSource(specText);
+    if (unclosedPlan || blocks.length !== 1)
         throw Error('source requires exactly one closed delivery-plan fence');
     if (review.at(-1) !== 'approve')
         throw Error('delivery source requires spec-review: approve');

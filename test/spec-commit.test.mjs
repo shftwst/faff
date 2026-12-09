@@ -998,3 +998,10 @@ test('split delivery refuses missing source confirmation, approval, selection an
   assert.equal(commit(f,{extra:['--delivery','first']}).status,2);
   assert.equal(git(f.wt,'rev-parse','HEAD'),before);
 });
+
+
+test('an ordinary spec may document delivery-plan syntax without selecting a split',()=>{
+ const f=fixture({spec:SPEC+'\n## HOW\nDocument the `faff-contract:delivery-plan` syntax.\n\n````md\n```faff-contract:delivery-plan\n{}\n```\n````\n'});
+ const c=commit(f);assert.equal(c.status,0,c.stdout+c.stderr);
+ assert.equal(verify(f).status,0);
+});

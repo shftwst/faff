@@ -212,7 +212,7 @@ function runSpecCommit(opts, deps) {
         const prior = deps.readJson(recordPath(runDir, issue));
         if (prior && prior.delivery_id !== opts.deliveryId && (prior.delivery_id !== undefined || opts.deliveryId !== undefined))
             throw new Error("delivery identity cannot change within a run");
-        const planPresent = /faff-contract:delivery-plan/.test(builder.toString("utf8"));
+        const planPresent = require("./delivery-scope").hasDeliveryPlan(builder.toString("utf8"));
         if (!opts.deliveryId && planPresent)
             throw new Error("split delivery requires --delivery");
         if (!opts.deliveryId)
@@ -366,7 +366,7 @@ function runSpecVerify(opts, deps) {
     const deliveryId = opts.deliveryId || (typeof rec?.delivery_id === "string" ? rec.delivery_id : undefined);
     if (opts.deliveryId && rec?.delivery_id !== opts.deliveryId)
         return errored(issue, "delivery identity mismatch");
-    if (/faff-contract:delivery-plan/.test(expected.toString("utf8")) && !deliveryId)
+    if (require("./delivery-scope").hasDeliveryPlan(expected.toString("utf8")) && !deliveryId)
         return errored(issue, "split delivery requires --delivery and a scoped spec commit");
     if (deliveryId) {
         if (!runDir || !rec || rec.delivery_id !== deliveryId)

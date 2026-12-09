@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
-const {resolveDeliveryScope,validateDeliveryScope,readDeliveryPlan,extractDoneIds,extractDoneCriteria}=require('../plugin/skills/faff/bin/lib/delivery-scope.js');
+const {resolveDeliveryScope,validateDeliveryScope,readDeliveryPlan,extractDoneIds,extractDoneCriteria,hasDeliveryPlan}=require('../plugin/skills/faff/bin/lib/delivery-scope.js');
 const {dodClassify}=require('../plugin/skills/faff/bin/lib/admissibility.js');
 const sha=s=>createHash('sha256').update(s).digest('hex');
 const plan=()=>({schema_version:1,issue:'EX-3',approval_ref:'tracker-comment:approval-1',deliveries:[
@@ -78,4 +78,12 @@ test('plan digest is canonical across JSON object key order but preserves plan c
  const a=plan(), b={deliveries:a.deliveries,approval_ref:a.approval_ref,issue:a.issue,schema_version:1};
  const sa=resolveDeliveryScope(input(spec(a))).scope,sb=resolveDeliveryScope(input(spec(b))).scope;
  assert.equal(sa.plan_sha256,sb.plan_sha256);assert.notEqual(sa.spec.sha256,sb.spec.sha256);
+});
+
+
+test('plan detection ignores mentions and nested examples, but retains malformed actual fences',()=>{
+ assert.equal(hasDeliveryPlan('Document the `faff-contract:delivery-plan` syntax.'),false);
+ assert.equal(hasDeliveryPlan('````md\n```faff-contract:delivery-plan\n{}\n```\n````'),false);
+ assert.equal(hasDeliveryPlan('```faff-contract:delivery-plan\n{bad json}\n```'),true);
+ assert.equal(hasDeliveryPlan('```faff-contract:delivery-plan\n'),true);
 });

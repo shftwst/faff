@@ -91,7 +91,7 @@ const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // (so it survives byte-for-byte) rather than being neutralized-then-re-appended,
 // which would otherwise grow a fresh duplicate line on every re-run.
 function trailingClosingSplit(body, target) {
-  const re = new RegExp("(?:^|\\n\\n+)Closes " + escapeRegex(target) + "\\n*$");
+  const re = new RegExp("(?:^|\\n\\n+)(?:Closes|Related to) " + escapeRegex(target) + "\\n*$");
   const m = body.match(re);
   if (!m) return null;
   return body.slice(0, m.index);
@@ -99,7 +99,7 @@ function trailingClosingSplit(body, target) {
 
 // sanitize(body, target) -> transformed body (FAFF-214 §3, rules 1-4). Pure string ->
 // string. Throws PrBodyError on a malformed target.
-function sanitizePrBody(body, target) {
+function sanitizePrBody(body, target, options = {}) {
   validateTarget(target);
   if (typeof body !== "string") throw new PrBodyError("body must be a string");
 
@@ -109,13 +109,13 @@ function sanitizePrBody(body, target) {
   // Rule 4: remove trailing blank lines, then append exactly one blank line, the
   // closing reference, and one final newline.
   const trimmed = neutralized.replace(/\s+$/, "");
-  return `${trimmed}\n\nCloses ${target}\n`;
+  return `${trimmed}\n\n${options.closing === false ? "Related to" : "Closes"} ${target}\n`;
 }
 
 // check(body, target) -> { ok, violations: [{rule, detail}] }. No transformation;
 // diagnostics name only the broken rule + offending identifier/count, never body
 // content (FAFF-214 §3).
-function checkPrBody(body, target) {
+function checkPrBody(body, target, options = {}) {
   validateTarget(target);
   if (typeof body !== "string") throw new PrBodyError("body must be a string");
 
@@ -136,8 +136,9 @@ function checkPrBody(body, target) {
     // closing line must be the true final NON-BLANK line with nothing after it but
     // the one terminating newline rule 4 requires.
     const lastLine = lines[lines.length - 1] === "" ? lines[lines.length - 2] : lines[lines.length - 1];
-    if (lastLine !== `Closes ${target}`) {
-      violations.push({ rule: "target-not-closing-line", detail: `sole occurrence of ${target} is not the final line "Closes ${target}"` });
+    const reference = options.closing === false ? "Related to" : "Closes";
+    if (lastLine !== `${reference} ${target}`) {
+      violations.push({ rule: options.closing === false ? "target-not-related-line" : "target-not-closing-line", detail: `sole occurrence of ${target} is not the final line "${reference} ${target}"` });
     }
   }
 

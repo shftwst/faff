@@ -53,8 +53,8 @@
     "bin/lib/peer-cred.ts": "cae4373dd609abe1198786cbb4099792e128d9e1cded88b69d0ebfbee534ab95",
     "bin/lib/planning-graph.ts": "c61d8a17ea216b76206f44546c40be20c057b094fb9ae76febb71478ed98eef1",
     "bin/lib/post-merge-rollup.ts": "2158f9c0f9a6ea3ebf6f01971929b9850f78692cb8979c130404fd23740f1ac5",
-    "bin/lib/pr-narrative-evidence.ts": "55fc58ed185d8e4e92bbc320ac7e011c6627d2f80683351438d233c246323b06",
-    "bin/lib/pr-open.ts": "59eb0f3c470ad1557a6788e5ecdc17e99cec92702ccb1c907a33bcad299bd262",
+    "bin/lib/pr-narrative-evidence.ts": "e12e30387d612298c68312ff92aaeaa11e0fd0469423affe558f1a5142fc2154",
+    "bin/lib/pr-open.ts": "6a2873bc99ea3a4c584bf76579bf0aee9a4ba9f64a18de22972f261680f06c67",
     "bin/lib/pr-preflight.ts": "e9719d94a3ac04f53c9578aeca8f8a2c23604c1e5f99cfde784cb1c7cfa1e39c",
     "bin/lib/prd-select.ts": "99ce451442e2f701828a17a4d882c70a75c8df15a0982f9fe8823d149a0a8c3b",
     "bin/lib/prep-attach.ts": "fd3aff3574871c250420e78706b3758dce0a5e9df33a6a5e585aa42ba3dc1481",
@@ -135,8 +135,8 @@
     "bin/lib/peer-cred.js": "ff6a21e82bfa839e2aa234687e37b7267fa164d49a58ff41ea6986b50ea536de",
     "bin/lib/planning-graph.js": "4e487a45f7e579b4fd8168f937f21a043a6209dde53290003ab043586f5e6c30",
     "bin/lib/post-merge-rollup.js": "7cc114caa8fe22595aef12ea4cdad9c291fd8ab99d219c2ec70f50f411c5ee54",
-    "bin/lib/pr-narrative-evidence.js": "5cb008e4fe4392855800c64694c22f7a846ca768096bddbca432421113c244cb",
-    "bin/lib/pr-open.js": "467eb076069daf6da9a8495fc3c054ccfb95209325d6377d1d3bcc7f03bd29ff",
+    "bin/lib/pr-narrative-evidence.js": "af8378acf0a0ab8e897327fd02cdfa3597d7d056d38c7b49df2519dec5cdece6",
+    "bin/lib/pr-open.js": "1b211795179e47a6d639c721efa3ce5115a455a2532e3bc8a88faf7378bda3d3",
     "bin/lib/pr-preflight.js": "52723d82309fde242397e1cbec766c01c62035740bcc4c61d79eb49277d5c22e",
     "bin/lib/prd-select.js": "37514692786f35a4b87c5b603b6332b882c293414714b587494a4e2f9aa451d5",
     "bin/lib/prep-attach.js": "a6bd72093f8d4afab53d80b9bb9672b980fd1df14515a41f1045bb49ad76a417",
@@ -176,5 +176,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "a96650ba7ed3aa7f599d096ce85c8844d590afff01b4da164f0979ab87952317"
+  "output_digest": "a89cd80ff71fb9abea6fb4a854da8736d7f1f22d0115cf32f46588aaddfdd241"
 }

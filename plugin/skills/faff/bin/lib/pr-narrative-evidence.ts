@@ -17,7 +17,7 @@ export function prNarrativeArtifact(issue: string, narrative: string) {
 
 function narrativeCore(text: string, issue: string): string {
   const escaped = issue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return text.replace(/\r\n/g, '\n').replace(new RegExp(`^Closes ${escaped}[ \\t]*$`, 'gmi'), '').trimEnd();
+  return text.replace(/\r\n/g, '\n').replace(new RegExp(`^(?:Closes|Related to) ${escaped}[ \\t]*$`, 'gmi'), '').trimEnd();
 }
 
 export function needsPrNarrativeProof(doc: unknown): boolean { return prRows(doc).length > 0; }

@@ -15,3 +15,15 @@ test('assessment is optional for historical checklist documents', () => {
   const d=doc(undefined);delete d.criteria[0].assessment;
   assert.deepEqual(validateAgainstSchema(d,schema),[]);
 });
+
+test('conflict reference nonemptiness uses classifier-supported patterns with minLength-one semantics', () => {
+  const a={purpose:'delivery',kind:'machine',alignment:'conflict',evidence:'violated',conflict:{requirement_ref:'DONE 2',scope_ref:'Scope 2'}};
+  const fields=schema.properties.criteria.items.properties.assessment.properties.conflict.properties;
+  for(const name of ['requirement_ref','scope_ref']) {
+    assert.equal(Object.hasOwn(fields[name],'minLength'),false);
+    for(const value of ['', ' ', '\n', 'Section 2']) {
+      const candidate={...a,conflict:{...a.conflict,[name]:value}};
+      assert.equal(validateAgainstSchema(doc(candidate),schema).length===0,value.length>0);
+    }
+  }
+});

@@ -60,7 +60,9 @@ test glob would run them as tests.
 website npm manifests/lockfiles, external actions in `.github/workflows/` and
 `.github/actions/`, and `operations/fly/governor/Dockerfile`. Test fixtures and
 historical evidence under `test/`, `testdata/` and `verification/` are excluded.
-Add new production dependency sources to `includePaths` when introducing them.
+The current composite actions contain shell steps only, so their manifests have
+no external action versions to extract. Their paths remain included for future
+external references. Add new production sources to `includePaths` when introducing them.
 
 Routine updates run Mondays between 00:00 and 06:00 UTC, with at most five open
 PRs and two new PRs per hour. Non-major plugin, website and Actions changes have

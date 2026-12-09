@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.47.1",
+  "all_verified": true,
+  "criteria": [
+    {
+      "ac": "Repository-root Renovate configuration passes the selected Renovate release's strict configuration validator, including preset resolution; evidence identifies the tool version.",
+      "verified": "Renovate 45.25.2 strict configuration validator passed on Node 24.22.3, including recommended preset resolution.",
+      "passed": true,
+      "ac_id": "faff-1487#done:1",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "Renovate 45.25.2: renovate-config-validator --strict renovate.json"
+        }
+      ]
+    },
+    {
+      "ac": "Local-platform extraction evidence contains the two managed npm manifest paths, at least one external GitHub Action and the production governor Dockerfile's Node base image, with no dependency files from the excluded fixture/history trees.",
+      "verified": "Local extraction discovered both npm manifests and lockfiles, eight workflow files and the governor Node image; no fixture/history dependency files. Composite actions have no external uses.",
+      "passed": true,
+      "ac_id": "faff-1487#done:2",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "RENOVATE_CONFIG_FILE=$PWD/renovate.json LOG_LEVEL=debug LOG_FORMAT=json renovate --platform=local --dry-run=extract --print-config=true"
+        }
+      ]
+    },
+    {
+      "ac": "Repository-level merge/approval flags are false; the final catch-all package rule matches all package names without a manager restriction and sets `automerge`, `platformAutomerge` and `autoApprove` to false. Saved effective-policy evidence confirms these values remain false for every enabled manager and the future-manager control even after an earlier matching rule enables them.",
+      "verified": "Actual Renovate rule matcher kept automerge, platformAutomerge and autoApprove false for each enabled manager, including a prior enabling rule and a disabled future-manager control.",
+      "passed": true,
+      "ac_id": "faff-1487#done:3",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "Node 24.22.3: .local-verification/renovate-1487/check-policy.mjs using Renovate applyPackageRules"
+        }
+      ]
+    },
+    {
+      "ac": "Configuration defines the UTC weekly window, concurrency/rate limits, separate routine npm groups for plugin and website, separate routine Actions grouping, major-update separation and weekly lockfile maintenance described in HOW.",
+      "verified": "Resolved configuration and minor/major rule probes confirmed Monday 00:00-06:00 UTC, limits two/hour and five concurrent, separate routine groups and weekly lockfile maintenance.",
+      "passed": true,
+      "ac_id": "faff-1487#done:4",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "Node 24.22.3: .local-verification/renovate-1487/check-policy.mjs resolved settings and grouping probes"
+        }
+      ]
+    },
+    {
+      "ac": "Contributor guidance names managed sources and exclusions, explains scheduling/grouping/manual merges, provides reproducible validation and local extraction instructions, and distinguishes operator App activation from repository validation.",
+      "verified": "Contributor guidance documents managed/excluded paths, policy, pinned validator/extraction commands and the separate GitHub App activation prerequisite.",
+      "passed": true,
+      "ac_id": "faff-1487#done:5",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "Read CONTRIBUTING.md and structural review against the six DONE requirements"
+        }
+      ]
+    },
+    {
+      "ac": "The delivery changes configuration, contributor guidance and its spec/evidence only; dependency manifests, lockfiles, workflows, Dockerfiles, existing required checks and product code retain their pre-change bytes.",
+      "verified": "Git diff against origin/main contains only renovate.json, CONTRIBUTING.md and the committed spec; dependency manifests, lockfiles, workflows, Dockerfiles and product code are unchanged.",
+      "passed": true,
+      "ac_id": "faff-1487#done:6",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD"
+        }
+      ]
+    }
+  ]
+}

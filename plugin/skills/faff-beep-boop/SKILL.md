@@ -473,7 +473,7 @@ On a `parked` return (including Step 4), confirm the initiator's tracker comment
 
 ## Reporting
 
-All human-facing output beep-boop emits — its run summary, the run-summary tracker status post, park comments, and discovered-scope tickets it files — passes through the configured `rendering_adaptor` normalise pass **before it is printed or written** (gateway → **Rendering**, Universal-routing rule), so enumerable sets render as lists, never `·`/comma run-on paragraphs (the prose-skimmability rule). The table-vs-definition-list rule is part of that pass.
+Normalise summaries, tracker status posts, park comments and discovered-scope tickets through the configured `rendering_adaptor` before printing or writing. Follow gateway **Rendering** for lists, tables and definition lists.
 
 After the owner closes, publish these outputs:
 
@@ -481,7 +481,7 @@ After the owner closes, publish these outputs:
 
 Step 11.5 prepares the reporting facts. The close bracket writes `summary.md` and prints it. If `run open` already closed the owner, prepare the facts and execute only the summary command from that bracket.
 
-The renderer derives the outcome buckets and annotation arrays, the header, unit economics, install health, PR numbers, superseded ids, the holdout split and the ground-truth divergences. A missing or malformed facts file renders a `⚠ could not read facts` line at exit 0; exit 2 means the ledger itself is unreadable. Lines built from the facts file end ` _(reported)_`. The facts file carries only what faff's CLI cannot read: tracker reads and in-run judgements.
+Supply only tracker observations and in-run judgements in the facts file. The CLI derives outcome buckets, annotations, header, economics, install health, PR numbers, superseded IDs, holdout split and ground-truth divergences. Facts lines end ` _(reported)_`. Missing or malformed facts render `⚠ could not read facts` at exit 0. Exit 2 means the ledger is unreadable.
 
 ```
 { "format": 2,
@@ -496,18 +496,17 @@ The renderer derives the outcome buckets and annotation arrays, the header, unit
 
 `tracker.sibling_end_states` and `tracker.superseded_delivered` are the live observations step 11.5 already made for `faff reconcile`. `park_records` is the run's park accumulator (gateway → **Park protocol (shared)**); the command renders it as the `faff-parks` fence.
 
-**Human follow-ups** lists skipped post-merge housekeeping as one-liners: branch/worktree cleanup, tracker status bumps, label cleanup and shell return-to-main. These never block shipped work or stop the queue (gateway Autonomous Mode Contract).
+List skipped branch/worktree cleanup, tracker status, labels and shell return-to-main under **Human follow-ups**, one line each. Continue the queue.
 
-Every touched issue has exactly one outcome bucket. The command renders these splits:
+Use the CLI's outcome sections. Each touched issue has one outcome:
 
-- **Shipped:** auto-merged, appearing once. Subsection precedence: `## Shipped (post-merge verification flagged)` > `## Shipped (human-only ACs called out)` > `## Shipped (adversarial review skipped — chain outage)` > `## Shipped (auto-merged)`. Flagged covers `post_merge_verification_failures` (merged main HEAD failed its declared test rerun; tracker comment and discovered-scope entry filed, never revert or reopen) and `post_merge_verification_unverified` (no verdict obtainable, not a defect). Human-only ACs come from `merge-record.json`'s `ac_called_out` and require human confirmation. Adversarial skipped comes from `review_adversarial_skipped`, a full second-opinion chain outage. All remain `shipped`, never duplicate across subsections.
-- **Superseded:** distinct terminal bucket `## Superseded (delivered by prior tickets)`, citing delivering ids. Deliverables already reached `main` through other tickets; this run built nothing and opened no PR. Excluded from shipped-only post-merge/holdout roll-ups.
-- **PR open for human review:** `## PR open for human review`, or `## Awaiting landing (resumable)` for `landing_resumable` ids (landing loop's 25-minute budget elapsed, PR open and non-draft, no defect). Both are `pr-open`. A hard-parked 3-cycle `pr-open-for-human` always uses the plain subsection, never `landing_resumable`.
-- **Parked:** `## Parked` from `park_records`, or `## Awaiting review (adversarial outage)` for `review_outage_pending` ids, a resumable build-side hold. Both are `parked`. Separately, non-empty `spec_review_outage_pending` renders `## Awaiting spec-review (adversarial outage)` from that array alone: prep ids were never `admitted` and have no outcome bucket. An id never belongs to both outage arrays.
-- **Errored**
-- **Routed out (not built):** passed spec-gating but verdict was neither `fire-and-forget` nor `likely-fire`; never entered the build pass.
-- **Unreached (budget hit):** only when a set budget dimension (`until` / `max_attempts` / `tokens` / `cost`) breached with build-ready work undispatched. On tokens/cost breaches surface `tokens_source` (`transcript` / `estimate`) to distinguish metered and estimated figures. See `## Budget flags`.
-- **Claimed by peer:** a live peer holds the issue outside this run's admissions, parks and budget deferrals. If recording the decline failed, pass the observed ID in `run.claimed_by_peer`.
+- **Shipped:** subsection priority is post-merge verification flagged, human-only ACs called out, adversarial review skipped, then auto-merged. Report `post_merge_verification_failures` (merged main HEAD failed its test rerun, graft owns the comment and discovered scope) and `post_merge_verification_unverified` (no verdict). Never revert or reopen. Surface human confirmation from `merge-record.json`'s `ac_called_out` and full chain outages from `review_adversarial_skipped`.
+- **Superseded:** cite the prior tickets that delivered to main. Exclude from shipped-only post-merge and holdout totals. This run built nothing and opened no PR.
+- **PR open for human review:** `landing_resumable` IDs go under **Awaiting landing (resumable)** after the 25-minute budget expires with an open non-draft PR and no defect. A 3-cycle hard park stays in the plain PR-open subsection.
+- **Parked:** report `park_records`. Build-side `review_outage_pending` IDs are resumable parks under **Awaiting review (adversarial outage)**. Prep-side `spec_review_outage_pending` IDs were never admitted and appear separately under **Awaiting spec-review (adversarial outage)**. Keep the arrays disjoint.
+- **Errored** and **Routed out (not built):** routed-out issues passed spec gating but lacked a build-ready verdict.
+- **Unreached (budget hit):** undispatched build-ready work only after an `until`, `max_attempts`, `tokens` or `cost` breach. Report `tokens_source` (transcript or estimate) for token/cost breaches.
+- **Claimed by peer:** exclude live peer claims from admissions, parks and budget deferrals. If recording the decline failed, include the observed ID in `run.claimed_by_peer`.
 
 Never invent an outcome bucket that disguises a capacity park. Banned bucket headings: "Deferred", "Queued for next run", "Saved for later", "Not dispatched this conversation", "Build queue ready for next pass". Informational sections (Discovered scope, Resolve-attempts, Inferred build-order deps, Human follow-ups) remain allowed; they do not re-home outcomes.
 
@@ -523,15 +522,12 @@ Post the summary content (or a condensed version) to the tracker as a status upd
 
 ## Stopping condition
 
-The run ends when **any** of:
+Use the first applicable stop reason. A breached budget takes precedence over simultaneous queue drain.
 
-- Without a wave consult, empty build and (in full mode) prep queues close with `queue-drained`.
-- Everything remaining is in a parked / errored state, with no further dispatches possible (`Stop reason: all-remaining-parked`).
-- A budget dimension breaches at a between-units check (`faff budget check` returns `breached ≠ []`): `Stop reason = budget-hit(<dims>)` on a `stop` outcome, or `budget-escalated(<dims>)` on an `escalate` outcome (which also emits the structured needs-human signal). `<dims>` names the breached dimension(s) — e.g. `budget-hit(max_attempts)`, `budget-hit(tokens)`. A `narrow` outcome does **not** stop the run — it continues on the methodology's cheapest subset until a `stop` falls through.
-- With a wave consult, follow step 8.5 even when the queues are empty.
-- (**unattended runs — L4, or an L3 that declared `autonomous.unattended` / the `sentry_acting` alias**) a `faff sentry check` returns `abort` on a run that acts: `Stop reason: sentry-abort` — `faff sentry abort` marks the ledger aborted-resumable, no further builds launch, verdicts surfaced. (A `pause` parks the implicated issue(s) and continues — for an unattended run: L4, or an L3 that declared `autonomous.unattended` / the `sentry_acting` alias; an attended L3 logs + surfaces. Not a run-level stop.)
-
-On a budget-hit/escalate, in-flight units complete naturally — see `## Budget flags` for the full mechanics. Issues admitted to the build queue but not yet dispatched are reported under `## Unreached (budget hit)`; they retain Todo + spec state and the next run picks them up. This is the **only** legitimate way to end with a non-empty build queue; the "Never defers a queue" guarantee is otherwise binding (see `## Guarantees`). `Stop reason` is by which condition fires **first**: a set-and-breached budget wins over a would-be `queue-drained` (surface it — the user wants to know if their budget bound or was moot); several dimensions breaching on one check name all of them in `<dims>`; otherwise keep the reason from the stop that fired.
+- Without a wave consult, empty build and (in full mode) prep queues mean `queue-drained`. With a consult, follow step 8.5 even if both are empty.
+- If only parked or errored work remains and nothing can dispatch, report `all-remaining-parked`.
+- At a between-units budget breach, let in-flight work finish. Report `budget-hit(<dims>)` on `stop` or `budget-escalated(<dims>)` with the structured needs-human signal on `escalate`. Name every breached dimension. On `narrow`, continue with the methodology's cheapest subset. Only a binding budget may leave a dispatchable queue: report those IDs under `## Unreached (budget hit)`, retaining Todo and their specs for the next run.
+- On an acting run (L4, or L3 with `autonomous.unattended` / `sentry_acting`), a sentry `abort` means `sentry-abort`: invoke `faff sentry abort`, leave the ledger aborted-resumable, surface verdicts and launch no more builds. For `pause`, park implicated issues and continue. Attended L3 logs and surfaces the verdict.
 
 ## Autonomous-mode signal to sub-skills
 
@@ -549,14 +545,15 @@ Sub-skills honour this per their own `Autonomous Mode` sections.
 - **Never auto-merges without the three-condition gate** (AC verified + CI green + review returned `pass` — see faff-graft Step 10).
 - **Never reports a clean run without confronting the ledger against ground truth** (step 11.5). **Nor does it record a prep-return bucket without the same confrontation** (step 3). Follow those mandatory reconciliation procedures before recording success.
 - Dispatch every ready-with-spec queue member, serialising in-queue blockers. Apply gateway → **Autonomous Mode Contract** for valid parks and resumption. Step 11 reconciles all admissions before close.
-- **User-set budgets are the one legitimate stop-short.** If `--until HH:MM` or `--max N` fires, the run stops with any unreached build-queue issues reported under `## Unreached (budget hit)` in the summary, and the `Stop reason` line names the flag that fired. The user chose this budget; it is **not** an orchestrator deferral. Unreached issues are not parked; they stay in Todo with their specs, ready for the next run or human attention. See `## Budget flags` for full mechanics.
+- Only user-set budgets can leave build-ready work unreached. Follow **Stopping condition** for the summary, stop reason and resumable Todo state.
+
 - **Always wave-loops until queue stability.** Follow step 8’s **Wave-boundary stop** for the queue, stall counter and consult. Use the mode resolved at entry throughout the run.
 - **Post-merge housekeeping never halts the queue.** Apply gateway → **Autonomous Mode Contract** for failure handling and _Human follow-ups_, and gateway → **Worktree policy** for issue-scoped `faff worktree-prune --issue <id>`; never repository-wide `git worktree prune`.
 - **Always leaves a complete audit trail** under `.faff/runs/<run-id>/`.
 - **Always tags parked issues** so `/faff-wtf` surfaces them next morning.
-- **Build-queue admission is verdict-gated** (canonical semantics: `faff contract automation-routing --describe`) — only the two build-ready verdicts enter the build queue. Other verdicts route out with a per-issue reason in the run summary's "Routed out" section. This is the same content `/faff-wtf` surfaces in the morning brief — no work is silently dropped.
-- **Resolve-attempt before park.** Per the gateway → **Autonomous Mode Contract → Resolve-attempt before park**, the three decision/dependency/cycle-blocked routing verdicts get one bounded inference attempt to derive an answer from local context before parking. Successes proceed with a tracker-comment audit trail; failures park. The repeat-park verdict gets no resolve-attempt — the pattern is the signal.
-- **Autonomous WIP is unbounded.** The WIP cap (if the methodology defines one) is human-flow-only. `/faff-beep-boop` is **never** gated on a WIP cap — the whole point of automating is to remove human-flow constraints from machine throughput. PRs awaiting human review are queued for human attention but do not count against any cap inside beep-boop. Admission stays governed by the verdict gate.
+- Admit only the two build-ready verdicts from `faff contract automation-routing --describe`. Report a reason for each routed-out issue in the summary for `/faff-wtf`.
+- For the three decision/dependency/cycle-blocked verdicts, apply gateway **Resolve-attempt before park** once using local context. On success, comment on the tracker and proceed. On failure, park. Repeat parks skip inference.
+- Autonomous WIP is unbounded. Methodology WIP caps apply only to human flow. Open PRs awaiting human review consume no beep-boop capacity.
 
 ## Notes
 

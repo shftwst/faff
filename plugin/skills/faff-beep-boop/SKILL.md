@@ -503,10 +503,12 @@ Use the CLI's outcome sections. Each touched issue has one outcome:
 - **Shipped:** subsection priority is post-merge verification flagged, human-only ACs called out, adversarial review skipped, then auto-merged. Report `post_merge_verification_failures` (merged main HEAD failed its test rerun, graft owns the comment and discovered scope) and `post_merge_verification_unverified` (no verdict). Never revert or reopen. Surface human confirmation from `merge-record.json`'s `ac_called_out` and full chain outages from `review_adversarial_skipped`.
 - **Superseded:** cite the prior tickets that delivered to main. Exclude from shipped-only post-merge and holdout totals. This run built nothing and opened no PR.
 - **PR open for human review:** `landing_resumable` IDs go under **Awaiting landing (resumable)** after the 25-minute budget expires with an open non-draft PR and no defect. A 3-cycle hard park stays in the plain PR-open subsection.
-- **Parked:** report `park_records`. Build-side `review_outage_pending` IDs are resumable parks under **Awaiting review (adversarial outage)**. Prep-side `spec_review_outage_pending` IDs were never admitted and appear separately under **Awaiting spec-review (adversarial outage)**. Keep the arrays disjoint.
+- **Parked:** report `park_records`. Build-side `review_outage_pending` IDs are resumable parks under **Awaiting review (adversarial outage)**.
 - **Errored** and **Routed out (not built):** routed-out issues passed spec gating but lacked a build-ready verdict.
 - **Unreached (budget hit):** undispatched build-ready work only after an `until`, `max_attempts`, `tokens` or `cost` breach. Report `tokens_source` (transcript or estimate) for token/cost breaches.
 - **Claimed by peer:** exclude live peer claims from admissions, parks and budget deferrals. If recording the decline failed, include the observed ID in `run.claimed_by_peer`.
+
+Outside the outcome buckets, render prep-side `spec_review_outage_pending` as its own top-level `## Awaiting spec-review (adversarial outage)`. These IDs were never admitted. Exclude them from Parked and from `review_outage_pending`.
 
 Never invent an outcome bucket that disguises a capacity park. Banned bucket headings: "Deferred", "Queued for next run", "Saved for later", "Not dispatched this conversation", "Build queue ready for next pass". Informational sections (Discovered scope, Resolve-attempts, Inferred build-order deps, Human follow-ups) remain allowed; they do not re-home outcomes.
 

@@ -28,7 +28,7 @@ Faff-graft Step 9 invokes this configured review occupant. ADR drift and PRDR YA
 
 ### Phase 1: Standard review (delegated to faffter-noon-review)
 
-Run `faffter-noon-review` on the same diff for AC coverage, bugs, scope, spec fidelity and human judgement. A non-`pass` returns immediately, without Phase 2. Skip Phase 1 only on graft's explicit diff-validated Phase-2 resume hint.
+Pass the same diff file to `faffter-noon-review` for AC coverage, bugs, scope, spec fidelity and human judgement. A non-`pass` returns immediately, without Phase 2. Skip Phase 1 only on graft's explicit diff-validated Phase-2 resume hint.
 
 ### Phase 2: Adversarial review (different LLM)
 
@@ -94,7 +94,7 @@ node "$review_skill_dir/review-spawn.mjs" code-review --base "$remote_base" --di
 
 Forward supplied L3/L4 `--run-dir "$run_dir"`, builder-facing spec/Phase-1 context as `--review-context FILE`, and round 2 onward's verbatim prior block as `--prior-file FILE`. The wrapper appends them as data to its installed brief and resolves chain, budgets, ledger-derived mandatory status and committed-base fixture prefixes. Unresolved prefixes leave findings uncapped and marked. Unset configuration (3) or malformed configuration (2) returns `needs-human` before dispatch.
 
-- **Context:** whole files touched by the diff, including skill prose only when touched. No unrelated files; keep the captured diff unchanged.
+- **Context:** whole files touched by the diff, including skill prose only when touched. No unrelated files. Use the captured diff file unchanged.
 - **Budget:** retain attempt `--timeout` and chain `--deadline`. The helper divides remaining time among backends, skips over-window backends without network calls and surfaces a skipped primary. Never infer/write served context windows.
 - **Reasoning:** preserve configured settings. Parseable output with reasoning disabled does not establish equivalent review quality. Smaller payloads leave room for reasoning and findings.
 
@@ -171,7 +171,7 @@ Inside the same verdict block, emit one entry per escalating critical:
 "escalated_criticals": [ { "severity": "critical", "location": "...", "title": "...", "carried_id": "P2" } ]
 ```
 
-Copy severity, location, title and the section's first `carries:` handle verbatim; omit `carried_id` when absent. Never invent/substitute IDs; `finding-id.js` owns `findingId` and `resolveRoundChain`.
+Copy severity, location and title; `carried_id` is copied verbatim from its section's first `carries:` line, omitted when absent. Never invent/substitute IDs; `finding-id.js` owns `findingId` and `resolveRoundChain`.
 
 ### Rebuttal re-evaluation entry point
 

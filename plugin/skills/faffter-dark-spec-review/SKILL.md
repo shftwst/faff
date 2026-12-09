@@ -52,7 +52,7 @@ Reuse **`review-call.mjs`** and the sibling `faffter-dark-adversarial-review` sk
 
 **Fresh pass.** Use foreground Bash with `timeout: 600000` for `"$faff" spec-review dispatch --dir "$pin_dir" --spec "$spec_file"` with the complete selection as `--enabled-lenses <ordered CSV>`. Omit it only for the default four lenses. Pass each named file as a separate `--context <path>` in its original spelling and order. On fresh and retry calls pass prep's `--turn-budget-secs <seconds>` and, for an owned run, its exact `--run-dir <dir>`. The CLI renews the parent heartbeat while waiting. Exit 124 hands back to prep. An interruption supplies no verdict. Other errors are needs-human. Report retained files. Forward stderr diagnostics, served counts and the advisory.
 
-**Wire shape.** Each lens brief follows the byte-identical shared spec/context, including ratified scope. Use a refuter structurally different from the author. Fan-out retains raw responses by lens/backend/round; the recorder pins the serving backend and writes retry-safe transcripts.
+**Wire shape.** Each lens brief follows the byte-identical shared spec/context, including ratified scope. Under default `prime-then-parallel`, the priming lens populates the cache before other lenses start. Use a refuter structurally different from the author. Fan-out retains raw responses by lens/backend/round; the recorder pins the serving backend and writes retry-safe transcripts.
 
 **Outage retry.** Re-dispatch only the requested lenses, in order. Use the same dispatch command, pin directory, spec, ordered context and wait flags, replacing `--enabled-lenses` with `--retry-lenses <ordered CSV>`. It returns the retried lens entries. Replace only those votes in the unavailable pass's `retry-entries.json`. Carry the combined entries into any further retry. Pipe `{enabled_lenses, refutations}` to `aggregate.mjs` with the original enabled lens names and the combined votes. Aggregate errors are needs-human. Forward the verdict unchanged, including `unavailable` for prep to retry. Keep prep's round record separate.
 
@@ -79,5 +79,5 @@ Normalise human-facing summaries through the configured `rendering_adaptor` befo
 - **Never collapse enabled lenses into one pass.** Each gets an independent invocation.
 - **Never treat outage as `approve`.** Surface down/misconfigured refuters through the outcomes above; never silently skip the gate.
 - **Reuse `review-call.mjs` and `fan-out.mjs`.** Transport/dispatch changes need separate review.
-- **Use `fan-out.mjs`'s resolved strategy, never a per-lens Bash loop.** Default `prime-then-parallel` primes the shared-prefix cache before starting other lenses; `serial`/`parallel` remain configurable there.
+- **Dispatch lenses via `fan-out.mjs`'s resolved strategy, never a hand-rolled per-lens bash loop.** Default `prime-then-parallel` primes the shared-prefix cache before starting other lenses; `serial`/`parallel` remain configurable there.
 - **Ground objections** in spec text or supplied context. Never invent requirements or rubber-stamp.

@@ -1,0 +1,90 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "enabledManagers": [
+    "npm",
+    "github-actions",
+    "dockerfile"
+  ],
+  "includePaths": [
+    "plugin/skills/faff/package.json",
+    "plugin/skills/faff/package-lock.json",
+    "website/package.json",
+    "website/package-lock.json",
+    ".github/workflows/**",
+    ".github/actions/**",
+    "operations/fly/governor/Dockerfile"
+  ],
+  "timezone": "Etc/UTC",
+  "schedule": [
+    "* 0-5 * * 1"
+  ],
+  "prHourlyLimit": 2,
+  "prConcurrentLimit": 5,
+  "semanticCommits": "enabled",
+  "semanticCommitType": "chore",
+  "automerge": false,
+  "platformAutomerge": false,
+  "autoApprove": false,
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": [
+      "* 0-5 * * 1"
+    ]
+  },
+  "packageRules": [
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "matchFileNames": [
+        "plugin/skills/faff/**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "plugin build dependencies"
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "matchFileNames": [
+        "website/**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "website dependencies"
+    },
+    {
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "GitHub Actions dependencies"
+    },
+    {
+      "description": "Keep manual approval and merge policy authoritative after preset rules.",
+      "automerge": false,
+      "platformAutomerge": false,
+      "autoApprove": false,
+      "matchPackageNames": [
+        "/.*/"
+      ]
+    }
+  ]
+}

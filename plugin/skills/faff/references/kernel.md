@@ -17,14 +17,14 @@ For `doctor_exit:1`, offer once interactively: `faff skills look out of date on 
 
 ## Configuration (shared across all sub-skills)
 
-**Resolving the `faff` executable.** Use `faff` on PATH (usually `~/.local/bin/faff`), then the bundled Node CLI:
+**Resolving the `faff` executable.** Use `faff` on PATH, else the bundled CLI:
 
 ```bash
 faff=$(command -v faff || echo "${CLAUDE_PLUGIN_ROOT:-$HOME/.claude}/skills/faff/bin/faff")
 [ -x "$faff" ] || faff=$(find ~/.claude -path '*/skills/faff/bin/faff' -type f 2>/dev/null | head -1)
 ```
 
-**CLI-only config access.** Use `"$faff" config` for all values, including reasoning inputs. Never read config files directly through shell or Read. `CLAUDE.md` supplies project context only.
+**CLI-only config access.** Read config, including reasoning, through `"$faff" config`, never files. `CLAUDE.md` is project context only. Use Node for faff JSON scripts without interpreter probes; preserve project runtimes.
 
 | Source | Resolution |
 |---|---|

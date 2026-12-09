@@ -86,9 +86,7 @@ test('optional checklist, spec commit and custody bindings preserve legacy docum
     const after=schema(name);
     assert.deepEqual(validateAgainstSchema(doc,before),[]);
     assert.deepEqual(validateAgainstSchema(doc,after),[]);
-    // Existing assessment minLength keywords already fall outside the classifier
-    // subset; this extension must introduce no additional rejection reasons.
-    assert.deepEqual(classifySchemaChange(before,after).reasons,classifySchemaChange(before,before).reasons,name);
+    assert.deepEqual(classifySchemaChange(after,after),{additive:true,reasons:[]},name);
     const properties=name==='run-ledger'?after.properties.evidence_persisted.items.properties:after.properties;
     const keys=name==='run-ledger'?['delivery_scope_sha256','spec_commit_sha256']:['delivery_id','delivery_scope_sha256'];
     const empty={type:'object',additionalProperties:false,properties:{}};

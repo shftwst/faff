@@ -221,6 +221,11 @@ which person or AI performed them.
 
 ### AC assessment facts
 
+Conflict-reference strings retain the nonempty constraint of `minLength: 1` through
+the equivalent `[\s\S]` pattern, which the shipped validator and schema-change
+classifier support. Whitespace-only strings remain schema-conformant as before;
+runtime semantic checks may still refuse them.
+
 A criterion may carry `assessment` with closed `purpose` (delivery/workflow), `kind` (machine/human-qa/approval), `alignment` (consistent/conflict) and `evidence` (satisfied/violated/unavailable). A conflict carries `conflict.requirement_ref` and `conflict.scope_ref`. These are assessment facts, not a human waiver or a claim that a model independently proved a predicate. The runtime folds them into pass, fail, unverified, spec conflict, pending approval, pending QA or a workflow obligation. Only a passing delivery assessment may set `passed:true`. Old documents may omit the field.
 
 ## Optional delivery scope

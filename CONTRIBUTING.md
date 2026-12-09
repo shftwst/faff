@@ -54,6 +54,47 @@ test glob would run them as tests.
   requires it on commits made after the check landed.
 - **CI must pass**, and **never hand-bump versions** (release-please owns them).
 
+## Dependency updates
+
+[Renovate configuration](renovate.json) covers the plugin build tooling and
+website npm manifests/lockfiles, external actions in `.github/workflows/` and
+`.github/actions/`, and `operations/fly/governor/Dockerfile`. Test fixtures and
+historical evidence under `test/`, `testdata/` and `verification/` are excluded.
+Add new production dependency sources to `includePaths` when introducing them.
+
+Routine updates run Mondays between 00:00 and 06:00 UTC, with at most five open
+PRs and two new PRs per hour. Non-major plugin, website and Actions changes have
+separate groups; major upgrades and the governor image remain separately
+reviewable, subject to coordinated package-family groups from the recommended
+preset. Weekly npm lockfile maintenance uses the same window. Security updates
+retain Renovate's exceptional scheduling/limit behaviour.
+
+Every update requires human review, the normal CI checks and a human merge.
+Repository settings explicitly disable automerge, platform automerge and automatic
+approval, including in a final rule applied after preset rules.
+
+An authorised repository administrator must [install or configure the Renovate
+GitHub App](https://docs.renovatebot.com/getting-started/installing-onboarding/)
+and grant access to `shftwst/faff`, including the permissions requested for
+repository contents, pull requests and workflow updates. See the official
+[permissions reference](https://docs.renovatebot.com/security-and-permissions/).
+Merging this configuration does not itself install or authorise the App.
+
+Validate with Renovate 45.25.2 on Node 24.22.3 (or a runtime supported by that
+Renovate release); this is separate tooling, not a change to SuperDomestique's
+runtime requirements. From the repository root:
+
+```sh
+npm exec --yes --package=node@24.22.3 --package=renovate@45.25.2 -- renovate-config-validator --strict renovate.json
+RENOVATE_CONFIG_FILE="$PWD/renovate.json" LOG_LEVEL=debug LOG_FORMAT=json \
+  npm exec --yes --package=node@24.22.3 --package=renovate@45.25.2 -- renovate --platform=local --dry-run=extract --print-config=true
+```
+
+The extraction-only run reads local dependency sources without resolving upgrades
+or writing remote branches/PRs. Inspect its `Extracted dependencies` and resolved
+configuration records. Local validation/discovery does not prove hosted App
+activation or that an update PR has been opened.
+
 ## Reports, decisions, and authoring
 
 - **Reports.** There is no public issue tracker. Open a pull request to propose

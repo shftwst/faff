@@ -6,7 +6,7 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "1dcfb7293159e7fabb74d47fa7942abbccf8bf4967de0a80e973b0dedd2a0dd6"
+    "tsconfig.json": "65fb882ea65a0b942ce554220488bcbb47b3867af5f41a6234443a978fd06d4f"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
@@ -25,6 +25,7 @@
     "bin/lib/commissaire-verify.ts": "acd14993082da3d214eda5fc69b604e0bdb5ce654de2733d0e25876e64756114",
     "bin/lib/commissaire.ts": "eccd6ce0ebb776f30d2c6c476d29f0c5c1508a71ddff3175aae74c43b86888d3",
     "bin/lib/decision-policy.ts": "bdae9ebbaf8b55c1434c6d5e2e19f1e242e73399cd1a470a823faadc2a5edc85",
+    "bin/lib/delivery-scope-reader.ts": "972bb73fa77b5b4103d16b52cbc01f7172c3ca33cfe57a0aef2cc3fac8457878",
     "bin/lib/delivery-scope.ts": "7860b2c7d87a9f522f9ab4edd07456cf6d4c9641efacae82cb8de3a2793c1f9f",
     "bin/lib/dependency-readiness.ts": "6df5e26b55a25e1a6c37b09ee8ec3512242600cad8151da5c7af8b94aac67f68",
     "bin/lib/discovered-scope-plan.ts": "a992a466ae17f4f54a3e990e90206d072950a1e5682ed99fab403da4f48efaa1",
@@ -37,7 +38,7 @@
     "bin/lib/governor.ts": "bb31286dd65cd94f7a0d551f570edffe90c102b83418fe7012cfc5a0800cc153",
     "bin/lib/graft-admit.ts": "8b5db13e23a79fd2491ce1597de73b75cd428cce3647f29e0c267bb04aca99b3",
     "bin/lib/graft-return-fields.ts": "6ddd0c9635acac9ec2aca852a578973f200432071f18deb4bb81f99dcd337f4d",
-    "bin/lib/graft-verify-build.ts": "5d1948a9a92a621a5369ca3b4e32faac38911bc41483814697d3270fe78404d5",
+    "bin/lib/graft-verify-build.ts": "b493620a2c9c61c86da801b201ff80efab62674a050a6f1f8d780362b79decfa",
     "bin/lib/holdout-handoff.ts": "7161a51359dfc6c72504fd1c5593190f3337cd50c2ca3253a04eec03198beba2",
     "bin/lib/human-only-acs.ts": "a133dd350629f28fc564768c589dd56099fd3a80e4e6335c9b2f44700859e990",
     "bin/lib/ids.ts": "720d6b6aec20128bf7e7433407fd399610e64663f81418d418cc7f705de196d6",
@@ -88,7 +89,7 @@
     "bin/lib/run.ts": "11716b6f9df1d48fb6368e07e9cc7bf99e4ed175896fc1888f4fbaaf540bd6a2",
     "bin/lib/shipped-closeout.ts": "002df6baab6ad9a0bea98c86ab44ec78284ea4791d22b785dbec11200b3b0761",
     "bin/lib/slot-authoring.ts": "8204bcc6316d905fbc58c595862cd2247ce01fe1152a3edeb271c33e3adec95e",
-    "bin/lib/spec-commit.ts": "8bc776dd5a1ca1994b9f8ae20d88f4f4bada3bc1a91891dbf33dfd6410173fb7",
+    "bin/lib/spec-commit.ts": "c81f1fd8a759736695a3c3b4fbd58afb3b1c76dd1618704bc9876d03d924e984",
     "bin/lib/spec-judge-sequence.ts": "aa4ab94142bef27d14d0a37fa6197a11aa58490044a7d468e88423afdb7a51e6",
     "bin/lib/spec-review-admission.ts": "ec50a79223467a81ddf8d68adaedd732b984203726aece8640d44456a3f11d07",
     "bin/lib/spec-review-dispatch.ts": "c04a50aeec5197a89ce2ab00b7dc51a46dcc28d584ea867c31ddca69934c0336",
@@ -113,6 +114,7 @@
     "bin/lib/commissaire-verify.js": "18fb7d91fdf58433053a543580bb0d6225d133255a7ee53c90f1f97c512292d7",
     "bin/lib/commissaire.js": "b9d84eef9b4918c7168b8ce2524d6ec058ca00ca280a21cb49d5bbd3bcc83cd5",
     "bin/lib/decision-policy.js": "f734a0f4a670ebd738bf476e0b5c9c9f6a44c59c1dafca1c5d31c3bb33a43095",
+    "bin/lib/delivery-scope-reader.js": "d7710e9b79ac623c2fe0f50f671df0171412a77947730ddd4016635a7c8f6cdd",
     "bin/lib/delivery-scope.js": "cc3f176fd66293505827b42592feaa2dc2c19c75f439ab9129cb249eb5e7364a",
     "bin/lib/dependency-readiness.js": "c4b3da511e948d37bdfb8b5f7342ecb9900e48c14ff45cb31a1060a6434ecfd2",
     "bin/lib/discovered-scope-plan.js": "100746087b3fe592c5be198188a598de904b266dc8af9815d9753e4d1bfc60f4",
@@ -125,7 +127,7 @@
     "bin/lib/governor.js": "d542bac2eda6dc17ec66d586a96b6e7a957d93d5a1f53f4b3e1bcd171599d78c",
     "bin/lib/graft-admit.js": "9697b3933a20bd1947892d2b7184333dc7a71954921d5ca36f70ab40de81db4e",
     "bin/lib/graft-return-fields.js": "3f81c6867406e5540ce95c0122de9db6ac7d09b7b135cc3b41750e48ebf6868f",
-    "bin/lib/graft-verify-build.js": "25492ba595e3d0708506a3ec32aeb612873df9e6e8078930ed3094292bbd02a0",
+    "bin/lib/graft-verify-build.js": "56c1e1a6213eb54f8c70cca719e5ac682abc459440c851e31659cd17123b024c",
     "bin/lib/holdout-handoff.js": "c3aa5615a5459b2939221441579ab4762206d9693fd8497b05959333f2dadc6c",
     "bin/lib/human-only-acs.js": "3972c683d4f34c9c9da60aff42ec903e64216fe05c8cc882b781cd3764b8c622",
     "bin/lib/ids.js": "ab49dd55a6a4aba4d2cfed5a9d5fa1a58da7c6da88ed4bced94085b92931fe40",
@@ -176,7 +178,7 @@
     "bin/lib/run.js": "ec9a4e86238626c17b2b3b66753bc5c02bd790a37aa60c8180c6bb6e10769069",
     "bin/lib/shipped-closeout.js": "627cddd6c464084fe5f2fce5e73505a3636cc5bcaa12bc6fbc24548c3e5163bc",
     "bin/lib/slot-authoring.js": "d977e73afef4a74bcb5c67d16ea081bb894c51331e548f6717525c5fc857eee5",
-    "bin/lib/spec-commit.js": "73609b4fbfd556e1dce05777116917f1b431aa27c6d2b65e400e7ce417acc7c0",
+    "bin/lib/spec-commit.js": "e7e9994b1f9815c9b9fe671abc654efdea4c29b89495d773ac14ac1bab0c586b",
     "bin/lib/spec-judge-sequence.js": "9568699a5403e775775c09e88ed1d673b5873759d04b62417cb53c0783451063",
     "bin/lib/spec-review-admission.js": "93ce4340c5c7d0ebf006ca38676456d8a53c696725ae3670932456fc33cff457",
     "bin/lib/spec-review-dispatch.js": "2f7d39d261b153e4553fd3dc87e950c4821570ff5dd7ff6173159c8e97ec64f8",
@@ -188,5 +190,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "a237aba001409a7242052abf74af76c8f7b2dbdc57e6f72006a2485d03f1ebfd"
+  "output_digest": "c432fce6e3377ff017cd0b93bfa59994b4cf4bde08ca6cdb3c26231671653256"
 }

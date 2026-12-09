@@ -8,9 +8,9 @@ const path = require("node:path");
 const argv = require("./argv");
 const { cmdGates } = require("./gates-cli");
 const { defaultDeps, ISSUE_RE, runSpecVerify } = require("./spec-commit");
-exports.VERIFY_BUILD_USAGE = "usage: faff graft verify-build --worktree DIR --issue ID --spec FILE [--run-dir DIR]";
+exports.VERIFY_BUILD_USAGE = "usage: faff graft verify-build --worktree DIR --issue ID --spec FILE [--run-dir DIR] [--delivery ID]";
 const SPEC = { flags: {
-        "--worktree": { arity: 1 }, "--issue": { arity: 1 }, "--spec": { arity: 1 }, "--run-dir": { arity: 1 },
+        "--worktree": { arity: 1 }, "--issue": { arity: 1 }, "--spec": { arity: 1 }, "--run-dir": { arity: 1 }, "--delivery": { arity: 1 },
     }, positionals: { max: 0 } };
 async function cmdGraftVerifyBuild(args) {
     const { values, errors } = argv.parseArgs(args, SPEC);
@@ -38,7 +38,7 @@ async function cmdGraftVerifyBuild(args) {
         const hasRunner = gate.discovery !== "none";
         let spec;
         try {
-            spec = runSpecVerify({ worktree, issue, specPath, runDir, includeCriteria: hasRunner }, defaultDeps());
+            spec = runSpecVerify({ worktree, issue, specPath, runDir, deliveryId: values["--delivery"], includeCriteria: hasRunner }, defaultDeps());
         }
         catch (error) {
             const reason = error instanceof Error ? error.message : String(error);
@@ -51,7 +51,7 @@ async function cmdGraftVerifyBuild(args) {
         return emit("verify-criteria", 0, { spec });
     });
 }
-exports.RECORD_CRITERIA_USAGE = "usage: faff graft record-criteria --worktree DIR --issue ID --spec FILE --run-dir DIR --builder-sha SHA256 [--pr-body FILE] < JSON array of {ac_id, verified: string (observation), passed: boolean, verifications: [method, ...]}";
+exports.RECORD_CRITERIA_USAGE = "usage: faff graft record-criteria --worktree DIR --issue ID --spec FILE --run-dir DIR --builder-sha SHA256 [--pr-body FILE] [--delivery ID] < JSON array of {ac_id, verified: string (observation), passed: boolean, verifications: [method, ...]}";
 const RECORD_SPEC = { ...SPEC, flags: { ...SPEC.flags, "--builder-sha": { arity: 1 }, "--pr-body": { arity: 1 } } };
 function cmdRecordCriteria(args) {
     const { values, errors } = argv.parseArgs(args, RECORD_SPEC);
@@ -103,7 +103,7 @@ function cmdRecordCriteria(args) {
         let verified;
         try {
             verified = runSpecVerify({ worktree: path.resolve(values["--worktree"]), issue,
-                specPath: values["--spec"], runDir: values["--run-dir"], includeCriteria: true }, defaultDeps());
+                specPath: values["--spec"], runDir: values["--run-dir"], deliveryId: values["--delivery"], includeCriteria: true }, defaultDeps());
         }
         catch {
             return { refused: ["could not verify builder spec"] };
@@ -215,6 +215,8 @@ function cmdRecordCriteria(args) {
             criteria.push({ ac_id, human_only, ac: text, ...(assessment ? { assessment } : {}), verified: (row.outcome === "unverified" || (assessment && assessmentApi.decideAssessment(assessment).status === "unverified")) ? "Unverified: " + row.verified : row.verified, passed: row.passed, verifications: methods.length ? methods : null });
         }
         const input = criteria.length ? { all_verified: criteria.every(row => row.passed), criteria } : { all_verified: true };
+        if (verified.delivery_id)
+            Object.assign(input, { delivery_id: verified.delivery_id, delivery_scope_sha256: verified.delivery_scope_sha256 });
         if (toolEntries.length) {
             writeEvidenceFile(issueDir, "ac-tool-evidence.json", { schema_version: 1, issue, builder_sha256: verified.builder_sha256, entries: toolEntries });
         }
@@ -227,6 +229,6 @@ function cmdRecordCriteria(args) {
                     throw error;
             }
         }
-        return writeAcChecklist(values["--run-dir"], issue, JSON.stringify(input), secrets);
+        return writeAcChecklist(values["--run-dir"], issue, JSON.stringify(input), secrets, { cwd: path.resolve(values["--worktree"]), headSha: "HEAD" });
     });
 }

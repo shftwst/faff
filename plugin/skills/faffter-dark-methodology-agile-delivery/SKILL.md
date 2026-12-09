@@ -18,7 +18,7 @@ slots:
 
 ## Outputs
 
-Use the gateway's **The `methodology` slot** envelope. Given the issues, states, sequencing, workstreams and dependency graph, return the requested output, findings (principle violated, diagnosis, recommended action) and the display banner `Methodology: faffter-dark-methodology-agile-delivery`.
+Use the gateway's **The `methodology` slot** envelope. Return the requested output, findings (principle violated, diagnosis, recommended action) and banner `Methodology: faffter-dark-methodology-agile-delivery`. Use only supplied projects and owners. Project placement does not imply ownership.
 
 | Output | Principles applied |
 |---|---|

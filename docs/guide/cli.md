@@ -298,8 +298,8 @@ if validation fails so you can investigate.
 |---|---|
 | `evidence write spec-review-verdict --run-dir DIR --issue ID` | Read the original spec or review comment on standard input. Check its embedded digest before saving the verdict. |
 | `evidence write ac-checklist --run-dir DIR --issue ID` | Read `all_verified` and the criteria from JSON on standard input. Each criterion records the requirement, result and how it was checked. The `ac_id`/`verifications` fields link a criterion to its evidence. |
-| `graft verify-build --worktree DIR --issue ID --spec FILE [--run-dir DIR]` | Run the foreground checks, verify the builder specification and return its criteria and digest. |
-| `graft record-criteria --worktree DIR --issue ID --spec FILE --run-dir DIR --builder-sha SHA256 [--pr-body FILE]` | Read verification results on standard input and match them against the pinned builder specification. Pass `--pr-body` to bind passing PR-content results to the prepared narrative. PR opening and merge check that the narrative still matches the evidence. Record unavailable machine checks as unverified. Reserve deferred human QA for criteria that allow it. |
+| `graft verify-build --worktree DIR --issue ID --spec FILE [--run-dir DIR] [--delivery ID]` | Run the foreground checks, verify the builder specification and return its criteria and digest. A scoped delivery returns only its assigned criteria. |
+| `graft record-criteria --worktree DIR --issue ID --spec FILE --run-dir DIR --builder-sha SHA256 [--pr-body FILE] [--delivery ID]` | Read verification results on standard input and match them against the pinned builder specification. Pass `--pr-body` to bind passing PR-content results to the prepared narrative. PR opening and merge check that the narrative still matches the evidence. Record unavailable machine checks as unverified. Reserve deferred human QA for criteria that allow it. Other deliveries retain ownership of their deferred criteria. |
 | `evidence write human-only-acs --run-dir <dir> --issue <id>` | Write `human-only-acs.json` for an issue and record the file digest in the event log. |
 | `evidence render ac-checklist --run-dir <dir> --issue <id>` | Validate the saved checklist and print the acceptance criteria section for the PR. |
 | `evidence record-review-round --run-dir DIR --issue ID [--prior-dir DIR]` | Read one review verdict from standard input and save the round. |
@@ -338,7 +338,7 @@ the ticket.
 | `merge-gate --pr N --issue ID --run-dir DIR --check-only` | Check the current head, acceptance criteria, review, CI, dependencies and applicable custody, holdout and grant requirements. For Git-only work, replace `--pr N` with `--local`. |
 | `merge-gate --pr N --issue ID --run-dir DIR --execute` | Attempt the actual merge at the checked head and record the result. The two modes are mutually exclusive. Choose at most one of `--merge`, `--squash` or `--rebase`. |
 | `merge-gate delivery-receipt --merge-exit CODE [--precondition REASON]` | Read a gate receipt on standard input and append the shipping result. |
-| `shipped-closeout --run-dir DIR --issue ID --pr N [--claim-sha SHA --session-id ID] [--verified-receipt-sha256 DIGEST] [--tracker-mode connector\|git-only]` | After a merge, check the pinned revision according to `post_merge.check` and record the outcome. |
+| `shipped-closeout --run-dir DIR --issue ID --pr N [--claim-sha SHA --session-id ID] [--verified-receipt-sha256 DIGEST] [--tracker-mode connector\|git-only]` | After a merge, check the pinned revision according to `post_merge.check` and record the outcome. Keep split tickets In Review until all planned deliveries are verified on the default branch. |
 | `merge observe --run-dir DIR --issue ID --pr N` | Use the merge record to record the observed action. Match the authorisation options. Both commands also take `--local` for Git-only work. |
 | `post-merge-check --pr N --issue ID --run-dir DIR` | Rerun unit checks in a temporary worktree at the recorded commit. Exit 0 for pass, 1 for failure, 2 for invalid inputs and 3 for unverified. A failure leaves the merge in place. |
 
@@ -498,8 +498,8 @@ the structure and the evidence recorded for each criterion.
 | `prep source --issue ID --description FILE [--root DIR] --json` | Before writing or refreshing a spec, capture the exact issue description locally. Carry its digest and human criteria to attachment. A changed capture invalidates the old binding. |
 | `prep attach --issue ID --spec FILE --mode MODE [--source-sha SHA256] [--reviewed]` | Stage the attachment. Use `--git-only` for a Git-only queue. `--reviewed` checks approval, owner and content. Resolve any `reconcile-tracker-post` before another post. A missing or changed bound source stops staging and confirmation. |
 | `prep attach --issue ID --confirm --comment-id ID [--reviewed-spec FILE --review-comment-id ID]` | Confirm the receipt against the prepared bytes. A reviewed post also needs the reviewed file and evidence comment ID. Use `--park` instead of confirmation when the spec is parked. |
-| `spec commit --issue ID --title TEXT --spec FILE --worktree DIR --run-dir DIR` | Commit the builder's view of the captured spec in the issue worktree. |
-| `spec verify --issue ID --spec FILE --worktree DIR` | Compare the spec in the worktree with the expected builder view before grading. |
+| `spec commit --issue ID --title TEXT --spec FILE --worktree DIR --run-dir DIR [--prep-root DIR] [--delivery ID] [--json]` | Commit the builder's view of the captured spec in the issue worktree. For an approved [split delivery](../reference/split-deliveries.md), select its ID on the isolated branch. |
+| `spec verify --issue ID --spec FILE --worktree DIR [--run-dir DIR] [--delivery ID] [--criteria] [--json]` | Compare the spec in the worktree with the expected builder view before grading. |
 
 ### Product and design decisions
 

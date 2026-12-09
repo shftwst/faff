@@ -81,7 +81,7 @@
     "bin/lib/run-wave-consult.ts": "d412f72ed37aa00679f2d1842a2ed24736e622b3768d567af54915080cbb2d6d",
     "bin/lib/run-wave-mode.ts": "9be43f17053a6248fa2f647cd8af4fbcc9fbb9679f1ef9b7c43aff9473b835e8",
     "bin/lib/run.ts": "9b4755331fed7a83bf78263647f1bcc6b1f1a9f1fb3bc8d68ab6cec34c5286c4",
-    "bin/lib/shipped-closeout.ts": "002df6baab6ad9a0bea98c86ab44ec78284ea4791d22b785dbec11200b3b0761",
+    "bin/lib/shipped-closeout.ts": "d2e8fa706a9e499cf0796eb5b03378c56949474aa8437a3eec2c9c6e75da600a",
     "bin/lib/slot-authoring.ts": "8204bcc6316d905fbc58c595862cd2247ce01fe1152a3edeb271c33e3adec95e",
     "bin/lib/spec-commit.ts": "10321b7805ce184b43c4f6f525a7049e35c7d69fdadd59ade38979176f1afd06",
     "bin/lib/spec-judge-sequence.ts": "aa4ab94142bef27d14d0a37fa6197a11aa58490044a7d468e88423afdb7a51e6",
@@ -163,7 +163,7 @@
     "bin/lib/run-wave-consult.js": "322e962d1f8cfd386d3a6d279b29386af3d03a013951526ed30917a20ec8be4a",
     "bin/lib/run-wave-mode.js": "7510f681538bd9e2be189bd4ea250105b84281e5953ff21939b0490969a0f4c6",
     "bin/lib/run.js": "b33d741a9534cfb4c330015329a545c2fd37f49be8c4c1ec65c7089a89ecedc2",
-    "bin/lib/shipped-closeout.js": "627cddd6c464084fe5f2fce5e73505a3636cc5bcaa12bc6fbc24548c3e5163bc",
+    "bin/lib/shipped-closeout.js": "64172368a89705cdec2af54d32191cca57dca1b714849bb896ca19e63a293ea1",
     "bin/lib/slot-authoring.js": "d977e73afef4a74bcb5c67d16ea081bb894c51331e548f6717525c5fc857eee5",
     "bin/lib/spec-commit.js": "af38955cb85dcba0496bb716622e5e8039c8f86f77ce728f0e9297dfb4fd159d",
     "bin/lib/spec-judge-sequence.js": "9568699a5403e775775c09e88ed1d673b5873759d04b62417cb53c0783451063",
@@ -176,5 +176,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "768e85732a6457e24cdf99e0db2d7da6696ce4f121d5cbef9b38ec85dedf1f5c"
+  "output_digest": "7503eea8610b3b64a688b9abf0a3be79a1c6e96ab8ba84d3d7a24de3c2883094"
 }

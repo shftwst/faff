@@ -975,6 +975,20 @@ test('approved split delivery grades only its original assigned IDs and preserve
   const reused=commit(f,{extra:['--delivery','contract']});assert.equal(reused.status,2);assert.match(reused.stdout,/identity cannot change/);
   const changed=cli(['spec','verify','--issue','EX-3','--worktree',f.wt,'--spec',f.specFile,'--run-dir',f.rd,'--delivery','contract','--json']);
   assert.equal(changed.status,2);assert.match(changed.stdout,/delivery identity mismatch/);
+  assert.equal(record(rows).status,0);
+  const firstRun=f.rd;
+  git(f.wt,'branch','-m','ex-3-delivery-contract');
+  f.rd=join(f.main,'.faff','runs','contract-run');
+  const blocked=commit(f,{extra:['--delivery','contract']});
+  assert.equal(blocked.status,2);assert.match(blocked.stdout,/prerequisites are not verified/);
+  const anchor=join(f.wt,'.faff','anchors','layout-run','EX-3');mkdirSync(anchor,{recursive:true});
+  for(const name of ['delivery-scope.json','spec-commit.json','ac-checklist.json'])writeFileSync(join(anchor,name),readFileSync(join(firstRun,'EX-3',name)));
+  git(f.wt,'add','-f','--','.faff/anchors');git(f.wt,'commit','-qm','Record passing first-delivery fixture');
+  const origin=join(f.root,'origin.git');git(f.root,'init','--bare','-q',origin);
+  git(origin,'symbolic-ref','HEAD','refs/heads/main');git(f.wt,'remote','add','origin',origin);git(f.wt,'push','-q','origin','HEAD:refs/heads/main');
+  const admitted=commit(f,{extra:['--delivery','contract']});assert.equal(admitted.status,0,admitted.stdout+admitted.stderr);
+  const next=cli(['spec','verify','--issue','EX-3','--worktree',f.wt,'--spec',f.specFile,'--run-dir',f.rd,'--criteria']).json();
+  assert.deepEqual(next.criteria.map(r=>r.ac_id),['ex-3#done:2']);
 });
 
 test('split delivery refuses missing source confirmation, approval, selection and wrong branch before committing', () => {

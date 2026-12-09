@@ -87,7 +87,7 @@
     "bin/lib/run-wave-consult.ts": "d412f72ed37aa00679f2d1842a2ed24736e622b3768d567af54915080cbb2d6d",
     "bin/lib/run-wave-mode.ts": "1a97d53b625a3a5b0e5e45d80d1b2145f0fa67f1bc659292b96686ca43e28333",
     "bin/lib/run.ts": "11716b6f9df1d48fb6368e07e9cc7bf99e4ed175896fc1888f4fbaaf540bd6a2",
-    "bin/lib/shipped-closeout.ts": "002df6baab6ad9a0bea98c86ab44ec78284ea4791d22b785dbec11200b3b0761",
+    "bin/lib/shipped-closeout.ts": "d2e8fa706a9e499cf0796eb5b03378c56949474aa8437a3eec2c9c6e75da600a",
     "bin/lib/slot-authoring.ts": "8204bcc6316d905fbc58c595862cd2247ce01fe1152a3edeb271c33e3adec95e",
     "bin/lib/spec-commit.ts": "150458e20008b22c8d4a2a0b0197fa195b1951a24bd0daaf46545a39569da2b6",
     "bin/lib/spec-judge-sequence.ts": "aa4ab94142bef27d14d0a37fa6197a11aa58490044a7d468e88423afdb7a51e6",
@@ -176,7 +176,7 @@
     "bin/lib/run-wave-consult.js": "322e962d1f8cfd386d3a6d279b29386af3d03a013951526ed30917a20ec8be4a",
     "bin/lib/run-wave-mode.js": "faa551713359c9914f671f63f0718cb65079a014268000ca37bdcf9fc9103a66",
     "bin/lib/run.js": "ec9a4e86238626c17b2b3b66753bc5c02bd790a37aa60c8180c6bb6e10769069",
-    "bin/lib/shipped-closeout.js": "627cddd6c464084fe5f2fce5e73505a3636cc5bcaa12bc6fbc24548c3e5163bc",
+    "bin/lib/shipped-closeout.js": "64172368a89705cdec2af54d32191cca57dca1b714849bb896ca19e63a293ea1",
     "bin/lib/slot-authoring.js": "d977e73afef4a74bcb5c67d16ea081bb894c51331e548f6717525c5fc857eee5",
     "bin/lib/spec-commit.js": "f0015206a0ff6aa72a27325b2b10f80082d16209616bed5287639b73c1314e86",
     "bin/lib/spec-judge-sequence.js": "9568699a5403e775775c09e88ed1d673b5873759d04b62417cb53c0783451063",
@@ -190,5 +190,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "ceff9e1f9bb879266ce62ee5e5d844fe7519e227ecfaa6e908149f534e061e94"
+  "output_digest": "21c330a77cb45d86b0c9b3e8a2af168e174e1e652d091250a1e06c77bae2555e"
 }

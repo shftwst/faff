@@ -111,7 +111,7 @@ function splitFixture(t, branch = "main") {
     {id:"second",title:"Second",reason:"UI second",ac_ids:["kit-1#ac-2"],depends_on:["first"]},
   ]};
   const text = '# Split spec\n\n## DONE\n- [ ] [ac-1] First behaviour\n- [ ] [ac-2] Second behaviour\n\n```faff-contract:delivery-plan\n'+JSON.stringify(plan)+'\n```\n\nspec-review: approve\n';
-  const specPath = "docs/specs/split.md";
+  const specPath = "docs/specs/2026-12-09-KIT-1-split.md";
   mkdirSync(join(f.root,"docs/specs"),{recursive:true});
   writeFileSync(join(f.root,specPath),text);
   f.git("add",specPath);
@@ -122,9 +122,14 @@ function splitFixture(t, branch = "main") {
   f.git("remote","add","origin",remote);
   f.git("push","-q","origin","HEAD:refs/heads/"+branch);
   f.git("checkout","-qb","feature");
+  writeFileSync(join(f.unit,"merge-record.json"),JSON.stringify({merged:true,pr:1,head_sha:f.git("rev-parse","HEAD")}));
   const scope = (id,runId) => resolveDeliveryScope({specText:text,issue:"KIT-1",deliveryId:id,runId,specPath,sourceSha256:hash(text),
     approval:{reference:plan.approval_ref,source_comment_id:"approved",source_sha256:hash(text)}}).scope;
-  writeFileSync(join(f.unit,"delivery-scope.json"),JSON.stringify(scope("first","run")));
+  const liveScope = scope("first","run"), liveBytes=JSON.stringify(liveScope);
+  writeFileSync(join(f.unit,"delivery-scope.json"),liveBytes);
+  writeFileSync(join(f.unit,"spec-commit.json"),JSON.stringify({issue:"KIT-1",path:specPath,committed_sha256:hash(text),source_sha256:hash(text),delivery_id:"first",delivery_scope_sha256:hash(liveBytes)}));
+  writeFileSync(join(f.unit,"ac-checklist.json"),JSON.stringify({schema_version:1,delivery_id:"first",delivery_scope_sha256:hash(liveBytes),all_verified:true,
+    criteria:[{ac_id:"kit-1#ac-1",ac:"First behaviour",human_only:false,passed:true,verified:"Live command passed",verifications:[{kind:"command",locator:"true"}]}]}));
   const anchor = (id, mutate = ()=>{}) => {
     const s = scope(id,"run-"+id), bytes=JSON.stringify(s)+"\n";
     const n=id === "first" ? 1 : 2;
@@ -133,11 +138,14 @@ function splitFixture(t, branch = "main") {
         verified:"Fixture command passed",verifications:[{kind:"command",locator:"true"}],
         assessment:{purpose:"delivery",kind:"machine",alignment:"consistent",evidence:"satisfied"}},
     ]};
-    mutate(s,checklist);
+    const custody={issue:"KIT-1",path:specPath,committed_sha256:hash(text),source_sha256:hash(text),delivery_id:id,delivery_scope_sha256:hash(bytes)};
+    const extra=mutate(s,checklist,custody);
     const path=join(".faff","anchors",s.run_id,"KIT-1");
     mkdirSync(join(f.root,path),{recursive:true});
     writeFileSync(join(f.root,path,"delivery-scope.json"),JSON.stringify(s)+"\n");
     writeFileSync(join(f.root,path,"ac-checklist.json"),JSON.stringify(checklist));
+    if (!extra?.omitCustody) writeFileSync(join(f.root,path,"spec-commit.json"),JSON.stringify(custody));
+    if (extra?.toolEvidence) writeFileSync(join(f.root,path,"ac-tool-evidence.json"),JSON.stringify(extra.toolEvidence));
     f.git("add","-f",path);
   };
   const commit = () => f.git("commit","-qm","delivery receipts");
@@ -147,7 +155,7 @@ function splitFixture(t, branch = "main") {
     assert.equal(r.code,0,r.stderr);
     return JSON.parse(r.stdout);
   };
-  return {...f,anchor,commit,land,close,text,specPath};
+  return {...f,anchor,commit,land,close,text,specPath,scope};
 }
 
 test("a partial delivery stays In Review even when feature HEAD has all receipt files", t => {
@@ -181,6 +189,7 @@ test("all scoped deliveries complete only after their verified receipts reach th
   writeFileSync(join(f.root,f.specPath),"uncommitted replacement");
   assert.equal(f.close().delivery_completion.complete,true,"source binding reads committed blobs rather than mutable files");
   f.git("add",f.specPath);f.git("commit","-qm","changed source");
+  writeFileSync(join(f.unit,"merge-record.json"),JSON.stringify({merged:true,pr:1,head_sha:f.git("rev-parse","HEAD")}));
   assert.equal(f.call("--tracker-mode","connector").code,2,"stale scope cannot bind a changed committed source");
 });
 
@@ -221,4 +230,67 @@ test("a claimed final delivery cannot override the source plan",t=>{
   value.final=true;
   writeFileSync(file,JSON.stringify(value));
   assert.equal(f.call("--tracker-mode","connector").code,2);
+});
+
+for (const field of ["issue","path","committed_sha256","source_sha256","delivery_id","delivery_scope_sha256"]) {
+  test("landed spec custody must match "+field,t=>{
+    const f=splitFixture(t);f.anchor("first");f.anchor("second",(_s,_c,custody)=>{custody[field]="wrong";});f.land();
+    const r=f.close();
+    assert.equal(r.delivery_completion.complete,false);
+    assert.deepEqual(r.delivery_completion.pending_delivery_ids,["second"]);
+  });
+}
+
+test("landed receipt without committed spec custody stays incomplete",t=>{
+  const f=splitFixture(t);f.anchor("first");f.anchor("second",()=>({omitCustody:true}));f.land();
+  assert.deepEqual(f.close().delivery_completion.pending_delivery_ids,["second"]);
+});
+
+for (const missing of ["delivery-scope.json","ac-checklist.json","spec-commit.json"]) test("live scoped closeout requires "+missing,t=>{
+  const f=splitFixture(t);rmSync(join(f.unit,missing));
+  const r=f.call("--tracker-mode","connector");
+  assert.equal(r.code,2,r.stdout);assert.equal(r.stdout,"");
+});
+
+test("stripping all scope metadata cannot make a committed split plan unscoped",t=>{
+  const f=splitFixture(t);
+  for(const name of ["delivery-scope.json","ac-checklist.json","spec-commit.json"])rmSync(join(f.unit,name));
+  assert.equal(f.call("--tracker-mode","connector").code,2);
+});
+
+test("live scope digest and custody prevent swapping to another valid delivery",t=>{
+  const f=splitFixture(t), value=f.scope("second","run"), bytes=JSON.stringify(value);
+  writeFileSync(join(f.unit,"delivery-scope.json"),bytes);
+  const file=join(f.unit,"ac-checklist.json"), checklist=JSON.parse(readFileSync(file));
+  checklist.delivery_id="second";checklist.delivery_scope_sha256=hash(bytes);
+  checklist.criteria[0].ac_id="kit-1#ac-2";checklist.criteria[0].ac="Second behaviour";
+  writeFileSync(file,JSON.stringify(checklist));
+  assert.equal(f.call("--tracker-mode","connector").code,2);
+});
+
+test("dispatcher main cwd can validate the independently confirmed feature head",t=>{
+  const f=splitFixture(t);f.git("checkout","-q","--detach",f.sha);
+  const r=f.close();
+  assert.equal(r.tracker_handoff.target_state_category,"started");
+  assert.deepEqual(r.delivery_completion.pending_delivery_ids,["first","second"]);
+});
+
+for (const kind of ["browser","vision"]) test("committed "+kind+" evidence permits scoped completion and tampering refuses it",t=>{
+  const f=splitFixture(t), {prepareToolEvidence}=require("../plugin/skills/faff/bin/lib/ac-tool-evidence.js");
+  const artifact=Buffer.alloc(2*1024*1024,65);
+  writeFileSync(join(f.unit,"observation.txt"),artifact);
+  f.anchor("first");
+  f.anchor("second",(_s,c)=>{
+    const observation="Tool observed second behaviour";
+    const proof=prepareToolEvidence({issue:"KIT-1",builderSha:hash(f.text),acId:"kit-1#ac-2",verified:observation,passed:true,issueDir:f.unit,
+      method:{kind:"tool",tool:kind,artifact:"observation.txt",media_type:"text/plain"}});
+    c.criteria[0].verified=observation;c.criteria[0].verifications=[proof.method];
+    return {toolEvidence:{schema_version:1,issue:"KIT-1",builder_sha256:hash(f.text),entries:[proof.entry]}};
+  });
+  f.land();
+  assert.equal(f.close().delivery_completion.complete,true,"tool envelope exceeds git's default 1 MiB output buffer");
+  const file=join(f.root,".faff/anchors/run-second/KIT-1/ac-tool-evidence.json"), envelope=JSON.parse(readFileSync(file));
+  envelope.entries[0].artifact.base64=Buffer.from("tampered").toString("base64");
+  writeFileSync(file,JSON.stringify(envelope));f.git("add","-f",file);f.land();
+  assert.deepEqual(f.close().delivery_completion.pending_delivery_ids,["second"]);
 });

@@ -160,7 +160,9 @@ On `mode: resumed-from-store`, log "resumed from store" to `graft.md`; `resume` 
 
 **Step 4: Commit spec to feature branch**
 
-`faff spec commit` writes the builder view of the captured spec into the worktree and commits only that file. It is the first commit on the branch, so the spec ships with the code it describes. The command commits the builder view and never the full spec; the agent never writes, retypes or pipes the spec's bytes. It names the file `<spec-docs-path>/YYYY-MM-DD-<issue-id>-<slug>-design.md`, takes the subject from the `commit_subject` convention, and records the digest in `<run-dir>/<ISSUE>/spec-commit.json`. It returns and records the scheme it used as `commit_subject_scheme`, which Step 4c and the merge-time ADR renumber read. `warnings`, when present, are logged to `graft.md` and never gate.
+`faff spec commit` commits the captured spec's builder view byte for byte, never the full spec. Do not retype it. `spec-commit.json` records digests and the later commit scheme. Log `warnings` to `graft.md`; they never gate.
+
+For an approved `faff-contract:delivery-plan`, select the delivery before Step 3: use a fresh run and isolated branch ending `-delivery-<id>`, then pass `--delivery <id>` below. Refuse another delivery's worktree or resume. Grade only returned criteria; retain `delivery-scope.json` for deferred ownership. After merge use `faff shipped-closeout` and its tracker handoff; partial delivery leaves the ticket In Review. Never represent deferred criteria as human QA.
 
 ```bash
 "$faff" spec commit --issue <ISSUE-XX> --title "<issue title>" --spec "$repo_root/.faff/graft/<ISSUE-XX>/captured-spec.md" --worktree "$wt" --run-dir "$run_dir" --json

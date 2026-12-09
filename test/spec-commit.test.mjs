@@ -937,3 +937,63 @@ test("AI tool evidence can verify a human-verifiable AC without claiming human s
   missing[1].verifications[0].artifact = "missing.png";
   assert.equal(run(missing).status, 1);
 });
+
+test('approved split delivery grades only its original assigned IDs and preserves deferred ownership', () => {
+  const plan={schema_version:1,issue:'EX-3',approval_ref:'tracker-comment:split-approved',deliveries:[
+    {id:'layout',title:'Layout',reason:'Land layout first',ac_ids:['ex-3#done:1'],depends_on:[]},
+    {id:'contract',title:'Contract',reason:'Separate contract change',ac_ids:['ex-3#done:2'],depends_on:['layout']}
+  ]};
+  const source=SPEC+'\n```faff-contract:delivery-plan\n'+JSON.stringify(plan)+'\n```\n\nspec-review: approve\n';
+  const f=fixture({spec:source});
+  f.rd=join(f.main,'.faff','runs','layout-run');
+  git(f.wt,'branch','-m','ex-3-delivery-layout');
+  const prep=join(f.main,'.faff','prep');mkdirSync(prep,{recursive:true});
+  const marker=join(prep,'EX-3.json');
+  writeFileSync(marker,JSON.stringify({attached:true,confirmed_source:true,spec_sha256:sha(source),comment_id:'split-approved'}));
+  writeFileSync(join(prep,'EX-3.confirmed.md'),source);
+  const committed=commit(f,{extra:['--delivery','layout']});
+  assert.equal(committed.status,0,committed.stdout+committed.stderr);
+  const info=cli(['spec','verify','--issue','EX-3','--worktree',f.wt,'--spec',f.specFile,'--run-dir',f.rd,'--criteria','--delivery','layout']).json();
+  assert.equal(info.token,'verified');assert.deepEqual(info.criteria.map(r=>r.ac_id),['ex-3#done:1']);
+  const scope=JSON.parse(readFileSync(join(f.rd,'EX-3/delivery-scope.json'),'utf8'));
+  assert.deepEqual(scope.deferred,[{ac_id:'ex-3#done:2',delivery_id:'contract',title:'Contract',reason:'Separate contract change'}]);
+  const args=[CLI,'graft','record-criteria','--worktree',f.wt,'--spec',f.specFile,'--run-dir',f.rd,'--issue','EX-3','--builder-sha',info.builder_sha256];
+  const record=rows=>spawnSync(process.execPath,args,{cwd:f.wt,encoding:'utf8',input:JSON.stringify(rows)});
+  const rows=[{ac_id:'ex-3#done:1',passed:true,verified:'Layout assertions passed',verifications:[{kind:'command',locator:'node --test layout.test.mjs'}]}];
+  assert.equal(record(rows).status,0);
+  const doc=JSON.parse(readFileSync(join(f.rd,'EX-3/ac-checklist.json'),'utf8'));
+  assert.equal(doc.all_verified,true);assert.equal(doc.criteria.length,1);assert.equal(doc.delivery_id,'layout');
+  assert.equal(doc.delivery_scope_sha256,sha(readFileSync(join(f.rd,'EX-3/delivery-scope.json'))));
+  const {readAcComplete}=require('../plugin/skills/faff/bin/lib/merge-gate-floor.js');
+  assert.equal(readAcComplete(f.rd,'EX-3',{cwd:f.wt,headSha:git(f.wt,'rev-parse','HEAD').trim()}),true);
+  const rendered=spawnSync(process.execPath,[CLI,'evidence','render','ac-checklist','--run-dir',f.rd,'--issue','EX-3'],{cwd:f.wt,encoding:'utf8'});
+  assert.equal(rendered.status,0,rendered.stderr);assert.match(rendered.stdout,/Deferred acceptance criteria/);assert.match(rendered.stdout,/contract: Contract/);
+  assert.doesNotMatch(rendered.stdout,/- \[ \].*done:2/);
+  assert.notEqual(record([]).status,0);assert.equal(existsSync(join(f.rd,'EX-3/ac-checklist.json')),false,'a failed regrade revokes the old pass');
+  assert.notEqual(record([...rows,{...rows[0],ac_id:'ex-3#done:2'}]).status,0);
+  const reused=commit(f,{extra:['--delivery','contract']});assert.equal(reused.status,2);assert.match(reused.stdout,/identity cannot change/);
+  const changed=cli(['spec','verify','--issue','EX-3','--worktree',f.wt,'--spec',f.specFile,'--run-dir',f.rd,'--delivery','contract','--json']);
+  assert.equal(changed.status,2);assert.match(changed.stdout,/delivery identity mismatch/);
+});
+
+test('split delivery refuses missing source confirmation, approval, selection and wrong branch before committing', () => {
+  const plan={schema_version:1,issue:'EX-3',approval_ref:'approval',deliveries:[
+    {id:'first',title:'First',reason:'First slice',ac_ids:['ex-3#done:1'],depends_on:[]},
+    {id:'second',title:'Second',reason:'Second slice',ac_ids:['ex-3#done:2'],depends_on:[]}
+  ]};
+  const source=SPEC+'\n```faff-contract:delivery-plan\n'+JSON.stringify(plan)+'\n```\n\nspec-review: approve\n';
+  const f=fixture({spec:source}),before=git(f.wt,'rev-parse','HEAD');
+  assert.equal(commit(f).status,2);
+  assert.equal(commit(f,{extra:['--delivery','first']}).status,2);
+  git(f.wt,'branch','-m','ex-3-delivery-first');
+  assert.equal(commit(f,{extra:['--delivery','first']}).status,2);
+  const prep=join(f.main,'.faff','prep');mkdirSync(prep,{recursive:true});
+  writeFileSync(join(prep,'EX-3.json'),JSON.stringify({attached:true,confirmed_source:true,spec_sha256:sha(source),comment_id:'approval'}));
+  writeFileSync(join(prep,'EX-3.confirmed.md'),source+'stale');
+  assert.equal(commit(f,{extra:['--delivery','first']}).status,2);
+  assert.equal(git(f.wt,'rev-parse','HEAD'),before);
+  writeFileSync(join(prep,'EX-3.confirmed.md'),source);
+  writeFileSync(f.specFile,source.replace('spec-review: approve','spec-review: revise'));
+  assert.equal(commit(f,{extra:['--delivery','first']}).status,2);
+  assert.equal(git(f.wt,'rev-parse','HEAD'),before);
+});

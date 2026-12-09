@@ -7,7 +7,7 @@ judgement_seam: confidence, marker, specqual
 
 # faffter-dark-nlspec
 
-Full nlspec-format spec generation, usable as a delegated `spec` skill in faff-prep.
+Full nlspec producer for faff-prep's `spec` slot.
 
 The nlspec format is inspired by [NLSpec-Spec](https://github.com/TG-Techie/NLSpec-Spec) by TG-Techie. No code from that project is used.
 
@@ -18,7 +18,7 @@ slots:
   spec: faffter-dark-nlspec
 ```
 
-When invoked, faff-prep passes the issue context, explore findings, and the spec contract (the gateway _Spec readiness (fixed)_ section). This skill produces the spec body; faff-prep handles attachment, validation, and lifecycle.
+Prep owns validation, attachment and issue lifecycle.
 
 ## Input
 
@@ -31,21 +31,21 @@ Faff-prep provides:
 
 ## Output
 
-A single markdown document following the full nlspec four-phase arc. Faff-prep reads the output, validates markers, and attaches it to the issue.
+Return one Markdown document following the full nlspec arc.
 
 ## Spec Format
 
 ### Preamble
 
-Opening paragraph naming the artifact, the issue it addresses, and the intended audience (the build agent, human reviewers).
+Name the artifact, issue and audience (builder and human reviewers).
 
 ### 1. WHY — Problem and Principles
 
-**Open with the load-bearing model.** Before problem detail, WHY's first paragraph states in plain terms the mechanism the spec turns on. Write it deliberately; rendering hoists it if buried, but do not leave discovery to normalise.
+**Open with the load-bearing model.** State the mechanism in plain terms in WHY's first paragraph, before the problem detail.
 
 **Problem statement:** status quo → pain → what this change does about it. Three sentences max.
 
-**Design principles:** bold-lead paragraphs for any non-obvious constraints that should govern implementation decisions. Only include principles that would cause you to reject an otherwise-valid implementation. If there are none, omit the section.
+**Design principles:** use bold leads for non-obvious constraints that rule out an otherwise valid implementation. Omit if none.
 
 **Reference context:** if the implementation touches or mirrors existing systems, a brief table:
 
@@ -53,21 +53,15 @@ Opening paragraph naming the artifact, the issue it addresses, and the intended 
 |---|---|---|
 | `src/auth/middleware.ts` | TypeScript | Existing auth layer this extends |
 
-**Scope statement:** one sentence on where this fits in the broader system. Not a sales pitch — a locator.
+**Scope statement:** locate the change in the broader system in one sentence.
 
 ### 2. OUT OF SCOPE
 
-For each excluded item:
-
-- **Name** — what's excluded
-- **Why excluded** — one sentence
-- **Extension point** — where a future issue would add this (file, module, interface)
-
-Include every explore item surfaced as "related but not this issue" to bound this build and locate future extensions.
+List every excluded item, including related work surfaced during explore. Give its name, a one-sentence reason and the file, module or interface where a future issue would extend it.
 
 ### 3. WHAT — Vocabulary, Types, and Interfaces
 
-**Vocabulary:** if the spec introduces domain terms, define them before first use. A two-column table (term → definition) is sufficient.
+**Vocabulary:** define new terms before first use. A term/definition table suffices.
 
 **Type definitions:** use pseudocode RECORD/ENUM/INTERFACE notation. Group related fields, annotate constraints, mark mutability.
 
@@ -81,7 +75,7 @@ RECORD UserSession:
   CONSTRAINT expires_at > created_at
 ```
 
-**API surfaces / component props / data schemas:** whatever the build agent needs to know about the shape of things. Use the type notation above where precision matters, prose where it doesn't.
+**API surfaces / component props / data schemas:** describe the shapes the builder needs, using type notation for precision and prose elsewhere.
 
 **Design decisions:** every tradeoff table, "X vs Y" comparison, or architecture pick must conclude with a canonical marker per the spec contract:
 - `**Chosen:** X` / `**Decision:** X` — closed
@@ -92,7 +86,7 @@ RECORD UserSession:
 
 **Architecture and approach:** how the pieces connect. Prose for the overview, pseudocode for the mechanics.
 
-**Pseudocode at ambiguity points:** anywhere prose alone could be interpreted two ways, provide a labeled-steps block:
+**Pseudocode at ambiguity points:** use labelled steps wherever prose allows multiple interpretations:
 
 ```
 PROCEDURE handle_expired_session(session):
@@ -106,7 +100,7 @@ PROCEDURE handle_expired_session(session):
      b. Continue to next middleware
 ```
 
-**Behavior summaries:** before complex procedures, a one-sentence plain-English summary of what the procedure accomplishes and why.
+**Behavior summaries:** introduce each complex procedure with one plain-English sentence on its purpose.
 
 **Edge cases and error handling:**
 - Fallback chains with explicit precedence
@@ -160,21 +154,19 @@ Every Scenarios unit needs an observable `Then`, or for a non-functional objecti
 
 ### 6. DESIGN DECISION RATIONALE
 
-Collect all decisions made throughout the spec. For each:
+Record each decision:
 
 - **Bold question:** the decision that was faced
 - **Options considered** with brief pros/cons
 - **Marker:** `**Chosen:** X — rationale`
 
-Rejected alternatives are documented here so the build agent doesn't re-propose them and future readers understand why.
-
-Temporal anchors where relevant: "At the time of writing, library X does not support Y" — so the decision can be revisited when the landscape changes.
+Record why each alternative lost. Date time-sensitive premises, such as missing library support, so readers can revisit them.
 
 ### 7. OPEN QUESTIONS AND ASSUMPTIONS
 
-**Open Questions:** all `**Punt:**` items collected in one place. Each with enough context that a human reviewer can make the call without re-reading the full spec.
+**Open Questions:** collect every `**Punt:**` with enough context for the reviewer to decide here.
 
-**Assumptions:** all `**Assumes:**` items collected in one place. Each with a validation instruction (how the build agent checks whether the assumption holds before starting).
+**Assumptions:** collect every `**Assumes:**` with a check the builder runs before starting.
 
 ### 8. DONE — Definition of Done
 
@@ -215,13 +207,7 @@ Tag a done-item only a person can check with `needs-human: <reason>`, after any 
 
 ### 9. APPENDICES (optional)
 
-Lettered A, B, C. For essential content that would disrupt narrative flow in the body:
-- Attribute catalogs
-- Format references
-- Error catalogs with codes and messages
-- Usage examples
-
-Only include appendices when the body would become unreadable without extracting the content. Most specs won't need them.
+Use lettered appendices (A, B, C) only for essential material that would obscure the body: attribute catalogs, format references, error codes and messages, or usage examples.
 
 ## Confidence self-rating
 

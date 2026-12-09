@@ -155,12 +155,25 @@ test("FAFF-319/670 every entry carries the common fields and a known class", () 
   }
 });
 
-test("FAFF-670 provenance: every entry names its triage ticket", () => {
-  for (const e of entries) {
-    assert.ok(/^FAFF-\d+$/.test(e.triage_ticket || ""), `entry ${e.case_id}: triage_ticket must match /^FAFF-\\d+$/`);
+function validTriageProvenance(entry) {
+  if (entry.triage_ticket !== undefined) {
+    return ["FAFF-319", "FAFF-670", "FAFF-816", "FAFF-907", "FAFF-910", "FAFF-936", "FAFF-1259", "FAFF-1279", "FAFF-1293"].includes(entry.triage_ticket)
+      && entry.triage_source === undefined;
   }
-  const tickets = new Set(entries.map((e) => e.triage_ticket));
-  for (const t of tickets) assert.ok(t === "FAFF-319" || t === "FAFF-670" || t === "FAFF-816" || t === "FAFF-907" || t === "FAFF-910" || t === "FAFF-936" || t === "FAFF-1259" || t === "FAFF-1279" || t === "FAFF-1293", `unexpected triage_ticket ${t}`);
+  const source = entry.triage_source;
+  return source !== null && typeof source === "object" && !Array.isArray(source)
+    && Object.keys(source).length === 2 && source.kind === "pull-request"
+    && typeof source.ref === "string" && /^https:\/\/github\.com\/shftwst\/faff\/pull\/[1-9][0-9]*$/.test(source.ref);
+}
+
+test("FAFF-670 provenance: every entry names its original ticket or repository source PR", () => {
+  for (const e of entries) assert.ok(validTriageProvenance(e), `entry ${e.case_id}: needs a recognised ticket or canonical repository source PR`);
+  for (const invalid of [{}, {triage_ticket:"FAFF-999999"}, {triage_source:{kind:"pull-request",ref:"1475"}},
+    {triage_source:{kind:"pull-request",ref:"https://github.com/other/repo/pull/1475"}},
+    {triage_source:{kind:"pull-request",ref:"https://github.com/shftwst/faff/pull/1475",extra:true}},
+    {triage_ticket:"FAFF-319",triage_source:{kind:"pull-request",ref:"https://github.com/shftwst/faff/pull/1475"}}]) {
+    assert.equal(validTriageProvenance(invalid), false, "invalid or ambiguous provenance must remain refused");
+  }
 });
 
 test("FAFF-319/670 per-class required fields, present-iff", () => {

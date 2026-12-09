@@ -39,7 +39,7 @@ function committedBlob(root:string,at:string,file:string):Buffer {
   const match = row ? /^(100644|100755) blob ([a-f0-9]+)\t(.*)$/.exec(row) : null;
   const oid = match?.[2];
   if (!oid || match?.[3] !== file) throw Error("committed source must be a regular blob");
-  return execFileSync("git",["-C",root,"cat-file","blob",oid],{timeout:15000,stdio:["ignore","pipe","pipe"]});
+  return execFileSync("git",["-C",root,"cat-file","blob",oid],{timeout:15000,maxBuffer:32*1024*1024,stdio:["ignore","pipe","pipe"]});
 }
 function observedDefaultBranch(root:string):{ref:string;commit:string} {
   const observed = git(root,"ls-remote","--symref","origin","HEAD");
@@ -53,14 +53,21 @@ function observedDefaultBranch(root:string):{ref:string;commit:string} {
   if (git(root,"rev-parse","--verify",head+"^{commit}").trim() !== head) throw Error("landed commit could not be verified");
   return {ref,commit:head};
 }
-function deliveryCompletion(root:string,unit:string,issue:string):Completion|null {
+function deliveryCompletion(root:string,unit:string,issue:string,headSha:string):Completion|null {
   const leaf = readLeafNoFollow(join(unit,"delivery-scope.json"));
-  if (leaf.kind === "absent") return null;
-  if (leaf.kind !== "regular") throw Error("invalid delivery-scope.json");
+  const checklist:unknown = receipt(join(unit,"ac-checklist.json"));
+  const custody:unknown = receipt(join(unit,"spec-commit.json"));
+  const problems:string[] = require("./delivery-scope-reader").readDeliveryScopeAgainstSpec(unit,object(checklist) ? checklist : {},issue,{cwd:root,headSha});
+  if (problems.length) throw Error("invalid delivery scope: "+problems.join("; "));
+  if (leaf.kind === "absent") {
+    if (object(custody) && (custody.delivery_id !== undefined || custody.delivery_scope_sha256 !== undefined)) throw Error("delivery scope receipt missing for scoped spec custody");
+    return null;
+  }
+  if (leaf.kind !== "regular" || !object(checklist)) throw Error("delivery scope requires a bound checklist");
   const current:unknown = JSON.parse(leaf.bytes.toString("utf8"));
   if (!scopeShape(current) || current.issue !== issue || current.run_id !== unit.split(/[\/]/).slice(-2,-1)[0]) throw Error("invalid delivery scope identity");
-  const bytes = committedBlob(root,"HEAD",current.spec.path);
-  if (createHash("sha256").update(bytes).digest("hex") !== current.spec.sha256) throw Error("delivery scope source digest disagrees with committed HEAD");
+  const bytes = committedBlob(root,headSha,current.spec.path);
+  if (createHash("sha256").update(bytes).digest("hex") !== current.spec.sha256) throw Error("delivery scope source digest disagrees with confirmed merge head");
   return inspectLandedDeliveries(root,current,bytes.toString("utf8"));
 }
 
@@ -77,6 +84,7 @@ export function inspectLandedDeliveries(root:string,value:unknown,source:string)
   try {
     observed = observedDefaultBranch(root);
     const paths = git(root,"ls-tree","-r","-z","--name-only",observed.commit,"--",".faff/anchors").split("\0");
+    const present = new Set(paths);
     for (const file of paths) {
       const parts = file.split("/");
       if (parts.length !== 5 || parts[0] !== ".faff" || parts[1] !== "anchors" || parts[3] !== issue || parts[4] !== "delivery-scope.json") continue;
@@ -88,11 +96,18 @@ export function inspectLandedDeliveries(root:string,value:unknown,source:string)
         if (createHash("sha256").update(sourceBytes).digest("hex") !== value.spec.sha256) continue;
         const text = sourceBytes.toString("utf8");
         const checklist:unknown = JSON.parse(committedBlob(root,observed.commit,file.replace(/delivery-scope\.json$/,"ac-checklist.json")).toString("utf8"));
+        const custody:unknown = JSON.parse(committedBlob(root,observed.commit,file.replace(/delivery-scope\.json$/,"spec-commit.json")).toString("utf8"));
+        const scopeDigest = createHash("sha256").update(bytes).digest("hex");
+        if (!object(custody) || custody.issue !== issue || custody.path !== value.spec.path || custody.committed_sha256 !== value.spec.sha256 ||
+            custody.source_sha256 !== value.spec.source_sha256 || custody.delivery_id !== value.delivery_id || custody.delivery_scope_sha256 !== scopeDigest) continue;
+        const toolPath = file.replace(/delivery-scope\.json$/,"ac-tool-evidence.json");
+        const toolEvidence:unknown = present.has(toolPath) ? JSON.parse(committedBlob(root,observed.commit,toolPath).toString("utf8")) : null;
+        if (require("./ac-tool-evidence").validateToolEvidence(checklist,toolEvidence,issue,value.spec.sha256).length) continue;
         if (core.validateDeliveryScope(value,text,checklist).length || !object(checklist) || checklist.all_verified !== true ||
-            checklist.delivery_scope_sha256 !== createHash("sha256").update(bytes).digest("hex") || !Array.isArray(checklist.criteria) ||
+            checklist.delivery_scope_sha256 !== scopeDigest || !Array.isArray(checklist.criteria) ||
             !checklist.criteria.length || !checklist.criteria.every(row=>object(row) && row.passed === true &&
               typeof row.verified === "string" && row.verified.trim() !== "" && Array.isArray(row.verifications) && row.verifications.length > 0 &&
-              row.verifications.every(method=>object(method) && ["test","command","human"].includes(String(method.kind))) &&
+              row.verifications.every(method=>object(method) && ["test","command","human","tool"].includes(String(method.kind))) &&
               !require("./verification-assessment").assessmentViolation(row)) ||
             require("./evidence").acChecklistWriterViolations(checklist,issue).length) continue;
         landed.add(value.delivery_id);
@@ -136,7 +151,7 @@ export async function cmdShippedCloseout(args: string[]): Promise<number> {
     const merged = receipt(join(unit,"merge-record.json"));
     if (merged?.merged !== true || merged.pr !== pr || typeof merged.head_sha !== "string" || !sha.test(merged.head_sha))
       throw Error("missing or mismatched confirmed merge record");
-    const completion = deliveryCompletion(root,unit,issue);
+    const completion = deliveryCompletion(root,unit,issue,merged.head_sha);
     const handoff = trackerHandoff(root,issue,mode,completion);
     let verification = {verdict:"disabled", basis:"post_merge.check off"};
     let receiptDigest: string | null = null;

@@ -92,6 +92,7 @@ test('PR content grades bind the prepared narrative rather than deferring it to 
   assert.equal(readAcComplete(f.rd,'EX-3',{...ctx,prBody:published.replace('pg_dump 17','pg_dump 18')}),false);
   assert.equal(readAcComplete(f.rd,'EX-3',{...ctx,prBody:null}),false);
   assert.equal(prNarrativeProblem(doc,proof,'EX-3',published,true),null);
+  assert.equal(prNarrativeProblem(doc,proof,'EX-3',published.replace('Closes EX-3','Related to EX-3'),true),null, 'scoped generated reference keeps the same verified narrative');
   assert.notEqual(prNarrativeProblem(doc,{...proof,entries:[]},'EX-3',published,true),null);
 
   const { defaultDeps, runPrOpen } = require('../plugin/skills/faff/bin/lib/pr-open.js');

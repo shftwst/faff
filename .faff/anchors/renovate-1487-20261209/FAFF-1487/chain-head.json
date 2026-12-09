@@ -1,8 +1,8 @@
 {
   "run_id": "renovate-1487-20261209",
   "issue": "FAFF-1487",
-  "head_seq": 7,
-  "head_sha256": "9e763ae77abd58239ec048574231febacbf1deeaab8d611fa48d8cfb326926d8",
-  "line_count": 8,
+  "head_seq": 8,
+  "head_sha256": "93935d212ea96287a7cdaca362f9aba313ea1d6434620fa690d4a594671eaaca",
+  "line_count": 9,
   "schema_floor": 2
 }

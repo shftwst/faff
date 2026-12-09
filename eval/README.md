@@ -93,7 +93,7 @@ again and `--merge-result PATH` to include a saved result.
 
 ## Re-baseline runbook
 
-The current suite has **103 cases** across **32 kinds**. The frontier
+The current suite has **105 cases** across **32 kinds**. The frontier
 baseline covers **32 of 32 kinds**. At 20 repetitions per case the run starts
 at 2,060. Unstable results can raise a case to 50 repetitions, for a
 maximum of 5,150. Allow several hours and confirm the cost first.

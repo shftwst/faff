@@ -18,25 +18,21 @@ slots:
 
 ## Outputs
 
-Answer each named output in the table below. The gateway's **The `methodology` slot** defines required outputs and the standard envelope. Return the requested answer and principle-grounded findings.
-
-Every request supplies relevant issues, state, sequencing, workstream grouping and dependency graph. Return structured findings `(principle violated, diagnosis, recommended action)` and banner `Methodology: faffter-dark-methodology-agile-delivery` for the caller to display. The envelope's `Methodology: <name>` uses this skill's name, never a nickname.
-
-How the principles map onto the outputs:
+Use the gateway's **The `methodology` slot** envelope. Given the issues, states, sequencing, workstreams and dependency graph, return the requested output, findings (principle violated, diagnosis, recommended action) and the display banner `Methodology: faffter-dark-methodology-agile-delivery`.
 
 | Output | Principles applied |
 |---|---|
-| `ticket-shaping` | 1 (outcome-named workstreams, not the brief's literal capability names), 4 (right-sized — split a capability that's too big, merge always-together items), 6 (surface deps as explicit blocker links), 2 + 7 (sequence the proposed tickets by value × risk) |
-| `pick-ordering` / `build-queue` | 2 (value × risk, sharpened to incremental end-user value), 7 (risk-aware) — override the thematic default's priority+unlock when materially different; **re-home a value stream's gating chain into that stream's order** (see **Re-homing gating chains into the stream they gate**) |
-| `promotion-readiness` | 4 (right-sized), 6 (surfaced deps) |
-| `backlog-diagnostics` | Composes the structural floor from gateway → **The `methodology` slot**, then adds principle findings: 1 (outcome-named), 4, 5 (cohesive), 6, plus the **thematic-project** structural-category finding (a project grouped by a capability / layer / theme, not an outcome — see **Converting a thematic project to outcome-led**), plus the **loose-accumulation** finding (project-less Backlog tickets forming a groupable cluster → recommend the rehoming pass — see **Proposing outcome-led groupings for loose work**) |
-| `standup-digest` | 3 (WIP cap — humans only), plus top findings from 1, 5, 6, 7 |
-| `horizon-assignment` | 2, 7 to re-sequence within horizons; 1, 5, 6 in the risk view |
-| `issue-critique` | per-issue: 4 (right-sized / split / merge), 1 + 5 (workstream fit), 6 (surfaced deps), 7 (risk profile → de-risking spike) |
-| `crank-up-set` | **Composes** `faffter-noon-methodology-thematic`'s `crank-up-set` slice algorithm for the graph walk + frontiers, then **re-ranks** the returned sets by 2 (value × risk) and 7 (risk-aware), trimming to the thinnest coherent slice (MVP, principle 4). Does not re-implement the walk. Appetite per-level: low = solo safe roots; full = deepest runway. |
-| `prdr-author` | **Composes** the thematic baseline's `prdr-author` field derivation, then **scales the DoD by the agile lens**: 4 (right-sized — the thinnest coherent done-bar for the target, MVP cut over exhaustive coverage), 2 + 7 (value × risk — the DoD's done-criteria are the highest-value increment the target funds, de-risked first). Does not re-author from scratch — composes the thematic fields and re-frames the `definition_of_done` ambition. |
-| `yagni-judge` | Proposes the upper-gate Phase-1 `{serves_goal, within_scope, verdict, reason}` through the value lens: 2 + 7 (value × risk — does this PRDR earn its keep for the goals it cites?), 4 (right-sized — MVP cut, so exceeding the **declared PRD goal set** reads as `within_scope: false`; covering *multiple* declared goals in one functional MVP does **not** — that is correct scope, not gold-plating). The agile lens is the natural YAGNI judge (it owns the MVP/bet call). It **proposes, never admits** — the adversarial skeptic challenges it (Phase 2) and `faff prdr yagni` arbitrates conservatively. |
-| `rehome-set` | 1 + 5 (outcome-named containers, one outcome each — never a theme/capability/layer bucket), 4 (a cluster too thin to be a deliverable stays loose), 6 (coherence blocker edges proposed explicitly), 2 + 7 (proposals ordered by which grouping unlocks sequencable value first). **Read-only — proposes, never writes** (see **Proposing outcome-led groupings for loose work**). |
+| `ticket-shaping` | Name workstreams by outcome (1), split oversized capabilities or merge always-together items (4), link blockers (6), sequence by value × risk (2, 7). |
+| `pick-ordering` / `build-queue` | Prefer incremental end-user value × risk (2, 7) when this materially changes thematic priority + unlock order. Include each stream's gating chain (below). |
+| `promotion-readiness` | Check size (4) and dependencies (6). |
+| `backlog-diagnostics` | Apply the gateway structural floor, then outcome naming, size, cohesion and dependencies (1, 4, 5, 6). Flag **thematic-project** for capability/layer/theme projects and **loose-accumulation** for groupable project-less Backlog clusters. Recommend conversion or the rehoming pass below. |
+| `standup-digest` | Human WIP cap (3) and top findings from 1, 5, 6, 7. |
+| `horizon-assignment` | Sequence within horizons by 2, 7. Assess risk using 1, 5, 6. |
+| `issue-critique` | Assess ticket size/split/merge (4), workstream fit (1, 5), dependencies (6) and need for a de-risking spike (7). |
+| `crank-up-set` | Use the thematic slice algorithm for the graph walk and frontiers. Re-rank sets by value × risk (2, 7), trim to the thinnest coherent slice (4). Low appetite: solo safe roots. Full: deepest runway. |
+| `prdr-author` | Compose the thematic fields and scale the DoD to the target using 4, 2, 7. Follow **Target-scaled `prdr-author`** below. |
+| `yagni-judge` | Propose Phase-1 `{serves_goal, within_scope, verdict, reason}` using value × risk (2, 7) and MVP size (4). Exceeding the declared PRD goal set gives `within_scope: false`; a functional MVP can serve multiple declared goals. The Phase-2 adversarial skeptic challenges the proposal and `faff prdr yagni` arbitrates conservatively. |
+| `rehome-set` | Propose outcome-named containers (1, 5), leave undeliverably thin clusters loose (4), link blockers (6), order proposals by value unlocked (2, 7). Read-only. See **Proposing outcome-led groupings for loose work**. |
 
 The WIP cap (principle 3) applies to `standup-digest` only — never to `build-queue` (autonomous work is unbounded).
 

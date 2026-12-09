@@ -30,7 +30,7 @@ function readDeliveryScopeAgainstSpec(issueDir, checklist, issue, context = {}) 
                 });
                 for (const file of candidates) {
                     const blob = (0, node_child_process_1.spawnSync)("git", ["show", `${ref}:${file}`], { cwd, encoding: "utf8" });
-                    if (blob.status !== 0 || /faff-contract:delivery-plan/.test(blob.stdout))
+                    if (blob.status !== 0 || require("./delivery-scope").hasDeliveryPlan(blob.stdout))
                         return ["committed split plan requires delivery scope"];
                 }
             }

@@ -76,8 +76,9 @@ export function extractDoneIds(specText: string, issue: string): string[] {
   return extractDoneCriteria(specText, issue).map(row => row.ac_id);
 }
 
-function sourcePlan(specText: string): unknown {
+function scanSource(specText: string) {
   const blocks: string[] = [], review: string[] = [];
+  let present = false;
   let fence: {char: string; length: number; plan: boolean; lines: string[]} | null = null;
   for (const line of specText.split(/\r?\n/)) {
     if (fence) {
@@ -90,14 +91,22 @@ function sourcePlan(specText: string): unknown {
     }
     const opening = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
     if (opening?.[1] !== undefined) {
-      fence = {char: opening[1][0] ?? '', length: opening[1].length,
-        plan: opening[2]?.trim() === 'faff-contract:delivery-plan', lines: []};
+      const plan = opening[2]?.trim() === 'faff-contract:delivery-plan';
+      present ||= plan;
+      fence = {char: opening[1][0] ?? '', length: opening[1].length, plan, lines: []};
       continue;
     }
     const marker = /^spec-review:\s*(.+)$/.exec(line.trim())?.[1];
     if (marker !== undefined) review.push(marker.trim());
   }
-  if (fence?.plan || blocks.length !== 1) throw Error('source requires exactly one closed delivery-plan fence');
+  return {blocks,review,present,unclosedPlan:fence?.plan === true};
+}
+
+export function hasDeliveryPlan(specText: string): boolean { return scanSource(specText).present; }
+
+function sourcePlan(specText: string): unknown {
+  const {blocks,review,unclosedPlan} = scanSource(specText);
+  if (unclosedPlan || blocks.length !== 1) throw Error('source requires exactly one closed delivery-plan fence');
   if (review.at(-1) !== 'approve') throw Error('delivery source requires spec-review: approve');
   return JSON.parse(blocks[0] ?? '');
 }

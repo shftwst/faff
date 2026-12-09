@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.47.1",
+  "signal": "pass",
+  "rounds_total": 1,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": ".github/actions/::composite action definitions absent from extracted package files",
+      "title": "Composite action definitions absent from extracted package files",
+      "location": ".github/actions/",
+      "action": null,
+      "location_present": false,
+      "action_present": false,
+      "severity": "major",
+      "source": "adversarial",
+      "model": null,
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Both action.yml files use composite shell steps and contain no external uses. No external dependency exists there to extract; includePaths covers future references and guidance now explains this.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Composite action definitions absent from extracted package files",
+          "location": ".github/actions/",
+          "severity": "major",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "verification::policy proof lacks per-manager detail",
+      "title": "Policy proof lacks per-manager detail",
+      "location": "verification evidence",
+      "action": null,
+      "location_present": false,
+      "action_present": false,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Saved discovery.json now includes each manager, package path, update type, selected group and resolved flags; retained checker source reproduces the assertions.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Policy proof lacks per-manager detail",
+          "location": "verification evidence",
+          "severity": "minor",
+          "disposition": "fixed"
+        }
+      ]
+    },
+    {
+      "finding_id": "CONTRIBUTING.md::superdomestique appears to be a wrong product name",
+      "title": "SuperDomestique appears to be a wrong product name",
+      "location": "CONTRIBUTING.md",
+      "action": null,
+      "location_present": false,
+      "action_present": false,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": null,
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "AGENTS.md and docs/concept/positioning-and-language.md explicitly require SuperDomestique for the public product name; faff is the technical repository/CLI name.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "SuperDomestique appears to be a wrong product name",
+          "location": "CONTRIBUTING.md",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    }
+  ]
+}

@@ -6,7 +6,7 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "faec9dab1ed31de89c2734ed02be8ba772ff3a96ac1d007067ea4443e710c5ac"
+    "tsconfig.json": "20a4b7f74158480713f6f5501aaef8549db170281b73e471c12b8d81047eaacf"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
@@ -34,7 +34,7 @@
     "bin/lib/governor.ts": "bb31286dd65cd94f7a0d551f570edffe90c102b83418fe7012cfc5a0800cc153",
     "bin/lib/graft-admit.ts": "06cce99b3aa84bb2c25a5737a337d4e2257a3ca5773245d6adc5b58fad53a38d",
     "bin/lib/graft-return-fields.ts": "6ddd0c9635acac9ec2aca852a578973f200432071f18deb4bb81f99dcd337f4d",
-    "bin/lib/graft-verify-build.ts": "8bbc5b152248881c5ebf36393c8a0902dab2df58e2a0c84551277cfad65012ed",
+    "bin/lib/graft-verify-build.ts": "5d1948a9a92a621a5369ca3b4e32faac38911bc41483814697d3270fe78404d5",
     "bin/lib/holdout-handoff.ts": "2d84734c4fe43c2b0ed40fc512c9cd05d44dc3ccaa39384bb704adf921b07d22",
     "bin/lib/human-only-acs.ts": "a133dd350629f28fc564768c589dd56099fd3a80e4e6335c9b2f44700859e990",
     "bin/lib/ids.ts": "720d6b6aec20128bf7e7433407fd399610e64663f81418d418cc7f705de196d6",
@@ -55,7 +55,7 @@
     "bin/lib/pr-open.ts": "59eb0f3c470ad1557a6788e5ecdc17e99cec92702ccb1c907a33bcad299bd262",
     "bin/lib/pr-preflight.ts": "e9719d94a3ac04f53c9578aeca8f8a2c23604c1e5f99cfde784cb1c7cfa1e39c",
     "bin/lib/prd-select.ts": "99ce451442e2f701828a17a4d882c70a75c8df15a0982f9fe8823d149a0a8c3b",
-    "bin/lib/prep-attach.ts": "07f8f94f35a6939e9701c1d74f87c0f0c9f6274eca3ffe8b8aa53b841a62887b",
+    "bin/lib/prep-attach.ts": "fd3aff3574871c250420e78706b3758dce0a5e9df33a6a5e585aa42ba3dc1481",
     "bin/lib/prep-context.ts": "d35d81a624aded78aef00178ca0d45fc787d628868a0940f89e83f1d97d5b88a",
     "bin/lib/producer-auth.ts": "fcaed615b47929a0db1d307553291ac8d15aca206003cdedd5e6807fc3914272",
     "bin/lib/prose-size.ts": "a359145a4d7d807f8b97cfe4e0f84eb03f6091baeaf2fbe658016832b671e9aa",
@@ -87,8 +87,9 @@
     "bin/lib/spec-review-hold.ts": "538479bf72ec1d3f63b6894fdaa462b7a40d0c07d44cb2d45a57a38cced91790",
     "bin/lib/spec-review-prepare.ts": "6b408218671893184281592f4274f2360429d3da69af10ad4136cb12595fcd43",
     "bin/lib/spec-review-results.ts": "78ef0c8632f4fe582213c3cc85756d5e4b505ab69ece7fac6c662da5d604260e",
-    "bin/lib/spec-review-round.ts": "f62b417a63cb23ceff320251dc3cf5b564425d43896e7f8a191f3716dc9c30dc",
+    "bin/lib/spec-review-round.ts": "eac5a38b7423446c6166c7a91c553d572748f67305fc9569f30244bd1c0ad555",
     "bin/lib/ticket-template-fields.ts": "941c59ca966d83726037a38173615b34d2da2b1d249b784f576e7c25faf9caa6",
+    "bin/lib/verification-assessment.ts": "760ba43dfc0b5a7f6c005bc478016ea1e0ca5a07a575e687daababa5e166ea2c",
     "bin/lib/worktree-ensure.ts": "867b3e68a3344c95ef8f433090f53ee399d768c21accfd6836d678ebf26040df"
   },
   "outputs": {
@@ -113,7 +114,7 @@
     "bin/lib/governor.js": "d542bac2eda6dc17ec66d586a96b6e7a957d93d5a1f53f4b3e1bcd171599d78c",
     "bin/lib/graft-admit.js": "bf7a592b09ebd4159e011d5be48471852fa917371fc44e35af2c6e4dd9a6d779",
     "bin/lib/graft-return-fields.js": "3f81c6867406e5540ce95c0122de9db6ac7d09b7b135cc3b41750e48ebf6868f",
-    "bin/lib/graft-verify-build.js": "f4cf3dc44b46e03ba432d73bc16f69b6b026587743d4c0ea660055d2f04dd056",
+    "bin/lib/graft-verify-build.js": "25492ba595e3d0708506a3ec32aeb612873df9e6e8078930ed3094292bbd02a0",
     "bin/lib/holdout-handoff.js": "c9baa2288c219395a570c396e72732180522bcb447d27956117a0a1287304991",
     "bin/lib/human-only-acs.js": "3972c683d4f34c9c9da60aff42ec903e64216fe05c8cc882b781cd3764b8c622",
     "bin/lib/ids.js": "ab49dd55a6a4aba4d2cfed5a9d5fa1a58da7c6da88ed4bced94085b92931fe40",
@@ -134,7 +135,7 @@
     "bin/lib/pr-open.js": "467eb076069daf6da9a8495fc3c054ccfb95209325d6377d1d3bcc7f03bd29ff",
     "bin/lib/pr-preflight.js": "52723d82309fde242397e1cbec766c01c62035740bcc4c61d79eb49277d5c22e",
     "bin/lib/prd-select.js": "37514692786f35a4b87c5b603b6332b882c293414714b587494a4e2f9aa451d5",
-    "bin/lib/prep-attach.js": "15729c695ab66a5ee0d3684673d90cb247ffa5c90be70821b90d43f2657aae74",
+    "bin/lib/prep-attach.js": "a6bd72093f8d4afab53d80b9bb9672b980fd1df14515a41f1045bb49ad76a417",
     "bin/lib/prep-context.js": "ef676b281de3d40a193e448b3fd9acd1844ed9e8761f4657650036f0444e5eec",
     "bin/lib/producer-auth.js": "6ef8d8a93c885992b0f58c3156f1e2df96518cbedd4df95cd7e2b72fa9009baf",
     "bin/lib/prose-size.js": "df29582b5c00b007ad6dd3f135859edae851c540c2f254b5e7cf869981d5c5a7",
@@ -166,9 +167,10 @@
     "bin/lib/spec-review-hold.js": "1e3ab668ca1acbb249470c5dfd12f4d0d46c8b530a0fb9443bb79b26baa58f8d",
     "bin/lib/spec-review-prepare.js": "13a42aeab74d045d4d5dbf867a06720cb26700e18b4760ebac1c3a9438d85225",
     "bin/lib/spec-review-results.js": "11d07c922cd53113f25a70b68f6aa126f348ef9a2e3dc6fd3c058499cacf400b",
-    "bin/lib/spec-review-round.js": "3828b00b99c7cc8cc105711c0f54216d883c782b25376b2fb3d64d2d12d3b7d4",
+    "bin/lib/spec-review-round.js": "3f79daddeeba7da40bc32a6db28b5b5de4fc8ded8f0781ec89ad3d63134bed54",
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
+    "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "c1299d5fe7e352070ed9b81fd70bbea4d894e4c6de2ffe2f5be1c52703828906"
+  "output_digest": "13d60b2803a670ae25d9dccf9065a383624674621cdde08cd6bd4194a23fe705"
 }

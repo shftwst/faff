@@ -7,20 +7,17 @@ user-invocable: false
 
 # faffter-noon-spec-review
 
-The default L1-L3 `spec_review` reviewer: challenge approach soundness, safety,
-scope and verifiability before code exists. `faff-prep` invokes this single pass
-after confidence rating and before promotion to Todo, validates the emitted
-contract and routes its verdict.
+Default L1-L3 `spec_review`: challenge approach, safety, scope and verifiability before code. Prep invokes it after rating and before Todo, validates and routes the verdict.
 
 > When standalone, Read the sibling `faff/references/kernel.md` (the shared kernel) first, then `faff/references/autonomous.md` and `faff/references/methodology.md` (the lanes it consumes) — together they hold the shared rules and the fixed contracts. This recap is non-normative; the gateway kernel wins.
 
 ## What it does
 
-Walk exactly the selected lenses, collect objections and emit one founded verdict.
+Walk selected lenses and emit a founded verdict. Apply kernel **Acceptance assessment** in QA; return the facts alongside the verdict. Scope conflicts and workflow-only DONE items need `revise`.
 Without a selected set, run all four. The consumer owns selection; `infosec` and
 `QA` always fire at L1-L3. This occupant does not launch adversarial refuters.
 
-This producer owns reasoning and roll-up. Prep validates the block when recording the round.
+The producer reasons and rolls up; prep validates the recorded block.
 
 ## Inputs
 

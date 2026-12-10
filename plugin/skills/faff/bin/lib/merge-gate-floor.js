@@ -346,6 +346,7 @@ function readAcComplete(runDir, issue, specContext) {
   if (!j || typeof j !== "object") return false;
   if (require("./ac-tool-evidence").readToolEvidenceAgainstSpec(path.join(runDir, issue), j, issue, specContext).length) return false;
   if (require("./pr-narrative-evidence").readPrNarrativeProblem(path.join(runDir, issue), issue, specContext?.prBody ?? null, specContext?.publishedPr === true)) return false;
+  if (Array.isArray(j.criteria) && j.criteria.some(c => require("./verification-assessment").assessmentViolation(c))) return false;
   const aggregate = j.all_verified === true || j.ac_complete === true;   // schema-1 signal, unchanged
   if (!("criteria" in j)) return aggregate;                              // schema-1 path
   if (!Array.isArray(j.criteria)) return false;                          // malformed → fail-closed
@@ -371,10 +372,12 @@ function readAcFloor(runDir, issue, humanOnly, specContext) {
   if (!doc || typeof doc !== "object" || doc.all_verified !== false) return blocked;
   if (require("./ac-tool-evidence").readToolEvidenceAgainstSpec(path.join(runDir, issue), doc, issue, specContext).length) return blocked;
   if (!Array.isArray(doc.criteria) || doc.criteria.length === 0) return blocked;
+  if (doc.criteria.some(c => require("./verification-assessment").assessmentViolation(c))) return blocked;
   const listed = new Set(humanOnly.ids.map((id) => id.toLowerCase()));
   const pending = doc.criteria.filter((c) => !c || c.passed !== true);
   if (pending.length === 0) return blocked; // nothing to call out: an all-passed list under all_verified:false stays inconsistent
   const skippable = (c) => c && require("./ac-verification-policy").criterionPolicy(c.ac || "", true).human_deferral_allowed && typeof c.ac_id === "string" && listed.has(c.ac_id.toLowerCase())
+    && (!c.assessment || (!require("./verification-assessment").assessmentViolation(c) && require("./verification-assessment").decideAssessment(c.assessment).status === "qa-pending"))
     && Array.isArray(c.verifications) && c.verifications.length > 0
     && c.verifications.every((v) => v && v.kind === "human");
   if (!pending.every(skippable)) return blocked;

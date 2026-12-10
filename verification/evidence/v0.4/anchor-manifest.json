@@ -75,6 +75,11 @@
       "schema": "schema/spec-commit.schema.json",
       "format": "json",
       "versioned_by": "manifest"
+    },
+    "delivery-scope.json": {
+      "schema": "schema/delivery-scope.schema.json",
+      "format": "json",
+      "versioned_by": "field"
     }
   }
 }

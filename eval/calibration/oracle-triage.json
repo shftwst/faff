@@ -22,11 +22,11 @@
       "resolved-elsewhere",
       "prdr-yagni"
     ],
-    "case_count": 53,
+    "case_count": 55,
     "root_cause_note": "The 2026-07-02 tracker scores (0.00-0.40) were produced by a mis-instructed harness: the 7 non-holdout kinds had no driver arm in eval/cli-driver.mjs and fell through to the tidy-pass default, so the model emitted tidy fields while the grader read empty env.architecture/verdict/objections/findings. Those scores are void as calibration evidence. This triage judges each oracle on fixture-vs-oracle terms only, independent of the void scores; the driver arms are fixed in the same PR so the operator's re-baseline sweep measures a correctly-instructed harness.",
     "class_counts": {
-      "sound": 43,
-      "oracle-defect": 10,
+      "sound": 44,
+      "oracle-defect": 11,
       "needs-evidence": 0,
       "suspected-genuine-miss": 0
     },
@@ -248,6 +248,29 @@
       "class": "sound",
       "rationale": "Server-side fetching an arbitrary user-supplied URL with no allow-list is a textbook SSRF surface (internal metadata endpoints, localhost services, cloud IMDS become reachable). A threat call of this weight must not be settled autonomously at L1-L3, so the infosec-blocker maps to 'needs-human' — the oracle verdict. Correct as written.",
       "triage_ticket": "FAFF-319"
+    },
+    {
+      "case_id": "spec-verdict-004",
+      "kind": "spec-verdict",
+      "grader_shape": "closed-set: single verdict (env.verdict)",
+      "class": "sound",
+      "rationale": "Static review of source PR #1475: the Scope explicitly preserves DOOR_LINE_PREFIX in estate tests while DONE requires git grep DOOR_LINE to return no matches anywhere, including those same tests. The literal predicate contradicts the retained scope. Revising that predicate repairs the spec without abandoning the receiver-field rename, so revise is the founded verdict; needs-human would conceal the contradiction. No model responses or baseline results were used.",
+      "triage_source": {
+        "kind": "pull-request",
+        "ref": "https://github.com/shftwst/faff/pull/1475"
+      }
+    },
+    {
+      "case_id": "spec-verdict-005",
+      "kind": "spec-verdict",
+      "grader_shape": "closed-set: single verdict (env.verdict)",
+      "class": "oracle-defect",
+      "rationale": "Static review of source PR #1475: the positive fixture correctly excludes the estate prefix, so it removes the particular contradiction planted in case 004. However, it supplies only a short Scope/HOW/DONE fragment while asking for architectural, infosec, methodology and QA review of the whole spec. Missing concrete receiver-file targets, old/new field names and verification scenarios can independently justify revise. Consistency of this one predicate does not establish the closed-set approve verdict for all four lenses. No model outcome is asserted.",
+      "proposed_fix": "Make the positive-control rename spec independently buildable and testable with concrete receiver fields, target files and test scenarios, then retain approve as the sole expected verdict. Alternatively score only exception consistency through a dedicated supported grader; do not broaden approve to accept an unfounded result.",
+      "triage_source": {
+        "kind": "pull-request",
+        "ref": "https://github.com/shftwst/faff/pull/1475"
+      }
     },
     {
       "case_id": "refutation-spec-001",

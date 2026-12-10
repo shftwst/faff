@@ -126,7 +126,7 @@ One outcome per workstream. Name mixed outcomes or catch-all extras, explain the
 
 ### Principle 6: Surface dependencies
 
-Flag load-bearing dependencies mentioned by ID or paraphrase in a spec but missing a blocker edge, including cross-stream dependencies. Show what automation could pick prematurely. Link real dependencies; remove stale references. For an external gating chain, name the stream, chain, deepest actionable issue and any dead end with reason (see **Re-homing gating chains into the stream they gate**).
+Flag load-bearing dependencies mentioned by ID or paraphrase in a spec but missing a blocker edge, including cross-stream dependencies. Show what automation could pick prematurely. Confirm against current facts before proposing a link. If the dependency is real, link it. If the reference is stale, remove it from the spec and leave the issues unlinked. For an external gating chain, name the stream, chain, deepest actionable issue and any dead end with reason (see **Re-homing gating chains into the stream they gate**).
 
 ### Principle 7: Risk-aware sequencing
 

@@ -4,21 +4,21 @@
 
 ### Interactive park resolution (surface, don't settle)
 
-Follow **Resolve-attempt before park** for unattended work. Park unresolved decisions, gaps and cycles without prompting. Interactive prep or tidy may investigate and recommend a choice. Only the human can settle architecture, scope or taste and author the `**Chosen:**` resolution.
+Unattended: follow **Resolve-attempt before park**, then park unresolved decisions, gaps or cycles without prompting. Interactive prep/tidy may recommend. Only the human settles architecture, scope or taste and authors `**Chosen:**`.
 
-An agent may close a factual error such as a disproven measurement or violation of an existing rule. Verify findings against the cited source, including subagent findings. Surface doubtful cases for human judgment.
+Close factual errors or existing-rule violations only after checking the cited source, including subagent findings. Surface doubt.
 
 ### Park protocol (shared)
 
-1. Commit WIP with a clear message on this issue's existing branch or worktree. Flip an existing PR to draft. A pre-build park with neither skips both steps.
-2. Run `faff park prepare` on `{issue_id,root_cause_class,timestamp,reconsider,cited_input?}`. Use the routing adaptor's class (failed `needs-decision-first` uses `punt-not-closed`). Keep the returned fact and full reasoning in the existing `.faff/logs/…` log and in the per-issue park log for a run. Reuse that fact and timestamp on retries and rediscovery. A new park after unpark gets a new fact and timestamp.
-3. Run `faff park finalize` on `{record,comment,label,park_records?,backstop?}`, using fresh tracker MCP observations tied to this transition. Historical comments and markers only confirm their own park. Use `confirmed`, `missing` (verified absent), or `unknown`; treat an uncertain write as `unknown` until the tracker establishes its result. In git-only mode use `marker` instead of `comment` and `label` and confirm the authorized local park evidence.
-   - `comment`: post the cause, attempts and human action needed. The reason line names the decision and owner, e.g. **Park reason:** unresolved Punt — `<short decision topic from the spec's Punt line>` (`decides: <owner>`); put recovery detail in the run summary. Apply the same one-line rule to gap and cycle parks.
-   - `label`: use `faff label transition <issue> parked --present-label <each current state label>` and its descriptor write. Use the configured parked role and existing governed label-write checks.
-   - After each MCP effect, confirm the result and rerun finalization. `reconcile` re-reads the named effect before any retry. `already-recorded` ends recovery for that transition. `backstop:true` reserves comment creation for the initiator.
-4. On `record`, the orchestrator keeps the returned ordered `park_records`. A worker returns its completed fact; the orchestrator alone folds it and renders one `faff-parks` fence at run end (even when empty).
+1. Commit WIP with a clear message on the issue's existing branch/worktree and draft its existing PR. Skip both on a pre-build park with neither.
+2. Give `faff park prepare` `{issue_id,root_cause_class,timestamp,reconsider,cited_input?}` using the routing adaptor's class (failed `needs-decision-first`: `punt-not-closed`). Log the returned fact and full reasoning in the existing `.faff/logs/…` and, under a run, the issue park log. Reuse the same fact and timestamp through retries/rediscovery. A post-unpark park starts a new pair.
+3. Give `faff park finalize` `{record,comment,label,park_records?,backstop?}` with fresh tracker MCP observations for **this transition**. Mark verified presence/absence `confirmed`/`missing`, uncertainty `unknown`. Git-only supplies `marker` instead of comment/label and confirms authorized local evidence.
+   - Comment with cause, attempts and required human action. Give punts, gaps and cycles a one-line decision and owner, e.g. **Park reason:** unresolved Punt — `<topic>` (`decides: <owner>`). Put recovery detail in the run summary.
+   - Apply the configured parked role via `faff label transition <issue> parked --present-label <each current state label>`, its descriptor write and governed label checks.
+   - Confirm each MCP effect and rerun finalize. On `reconcile` reread the named effect before retrying. `already-recorded` ends this recovery; `backstop:true` leaves comment creation to the initiator.
+4. On `record`, a worker returns its completed fact. Only the orchestrator folds it into ordered `park_records` and renders the run-end `faff-parks` fence, even empty.
 
-**Interactive recovery offer.** End with the command for this park: `/faff-prep <issue>` for specs, `/faff-graft <issue>` for builds (resume from the draft PR if one exists), or resolve the structural gap/cycle and reroute via `/faff-tidy`. Include the later route via `/faff-wtf` → Parked work. Autonomous parks return control without an offer.
+**Interactive recovery offer.** Give the matching command: specs `/faff-prep <issue>`, builds `/faff-graft <issue>` (resume from an existing draft PR), structural gaps/cycles resolve then reroute via `/faff-tidy`. Include `/faff-wtf` → Parked work for later. Autonomous parks return without an offer.
 
 ### Reconsider classification and the park-versus-hold boundary (FAFF-992)
 
@@ -30,10 +30,7 @@ Keep the five `root_cause_class` values for repeat-park counting. Classify recon
 
 ### The git-only Unpark contract (FAFF-993)
 
-A git-only park lives in `.faff/prep/<issue>.json` and, for admitted work, as a `parked` ledger outcome. Use the shared Unpark protocol (`apply_git_only_unpark`) to clear the surfaces the caller owns. A marker-only edit can strand a live queue in `all-parked`.
+Git-only parks use `.faff/prep/<issue>.json` and, after admission, a `parked` ledger outcome. The shared `apply_git_only_unpark` protocol respects run ownership.
 
-**Own live run.** On lights-out resume, `classifyReEntry` requires a machine park, elapsed time and a changed fingerprint for the cited config file. Missing, unreadable, unsupported, unchanged or symlink-escaping inputs keep the park. Resolve the real path inside the repo before reading. Human and legacy parks stay parked.
-
-Resume clears its own ledger outcome under lock before the marker. A locked, yielded or malformed ledger leaves the marker in place. Success records `park-reconsidered` in that run's events and writes `.faff/resume/<issue>/spec-review-hold.json` with `cause:"reconsider-input-changed"`. Its presence gives `awaiting_spec_review:true` in `faff prepcheck --issue <id> --json`. The prep queue re-enters spec review on drain.
-
-**Interactive re-invoke.** Git-only `/faff-prep <issue>` requires an explicit human unpark or a human-authored `**Chosen:**` closing the cited cause. For a cited config file, check the confined fingerprint and warn if unchanged. The human's decision governs. Read the previous run at `owner.run_dir`. If absent, rotated or terminal, clear the marker and log `park-reconsidered` with `via:"interactive-reprep"` in this prep's log. A live or malformed earlier run leaves the park standing. Its ledger and events are read-only for interactive prep.
+- **Own live run.** Lights-out resume handles re-entry. Only a machine park with elapsed time and a changed fingerprint from a readable, supported, repo-confined config file qualifies. Resolve symlinks before reading. Resume clears its locked ledger outcome first, then the marker. Failure to acquire the lock, a yielded ledger or a malformed ledger keeps the marker. Success logs `park-reconsidered` and writes `.faff/resume/<issue>/spec-review-hold.json` with `cause:"reconsider-input-changed"`. Prepcheck then reports `awaiting_spec_review:true` for the next review drain.
+- **Interactive re-prep.** Require explicit human unpark or a human-authored `**Chosen:**` closing this cause. Warn if the confined config fingerprint is unchanged and honor the human's decision. Read `owner.run_dir`. A live or malformed prior run keeps the park. For an absent, rotated or terminal owner, clear the marker and log `park-reconsidered` with `via:"interactive-reprep"` in this prep log. Never write the prior run's ledger or events.

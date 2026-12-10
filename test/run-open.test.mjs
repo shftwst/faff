@@ -656,14 +656,19 @@ test("unknown verb: faff run with no verb names all four verbs", () => {
   assert.match(r.err, /registered verbs: summary, checkpoint, open, close/);
 });
 
-test("beep-boop entry resolves wave mode only after a successful open", () => {
+test("beep-boop entry preserves preflight findings and gates open and wave mode", () => {
   const skill = readFileSync(join(HERE, "../plugin/skills/faff-beep-boop/SKILL.md"), "utf8");
   const bracket = skill.split("### Owner stamp & heartbeat")[1].split("```bash\n")[1].split("```")[0];
   const setup = `
     faff=entry_cli; measure_root='/test repo'; session_id=s
     open_flags=(--mode full); wave_flags=(--no-converge --git-only)
     entry_cli() {
+      if [ "$2" = preflight ]; then
+        printf '%s\n' "$report_json"
+        return "$preflight_status"
+      fi
       if [ "$2" = open ]; then
+        echo 'open called' >&2
         [ "$open_status" = 2 ] || echo "export FAFF_RUN_DIR='/opened run'"
         return "$open_status"
       fi
@@ -671,12 +676,25 @@ test("beep-boop entry resolves wave mode only after a successful open", () => {
       return "$wave_status"
     }
   `;
-  const invoke = (open_status, wave_status = "0") =>
+  const advisory = JSON.stringify({ decision: "proceed", findings: [{ message: "auth indeterminate" }] });
+  const invoke = (open_status, wave_status = "0", preflight_status = "0", report_json = advisory) =>
     spawnSync("bash", ["-eu", "-c", setup + bracket], {
-      encoding: "utf8", env: { ...process.env, open_status, wave_status },
+      encoding: "utf8", env: { ...process.env, open_status, wave_status, preflight_status, report_json },
     });
   const good = invoke("0");
   assert.equal(good.status, 0, good.stderr);
+  assert.ok(good.stdout.includes(advisory));
+  const block = JSON.stringify({ decision: "block", findings: [{ message: "auth refused" }] });
+  for (const [status, report, expected] of [
+    ["3", block, 3], ["2", "", 2], ["7", advisory, 7], ["0", block, 2], ["0", "unreadable", 2],
+    ["0", '{"decision":"proceed"}', 2], ["0", '{"decision":"proceed","findings":[null]}', 2],
+  ]) {
+    const refused = invoke("0", "0", status, report);
+    assert.equal(refused.status, expected);
+    assert.ok(refused.stdout.includes(report));
+    assert.doesNotMatch(refused.stderr, /open called/);
+    assert.doesNotMatch(refused.stdout, /wave-mode/);
+  }
   assert.match(good.stdout, /<run><wave-mode><--run-dir><\/opened run><--root><\/test repo><--no-converge><--git-only>/);
   for (const status of ["2", "3", "7"]) {
     const failed = invoke(status);

@@ -156,6 +156,9 @@ test("fresh continuations share one tracker write and recover an acknowledged au
     });
   }
   const input = {head,pr,...facts};
+  for (const wrongIdentity of [17, "#17", "https://other.invalid/pull/17"]) {
+    assert.equal((await invoke({...input, pr:wrongIdentity})).code,2);
+  }
   const pair = await Promise.all([invoke(input),invoke(input)]);
   assert.deepEqual(pair.map(x=>x.value.action).sort(),["unconfirmed-write","write"]);
   const pending = JSON.parse(readFileSync(file));
@@ -166,7 +169,9 @@ test("fresh continuations share one tracker write and recover an acknowledged au
   for (const invalid of [{operation:"other"},{state:"other"},{head:"other"},{issue:"OTHER-1"}]) {
     assert.equal((await invoke({...ack,...invalid},true)).code,2);
   }
-  const observed = await Promise.all([invoke(ack,true),invoke(ack,true)]);
+  const receipt = pair.find(result => result.value.action === "write").value;
+  assert.deepEqual(receipt, {action:"write", ...ack});
+  const observed = await Promise.all([invoke(receipt,true),invoke(ack,true)]);
   assert.ok(observed.every(x=>x.value.action==="complete"));
   // Simulate termination after the observation but before completing the checkpoint.
   writeFileSync(file, JSON.stringify({...pending,phase:"acknowledged"}));

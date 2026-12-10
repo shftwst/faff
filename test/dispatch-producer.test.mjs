@@ -115,9 +115,10 @@ test("dispatch config and argument errors leave no handoff", t => {
 
 test("prep uses producer handoffs for spec, review and conditional architecture", () => {
   const prep = readFileSync(join(repoRoot, "plugin/skills/faff-prep/SKILL.md"), "utf8");
-  for (const lane of ["spec_review", "architecture", "spec"]) {
+  for (const lane of ["architecture", "spec"]) {
     assert.ok(prep.includes("faff dispatch prepare-producer " + lane + "`"));
   }
+  assert.match(prep, /spec-review-lenses [^\n]*--handoff ordinary/);
   assert.match(prep, /prepare-producer architecture` \(add `--in-context` when prep is a subagent\)/);
 });
 
@@ -238,4 +239,41 @@ test("transport, conformance and invalid inputs cannot leave a premature marker"
   const bad = runCli(["dispatch", "prepare-producer", "methodology", "--root", root, "--open-marker", "../other"]);
   assert.equal(bad.code, 2);
   assert.deepEqual(readdirSync(join(root, ".faff")), []);
+});
+
+test("spec review selection returns the same configured handoff as both standalone commands", t => {
+  const chain = "adversarial:\n  backends:\n    - { provider: openai, model: reviewer, host: https://example.test/v1, api_key_env: KEY }\n";
+  const dark = "slots:\n  spec_review: faffter-dark-spec-review\n";
+  for (const [config, level, readiness, transport] of [
+    ["", "L3", "ready", "agent"],
+    [chain + dark, "L4", "ready", "spec-review-cli"],
+    [chain + dark, "L4", "ordinary", "agent"],
+    [chain + "slots:\n  spec_review: third-party\n", "L3", "ready", "agent"],
+    [chain + dark + "dispatch:\n  spec_review:\n    effort: high\n", "L3", "ready", "agent"],
+  ]) {
+    const root = project(t, config);
+    const args = ["spec-review-lenses", "--level", level, "--tags", "config", "--root", root];
+    const selection = JSON.parse(output(runCli(args)));
+    const flags = readiness === "ready" && selection.mode === "adversarial" ? ["--fresh-adversarial"] : [];
+    const previous = JSON.parse(output(runCli(["dispatch", "prepare-producer", "spec_review", "--root", root, ...flags])));
+    const combined = JSON.parse(output(runCli([...args, "--handoff", readiness])));
+    assert.deepEqual(combined, { ...selection, handoff: previous });
+    assert.equal(combined.handoff.transport, transport);
+  }
+});
+
+test("combined review selection refuses missing chains and bad configuration without a handoff", t => {
+  for (const [config, flags, code] of [
+    ["", ["--level", "L4", "--handoff", "ready"], 3],
+    ["", ["--level", "4", "--handoff", "ordinary"], 2],
+    ["", ["--handoff", "sometimes"], 2],
+    ["", ["--handoff", "ready", "--adversarial-configured", "yes"], 2],
+    ["dispatch:\n  spec_review:\n    model: engine:local\n", ["--level", "L3", "--handoff", "ready"], 2],
+    ["dispatch:\n  spec_review:\n    effort: typo\n", ["--level", "L3", "--handoff", "ready"], 2],
+  ]) {
+    const root = project(t, config);
+    const result = runCli(["spec-review-lenses", ...flags, "--root", root]);
+    assert.equal(result.code, code, result.stderr);
+    assert.equal(result.stdout, "");
+  }
 });

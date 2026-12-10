@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.resolveProducerHandoff = resolveProducerHandoff;
 exports.cmdPrepareProducer = cmdPrepareProducer;
 // === region:factory — resolve a producer handoff before invoking its skill ===
 const fs = require("node:fs");
@@ -16,6 +17,28 @@ const spec = {
     positionals: { min: 1, max: 1, name: "producer lane" },
     flags: { "--in-context": { arity: 0 }, "--fresh-adversarial": { arity: 0 }, "--shared-spec-files": { arity: 0 }, "--open-marker": { arity: 1 }, "--root": { arity: 1 } },
 };
+function resolveProducerHandoff(root, config, lane, inContext, freshAdversarial) {
+    const key = "slots." + lane;
+    const occupant = dig(config, key) ?? DEFAULTS[key];
+    if (typeof occupant !== "string" || !occupant.trim())
+        throw new Error(`invalid skill name for ${key}`);
+    const validation = bundledSlotStatus(occupant.trim(), lane) === "bundled" ? "bundled" : "validate";
+    if (inContext)
+        return { occupant, validation, transport: "in-context" };
+    const legacy = legacyTreeGuard(root);
+    if (legacy)
+        throw new Error(legacy);
+    const resolved = resolveDispatch(config, lane);
+    if (resolved.error)
+        throw new Error(resolved.error);
+    const { model, effort } = resolved;
+    let transport = model.startsWith("engine:") ? "engine" : "agent";
+    if (freshAdversarial && occupant === "faffter-dark-spec-review" && validation === "bundled" &&
+        model === "inherit" && effort === "inherit") {
+        transport = "spec-review-cli";
+    }
+    return { occupant, validation, transport, model, effort };
+}
 function cmdPrepareProducer(args) {
     const { positionals, values, errors } = parseArgs(args, spec);
     if (errors.length)
@@ -39,28 +62,8 @@ function cmdPrepareProducer(args) {
     try {
         const root = values["--root"] || findRoot();
         const [config] = loadConfig(root);
-        const key = "slots." + lane;
-        const occupant = dig(config, key) ?? DEFAULTS[key];
-        if (typeof occupant !== "string" || !occupant.trim())
-            throw new Error(`invalid skill name for ${key}`);
-        const validation = bundledSlotStatus(occupant.trim(), lane) === "bundled" ? "bundled" : "validate";
-        if (values["--in-context"]) {
-            console.log(JSON.stringify({ occupant, validation, transport: "in-context" }));
-            return 0;
-        }
-        const legacy = legacyTreeGuard(root);
-        if (legacy)
-            throw new Error(legacy);
-        const resolved = resolveDispatch(config, lane);
-        if (resolved.error)
-            throw new Error(resolved.error);
-        const { model, effort } = resolved;
-        let transport = model.startsWith("engine:") ? "engine" : "agent";
-        if (freshAdversarial && occupant === "faffter-dark-spec-review" && validation === "bundled" &&
-            model === "inherit" && effort === "inherit") {
-            transport = "spec-review-cli";
-        }
-        const handoff = { occupant, validation, transport, model, effort };
+        const handoff = resolveProducerHandoff(root, config, lane, Boolean(values["--in-context"]), Boolean(freshAdversarial));
+        const { occupant, validation, transport } = handoff;
         let scratch;
         try {
             const output = handoff;

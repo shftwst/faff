@@ -132,7 +132,7 @@ Mandatory no-opinion exhaustion (5/12/8) maps to 9; structural exits 2/4/6/7/11 
 
 ### Review-progress checkpoint (autonomous resume)
 
-For autonomous reviews with both run directory and issue, after Phase 1 passes record `faff review-progress write "$run_dir" <ISSUE> --phase1-pass --diff-hash "$cur_hash"`. On a diff-validated Phase-2 resume, reuse that pass. For either path, add `--checkpoint-issue <ISSUE> --run-dir "$run_dir"` to the foreground wrapper. It guards the captured diff, records the in-flight attempt, saves successful raw findings or an advisory skip, and leaves mandatory outages unfinished. Wrapper exit 13 returns to graft to reconcile a changed checkpoint before interpreting any verdict. Interactive reviews or missing checkpoint context use the ordinary wrapper. Non-passing Phase 1 skips Phase 2.
+Autonomous, issue and run dir present: after a fresh Phase-1 pass, prefix the foreground wrapper in the same shell with `faff review-progress write "$run_dir" <ISSUE> --phase1-pass --diff-hash "$cur_hash" &&`. Report a write failure as a checkpoint fault; stop before launch. On a diff-validated Phase-2 resume run the wrapper alone; never rewrite Phase 1. Both use `--checkpoint-issue <ISSUE> --run-dir "$run_dir"`. It guards the diff, marks in-flight, saves findings or advisory skips and leaves mandatory outages unfinished. On exit 13 return to graft for diff reconciliation before verdict. Interactive or missing run/issue: ordinary wrapper. Non-passing Phase 1 skips Phase 2.
 
 ## Output to faff-graft
 

@@ -75,6 +75,10 @@ Any finding here → `needs-human` (park, don't iterate)
 - Otherwise any pass-1–4 finding → fixable issues (fix, re-test, re-review).
 - No findings → approve. Only the orchestrator reports `unavailable` for a review-chain outage.
 
+## Output
+
+Return the signal and findings to graft.
+
 ## Contract artifact
 
 After the prose findings, append one final `faff-contract:review-verdict` block containing valid JSON. Mirror the prose `signal:` and include one entry per finding. Approval permits an empty array; fixable issues or human judgement require at least one finding.

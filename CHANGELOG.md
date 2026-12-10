@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.47.2](https://github.com/shftwst/faff/compare/faff--v0.47.1...faff--v0.47.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **adr:** finalise implementation decisions before review ([#1470](https://github.com/shftwst/faff/issues/1470)) ([8010a09](https://github.com/shftwst/faff/commit/8010a09e3a3fd789124dec8ea1d65b1070a3ebe5))
+
 ## [0.47.1](https://github.com/shftwst/faff/compare/faff--v0.47.0...faff--v0.47.1) (2026-12-07)
 
 

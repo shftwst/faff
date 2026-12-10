@@ -22,20 +22,11 @@ Beep-boop uses these `slots` from `.faff/config.yaml` when set:
 
 ## Install-health preflight (doctor-at-entry surfacing)
 
-The gateway entry check supplies `doctor_exit`. Log its install finding autonomously. The run summary checks install health again for the human report.
-
-- **exit 1 (install not clean)** — `faff run summary` puts doctor's own `RESULT: …` line first in `.faff/runs/<run-id>/summary.md` (it runs doctor in-process; see `## Reporting`), as a loud warning:
-
-      ⚠ INSTALL-HEALTH: <doctor's RESULT line, verbatim> — remediation: run `faff sync`.
-
-  The same line leads the condensed tracker status post (`## Reporting` → step 2) — the first thing a human reads, not buried after the outcome buckets.
-- **exit 0 / exit 2** — no line added; nothing changes.
-
-Surface-only: this never runs `faff sync` itself, and it does not downgrade any issue's spec confidence or annotate a per-build audit trail — install health is a run-wide fact, not evidence about any one build.
+Log the gateway's install finding from `doctor_exit`. At reporting, `faff run summary` rechecks. On exit 1 copy its first `⚠ INSTALL-HEALTH` line verbatim to the top of the condensed tracker post. Exits 0/2 add no warning. Never auto-sync, downgrade confidence or annotate build evidence for install health.
 
 ## GitHub-auth preflight (run-start, before the build queue is minted)
 
-Run gateway **Entry preflights** at autonomous kickoff. Keep finding messages for the run summary and `/faff-wtf`. Lead the summary and condensed tracker post with an `auth-failed` message, after any install-health line. Put an indeterminate auth advisory in the summary once. Honour the returned block before queue minting. Per-build delivery gates remain in force.
+Run gateway **Entry preflights** once in **Owner stamp & heartbeat**, or alone when inherited-run reuse skips open. Keep findings for the summary and `/faff-wtf`. Lead the summary and tracker post with the `auth-failed` message after any install-health line. Report indeterminate auth once in the summary. Honour blocks before minting. Keep per-build delivery gates.
 
 ## Invocation
 
@@ -372,6 +363,10 @@ Annotations add detail outside the completeness check. **Reporting** uses them t
 - **At run start**, keep `measure_root=$PWD` and `session_id=$CLAUDE_CODE_SESSION_ID` for subsequent token calls. In one foreground shell call use `open_flags=(--mode <mode> …)` with any budget flags, or `(--adopt-run-dir "$FAFF_RUN_DIR")` without budgets for adoption. Set `wave_flags=()` with the supplied convergence flag and `--git-only` when resolved git-only.
 
   ```bash
+  entry_rc=0; report=$("$faff" run preflight --json) || entry_rc=$?
+  printf '%s\n' "$report"
+  [ "$entry_rc" -eq 0 ] || { echo 'entry preflight stopped before run open' >&2; exit "$entry_rc"; }
+  node -e 'const r=JSON.parse(require("node:fs").readFileSync(0,"utf8")); process.exit(r.decision==="proceed" && Array.isArray(r.findings) && r.findings.every(f=>typeof f?.message==="string") ? 0 : 1)' <<<"$report" || { echo 'unreadable or non-proceed preflight; run not opened' >&2; exit 2; }
   rc=0; out=$("$faff" run open "${open_flags[@]}" --root "$measure_root" --session-id "$session_id" --export) || rc=$?
   case "$rc" in 0|3) [ -n "$out" ] && eval "$out" && printf '%s\n' "$out" || exit 2 ;; esac
   [ "$rc" -eq 0 ] || exit "$rc"; "$faff" run wave-mode --run-dir "$FAFF_RUN_DIR" --root "$measure_root" "${wave_flags[@]}"

@@ -46,6 +46,7 @@ function round(fx, verdictText, flags = {}, env = {}) {
   writeFileSync(f, verdictText);
   const opts = { occupant: "single-pass", mode: "autonomous", appetite: "high", ...flags };
   const args = ["spec-review", "round", "--issue", opts.issue ?? "FAFF-9001", "--dir", fx.dir, "--verdict-file", f, "--root", fx.root, "--json"];
+  if (opts.actionGuide) args.push("--action-guide");
   for (const k of ["occupant", "mode", "appetite", "served", "run-dir", "retry-limit"]) if (opts[k] !== undefined && opts[k] !== null) args.push(`--${k}`, String(opts[k]));
   const r = spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env: { ...process.env, FAFF_RUN_DIR: "", FAFF_APPETITE: "", ...env } });
   let res = null;
@@ -417,7 +418,24 @@ test("plot L4: autonomous at L4 re-slices instead of parking", () => {
   const fx = scratch();
   const { res } = round(fx, block(rec("reject-approach", [o("methodology", "major"), o("QA", "minor")])), { "run-dir": runDirAt(fx.root, "L4") });
   assert.equal(res.action, "re-slice");
+  assert.equal(res.action_guide, undefined);
   assert.deepEqual(res.carried_design_objections, [o("QA", "minor")]);
+});
+
+test("action guides accompany only the requested cold decision and stay out of its ledger", () => {
+  for (const [verdict, history, level, expected, file] of [
+    [rec("approve", []), {}, "L4", "approve", null],
+    [rec("reject-approach", [o("methodology", "major")]), {}, "L4", "re-slice", "spec-review-reslice.md"],
+    [REVISE_ARCH, { 1: REVISE_ARCH, 2: REVISE_ARCH }, "L3", "judge", "spec-review-judge.md"],
+  ]) {
+    const fx = scratch(history);
+    const { code, res } = round(fx, block(verdict), { actionGuide: true, appetite: "medium", "run-dir": runDirAt(fx.root, level) });
+    assert.equal(code, 0);
+    assert.equal(res.action, expected);
+    const { action_guide, ...decision } = res;
+    assert.equal(action_guide, file ? readFileSync(join(HERE, "../plugin/skills/faff/references", file), "utf8") : undefined);
+    assert.deepEqual(decision, readJson(join(fx.dir, `decision-${res.round}.json`)));
+  }
 });
 
 test("level whitelist: only the exact strings L3 and L4 count as levels", () => {

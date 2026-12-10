@@ -429,7 +429,7 @@ Append one array entry per finding to `.faff/runs/<run-id>/ISSUE-XX/discovered-s
 
 - `relationship` is relative to this issue: `blocker` lands first, `blocked-by` follows this PR, `peer` runs in parallel in the same workstream, `none` is independent.
 - Set `source` to the capture step; only beep-boop emits `orchestrator`. Leave `containment` null for the orchestrator. An out-of-subtree parent (`outward-new-root`) is surface-only; only the default-off self-hosting `outward-self-intake` lane may file outward, into Backlog.
-- Set `gate_defect: true` only for a faff gate/evidence check that wrongly passed, parked or merged. Ordinary regressions retain `false`. This judgement is independent of relationship.
+- Set `gate_defect: true` only for a faff gate/evidence check that wrongly passed, parked or merged. For a real post-merge regression, graft records `gate_defect: false, containment: null`; the orchestrator files it. This judgement is independent of relationship.
 - Store stdout of `faff discovered-scope-priority --relationship <relationship> --source <source> [--gate-defect]`. Post-merge/CI regressions already route high. Use `absent` for vague findings, CLI failure or legacy missing priority.
 
 **The priority-reason comment.** Beep-boop §10, interactive graft Step 12 and tidy's chain-gap filing use the same priority table. For a present priority, set High=2, Medium=3 or Low=4 at ticket creation alongside status/relationship/provenance. Post one write-once comment (never edited or re-posted): `*Agent-written via <filing skill>.*`, `**Priority: <High|Medium|Low>**` and **Found:**/**Rule:**/**Changes it:** lines giving the finding, matched condition and what would change the tier. For `absent`, omit tracker priority and comment.

@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "scenarios": [
+    {
+      "id": "acceptance-evidence",
+      "kind": "contracts",
+      "description": "Source-bound grading, scope conflicts, missing evidence and unattended human QA",
+      "files": ["test/verification-assessment.test.mjs", "test/spec-commit.test.mjs", "test/ac-verification-policy.test.mjs", "test/faff-1475-ac-floor.test.mjs"],
+      "requires": ["plugin/skills/faff/bin/lib/verification-assessment.js"]
+    },
+    {
+      "id": "review-recovery",
+      "kind": "contracts",
+      "description": "Spec review rounds, retry limits and persisted review evidence",
+      "files": ["test/spec-review-round.test.mjs", "test/spec-review-evidence-write.test.mjs"],
+      "requires": ["plugin/skills/faff/bin/lib/spec-review-round.js"]
+    },
+    {
+      "id": "custody-effects",
+      "kind": "contracts",
+      "description": "Run checkpoint, declared effects and integrity baselines",
+      "files": ["test/run-checkpoint.test.mjs", "test/effects-chain.test.mjs", "test/integrity-digest.test.mjs"],
+      "requires": ["plugin/skills/faff/bin/lib/run-checkpoint.js"]
+    },
+    {
+      "id": "wave-policy",
+      "kind": "contracts",
+      "description": "Wave continuation, discovered scope and dependency stacking",
+      "files": ["test/run-wave-consult.test.mjs", "test/discovered-scope-plan.test.mjs", "test/faff-1077-dependency-stacking.test.mjs"],
+      "requires": ["plugin/skills/faff/bin/lib/run-wave-consult.js"]
+    },
+    {
+      "id": "run-reporting",
+      "kind": "contracts",
+      "description": "Summary rendering against saved run artifacts",
+      "files": ["test/run-summary.test.mjs"],
+      "requires": ["plugin/skills/faff/bin/lib/run-summary.js"]
+    },
+    {
+      "id": "fixture-oracles",
+      "kind": "fixture-tests",
+      "description": "Disposable tracker/forge and scorer controls; this does not invoke a model"
+    },
+    {
+      "id": "beep-boop-sequential",
+      "kind": "installed",
+      "mode": "sequential",
+      "description": "Real installed full pipeline, dependent tickets, blocked human decision and same-run discovery"
+    },
+    {
+      "id": "beep-boop-parallel",
+      "kind": "installed",
+      "mode": "parallel",
+      "description": "Real installed full pipeline with capped concurrent worktrees and multiple independent tickets"
+    }
+  ],
+  "coverage_gaps": [
+    "Standalone attended jot, plot, tidy, prep/re-prep and graft journeys",
+    "Hosted tracker/forge authentication, pagination and production API differences",
+    "Crash/restart and ambiguous external-write fault injection through a live agent",
+    "Cross-machine claims and simultaneous unattended runs",
+    "Immediate slot refill and optimal wave membership",
+    "Full installed workflows in harnesses other than Claude Code"
+  ]
+}

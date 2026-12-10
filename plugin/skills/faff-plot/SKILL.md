@@ -6,7 +6,7 @@ judgement_seam: decomposition
 
 # faff-plot
 
-The top-down planner: recurse an **application-scale** discovery brief into a roadmap *skeleton*, outcome → initiatives → projects → first-slice epics + dependencies. `/faff-jot` shapes one level; plot uses the same `ticket-shaping` machinery level by level, writes containers and stops before leaves. It is the **planning session** `/faff-map` requests when the chain does not join up; map audits the written skeleton.
+Plan an application-scale brief top-down: outcome → initiatives → projects → first-slice epics + dependencies. Plot writes the skeleton; `/faff-map` audits its join-up and can request this planning session.
 
 ## Configuration
 
@@ -23,20 +23,9 @@ The top-down planner: recurse an **application-scale** discovery brief into a ro
 
 Pass all human-facing roadmap container/epic **descriptions** and terminal summaries through configured `rendering_adaptor` normalise **before it is printed or written** (gateway → **Rendering**, Universal-routing rule). Render enumerable sets as lists, never `·`/comma run-on paragraphs, including descriptions/comments. Skill source files and `.faff/` logs are exempt.
 
-## Lane
+## Planning flow
 
-`/faff-plot` is the **orchestrator lane** (gateway → Agent Lanes): talk to the human, read the tracker, drive `methodology`, and **write containers and tickets**. Do **not** write code or specs; `/faff-prep` specs each ticket later. Like `/faff-jot`, new structure is **human-gated**, except under explicit autonomous brief recursion.
-
-`/faff-map` is the **read-only twin**: map audits join-up, plot writes. Never give map plot's write authority.
-
-## What it does (the flow)
-
-Two entry modes, selected by argument: **bare `/faff-plot`** runs the default brief-recursion flow below; **`/faff-plot rehome`** runs the whole-backlog rehoming pass. The `rehome` argument is the only trigger — no loose-count threshold, no cadence knob.
-
-```
-discovery brief → recurse top-down (ticket-shaping per level) → write skeleton → chain to map (audit) + prep (first slice)
-                  outcome → initiatives → projects → first-slice epics
-```
+Plot runs in the orchestrator lane: talk to the human, read the tracker, drive methodology and write containers and tickets. Prep writes specs later. Map stays read-only. Bare `/faff-plot` recurses from a brief; only the explicit `rehome` argument starts whole-backlog rehoming.
 
 ### 1. Entry — get a discovery brief
 
@@ -71,7 +60,7 @@ plot owns only the skeleton **down to first-slice epics + their dependency links
 Confirm **level by level** as the recursion descends, not as one giant dump at the end:
 
 - **Containers (initiative / project) always confirm** — present the proposed children of the current node as a short tree and gate before writing ("Create these N initiatives? / these N projects under <initiative>? (yes / edit / no)"). Containers are expensive to undo. *One carve-out: within the L4 accepted-root envelope, a loop-authored container contained under the run's admitted root PRD is admitted — interactive plot is unchanged.*
-- **First-slice epics** may be auto-created per the `appetite` dial (gateway → **Appetite for destruction**): `low` surfaces only; `medium`/`high` create the epics under a confirmed project; `full` may create a whole confirmed branch's epics at once. The hard floor still applies — no cancellation/deletion, ever.
+- **First-slice epics** under confirmed projects follow `appetite`: `low` confirms each level and surfaces epics only; `medium` confirms each level and may create its epics; `high` (default) may auto-create epics and resolve minor shaping ambiguities, recording them in the brief's open questions; `full` may create a confirmed branch's epics together. Never cancel or delete.
 - On `edit`, take the human's adjustments and re-shape that level before descending. On `no` for a branch, skip it (leave it un-planned) and continue with the rest.
 
 ### 5. Write the skeleton
@@ -102,11 +91,7 @@ After the skeleton is written, offer two gates in order:
 
 ## Methodology influence
 
-The shape of the tree is the methodology's call, per level (`ticket-shaping` with `shape-level`):
-
-- **structural (default)** — a shallow, literal tree. Renders the brief's stated structure at each altitude, no right-sizing or value opinion.
-- **agile-delivery** — an MVP-shaped tree: outcome-named initiatives, projects as shippable increments sequenced by value × risk (thinnest viable slice first), right-sized first-slice epics, hidden dependencies surfaced as explicit links. This is the lens you want for "wake up to an iterative roadmap."
-- **waterfall — does not exist.** No shipped methodology plans every leaf up front. If exhaustive up-front decomposition is ever wanted, it's a new `ticket-shaping` that recurses past the first-slice stop rule — a nameable gap, not a default.
+The configured `ticket-shaping` determines naming, sizing and sequencing. The default structural lens reflects stated structure without value judgements. Agile-delivery names initiatives by outcome, sequences shippable projects by value × risk, sizes first-slice epics and links hidden dependencies. No shipped methodology plans every leaf.
 
 ## Tracker-less (git-only) mode
 
@@ -114,25 +99,8 @@ When no tracker MCP is available (gateway → Configuration), there are no conta
 
 **Stable item-keys.** For N new first-slice epics (buildable leaves only, never initiatives or projects), run `faff queue-state new-key --count N` once. Append one returned key per checklist line as `<!-- gitkey:K -->`. Preserve existing keys on edits.
 
-## Appetite
-
-Reads the suite-wide `appetite` dial, lightly modulated since container creation is human-gated:
-
-- `low` / `medium` — confirm every level; surface first-slice epics rather than auto-creating at `low`.
-- `high` (default) — confirm containers; auto-create first-slice epics under a confirmed project; resolve minor shaping ambiguities itself (recorded in the brief's open questions) rather than asking mid-recursion.
-- `full` — may create a whole confirmed branch (its projects' first-slice epics) in one step. Still **never** creates an initiative/project container without confirmation, and the hard floor applies — no cancellation/deletion, ever.
-
 ## Logging
 
 Write a log per the gateway `.faff/logging` rule: the brief, each level's `ticket-shaping` request (`shape-level` + sub-brief) and the methodology's proposed children, every stop-rule decision (which branches were stopped and why), what was created (ids + relationships per level), and any chain to `/faff-map` or `/faff-prep`. Enough that a follow-up agent can see how the roadmap came to exist and where it was deliberately left shallow.
 
 For a **rehoming pass** (`/faff-plot rehome`), log instead: the pulled loose-backlog set, the `rehome-set` dispatch (slot / model / effort resolved), the full proposal, every gate decision (approve / edit / decline with the strike-outs), every write with its outcome, and every skip with its reason — enough to resume or audit the rehome in a fresh conversation.
-
-## Rules
-
-- **Discovery lives in jot, not here.** plot consumes a brief; it only runs `intake` itself when invoked standalone with no brief. It never re-does discovery on a brief jot already gathered.
-- **Recurse, don't enumerate.** The stop rule is non-negotiable: skeleton down to first-slice epics + deps, never the leaves. Leaves grow from specs and the bottom-up tributaries.
-- **Containers always confirm.** No appetite level auto-creates an initiative or project container — except within the L4 accepted-root envelope: a loop-authored container contained under the run's admitted root PRD is admitted. Only first-slice epics are otherwise appetite-creatable, and only under a confirmed parent.
-- **plot writes; map audits.** Keep the write/read split with map absolute — plot never just "synthesises", map never writes.
-- **Shaping opinions are the methodology's.** plot owns descent, stop rule, gating, and writes — never the per-level shaping (naming, right-sizing, sequencing). That is `ticket-shaping`'s job at each `shape-level`.
-- Chaining uses the standard explicit yes/no gate (gateway → Chaining pattern). No passive "you should run /faff-map next".

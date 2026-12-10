@@ -102,69 +102,39 @@ At `low`, diagnose and offer conversion. At `medium`, recommend it without write
 
 ## The seven principles
 
-Each principle gives its rule, rationale, tracker violation shape and a diagnosis template. Rendering sub-skills fill bracketed `[placeholder]` values.
-
 ### Principle 1: Outcome-named workstreams, not activity-named
 
-Name initiatives, projects, milestones and epics for their user or business outcome, such as faster onboarding. Categories, activities, sprints, quarters, teams and technology layers mix unrelated priorities and give tickets no common outcome to sequence.
-
-**Diagnosis template.** _"Workstream '[name]' is activity-named. This makes sequencing inside it meaningless — there's no shared outcome these tickets share. Consider regrouping them by outcome: which user-facing change does each one belong to?"_
+Name initiatives, projects, milestones and epics for the user or business outcome (e.g. faster onboarding). Categories, activities, sprints, quarters, teams and layers give unrelated tickets no common sequencing outcome. For an activity-named stream, propose grouping by user-facing change.
 
 ### Principle 2: Sequence by value x risk, not by ticket order
 
-Order by value per unit of work, risk and dependencies. Ship the earliest observable end-user increment across layers. A stream's external prerequisites belong in its order (see **Re-homing gating chains into the stream they gate**).
+Order by value per unit of work, risk and dependencies. Ship the earliest observable end-user increment across layers, including external gating prerequisites in the stream's order. Flag material delays such as a cleanup ahead of a value-unlocking chain, a risky integration left last or a quick win buried under months of prep. Priority noise, stakeholder pressure and age do not establish value. Show the current and proposed chains, which issue delivers standalone value, and when each order first delivers it.
 
-Flag a cleanup ahead of a value-unlocking chain, a risky integration left until last or a quick win buried under months of prep when this materially changes delivery order. Noisy tracker priority, stakeholder pressure and ticket age do not establish the value order.
-
-**PRD-distance composition (`pick-ordering` / `build-queue`).** When the caller supplies the optional `prd-distance` map (an L4 drain under a resolved target PRD — gateway → **Standard envelope → Optional input `prd-distance`**), the agile lens folds PRD-completion distance into this value×risk sequencing as a **within-band** signal: among same-priority-band independents, weight `class_rank` (nearer the parent PRD = sooner) *alongside* value×risk×unlock, so a drain heads for the sibling PRDR closest to a `met` DoD rather than taking queue order. An issue whose container slug-matches no entry, or matches only `met` (rank 0), is neutral — its value×risk position stands. **Two floor rules bind (never negotiable):** distance never reorders across a human-priority band, and **input absent ⇒ ordering byte-identical** to the map-unaware lens (no PRD in scope → nothing to fold). Distance composes with the re-home fold (**Re-homing gating chains into the stream they gate**), never replaces it.
-
-**Diagnosis template.** _"Current sequencing would ship value at week N. Value-aware sequencing (ISSUE-A -> ISSUE-B -> ISSUE-C first) would ship value at week M. The blocker is that ISSUE-X (currently first) creates no shipped value on its own — it unlocks the same downstream as ISSUE-A, but ISSUE-A also ships standalone value."_
+**PRD-distance composition (`pick-ordering` / `build-queue`).** If `prd-distance` is supplied, weight nearer `class_rank` alongside value × risk × unlock among independent issues **within the same human-priority band**. No container slug match or only `met` (rank 0) is neutral. Never cross bands on distance; without the map return byte-identical map-unaware ordering. Preserve the gating-chain re-home fold.
 
 ### Principle 3: WIP cap (humans only — autonomous work is unbounded)
 
-Cap each human at three issues they are actively building. Flag more than three, or a new pull at three. Context switching slows delivery. A PR awaiting review is queued for attention and excluded from the builder's WIP. Autonomous work runs in isolated contexts and has no WIP cap.
-
-**Diagnosis template.** _"WIP at N (cap 3). Flow > throughput. Finish ISSUE-X or ISSUE-Y before pulling new work. Recommending [next item] only after one in-flight item ships."_
-
-Surfaced by `/faff-wtf`. Never surfaced by `/faff-beep-boop`.
+Count issues a human actively builds; exclude PRs awaiting review. Flag more than three, or a new pull at three. In `/faff-wtf` report count/cap, name work to finish and defer the next start until capacity opens. Autonomous work has isolated contexts; never cap it or surface human WIP in `/faff-beep-boop`.
 
 ### Principle 4: Right-sized tickets
 
-Size a ticket for one to three days of work. Split larger tickets, including those with two independent concerns each viable at that size. Flag a one-sentence spec with no deliverable as vague. Merge smaller tickets only if they always ship together. Right-sizing exposes progress and makes sequencing and burn-down meaningful.
-
-**Diagnosis template.** _"ISSUE-X looks too big — its spec covers [concern A] and [concern B], which are independent. Splitting into two tickets gives honest sequencing and lets [concern A] ship without waiting on [concern B]."_
+Target one to three days. Split oversized work, naming independent concerns and which could ship first. Flag vague one-sentence specs with no deliverable. Merge smaller tickets only when they always ship together.
 
 ### Principle 5: Cohesive workstreams
 
-A workstream has one outcome. Flag mixed outcomes or catch-all extras around a primary outcome. They create competing sequencing orders and completion criteria.
-
-**Diagnosis template.** _"Workstream '[name]' contains [outcome A] and [outcome B]. These have different sequencing inside the workstream and different completion criteria. Consider splitting."_
+One outcome per workstream. Name mixed outcomes or catch-all extras, explain their competing sequencing/completion criteria and propose a split.
 
 ### Principle 6: Surface dependencies
 
-Record load-bearing dependencies as tracker blocker links. Flag an unlinked spec reference to another ticket by ID or paraphrase, including an external workstream dependency. Without the edge, automation can pull an issue before its prerequisite is ready.
-
-**Diagnosis template.** _"ISSUE-X's spec references ISSUE-Y's output but there's no blocker link. If the dep is real, link it (so automation can sequence honestly); if not, the reference in the spec should go away."_
-
-**Gating-chain finding (re-homing).** When a value stream is `blockedBy` work outside it, name the chain as part of re-homing it into the stream's order: _"ISSUE-X gates stream '[name]' via [chain]; sequenced as part of the stream so it can complete (deepest actionable: ISSUE-Z[; dead-ends at ISSUE-W: [reason]])."_ See **Re-homing gating chains into the stream they gate**.
+Flag load-bearing dependencies mentioned by ID or paraphrase in a spec but missing a blocker edge, including cross-stream dependencies. Show what automation could pick prematurely. Link real dependencies; remove stale references. For an external gating chain, name the stream, chain, deepest actionable issue and any dead end with reason (see **Re-homing gating chains into the stream they gate**).
 
 ### Principle 7: Risk-aware sequencing
 
-Sequence novel integrations, unfamiliar approaches and external dependencies early or put a spike first. Flag the risks left late and plans with no de-risking work. Identifying uncertainty early gives time to correct estimates before committing.
-
-**Diagnosis template.** _"Initiative '[name]' sequences ISSUE-Z (a new [integration / approach / external dep]) last. If ISSUE-Z surprises, the surprise lands at the worst time. Consider pulling it forward, or splitting a small de-risking spike before committing to the full ISSUE-Z scope."_
-
-When a stream's gating chain is re-homed (see **Re-homing gating chains into the stream they gate**), keep this risk-aware ordering across the combined set — a novel prerequisite pulled in deepest-first is exactly the early de-risking this principle wants.
+Flag novel integrations, unfamiliar approaches or external dependencies left late without de-risking. Pull risky work forward or propose a small spike first. Apply this to the combined stream after re-homing a gating chain.
 
 ## Tone discipline
 
-Diagnoses are **educational, not preachy**; the user opted in to learn delivery. Every diagnosis follows:
-
-1. **What's there.** Describe the situation factually.
-2. **Why it's a problem.** Name the concrete consequence.
-3. **What to do about it.** Recommend a specific action.
-
-Never: "You're doing this wrong." / "Best practice is..." / "You should...". Describe the situation and its consequence; the user decides. The methodology is opinionated; the voice is not.
+For each diagnosis give the observed fact, concrete consequence and specific recommendation. Keep the decision with the reader. Example: “ISSUE-X needs ISSUE-Y's output but has no blocker link. Automation could pick X too early. Link Y if it is required, or remove the stale reference.”
 
 ## Appetite integration
 

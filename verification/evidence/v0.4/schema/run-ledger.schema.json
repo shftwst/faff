@@ -501,6 +501,14 @@
           "ac_tool_evidence_sha256": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$"
+          },
+          "delivery_scope_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "spec_commit_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
           }
         }
       }

@@ -84,6 +84,16 @@ cross-link rather than merge.
 
 ## Changelog
 
+- **v0.4, 2026-12-09.** Adds optional `delivery-scope.json` with source, plan,
+  approval and included/deferred AC bindings. `ac-checklist.json` and
+  `spec-commit.json` accept optional delivery identity/scope digests;
+  `evidence_persisted` accepts optional scope/spec-commit custody digests.
+  Schema-first only: no runtime subset writer or grading behaviour is introduced.
+  Existing documents remain valid. Approval references remain emitter-authored
+  consistency evidence, not human-authenticity proof.
+  Existing assessment conflict references replace unsupported `minLength: 1` with
+  the equivalent `[\s\S]` pattern so candidate-schema classification can run.
+
 - **v0.3, 2026-11-15 (FAFF-1478, current).** `evidence_persisted` items in `run-ledger.json` gain the
   optional `human_only_acs_sha256`, the leaf sha256 of the run-dir `human-only-acs.json` that the
   dispatcher verified. Additive: every committed anchor that validated still gives the same result.

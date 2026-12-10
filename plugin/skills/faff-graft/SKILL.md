@@ -165,7 +165,7 @@ On `mode: resumed-from-store`, log "resumed from store" to `graft.md`; `resume` 
 `faff spec commit` writes the builder view of the captured spec into the worktree and commits only that file. It is the first commit on the branch, so the spec ships with the code it describes. The command commits the builder view and never the full spec; the agent never writes, retypes or pipes the spec's bytes. It names the file `<spec-docs-path>/YYYY-MM-DD-<issue-id>-<slug>-design.md`, takes the subject from the `commit_subject` convention, and records the digest in `<run-dir>/<ISSUE>/spec-commit.json`. It returns and records the scheme it used as `commit_subject_scheme`, which Step 4c and the merge-time ADR renumber read. `warnings`, when present, are logged to `graft.md` and never gate.
 
 ```bash
-"$faff" spec commit --issue <ISSUE-XX> --title "<issue title>" --spec "$repo_root/.faff/graft/<ISSUE-XX>/captured-spec.md" --worktree "$wt" --run-dir "$run_dir" --json
+"$faff" spec commit --issue <ISSUE-XX> --title "<issue title>" --spec "$repo_root/.faff/graft/<ISSUE-XX>/captured-spec.md" --worktree "$wt" --run-dir "$run_dir" --promotion-source <tracker|spec> --json
 ```
 
 | Token | Action |
@@ -176,7 +176,7 @@ On `mode: resumed-from-store`, log "resumed from store" to `graft.md`; `resume` 
 
 `source_check` in the result is advisory: log it to `graft.md`, never route on it. If the worktree already existed (a re-run), skip this step.
 
-**Step 4b: Materialise ADR promotions.** Use the tracker `## ADR promotion intent` comment when present. Before an additional tracker read, check that `adr.mode` is enabled. Run `faff adr promotion-source --tracker-intent` for a known comment or `--file <Step 4 committed spec path>` when absent or git-only. `off` or `absent` skips this step; log a missing/unreadable intent or diagnostic. For `tracker`, use the original comment. For `spec`, use the returned section. Keep `adr_docs_path` for git operations on this feature branch.
+**Step 4b: Materialise ADR promotions.** For Step 4 choose `tracker` with a known `## ADR promotion intent` comment, otherwise `spec` (also git-only). Use its `promotion_source`: `off` or `absent` skips this step. For `tracker`, use the original comment; for `spec`, the returned section. Use `adr_docs_path` on the feature branch. Before an additional tracker read, check that `adr.mode` is enabled. Only when Step 4 provided no selector result, use `faff adr promotion-source --tracker-intent` or `--file <Step 4 committed spec path>` under the same rule. Log any diagnostic.
 
 Follow [ADR promotions](references/materialise-decisions.md#adr-promotions) for each listed decision.
 

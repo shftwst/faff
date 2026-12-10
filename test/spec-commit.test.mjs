@@ -88,6 +88,31 @@ test("commit writes the builder view byte for byte as a one-path commit and reco
   assert.match(rec.faff_version, /^\d+\.\d+\.\d+|^unknown$/);
 });
 
+test("successful spec commits return the requested ADR channel with the committed builder section", () => {
+  const f = fixture({spec: SPEC + "\n## ADR promotion intent\nKeep the existing wire format.\n"});
+  assert.equal(commit(f, {extra:["--promotion-source","unknown"]}).status, 2);
+  const first = commit(f, {extra:["--promotion-source","spec"]}).json();
+  assert.equal(first.token, "committed");
+  const standalone = cli(["adr","promotion-source","--root",f.wt,"--file",first.path]).json();
+  assert.equal(standalone.source, "spec");
+  assert.deepEqual(first.promotion_source, standalone);
+  const retry = commit(f, {extra:["--promotion-source","tracker"]}).json();
+  assert.deepEqual(retry.promotion_source, {source:"tracker", adr_docs_path:standalone.adr_docs_path});
+  assert.equal(retry.token, "already-committed");
+  assert.equal(commit(f).json().promotion_source, undefined);
+  writeFileSync(f.specFile, "# changed spec");
+  const conflict = commit(f, {extra:["--promotion-source","spec"]}).json();
+  assert.equal(conflict.token, "needs-judgement");
+  assert.equal(conflict.promotion_source, undefined);
+});
+
+test("ADR selection honours off mode and ignores holdout-only promotion sections", () => {
+  const off = fixture({config:"adr:\n  mode: off\n"});
+  assert.deepEqual(commit(off,{extra:["--promotion-source","tracker"]}).json().promotion_source,{source:"off"});
+  const f = fixture({spec:"# Spec\n\n## Scenarios\n\n```holdout\n## ADR promotion intent\nKeep withheld.\n```\n"});
+  assert.deepEqual(commit(f,{extra:["--promotion-source","spec"]}).json().promotion_source,{source:"absent"});
+});
+
 test("a spec with nothing to withhold is committed with its trailing newlines intact", () => {
   for (const tail of ["", "\n", "\n\n\n"]) {
     const f = fixture({ spec: `# plain\n\nbody${tail}` });

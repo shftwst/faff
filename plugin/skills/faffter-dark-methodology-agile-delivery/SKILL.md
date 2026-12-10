@@ -108,7 +108,7 @@ Each principle gives its rule, rationale, tracker violation shape and a diagnosi
 
 Name initiatives, projects, milestones and epics for their user or business outcome, such as faster onboarding. Categories, activities, sprints, quarters, teams and technology layers mix unrelated priorities and give tickets no common outcome to sequence.
 
-**Diagnosis template.** _"Workstream '[name]' is activity-named. This makes sequencing inside it meaningless — there's no shared outcome these tickets share. Consider regrouping them by outcome: which user-facing change does each one belong to?"_
+**Diagnosis.** Name the stream, explain the missing common outcome and suggest grouping by user-facing change.
 
 ### Principle 2: Sequence by value x risk, not by ticket order
 
@@ -124,7 +124,7 @@ Flag a cleanup ahead of a value-unlocking chain, a risky integration left until 
 
 Cap each human at three issues they are actively building. Flag more than three, or a new pull at three. Context switching slows delivery. A PR awaiting review is queued for attention and excluded from the builder's WIP. Autonomous work runs in isolated contexts and has no WIP cap.
 
-**Diagnosis template.** _"WIP at N (cap 3). Flow > throughput. Finish ISSUE-X or ISSUE-Y before pulling new work. Recommending [next item] only after one in-flight item ships."_
+**Diagnosis.** Report N/3 actively building. Name work to finish before the next start.
 
 Surfaced by `/faff-wtf`. Never surfaced by `/faff-beep-boop`.
 
@@ -132,13 +132,13 @@ Surfaced by `/faff-wtf`. Never surfaced by `/faff-beep-boop`.
 
 Size a ticket for one to three days of work. Split larger tickets, including those with two independent concerns each viable at that size. Flag a one-sentence spec with no deliverable as vague. Merge smaller tickets only if they always ship together. Right-sizing exposes progress and makes sequencing and burn-down meaningful.
 
-**Diagnosis template.** _"ISSUE-X looks too big — its spec covers [concern A] and [concern B], which are independent. Splitting into two tickets gives honest sequencing and lets [concern A] ship without waiting on [concern B]."_
+**Diagnosis.** Name the ticket and both independent concerns; show which could ship first.
 
 ### Principle 5: Cohesive workstreams
 
 A workstream has one outcome. Flag mixed outcomes or catch-all extras around a primary outcome. They create competing sequencing orders and completion criteria.
 
-**Diagnosis template.** _"Workstream '[name]' contains [outcome A] and [outcome B]. These have different sequencing inside the workstream and different completion criteria. Consider splitting."_
+**Diagnosis.** Name the stream and its two outcomes; explain their differing completion criteria and recommend a split.
 
 ### Principle 6: Surface dependencies
 
@@ -152,7 +152,7 @@ Record load-bearing dependencies as tracker blocker links. Flag an unlinked spec
 
 Sequence novel integrations, unfamiliar approaches and external dependencies early or put a spike first. Flag the risks left late and plans with no de-risking work. Identifying uncertainty early gives time to correct estimates before committing.
 
-**Diagnosis template.** _"Initiative '[name]' sequences ISSUE-Z (a new [integration / approach / external dep]) last. If ISSUE-Z surprises, the surprise lands at the worst time. Consider pulling it forward, or splitting a small de-risking spike before committing to the full ISSUE-Z scope."_
+**Diagnosis.** Name the initiative, risky late issue and consequence; recommend pulling it forward or spiking it first.
 
 When a stream's gating chain is re-homed (see **Re-homing gating chains into the stream they gate**), keep this risk-aware ordering across the combined set — a novel prerequisite pulled in deepest-first is exactly the early de-risking this principle wants.
 

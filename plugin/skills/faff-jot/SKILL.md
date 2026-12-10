@@ -6,13 +6,7 @@ judgement_seam: shaping
 
 # faff-jot
 
-The front door for new projects, features, bugs and ideas: discover and shape them into tracker tickets for the pipeline. `/faff-jot ISSUE-XX` is the human entry to an existing ticket; its current inspection-only scope and deferred shaping verbs are defined below.
-
-One skill, three entry points — **not** separate commands per item type:
-
-- **Kick off an empty project** — greenfield. No tracker project yet, or an empty repo. Produces an initial structure: workstreams/containers and the first tickets to reach a usable v0.
-- **Capture a new feature, bug, or ticket** — single-item. An existing project. Produces one well-formed ticket (or a small set, if it genuinely splits), landed wherever the `methodology` slot's `ticket-shaping` places it — a workstream/project home, or (the agile-lens default) project-less in Backlog.
-- **Inspect an existing ticket** — `/faff-jot ISSUE-XX`. *Not* new work: loads and displays a ticket for inspection. Its shaping verbs (re-scope, re-home, split/merge) are **deferred** (see **Existing-ticket interactor** below); it never specs, grooms, or builds.
+Capture new work or inspect a named ticket. Use the same skill for every issue type.
 
 ## Configuration
 
@@ -26,26 +20,15 @@ Pass every human-facing output through the configured `rendering_adaptor` normal
 
 `/faff-jot` runs in the **orchestrator lane** (gateway → Agent Lanes): human conversation, discovery, tracker reads and ticket creation. It writes neither code nor specs; `/faff-prep` produces each ticket's build contract later.
 
-## What it does (the flow)
+## Intake flow
 
-```
-no arg → new work:           discover (intake) → shape (methodology) → create → chain to /faff-prep
-ISSUE-XX → existing ticket:  load → display summary → log
-```
+### 1. Route the request
 
-### 0. Dispatch on argument
+An issue-id argument goes directly to the **Existing-ticket interactor** below. Otherwise choose the new-work mode:
 
-**Check for an issue-id argument first** — its presence is the unambiguous switch, so no "new or existing?" gate is needed:
-
-- **Issue-id argument present** (`/faff-jot ISSUE-XX`) → the **existing-ticket interactor** (see **Existing-ticket interactor** below). Skip discovery, shaping, and creation — those are for new work only.
-- **No argument** (`/faff-jot`) → new-work intake: continue to mode detection below, unchanged.
-
-### 1. Detect the mode (new work only)
-
-- **greenfield** when: no tracker project/container exists for this work, or the user says "new project / starting from scratch / empty repo / kick off X".
-- **single-item** when: a tracker project already exists and the user is describing one feature, bug, or change.
-
-When it's genuinely ambiguous (existing project, but the user is describing something big and cross-cutting), ask once: "Is this a new workstream/project, or one ticket in [existing project]?" Don't guess on a fork this consequential.
+- **greenfield:** no project yet or an explicit new-project/empty-repo kickoff. Shape containers and the first tickets for a usable v0.
+- **single-item:** a feature, bug or change in an existing project. Shape one ticket or a small genuine split.
+- For an ambiguous cross-cutting request in an existing project, ask once whether this is a new workstream/project or one ticket.
 
 ### 2. Discover — delegate to the `intake` slot
 
@@ -72,8 +55,8 @@ Show the proposed structure (containers + tickets + relationships) and gate befo
 - **Interactive (default):** present the shaped tickets as a short tree and ask "Create these N tickets [under new project '<name>']? (yes / edit / no)". On `edit`, take the human's adjustments and re-shape or tweak directly. On `yes`, create them in the tracker via the configured MCP. On `no`, stop — the brief is logged so nothing is lost.
 - After shaping and before rendering, fill each description via gateway → **Ticket templates**.
 - **Resolve the create-target team.** After type determination, before `save_issue`, read `faff config get --json tracking.team_routing` keyed by the determined type. A match wins; otherwise use `faff config get tracking.default_team`. Unknown-taxonomy routing keys never match. With `tracking.teams` unset, use the one resolved legacy team unconditionally, with no routing branch. `/faff-plot` references this same procedure.
-- Create containers first (initiative/project), then tickets — each into its resolved create-target team — then the blocker/blocked-by links the methodology proposed. (Each ticket's open questions land in its template's `Open questions` field.)
-- **Idempotent create + link authoring** — apply the create/relink discipline in **Idempotent create + link authoring (the MCP-write seam)** below: re-query before retrying an ambiguous create, and author sibling references as markdown links, never raw-UUID embeds.
+- Create containers first (initiative/project), then `Backlog` tickets — each into its resolved create-target team — then the blocker/blocked-by links the methodology proposed. (Each ticket's open questions land in its template's `Open questions` field.)
+- Apply **Idempotent create + link authoring** below.
 - **Record genuine intake provenance** for every created ticket: `faff intake-record <issue> --via jot --initiated interactive` (gateway → **Resolving the `faff` executable**). This writes CLI-owned `.faff/provenance/<issue>.json`, required by graft's `block`-mode intake precondition. Human-present jot always stamps `interactive` and performs no containment check; the human sanctions creation. Autonomous filing chokepoints instead stamp `autonomous` and gate on `faff contain`. The marker comes from running jot, not a claim of prior intake.
 - **Propose a project DoD (`prdr-author`, L3 propose-for-approval)** only when creating a project container, never for a flat ticket set. Ask the configured methodology's `prdr-author` for a target-scaled project DoD with `{outcome, child_specs, target}`, resolving `target` as `explicit > inherited > methodology-default`. It writes `AuthoredPrdr` via `faff prdr new --provenance loop --status Proposed`. Surface the proposed `## Definition of done` + decision and gate: "Proposed project DoD for <project> (target: <t>). Approve / edit / skip?". **Approve:** the human runs **`faff prdr accept <n>`**, sole writer of `Status: Accepted`, committing a `prdr/…` landing branch; push that printed branch and open its small PR. Jot never self-Accepts or hand-edits status. **Edit:** human DoD wins over methodology defaults. **Skip:** leave `Proposed`. Never clobber a human-set DoD: re-read/fill only unset parts (gateway → **Manual changes are authoritative (`prdr-author`)**). Unanswered / `--no-prdr`: no proposal; human authors directly.
 
@@ -83,35 +66,15 @@ After creating, offer the next step via the standard chaining gate: "Tickets cre
 
 ## Idempotent create + link authoring (the MCP-write seam)
 
-`/faff-jot` and `/faff-plot` create tracker issues through Linear MCP `save_issue`. These three create/relink rules are canonical here; plot references them.
+Jot and plot share these Linear MCP rules:
 
-- **Re-query before retry, never retry blind.** A `save_issue` create whose result is ambiguous (timeout, 5xx, `upstream_unavailable`) may have written anyway. Before retrying, `list_issues` filtered by the resolved team-set (every team in `tracking.teams`, or the one legacy `tracking.team_key` team) + title-match against the intended title: a match → treat it as the already-created ticket, do **not** create again (if it is a confirmed unwanted duplicate, dedupe via `save_issue(id: <surplus>, duplicateOf: <kept>)` **without** also setting `state: "Duplicate"` in the same call — the combined write is rejected, "Missing duplicate relation"); no match → the prior attempt genuinely didn't land, proceed to create. A first attempt (no prior ambiguous result) creates directly — no re-query overhead.
-- **Search before create, on every `/faff-plot` re-slice.** Before a node-scoped re-slice creates a node's children, list the issues already parented under that node and match each proposed child against them by title; skip a match, create only the gap. Never issue a `removeBlocks` in the same pass without re-confirming the live edge was drawn by *this* pass — don't strip an edge on unchecked provenance.
-- **Link by identifier, not by opaque id.** A sibling reference authored into a ticket's own description prose is a `[FAFF-N](url)` markdown link — never a hand-typed `<issue id="UUID">` embed (a wrong UUID mis-links silently; a broken markdown link fails visibly). This governs prose the skills author; it does not touch `save_issue`'s structured `blockedBy`/`blocks`/`relatedTo`/`duplicateOf` fields, which already resolve by identifier.
-
-Title-matching is imperfect (Linear search isn't exact-string) — scope it to title **and** team to keep it tight, and route a confirmed duplicate through `duplicateOf` rather than a silent skip, so an imperfect match still leaves an audit trail rather than a silent drop.
+- **Ambiguous create.** On the first attempt, call `save_issue` directly. If it timed out or returned 5xx / `upstream_unavailable`, first `list_issues` for the intended title across every resolved `tracking.teams` team (or legacy `tracking.team_key`). Search is fuzzy: match title **and** team. Reuse a match; retry only if none. For a confirmed unwanted duplicate use `save_issue(id: <surplus>, duplicateOf: <kept>)` alone; adding `state: "Duplicate"` in that call is rejected.
+- **Plot re-slice.** Before creating a node's children, list its existing children, match by title and create only the gaps. Before any `removeBlocks`, reconfirm the live edge was drawn by this pass.
+- **Sibling links.** In descriptions use `[FAFF-N](url)`, never a hand-typed `<issue id="UUID">` embed. Structured `blockedBy`/`blocks`/`relatedTo`/`duplicateOf` fields still resolve by identifier.
 
 ## Existing-ticket interactor (`/faff-jot ISSUE-XX`)
 
-An issue-id opens interactive inspection. Never invoke this interactor autonomously.
-
-**Remit.** Load and display the ticket. Route other operations to their owners:
-
-- speccing → `/faff-prep`
-- grooming / diagnostics → `/faff-tidy`
-- building → `/faff-graft`
-
-### The flow
-
-1. **Load the ticket**: title, description, labels, status and spec comments. Missing → error and stop. Cancelled or archived → refuse (shared **Ignore cancelled and archived** rule). Never re-interview the human.
-2. **Display a short summary** with title, status and whether a spec is attached. No prompt or mutation.
-3. **Log** per the gateway `.faff/logging` rule.
-
-### Out of scope (v1)
-
-- **Re-scope / re-home (re-parent) / split-merge intent** are the named direction but **deferred** — each later reuses the `methodology` slot's `ticket-shaping` output.
-- No in-place edit of title / description / status.
-- The interactor is **interactive-only** — no autonomous invocation (consistent with new-work intake being human-gated).
+Interactive only. Load title, description, labels, status and spec comments. On missing, error and stop; refuse cancelled/archived tickets. Display title, status and whether a spec is attached, then log. Do not prompt, re-interview, edit or mutate. Re-scope, re-home and split/merge are deferred. Route speccing to `/faff-prep`, grooming to `/faff-tidy` and building to `/faff-graft`.
 
 ## Tracker-less (git-only) mode
 
@@ -121,11 +84,7 @@ Resolve absence through gateway → Tracker availability resolution: honour `tra
 
 ## Autonomous mode
 
-`/faff-jot` is **primarily interactive**: discovery and admitting new scope belong to the human. `/faff-beep-boop` never invokes it; beep-boop drains existing work rather than inventing new intake.
-
-If `/faff-jot` is somehow invoked in autonomous mode, it produces the discovery brief and shaped-ticket proposal, writes them to `.faff/intake/…`, and surfaces them for human review rather than creating tickets unattended. It never auto-creates a project or backlog without a human confirming the shape.
-
-The **existing-ticket interactor** (`/faff-jot ISSUE-XX`) is likewise **interactive-only** — inspecting a human-named ticket is a human-present action, so there is no autonomous path to it.
+Beep-boop drains existing work and never invokes jot. In autonomous new-work intake, save the brief and shaped proposal under `.faff/intake/…` and surface them for human review without tracker writes. Existing-ticket inspection requires a human.
 
 ## Appetite
 
@@ -138,12 +97,3 @@ Reads the suite-wide `appetite` dial but is lightly modulated, since creation is
 ## Logging
 
 Per gateway `.faff/logging`, record detected mode, intake skill, discovery brief, methodology proposal, created ids/relationships and any `/faff-prep` chain, enough to reconstruct backlog origin. Existing-ticket inspection logs its id and that it was loaded. Skip this narrative `HHMMSS-jot.md` when `logging: essential`.
-
-## Rules
-
-- One skill for all new-work intake — never spawn per-type variants (`faff-new-bug`, `faff-new-feature`). Mode is a parameter, not a separate command. The existing-ticket interactor follows the same principle: it's selected by the issue-id **argument**, not a separate command.
-- `/faff-jot ISSUE-XX` follows the interactive-only **Existing-ticket interactor** above.
-- Discovery is delegated (`intake` slot), shaping is delegated (`methodology` slot). `/faff-jot` orchestrates: detect mode, route the brief, confirm, create, chain. It owns no ideation opinions and no structural opinions of its own.
-- Never write a spec here. A created ticket is a `Backlog` item with a seeded description and open questions — `/faff-prep` turns it into a buildable spec. (A description is never a spec — gateway shared rule.)
-- Ticket creation is gated on human confirmation except at `full` appetite for non-container tickets. Containers always confirm (except within the L4 accepted-root envelope).
-- Chaining uses the standard explicit yes/no gate (gateway → Chaining pattern). No passive "you should run /faff-prep next".

@@ -126,7 +126,11 @@ One outcome per workstream. Name mixed outcomes or catch-all extras, explain the
 
 ### Principle 6: Surface dependencies
 
-Flag load-bearing dependencies mentioned by ID or paraphrase in a spec but missing a blocker edge, including cross-stream dependencies. Show what automation could pick prematurely. Confirm against current facts before proposing a link. If the dependency is real, link it. If the reference is stale, remove it from the spec and leave the issues unlinked. For an external gating chain, name the stream, chain, deepest actionable issue and any dead end with reason (see **Re-homing gating chains into the stream they gate**).
+Record load-bearing dependencies as tracker blocker links. Flag an unlinked spec reference to another ticket by ID or paraphrase, including an external workstream dependency. Without the edge, automation can pull an issue before its prerequisite is ready.
+
+**Diagnosis template.** _"ISSUE-X's spec references ISSUE-Y's output but there's no blocker link. If the dep is real, link it (so automation can sequence honestly); if not, the reference in the spec should go away."_
+
+**Gating-chain finding (re-homing).** When a value stream is `blockedBy` work outside it, name the chain as part of re-homing it into the stream's order: _"ISSUE-X gates stream '[name]' via [chain]; sequenced as part of the stream so it can complete (deepest actionable: ISSUE-Z[; dead-ends at ISSUE-W: [reason]])."_ See **Re-homing gating chains into the stream they gate**.
 
 ### Principle 7: Risk-aware sequencing
 

@@ -22,13 +22,14 @@ Pass every human-facing output through the configured `rendering_adaptor` normal
 
 ## Intake flow
 
-### 1. Route the request
+An issue-id argument goes directly to the **Existing-ticket interactor** below. Otherwise choose the new-work mode.
 
-An issue-id argument goes directly to the **Existing-ticket interactor** below. Otherwise choose the new-work mode:
+### 1. Detect the mode (new work only)
 
-- **greenfield:** no project yet or an explicit new-project/empty-repo kickoff. Shape containers and the first tickets for a usable v0.
-- **single-item:** a feature, bug or change in an existing project. Shape one ticket or a small genuine split.
-- For an ambiguous cross-cutting request in an existing project, ask once whether this is a new workstream/project or one ticket.
+- **greenfield** when: no tracker project/container exists for this work, or the user says "new project / starting from scratch / empty repo / kick off X".
+- **single-item** when: a tracker project already exists and the user is describing one feature, bug, or change.
+
+When it's genuinely ambiguous (existing project, but the user is describing something big and cross-cutting), ask once: "Is this a new workstream/project, or one ticket in [existing project]?" Don't guess on a fork this consequential.
 
 ### 2. Discover — delegate to the `intake` slot
 

@@ -114,19 +114,19 @@ All subsequent chain points are yes/no gates (never passive "run /faff-wtf").
 
 ### How to actually wait for CI
 
-**Never say "I'll check CI once it reports" and end the turn**: turns do not resume without a user prompt. Wait synchronously in-turn or explicitly hand back control with no promise to check later.
-
-- **Block synchronously (preferred).** Tick `faff heartbeat "$run_dir" --unit <issue>`, then run `faff land watch --pr <pr>` in foreground Bash with a timeout below the 900s staleness window (e.g. 480000ms). On timeout repeat from the heartbeat until terminal. If watch is unavailable, poll `gh pr checks <pr>` every 30–60s with a heartbeat between polls until no `pending`/`in_progress` remains.
-- **Hand back cleanly (the only acceptable no-result exit):** "CI is running. I'm stopping here — re-invoke `/faff-graft` or say 'check CI' to poll." Never pair it with "I'll check once it reports" — you won't. This explicit handoff **is** the canonical terminal next-step offer for the one legitimate turn-end here (gateway → **Interactive next-step offer**), not ad-hoc.
-- **Forbidden:** "I'll check once it reports" / "checking in the background" (there is none) / ending the turn with neither a CI terminal state nor an explicit handoff.
-
-If a wait is long enough that blocking feels wasteful, **prefer the explicit handoff** over a fake promise — silence surprises the user worse than "I'm stopping."
+In foreground Bash, tick `faff heartbeat "$run_dir" --unit <issue>` and run `faff land watch --pr <pr>` in the same call with a timeout below 900s (e.g. 480000ms). After timeout tick and retry. If watch is unavailable, poll `gh pr checks <pr>` every 30–60s with a heartbeat between polls. To hand back a long wait explicitly, say “CI is running. Re-invoke `/faff-graft` or say ‘check CI’ to resume.” Never end pending with a promise to check later.
 
 ### Classifying the CI result (the three-way evaluation)
 
-Once the wait (`--watch` / the poll loop) resolves to a terminal state, classify into the `ci-green` / `ci-red` / `no-ci-coverage` outcomes Step 10's condition #2 branches on. The empty-set case is the one the watch loop hides — `gh pr checks <pr>` exits **non-zero with "no checks reported"** *both* when checks failed *and* when none exist, so read the rows (`gh pr checks <pr>` or `--json`) and **branch on the observed row count, never the exit code**: **zero rows** ⇒ `no-ci-coverage` (NOT `ci-red` — nothing to re-run); **≥1 row all passing-terminal** ⇒ `ci-green`; **≥1 row with a failing-terminal** ⇒ `ci-red`.
+When the foreground watch or poll returns complete final rows for this PR, classify them immediately without another checks call. If they are missing, truncated, ambiguous or the head changed, fetch current rows with `gh pr checks <pr>` before classifying. An earlier snapshot, a timeout or an error alone proves no outcome. Wait out pending checks.
 
-Keep empty checks distinct from failures: otherwise absence becomes a false green or drives a CI-less repo into failure iteration. Resolve pending checks before testing emptiness. A set with ≥1 passing check plus `skipped`/`neutral` is `ci-green`; `no-ci-coverage` requires an empty set, including on a rebased concurrent head, never stale-green.
+| Current terminal rows | Step 10 outcome |
+|---|---|
+| Any failing check | `ci-red` |
+| At least one genuine pass, remaining checks passing, skipped or neutral | `ci-green` |
+| Confirmed empty or only skipped/neutral | `no-ci-coverage` |
+
+The merge gate independently checks the current head.
 
 **Step 12: Post graft checks** — after build is complete and the PR is raised:
 

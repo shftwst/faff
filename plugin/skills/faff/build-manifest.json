@@ -6,7 +6,7 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "20a4b7f74158480713f6f5501aaef8549db170281b73e471c12b8d81047eaacf"
+    "tsconfig.json": "2eec0a0c2b0acc1c3900dbfb92ca8d7f3c60ef759d059bdbbab9b21821b24412"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
@@ -24,6 +24,8 @@
     "bin/lib/commissaire-verify.ts": "acd14993082da3d214eda5fc69b604e0bdb5ce654de2733d0e25876e64756114",
     "bin/lib/commissaire.ts": "eccd6ce0ebb776f30d2c6c476d29f0c5c1508a71ddff3175aae74c43b86888d3",
     "bin/lib/decision-policy.ts": "bdae9ebbaf8b55c1434c6d5e2e19f1e242e73399cd1a470a823faadc2a5edc85",
+    "bin/lib/delivery-scope-reader.ts": "40826177d278beddcb760748618441752df1ce7431343a826a708d3be3078d08",
+    "bin/lib/delivery-scope.ts": "9cbdaefcc629d10d8b134f56c64addcb2e43a652f94df2b527dd5f9110654863",
     "bin/lib/discovered-scope-plan.ts": "a992a466ae17f4f54a3e990e90206d072950a1e5682ed99fab403da4f48efaa1",
     "bin/lib/dispatch-prepare.ts": "37dadfc37c4e3e5a99eaa960ffb36c8bb60137441d695ed15fe28be9612fca10",
     "bin/lib/dispatch-producer.ts": "74c27ce26fea4ded0ca0c1eeeb91bafe9f2da7c0f66a16b47b9aa1465d570e87",
@@ -34,7 +36,7 @@
     "bin/lib/governor.ts": "bb31286dd65cd94f7a0d551f570edffe90c102b83418fe7012cfc5a0800cc153",
     "bin/lib/graft-admit.ts": "06cce99b3aa84bb2c25a5737a337d4e2257a3ca5773245d6adc5b58fad53a38d",
     "bin/lib/graft-return-fields.ts": "6ddd0c9635acac9ec2aca852a578973f200432071f18deb4bb81f99dcd337f4d",
-    "bin/lib/graft-verify-build.ts": "5d1948a9a92a621a5369ca3b4e32faac38911bc41483814697d3270fe78404d5",
+    "bin/lib/graft-verify-build.ts": "b493620a2c9c61c86da801b201ff80efab62674a050a6f1f8d780362b79decfa",
     "bin/lib/holdout-handoff.ts": "2d84734c4fe43c2b0ed40fc512c9cd05d44dc3ccaa39384bb704adf921b07d22",
     "bin/lib/human-only-acs.ts": "a133dd350629f28fc564768c589dd56099fd3a80e4e6335c9b2f44700859e990",
     "bin/lib/ids.ts": "720d6b6aec20128bf7e7433407fd399610e64663f81418d418cc7f705de196d6",
@@ -51,8 +53,8 @@
     "bin/lib/peer-cred.ts": "cae4373dd609abe1198786cbb4099792e128d9e1cded88b69d0ebfbee534ab95",
     "bin/lib/planning-graph.ts": "c61d8a17ea216b76206f44546c40be20c057b094fb9ae76febb71478ed98eef1",
     "bin/lib/post-merge-rollup.ts": "2158f9c0f9a6ea3ebf6f01971929b9850f78692cb8979c130404fd23740f1ac5",
-    "bin/lib/pr-narrative-evidence.ts": "55fc58ed185d8e4e92bbc320ac7e011c6627d2f80683351438d233c246323b06",
-    "bin/lib/pr-open.ts": "59eb0f3c470ad1557a6788e5ecdc17e99cec92702ccb1c907a33bcad299bd262",
+    "bin/lib/pr-narrative-evidence.ts": "e12e30387d612298c68312ff92aaeaa11e0fd0469423affe558f1a5142fc2154",
+    "bin/lib/pr-open.ts": "6a2873bc99ea3a4c584bf76579bf0aee9a4ba9f64a18de22972f261680f06c67",
     "bin/lib/pr-preflight.ts": "e9719d94a3ac04f53c9578aeca8f8a2c23604c1e5f99cfde784cb1c7cfa1e39c",
     "bin/lib/prd-select.ts": "99ce451442e2f701828a17a4d882c70a75c8df15a0982f9fe8823d149a0a8c3b",
     "bin/lib/prep-attach.ts": "fd3aff3574871c250420e78706b3758dce0a5e9df33a6a5e585aa42ba3dc1481",
@@ -79,9 +81,9 @@
     "bin/lib/run-wave-consult.ts": "d412f72ed37aa00679f2d1842a2ed24736e622b3768d567af54915080cbb2d6d",
     "bin/lib/run-wave-mode.ts": "9be43f17053a6248fa2f647cd8af4fbcc9fbb9679f1ef9b7c43aff9473b835e8",
     "bin/lib/run.ts": "9b4755331fed7a83bf78263647f1bcc6b1f1a9f1fb3bc8d68ab6cec34c5286c4",
-    "bin/lib/shipped-closeout.ts": "002df6baab6ad9a0bea98c86ab44ec78284ea4791d22b785dbec11200b3b0761",
+    "bin/lib/shipped-closeout.ts": "d2e8fa706a9e499cf0796eb5b03378c56949474aa8437a3eec2c9c6e75da600a",
     "bin/lib/slot-authoring.ts": "8204bcc6316d905fbc58c595862cd2247ce01fe1152a3edeb271c33e3adec95e",
-    "bin/lib/spec-commit.ts": "1034825690676cc1d1e7a07a11444fdfe331bd3276fc861bc82b1556faa62ae2",
+    "bin/lib/spec-commit.ts": "10321b7805ce184b43c4f6f525a7049e35c7d69fdadd59ade38979176f1afd06",
     "bin/lib/spec-judge-sequence.ts": "aa4ab94142bef27d14d0a37fa6197a11aa58490044a7d468e88423afdb7a51e6",
     "bin/lib/spec-review-dispatch.ts": "c04a50aeec5197a89ce2ab00b7dc51a46dcc28d584ea867c31ddca69934c0336",
     "bin/lib/spec-review-hold.ts": "538479bf72ec1d3f63b6894fdaa462b7a40d0c07d44cb2d45a57a38cced91790",
@@ -104,6 +106,8 @@
     "bin/lib/commissaire-verify.js": "18fb7d91fdf58433053a543580bb0d6225d133255a7ee53c90f1f97c512292d7",
     "bin/lib/commissaire.js": "b9d84eef9b4918c7168b8ce2524d6ec058ca00ca280a21cb49d5bbd3bcc83cd5",
     "bin/lib/decision-policy.js": "f734a0f4a670ebd738bf476e0b5c9c9f6a44c59c1dafca1c5d31c3bb33a43095",
+    "bin/lib/delivery-scope-reader.js": "648d3abfbf025d440466801765e2733740faaee9bfae93b46700556ce0b91f06",
+    "bin/lib/delivery-scope.js": "5179d819e8e0cc902b9b243fde2fda9d4a6cc4f233ca271099000fc77fe8800e",
     "bin/lib/discovered-scope-plan.js": "100746087b3fe592c5be198188a598de904b266dc8af9815d9753e4d1bfc60f4",
     "bin/lib/dispatch-prepare.js": "a382e1518fb31b6e4fc1e242369f6889fa260349383083ffd73ea00bebb5eae7",
     "bin/lib/dispatch-producer.js": "b2c5f8c46233fd6e0343a43871444502d6a90c04a0b2abf9288cc68bca67cb10",
@@ -114,7 +118,7 @@
     "bin/lib/governor.js": "d542bac2eda6dc17ec66d586a96b6e7a957d93d5a1f53f4b3e1bcd171599d78c",
     "bin/lib/graft-admit.js": "bf7a592b09ebd4159e011d5be48471852fa917371fc44e35af2c6e4dd9a6d779",
     "bin/lib/graft-return-fields.js": "3f81c6867406e5540ce95c0122de9db6ac7d09b7b135cc3b41750e48ebf6868f",
-    "bin/lib/graft-verify-build.js": "25492ba595e3d0708506a3ec32aeb612873df9e6e8078930ed3094292bbd02a0",
+    "bin/lib/graft-verify-build.js": "56c1e1a6213eb54f8c70cca719e5ac682abc459440c851e31659cd17123b024c",
     "bin/lib/holdout-handoff.js": "c9baa2288c219395a570c396e72732180522bcb447d27956117a0a1287304991",
     "bin/lib/human-only-acs.js": "3972c683d4f34c9c9da60aff42ec903e64216fe05c8cc882b781cd3764b8c622",
     "bin/lib/ids.js": "ab49dd55a6a4aba4d2cfed5a9d5fa1a58da7c6da88ed4bced94085b92931fe40",
@@ -131,8 +135,8 @@
     "bin/lib/peer-cred.js": "ff6a21e82bfa839e2aa234687e37b7267fa164d49a58ff41ea6986b50ea536de",
     "bin/lib/planning-graph.js": "4e487a45f7e579b4fd8168f937f21a043a6209dde53290003ab043586f5e6c30",
     "bin/lib/post-merge-rollup.js": "7cc114caa8fe22595aef12ea4cdad9c291fd8ab99d219c2ec70f50f411c5ee54",
-    "bin/lib/pr-narrative-evidence.js": "5cb008e4fe4392855800c64694c22f7a846ca768096bddbca432421113c244cb",
-    "bin/lib/pr-open.js": "467eb076069daf6da9a8495fc3c054ccfb95209325d6377d1d3bcc7f03bd29ff",
+    "bin/lib/pr-narrative-evidence.js": "af8378acf0a0ab8e897327fd02cdfa3597d7d056d38c7b49df2519dec5cdece6",
+    "bin/lib/pr-open.js": "1b211795179e47a6d639c721efa3ce5115a455a2532e3bc8a88faf7378bda3d3",
     "bin/lib/pr-preflight.js": "52723d82309fde242397e1cbec766c01c62035740bcc4c61d79eb49277d5c22e",
     "bin/lib/prd-select.js": "37514692786f35a4b87c5b603b6332b882c293414714b587494a4e2f9aa451d5",
     "bin/lib/prep-attach.js": "a6bd72093f8d4afab53d80b9bb9672b980fd1df14515a41f1045bb49ad76a417",
@@ -159,9 +163,9 @@
     "bin/lib/run-wave-consult.js": "322e962d1f8cfd386d3a6d279b29386af3d03a013951526ed30917a20ec8be4a",
     "bin/lib/run-wave-mode.js": "7510f681538bd9e2be189bd4ea250105b84281e5953ff21939b0490969a0f4c6",
     "bin/lib/run.js": "b33d741a9534cfb4c330015329a545c2fd37f49be8c4c1ec65c7089a89ecedc2",
-    "bin/lib/shipped-closeout.js": "627cddd6c464084fe5f2fce5e73505a3636cc5bcaa12bc6fbc24548c3e5163bc",
+    "bin/lib/shipped-closeout.js": "64172368a89705cdec2af54d32191cca57dca1b714849bb896ca19e63a293ea1",
     "bin/lib/slot-authoring.js": "d977e73afef4a74bcb5c67d16ea081bb894c51331e548f6717525c5fc857eee5",
-    "bin/lib/spec-commit.js": "cdfe156b56cc7ead61cc8162cba3fca58cba1e4a46969b77f5490f2c5530cba6",
+    "bin/lib/spec-commit.js": "af38955cb85dcba0496bb716622e5e8039c8f86f77ce728f0e9297dfb4fd159d",
     "bin/lib/spec-judge-sequence.js": "9568699a5403e775775c09e88ed1d673b5873759d04b62417cb53c0783451063",
     "bin/lib/spec-review-dispatch.js": "2f7d39d261b153e4553fd3dc87e950c4821570ff5dd7ff6173159c8e97ec64f8",
     "bin/lib/spec-review-hold.js": "1e3ab668ca1acbb249470c5dfd12f4d0d46c8b530a0fb9443bb79b26baa58f8d",
@@ -172,5 +176,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "13d60b2803a670ae25d9dccf9065a383624674621cdde08cd6bd4194a23fe705"
+  "output_digest": "7503eea8610b3b64a688b9abf0a3be79a1c6e96ab8ba84d3d7a24de3c2883094"
 }

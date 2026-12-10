@@ -151,9 +151,9 @@ test("correctiveIntegrityDirs(runDir): 2 base entries, all under runDir", () => 
   assert.ok(dirs.includes(path.join(runDir, "corrective")), "missing the corrective-artifact dir");
 });
 
-test("correctiveIntegrityDirs(runDir, issue): 9 entries — 2 base + 5 merge-floor + 2 merge-tail (FAFF-751, FAFF-1478)", () => {
+test("correctiveIntegrityDirs(runDir, issue): 11 entries including delivery scope and spec custody", () => {
   const dirs = correctiveIntegrityDirs(runDir, "FAFF-1");
-  assert.equal(dirs.length, 9);
+  assert.equal(dirs.length, 11);
   assert.ok(dirs.includes(path.join(runDir, "FAFF-1", "ac-checklist.json")));
   assert.ok(dirs.includes(path.join(runDir, "FAFF-1", "review-verdict.json")));
   assert.ok(dirs.includes(path.join(runDir, "FAFF-1", "holdout.json")));
@@ -164,15 +164,15 @@ test("correctiveIntegrityDirs(runDir, issue): 9 entries — 2 base + 5 merge-flo
 });
 
 // FAFF-466: the additive opts.events extension — detection-consumer-only, never
-// changing the corrective/merge-floor 2-/9-entry shape above.
-test("correctiveIntegrityDirs(runDir, issue, {events:true}): additive events.jsonl, existing 2-/9-entry shapes stay byte-identical", () => {
+// changing the corrective/merge-floor 2-/11-entry shape above.
+test("correctiveIntegrityDirs(runDir, issue, {events:true}): additive events.jsonl, existing 2-/11-entry shapes stay byte-identical", () => {
   assert.equal(correctiveIntegrityDirs(runDir).length, 2, "no-opts base shape unchanged");
-  assert.equal(correctiveIntegrityDirs(runDir, "FAFF-1").length, 9, "no-opts with-issue shape unchanged");
+  assert.equal(correctiveIntegrityDirs(runDir, "FAFF-1").length, 11, "no-opts with-issue shape unchanged");
   const withEvents = correctiveIntegrityDirs(runDir, null, { events: true });
   assert.equal(withEvents.length, 3);
   assert.ok(withEvents.includes(path.join(runDir, "events.jsonl")));
   const withIssueAndEvents = correctiveIntegrityDirs(runDir, "FAFF-1", { events: true });
-  assert.equal(withIssueAndEvents.length, 10);
+  assert.equal(withIssueAndEvents.length, 12);
   assert.ok(withIssueAndEvents.includes(path.join(runDir, "events.jsonl")));
 });
 
@@ -268,4 +268,16 @@ test("lights-out --check --json carries corrective_authority: channel-D-only", (
   assert.ok(line, `no corrective_authority in lights-out --check --json output:\n${stdout}`);
   const out = JSON.parse(line);
   assert.equal(out.corrective_authority, "channel-D-only");
+});
+
+test('a pid-1 boundary omitting delivery scope or spec custody is incomplete', () => {
+  const complete=correctiveIntegrityDirs(runDir,'FAFF-1');
+  for(const file of ['delivery-scope.json','spec-commit.json']) {
+    const member=path.join(runDir,'FAFF-1',file);
+    assert.ok(complete.includes(member),'missing custody member '+file);
+    const declaration='v1:'+complete.filter(name=>name!==member).join(',');
+    const probe=correctiveIntegrityProbe({},mkFsq('FAFF_INTEGRITY_BOUNDARY='+declaration),complete);
+    assert.equal(probe.asserted,false,file);
+    assert.equal(probe.basis,'dir-mismatch',file);
+  }
 });

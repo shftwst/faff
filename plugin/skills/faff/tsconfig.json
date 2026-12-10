@@ -100,6 +100,8 @@
     "bin/lib/ac-tool-evidence.ts",
     "bin/lib/ac-verification-policy.ts",
     "bin/lib/pr-narrative-evidence.ts",
-    "bin/lib/verification-assessment.ts"
+    "bin/lib/verification-assessment.ts",
+    "bin/lib/delivery-scope.ts",
+    "bin/lib/delivery-scope-reader.ts"
   ]
 }

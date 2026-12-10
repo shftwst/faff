@@ -344,6 +344,7 @@ function readAcComplete(runDir, issue, specContext) {
   try { j = JSON.parse(fs.readFileSync(path.join(runDir, issue, "ac-checklist.json"), "utf8")); }
   catch { return false; }                                                // fail-closed
   if (!j || typeof j !== "object") return false;
+  if (require("./delivery-scope-reader").readDeliveryScopeAgainstSpec(path.join(runDir, issue), j, issue, specContext).length) return false;
   if (require("./ac-tool-evidence").readToolEvidenceAgainstSpec(path.join(runDir, issue), j, issue, specContext).length) return false;
   if (require("./pr-narrative-evidence").readPrNarrativeProblem(path.join(runDir, issue), issue, specContext?.prBody ?? null, specContext?.publishedPr === true)) return false;
   if (Array.isArray(j.criteria) && j.criteria.some(c => require("./verification-assessment").assessmentViolation(c))) return false;
@@ -370,6 +371,7 @@ function readAcFloor(runDir, issue, humanOnly, specContext) {
   try { doc = JSON.parse(fs.readFileSync(path.join(runDir, issue, "ac-checklist.json"), "utf8")); }
   catch { return blocked; }
   if (!doc || typeof doc !== "object" || doc.all_verified !== false) return blocked;
+  if (require("./delivery-scope-reader").readDeliveryScopeAgainstSpec(path.join(runDir, issue), doc, issue, specContext).length) return blocked;
   if (require("./ac-tool-evidence").readToolEvidenceAgainstSpec(path.join(runDir, issue), doc, issue, specContext).length) return blocked;
   if (!Array.isArray(doc.criteria) || doc.criteria.length === 0) return blocked;
   if (doc.criteria.some(c => require("./verification-assessment").assessmentViolation(c))) return blocked;

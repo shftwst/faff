@@ -25,7 +25,7 @@ function prNarrativeArtifact(issue, narrative) {
 }
 function narrativeCore(text, issue) {
     const escaped = issue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return text.replace(/\r\n/g, '\n').replace(new RegExp(`^Closes ${escaped}[ \\t]*$`, 'gmi'), '').trimEnd();
+    return text.replace(/\r\n/g, '\n').replace(new RegExp(`^(?:Closes|Related to) ${escaped}[ \\t]*$`, 'gmi'), '').trimEnd();
 }
 function needsPrNarrativeProof(doc) { return prRows(doc).length > 0; }
 function prNarrativeProblem(doc, proof, issue, body, published = false) {

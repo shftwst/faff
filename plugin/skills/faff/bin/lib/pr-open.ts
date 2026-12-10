@@ -22,6 +22,7 @@ import { randomUUID } from "node:crypto";
 const { atomicWriteJSON } = require("./spec-review-pin");
 const { withFileLock } = require("./fs-lock");
 
+import { createHash } from "node:crypto";
 const fs: FsApi = require("node:fs");
 const os: OsApi = require("node:os");
 const path: PathApi = require("node:path");
@@ -58,11 +59,13 @@ interface FloorApi {
 }
 interface SharedInfraApi { mainWorktreeRoot(root: string): string | null }
 interface ConfigApi { loadConfig(root: string): unknown[] }
+type PrReferenceOptions = { closing?: boolean; deliveryScopeSha256?: string };
 interface PrBodyApi {
-  sanitizePrBody(body: string, target: string): string;
-  checkPrBody(body: string, target: string): { ok: boolean; violations: unknown[] };
+  sanitizePrBody(body: string, target: string, options?: PrReferenceOptions): string;
+  checkPrBody(body: string, target: string, options?: PrReferenceOptions): { ok: boolean; violations: unknown[] };
 }
 interface EvidenceApi {
+  renderDeliveryScopeDocument(scope: unknown): string;
   renderAcChecklistDocument(doc: unknown, issue: string): { block: string } | { refused: string[] };
 }
 interface EventsApi { validateAnchorGenesis(runDir: string): { valid: boolean; code?: string | undefined } }
@@ -128,8 +131,8 @@ export type PrOpenDeps = {
   gh: (args: string[]) => Spawned;
   faff: (args: string[], input: string | null, timeoutMs: number) => Spawned;
   readReviewVerdict: (runDir: string, issue: string) => string;
-  sanitize: (draft: string, issue: string) => string;
-  check: (body: string, issue: string) => { ok: boolean; violations: unknown[] };
+  sanitize: (draft: string, issue: string, options?: PrReferenceOptions) => string;
+  check: (body: string, issue: string, options?: PrReferenceOptions) => { ok: boolean; violations: unknown[] };
   validateAnchorGenesis: (runDir: string) => { valid: boolean; code?: string | undefined };
   prCreateGrantState: (runDir: string, issue: string, base: string) => string;
   deriveInputs: (runDir: string, issue: string, headSha: string) => GrantInputs;
@@ -144,6 +147,7 @@ export type PrOpenDeps = {
   unattendedFor?: (level: string, mainRoot: string) => boolean;
   verifyPrNarrative?: (runDir: string, issue: string, body: string | null, published: boolean, anchorDest?: string) => string | null;
   needsPrNarrative?: (runDir: string, issue: string) => boolean;
+  referenceOptions?: (runDir: string, issue: string) => PrReferenceOptions;
 };
 
 type OpenPr = { number: number | null; url: string | null; baseRefName: string | null; headRefOid: string | null; body: string | null };
@@ -329,10 +333,14 @@ function runPrOpen(opts: PrOpenOptions, deps: PrOpenDeps): PrOpenResult {
   const review = deps.readReviewVerdict(runDir, issue);
   if (review !== "pass") return done({ token: "refused", exit: 1, cause: "review-not-pass", blockers: [`review verdict is ${review}, not pass`] });
 
+  let referenceOptions: PrReferenceOptions = {};
+  try { referenceOptions = deps.referenceOptions?.(runDir, issue) ?? {}; }
+  catch (error) { return done({ token: "refused", exit: 1, cause: "delivery-scope-invalid", blockers: [error instanceof Error ? error.message : "delivery scope could not be verified"] }); }
+
   let narrative = draft.trimEnd();
   let needsNarrative = false;
   try {
-    if (deps.verifyPrNarrative) narrative = deps.sanitize(draft, issue).trimEnd();
+    if (deps.verifyPrNarrative) narrative = deps.sanitize(draft, issue, referenceOptions).trimEnd();
     needsNarrative = deps.needsPrNarrative?.(runDir, issue) === true;
     const fault = deps.verifyPrNarrative?.(runDir, issue, narrative, false);
     if (fault) return done({ token: "refused", exit: 1, cause: "pr-content-evidence-stale", blockers: [fault] });
@@ -361,14 +369,14 @@ function runPrOpen(opts: PrOpenOptions, deps: PrOpenDeps): PrOpenResult {
   function prepareBody(body: string): PrOpenResult | null {
     let safeBytes: string | null = null;
     try {
-      safeFile = deps.writeTemp(deps.sanitize(body, issue));
+      safeFile = deps.writeTemp(deps.sanitize(body, issue, referenceOptions));
       safeBytes = deps.readFile(safeFile);
     } catch (e) {
       return done({ token: "refused", exit: 1, cause: "body-unsafe", blockers: [`pr-body sanitize failed: ${e instanceof Error ? e.message : String(e)}`] });
     }
     if (safeBytes === null) return done({ token: "refused", exit: 1, cause: "body-unsafe", blockers: ["the sanitized body could not be read back"] });
     let checked: { ok: boolean; violations: unknown[] };
-    try { checked = deps.check(safeBytes, issue); } catch (e) {
+    try { checked = deps.check(safeBytes, issue, referenceOptions); } catch (e) {
       return done({ token: "refused", exit: 1, cause: "body-unsafe", blockers: [`pr-body check failed: ${e instanceof Error ? e.message : String(e)}`] });
     }
     if (!checked.ok) return done({ token: "refused", exit: 1, cause: "body-unsafe", blockers: [`pr-body check: ${JSON.stringify(checked.violations)}`] });
@@ -388,6 +396,12 @@ function runPrOpen(opts: PrOpenOptions, deps: PrOpenDeps): PrOpenResult {
       return done({ token: "refused", exit: 1, cause: "open-pr-other-base", blockers: otherBase.map((p) => `open PR ${p.url ?? `#${String(p.number)}`} targets ${p.baseRefName ?? "an unknown base"}, not ${base}`), governed });
     }
     const existing = prs[0] ?? null;
+    if (existing && referenceOptions.closing === false) {
+      let checked: {ok: boolean; violations: unknown[]};
+      try { checked = existing.body === null ? {ok:false,violations:[]} : deps.check(existing.body, issue, referenceOptions); }
+      catch { checked = {ok:false,violations:[]}; }
+      if (!checked.ok) return done({token:"refused",exit:1,cause:"scoped-pr-closing-reference",blockers:["a scoped PR must have exactly one final Related to reference and no closing target; update its published body before continuing"]});
+    }
     if (existing && needsNarrative) {
       const fault = deps.verifyPrNarrative?.(runDir, issue, existing.body, true);
       if (fault) return done({ token: "refused", exit: 1, cause: "pr-content-evidence-stale", blockers: [fault] });
@@ -452,7 +466,20 @@ function runPrOpen(opts: PrOpenOptions, deps: PrOpenDeps): PrOpenResult {
         const evidence: EvidenceApi = require("./evidence");
         const rendered = evidence.renderAcChecklistDocument(JSON.parse(blob.stdout), issue);
         if ("refused" in rendered) return done({ token: "refused", exit: 1, cause: "ac-checklist-invalid", blockers: rendered.refused });
-        const bodyRefusal = prepareBody(`${draft.trimEnd()}\n\n${rendered.block}`);
+        let deferred = "";
+        if (referenceOptions.closing === false) {
+          const scopeBlob = deps.git(["show", `HEAD:${dest}delivery-scope.json`]);
+          if (scopeBlob.status !== 0 || !referenceOptions.deliveryScopeSha256 ||
+              createHash("sha256").update(scopeBlob.stdout).digest("hex") !== referenceOptions.deliveryScopeSha256) {
+            return done({token:"refused",exit:1,cause:"delivery-scope-invalid",blockers:["committed delivery scope differs from the verified live receipt"]});
+          }
+          const doc: unknown = JSON.parse(blob.stdout);
+          if (!isRecord(doc) || doc['delivery_scope_sha256'] !== referenceOptions.deliveryScopeSha256) {
+            return done({token:"refused",exit:1,cause:"delivery-scope-invalid",blockers:["committed checklist differs from the verified delivery receipt"]});
+          }
+          deferred = evidence.renderDeliveryScopeDocument(JSON.parse(scopeBlob.stdout));
+        }
+        const bodyRefusal = prepareBody(`${draft.trimEnd()}\n\n${rendered.block}${deferred}`);
         if (bodyRefusal) return bodyRefusal;
       } catch (e) {
         return errored(`cannot render the committed acceptance checklist: ${e instanceof Error ? e.message : String(e)}`);
@@ -549,6 +576,24 @@ function spawned(r: SpawnSyncResult): Spawned {
 function defaultDeps(cwd: string): PrOpenDeps {
   let tmpDir: string | null = null;
   return {
+    referenceOptions: (runDir, issue) => {
+      const unit = path.join(runDir, issue);
+      const { readLeafNoFollow } = require('./leaf-read');
+      const checklistLeaf = readLeafNoFollow(path.join(unit, 'ac-checklist.json'));
+      const scopeLeaf = readLeafNoFollow(path.join(unit, 'delivery-scope.json'));
+      let checklist: unknown = null;
+      if (checklistLeaf.kind === 'regular') {
+        try { checklist = JSON.parse(checklistLeaf.bytes.toString('utf8')); } catch { /* A scoped receipt refuses malformed evidence below. */ }
+      }
+      const scoped = isRecord(checklist) && (checklist['delivery_id'] !== undefined || checklist['delivery_scope_sha256'] !== undefined);
+      const observed = childProcess.spawnSync('git', ['rev-parse', '--verify', 'HEAD'], {cwd,encoding:'utf8'});
+      if (observed.status !== 0 || !observed.stdout) throw Error('delivery scope requires an observed Git head');
+      const faults: string[] = require('./delivery-scope-reader').readDeliveryScopeAgainstSpec(unit, isRecord(checklist) ? checklist : {}, issue, {cwd,headSha:observed.stdout.trim()});
+      if (faults.length) throw Error(faults.join('; '));
+      if (scopeLeaf.kind === 'absent' && !scoped) return {};
+      if (!isRecord(checklist) || scopeLeaf.kind !== "regular") throw Error('delivery scope requires a readable AC checklist and receipt');
+      return {closing:false,deliveryScopeSha256:createHash("sha256").update(scopeLeaf.bytes).digest("hex")};
+    },
     needsPrNarrative: (runDir, issue) => {
       try { return require("./pr-narrative-evidence").needsPrNarrativeProof(JSON.parse(fs.readFileSync(path.join(runDir, issue, "ac-checklist.json"), "utf8"))); }
       catch { return false; }
@@ -569,8 +614,8 @@ function defaultDeps(cwd: string): PrOpenDeps {
     gh: (args) => spawned(ghApi.runGh(args, { timeout: 60000 })),
     faff: (args, input, timeoutMs) => spawned(childProcess.spawnSync(process.execPath, [FAFF_BIN, ...args], input === null ? { cwd, encoding: "utf8", timeout: timeoutMs } : { cwd, encoding: "utf8", timeout: timeoutMs, input })),
     readReviewVerdict: (runDir, issue) => floorApi.readReviewVerdict(runDir, issue),
-    sanitize: (draft, issue) => prBodyApi.sanitizePrBody(draft, issue),
-    check: (body, issue) => prBodyApi.checkPrBody(body, issue),
+    sanitize: (draft, issue, options) => prBodyApi.sanitizePrBody(draft, issue, options),
+    check: (body, issue, options) => prBodyApi.checkPrBody(body, issue, options),
     validateAnchorGenesis: (runDir) => eventsApi.validateAnchorGenesis(runDir),
     prCreateGrantState: (runDir, issue, base) => {
       const ctx = effectsApi.makeTrustContext({ transport: "remote", repo_dir: cwd, base_ref: base, resolve_slug: true });

@@ -611,7 +611,7 @@ function validateAnchorDir(anchorDir, opts = {}) {
       : entry.format === "jsonl" ? validateJsonlFile(file, schema, LINE_VALIDATORS[rel]) : validateJsonFile(file, schema);
     if (rel === "holdout.json") result.violations.push(...holdoutBindingViolations(anchorDir, file));
     if (rel === "ac-checklist.json") {
-      try { result.violations.push(...require("./ac-tool-evidence").readToolEvidenceAgainstSpec(anchorDir, JSON.parse(fs.readFileSync(file, "utf8")), path.basename(anchorDir))); }
+      try { result.violations.push(...require("./ac-tool-evidence").readToolEvidenceAgainstSpec(anchorDir, JSON.parse(fs.readFileSync(file, "utf8")), path.basename(anchorDir)), ...require("./delivery-scope-reader").readDeliveryScopeAgainstSpec(anchorDir, JSON.parse(fs.readFileSync(file, "utf8")), path.basename(anchorDir), opts.specContext)); }
       catch { result.violations.push("AC tool evidence could not be read"); }
     }
     const out = { path: rel, status: result.violations.length === 0 ? "ok" : "fail", violations: result.violations };
@@ -893,6 +893,7 @@ const orNull = (v) => (v === undefined ? null : v);
 // `verifications`, null when the input omits them.
 function anchoredAcChecklist(input) {
   const doc = withFaffVersion({ schema_version: 1, all_verified: input.all_verified, all_machine_ac_verified: true, all_human_ac_verified: true });
+  for (const key of ["delivery_id", "delivery_scope_sha256"]) if (Object.hasOwn(input, key)) doc[key] = input[key];
   if ("criteria" in input) {
     doc.criteria = Array.isArray(input.criteria)
       ? input.criteria.map((c) => (isObject(c) ? { ...pick(c, ["ac", "verified", "passed", "assessment"]), ac_id: orNull(c.ac_id), verifications: orNull(c.verifications), human_only: c.human_only === undefined ? false : c.human_only } : c))
@@ -972,13 +973,13 @@ function acIdRequiredViolations(doc) {
 }
 
 // writeAcChecklist(runDir, issue, text, secrets) -> { written } | { refused: [message] }.
-function writeAcChecklist(runDir, issue, text, secrets) {
+function writeAcChecklist(runDir, issue, text, secrets, specContext) {
   const issueDir = guardWriterPaths(runDir, issue);
   const input = parseStdinObject(text);
   if (input === null) return { refused: [NOT_AN_OBJECT] };
   const doc = anchoredAcChecklist(redactKnownSecrets(input, secrets));
   const violations = [...validateAgainstSchema(doc, schemaFor("ac-checklist.json")).map(tidy), ...acChecklistWriterViolations(doc, issue), ...acIdRequiredViolations(doc),
-    ...require("./ac-tool-evidence").readToolEvidenceAgainstSpec(issueDir, doc, issue)];
+    ...require("./ac-tool-evidence").readToolEvidenceAgainstSpec(issueDir, doc, issue), ...require("./delivery-scope-reader").readDeliveryScopeAgainstSpec(issueDir, doc, issue, specContext)];
   if (violations.length > 0) return { refused: violations };
   return { written: writeEvidenceFile(issueDir, "ac-checklist.json", doc) };
 }
@@ -1007,7 +1008,20 @@ function renderAcChecklist(runDir, issue) {
   try { doc = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) {
     return { refused: [e && e.code === "ENOENT" ? "ac-checklist.json is missing" : "ac-checklist.json is unreadable"] };
   }
-  return renderAcChecklistDocument(doc, issue);
+  const rendered = renderAcChecklistDocument(doc, issue);
+  if (rendered.refused || !doc.delivery_id) return rendered;
+  const problems = require("./delivery-scope-reader").readDeliveryScopeAgainstSpec(path.dirname(file), doc, issue, {cwd:process.cwd()});
+  if (problems.length) return {refused:problems};
+  const scope = JSON.parse(fs.readFileSync(path.join(path.dirname(file), "delivery-scope.json"), "utf8"));
+  rendered.block += renderDeliveryScopeDocument(scope);
+  return rendered;
+}
+
+function renderDeliveryScopeDocument(scope) {
+  let block = `\n## Deferred acceptance criteria\nDelivery: ${codeSpan(scope.delivery_id)}\n\n| Criterion | Destination delivery | Reason |\n|---|---|---|\n`;
+  const cell = value => String(value).replace(/\|/g, "\\|").replace(/[\r\n]/g, " ");
+  block += scope.deferred.map(row => `| ${cell(row.ac_id)} | ${cell(row.delivery_id)}: ${cell(row.title)} | ${cell(row.reason)} |`).join("\n") + "\n";
+  return block;
 }
 
 function renderAcChecklistDocument(doc, issue) {
@@ -1491,6 +1505,8 @@ const EVIDENCE_FILES = [
   { key: "review_verdict", name: "review-verdict.json", shaKey: "review_verdict_sha256" },
   { key: "human_only_acs", name: "human-only-acs.json", shaKey: "human_only_acs_sha256" },
   { key: "ac_tool_evidence", name: "ac-tool-evidence.json", shaKey: "ac_tool_evidence_sha256" },
+  { key: "delivery_scope", name: "delivery-scope.json", shaKey: "delivery_scope_sha256" },
+  { key: "spec_commit", name: "spec-commit.json", shaKey: "spec_commit_sha256" },
 ];
 const HEX64_RE = /^[0-9a-f]{64}$/;
 const NO_DIGEST = { present: false, sha256: null };
@@ -1558,6 +1574,7 @@ function claimFromStdin(text, issue) {
   try { parsed = JSON.parse(text); } catch { return { malformed: true }; }
   if (parsed === null) return { noClaim: true, returned: noClaimDigests() };
   if (isObject(parsed) && !Object.hasOwn(parsed, "ac_tool_evidence")) parsed.ac_tool_evidence = { ...NO_DIGEST };
+  if (isObject(parsed)) for (const key of ["delivery_scope", "spec_commit"]) if (!Object.hasOwn(parsed, key)) parsed[key] = { ...NO_DIGEST };
   if (!wellFormedReturn(parsed, issue)) return { malformed: true };
   return { noClaim: false, returned: parsed };
 }
@@ -1760,6 +1777,6 @@ module.exports = {
   anchoredTerminalReview, checkAnchorDir, classifySchemaChange, cmdEvidence, eventDataKeys, evaluateRunDirEventsSchema, evidenceSelftest, exitCodeFor,
   recordReviewRound, writeCollatedReviewVerdict,
   runWriter, guardWriterPaths, introducedViolations, logRecordChecker, evidenceDocumentFiles, manifestFileNames, noteSchemaUnavailable, preloadEvidenceSchemas,
-  renderAcChecklist, renderAcChecklistDocument, resetEvidenceSchemaCache, sanitiseDisplay, validateAnchorDir, validateEvidenceDocument, writeAcChecklist, writeEvidenceFile,
+  renderAcChecklist, renderAcChecklistDocument, renderDeliveryScopeDocument, resetEvidenceSchemaCache, sanitiseDisplay, validateAnchorDir, validateEvidenceDocument, writeAcChecklist, writeEvidenceFile,
   writeSpecReviewVerdict, writeSpecReviewVerdictTo, placeSpecReviewEvidence, writeTerminalReviewVerdict, writeHumanOnlyAcs,
 };

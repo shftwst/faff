@@ -1794,7 +1794,7 @@ function stagedAnchorMint(runDir, issue, dest, { check, json }) {
   let stagingRoot;
   try { stagingRoot = fs.mkdtempSync(path.join(os.tmpdir(), "faff-anchor-")); } catch { anchorSay("cannot create a staging directory"); return 2; }
   // Scope validation corroborates the issue against the destination basename.
-  const staging = path.join(stagingRoot, path.basename(path.resolve(dest)));
+  const staging = path.join(stagingRoot, path.basename(path.resolve(runDir)), path.basename(path.resolve(dest)));
   try {
     const result = mintIssueAnchor(runDir, issue, staging);
     if (!result.ok) {
@@ -1802,14 +1802,14 @@ function stagedAnchorMint(runDir, issue, dest, { check, json }) {
       // FAFF-966: "genesis-invalid" is the sibling fail-closed refusal alongside "no-events"; both exit 3.
       return (result.code === "no-events" || result.code === "genesis-invalid") ? 3 : 2;
     }
-    const summary = evidence.checkAnchorDir(staging, {});
+    const summary = evidence.checkAnchorDir(staging, {specContext:{cwd:process.cwd()}});
     // `--check --json` prints the full report (violation text included, redacted) for a human
     // operator whenever the validator produced one, on a pass and on every refusal after it.
     const printReport = () => {
       if (!(check && json) || summary.status === "error") return 0;
       let secrets;
       try { secrets = resolveKnownSecretValues(findRoot()); } catch { anchorSay("the redaction config could not be read; no report printed"); return 2; }
-      try { console.log(JSON.stringify(redactKnownSecrets(evidence.validateAnchorDir(staging), secrets))); } catch { /* the summary above already reported the fault */ }
+      try { console.log(JSON.stringify(redactKnownSecrets(evidence.validateAnchorDir(staging, {specContext:{cwd:process.cwd()}}), secrets))); } catch { /* the summary above already reported the fault */ }
       return 0;
     };
     const refuse = (code, lines, more) => {
@@ -1897,11 +1897,11 @@ function mintIssueAnchor(runDir, issue, destDir) {
   // spec-review evidence (objections + dispositions). Best-effort, never required: it is legitimately
   // absent for a clean first-round approve, a git-only spec without the block, or an outage-resumed
   // path, so it is NOT added to the FAFF-1155 floor-incomplete required guard.
-  const optionalFloorFiles = ["ac-checklist.json", "review-verdict.json", "spec-review-verdict.json", "holdout.json", "build-progress.json", "landing-progress.json", "human-only-acs.json", "ac-tool-evidence.json", "spec-commit.json"];
+  const optionalFloorFiles = ["ac-checklist.json", "review-verdict.json", "spec-review-verdict.json", "holdout.json", "build-progress.json", "landing-progress.json", "human-only-acs.json", "ac-tool-evidence.json", "spec-commit.json", "delivery-scope.json"];
   const issueDir = path.join(runDir, issue);
   const copiedFloorFiles = [];
   for (const f of optionalFloorFiles) {
-    if (f === "spec-commit.json" && !fs.existsSync(path.join(issueDir, "ac-tool-evidence.json"))) continue;
+    if (f === "spec-commit.json" && !fs.existsSync(path.join(issueDir, "ac-tool-evidence.json")) && !fs.existsSync(path.join(issueDir, "delivery-scope.json"))) continue;
     const src = path.join(issueDir, f);
     if (fs.existsSync(src)) { fs.copyFileSync(src, path.join(destDir, f)); copiedFloorFiles.push(f); }
   }

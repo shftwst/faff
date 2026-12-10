@@ -820,3 +820,64 @@ test("validate-adapters: a Step 9b that never invokes faff pr open fails, and a 
   const other = spawnSync(process.execPath, [BIN, "validate-adapters", "--skills-dir", dir], { encoding: "utf8" });
   assert.doesNotMatch(other.stdout, /Step 9b/);
 });
+
+test('bound delivery reference mode reaches sanitizer and checker before creating a PR', () => {
+  const f=fakeDeps();const seen=[];
+  const body=require('../plugin/skills/faff/bin/lib/pr-body.js');
+  f.deps.referenceOptions=(runDir,issue)=>{assert.equal(runDir,OPTS.runDir);assert.equal(issue,OPTS.issue);return {closing:false};};
+  f.deps.sanitize=(draft,issue,options)=>{seen.push(['sanitize',options]);return body.sanitizePrBody(draft,issue,options);};
+  f.deps.check=(text,issue,options)=>{seen.push(['check',options]);assert.match(text,/Related to TT-1\n$/);return body.checkPrBody(text,issue,options);};
+  const r=runPrOpen(OPTS,f.deps);
+  assert.equal(r.token,'opened',JSON.stringify(r));assert.deepEqual(seen,[['sanitize',{closing:false}],['check',{closing:false}]]);
+});
+test('existing scoped closing body refuses before anchor, push or unchanged-head shortcut', () => {
+  const body=require('../plugin/skills/faff/bin/lib/pr-body.js');
+  for(const reference of ['Closes TT-1','Related to TT-1']){
+    const f=fakeDeps({resp:{'pr-list':ok(JSON.stringify([{number:7,url:'https://github.com/o/r/pull/7',baseRefName:'main',headRefOid:'abc123',body:'Body.\n\n'+reference+'\n'}])),'ls-tree':ok('anchor')}});
+    f.deps.referenceOptions=()=>({closing:false});f.deps.sanitize=body.sanitizePrBody;f.deps.check=body.checkPrBody;
+    const r=runPrOpen(OPTS,f.deps);
+    assert.equal(r.token,reference.startsWith('Closes')?'refused':'already-open',JSON.stringify(r));
+    assert.deepEqual(noneOf(f.calls,outwardCalls),[]);
+  }
+});
+test('a failed live scope binding refuses before publishing or sanitizing', () => {
+  const f=fakeDeps();f.deps.referenceOptions=()=>{throw Error('delivery scope digest mismatch');};
+  const r=runPrOpen(OPTS,f.deps);
+  assert.equal(r.token,'refused',JSON.stringify(r));assert.equal(r.cause,'delivery-scope-invalid');
+  assert.deepEqual(noneOf(f.calls,['sanitize','pr-list',...outwardCalls]),[]);
+});
+
+test('real scoped PR publication validates receipt, renders deferred ownership and never closes the issue', () => {
+  const fx=cliFixture();
+  const {createHash}=require('node:crypto');const hash=text=>createHash('sha256').update(text).digest('hex');
+  const plan={schema_version:1,issue:CLI_ISSUE,approval_ref:'tracker-comment:approved',deliveries:[
+    {id:'first',title:'API',reason:'Deliver API first',ac_ids:['tt-1#done:1'],depends_on:[]},
+    {id:'second',title:'UI',reason:'Deliver UI separately',ac_ids:['tt-1#done:2'],depends_on:['first']}]};
+  const source='# Example\n\n## DONE\n- [ ] API responds\n- [ ] UI responds\n\n```faff-contract:delivery-plan\n'+JSON.stringify(plan)+'\n```\n\nspec-review: approve\n';
+  const specPath='docs/specs/2026-12-09-TT-1-example-design.md';mkdirSync(join(fx.repo,'docs/specs'),{recursive:true});writeFileSync(join(fx.repo,specPath),source);
+  git(fx.repo,'add',specPath);git(fx.repo,'commit','-qm','Commit approved source');
+  const {scope}=require('../plugin/skills/faff/bin/lib/delivery-scope.js').resolveDeliveryScope({specText:source,issue:CLI_ISSUE,deliveryId:'first',runId:basename(fx.runDir),specPath,sourceSha256:hash(source),approval:{reference:plan.approval_ref,source_comment_id:'approved',source_sha256:hash(source)}});
+  const unit=join(fx.runDir,CLI_ISSUE),scopeBytes=JSON.stringify(scope,null,2)+'\n',scopeSha=hash(scopeBytes);
+  const doc={schema_version:1,all_verified:true,all_machine_ac_verified:true,all_human_ac_verified:true,delivery_id:'first',delivery_scope_sha256:scopeSha,criteria:[{ac_id:'tt-1#done:1',ac:'API responds',verified:'API test passed',human_only:false,passed:true,verifications:[{kind:'command',locator:'npm test'}]}]};
+  writeFileSync(join(unit,'delivery-scope.json'),scopeBytes);
+  writeFileSync(join(unit,'ac-checklist.json'),JSON.stringify(doc));
+  writeFileSync(join(unit,'spec-commit.json'),JSON.stringify({issue:CLI_ISSUE,path:specPath,committed_sha256:hash(source),source_sha256:hash(source),delivery_id:'first',delivery_scope_sha256:scopeSha}));
+  const real=defaultDeps(fx.repo);assert.equal(real.referenceOptions(fx.runDir,CLI_ISSUE).closing,false);
+  rmSync(join(unit,'delivery-scope.json'));
+  writeFileSync(join(unit,'ac-checklist.json'),floorAcChecklist());
+  assert.throws(()=>real.referenceOptions(fx.runDir,CLI_ISSUE),/split plan requires delivery scope/,'stripping metadata cannot restore an auto-closing reference');
+  writeFileSync(join(unit,'ac-checklist.json'),JSON.stringify(doc));
+  writeFileSync(join(unit,'delivery-scope.json'),scopeBytes);
+  writeFileSync(join(unit,'delivery-scope.json'),scopeBytes+' ');
+  assert.throws(()=>real.referenceOptions(fx.runDir,CLI_ISSUE),/digest mismatch/);
+  const bad=fx.open('--append-ac-checklist');assert.equal(JSON.parse(bad.stdout).cause,'delivery-scope-invalid',bad.stdout+bad.stderr);assert.equal(creates(fx).length,0);
+  writeFileSync(join(unit,'delivery-scope.json'),scopeBytes);
+  const opened=fx.open('--append-ac-checklist');assert.equal(opened.code,0,opened.stdout+opened.stderr);
+  const body=creates(fx)[0].body;
+  assert.match(body,/\nRelated to TT-1\n$/);assert.doesNotMatch(body,/Closes TT-1/);
+  assert.match(body,/- \[x\].*tt-1#done:1/);assert.doesNotMatch(body,/- \[[ x]\].*tt-1#done:2/);
+  assert.match(body,/## Deferred acceptance criteria/);assert.match(body,/tt-1#done:2.*second: UI.*Deliver UI separately/);
+  fx.setPrList([{number:7,url:'https://example.invalid/pr/7',baseRefName:'main',headRefOid:fx.originHead(),body:body.replace('Related to TT-1','Closes TT-1')}]);
+  const existing=fx.open('--append-ac-checklist');assert.equal(JSON.parse(existing.stdout).cause,'scoped-pr-closing-reference',existing.stdout+existing.stderr);
+  assert.equal(creates(fx).length,1);
+});

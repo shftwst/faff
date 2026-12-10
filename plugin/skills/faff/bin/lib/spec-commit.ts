@@ -32,6 +32,8 @@ export type SpecResult = {
   differs?: string[] | undefined;
   criteria?: { text: string; ac_id: string; human_only: boolean; verification_stage?: string }[];
   builder_sha256?: string;
+  delivery_id?: string;
+  delivery_scope_sha256?: string;
   warnings?: string[] | undefined;
   commit_subject_scheme?: string | undefined;
 };
@@ -71,8 +73,8 @@ export type SpecDeps = {
   writeJson: (p: string, obj: { [key: string]: unknown }) => void;
 };
 
-export type CommitOptions = { issue: string; title: string | null; specPath: string; worktree: string; runDir: string; prepRoot?: string | null | undefined };
-export type VerifyOptions = { includeCriteria?: boolean; issue: string; specPath: string; worktree: string; runDir: string | null };
+export type CommitOptions = { deliveryId?: string; issue: string; title: string | null; specPath: string; worktree: string; runDir: string; prepRoot?: string | null | undefined };
+export type VerifyOptions = { deliveryId?: string; includeCriteria?: boolean; issue: string; specPath: string; worktree: string; runDir: string | null };
 
 function get(v: unknown, k: string): unknown {
   return Reflect.get(Object(v), k);
@@ -85,14 +87,14 @@ const SPEC_NAME_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}-([A-Za-z][A-Za-z0-9]*-[0-9]+)-
 const COMMIT_SPEC = {
   flags: {
     "--issue": { arity: 1 }, "--title": { arity: 1 }, "--spec": { arity: 1 }, "--worktree": { arity: 1 },
-    "--run-dir": { arity: 1 }, "--prep-root": { arity: 1 }, "--json": { arity: 0 },
+    "--run-dir": { arity: 1 }, "--prep-root": { arity: 1 }, "--delivery": { arity: 1 }, "--json": { arity: 0 },
   },
 };
 const VERIFY_SPEC = {
-  flags: { "--issue": { arity: 1 }, "--spec": { arity: 1 }, "--worktree": { arity: 1 }, "--run-dir": { arity: 1 }, "--criteria": { arity: 0 }, "--json": { arity: 0 } },
+  flags: { "--issue": { arity: 1 }, "--spec": { arity: 1 }, "--worktree": { arity: 1 }, "--run-dir": { arity: 1 }, "--delivery": { arity: 1 }, "--criteria": { arity: 0 }, "--json": { arity: 0 } },
 };
-const COMMIT_USAGE = "usage: faff spec commit --issue ID --title TEXT --spec FILE --worktree DIR --run-dir DIR [--prep-root DIR] [--json]";
-const VERIFY_USAGE = "usage: faff spec verify --issue ID --spec FILE --worktree DIR [--run-dir DIR] [--criteria] [--json]";
+const COMMIT_USAGE = "usage: faff spec commit --issue ID --title TEXT --spec FILE --worktree DIR --run-dir DIR [--prep-root DIR] [--delivery ID] [--json]";
+const VERIFY_USAGE = "usage: faff spec verify --issue ID --spec FILE --worktree DIR [--run-dir DIR] [--delivery ID] [--criteria] [--json]";
 const SPEC_USAGE = `${COMMIT_USAGE}\n       ${VERIFY_USAGE}\n       faff spec --selftest`;
 
 // ---------------------------------------------------------------------------
@@ -243,6 +245,31 @@ function runSpecCommit(opts: CommitOptions, deps: SpecDeps): SpecResult {
   const rel = `${d.dirRel}/${name}`;
   if (!deps.isInside(d.abs, path.join(worktree, rel))) return errored(issue, "path-outside-spec-dir");
 
+  let dependenciesChecked = false;
+  const scopeFor = (specRel: string) => {
+    const prior = deps.readJson(recordPath(runDir, issue));
+    if (prior && prior.delivery_id !== opts.deliveryId && (prior.delivery_id !== undefined || opts.deliveryId !== undefined)) throw new Error("delivery identity cannot change within a run");
+    const planPresent = require("./delivery-scope").hasDeliveryPlan(builder.toString("utf8"));
+    if (!opts.deliveryId && planPresent) throw new Error("split delivery requires --delivery");
+    if (!opts.deliveryId) return null;
+    const branch = deps.git(worktree, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    if (branch.status !== 0 || !branch.stdout.toString("utf8").trim().endsWith(`-delivery-${opts.deliveryId}`)) throw new Error("split delivery requires an isolated branch ending -delivery-" + opts.deliveryId);
+    const root = opts.prepRoot || deps.prepRoot(worktree);
+    const marker = deps.readJson(path.join(root, ".faff", "prep", `${issue}.json`));
+    const confirmed = deps.readBytes(path.join(root, ".faff", "prep", `${issue}.confirmed.md`));
+    if (!marker || marker.attached !== true || marker.confirmed_source !== true || marker.spec_sha256 !== sha256(source) || !confirmed.equals(source) || typeof marker.comment_id !== "string" || !marker.comment_id.trim()) throw new Error("split delivery requires a confirmed tracker spec source");
+    const core = require("./delivery-scope");
+    const plan = core.readDeliveryPlan(builder.toString("utf8"), issue);
+    const resolved = core.resolveDeliveryScope({specText:builder.toString("utf8"), issue, deliveryId:opts.deliveryId, runId:path.basename(runDir), specPath:specRel, sourceSha256:sha256(source), approval:{reference:plan.approval_ref, source_comment_id:marker.comment_id, source_sha256:sha256(source)}});
+    if (!dependenciesChecked && resolved.delivery.depends_on.length) {
+      const landed = require("./shipped-closeout").inspectLandedDeliveries(worktree, resolved.scope, builder.toString("utf8"));
+      if (resolved.delivery.depends_on.some((id: string) => !landed.landed_delivery_ids.includes(id))) throw new Error("delivery prerequisites are not verified on observed main");
+      dependenciesChecked = true;
+    }
+    return resolved.scope;
+  };
+  try { scopeFor(rel); } catch (error) { return errored(issue, error instanceof Error ? error.message : String(error)); }
+
   const record = (extra: { path: string; commit: string }): SpecCommitRecord => {
     const rec = {
       issue, path: extra.path, commit: extra.commit, committed_sha256: builderHash, source_sha256: sha256(source),
@@ -252,6 +279,13 @@ function runSpecCommit(opts: CommitOptions, deps: SpecDeps): SpecResult {
       warnings,
       commit_subject_scheme: resolveScheme(),
     };
+    deps.mkdirp(path.join(runDir, issue));
+    const scope = scopeFor(extra.path);
+    if (scope) {
+      const scopeBytes = Buffer.from(JSON.stringify(scope, null, 2) + "\n");
+      deps.writeBytes(path.join(runDir, issue, "delivery-scope.json"), scopeBytes);
+      Object.assign(rec, {delivery_id:scope.delivery_id, delivery_scope_sha256:sha256(scopeBytes)});
+    }
     deps.writeJson(recordPath(runDir, issue), rec);
     return rec;
   };
@@ -333,9 +367,24 @@ function runSpecVerify(opts: VerifyOptions, deps: SpecDeps): SpecResult {
   if (!head || !head.equals(expected)) differs.push("head");
   if (!working || !working.equals(expected)) differs.push("working-tree");
   if (differs.length) return result(issue, "mismatch", { path: rel, differs });
-  if (!opts.includeCriteria) return result(issue, "verified", { path: rel });
   const { criteria } = dodClassify(expected.toString("utf8"), { issue });
-  return result(issue, "verified", { path: rel, builder_sha256: sha256(expected), criteria: criteria.filter((row: { source: string }) => row.source === "done") });
+  let selected = criteria.filter((row: { source: string }) => row.source === "done");
+  const deliveryId = opts.deliveryId || (typeof rec?.delivery_id === "string" ? rec.delivery_id : undefined);
+  if (opts.deliveryId && rec?.delivery_id !== opts.deliveryId) return errored(issue, "delivery identity mismatch");
+  if (require("./delivery-scope").hasDeliveryPlan(expected.toString("utf8")) && !deliveryId) return errored(issue, "split delivery requires --delivery and a scoped spec commit");
+  if (deliveryId) {
+    if (!runDir || !rec || rec.delivery_id !== deliveryId) return errored(issue, "missing delivery spec custody");
+    try {
+      const bytes = deps.readBytes(path.join(runDir, issue, "delivery-scope.json"));
+      const scope = JSON.parse(bytes.toString("utf8"));
+      if (sha256(bytes) !== rec.delivery_scope_sha256 || scope.run_id !== path.basename(runDir) || scope.delivery_id !== deliveryId || scope.spec.source_sha256 !== sha256(deps.readBytes(specPath))) throw new Error("stale delivery scope");
+      const problems = require("./delivery-scope").validateDeliveryScope(scope, expected.toString("utf8"));
+      if (problems.length) throw new Error(problems.join("; "));
+      selected = selected.filter((row: {ac_id: string}) => scope.included_ac_ids.includes(row.ac_id));
+    } catch (error) { return errored(issue, error instanceof Error ? error.message : String(error)); }
+  }
+  if (!opts.includeCriteria) return result(issue, "verified", {path:rel});
+  return result(issue, "verified", { path: rel, builder_sha256: sha256(expected), criteria: selected, ...(deliveryId ? {delivery_id:deliveryId,delivery_scope_sha256:String(rec?.delivery_scope_sha256)} : {}) });
 }
 
 // ---------------------------------------------------------------------------
@@ -366,7 +415,7 @@ function cmdSpec(args: string[], deps?: SpecDeps): number {
   if (isCommit && !title) return usageError([{ code: "bad-value", flag: "--title", detail: "--title is empty" }], usage);
 
   const d = deps || defaultDeps();
-  const base = { issue, specPath: values["--spec"], worktree: values["--worktree"], runDir: values["--run-dir"] || null };
+  const base = { issue, deliveryId:values["--delivery"], specPath: values["--spec"], worktree: values["--worktree"], runDir: values["--run-dir"] || null };
   let res;
   try { res = isCommit ? runSpecCommit({ ...base, title, prepRoot: values["--prep-root"] || null }, d) : runSpecVerify({ ...base, includeCriteria: !!values["--criteria"] }, d); } catch (e) { res = errored(issue, `unexpected: ${e && get(e, "message") ? get(e, "message") : e}`); }
   for (const w of res.warnings || []) console.error(`spec ${verb} ${issue}: warning: ${w}`);

@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.47.1",
+  "issue": "FAFF-1487",
+  "level": "L2",
+  "unattended": false,
+  "human_only": []
+}

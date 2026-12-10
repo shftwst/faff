@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "run_id": "renovate-1487-20261209",
+  "transcript_meter": "native-response-v1",
+  "level": "L2",
+  "admitted": [
+    "FAFF-1487"
+  ],
+  "outcomes": {},
+  "budget": {
+    "envelope": {
+      "ceilings": {},
+      "at_ceiling": "stop"
+    }
+  },
+  "base_sha": "3bef562a200798b38bdf26fbba8de1ccdfdb5824",
+  "base_sha_required": true,
+  "owner": {
+    "status": "running",
+    "session_id": "renovate-1487-20261209",
+    "pid": 3251185,
+    "started_at": "2026-12-09T17:46:53.428Z",
+    "utc_offset_min": 0,
+    "last_heartbeat": "2026-12-09T17:46:53.428Z",
+    "faff_version": "0.47.1"
+  }
+}

@@ -16,7 +16,7 @@ const { spawnSync } = require("node:child_process");
 const { parseArgs, requireFlags, usageError } = require("./argv");
 const { cmdPromotionSource, promotionSourceSpec } = require("./adr-promotion");
 const ADR_SPEC = { flags: {
-  "--json": { arity: 0 }, "--self": { arity: 0 }, "--selftest": { arity: 0 },
+  "--accept-on-merge": { arity: 0 }, "--check": { arity: 0 }, "--base": { arity: 1 }, "--json": { arity: 0 }, "--self": { arity: 0 }, "--selftest": { arity: 0 },
   "--actor": { arity: 1 }, "--by": { arity: 1 }, "--challenge": { arity: 1 }, "--date": { arity: 1 },
   "--exclude": { arity: 1 }, "--file": { arity: 1 }, "--initiative": { arity: 1 }, "--issue": { arity: 1 },
   "--lineage-supersessions": { arity: 1 }, "--provenance": { arity: 1 }, "--ref-scope": { arity: 1 },
@@ -36,6 +36,7 @@ const ADR_SURFACE = {
     "live-decisions": { required_flags: [] },
     validate: { required_flags: [] },
     accept: { required_flags: [] },
+    finalize: { required_flags: ["--base", "--issue"] },
     new: { required_flags: ["--title"] },
     supersede: { required_flags: ["--by"] },
     admit: { required_flags: [] },
@@ -118,25 +119,22 @@ function extractAdrPromotionIntent(text) {
 // (prd.js, prdr.js) are untouched; the regex — and the blank-field fix — live in that one place.
 const adrField = readField;
 
+function adrRecord(file, text) {
+  const m = file.match(ADR_FILE_RE);
+  const title = text.match(/^#\s*ADR\s+\d+\s*[—\-]\s*(.+)$/mi);
+  return {
+    number: parseInt(m[1], 10), num: m[1], slug: m[2], file,
+    title: title ? title[1].trim() : null,
+    status: adrField(text, "Status"), date: adrField(text, "Date"),
+    provenance: adrField(text, "Provenance") || "human",
+  };
+}
+
 function listAdrs(dir) {
   if (!fs.existsSync(dir)) return [];
-  const out = [];
-  for (const f of fs.readdirSync(dir).sort()) {
-    const m = f.match(ADR_FILE_RE);
-    if (!m) continue;
-    const text = fs.readFileSync(path.join(dir, f), "utf8");
-    const titleM = text.match(/^#\s*ADR\s+\d+\s*[—\-]\s*(.+)$/mi);
-    out.push({
-      number: parseInt(m[1], 10), num: m[1], slug: m[2], file: f,
-      title: titleM ? titleM[1].trim() : null,
-      status: adrField(text, "Status"), date: adrField(text, "Date"),
-      // FAFF-199: read-time default — absent Provenance ⇒ "human" (the harder-to-supersede tier;
-      // no back-fill of the 66 legacy files). A present-but-bad value (e.g. "robot") passes through
-      // unchanged here so adrValidate can flag it; only genuine absence defaults.
-      provenance: adrField(text, "Provenance") || "human",
-    });
-  }
-  return out.sort((a, b) => a.number - b.number);
+  return fs.readdirSync(dir).sort().filter(file => ADR_FILE_RE.test(file))
+    .map(file => adrRecord(file, fs.readFileSync(path.join(dir, file), "utf8")))
+    .sort((a, b) => a.number - b.number);
 }
 
 // FAFF-1042: `root` is OPTIONAL — when supplied, the number space spans active ∪ superseded (a
@@ -529,11 +527,12 @@ function resolveAdrFormat(root) {
   return { format: "template", sections, decision_section, source: "template", template_path: templateRel, degraded: false, notes };
 }
 
-function adrTemplate({ num, title, date, issue, initiative, status, provenance }, resolved_format = nygardDefault()) {
+function adrTemplate({ num, title, date, issue, initiative, status, provenance, acceptOnMerge }, resolved_format = nygardDefault()) {
   // FAFF-199: mirror prdrTemplate's field order (Status, Provenance, Date) — default "human", the
   // harder-to-supersede tier (fail-safe direction; the loop passes --provenance loop explicitly).
   const lines = [`# ADR ${num} — ${title}`, "", `- **Status:** ${status || "Proposed"}`, `- **Provenance:** ${provenance || "human"}`, `- **Date:** ${date}`];
   if (issue) lines.push(`- **Issue:** ${issue}`);
+  if (acceptOnMerge) lines.push(`- **Acceptance:** Implementation merge`);
   if (initiative) lines.push(`- **Initiative:** ${initiative}`);
   lines.push("");
   // FAFF-1085: drive the section list from the resolved format (Nygard by default — byte-identical
@@ -546,8 +545,8 @@ function adrTemplate({ num, title, date, issue, initiative, status, provenance }
 
 // === FAFF-546: `faff adr accept` + `adrGitTier` — the ADR-axis mirror of FAFF-463's PRDR pair, ===
 // deliberately NARROWER than `prdrAccept`: no --actor/--admit-verdict/branch-landing. The verb is
-// a plain, authority-blind Status-field edit — the call site (faff-graft Step 10's merge-confidence
-// gate) owns the only authority decision that matters (CI-green, review-pass, L4 holdout meets-spec).
+// a plain Status-field edit. Graft finalises explicitly marked implementation ADRs before
+// review; acceptance becomes effective when the reviewed implementation reaches its target.
 // `git` shell-outs are local to this module (mirrors prdr.js's own local git/gitOk/gitOut — no
 // shared git helper exists yet; duplicating the same three-liner beats a premature shared module).
 const git = (root, a) => spawnSync("git", ["-C", root, ...a], { encoding: "utf8" });
@@ -632,19 +631,33 @@ function adrDecisionBody(text, decision_section = "Decision") {
 // resolveAdrFormat) and threads its `decision_section` into every adrDecisionBody call, so a
 // template with no Decision-equivalent degrades every candidate to an empty seam input rather
 // than crashing (the seam already tolerates empty input — see adrDecisionBody above).
-function adrLiveDecisions(dir, excludeId, root) {
+function adrLiveDecisions(dir, excludeId, root, base = null) {
+  const { acceptanceState, acceptanceTarget, targetAdrRecords } = require("./adr-finalize");
+  const target = root ? acceptanceTarget(root, base) : null;
   const exclude = excludeId ? String(excludeId).match(/^(\d{1,4})/)?.[1].padStart(4, "0") : null;
-  const decision_section = resolveAdrFormat(root).decision_section;
-  const out = [];
-  for (const a of listAdrs(dir)) {
-    if (adrSupersededBy(a.status)) continue;          // skip already-superseded (dead) ADRs
-    if (exclude && a.num === exclude) continue;       // exclude the new ADR from its own set
-    const text = fs.readFileSync(path.join(dir, a.file), "utf8");
-    // FAFF-199: carry provenance in the candidate set too — the L4 caller (graft Step 3b) reads it
-    // straight off this same call rather than a second `adr list` round trip.
-    out.push({ adr: a.num, title: a.title || a.slug || null, decision: adrDecisionBody(text, decision_section), provenance: a.provenance });
+  const decisionSection = resolveAdrFormat(root).decision_section;
+  const out = [], governing = new Map();
+  function row(a, text, source) {
+    const rel = path.relative(root || dir, path.join(dir, a.file)).split(path.sep).join("/");
+    return { adr: a.num, title: a.title || a.slug || null, decision: adrDecisionBody(text, decisionSection),
+      provenance: a.provenance, status: a.status, source,
+      ...acceptanceState(root || dir, rel, text, a.status, target) };
   }
-  return out;
+  if (target) {
+    for (const { file, text } of targetAdrRecords(root, dir, target)) {
+      const a = adrRecord(file, text);
+      if (!/^Accepted\b/i.test(a.status || "") || a.num === exclude) continue;
+      governing.set(file, text);
+      out.push(row(a, text, "target"));
+    }
+  }
+  for (const a of listAdrs(dir)) {
+    if (/^(Superseded|Rejected|Deprecated)\b/i.test(a.status || "") || a.num === exclude) continue;
+    const text = fs.readFileSync(path.join(dir, a.file), "utf8");
+    if (governing.get(a.file) === text) continue;
+    out.push(row(a, text, "working-tree"));
+  }
+  return out.sort((a, b) => Number(a.adr) - Number(b.adr));
 }
 
 // The offer-routing decision table (HOW §4): given the runtime context and a per-ADR seam
@@ -675,11 +688,19 @@ function cmdAdr(args) {
   }
   if (args.includes("--selftest")) return adrSelftest();
   const parsed = parseArgs(args, ADR_SPEC);
-  if (parsed.errors.length) return usageError(parsed.errors, "usage: faff adr <new|list|validate|supersede|renumber|live-decisions|next-number|accept|extract-intent|promotion-source|format> [flags]");
+  if (parsed.errors.length) return usageError(parsed.errors, "usage: faff adr <new|list|validate|supersede|renumber|live-decisions|next-number|accept|finalize|extract-intent|promotion-source|format> [flags]");
   const get = (f) => (parsed.values[f] === undefined ? null : parsed.values[f]);
   const action = args[0];
   const root = get("--root") || findRoot();
   const dir = adrDir(root);
+
+  if (action === "finalize") {
+    const { finalizeAdrs } = require("./adr-finalize");
+    const result = finalizeAdrs(root, get("--base"), get("--issue"), args.includes("--check"));
+    console.log(JSON.stringify(result));
+    if (result.error) process.stderr.write(`faff adr finalize: ${result.error}\n`);
+    return result.code;
+  }
 
   if (action === "next-number") { process.stdout.write(adrNextNumber(dir, root) + "\n"); return 0; }
 
@@ -701,8 +722,10 @@ function cmdAdr(args) {
     // each decision-section body read). Deterministic plumbing AROUND the LLM seam; never runs the seam.
     // FAFF-1085: `root` is already in scope here — thread it so the resolved format's decision
     // section (Nygard's `## Decision`, or a repo template's equivalent/none) is read once.
-    const live = adrLiveDecisions(dir, get("--exclude"), root);
-    console.log(JSON.stringify(live, null, 2));
+    try {
+      const live = adrLiveDecisions(dir, get("--exclude"), root, get("--base"));
+      console.log(JSON.stringify(live, null, 2));
+    } catch (error) { process.stderr.write(`faff adr live-decisions: ${error.message}\n`); return 2; }
     return 0;
   }
 
@@ -762,6 +785,7 @@ function cmdAdr(args) {
     // the loop passes --provenance loop explicitly — mirrors `prdr new` ~L165 verbatim).
     const provenance = get("--provenance");
     if (provenance && !ADR_PROVENANCES.includes(provenance)) { process.stderr.write(`faff adr new: --provenance must be one of ${ADR_PROVENANCES.join("|")}\n`); return 2; }
+    if (args.includes("--accept-on-merge") && !get("--issue")) { process.stderr.write("faff adr new: --accept-on-merge requires --issue\n"); return 2; }
     const date = get("--date") || new Date().toISOString().slice(0, 10);
     const num = adrNextNumber(dir, root);   // FAFF-1042: never reuse a number a superseded ADR still holds
     const file = `${num}-${adrSlug(title)}.md`;
@@ -771,7 +795,7 @@ function cmdAdr(args) {
     // FAFF-1085: resolve the repo's ADR format ONCE and scaffold against it — Nygard (byte-identical
     // to before) when the repo commits no ADR template, else the template's own sections.
     const resolvedFormat = resolveAdrFormat(root);
-    fs.writeFileSync(full, adrTemplate({ num, title, date, issue: get("--issue"), initiative: get("--initiative"), status: get("--status"), provenance: provenance || "human" }, resolvedFormat));
+    fs.writeFileSync(full, adrTemplate({ num, title, date, issue: get("--issue"), initiative: get("--initiative"), status: get("--status"), provenance: provenance || "human", acceptOnMerge: args.includes("--accept-on-merge") }, resolvedFormat));
     process.stdout.write(full + "\n");
     return 0;
   }
@@ -871,7 +895,7 @@ function cmdAdr(args) {
     return 0;
   }
 
-  process.stderr.write("faff adr: expected one of: next-number | new | list | live-decisions | validate | supersede | admit | renumber | accept | extract-intent | format (or --selftest)\n");
+  process.stderr.write("faff adr: expected one of: next-number | new | list | live-decisions | validate | supersede | admit | renumber | accept | finalize | extract-intent | format (or --selftest)\n");
   return 2;
 }
 

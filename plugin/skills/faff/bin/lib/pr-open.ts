@@ -142,6 +142,7 @@ export type PrOpenDeps = {
   mainCheckout?: () => string | null;
   // The unattended fact for a level, from the config of the main checkout. Defaults to the real one.
   unattendedFor?: (level: string, mainRoot: string) => boolean;
+  adrReadiness?: (base: string, issue: string) => string | null;
 };
 
 type OpenPr = { number: number | null; url: string | null; baseRefName: string | null; headRefOid: string | null };
@@ -325,6 +326,13 @@ function runPrOpen(opts: PrOpenOptions, deps: PrOpenDeps): PrOpenResult {
   // 4. Review precondition.
   const review = deps.readReviewVerdict(runDir, issue);
   if (review !== "pass") return done({ token: "refused", exit: 1, cause: "review-not-pass", blockers: [`review verdict is ${review}, not pass`] });
+
+  try {
+    const pending = deps.adrReadiness?.(base, issue);
+    if (pending) return done({ token: "refused", exit: 1, cause: "adr-finalization-required", blockers: [pending] });
+  } catch (error) {
+    return errored(`ADR readiness check failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
 
   // 5. Governed-run check.
   const status = governedCheck(deps.faff(["commissaire", "contract", "status", "--run-dir", runDir], null, STATUS_TIMEOUT_MS));
@@ -528,6 +536,10 @@ function spawned(r: SpawnSyncResult): Spawned {
 function defaultDeps(cwd: string): PrOpenDeps {
   let tmpDir: string | null = null;
   return {
+    adrReadiness: (base, issue) => {
+      const adr: { adrReadiness(root: string, base: string, issue: string): string | null } = require('./adr-finalize');
+      return adr.adrReadiness(cwd, base, issue);
+    },
     git: (args) => spawned(childProcess.spawnSync("git", args, { cwd, encoding: "utf8", timeout: DEFAULT_TIMEOUT_MS })),
     gh: (args) => spawned(ghApi.runGh(args, { timeout: 60000 })),
     faff: (args, input, timeoutMs) => spawned(childProcess.spawnSync(process.execPath, [FAFF_BIN, ...args], input === null ? { cwd, encoding: "utf8", timeout: timeoutMs } : { cwd, encoding: "utf8", timeout: timeoutMs, input })),

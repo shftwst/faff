@@ -1,7 +1,6 @@
 # Faff — shared kernel
 
 > The universal core every faff sub-skill Reads on entry. The bare-`/faff` routing gateway, the "what faff is" narrative, and the heavy first-run offer live in `faff/SKILL.md` (a sub-skill never Reads that file). Lane-scoped prose lives in `faff/references/*.md`, Read on demand.
-
 ## Governing principles
 
 Use these tie-breakers when specifying or building:
@@ -10,7 +9,6 @@ Use these tie-breakers when specifying or building:
 - Let projects choose slot occupants and appetite while consumers enforce fixed contracts.
 - Integrate with the project's tracker MCP, git-only workflow and chosen agents or third-party skills at its chosen L1–L4 level.
 - Make actions and reasons easy for humans to follow through the `rendering_adaptor`, synthesis gloss and readable logs.
-
 ## Install health (doctor-at-entry)
 
 At gateway entry run `"$faff" config entry` once (resolve the executable below). It checks install health and config together. On `no_config:true`, offer onboarding interactively per the gateway's **First run** and **Sibling-skill invocation**. After setup or decline creates a config, repeat the check before acting on findings. Autonomous runs continue on defaults.
@@ -68,9 +66,9 @@ Resolve `slots.<name>` via the CLI. Unset slots use the defaults below. A missin
 | `intake` | `faffter-noon-intake` | Discover new work for jot and emit a brief. |
 | `spec` | `faffter-noon-spec` | Produce spec and `spec-readiness`. |
 | `spec_review` | `faffter-noon-spec-review` | Critique the proposed approach at spec time. |
-| `adr` | `faffter-noon-adr` | Sole author of the Step 4b Nygard Context/Decision/Consequences body from settled `Chosen:`, spec rationale and configured log. Confidence is advisory. No pass/fail gate. |
-| `architecture` | `faffter-noon-architecture` | Use brief/spec and `profile show` to propose one best-fit, build-biased production design. For a new runnable surface prep requests `architecture-proposal` (`chosen_architecture`, `rationale`, `adr_candidates[]`, `assumptions[]`, `recommendation`) and `## ADR promotion intent`. Attach the validated block verbatim to the spec for downstream readers. Spec-review's architectural lens critiques it. Only graft Step 4b materialises candidates. |
-| `env` | `faffter-noon-env-compose` | For `build`, provision a representative, health-checked stand-in from proposal/profile (default: local compose and synthetic seed). Otherwise surface for a human without provisioning. The evaluator's fixed `env-handle` carries status, endpoints, checks and teardown reference. Only `ready` passes. |
+| `adr` | `faffter-noon-adr` | Author the Step 4b Nygard body from settled `Chosen:`, spec rationale and the ADR log. Confidence is advisory; no pass/fail gate. |
+| `architecture` | `faffter-noon-architecture` | Propose production architecture from brief/spec and `profile show`. For a new runnable surface, prep validates `architecture-proposal` and attaches it with `## ADR promotion intent` verbatim. Spec-review critiques it; graft alone materialises candidates. |
+| `env` | `faffter-noon-env-compose` | For `build`, provision a health-checked stand-in from proposal/profile, using local compose and synthetic seed by default. Otherwise surface without provisioning. Return `env-handle` with endpoints, checks and teardown. Only `ready` passes. |
 | `transport` | `faffter-noon-transport-private-network` | Env's inline evaluator-to-SUT reachability: base host, optional credentials, teardown handle for co-resident, nested-container or cross-machine use. Default private networks, `localhost` without a separated evaluator. No gated block or dispatch lane. |
 | `evaluator` | `faffter-noon-evaluate` | Evaluate from spec and running env, blind to source. Use `dod classify`, exercise born-verifiable criteria, mark unjudgeable ones `needs-human` with human-only or env-gap `reason_code`. Emit `holdout-verdict` before teardown. CLI classifies, validates and coerces. Non-blind or incoherent verdicts cannot pass. |
 | `prd` | `faffter-noon-prd` | Judge machine-verifiable stops and implementation licence from PRD alone, blind to code/tracker. L4 run-start validates `prd-readiness`. Only `admissible` admits. |
@@ -83,6 +81,8 @@ Resolve `slots.<name>` via the CLI. Unset slots use the defaults below. A missin
 | `rendering_adaptor` | `faffidavit-rendering` | Normalise human-facing form, synthesis, density, token economy and issue glosses. No internal contract. |
 | `ship` | `faffter-noon-ship` | Step 10 readiness, merge/deploy and cleanup of its own artefacts. Default readiness is a no-op, followed by the governed merge via `faff merge-gate`. A deploy-capable occupant supplies release mechanics. Emits `delivery-outcome`. |
 | `profile` | Built-in `profile mine` | Mine committed CI, containers, infrastructure and language manifests read-only, without network, installs or subprocesses. Validate `infra-profile` via `profile validate` before writing `.faff/infra-profile.json`. Custom acquirers emit the same descriptor. |
+
+**ADR interpretation.** Preserve `recorded_status`, `effective_status` and `acceptance_basis` from `faff adr live-decisions --base <target-ref>`. Effective Accepted decisions govern. Proposed/Pending merge are context, even on main. Rejected/Deprecated/Superseded are historical.
 
 Spec, review, gates and ship (including custom producers or fused wrappers) emit their `faff-contract:<name>` blocks. Consumers extract the block, JSON-parse it and pipe it to `faff contract <name>` per **Producer contract consumption**. This includes `gates`/`quality-gates`. There are no paired `spec_adaptor`, `review_adaptor` or `ship_adaptor` slots. Review and ship are internal graft phases.
 

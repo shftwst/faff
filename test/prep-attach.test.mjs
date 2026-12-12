@@ -164,6 +164,29 @@ test("readiness contract caps only high at one blocker or three majors", () => {
   }
 });
 
+test("the gateway readiness example stages verbatim for both bundled spec producers", () => {
+  const kernel = readFileSync(join(REPO, "plugin/skills/faff/references/kernel.md"), "utf8");
+  const section = kernel.split(/^### Spec readiness \(fixed\)/m)[1].split(/^### /m)[0];
+  const examples = [...section.matchAll(/^```faff-contract:spec-readiness\n[\s\S]*?^```$/gm)];
+  assert.equal(examples.length, 1);
+  const block = examples[0][0];
+  for (const producer of ["faffter-noon-spec", "faffter-dark-nlspec"]) {
+    const f = fixture({ producer, text: spec({ block }) });
+    const out = stage(f, ["--fresh", "--git-only"]).json();
+    assert.deepEqual([out.token, out.confidence], ["attached", "high"]);
+    assert.ok(readFileSync(f.specFile, "utf8").includes(block));
+  }
+});
+
+test("a label above a generic JSON fence cannot supply fresh review evidence", () => {
+  const block = reviewedBlock("high", []).replace("```faff-contract:spec-readiness", "faff-contract:spec-readiness\n```json");
+  const f = fixture({ text: spec({ block }) });
+  const out = stage(f, ["--fresh", "--git-only"]).json();
+  assert.equal(out.token, "errored");
+  assert.match(out.reason, /requires self_review/);
+  assert.ok(!existsSync(join(f.root, ".faff", "specs", "EX-1.md")));
+});
+
 test("both bundled producers stage the same capped rating in every retained copy", () => {
   for (const producer of ["faffter-noon-spec", "faffter-dark-nlspec"]) {
     const block = reviewedBlock("high", ["major", "minor", "major", "major"]);

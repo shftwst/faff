@@ -499,34 +499,64 @@ function renderRunSummary(input, deps) {
     }
     // A7: routed out, by class.
     const routedOut = field(verdicts, "routed_out");
-    const routedClasses = keysOf(routedOut).filter((k) => arr(field(routedOut, k)).length > 0);
-    const routedLedger = idsWith("routed-out");
+    // A route-out before admission has only a decline record. A later admission,
+    // outcome or peer claim supersedes that observation and any stale reported class.
+    // A caller can mistakenly write a temporary hold through record-declined.
+    // Preserve the hold without telling the operator to resolve a routing failure.
+    const heldDeclines = new Map();
+    for (const id of keysOf(declined)) {
+        const reason = field(field(declined, id), "reason");
+        if (id.trim() && (reason === "ineligible" || reason === "blocked"))
+            heldDeclines.set(id, reason);
+    }
+    const routeVisible = (id) => {
+        const outcome = field(outcomeById, id);
+        if (outcome !== undefined)
+            return outcome === "routed-out";
+        return !arr(admitted).includes(id) && !heldDeclines.has(id) && field(field(declined, id), "reason") !== "claimed-by-peer";
+    };
+    const reportedRoutes = new Map();
+    for (const cls of keysOf(routedOut)) {
+        const rows = arr(field(routedOut, cls)).filter(row => routeVisible(str(field(row, "id")) ?? "?"));
+        if (rows.length)
+            reportedRoutes.set(cls, rows);
+    }
+    const routedClasses = [...reportedRoutes.keys()];
+    const declineReasons = new Map();
+    for (const id of keysOf(declined).sort()) {
+        const reason = str(field(field(declined, id), "reason"));
+        if (id.trim() && reason?.trim() && routeVisible(id) && field(outcomeById, id) === undefined)
+            declineReasons.set(id, reason);
+    }
+    const routedLedger = [...idsWith("routed-out"), ...declineReasons.keys()];
     if (routedClasses.length > 0 || routedLedger.length > 0) {
         L.push("");
         L.push("## Routed out (not built — needs human action)");
+        const routeLine = (id, reported, detail = declineReasons.get(id)) => {
+            const g = glossOf(id);
+            const context = g.text ? g : titleOf(id);
+            const why = detail === undefined ? "" : ` — ${factText(detail)}`;
+            return label(`- ${factText(id)}${context.text}${why}`, reported || context.reported);
+        };
         const covered = new Set();
         for (const cls of ["gap-blocked", "circular-blocked", "repeat-parked"].filter((c) => routedClasses.includes(c)).concat(routedClasses.filter((c) => !["gap-blocked", "circular-blocked", "repeat-parked"].includes(c)))) {
-            const rows = field(routedOut, cls);
-            if (!Array.isArray(rows))
+            const rows = reportedRoutes.get(cls);
+            if (!rows)
                 continue;
             L.push("");
             L.push(`${factText(cls)}${cls === "repeat-parked" ? " ⚠" : ""} (${rows.length})${REPORTED}`);
             for (const row of rows) {
                 const id = str(field(row, "id")) ?? "?";
                 covered.add(id);
-                const g = glossOf(id);
-                const detail = str(field(row, "detail"));
-                L.push(`- ${factText(id)}${g.text}${detail === undefined ? "" : ` — ${factText(detail)}`}${REPORTED}`);
+                L.push(routeLine(id, true, str(field(row, "detail"))));
             }
         }
         const rest = routedLedger.filter((id) => !covered.has(id));
         if (rest.length > 0) {
             L.push("");
             L.push(`unclassified (${rest.length})`);
-            for (const id of rest) {
-                const g = glossOf(id);
-                L.push(label(`- ${factText(id)}${g.text}`, g.reported));
-            }
+            for (const id of rest)
+                L.push(routeLine(id, false));
         }
     }
     // A8: resolve-attempts.
@@ -717,14 +747,16 @@ function renderRunSummary(input, deps) {
     }
     const heldIds = ["review_outage_pending", "spec_review_outage_pending", "spec_review_turn_budget_pending"]
         .flatMap((name) => idList(ledger, name).ids);
-    const unadmitted = keysOf(reasons).filter((id) => !parked.includes(id) && !heldIds.includes(id) &&
-        !outcomes.some(([other]) => other === id) && !Object.hasOwn(field(ledger, "declined") ?? {}, id));
+    const unadmitted = [...new Set([...keysOf(reasons), ...heldDeclines.keys()])].filter((id) => !parked.includes(id) && !heldIds.includes(id) && !arr(admitted).includes(id) &&
+        !outcomes.some(([other]) => other === id) && (!Object.hasOwn(declined ?? {}, id) || heldDeclines.has(id)));
     if (unadmitted.length > 0) {
         L.push("");
-        L.push(`## Not admitted: ${unadmitted.length}${REPORTED}`);
+        L.push(label(`## Not admitted: ${unadmitted.length}`, unadmitted.some(id => !heldDeclines.has(id))));
         for (const id of unadmitted) {
             const t = titleOf(id);
-            L.push(`- ${factText(id)}${t.text} — ${reasonOf(id) ?? "reason unavailable"}${REPORTED}`);
+            const reason = reasonOf(id);
+            const why = reason ?? heldDeclines.get(id) ?? "reason unavailable";
+            L.push(label(`- ${factText(id)}${t.text} — ${why}`, t.reported || reason !== null || !heldDeclines.has(id)));
         }
     }
     // A16: errored.

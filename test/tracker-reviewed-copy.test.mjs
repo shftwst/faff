@@ -115,3 +115,28 @@ test("ordinary repeated text and other verdicts pass through even with a matchin
     assert.equal(fixture(t,draft+end).invoke(),"");
   }
 });
+
+test("the one approval line can precede readiness without losing a byte of either version", t => {
+  for (const newline of ["\n", "\r\n"]) {
+    const readiness = '\n```faff-contract:spec-readiness\n{"confidence":"high"}\n```\n'.replaceAll("\n", newline);
+    const before = draft.replaceAll("\n", newline);
+    const line = "spec-review: approve" + newline;
+    const {prior, latest, other, invoke} = fixture(t, before + line + readiness);
+    const old = { ...prior, body: before + readiness };
+    const input = [old, other, latest];
+    const output = invoke(input);
+    assert.match(output[0].body, /Earlier draft.*comment 3.*spec-review/);
+    assert.doesNotMatch(output[0].body, /final/);
+    assert.deepEqual(output.slice(1), input.slice(1));
+    output[0].body = output[2].body.replace(line, "");
+    assert.deepEqual(output, input);
+    for (const changed of [old.body.trimEnd(), old.body.replace("high", "medium"), old.body + " "])
+      assert.equal(invoke([{ ...old, body: changed }, latest]), "");
+  }
+});
+
+test("a fenced approval example never makes its sibling replaceable", t => {
+  const before = draft + "~~~text\n", after = "~~~\n";
+  const { prior, latest, invoke } = fixture(t, before + suffix + after);
+  assert.equal(invoke([{ ...prior, body: before + after }, latest]), "");
+});

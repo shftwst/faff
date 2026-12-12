@@ -11,13 +11,18 @@ function regular(file) {
 }
 
 function compactEarlierDraft(event, rows, marker, approved) {
-  const suffix = "spec-review: approve\n";
   const text = approved.body;
   if (marker.spec_produced !== true || marker.disposition ||
       marker.reviewed_attachment?.staged_sha256 !== marker.spec_sha256 ||
-      !text.endsWith("\n" + suffix) || !/^> Spec: /m.test(text) ||
-      (text.match(/^spec-review:/gm) || []).length !== 1 || Buffer.byteLength(text) < 1024) return;
-  const original = text.slice(0, -suffix.length);
+      !/^> Spec: /m.test(text) || (text.match(/^spec-review:/gm) || []).length !== 1 ||
+      Buffer.byteLength(text) < 1024) return;
+  const lines = text.split("\n");
+  const index = lines.findIndex(line => /^spec-review: approve\r?$/.test(line));
+  const { fenceMask } = require("../skills/faff/bin/lib/prep-attach.js");
+  if (index <= 0 || index === lines.length - 1 || fenceMask(lines)[index]) return;
+  // The producer may insert approval before the readiness block. Preserve every
+  // other byte, including the preceding line ending and any terminal newline.
+  const original = lines.filter((_, i) => i !== index).join("\n");
   const matches = rows.filter(r => r?.body === original);
   if (matches.length !== 1) return;
   const draft = matches[0];
@@ -38,7 +43,8 @@ function compactEarlierDraft(event, rows, marker, approved) {
   if (ledger.run_id !== path.basename(run) || ledger.owner?.status !== "running" ||
       ledger.budget?.measure_session_id !== event.session_id) return;
 
-  draft.body = `[Earlier draft. Exact text of comment ${rows.indexOf(approved) + 1} on this page without its final spec-review line.]`;
+  const where = index === lines.length - 2 && !lines.at(-1) ? "final " : "";
+  draft.body = `[Earlier draft. Exact text of comment ${rows.indexOf(approved) + 1} on this page without its ${where}spec-review line and that line's newline.]`;
   return true;
 }
 

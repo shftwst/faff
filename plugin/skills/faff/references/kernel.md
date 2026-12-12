@@ -172,7 +172,7 @@ Both modes retain the following under `.faff/`:
 | `runs/run-YYYYMMDD-HHMMSS-beepboop-<mode>/` | `run-ledger.json` (admissions and terminal outcomes audited by runcheck), `summary.md`, `conflict-analysis.md`, `slot-validation.md` (non-default occupants), `automation-verdicts.md`. Legacy directories still resolve by mtime. |
 | `runs/<id>/ISSUE-XX/` | Resume records: `prep.md`, `graft.md`, `ac-verification.md`, plus `resolve-attempt.md` when attempted and `park.md` when parked. |
 | `logs/YYYY-MM-DD/HHMMSS-tidy-verdicts.md` | Standalone equivalent of `automation-verdicts.md`. Reuse tidy's verdict within the same pass only. Recompute across passes. |
-| `calibration/<category>/<ISSUE-ID>.md` | Append-only evidence for tuning rules. Never use it to decide current work. Categories: `over-cautious-parks`, `wrong-inferences`, `post-merge-reverts`, `appetite-decisions` (high/full proceeded on medium confidence), `held-decisions` (low/medium held for human review). See **Calibration log** in `faff/references/methodology.md`. |
+| `calibration/<category>/<ISSUE-ID>.md` | Append-only evidence for tuning rules. Never use it to decide current work. Categories: `over-cautious-parks`, `wrong-inferences`, `post-merge-reverts`, `appetite-decisions` (high/full proceeded on medium confidence), `held-decisions` (low/medium held for human review). See **Calibration log** in `faff/references/tracker.md`. |
 
 Write plain Markdown so another agent can resume from the log alone. Include arguments, mode, working directory, MCP tools with relevant inputs and outputs, expected/observed results, decisions and reasons, commit SHAs, PR URLs, branches, errors and park causes.
 

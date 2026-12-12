@@ -303,18 +303,18 @@ When `graft.push_at_build_complete` is false, `deferred` skips the step until St
 
 **Step 8c: Run the code-blind holdout (post-checkpoint — the RUN)**
 
-The Step-8b checkpoint now exists, so a fresh `holdout.json` (mtime > the checkpoint's `updated_at`) is producible — the merge floor's freshness gate, and why the RUN cannot live at Step 6. The **only** place `holdout_step` runs in graft (Step 10 *consumes*). **Dispatch-cut:** `holdout.json` is evidence class, so a dispatched lane returns `pr-ready` and the RUN runs **dispatcher-side** at the merge locus; top-level/sequential runs it in-lane here.
+Run after Step 8b so evidence can postdate the checkpoint. Under a dispatch cut the lane returns `pr-ready` and the dispatcher runs this at the merge locus. Otherwise run here. Step 10 only consumes the result.
 
 ```
-PROCEDURE holdout_run(spec_path, run_dir, issue, prdr_id):   # marker := <run-dir>/<issue>/holdout-offer.json (absent ⇒ skip); verif := faff verification resolve --json
-  trigger := verif.unattended OR (marker.attended AND marker.decision == accept)   # unattended: the LIVE fact ALONE (a lost/forged marker never suppresses it); attended: marker, advisory
-  IF NOT trigger: RETURN                                                           # decline/skip or autonomous-not-unattended ⇒ no run, no artifact
-  IF `faff holdout criteria --spec <full_spec> --counts` judged_count == 0: RETURN   # SOLE skip gate; never use marker counts (full_spec := faff dod split --view full)
-  IF a fresh holdout.json exists (mtime > build-progress.json) AND its violations list is empty: RETURN   # idempotent on resume; a record carrying violations (writer refusal, refuse-to-attest, env never up) is retried
-  holdout_step(full_spec, prdr_id, key=<issue>, run_dir)                           # SHARED engine (gateway → faff-beep-boop Per-run holdout phase) — `faff holdout record --spec <full_spec>` (inline) or the evaluate-call.mjs spawner (caged) writes .faff/holdout/<issue>.json AND <run-dir>/<issue>/holdout.json; env torn down on every exit
+PROCEDURE holdout_run(full_spec, run_dir, issue, prdr_id):  # full_spec is Step 2's captured-spec.md path. Pass directly, never print, copy or use the builder view.
+  verif := faff verification resolve --json; marker := <run-dir>/<issue>/holdout-offer.json
+  IF NOT (verif.unattended OR (marker.attended AND marker.decision == accept)): RETURN  # no artifact
+  IF `faff holdout criteria --spec <full_spec> --counts` judged_count == 0: RETURN  # SOLE skip gate, never marker counts
+  IF holdout.json is newer than build-progress.json AND its violations list is empty: RETURN  # idempotent on resume
+  holdout_step(full_spec, prdr_id, key=<issue>, run_dir)  # beep-boop Per-run holdout phase
 ```
 
-Never key the unattended run on `verif.legs.holdout` — hard-zeroed unattended (`resolveInteractiveVerification`), so dead code; `verif.unattended` == `(ledger.level=="L4") || declaredUnattendedFromConfig(cfg)`. An `env-handle status:failed` is an env-lane fault, not a feature `fails`. Autonomous: tick `faff heartbeat "$run_dir" --unit <issue>` before/after (a long, quiet sub-step).
+Live unattended mode (L4 or configured) overrides missing or forged markers. Never use `verif.legs.holdout` (off unattended). An absent attended marker skips. A count error is not zero. Retry stale or violating records. `faff holdout record --spec <full_spec>` (inline) or the evaluate-call.mjs spawner (caged) writes both `.faff/holdout/<issue>.json` and `<run-dir>/<issue>/holdout.json`. Tear down on every exit. Treat failed env handles as environment faults, never feature failures. Autonomous runs tick `faff heartbeat "$run_dir" --unit <issue>` before and after.
 
 **Step 9: Review phase (mandatory — interactive and autonomous; runs PRE-PR)**
 

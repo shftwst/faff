@@ -23,7 +23,7 @@
 
     "faff-plot/references/rehome.md": 7136,
 
-    "faff-prep/SKILL.md": 68046,
+    "faff-prep/SKILL.md": 62258,
 
     "faff-tidy/SKILL.md": 61973,
 
@@ -46,6 +46,10 @@
     "faff/references/park.md": 5503,
 
     "faff/references/review.md": 6428,
+
+    "faff/references/spec-review-judge.md": 2384,
+
+    "faff/references/spec-review-reslice.md": 959,
 
     "faff/references/tracker.md": 9560,
 

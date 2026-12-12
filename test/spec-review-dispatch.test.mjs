@@ -21,7 +21,7 @@ test("dispatch records configuration faults and refuses invalid selections, part
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const dir = join(root, "pin");
   const call = (...flags) => runCli(["spec-review", "dispatch", "--dir", dir, "--spec", "draft.md", "--root", root, ...flags], { cwd: root });
-  for (const flags of [["--enabled-lenses", "QA,QA"], ["--enabled-lenses", "QA,absent"], ["--enabled-lenses", ""],
+  for (const flags of [["--action-guide"], ["--enabled-lenses", "QA,QA"], ["--enabled-lenses", "QA,absent"], ["--enabled-lenses", ""],
     ["--enabled-lenses", ",QA"], ["--enabled-lenses", "QA", "--retry-lenses", "infosec"],
     ["--retry-lenses", "QA,QA"], ["--run-dir", root], ["--run-dir", root, "--turn-budget-secs", "1"], ["--lenses", "QA"], ["--turn-budget-secs", "0"], ["--turn-budget-secs", "Infinity"]]) {
     assert.equal(call(...flags).code, 2);
@@ -59,7 +59,7 @@ test("recording a fresh unserved review keeps the ordinary park and requires its
   assert.equal(call("--issue", "ABC-1").code, 2);
   assert.ok(!existsSync(dir));
   writeFileSync(join(root, ".faffrc.yaml"), "adversarial:\n  backends: []\n");
-  const result = call("--issue", "ABC-1");
+  const result = call("--issue", "ABC-1", "--action-guide");
   assert.equal(result.code, 0, result.stderr);
   const decision = JSON.parse(result.stdout);
   assert.equal(decision.action, "park");

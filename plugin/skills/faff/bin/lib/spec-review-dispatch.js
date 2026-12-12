@@ -17,10 +17,11 @@ const { dig, findRoot } = require("./shared-infra");
 const { DEFAULTS, fmt, loadConfig } = require("./config");
 const { specReviewDir } = require("./spec-review-pin");
 const { cmdInflightcheck } = require("./inflightcheck");
-const { runRound, withRoundLock } = require("./spec-review-round");
+const { presentRound, runRound, withRoundLock } = require("./spec-review-round");
 const { DEFAULT_RENEWAL_SECS, defaultHeartbeatTick, makeLease, withHeartbeatRenewal } = require("./supervisor");
-const usage = "usage: faff spec-review dispatch --dir DIR --spec FILE [--enabled-lenses CSV | --retry-lenses CSV] [--context FILE]... [--root DIR] [--turn-budget-secs SECONDS] [--run-dir DIR] [--record-round interactive|autonomous --issue ID [--prepare-attachment SHA256]]";
+const usage = "usage: faff spec-review dispatch --dir DIR --spec FILE [--enabled-lenses CSV | --retry-lenses CSV] [--context FILE]... [--root DIR] [--turn-budget-secs SECONDS] [--run-dir DIR] [--record-round interactive|autonomous --issue ID [--action-guide] [--prepare-attachment SHA256]]";
 const flags = {
+    "--action-guide": { arity: 0 },
     "--prepare-attachment": { arity: 1 },
     "--record-round": { arity: 1, enum: ["interactive", "autonomous"] }, "--issue": { arity: 1 },
     "--dir": { arity: 1 }, "--spec": { arity: 1 }, "--context": { arity: 1, repeatable: true },
@@ -61,6 +62,8 @@ async function cmdDispatch(argv, faff, fanOut, supervise, recorder) {
     if (errors.length)
         return usageError(errors, usage);
     const mode = values["--record-round"];
+    if (values["--action-guide"] && !mode)
+        return usageError([{ code: "bad-value", detail: "--action-guide needs --record-round" }], usage);
     const reviewedSha = values["--prepare-attachment"];
     if (reviewedSha !== undefined && (!mode || !/^[0-9a-f]{64}$/.test(reviewedSha))) {
         return usageError([{ code: "bad-value", detail: "--prepare-attachment needs --record-round and a staged SHA-256" }], usage);
@@ -124,7 +127,7 @@ async function cmdDispatch(argv, faff, fanOut, supervise, recorder) {
                     issue, dir, verdictText, mode, occupant: "adversarial", served: served ? "any" : "none",
                     runDir: runDir ?? null, root, appetite: null, retryLimit: null, retryEntries: retryFile, reviewedSha,
                 });
-                process.stdout.write(JSON.stringify(decision) + "\n");
+                process.stdout.write(JSON.stringify(presentRound(decision, values["--action-guide"] === true)) + "\n");
             });
         });
         return await dispatchBatch(args, dir, lenses, seconds, runDir, false, faff, fanOut, supervise, finish, reviewedSha);

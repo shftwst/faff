@@ -661,16 +661,29 @@ const ROUND_SPEC = {
     "--mark-ratified": { arity: 1 },
     "--comment-id": { arity: 1 },
     "--json": { arity: 0 },
+    "--action-guide": { arity: 0 },
   },
 };
 const ROUND_USAGE = [
   "usage: faff spec-review round --issue <ID> --dir <scratch> --verdict-file <file|-> --mode interactive|autonomous",
   "                              --occupant adversarial|single-pass [--served any|none] [--run-dir <dir>] [--appetite low|medium|high|full]",
-  "                              [--retry-limit N] [--root <dir>] [--prepare-attachment <reviewed-stage-sha256>] [--json]",
+  "                              [--retry-limit N] [--root <dir>] [--prepare-attachment <reviewed-stage-sha256>] [--json [--action-guide]]",
   "       faff spec-review round --open-window --dir <scratch> [--json]",
   "       faff spec-review round --mark-ratified <n> --comment-id <id> --dir <scratch> --mode interactive [--json]",
 ].join("\n");
 const ISSUE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+// Presentation only. Never store the guide in the decision or change its routing.
+function presentRound(result: RoundResult, includeGuide: boolean): RoundResult & { action_guide?: string } {
+  if (!includeGuide || (result.action !== "judge" && result.action !== "re-slice")) return result;
+  const file = result.action === "judge" ? "spec-review-judge.md" : "spec-review-reslice.md";
+  try {
+    return { ...result, action_guide: fs.readFileSync(path.join(__dirname, "../../references", file), "utf8") };
+  } catch {
+    // Partial installations still return the recorded decision. Prep can consult its reference.
+    return result;
+  }
+}
 
 function emitFault(json: boolean, reason: string): number {
   if (json) process.stdout.write(`${JSON.stringify({ action: "errored", reason })}\n`);
@@ -682,6 +695,9 @@ function cmdSpecReviewRound(argv: string[]): number {
   const { values, errors } = argvApi.parseArgs(argv, ROUND_SPEC);
   if (errors.length) return argvApi.usageError(errors, ROUND_USAGE);
   const json = values["--json"] === true;
+  if (values["--action-guide"] && (!json || values["--open-window"] || values["--mark-ratified"] !== undefined)) {
+    return argvApi.usageError([{ code: "bad-value", detail: "--action-guide requires a normal JSON round" }], ROUND_USAGE);
+  }
   const dir = str(values["--dir"]);
   if (dir === undefined || dir === "") return argvApi.usageError([{ code: "missing-required", detail: "--dir <scratch> is required" }], ROUND_USAGE);
   try {
@@ -729,7 +745,7 @@ function cmdSpecReviewRound(argv: string[]): number {
       retryLimit: retryRaw === undefined ? null : parseLimit(retryRaw, "--retry-limit"),
       root: str(values["--root"]) ?? sharedInfra.findRoot(),
     }));
-    process.stdout.write(json ? `${JSON.stringify(result)}\n` : `${result.action} round ${result.round}${result.cause === null ? "" : `: ${result.cause}`}\n`);
+    process.stdout.write(json ? `${JSON.stringify(presentRound(result, values["--action-guide"] === true))}\n` : `${result.action} round ${result.round}${result.cause === null ? "" : `: ${result.cause}`}\n`);
     return 0;
   } catch (e) {
     if (isProbeFailure(e)) throw e;
@@ -738,4 +754,4 @@ function cmdSpecReviewRound(argv: string[]): number {
   }
 }
 
-module.exports = { cmdSpecReviewRound, isProbeFailure, decideRound, runRound, withRoundLock, realDeps, namedRunDir, outageAttempt, outagedLenses, verdictBlocks, summarise, readLevel, configValue, parseLimit, RoundFault, ROUND_USAGE, CAUSE };
+module.exports = { cmdSpecReviewRound, presentRound, isProbeFailure, decideRound, runRound, withRoundLock, realDeps, namedRunDir, outageAttempt, outagedLenses, verdictBlocks, summarise, readLevel, configValue, parseLimit, RoundFault, ROUND_USAGE, CAUSE };

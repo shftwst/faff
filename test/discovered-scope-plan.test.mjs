@@ -160,3 +160,35 @@ test("filing uses the captured tier and returns a write-once comment template on
   assert.equal(result(root, {...base, appetite:"low", priority:"high"}).proposal, undefined);
   assert.equal(invoke(root, {...base, priority:"urgent"}).status, 2);
 });
+
+test("a Tidy containment check needs a confirmed filing in the run before unlabelled prep", t => {
+  const root = repo(t);
+  const id = "run-tidy-1";
+  const run = join(root, ".faff", "runs", id);
+  mkdirSync(run, { recursive: true });
+  writeFileSync(join(run, "run-ledger.json"), JSON.stringify({ run_id: id, level: "L3" }));
+  function call(args, body) {
+    const out = spawnSync(process.execPath, [cli, ...args], {
+      cwd: root, encoding: "utf8", input: body && JSON.stringify(body),
+      env: { ...process.env, FAFF_RUN_DIR: run },
+    });
+    assert.equal(out.status, 0, out.stderr);
+    return out.stdout.trim();
+  }
+  const append = body => call(["events", "append", "--run", id], body);
+  const issue = "ISS-3";
+  const plan = () => JSON.parse(call(["next", "prep-queue", "--plan"], {
+    complete: true, issues: [issue, "ISS-4"].map(id => ({
+      id, status: "backlog", spec: "none", labels: [], blocked: false, open_blockers: [],
+    })),
+  })).prep;
+  append({ phase: "run", type: "run-start", data: {} });
+  call(["run", "wave-mode", "--run-dir", run, "--converge"]);
+  const { action, containment } = result(root, base, "--record", id, "--phase", "tidy");
+  assert.equal(action, "may-file");
+  assert.deepEqual(plan(), []);
+  call(["intake-record", issue, "--via", "jot", "--initiated", "autonomous", "--created-in-run", run, "--containment", containment, "--creation-source", "chain-gap"]);
+  assert.deepEqual(plan(), [issue]);
+  call(["run", "wave-mode", "--run-dir", run, "--no-converge"]);
+  assert.deepEqual(plan(), []);
+});

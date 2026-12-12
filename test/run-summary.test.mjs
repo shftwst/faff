@@ -158,6 +158,48 @@ test("A6/A7: verdict counts and routed-out classes", () => {
   assert.ok(!render(buildRun({}), F()).includes("## Routed out"));
 });
 
+test("a recorded pre-admission decline survives the summary without a terminal outcome", () => {
+  const fx = buildRun({});
+  const r = cli(fx.root, ["run-ledger", "record-declined", "--run-dir", fx.runDir, "--issue", "DEMO-92",
+    "--observed-at", "2026-01-02T12:34:56.000Z", "--reason", "inadmissible:missing-scenario"]);
+  assert.equal(r.code, 0, r.err);
+  const out = render(fx, null);
+  assert.match(out, /\(admitted: 0 total\)/);
+  assert.match(out, /## Routed out.*\n\nunclassified \(1\)\n- DEMO-92 — inadmissible:missing-scenario\n/);
+  const titled = render(fx, F({}, { titles: { "DEMO-92": "Replace the export" } }));
+  assert.ok(titled.includes("- DEMO-92: Replace the export — inadmissible:missing-scenario _(reported)_"));
+  const saved = JSON.parse(readFileSync(join(fx.runDir, "run-ledger.json")));
+  assert.deepEqual(saved.admitted, []);
+  assert.deepEqual(saved.outcomes, {});
+});
+
+test("later admissions, outcomes and peer claims take precedence over stale route-outs", () => {
+  const fx = buildRun({ admitted: ["BUILT", "LATER"], outcomes: { BUILT: "shipped" },
+    ledger: { declined: { BUILT: { reason: "inadmissible" }, LATER: { reason: "needs-human" },
+      PEER: { reason: "claimed-by-peer" }, ROUTED: { reason: "routed-out" }, EXTRA: { reason: "admit-errored:bad-input" } } } });
+  const rows = ["BUILT", "LATER", "PEER", "ROUTED"].map(id => ({ id, detail: "needs a map" }));
+  const out = render(fx, F({ verdicts: { routed_out: { "gap-blocked": rows } }, gloss: { EXTRA: "renames" } }));
+  const section = out.split("## Routed out")[1].split("\n## ")[0];
+  assert.doesNotMatch(section, /BUILT|LATER|PEER/);
+  assert.match(section, /gap-blocked \(1\)/);
+  assert.equal(section.match(/- ROUTED/g)?.length, 1);
+  assert.ok(section.includes("- EXTRA  renames — admit-errored:bad-input _(reported)_"));
+  assert.match(out, /## Claimed by peer: 1\n- PEER/);
+});
+
+test("reported classes use the recorded reason when detail is missing and keep declines on one line", () => {
+  const fx = buildRun({ ledger: { declined: {
+    ISSUE: { reason: "needs-human\n## False heading" }, EMPTY: { reason: "" }, INVALID: { reason: 5 },
+  } } });
+  const out = render(fx, F({ verdicts: { routed_out: { "gap-blocked": [{ id: "ISSUE" }] } } },
+    { titles: { ISSUE: "Route exports" } }));
+  assert.ok(out.includes("- ISSUE: Route exports — needs-human ## False heading _(reported)_"));
+  assert.doesNotMatch(out, /\n## False heading|unclassified |^- (EMPTY|INVALID)/m);
+  const later = buildRun({ admitted: ["ISSUE"], outcomes: { ISSUE: "parked" },
+    ledger: { declined: { ISSUE: { reason: "needs-human" } } } });
+  assert.doesNotMatch(render(later, F({ verdicts: { routed_out: { "gap-blocked": [{ id: "ISSUE" }] } } })), /## Routed out/);
+});
+
 test("A8: resolve-attempts only when reported", () => {
   const fx = buildRun({});
   assert.ok(render(fx, F({ resolve_attempts: { attempted: 1, succeeded: 1, failed: 0, proceeded_medium: [{ id: "P", inferred: "x", evidence: "y", pr: 3 }] } })).includes("## Resolve-attempts"));

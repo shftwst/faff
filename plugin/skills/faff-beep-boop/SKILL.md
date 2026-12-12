@@ -48,43 +48,24 @@ All forms run non-interactively (no yes/no gates — the whole point is unattend
 
 ## Budget flags
 
-A run's budget is a **BudgetEnvelope**: a set of **ceilings** across four **dimensions** — wall-clock (`until`), build-attempts (`max_attempts`), `tokens`, `cost` — and one **at-ceiling outcome** (`stop` | `narrow` | `escalate`, default `stop`). Any subset of ceilings; an unset dimension is unbounded. The envelope is resolved **once at run start** from the `.faff/config.yaml` `budget:` block, with the `--until`/`--max` flags overriding it. The contract consumed downstream is *ceiling + outcome*; how spend is **accounted** is a swappable producer behind it (the default is `faff budget check`'s transcript-sum).
+At run start, resolve the BudgetEnvelope once from the configured `budget` block. CLI flags override the corresponding ceiling; unset dimensions are unbounded. The spend meter is swappable. Use its reported spend and `at_ceiling` outcome.
 
-| Dimension | CLI flag | Config key | Caps | Semantic |
-|---|---|---|---|---|
-| `until` | `--until HH:MM` | `budget.until` | Wall-clock time | Stop dispatching once local time reaches HH:MM. 24-hour; a past time is next-day (so `06:00` started at 23:00 means 06:00 tomorrow), resolved once against the run's start, and kept across a resume. |
-| `max_attempts` | `--max N` | `budget.max_attempts` | Build attempts | Stop once N attempts launched. Counts every build-queue dispatch regardless of outcome (Shipped / PR-open / Parked / Errored). **Not** routed-out (no `/faff-graft` invocation), **not** prep dispatches. |
-| `tokens` | — | `budget.tokens` | Token spend | Stop once this run's measured token spend reaches N. Measured from the session transcript; **estimate fallback** labelled `(estimate)` when the transcript is unavailable. |
-| `cost` | — | `budget.cost` | Dollar cost | **The recommended default spend governor.** Prices this run's per-model × per-class token spend from the built-in price map, unconditionally (a model the map doesn't know about prices at the map's costliest known rate rather than ever silently undercounting). (the legacy flat `budget.price_per_mtok` scalar is **removed** — a `.faff/config.yaml` that still sets it is ignored, named in a warning at `faff budget check`, and refused outright at `faff lights-out` mint time. `budget.price_per_mtok_by_model`, below, is unaffected.) (Real CI/compute metering is out of scope — `cost` is priced from token spend until a CI-introspection producer lands.) |
+| Ceiling | Meaning |
+|---|---|
+| `budget.until` / `--until HH:MM` | Resolve local 24-hour time once at run start. A past time means tomorrow (23:00 start, 06:00 deadline). A resume after that deadline has already breached it. |
+| `budget.max_attempts` / `--max N` | Count every launched build, including failed and parked builds. Prep and routed-out issues consume no attempts. |
+| `budget.tokens` | Count transcript tokens since the run baseline for the selected session and its attributable children. If unavailable, report `tokens_source = estimate` (attempts × est_tokens_per_attempt). |
+| `budget.cost` | Recommended spend ceiling. Price tokens by model and class, using the highest known rate for unknown models and per-model overrides from `budget.price_per_mtok_by_model`. Exclude CI/compute. The removed scalar `budget.price_per_mtok` warns at budget check and prevents lights-out mint. |
 
-```yaml
-# .faff/config.yaml — all optional; read only via `faff config get` (so validate-adapters passes)
-budget:
-  until:          # HH:MM wall-clock        (== --until, now config-settable)
-  max_attempts:   # build-attempt count      (== --max)
-  tokens:         # token ceiling (transcript-measured; estimate fallback)
-  cost:           # dollar ceiling — priced per-model x per-class from the built-in map
-  at_ceiling: stop          # stop | narrow | escalate  (L3 default stop; a lights-out run mints escalate when unset)
-  price_per_mtok_by_model:  # optional per-model override merged over the built-in map (config wins per-model)
-```
-
-**`max_attempts` is a backstop, not an L4 governor.** A tally answers a *cost* question, not a *doneness* one — ticket count is uncorrelated with project size, and stalling a healthy run at attempt N is exactly what an unattended run must not do. So the governors divide by job: **run-done** terminates a run because the work is *done*, **Sentry** interrupts one going *wrong*, **budget** backstops *rogue spend*. Accordingly, at **L3** any ceiling (including `max_attempts` alone) is a legitimate cost idiom with `at_ceiling: stop`; at **L4** (`faff lights-out`) a **spend/time** ceiling (`tokens` / `until` / priced `cost`) is the *mandatory* launch precondition — a `max_attempts`-only envelope is **refused** at preflight (it may ride along only as an extra backstop) — and the run mints `at_ceiling: escalate` when config leaves it unset, so a backstop that binds surfaces as a structured needs-human rather than a silent stop (set `at_ceiling: stop` for L3's quiet stop).
-
-### The check — `faff run checkpoint`
-
-Between units, use **The interrupt** checkpoint and gateway obligation 5 custody. Its `faff budget check` maps ledger, config and transcript spend to ceiling action (`stop`, `narrow`, `escalate`).
-
-Report the meter's spend for this run. It applies the run baseline and counts the selected session's transcript and its own children, excluding foreign or unattributable children regardless of mtime. If the session transcript is unavailable, surface `tokens_source = estimate` (attempts × est_tokens_per_attempt).
+Ordinary runs allow any ceiling, including attempts alone, and default to `at_ceiling: stop`. Lights-out requires a time, token or priced cost ceiling, allows an additional attempt cap and defaults to `escalate`. An explicit `stop`, `narrow` or `escalate` governs either entry. Run-done judges completion, Sentry detects derailment and budget limits spend.
 
 ### When the check fires
 
-Between units, never mid-unit (a turn's `usage` lands in the transcript only once the turn closes — so token accounting is exact only at these boundaries). The checkpoints: after every prep return (before the next prep candidate), after every build return / before every launch in parallel mode (before the next build issue in the wave), and at every wave boundary (before re-assembling the next queue).
-
-In-flight units finish naturally. There is **no mid-issue cancellation** — a `/faff-graft` run in progress when the budget fires completes normally and lands in its terminal state (which then appears in Shipped / PR-open / Parked / Errored as usual). Under the parallel executor, up to `concurrency_max` issues may finish after the budget fires; that's expected. `max_attempts` fires on **launched** attempts, not returned terminals (identical in sequential mode; in parallel it avoids the overshoot of waiting for the Nth terminal).
+Use gateway obligation 5 custody and **The interrupt** after every prep or build return, before every parallel launch, and at each wave boundary before rebuilding the queue. Usage lands when a turn closes. Let in-flight units reach their normal terminal states; up to `concurrency_max` can finish after a ceiling fires. Count launches even while those builds are running.
 
 ### The interrupt — `faff run checkpoint`
 
-Budget backstops *rogue spend*; **Sentry** is the live **derailment interrupt** — it stops a run going *wrong* (thrash, no-progress, repeated-identical-failure, escaped side-effect, wall-clock, liveness). At **every between-units checkpoint** (the same boundaries the budget check fires), make one call — **its one home**; the call-sites (steps 3, 7, 8.1) reference it by name and never restate it (a copy per site is a `faff validate-adapters` duplicated-block violation):
+At each boundary call the checkpoint once:
 
 ```bash
 "$faff" run checkpoint --run-dir "$run_dir" --phase <prep|build|wave> --root "$measure_root" --session-id "$session_id" --json
@@ -102,11 +83,11 @@ It runs the budget check, the escape checks, the Sentry consult, the checkpoint 
 | `fail-closed` | Stop dispatching; surface needs-human *"kill-switch evaluator down"*; close the run with `sentry-abort`. |
 | exit 2, any other non-zero exit, or unparseable output | Handle as `fail-closed`, at every level. |
 
-Each `needs_judgement` entry: `correct-narrowing` → `faff sentry abort --issue <id> --worktree <path>`, then `faff corrective author`; `pause-unattributed` → surface the verdicts.
+Process each `needs_judgement` entry now. For `correct-narrowing`, run `faff sentry abort --issue <id> --worktree <path>` followed by `faff corrective author`. For `pause-unattributed`, surface the verdicts.
 
-An aborted run is **resumable by design**, so a disputed abort is a paused night, not lost work — tune the `sentry.*` thresholds, not the model. This checkpoint is **cooperative** (it only runs when the orchestrator reaches it); `faff sentry-poller` is the **detached** lane that covers a run which stops reaching checkpoints at all — same unmodified `sentry check`/`sentry abort` CLI, same acting rule (it enforces the unattended-acts decision identically), on its own timer.
+An aborted run is resumable. The detached `faff sentry-poller` checks a stalled orchestrator on its own timer using the same Sentry acting rule.
 
-**Unreached issues.** Issues that reached build-ready (spec present, verdict-admitted, partitioned by conflict analysis) but were never dispatched because the budget fired land in a new **Unreached (budget hit)** bucket in the run summary. They are **not parked** — they retain Todo + spec state and the next run picks them up (no tracker comment; their state is unchanged from run start). Un-prepped Backlog candidates whose prep dispatch never fired because `--until` cut prep short do **not** appear in `Unreached` — they stay in Backlog (the prep-queue summary just has smaller counts), and the next run picks them up.
+**Unreached issues.** Report build-ready, admitted and partitioned issues left undispatched by a budget under **Unreached (budget hit)**. Leave them in Todo with their specs. Exclude unstarted prep candidates from Unreached; leave them in Backlog for the next run. Preserve both groups without parks or tracker comments.
 
 **Within-run convergence (`--converge` / `--no-converge`).** Refuse both flags together at entry, before creating a run. Resolve wave mode in the open bracket below. For an inherited run that skips open, call `faff run wave-mode --run-dir "$FAFF_RUN_DIR"` with the same flags before queue assembly. Keep its `fold` and `consult` values for all waves. Lights-out entry forces convergence and selects eager filing on build return. Otherwise the flag overrides `convergence.enabled` (default on); converging runs file at the wave boundary. With `fold`, file eligible discovered scope in this run until both tributaries dry up, subject to budget and value/dedup checks. Otherwise defer discovered scope to step 10. `convergence.max_waves` (default 6) bounds consecutive stalled waves, not total depth.
 

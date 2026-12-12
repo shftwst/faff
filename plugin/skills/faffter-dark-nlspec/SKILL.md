@@ -119,7 +119,7 @@ PROCEDURE handle_expired_session(session):
 - **How you'd know** — the concrete signal: the metric that wouldn't move, the test that would fail, the number that comes back null.
 - **What it means** — proceed / narrow / abandon. A null or negative result is a valid outcome to name here, not a gap to hide.
 
-Emit only above the complexity bar (same judgement as Scenarios): a spike, a novel integration, or any design whose value rests on an unvalidated assumption. A mechanical CRUD change has none — forcing the section there is bloat.
+Emit only for a spike, a novel integration, or any design whose value rests on an unvalidated assumption. A mechanical CRUD change has none — forcing the section there is bloat.
 
 **Anti-patterns:** near the section they affect, document what NOT to do and why. Format: `**Anti-pattern:** X. Why: Y.`
 
@@ -127,9 +127,7 @@ Emit only above the complexity bar (same judgement as Scenarios): a spike, a nov
 
 ### 5. SCENARIOS — born-verifiable main objectives
 
-After HOW, a dedicated `## Scenarios` section makes the spec's **main objectives** directly verifiable.
-
-**Coverage — proportionate, not always-on.** Emit a scenario only for a main objective **above the complexity bar**: a non-trivial behavioural objective with a non-obvious observable outcome. Trivial objectives get none — a scenario for them is bloat, and the house skimmability rule outranks blanket consistency. The producer judges the bar.
+In `## Scenarios` after HOW, cover non-obvious outcomes. **Interactive** prep skips this section for a simple change with obvious results. **Autonomous** prep must cover at least one required outcome even then, or graft refuses it. If no outcome is defined, flag the gap without inventing one.
 
 **Behavioural objectives → Given-When-Then:**
 
@@ -141,11 +139,9 @@ Then <the observable, testable outcome>
 
 **One scenario format, read by every counter.** Write each behavioural scenario as its own fenced block (plain or `holdout`), one step per line, each line starting with a capitalised `Given`, `When`, `Then` or `And`, with no bullet and no bold. The scenario counters do not read a bulleted scenario (`- Given … Then …`), bold keywords (`**Given**`) or a lowercase `then`, and `faff admissible --lights-out` refuses a spec whose scenarios use only those forms.
 
-**Non-functional objectives → assertions/constraints**, not forced Given-When-Then. A constraint like "no PII in logs", "10k rps sustained", or "p99 < 200ms" is an assertion line — two complementary forms, behaviour vs non-functional, not one format jammed onto both.
+For non-functional requirements use an assertion bullet such as `- p99 latency MUST stay below 200 ms`. Use the specified threshold only.
 
-This is the same language as holdout BDD; a holdout is just the withheld subset of these scenarios (one language, two visibilities).
-
-**Anti-pattern:** restating the DONE checklist as Given-When-Then. Why: DONE already mirrors the body; scenarios sharpen the WHAT's main objectives, they do not duplicate DONE. The dedicated section + complexity bar exist to avoid exactly this.
+Derive scenarios from WHAT. Never translate the DONE list into scenarios.
 
 **Marking a holdout.** Optionally withhold a scenario from the builder and reserve it for the code-blind evaluator — mark it in place, in this same section, never a second section or format:
 

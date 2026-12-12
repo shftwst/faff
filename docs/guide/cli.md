@@ -425,7 +425,7 @@ the workers and close the run.
 | `run wave-consult --run-dir DIR --wave N --budget JSON` | Pass `--queue JSON` and `--coverage JSON` or `--no-prd`. For Git-only work use `--git-only` and `--prd PATH` or `--no-prd`. Read the decision and its reason. With `--admitted-work` the progress write also reports `progress.discovered_scope_filed` if verified discoveries from this run raise the ledger total. It preserves higher totals and excludes splits and chain gaps. |
 | `run return-map --outcome TOKEN` | Classify a reconciled build outcome and identify whether it needs a merge handoff. |
 | `run reconcile --run-dir DIR --level L1\|L2\|L3\|L4 [--facts FILE] [--root DIR] [--json]` | Compare the ledger with live PR heads or local branch ancestry. Use the level recorded for that run. |
-| `run summary --run-dir DIR [--facts FILE] [--out FILE]` | Write the run summary. The default file is `summary.md`. Supplied facts are marked as reported. |
+| `run summary --run-dir DIR [--facts FILE] [--out FILE]` | Write the run summary. The default file is `summary.md`. Supplied facts are marked as reported. Pre-admission route-outs use the ledger's `declined` records. The summary keeps the recorded reason when no detail was supplied and omits stale route-outs after an admission, a different terminal outcome or a peer claim. |
 | `run read-latest-summary [--root DIR]` | Find the most recently modified run summary. Read the returned path for a summary over 8 KiB. |
 | `run close --run-dir DIR --stop-reason TOKEN [--git-only]` | Check terminal outcomes, reconcile protected actions, close the ledger and save evidence. Exit 3 for unfinished work, except for a recorded Sentry abort. `--git-only` requests run anchors. |
 

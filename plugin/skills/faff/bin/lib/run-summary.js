@@ -501,34 +501,56 @@ function renderRunSummary(input, deps) {
     }
     // A7: routed out, by class.
     const routedOut = field(verdicts, "routed_out");
-    const routedClasses = keysOf(routedOut).filter((k) => arr(field(routedOut, k)).length > 0);
-    const routedLedger = idsWith("routed-out");
+    // A route-out before admission has only a decline record. A later admission,
+    // outcome or peer claim supersedes that observation and any stale reported class.
+    const routeVisible = (id) => {
+        const outcome = field(outcomeById, id);
+        if (outcome !== undefined)
+            return outcome === "routed-out";
+        return !arr(admitted).includes(id) && field(field(declined, id), "reason") !== "claimed-by-peer";
+    };
+    const reportedRoutes = new Map();
+    for (const cls of keysOf(routedOut)) {
+        const rows = arr(field(routedOut, cls)).filter(row => routeVisible(str(field(row, "id")) ?? "?"));
+        if (rows.length)
+            reportedRoutes.set(cls, rows);
+    }
+    const routedClasses = [...reportedRoutes.keys()];
+    const declineReasons = new Map();
+    for (const id of keysOf(declined).sort()) {
+        const reason = str(field(field(declined, id), "reason"));
+        if (id.trim() && reason?.trim() && routeVisible(id) && field(outcomeById, id) === undefined)
+            declineReasons.set(id, reason);
+    }
+    const routedLedger = [...idsWith("routed-out"), ...declineReasons.keys()];
     if (routedClasses.length > 0 || routedLedger.length > 0) {
         L.push("");
         L.push("## Routed out (not built — needs human action)");
+        const routeLine = (id, reported, detail = declineReasons.get(id)) => {
+            const g = glossOf(id);
+            const context = g.text ? g : titleOf(id);
+            const why = detail === undefined ? "" : ` — ${factText(detail)}`;
+            return label(`- ${factText(id)}${context.text}${why}`, reported || context.reported);
+        };
         const covered = new Set();
         for (const cls of ["gap-blocked", "circular-blocked", "repeat-parked"].filter((c) => routedClasses.includes(c)).concat(routedClasses.filter((c) => !["gap-blocked", "circular-blocked", "repeat-parked"].includes(c)))) {
-            const rows = field(routedOut, cls);
-            if (!Array.isArray(rows))
+            const rows = reportedRoutes.get(cls);
+            if (!rows)
                 continue;
             L.push("");
             L.push(`${factText(cls)}${cls === "repeat-parked" ? " ⚠" : ""} (${rows.length})${REPORTED}`);
             for (const row of rows) {
                 const id = str(field(row, "id")) ?? "?";
                 covered.add(id);
-                const g = glossOf(id);
-                const detail = str(field(row, "detail"));
-                L.push(`- ${factText(id)}${g.text}${detail === undefined ? "" : ` — ${factText(detail)}`}${REPORTED}`);
+                L.push(routeLine(id, true, str(field(row, "detail"))));
             }
         }
         const rest = routedLedger.filter((id) => !covered.has(id));
         if (rest.length > 0) {
             L.push("");
             L.push(`unclassified (${rest.length})`);
-            for (const id of rest) {
-                const g = glossOf(id);
-                L.push(label(`- ${factText(id)}${g.text}`, g.reported));
-            }
+            for (const id of rest)
+                L.push(routeLine(id, false));
         }
     }
     // A8: resolve-attempts.

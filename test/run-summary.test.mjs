@@ -673,3 +673,12 @@ test("malformed or foreign checkpoint receipts do not supply a PR number", () =>
     assert.doesNotMatch(out, /PR #99/);
   }
 });
+
+test("a hold recorded as a decline does not invent a route-out requiring intervention", () => {
+  const fx = buildRun({ ledger: { declined: { TEMP: { reason: "ineligible" }, WAIT: { reason: "blocked" } } } });
+  const out = render(fx, F({ reasons: { WAIT: "upstream delivery" } }));
+  assert.doesNotMatch(out, /## Routed out/);
+  assert.match(out, /## Not admitted: 2/);
+  assert.match(out, /- TEMP — ineligible/);
+  assert.match(out, /- WAIT — upstream delivery/);
+});

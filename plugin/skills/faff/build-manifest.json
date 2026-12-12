@@ -6,7 +6,7 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "727d92597fb0bef4af3cc3e16b540374b1644678fff01fa6906a7c1c46712ca0"
+    "tsconfig.json": "02da9356954df1d66020bc4e500f23c67de30be92959c2fe87bc5ba7ae14a25d"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
@@ -92,7 +92,8 @@
     "bin/lib/run.ts": "11716b6f9df1d48fb6368e07e9cc7bf99e4ed175896fc1888f4fbaaf540bd6a2",
     "bin/lib/shipped-closeout.ts": "1b95c627ab8517801c2f99de3c8576d4a9ae7a19d8303a00d0861389fa9bf6b0",
     "bin/lib/slot-authoring.ts": "8204bcc6316d905fbc58c595862cd2247ce01fe1152a3edeb271c33e3adec95e",
-    "bin/lib/spec-commit.ts": "2f547cd3fb7a21977c4630ec9696840e982883e0f7b9c03cab84f42edfbcd792",
+    "bin/lib/spec-capture.ts": "0231c06b7168bef11627fb5c00717d327dba9c0333b4d4ca845ad091845634ab",
+    "bin/lib/spec-commit.ts": "d209a238e0d1806c1be5321882e70d9c86b283b257d13698d0626923b4fbd641",
     "bin/lib/spec-judge-sequence.ts": "aa4ab94142bef27d14d0a37fa6197a11aa58490044a7d468e88423afdb7a51e6",
     "bin/lib/spec-review-admission.ts": "ec50a79223467a81ddf8d68adaedd732b984203726aece8640d44456a3f11d07",
     "bin/lib/spec-review-dispatch.ts": "df788eb430c7fc17bc923b32c20314210fda8f1988824019cf95fceb588e157d",
@@ -184,7 +185,8 @@
     "bin/lib/run.js": "ec9a4e86238626c17b2b3b66753bc5c02bd790a37aa60c8180c6bb6e10769069",
     "bin/lib/shipped-closeout.js": "3c016c8fdcbee0b94498f4ccae6fc2cd179bf4972b79b70115381e421fe99931",
     "bin/lib/slot-authoring.js": "d977e73afef4a74bcb5c67d16ea081bb894c51331e548f6717525c5fc857eee5",
-    "bin/lib/spec-commit.js": "4c11c15f7baf74162e3a625b1008378e0db4a4d1bacd45e4af44fcdea3cbc194",
+    "bin/lib/spec-capture.js": "94c3318dadb25142f3040b52ffa322368d4f92f210bab754f72c0b6a3562697b",
+    "bin/lib/spec-commit.js": "cf037bc9a495e20946889efd54f2a4b26dafd6fd052b50a0daeaf80beb1ce2fe",
     "bin/lib/spec-judge-sequence.js": "9568699a5403e775775c09e88ed1d673b5873759d04b62417cb53c0783451063",
     "bin/lib/spec-review-admission.js": "93ce4340c5c7d0ebf006ca38676456d8a53c696725ae3670932456fc33cff457",
     "bin/lib/spec-review-dispatch.js": "a911b7e43ad2ca5eecb09c79e27e7af7174187b520e079fccc4f21c53621f0af",
@@ -196,5 +198,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "b4e051bab07e2f27f9a19865eb5c3b30904592eeb4f4321a078c5d964916e160"
+  "output_digest": "8e1510ed73e46206498b70083979c45dfee00043adf25c425e2762a284780bb3"
 }

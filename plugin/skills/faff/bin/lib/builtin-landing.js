@@ -6,12 +6,13 @@ exports.cmdBuiltinLanding = cmdBuiltinLanding;
 const node_fs_1 = require("node:fs");
 const node_path_1 = require("node:path");
 const node_child_process_1 = require("node:child_process");
+const merge_delivery_receipt_1 = require("./merge-delivery-receipt");
 const { parseArgs } = require("./argv");
 const { mergeRecordPath } = require("./merge-gate-floor");
-const usage = "faff merge land-default --execute --run-dir DIR --issue ID --level L1|L2|L3|L4 (--pr N | --local [--base B] [--branch R]) [--custody-verdict FILE --custody-verdict-sha256 SHA]";
+const usage = "faff merge land-default --execute [--require-shipped] --run-dir DIR --issue ID --level L1|L2|L3|L4 (--pr N | --local [--base B] [--branch R]) [--custody-verdict FILE --custody-verdict-sha256 SHA]";
 const values = ["--run-dir", "--issue", "--level", "--pr", "--base", "--branch", "--custody-verdict", "--custody-verdict-sha256"];
 const flags = Object.fromEntries(values.map(key => [key, { arity: 1 }]));
-const spec = { flags: { ...flags, "--execute": { arity: 0 }, "--local": { arity: 0 } }, positionals: { min: 0, max: 0 } };
+const spec = { flags: { ...flags, "--require-shipped": { arity: 0 }, "--execute": { arity: 0 }, "--local": { arity: 0 } }, positionals: { min: 0, max: 0 } };
 function error(stage, detail, status = 2) {
     return { status, stdout: "", stderr: `faff merge land-default (${stage}): ${detail.trim()}\n` };
 }
@@ -74,7 +75,18 @@ function runBuiltinLanding(args, run, checkReplay = require("./merge-authorize")
             return error("observe", observed.stderr || observed.stdout, 2);
     }
     const receipt = run(["merge-gate", "delivery-receipt", "--merge-exit", String(gate.status)], gate.stdout);
-    return { ...receipt, stderr: gate.stderr + receipt.stderr };
+    const result = { ...receipt, stderr: gate.stderr + receipt.stderr };
+    if (!v["--require-shipped"] || result.status !== 0)
+        return result;
+    const expected = (0, merge_delivery_receipt_1.deliveryReceipt)(gate.stdout, gate.status);
+    if (result.stdout !== expected.stdout)
+        return error("delivery receipt", "receipt disagrees with gate, reconcile before retrying\n" + result.stderr);
+    if (gate.status !== 0)
+        return { ...result, status: 1 };
+    const { contractData } = require("./contract-defs-delivery").contractDeliveryOutcome(expected.outcome);
+    if (!expected.outcome.corroborated || contractData?.outcome !== "shipped" || contractData.conformant !== true)
+        return error("delivery receipt", "merge observed but delivery unconfirmed, reconcile before retrying\n" + result.stderr);
+    return result;
 }
 function cmdBuiltinLanding(args) {
     const result = runBuiltinLanding(args, (argv, input) => {

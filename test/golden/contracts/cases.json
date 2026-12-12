@@ -130,20 +130,6 @@
  },
  {
   "contract": "delivery-outcome",
-  "name": "missing-confirmation",
-  "input": "{\"outcome\":\"shipped\"}",
-  "expectExit": 1,
-  "expectStdout": {
-   "outcome": "failed",
-   "reason": "unconfirmed merge/deploy",
-   "conformant": false,
-   "violations": [
-    "shipped is not corroborated by the producer's result \u2014 coerced to failed"
-   ]
-  }
- },
- {
-  "contract": "delivery-outcome",
   "name": "boundary-coerce-failed",
   "input": "{\"merged\":true,\"deploy_ok\":true}",
   "expectExit": 1,
@@ -1396,5 +1382,19 @@
   "input": "{\"proposition_id\": \"p-01\", \"outcome\": \"ESCALATE_UNCERTAIN\", \"rationale\": \"x\", \"correction\": null, \"synthesis_sources\": [], \"prd_gap_citation\": \"\"}",
   "expectExit": 2,
   "expectStderrIncludes": "fail-loud"
+ },
+ {
+  "contract": "delivery-outcome",
+  "name": "missing-confirmation",
+  "input": "{\"outcome\":\"shipped\"}",
+  "expectExit": 1,
+  "expectStdout": {
+   "outcome": "failed",
+   "reason": "unconfirmed merge/deploy",
+   "conformant": false,
+   "violations": [
+    "shipped is not corroborated by the producer's result \u2014 coerced to failed"
+   ]
+  }
  }
 ]

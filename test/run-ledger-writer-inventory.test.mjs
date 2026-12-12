@@ -89,6 +89,27 @@ test("run-ledger.js: init-interactive mint, record-outcome, capture-capability a
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test("dispatch-record.js: one metered, annotated wave outcome on a minted run", () => {
+  const root = gitRepo();
+  try {
+    const mint = faff(["run-ledger", "init-self-drain", "--mode", "full", "--root", root, "--json"]);
+    assert.equal(mint.code, 0, mint.err);
+    const runDir = JSON.parse(mint.out).run_dir;
+    writeLedger(runDir, {...ledgerOf(runDir), admitted:["FAFF-1"]});
+    const held = faff(["integrity-digest","snapshot","--run-dir",runDir,"--events"], {cwd:root});
+    assert.equal(held.code, 0, held.err);
+    const r = faff(["dispatch","record-return","--run-dir",runDir,"--issue","FAFF-1",
+      "--outcome","retry-later","--rework-turns","0"], {cwd:root, input:held.out, env:budgetFixture(root).env});
+    assert.equal(r.code, 0, r.out + r.err);
+    const ledger = ledgerOf(runDir);
+    assert.equal(ledger.owner.status, "running");
+    assert.equal(ledger.outcomes["FAFF-1"], "parked");
+    assert.deepEqual(ledger.review_outage_pending, ["FAFF-1"]);
+    assert.ok(ledger.budget.tokens_at_last_event.input > 0);
+    assertValid(runDir, "dispatch record-return", r.err);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("run-ledger.js: init-self-drain mint", () => {
   const root = gitRepo();
   try {
@@ -280,7 +301,7 @@ test("the set of modules calling mutateLedgerUnderLock equals the inventory", ()
     .filter((f) => codeLines(f).some((l) => /\bmutateLedgerUnderLock\(/.test(l.code)))
     .map((f) => path.basename(f, ".js"))
     .sort();
-  assert.deepEqual(callers, ["budget", "bundle-recover", "dispatch-verify", "events", "graft-admit", "lights-out", "park-reconsider", "resumecheck", "run-close", "run-ledger", "run-open", "run-record-prd", "run-wave-consult", "sentry"]);
+  assert.deepEqual(callers, ["budget", "bundle-recover", "dispatch-record", "dispatch-verify", "events", "graft-admit", "lights-out", "park-reconsider", "resumecheck", "run-close", "run-ledger", "run-open", "run-record-prd", "run-wave-consult", "sentry"]);
 });
 
 test("no non-selftest code writes run-ledger.json except the serialiser and the bundle-recover restore", () => {

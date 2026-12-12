@@ -178,10 +178,12 @@ test("start spawns a detached poller that SURVIVES the parent's return (the ADR-
     run_id: "RUN-POLL", level: "L3", admitted: [], outcomes: {},
     owner: { status: "running", started_at: isoAgo(5), last_heartbeat: isoAgo(1) },
   });
+  let pid;
   try {
     const r = run(["sentry-poller", "start", "--run-dir", runDir, "--interval-secs", "1", "--json"]);
     assert.equal(r.code, 0);
     const j = JSON.parse(r.out);
+    pid = j.pid;
     assert.equal(j.spawned, true);
     assert.ok(Number.isInteger(j.pid));
     // `run` (the CLI invocation above) has already returned — the spawned child
@@ -193,7 +195,9 @@ test("start spawns a detached poller that SURVIVES the parent's return (the ADR-
     assert.ok(Number.isFinite(Date.parse(h.started_at)));
   } finally {
     run(["sentry-poller", "stop", "--run-dir", runDir]);
-    await waitUntil(() => true, { timeoutMs: 1500 });
+    if (Number.isInteger(pid) && pid > 0) {
+      assert.ok(await waitUntil(() => !pidAliveProbe(pid)), "poller still alive after stop");
+    }
     rmSync(root, { recursive: true, force: true });
   }
 });
@@ -203,16 +207,21 @@ test("start is idempotent on a live pid — a second start spawns no second proc
     run_id: "RUN-POLL", level: "L3", admitted: [], outcomes: {},
     owner: { status: "running", started_at: isoAgo(5), last_heartbeat: isoAgo(1) },
   });
+  let pid;
   try {
-    const first = JSON.parse(run(["sentry-poller", "start", "--run-dir", runDir, "--interval-secs", "5", "--json"]).out);
+    const first = JSON.parse(run(["sentry-poller", "start", "--run-dir", runDir, "--interval-secs", "1", "--json"]).out);
+    pid = first.pid;
     assert.equal(first.spawned, true);
-    const second = run(["sentry-poller", "start", "--run-dir", runDir, "--interval-secs", "5", "--json"]);
+    const second = run(["sentry-poller", "start", "--run-dir", runDir, "--interval-secs", "1", "--json"]);
     assert.equal(second.code, 0);
     const j2 = JSON.parse(second.out);
     assert.equal(j2.already_running, true);
     assert.equal(j2.pid, first.pid);
   } finally {
     run(["sentry-poller", "stop", "--run-dir", runDir]);
+    if (Number.isInteger(pid) && pid > 0) {
+      assert.ok(await waitUntil(() => !pidAliveProbe(pid)), "poller still alive after stop");
+    }
     rmSync(root, { recursive: true, force: true });
   }
 });

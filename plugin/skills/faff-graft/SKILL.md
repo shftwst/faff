@@ -480,31 +480,9 @@ When invoked autonomously (by `/faff-beep-boop`), follow the shared autonomous c
 
 ### Resolve-attempt before park
 
-In autonomous mode, before parking on `needs-decision-first` / `gap-blocked` / `circular-blocked` verdicts (read from `.faff/runs/<run-id>/automation-verdicts.md` if available, otherwise compute inline per gateway → **Automation-routing verdict (fixed)**), run a **resolve-attempt** as specified in gateway → **Autonomous Mode Contract → Resolve-attempt before park**.
+Use the available `.faff/runs/<run-id>/automation-verdicts.md` or compute the gateway's fixed routing verdict inline. For autonomous `needs-decision-first`, `gap-blocked` and `circular-blocked`, apply **Resolve-attempt before park** in the already loaded `faff/references/autonomous.md`. For a Punt, run `faff decisions match --punt "<topic>" --json` first. A hit gives the entry ID, choice and rationale for the required tracker citation. Follow the shared appetite limits, decision and audit wording. `repeat-parked`, destructive operations and side effects outside the PR flow go straight to park.
 
-Behaviour per verdict (full rules in gateway):
-
-- `needs-decision-first` — **first** consult the decisions register: `faff decisions match --punt "<Punt topic>"` against the committed `docs/decisions.md`. A single confident match is a citation, not an inference — proceed implementing its `chosen` value and write the register-hit audit-trail comment (below); this consult does not count against the Bounded read budget. No match / ambiguous → fall through: re-read the Punt section, check codebase conventions, check spec-internal `Chosen:` markers, check related shipped issues. Proceed if a single clear answer falls out with high confidence; park if multiple defensible answers or the choice is architectural.
-- `gap-blocked` — determine whether the named external dep is load-bearing or precautionary. Proceed if precautionary; park if load-bearing.
-- `circular-blocked` — determine whether one cycle edge is defensive-not-load-bearing. Proceed by serialising the remaining edges if so; park if every edge is load-bearing.
-
-`repeat-parked` gets **no** resolve-attempt — the pattern itself is the signal. Always park. The register consult pre-empts only the **first** park on a matched punt; it adds no resolve-attempt to `repeat-parked`.
-
-**Bounded.** Read at most 3 files outside the spec's named scope at `medium` appetite, 5 at `high` — per the gateway's appetite-scaled bound. Beyond that → park.
-
-**Audit trail (always).** When a resolve-attempt proceeds, write a tracker comment on the issue using this format:
-
-> _Faff autonomous resolve-attempt:_ The spec flagged this as `[verdict + marker]` but [the reasoning from codebase / spec / context]. Proceeding with [the inferred answer]. **If this is wrong, comment on this PR before merge and faff will re-park.**
-
-A register-driven proceed writes the citation variant instead:
-
-> _Faff autonomous resolve-attempt (decisions register):_ The spec flagged this as `Punt: pino vs winston`. The committed decisions register entry `logging-library` records `Chosen: pino` (Rationale: pino is the house structured-JSON logger). Proceeding per that human-ratified precedent. **If this is wrong, comment on this PR before merge and faff will re-park.**
-
-Also write `.faff/runs/<run-id>/ISSUE-XX/resolve-attempt.md` capturing: original marker, files inspected, reasoning, inferred answer.
-
-**Calibration write.** If the PR is subsequently flipped to draft by a human comment, or reverted post-merge within 7 days, write to `.faff/calibration/wrong-inferences/<ISSUE-ID>.md` (or `.faff/calibration/post-merge-reverts/<ISSUE-ID>.md`) per gateway → **Autonomous Mode Contract → Calibration log**.
-
-**What this does NOT do.** Does not bypass existing safety boundaries. Side-effects-outside-PR-flow still park unconditionally. Destructive operations still park unconditionally.
+Write the original marker, files inspected, reasoning and answer to `.faff/runs/<run-id>/ISSUE-XX/resolve-attempt.md`. If a human correction returns the PR to draft, log `.faff/calibration/wrong-inferences/<ISSUE-ID>.md`. For a post-merge revert within seven days use `.faff/calibration/post-merge-reverts/<ISSUE-ID>.md` (shared **Calibration log**).
 
 **Park protocol:** shared — see the sibling `faff/references/park.md`. Summary: WIP commit, **flip PR to draft**, tracker comment with cause, `faff-parked` tag, `.faff/logs/…` entry. (Draft status is the signal that a human needs to look — non-draft PRs are fair game for auto-merge.)
 

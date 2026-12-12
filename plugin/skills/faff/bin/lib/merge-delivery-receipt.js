@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.deliveryReceipt = deliveryReceipt;
 exports.cmdDeliveryReceipt = cmdDeliveryReceipt;
 // === region:factory — format a completed merge-gate receipt for the default ship producer ===
 const argv = require("./argv");
@@ -13,12 +14,11 @@ function isReceipt(value) {
         "merged" in value && typeof value.merged === "boolean" &&
         "blockers" in value && Array.isArray(value.blockers) && value.blockers.every((b) => typeof b === "string");
 }
-function readReceipt() {
+function parseReceipt(text) {
     try {
-        const raw = readStdinCapped(VALIDATE_MAX_BYTES);
-        if (raw.over)
+        if (Buffer.byteLength(text) > VALIDATE_MAX_BYTES)
             return null;
-        const body = JSON.parse(raw.text);
+        const body = JSON.parse(text);
         return isReceipt(body) ? body : null;
     }
     catch {
@@ -38,6 +38,16 @@ function delivery(receipt, exit, precondition) {
         receipt.blockers.find((line) => line.trim()) ?? "merge not confirmed by the receipt";
     return { outcome: "failed", reason, corroborated: false };
 }
+// The landing caller must be able to compare an entire receipt to the
+// observed gate without maintaining a second parser for this wire format.
+function deliveryReceipt(text, exit, precondition) {
+    const receipt = parseReceipt(text);
+    const outcome = delivery(receipt, exit, precondition);
+    const body = receipt ? JSON.stringify(receipt) + "\n" : "";
+    const stdout = `merge-gate exit: ${exit}\n` + body +
+        "```faff-contract:delivery-outcome\n" + JSON.stringify(outcome) + "\n```\n";
+    return { stdout, outcome };
+}
 function cmdDeliveryReceipt(args) {
     const { values, errors } = argv.parseArgs(args, spec);
     if (errors.length)
@@ -49,11 +59,13 @@ function cmdDeliveryReceipt(args) {
         process.stderr.write(usage + "\n");
         return 2;
     }
-    const receipt = readReceipt();
-    const outcome = delivery(receipt, Number(code), reason);
-    process.stdout.write(`merge-gate exit: ${Number(code)}\n`);
-    if (receipt)
-        process.stdout.write(JSON.stringify(receipt) + "\n");
-    process.stdout.write("```faff-contract:delivery-outcome\n" + JSON.stringify(outcome) + "\n```\n");
+    let text = "";
+    try {
+        const raw = readStdinCapped(VALIDATE_MAX_BYTES);
+        if (!raw.over)
+            text = raw.text;
+    }
+    catch { /* Unreadable input produces the unavailable receipt. */ }
+    process.stdout.write(deliveryReceipt(text, Number(code), reason).stdout);
     return 0;
 }

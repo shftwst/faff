@@ -537,6 +537,123 @@ function dispatchFixture(t, options) {
   return { ...f, baseline: line(baseline), verifyMember: verify };
 }
 
+const priorEvidence = () => ({
+  issue: ISSUE, ac_sha256: sha(AC_BODY), review_verdict_sha256: sha(RV_BODY), human_only_acs_sha256: sha(HO_BODY),
+});
+
+function recheck(f, args = [], manifest = JSON.stringify(f.baseline)) {
+  return runCli(["dispatch", "verify-member", "--run-dir", f.runDir, "--issue", ISSUE, "--against-ledger", ...args],
+    { cwd: f.root, input: manifest, env: { ...process.env, FAFF_WORKER_TIMING: "1" } });
+}
+
+test("merge recheck reads the last persisted member claim without recording or repeating timing", (t) => {
+  const entry = priorEvidence();
+  const f = dispatchFixture(t, { ledger: { evidence_persisted: [
+    { ...entry, ac_sha256: sha("old") }, entry, { ...entry, issue: "ISSUE-2", ac_sha256: sha("other") },
+  ] } });
+  const before = snapshot(f.runDir);
+  const result = recheck(f);
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(line(result), {
+    scope: "member", issue: ISSUE, verdict: "agree", park_cause: null, tampered_paths: [], evidence_persisted: entry,
+  });
+  assert.deepEqual(snapshot(f.runDir), before);
+});
+
+test("merge recheck refuses return or record flags, absent stdin and an absent ledger", (t) => {
+  const f = dispatchFixture(t);
+  for (const extra of [["--record"], ["--return", "null"], ["--return", goodClaim()]]) {
+    const result = recheck(f, extra);
+    assert.equal(result.code, 2);
+    assert.match(result.stderr, /usage: faff dispatch verify-member/);
+  }
+  for (const manifest of ["", "{}", JSON.stringify(f.baseline)]) {
+    const result = recheck(f, [], manifest);
+    assert.equal(result.code, 2);
+    assert.equal(line(result).scope, "run");
+  }
+});
+
+test("merge recheck stops on a changed ledger before reading even a malformed member claim", (t) => {
+  const f = dispatchFixture(t, { ledger: { evidence_persisted: [priorEvidence()] } });
+  writeFileSync(join(f.runDir, "run-ledger.json"), JSON.stringify({ evidence_persisted: [{ issue: ISSUE, ac_sha256: "bad" }] }));
+  unlinkSync(join(f.issueDir, AC));
+  const result = recheck(f);
+  assert.equal(result.code, 1);
+  assert.equal(line(result).scope, "run");
+  assert.deepEqual(line(result).tampered_paths, ["run-ledger.json"]);
+  assert.equal(line(result).evidence_persisted, undefined);
+});
+
+test("merge recheck cannot use a ledger substituted after the run check", (t) => {
+  const f = dispatchFixture(t, { ledger: { evidence_persisted: [priorEvidence()] } });
+  // The replacement ledger would authenticate the changed AC file if the
+  // member check trusted a second read without binding it to the held hash.
+  const replacement = { evidence_persisted: [{ ...priorEvidence(), ac_sha256: sha("changed") }] };
+  writeFileSync(join(f.issueDir, AC), "changed");
+  const lib = join(import.meta.dirname, "..", "plugin", "skills", "faff", "bin", "lib");
+  const child = spawnSync(process.execPath, ["-e", `
+    const [lib, dir, issue, replacement] = process.argv.slice(1);
+    const custody = require(lib + "/integrity-digest");
+    const verify = custody.diffAgainstManifest;
+    custody.diffAgainstManifest = (...args) => {
+      const paths = verify(...args);
+      require("node:fs").writeFileSync(dir + "/run-ledger.json", replacement);
+      return paths;
+    };
+    process.exitCode = require(lib + "/dispatch-verify").cmdVerifyMember([
+      "--against-ledger", "--run-dir", dir, "--issue", issue,
+    ]);
+  `, lib, f.runDir, ISSUE, JSON.stringify(replacement)], {
+    cwd: f.root, encoding: "utf8", input: JSON.stringify(f.baseline),
+  });
+  assert.equal(child.status, 1, child.stderr);
+  assert.equal(line(child).scope, "run");
+  assert.deepEqual(line(child).tampered_paths, ["run-ledger.json"]);
+  assert.equal(f.against().code, 0, "the swapped pair agrees if checked without the held baseline");
+});
+
+test("both executors use the gateway recheck before the custody verdict and ship", () => {
+  const skills = join(import.meta.dirname, "..", "plugin", "skills");
+  const gateway = readFileSync(join(skills, "faff", "references", "l4.md"), "utf8");
+  const procedure = gateway.slice(gateway.indexOf("7. **Run the merge above the cut"));
+  const recheck = procedure.indexOf("faff dispatch verify-member --against-ledger");
+  const record = procedure.indexOf("--record-result");
+  const ship = procedure.indexOf("--custody-verdict-sha256");
+  assert.ok(recheck > 0 && recheck < record && record < ship);
+  for (const name of ["faffter-noon-concurrency-sequential", "faffter-dark-concurrency-parallel"]) {
+    const skill = readFileSync(join(skills, name, "SKILL.md"), "utf8");
+    assert.match(skill, /obligation 7.*faff\/references\/l4\.md/);
+    assert.doesNotMatch(skill, /evidence verify-return --against-ledger/);
+  }
+});
+
+test("merge recheck matches the ledger verifier for changed, missing and unclaimed evidence", (t) => {
+  for (const name of [AC, RV, HO, null]) {
+    const f = dispatchFixture(t, { ledger: { evidence_persisted: name ? [priorEvidence()] : [] } });
+    if (name === RV) unlinkSync(join(f.issueDir, name));
+    else if (name) appendFileSync(join(f.issueDir, name), " ");
+    const expected = f.against();
+    const actual = recheck(f);
+    assert.equal(actual.code, 1, actual.stderr);
+    assert.equal(actual.code, expected.code);
+    const body = line(actual);
+    assert.equal(body.scope, "member");
+    for (const field of ["verdict", "tampered_paths", "park_cause", "evidence_persisted"]) {
+      assert.deepEqual(body[field], line(expected)[field]);
+    }
+  }
+});
+
+test("merge recheck reports a malformed persisted digest as unavailable, never as agreement", (t) => {
+  const f = dispatchFixture(t, { ledger: { evidence_persisted: [{ ...priorEvidence(), human_only_acs_sha256: "bad" }] } });
+  const result = recheck(f);
+  assert.equal(result.code, 2);
+  assert.equal(line(result).scope, "member");
+  assert.match(line(result).park_cause, /malformed human_only_acs_sha256/);
+  assert.deepEqual(line(result).tampered_paths, []);
+});
+
 test("dispatch verify-member agrees with the independent member check and writes nothing on replay", (t) => {
   const f = dispatchFixture(t);
   const expected = line(f.verify(goodClaim())).evidence_persisted;

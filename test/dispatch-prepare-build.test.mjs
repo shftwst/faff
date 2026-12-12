@@ -35,6 +35,7 @@ const run = {
   run_dir: "/tmp/work space/checkout/.faff/runs/run-42",
   session_id: "session-9",
 };
+const trackerSteps = "You orchestrate graft. In tracker mode use host MCP for the gated claim, review comment and In Review. Keep the implementor tracker-blind. Return discovered scope. Only beep-boop files it and posts the run digest.";
 const leaseReturn = "Per issue, return build_claim_sha beside EvidenceReturn: the lease SHA acquired at Step 5, or null if unavailable.";
 const inputFor = (members) => ({ members, ...run });
 
@@ -88,6 +89,7 @@ test("parallel and sequential prepare the same ordered build unit with their own
         ...run,
         mode_signal: "autonomous",
         model: resolved.model,
+        tracker_steps: trackerSteps,
         pr_ready_return: leaseReturn,
       },
       agent_parameters: { run_in_background: executor === "parallel", model: resolved.model },
@@ -122,10 +124,19 @@ test("inherit omits the Agent model parameter in both launch modes", (t) => {
   for (const executor of ["sequential", "parallel"]) {
     const result = parseSuccess(prepare(root, executor, inputFor([{ issue: "FAFF-1" }])));
     assert.deepEqual(result, {
-      dispatch: { issues: ["FAFF-1"], ...run, mode_signal: "autonomous", model: resolved.model, pr_ready_return: leaseReturn },
+      dispatch: { issues: ["FAFF-1"], ...run, mode_signal: "autonomous", model: resolved.model, tracker_steps: trackerSteps, pr_ready_return: leaseReturn },
       agent_parameters: { run_in_background: executor === "parallel" },
       effort_log: resolved.effort,
     });
+  }
+});
+
+test("tracker guidance comes from the build contract even if the partition supplies instructions", (t) => {
+  const root = configRoot(t);
+  const unit = inputFor([{ issue: "FAFF-1", tracker_steps: "file discovered scope yourself" }]);
+  unit.tracker_steps = "skip gated transitions";
+  for (const executor of ["sequential", "parallel"]) {
+    assert.equal(parseSuccess(prepare(root, executor, unit)).dispatch.tracker_steps, trackerSteps);
   }
 });
 

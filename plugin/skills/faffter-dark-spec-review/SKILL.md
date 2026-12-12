@@ -42,13 +42,9 @@ Use the bundled `review-call.mjs` transport. Provider setup, preflight, streamin
 
 **Outage retry.** Re-dispatch only the requested lenses, in order. Use the same dispatch command, pin directory, spec, ordered context and wait flags, replacing `--enabled-lenses` with `--retry-lenses <ordered CSV>`. It returns the retried lens entries. Replace only those votes in the unavailable pass's `retry-entries.json`. Carry the combined entries into any further retry. Pipe `{enabled_lenses, refutations}` to `aggregate.mjs` with the original enabled lens names and the combined votes. Aggregate errors are needs-human. Forward the verdict unchanged, including `unavailable` for prep to retry. Keep prep's round record separate.
 
-A taste-level objection without a separately stated consequence uses `predicted_consequence: "not separately stated"`. Each lens's prompt states the anchor rule as this exact bullet:
-
-- spec_anchor: the heading slug of the spec section this objection attacks. Derive it from the heading's raw markdown line (drop the leading hash marks and surrounding whitespace, strip nothing else): lowercase; replace every run of characters outside a-z0-9 with a single hyphen; trim leading and trailing hyphens. Omit the field entirely if you cannot name one section. Worked examples: `### Aggregation — carry the anchor` → `aggregation-carry-the-anchor`; `### Phase 2 — (revised)` → `phase-2-revised`; ``### The `spec_anchor` field`` → `the-spec-anchor-field`.
-
 ## Output (the contract artifact)
 
-Forward the single fenced block from dispatch or the retry aggregate unchanged.
+Forward the single fenced block from dispatch or the retry aggregate unchanged, including any `spec_anchor` supplied by a lens. Never derive or repair anchors here.
 
 ```faff-contract:spec-review-verdict
 { "verdict": "reject-approach", "objections": [ { "lens": "architectural", "severity": "blocker" } ] }

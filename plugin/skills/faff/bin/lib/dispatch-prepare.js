@@ -62,6 +62,7 @@ function prepareBuild(unit, executor, root, resolve) {
     return {
         ...(wave === undefined ? {} : { description_tag: "faff-build-wave:" + wave }),
         dispatch: { issues: [...issues], run_id, run_dir, session_id, mode_signal: "autonomous", model: resolved.model,
+            tracker_steps: "You orchestrate graft. In tracker mode use host MCP for the gated claim, review comment and In Review. Keep the implementor tracker-blind. Return discovered scope. Only beep-boop files it and posts the run digest.",
             pr_ready_return: "Per issue, return build_claim_sha beside EvidenceReturn: the lease SHA acquired at Step 5, or null if unavailable." },
         agent_parameters: { run_in_background: executor === "parallel", ...(resolved.model === "inherit" ? {} : { model: resolved.model }) },
         effort_log: resolved.effort,

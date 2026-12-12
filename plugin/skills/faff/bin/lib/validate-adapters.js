@@ -62,7 +62,7 @@ const SKILL_LINE_CAP = 600;                       // per-file SKILL.md line cap 
 // baseline prints a non-failing RATCHET advisory — lower it to lock the reduction, exactly like
 // SKILL_LINE_BASELINE. The bare-/faff faff/SKILL.md baseline drops from 1170 to its post-split size.
 const KERNEL_LINE_BASELINE = 331;
-const SKILL_LINE_BASELINE = { faff: 62, "faff-beep-boop": 567, "faff-graft": 513, "faff-prep": 521 };
+const SKILL_LINE_BASELINE = { faff: 62, "faff-beep-boop": 567, "faff-graft": 506, "faff-prep": 521 };
 // FAFF-884: the turn-survival anchor-phrase lint, generalised from the hard-coded
 // `name === "faff-graft"` branch to a data-driven PER-SKILL map. Each skill anchors
 // on the literal phrases its OWN prose genuinely carries (the three faff-graft phrases

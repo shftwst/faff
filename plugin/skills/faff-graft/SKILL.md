@@ -61,35 +61,28 @@ Keep separate todos through AC verification, holdout, review, PR and merge. Acco
 
 **Step 1: Get Issue Details**
 
-Query the issue tracker for the issue. If cancelled or archived per the shared rule, refuse and stop. Otherwise extract:
-- Issue identifier
-- Title
-- Current status
-- Suggested branch name (if the tracker provides one)
-- **Labels** — the issue's label set, captured from this same `get_issue` response (no extra round-trip). Step 2's facts object needs them.
-
-If the issue doesn't exist, tell the user and stop.
+Use a live tracker `get_issue`. Stop on missing, cancelled or archived issues. Take ID, title, status, optional suggested branch and all labels from this same response.
 
 **Step 2: Check prep gate**
 
-**Resolve tracker availability first (gateway → Tracker availability resolution).** Before deciding "no spec", resolve tracker-vs-git-only per the shared rule — honour a `tracking.tracker` pin (`faff tracker probe`), discover the connector before concluding absence (the deferred-tool-harness case), and resolve the mode **once** here for the rest of this graft. A `pinned` tracker is **never** downgraded to git-only on tool-invisibility.
+**Resolve tracker availability first.** Apply **Tracker availability resolution** and **Spec discovery** in `faff/references/tracker.md`. Resolve once for this graft. Honour `tracking.tracker` via `faff tracker probe` and discover deferred tools. Never downgrade a pin. For configured or pinned but unreachable trackers (including prep `attached:true`), report `reachable:false`, never git-only or missing spec.
 
-Check the issue for an attached spec. Follow the shared **Spec discovery** rule in the sibling `faff/references/tracker.md` — look in tracker comments, the main description/body, committed `docs/` paths, and (git-only mode) the `.faff/specs/<issue-id>.md` store. A hit in any of those counts as the spec. Per that rule, **a description is never a spec**: a hit in the description/body counts only when it is an actual formalised spec. Never build straight from a description, and never skip prep because it "reads clear".
+Check comments, body (formalised spec only), committed docs and, in git-only mode, `.faff/specs/<ISSUE>.md`. A description alone never bypasses prep.
 
-**Capture the spec.** Save it, exactly as read, to `.faff/graft/<ISSUE>/captured-spec.md` in the main checkout (git-only mode: a byte copy of `.faff/specs/<ISSUE>.md`), before the worktree exists. Steps 4 and 8 read this file and never the tracker text again. Copy, never summarise: both commands compare against this file.
+**Capture the spec.** Before worktree creation copy the exact bytes to `.faff/graft/<ISSUE>/captured-spec.md` in the main checkout. Steps 4 and 8 compare against this file without fetching the spec again.
 
-**Admit (one command).** Build the facts object from Step 1's `get_issue` — the at-the-gate read (gateway → **Re-ground before gate**), never a snapshot carried from an earlier read — and run `faff graft admit`. It reads no tracker: it runs eligibility, `next`, the claim check, the intake guard and (autonomous) admissibility in-process, records their decision captures when a run dir resolves, and writes nothing else.
+**Admit (one command).** Pipe Step 1's live facts as JSON on stdin (gateway → **Re-ground before gate**). Never reuse queue facts. The CLI rechecks eligibility, `next`, claim, intake and autonomous admissibility locally, writing only decision captures when a run resolves.
 
 ```bash
 # facts: {issue, status (the normalised `faff next --status` enum), labels: [<Step-1 labels>],
 #         spec: {found, confidence: none|low|medium|high}, externally_blocked (an open blocker),
 #         claimed_at (latest transition INTO In Progress, else null),
 #         tracker: {mode: tracker|git-only, configured, pinned, reachable}}
-"$faff" graft admit --mode <interactive|autonomous> --facts <facts-file> \
+"$faff" graft admit --mode <interactive|autonomous> --facts - \
   --spec-file "$repo_root/.faff/graft/<ISSUE>/captured-spec.md" --json
 ```
 
-`--mode autonomous` whenever graft runs autonomously (the same fact Step 9 forwards); the command reads `$FAFF_SESSION_ID` and `$FAFF_RUN_DIR` itself. A tracker that is configured or pinned but could not be reached this session (the prep marker saying `attached:true` included) goes in as `reachable: false`: never as "no spec", never silently as git-only. Route on `disposition`:
+Use the same mode as Step 9 (`--mode autonomous` for dispatched builds). The CLI reads `$FAFF_SESSION_ID` and `$FAFF_RUN_DIR`. Route by `disposition`.
 
 | `disposition` | Interactive | Autonomous |
 |---|---|---|
@@ -99,7 +92,7 @@ Check the issue for an attached spec. Follow the shared **Spec discovery** rule 
 | `excluded` | Stop and report `reason` (`blocked` is an open external blocker) | Return `needs-human`, citing `reason` |
 | `ineligible`, `blocked`, `inadmissible`, `claimed-by-peer` | (autonomous only) | Return that token; log `reason` to `.faff/runs/<run-id>/ISSUE-XX/graft.md` |
 
-A non-zero exit — `tracker-unreachable`, `claim-store-unavailable`, malformed facts, an unreadable spec file — refuses before Step 3: interactive surfaces the `reason`; for `tracker-unreachable` the remedy is to make the connector reachable (or run the harness's tool discovery) and re-invoke `/faff-graft`, never to re-prep a spec that already exists. Autonomous returns `ineligible` and logs the `reason`. Every refusal here is pre-worktree, never `parked`, and never enters the run-ledger `admitted` array. Graft never adds `faff-automate` and never runs `intake-record` to pass its own check.
+On any nonzero exit, surface `reason` interactively or log it and return `ineligible` autonomously. For `tracker-unreachable`, restore or discover the connector and retry graft without re-prepping. Every refusal stops before worktree creation, outside ledger `admitted`, never `parked`. Never add `faff-automate` or run `intake-record` to pass admission.
 
 **Build-time premise-superseded gate (both modes, pre-worktree).** A *fourth* build-entry judgement, about the *work* not the *permission*: are this issue's deliverables already merged to `main` by other tickets, so there is nothing to build? This is graft's **producer** for the `superseded` run-ledger outcome whose consumer is already shipped (runcheck vocabulary, `reconcileSuperseded`, run-summary bucket, beep-boop step-11.5's `supersession.json` read) — the honest counterpart of prep's premise-superseded PARK, which stays **human-gated and unchanged**: the two are complementary (prep = *pre-admission*, tracker-heuristic, park for a human scrap/keep call; this gate = *at-build*, `main`-verified, auto-close). It runs only after `faff graft admit` returns `proceed`, and **before Step 3** — a superseded issue needs no worktree/branch/spec-commit, and the agent is still in the main checkout (which *is* `main`), so it verifies delivery directly. **Fail-closed:** close **only** on a confirmed, non-empty set of delivering tickets whose deliverable is observed present on `main`; any uncertainty (surface not confirmably delivered, no verifiable ticket, only-partial coverage) is a NONE no-op → Step 3 proceeds to a normal build unchanged (an ordinary build pays only a cheap surface check).
 
@@ -455,7 +448,7 @@ When invoked autonomously (by `/faff-beep-boop`), follow the shared autonomous c
 
 **Entry:** assumes issue exists, is not cancelled/archived, **is automation-eligible** (gateway → **Automation eligibility**), has a valid spec, and a dedicated worktree is already prepared (per-issue worktree isolation per the gateway → **Worktree policy**; the `concurrency` slot relies on it for parallel runs).
 
-**Admission backstop.** A not-eligible or inadmissible issue should never reach autonomous graft (beep-boop's build queue screens both first), but graft is the build chokepoint: Step 2's `faff graft admit --mode autonomous` re-checks eligibility, the claim, intake and admissibility mechanically and refuses before any worktree per its routing table. Never adds `faff-automate`.
+**Admission backstop.** Even after queue screening run Step 2's `faff graft admit --mode autonomous` before creating the worktree.
 
 **Build-time premise-superseded close-path.** The pre-worktree **Build-time premise-superseded gate** (Step 3, above) runs here too: on a `main`-verified, non-empty delivering-ticket set it auto-closes (no human prompt) — writes `supersession.json`, moves the issue **Done**, opens **no PR**, returns `superseded-done` (admitted work → `superseded` bucket); any uncertainty → NONE → the flow below builds normally.
 

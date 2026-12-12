@@ -169,6 +169,9 @@ test("scenario: a judge admit writes pass with admitted_by, and refuses without 
   const doc = f.verdict();
   assert.equal(doc.signal, "pass");
   assert.equal(doc.admitted_by, "build-judge");
+  const receipt = f.write(["--judge-admitted", "--json"]);
+  assert.equal(receipt.code, 0, receipt.stderr);
+  assert.deepEqual(JSON.parse(receipt.stdout), { written: f.verdictPath, signal: "pass", rounds_total: 2, findings_count: 2 });
   assert.equal(byTitle(doc, "leaks fd").disposition, "open");
   assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass");
 });
@@ -566,4 +569,72 @@ test("the review contract refuses a nonconformant fenced pass before recording i
   assert.equal(JSON.parse(checked.stdout).conformant, false);
   assert.equal(existsSync(f.verdictPath), false);
   assert.notEqual(f.cli(["contract", "spec-review-verdict"], fence).code, 0);
+});
+
+
+test("review-verdict --json returns only the summary of the written redacted document", (t) => {
+  const f = fixture(t);
+  writeFileSync(join(f.root, ".faffrc.yaml"), `andon:\n  token: ${SECRET}\n`);
+  recordAll(f, [
+    { signal: "fail", findings: [{ ...A, title: `rotate ${SECRET}` }, B] },
+    { signal: "pass", findings: [] },
+  ]);
+  const legacy = f.write();
+  assert.equal(legacy.code, 0, legacy.stderr);
+  assert.equal(legacy.stdout, `${f.verdictPath}\n`);
+  const before = readFileSync(f.verdictPath, "utf8");
+  const w = f.write(["--json"]);
+  assert.equal(w.code, 0, w.stderr);
+  const doc = f.verdict();
+  assert.deepEqual(JSON.parse(w.stdout), {
+    written: f.verdictPath, signal: doc.signal, rounds_total: doc.rounds_total, findings_count: doc.findings.length,
+  });
+  assert.deepEqual([doc.signal, doc.rounds_total, doc.findings.length], ["pass", 2, 2]);
+  assert.equal(readFileSync(f.verdictPath, "utf8"), before);
+  assert.ok(!before.includes(SECRET));
+  assert.ok(!w.stdout.includes(SECRET) && !w.stdout.includes("leaks fd"));
+  assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass");
+  writeFileSync(f.verdictPath, JSON.stringify({ ...doc, signal: "fail" }));
+  assert.equal(readReviewVerdict(f.runDir, ISSUE), "fail", "the merge floor still reads the artifact independently");
+});
+
+test("review-verdict --json preserves empty park and terminal-only modes", (t) => {
+  for (const signal of ["needs-human", "unavailable"]) {
+    const f = fixture(t);
+    const w = f.write(["--json", "--park", signal]);
+    assert.equal(w.code, 0, w.stderr);
+    assert.deepEqual(JSON.parse(w.stdout), { written: f.verdictPath, signal, rounds_total: 0, findings_count: 0 });
+  }
+  const f = fixture(t);
+  const w = f.cli(["evidence", "write", "review-verdict", "--terminal-only", "--json", "--run-dir", f.runDir, "--issue", ISSUE], JSON.stringify({ signal: "pass", findings: [] }));
+  assert.equal(w.code, 0, w.stderr);
+  assert.deepEqual(JSON.parse(w.stdout), { written: f.verdictPath, signal: "pass", rounds_total: 1, findings_count: 0 });
+});
+
+test("review-verdict --json never emits a receipt for refused input, missing judge admission or persistence failure", (t) => {
+  const f = fixture(t);
+  for (const flags of [["--json"], ["--json", "--judge-admitted"]]) {
+    const w = f.write(flags);
+    assert.equal(w.code, 1, w.stderr);
+    assert.equal(w.stdout, "");
+    assert.ok(!existsSync(f.verdictPath));
+  }
+  recordAll(f, [{ signal: "pass", findings: [] }]);
+  mkdirSync(f.verdictPath);
+  const failed = f.write(["--json"]);
+  assert.equal(failed.code, 2, failed.stderr);
+  assert.equal(failed.stdout, "");
+});
+
+
+test("review-verdict --json leaves an old verdict intact without reporting it after a failed rewrite", (t) => {
+  const f = fixture(t);
+  recordAll(f, [{ signal: "pass", findings: [] }]);
+  assert.equal(f.write().code, 0);
+  const before = readFileSync(f.verdictPath, "utf8");
+  writeFileSync(join(f.issueDir, "review-rounds", "round-1.json"), "not json");
+  const failed = f.write(["--json"]);
+  assert.equal(failed.code, 1, failed.stderr);
+  assert.equal(failed.stdout, "");
+  assert.equal(readFileSync(f.verdictPath, "utf8"), before);
 });

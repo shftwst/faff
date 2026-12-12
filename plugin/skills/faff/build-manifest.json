@@ -6,7 +6,7 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "02da9356954df1d66020bc4e500f23c67de30be92959c2fe87bc5ba7ae14a25d"
+    "tsconfig.json": "6762cf3f63af2a8ee44ff0b72705dee768372a8e8601b9658535fc1edb841cc4"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
@@ -32,6 +32,7 @@
     "bin/lib/discovered-scope-plan.ts": "b14b2936c204deae4d84b3bf9b2a8d7c95a9fe812181b8b8424677f77bd58c24",
     "bin/lib/dispatch-prepare.ts": "6c3f8dd59c2f9441279d52b2d335ac8ec31ae4dea40dd071fc98cf3f02d9e639",
     "bin/lib/dispatch-producer.ts": "9bce2b04b40a6aafa8846813cf4d3a9919d66d0aade4d6a45f61a4f1e3d8f5fd",
+    "bin/lib/dispatch-record.ts": "46e2f38a4df9427887b5f2d51d1d75afdb692fff54c45c035418f8dcc50fa572",
     "bin/lib/dispatch-verify.ts": "f03319c245127992e6cedf381914b9363dc20f7ef82a6f5baa775362647d1b70",
     "bin/lib/gates-failure-detail.ts": "7ba5e1c9fe55812a88c435decc399f3c373ec7ed93ba483bfeb570e387a61009",
     "bin/lib/gates-progress.ts": "1b6a6a24ee5c19de679f18d85defef0871e8dcaef0a140f854e19a2001fc8394",
@@ -80,7 +81,7 @@
     "bin/lib/run-prepare-wave.ts": "1d77ced0916c5d27befb15d45c378732c2c026b989d7cca4f1074ac6fde1bfe9",
     "bin/lib/run-request-metrics.ts": "89a0e9e76ff7344b7cbe487195ad20b8981d16b8b9fa69a020edf88eccefd89e",
     "bin/lib/run-request-store.ts": "36dd82c02a4b8ee3a4c8c5bc4e70853c8271c6cbc8b3c7e0039e70ebb11ef30c",
-    "bin/lib/run-return-map.ts": "1352d201369738f29fe6ce5cf35534efece9694dae2436199240ed90e894a723",
+    "bin/lib/run-return-map.ts": "9251ba4c0bf9e67d4acfb8a5fd5f6519a5c16123b2c93fc6123ab576291cd9cc",
     "bin/lib/run-sdk-turns.ts": "d9dc0761d05fc7884c06124de2ea04058dda59a1d46365e4c0dddc7498a2673b",
     "bin/lib/run-sibling-snapshot.ts": "c864364ef70bc459241b9e8a8c8f4e4c179fa7fa43a4ab7663c86fb2fb4e0b0d",
     "bin/lib/run-stop-reason.ts": "7fa6e54373d5d51ec32b05ce238d18b2a8789bb11a6f2bb0991e0a807305b2e1",
@@ -125,6 +126,7 @@
     "bin/lib/discovered-scope-plan.js": "494f8b1c20aedde39545fe07863fb39e4923742cc6ae4b98557175572011b790",
     "bin/lib/dispatch-prepare.js": "ad8caa91fd48be72bc529d68135e7f0fa9e92e761559447014ff401d3668e98d",
     "bin/lib/dispatch-producer.js": "02a7383aa7b5e54c419a39a245dc73add195b295028ccbe94cb5d4897e6a10b9",
+    "bin/lib/dispatch-record.js": "27194fb284373ff9ea9f3ce2cc0c3f1c7b0f894d9cb0409a747bf5f85e4d2a5d",
     "bin/lib/dispatch-verify.js": "cbaae84563de00915d9c6ff0ace4895c66527a910c18c6319341c3e7ee11f9d2",
     "bin/lib/gates-failure-detail.js": "310d34dbce80c713fbd393c518cbf80b1ff6a96ae997c2e7405b49f828d2bb91",
     "bin/lib/gates-progress.js": "403f7af8db98e136131c60f71d9321156ab240e08556e1961d51bd52d34a3ba9",
@@ -173,7 +175,7 @@
     "bin/lib/run-prepare-wave.js": "dff6bb70ce4c1a04db2ee1640d0f5da48ed6485ba5e42226f5574960787a954c",
     "bin/lib/run-request-metrics.js": "c5ac4d6e37455a4d5d4dca45dc586fada0d6780f6f084d47a4c83525311b1e5e",
     "bin/lib/run-request-store.js": "df9aed96c700733cd39c214f057fd86e9c035a66458c27dbef8b93a6c9c68de4",
-    "bin/lib/run-return-map.js": "5d3e9b9b555879700e744df4d4cde5ac7abfda5a55cd6b88426007e4ac18ac48",
+    "bin/lib/run-return-map.js": "f8bf7210f72f6edc2d3941fbedf27f961663fb72d70c51da582edf828302629e",
     "bin/lib/run-sdk-turns.js": "9d9fd643220af85c318391a7cd698a28a6d457251041771da428504719e3421b",
     "bin/lib/run-sibling-snapshot.js": "a4fb5799c7d33c7fa3def6914c2d1d699a85f93453e4c1b422e5619eda16c5ce",
     "bin/lib/run-stop-reason.js": "8484ba45af4115d3925cd1ebbac8460b3d8d355dcd8e78bf745a4c2aad06cd37",
@@ -198,5 +200,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "8e1510ed73e46206498b70083979c45dfee00043adf25c425e2762a284780bb3"
+  "output_digest": "06614b8f5a34c9801c1e125146f6118c9a1727a5cf452499f3c9f7f700cdb78c"
 }

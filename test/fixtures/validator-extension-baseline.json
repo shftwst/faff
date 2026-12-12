@@ -63,6 +63,7 @@
   "golden:spec-judge-verdict:prd-boundary-conformant:76": "pass",
   "golden:spec-judge-verdict:prd-boundary-empty-citation-nonconformant:77": "pass",
   "golden:spec-judge-verdict:echoed-bad-lens-nonconformant:78": "pass",
+  "golden:delivery-outcome:missing-confirmation:80": "pass",
   "example:spec-readiness.bad.json": "fail",
   "example:spec-readiness.good.json": "pass",
   "verification:verification/commissaire-facade/v0.1/schema/accepted-under-contract.schema.json:verification/commissaire-facade/v0.1/schema/examples/accepted-under-contract.example.json": "pass",

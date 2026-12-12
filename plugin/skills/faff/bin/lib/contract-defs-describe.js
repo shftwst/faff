@@ -130,7 +130,7 @@ const CONTRACT_DESCRIBES = {
     ],
     coercions: [
       "an out-of-enum outcome → coerced to failed (never shipped)",
-      "outcome:shipped with corroborated:false → coerced to failed — an uncorroborated shipped claim is never trusted at face value",
+      "shipped requires explicit boolean corroborated:true from the native result. Missing, false or malformed confirmation yields failed",
       "not-ready or failed with an empty reason → conformant:false (exit 1)",
     ],
     producer_notes: [],

@@ -22,7 +22,7 @@ function computeDeliveryOutcome(extraction) {
     violations.push(`outcome ${JSON.stringify(outcome)} not in {shipped,not-ready,failed} — coerced to failed`);
     outcome = "failed";
     if (!reason) reason = "malformed delivery result coerced to failed";
-  } else if (outcome === "shipped" && extraction.corroborated === false) {
+  } else if (outcome === "shipped" && extraction.corroborated !== true) {
     violations.push("shipped is not corroborated by the producer's result — coerced to failed");
     outcome = "failed";
     if (!reason) reason = "unconfirmed merge/deploy";

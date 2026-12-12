@@ -1,29 +1,79 @@
-// Replace an exact confirmed copy only in the delegated correction scan.
+// Keep one complete approved spec in an active run's thread. Only a delegated
+// correction scan can replace the confirmed body itself with its local path.
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 
+function regular(file) {
+  const leaf = require("../skills/faff/bin/lib/leaf-read.js").readLeafNoFollow(file);
+  if (leaf.kind !== "regular") throw new Error("missing evidence");
+  return leaf.bytes;
+}
+
+function compactEarlierDraft(event, rows, marker, approved) {
+  const suffix = "spec-review: approve\n";
+  const text = approved.body;
+  if (marker.spec_produced !== true || marker.disposition ||
+      marker.reviewed_attachment?.staged_sha256 !== marker.spec_sha256 ||
+      !text.endsWith("\n" + suffix) || !/^> Spec: /m.test(text) ||
+      (text.match(/^spec-review:/gm) || []).length !== 1 || Buffer.byteLength(text) < 1024) return;
+  const original = text.slice(0, -suffix.length);
+  const matches = rows.filter(r => r?.body === original);
+  if (matches.length !== 1) return;
+  const draft = matches[0];
+  if (typeof draft.id !== "string" || !draft.id.trim() || rows.filter(r => r?.id === draft.id).length !== 1 ||
+      typeof draft.issueId !== "string" || !draft.issueId.trim() || draft.issueId !== approved.issueId ||
+      typeof draft.author?.id !== "string" || !draft.author.id.trim() || draft.author.id !== approved.author?.id ||
+      typeof draft.createdAt !== "string" || typeof approved.createdAt !== "string" ||
+      (draft.updatedAt != null && draft.updatedAt !== draft.createdAt) ||
+      (approved.updatedAt != null && approved.updatedAt !== approved.createdAt) ||
+      !(Date.parse(draft.createdAt) < Date.parse(approved.createdAt))) return;
+
+  // A marker can outlive both its producing session and run.
+  const run = marker.owner?.run_dir;
+  if (typeof event.session_id !== "string" || !event.session_id.trim() || typeof run !== "string" ||
+      run !== path.resolve(run) || path.dirname(run) !== path.resolve(event.cwd, ".faff/runs") ||
+      fs.realpathSync(run) !== path.join(fs.realpathSync(event.cwd), ".faff/runs", path.basename(run))) return;
+  const ledger = JSON.parse(regular(path.join(run, "run-ledger.json")));
+  if (ledger.run_id !== path.basename(run) || ledger.owner?.status !== "running" ||
+      ledger.budget?.measure_session_id !== event.session_id) return;
+
+  draft.body = `[Earlier draft. Exact text of comment ${rows.indexOf(approved) + 1} on this page without its final spec-review line.]`;
+  return true;
+}
+
 function replacement(event) {
   const issue = event.tool_input?.issueId;
-  if (event.agent_type !== "faff:check-corrections" || event.hook_event_name !== "PostToolUse" || !/^mcp__.+__list_comments$/.test(event.tool_name) ||
+  if (event.hook_event_name !== "PostToolUse" || !/^mcp__.+__list_comments$/.test(event.tool_name) ||
       typeof issue !== "string" || !/^[A-Za-z][A-Za-z0-9_]*-[0-9]+$/.test(issue)) return;
+  const scan = event.agent_type === "faff:check-corrections";
   const content = event.tool_response;
   if (!Array.isArray(content) || content.length !== 1 || content[0]?.type !== "text") return;
+  if (!scan && (!event.session_id || !content[0].text.includes("spec-review: approve"))) return;
   const page = JSON.parse(content[0].text);
-  if (!Array.isArray(page?.comments) || typeof page.hasNextPage !== "boolean") return;
+  const rows = !scan && Array.isArray(page) ? page :
+    typeof page?.hasNextPage === "boolean" && page.comments;
+  if (!Array.isArray(rows) || "error" in page || "errors" in page || page.isError || page.success === false) return;
+  // Preserve ambiguous JSON and numbers that would change on round trip.
+  const compact = content[0].text.replace(/"(?:[^"\\]|\\.)*"|\s+/g,
+    token => token.startsWith('"') ? JSON.stringify(JSON.parse(token)) : "");
+  if (JSON.stringify(page) !== compact) return;
   const { markerPath, confirmedSourcePath } = require("../skills/faff/bin/lib/prep-attach.js");
-  const marker = JSON.parse(fs.readFileSync(markerPath(event.cwd, issue), "utf8"));
+  const marker = JSON.parse(regular(markerPath(event.cwd, issue)));
   if (marker.issue !== issue || marker.mode !== "tracker" || marker.attached !== true || marker.confirmed_source !== true ||
-      typeof marker.comment_id !== "string" || !marker.comment_id) return;
-  const matches = page.comments.filter(row => row?.id === marker.comment_id);
+      typeof marker.comment_id !== "string" || !marker.comment_id.trim()) return;
+  const matches = rows.filter(row => row?.id === marker.comment_id);
   if (matches.length !== 1 || typeof matches[0].body !== "string") return;
   const file = confirmedSourcePath(event.cwd, issue);
-  const body = fs.readFileSync(file);
+  const body = regular(file);
   if (createHash("sha256").update(body).digest("hex") !== marker.spec_sha256 ||
+      matches[0].body !== body.toString("utf8") ||
       !body.equals(Buffer.from(matches[0].body, "utf8"))) return;
-  const receipt = `[Unchanged confirmed spec: ${path.relative(event.cwd, file)}]`;
-  if (Buffer.byteLength(receipt) >= body.length) return;
-  matches[0].body = receipt;
+  if (scan) {
+    const receipt = `[Unchanged confirmed spec: ${path.relative(event.cwd, file)}]`;
+    if (Buffer.byteLength(receipt) >= body.length) return;
+    matches[0].body = receipt;
+  } else if (!compactEarlierDraft(event, rows, marker, matches[0])) return;
   return [{ ...content[0], text: JSON.stringify(page) }];
 }
 

@@ -93,7 +93,7 @@ const VERIFY_SPEC = {
 };
 const COMMIT_USAGE = "usage: faff spec commit --issue ID --title TEXT --spec FILE --worktree DIR --run-dir DIR [--prep-root DIR] [--json]";
 const VERIFY_USAGE = "usage: faff spec verify --issue ID --spec FILE --worktree DIR [--run-dir DIR] [--criteria] [--json]";
-const SPEC_USAGE = `${COMMIT_USAGE}\n       ${VERIFY_USAGE}\n       faff spec --selftest`;
+const SPEC_USAGE = `faff spec capture --issue ID --receipt SHA256\n       ${COMMIT_USAGE}\n       ${VERIFY_USAGE}\n       faff spec --selftest`;
 
 // ---------------------------------------------------------------------------
 // Pure helpers.
@@ -352,7 +352,8 @@ function emit(res: SpecResult, json: boolean, verb: string): void {
 function cmdSpec(args: string[], deps?: SpecDeps): number {
   if (args.includes("--selftest")) return specSelftest();
   const verb = args[0];
-  if (verb !== "commit" && verb !== "verify") return usageError([{ code: "bad-value", detail: "expected a verb: commit or verify" }], SPEC_USAGE);
+  if (verb === "capture") return require("./spec-capture").cmdSpecCapture(args.slice(1));
+  if (verb !== "commit" && verb !== "verify") return usageError([{ code: "bad-value", detail: "expected a verb: capture, commit or verify" }], SPEC_USAGE);
   const isCommit = verb === "commit";
   const { values, errors } = parseArgs(args.slice(1), isCommit ? COMMIT_SPEC : VERIFY_SPEC);
   const usage = isCommit ? COMMIT_USAGE : VERIFY_USAGE;

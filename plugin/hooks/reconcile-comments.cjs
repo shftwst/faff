@@ -79,13 +79,22 @@ function replacement(event) {
     const receipt = `[Unchanged confirmed spec: ${path.relative(event.cwd, file)}]`;
     if (Buffer.byteLength(receipt) >= body.length) return;
     matches[0].body = receipt;
-  } else if (!compactEarlierDraft(event, rows, marker, matches[0])) return;
-  return [{ ...content[0], text: JSON.stringify(page) }];
+  } else {
+    const compacted = compactEarlierDraft(event, rows, marker, matches[0]);
+    const command = require("../skills/faff/bin/lib/spec-capture.js").captureHint(
+      event.cwd, issue, event.session_id, marker.comment_id, matches[0].body);
+    if (!command && !compacted) return;
+    return {
+      ...(command ? { additionalContext: `Graft only. If comment ${rows.indexOf(matches[0]) + 1} on this page is the selected live spec after checking all pages and corrections, use \`${command}\` in the main checkout to write captured-spec.md byte for byte. Chain the usual graft admit with &&. No manual copy on success.` } : {}),
+      ...(compacted ? { updatedMCPToolOutput: [{ ...content[0], text: JSON.stringify(page) }] } : {}),
+    };
+  }
+  return { updatedMCPToolOutput: [{ ...content[0], text: JSON.stringify(page) }] };
 }
 
 try {
   const result = replacement(JSON.parse(fs.readFileSync(0, "utf8")));
-  if (result) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", updatedMCPToolOutput: result } }));
+  if (result) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", ...result } }));
 } catch {
   // Unavailable proof or unrecognized data leaves the original MCP result intact.
 }

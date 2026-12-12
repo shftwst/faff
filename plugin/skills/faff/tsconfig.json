@@ -45,6 +45,7 @@
     "bin/lib/gates-progress.ts",
     "bin/lib/land.ts",
     "bin/lib/land-watch.ts",
+    "bin/lib/spec-capture.ts",
     "bin/lib/spec-commit.ts",
     "bin/lib/run-summary.ts",
     "bin/lib/run.ts",

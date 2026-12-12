@@ -92,3 +92,42 @@ Resolve tracker mode first. With a tracker, check all three sources in order:
 When multiple sources contain specs, use the most recently modified one and log the discrepancy. Report "no spec" only after every applicable check succeeds. On a failed read, surface the fault under **Tracker availability resolution**.
 
 In git-only mode check committed specs and the gitignored `.faff/specs/<gitkey>.md` store. Jot and plot mint the stable key with `faff queue-state new-key`. Prep writes the local spec there and graft commits it under the resolved spec directory. Reserve the local store for git-only mode.
+
+### Automation eligibility
+
+Use `faff eligible --issue "$issue"` with the fresh labels (one `--label` per name) and the current FAFF_RUN_DIR. It prints true for the configured automate label or a contained ticket filed by this converging run. Both verdicts exit 0. The filing receipt expires at run-end. Git-only tickets have no tracker status moves.
+
+- In autonomous prep/tidy, skip spec, refresh and promotion on `false`. When consulting `faff next` directly, pass `--not-eligible` for its `skip-ineligible` route. Autonomous `faff graft admit` already checks eligibility before build. Beep-boop may filter early. Queue skips stay out of the ledger's `admitted` array.
+- Explicit interactive `/faff-prep` and `/faff-graft` proceed through the usual gates. Note when the ticket is ineligible and leave its opt-in unchanged.
+- **Release / crank-up.** Only a human toggles the label in the tracker UI. Interactive jot, tidy and prep may suggest adding or removing the exact name from `faff labels`. Never write it through tracker MCP. `faff label add` and `remove` refuse both directions for this role. Cranking up restores eligibility for the next pass without promoting the issue.
+- Keep active ineligible work visible in maps, counts and diagnostics. WTF and tidy list it under **On hold**. **Parked work** records a blocker hit on an attempt. The same issue can appear in both. Tidy may clear a resolved park. Eligibility stays human-controlled. Apply the usual cancelled/archived exclusion.
+
+### Human curation is authoritative
+
+Human-set tracker priorities, groupings, sequence, milestones, releases, blockers and status govern the run (**Tracker as the lights-out control plane**). Before acting on an issue each pass, fetch its current state and human edits. Apply **Always pull fresh** at wave re-entry and `faff next`, prep's post-spec scan, tidy reconciliation and the **Live-thread reconciliation** verdict gate. A mid-run human resolution supersedes the prior snapshot.
+
+- Respect human ordering, grouping and blockers before computed priorities. The human priority band comes first; methodology may reorder within it.
+- Propose changes to human grouping, priority, sequence or parent and obtain confirmation. Jot/plot containers always require confirmation except for a loop-authored container inside the L4 run's admitted root PRD. This exception does not transfer authority over human-curated structure.
+- Explicit human instructions, including "ask first", override every appetite. Cancel/delete is forbidden autonomously even at `full`. Appetite governs execution past the spec gate.
+
+**Methodology choice.** Select delivery opinions together via `slots.methodology`. The agile-delivery bundle supplies value grouping, increment sequencing, outcome naming, merging work that must ship together and auto-grouping. Use the thematic default or a custom methodology for a team's own practice. Level recipes name the bundle.
+
+**Provenance.** Recognize faff control labels, stamped spec/park/resolve comments and `planned by /faff-plot` as faff-authored. Treat other structure as human-curated. Autonomous tidy handles its own stale labels and obvious orphans. Preserve human priorities and sequence.
+
+### Calibration log
+
+Append evidence to `.faff/calibration/<directory>/<issue-id>.md`:
+
+| Event | Directory | Record |
+|---|---|---|
+| Autonomous park completed interactively without questions | `over-cautious-parks` | Park reason, root cause and actual resolution from commit or PR |
+| Human overrides an autonomous resolve-attempt | `wrong-inferences` | Original marker, inferred answer and correction |
+| Autonomous shipment reverted within 7 days | `post-merge-reverts` | Shipped and revert SHAs, their diff and revert comments |
+| High appetite proceeds on medium confidence or widens the resolve threshold | `appetite-decisions` | Verdict, spec marker, inference, audit comment and eventual outcome (pass / human-overrode / post-merge-reverted) |
+| Low or medium appetite attaches and surfaces a medium-confidence spec without building | `held-decisions` | Verdict, spec marker, thin area, appetite and eventual resolution (resolved-as-flagged / changed-direction / waved-through-no-change) |
+
+Every tidy pass (or wtf if tidy did not run this pass) surfaces ≥4 events with the same root cause within 14 days. The separate repeat-park threshold for demoting Todo to Backlog is 3+ parks in 21 days. Both thresholds are fixed. Compare high-appetite decisions with overrides and reverts for overreach, and held decisions with eventual resolutions for unnecessary holds.
+
+Show the pattern, evidence and options. For example, four parks over logger choice all finished without questions after the project adopted pino. Suggest recognizing the precedent, refreshing affected specs with `/faff-prep --refresh`, or leaving the rules alone.
+
+Calibration is append-only and advisory. Never use it to decide a current issue or automatically change rules. Automatic appetite, spec or resolve-rule tuning using evaluator business-value or QA evidence remains unimplemented and requires the evaluator lane.

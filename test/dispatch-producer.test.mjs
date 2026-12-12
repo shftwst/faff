@@ -116,7 +116,10 @@ test("dispatch config and argument errors leave no handoff", t => {
 test("prep uses producer handoffs for spec, review and conditional architecture", () => {
   const prep = readFileSync(join(repoRoot, "plugin/skills/faff-prep/SKILL.md"), "utf8");
   assert.ok(prep.includes("faff dispatch prepare-producer architecture`"));
-  assert.ok(prep.includes("faff dispatch prepare-producer spec --open-marker <ISSUE>`"));
+  assert.ok(prep.includes("faff dispatch prepare-producer spec --open-marker <ISSUE> --shared-spec-files`"));
+  assert.ok(prep.includes("If nested, run `faff dispatch prepare-producer spec --in-context`"));
+  assert.ok(prep.includes("Omit `--shared-spec-files` for isolated or read-only Agents"));
+  assert.ok(prep.includes('On every return first run `faff inflightcheck --close --key "$open_marker"` if set'));
   assert.match(prep, /spec-review-lenses [^\n]*--handoff ordinary/);
   assert.match(prep, /prepare-producer architecture` \(add `--in-context` when prep is a subagent\)/);
 });
@@ -179,7 +182,7 @@ test("prep logs the worker review without printing it or continuing from missing
   const review = join(root, "self review.md");
   const prep_log = join(root, "prep log.md");
   const skill = readFileSync(join(repoRoot, "plugin/skills/faff-prep/SKILL.md"), "utf8");
-  const [, record] = skill.match(/`(test -s "\$spec"[^`]+)` before staging/);
+  const [, record] = skill.match(/`(test -s "\$spec"[^`]+)` with staging `--spec "\$spec"`\. Stop on failure\. Print neither file/);
   const run = (logPath = prep_log) => spawnSync("bash", ["-c", record + " && printf staged"], {
     encoding: "utf8", env: { ...process.env, spec, review, prep_log: logPath },
   });

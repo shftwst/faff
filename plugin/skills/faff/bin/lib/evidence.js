@@ -1524,6 +1524,10 @@ function claimFromLedger(issueDir, issue) {
   try { ledger = JSON.parse(fs.readFileSync(ledgerPath, "utf8")); } catch (e) {
     throw new WriterFault(`run-ledger.json is missing or does not parse (${e.code || "parse error"})`);
   }
+  return claimFromLedgerDocument(ledger, issue);
+}
+
+function claimFromLedgerDocument(ledger, issue) {
   if (!isObject(ledger) || (ledger.evidence_persisted !== undefined && !Array.isArray(ledger.evidence_persisted))) throw new WriterFault("run-ledger.json is not a ledger object");
   const entry = [...(ledger.evidence_persisted || [])].reverse().find((e) => isObject(e) && e.issue === issue);
   if (!entry) return { noClaim: true, returned: noClaimDigests() };
@@ -1738,7 +1742,7 @@ function cmdEvidence(args) {
 }
 
 module.exports = {
-  evidenceReturn, claimFromStdin, verifyReturn, CAPABILITIES, EVIDENCE_SPEC, SCHEMA_UNAVAILABLE_MARKER, SchemaUnavailable, WriterFault, acChecklistWriterViolations, announceSchemaUnavailable, anchoredAcChecklist,
+  evidenceReturn, claimFromStdin, claimFromLedgerDocument, verifyReturn, CAPABILITIES, EVIDENCE_SPEC, SCHEMA_UNAVAILABLE_MARKER, SchemaUnavailable, WriterFault, acChecklistWriterViolations, announceSchemaUnavailable, anchoredAcChecklist,
   anchoredTerminalReview, checkAnchorDir, classifySchemaChange, cmdEvidence, eventDataKeys, evaluateRunDirEventsSchema, evidenceSelftest, exitCodeFor,
   recordReviewRound, writeCollatedReviewVerdict,
   runWriter, guardWriterPaths, introducedViolations, logRecordChecker, evidenceDocumentFiles, manifestFileNames, noteSchemaUnavailable, preloadEvidenceSchemas,

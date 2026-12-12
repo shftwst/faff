@@ -9,14 +9,14 @@ const node_path_1 = require("node:path");
 const node_fs_1 = require("node:fs");
 const { parseArgs, usageError } = require("./argv");
 const { MANIFEST_VERSION, memberRels, diffAgainstManifest } = require("./integrity-digest");
-const { guardWriterPaths, claimFromStdin, verifyReturn } = require("./evidence");
+const { guardWriterPaths, claimFromStdin, claimFromLedgerDocument, verifyReturn } = require("./evidence");
 const { mutateLedgerUnderLock, atomicWriteSingleValueFile, redactLedgerDocument } = require("./heartbeat");
 const { appendEventRecord, walkPhysicalChain } = require("./events");
 const { readLeafNoFollow } = require("./leaf-read");
 const { rebaselineFold } = require("./integrity-digest");
-const usage = "usage: faff dispatch verify-member [--record] --run-dir DIR --issue ID --return JSON|null < held-manifest";
+const usage = "usage: faff dispatch verify-member --run-dir DIR --issue ID (--return JSON|null [--record] | --against-ledger) < held-manifest";
 const spec = {
-    flags: { "--record": { arity: 0 }, "--run-dir": { arity: 1 }, "--issue": { arity: 1 }, "--return": { arity: 1 } },
+    flags: { "--against-ledger": { arity: 0 }, "--record": { arity: 0 }, "--run-dir": { arity: 1 }, "--issue": { arity: 1 }, "--return": { arity: 1 } },
     positionals: { min: 0, max: 0 },
 };
 function object(value) {
@@ -127,11 +127,19 @@ function recordEntry(dir, manifest, entry) {
     }
     return next.manifest;
 }
+function tampered(issue, paths) {
+    console.log(JSON.stringify({ scope: "run", issue, verdict: "tampered", park_cause: "integrity-digest tampered — " + paths.join(", "), tampered_paths: paths }));
+    return 1;
+}
 function cmdVerifyMember(args) {
     const { values, errors } = parseArgs(args, spec);
     const dir = values["--run-dir"], issue = values["--issue"];
-    if (errors.length || !dir || !issue || values["--return"] === undefined)
+    const againstLedger = Boolean(values["--against-ledger"]);
+    const hasReturn = values["--return"] !== undefined;
+    if (errors.length || !dir || !issue || againstLedger === hasReturn || (againstLedger && values["--record"])) {
         return usageError(errors, usage);
+    }
+    let ledger;
     const started = new Date().toISOString();
     let manifest;
     let retry = false;
@@ -139,9 +147,19 @@ function cmdVerifyMember(args) {
         manifest = readManifest(dir);
         const paths = diffAgainstManifest(dir, manifest);
         retry = values["--record"] && paths.length === 1 && paths[0] === ledgerName;
-        if (paths.length && !retry) {
-            console.log(JSON.stringify({ scope: "run", issue, verdict: "tampered", park_cause: "integrity-digest tampered — " + paths.join(", "), tampered_paths: paths }));
-            return 1;
+        if (paths.length && !retry)
+            return tampered(issue, paths);
+        if (againstLedger) {
+            // Use the very bytes authenticated by the held digest. A second lookup
+            // by path after verification could read a different member claim.
+            const held = manifest.members[ledgerName];
+            if (!object(held) || held.present !== true || typeof held.sha256 !== "string") {
+                return unavailable("run", issue, "merge verification requires a held ledger");
+            }
+            const bytes = readBytes((0, node_path_1.join)(dir, ledgerName));
+            if (digest(bytes) !== held.sha256)
+                return tampered(issue, [ledgerName]);
+            ledger = JSON.parse(bytes.toString("utf8"));
         }
     }
     catch (err) {
@@ -149,9 +167,11 @@ function cmdVerifyMember(args) {
     }
     try {
         const issueDir = guardWriterPaths(dir, issue);
-        if (process.env.FAFF_WORKER_TIMING === "1")
+        if (!againstLedger && process.env.FAFF_WORKER_TIMING === "1")
             (0, run_timing_1.noteTiming)(dir, issue, "member-verify-start", started);
-        const claim = claimFromStdin(values["--return"], issue);
+        const claim = againstLedger
+            ? claimFromLedgerDocument(ledger, issue)
+            : claimFromStdin(values["--return"], issue);
         const { verdict, park_cause, tampered_paths, evidence_persisted } = verifyReturn(issueDir, issue, claim);
         if (retry && (verdict !== "agree" || !evidence_persisted))
             return unavailable("run", issue, "unconfirmed ledger change");

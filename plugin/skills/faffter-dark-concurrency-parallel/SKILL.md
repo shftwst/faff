@@ -18,7 +18,7 @@ concurrency_max: 4
 
 ## When it runs
 
-The beep-boop build pass uses this parallel executor under the gateway concurrency contract. Its seven obligations cover partition completion, collision ordering, ledger outcomes, merge gates, custody, evidence and dispatcher-side merge.
+Follow all seven obligations in `faff/references/l4.md`. At pass start emit the build-lane boundary once per obligation 7. Park on failure before dispatching any member.
 
 ## Concurrency cap
 
@@ -69,7 +69,7 @@ Step 3's between-units checkpoint uses `faff sentry check`'s **member-resolved**
 Parallel PRs' original green may predate a moving `main`. **Serialise and re-validate merges** in this **executor**, not the build subagent: each `pr-ready` return enters obligation 7's merge locus under one cross-member merge lock. **Once at pass start, before the first dispatch, emit the build-lane boundary** (`faff lane-boundary emit --run-dir <run_dir> --lane build`) so all merges read `dispatched` and require detective custody (gateway obligation 7). A non-zero emit parks the pass before any dispatch:
 
 1. **One merge at a time.** The executor takes a logical merge lock before running a `pr-ready` member's merge locus (only one merge runs at once); the other build subagents keep building.
-2. **Rebase onto latest `main`, then re-confirm green.** Before merging, the executor rebases (or merges `main` into) the member's PR branch and, once CI is green on the rebased head and still inside the lock, re-runs obligation 5's run-grain verify and then `faff evidence verify-return --against-ledger` (a non-zero exit of either parks the member, never merges; gateway obligation 7), immediately before it re-confirms the gateway merge floor on the rebased head — AC verification stays valid, CI must be **green on the rebased head**, review `pass` still stands, and **under the L4 lights-out signal the per-issue code-blind holdout must still return `meets-spec`** (the fourth floor condition, asserted last). **Then, still inside the lock, the executor produces the per-issue detective-custody verdict over obligation 5's held run-grain baseline (`integrity-digest verify --record-result`) on the rebased head and threads `--custody-verdict`/`--custody-verdict-sha256` into the `slots.ship` call** — a tamper/unavailable verdict parks the member, never merges (gateway obligation 7). Merging on pre-rebase green is forbidden under concurrency.
+2. **Rebase onto latest `main`, then re-confirm green.** Rebase the PR branch or merge `main` into it. Require green CI on the new head. Still inside the lock, run obligation 7 of `faff/references/l4.md` on that head. Re-verify against the ledger, assert AC, CI and review `pass`, then the code-blind holdout `meets-spec` under lights-out. Run the collision guard and produce the per-issue custody verdict from the held run baseline. A failed recheck or custody verdict parks the member. Ship only with both custody arguments. Never rely on pre-rebase green.
 3. **If the rebase conflicts** → a real collision the partition missed (two independents that turned out to share surface). The executor **re-dispatches** the member to resolve it on the rebased branch (a fresh build subagent, as _Resume-from-ledger_ does), or records the park if it can't be resolved autonomously. Then it releases the lock; the next ready member rebases against the now-updated `main`.
 4. **If CI fails after rebase** → a normal post-build CI failure — re-dispatch the member for one fix attempt if fixable, else record the park. The stale-green never reaches `main`.
 5. The executor releases the merge lock; the next ready `pr-ready` member takes it.
@@ -94,7 +94,7 @@ For `scope: member`, park only that member on failure. Siblings keep running and
 
 ## Merge above the cut (obligation 7 — placement here)
 
-A clean build returns `pr-ready`, not `shipped` — the merge no longer runs in the lane. For each `pr-ready` member, **after** the obligation-5 run-grain verify and the obligation-6 verify have passed for it, this executor runs the merge locus against the dispatcher-verified `ac-checklist.json` / `review-verdict.json`, **inside the _Rebase-before-merge_ serialisation above** (one member merges at a time under the merge lock, re-validated on the rebased head, with obligation 7's pre-merge re-verify in step 2): assert the floor, run the ADR/PRDR-collision guard, invoke `slots.ship` (`--pr`/`--issue`/`--run-dir`/`--level`) and route its `faff-contract:delivery-outcome`, and on `shipped` run the post-merge tail — then record the resulting `shipped` / `pr-open` / `parked` bucket. Any other returned token records as today, no merge. The floor, the routing, the ship handoff, and the fixed bucket completion are all the gateway's — see obligation 7.
+Only a verified `pr-ready` enters the merge lock above, after obligations 5 and 6 pass. The dispatcher owns obligation 7 through shipment, delivery routing and the `shipped` closeout and post-merge tail. Record the resulting bucket. Record other return tokens without merging.
 
 ## Rules
 

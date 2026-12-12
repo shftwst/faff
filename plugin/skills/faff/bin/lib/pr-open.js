@@ -669,7 +669,7 @@ function checkpointTransition(dir, issue, facts, acknowledge) {
                     process.stderr.write("effects declare failed: " + String(error) + "\n");
                 }
             }
-            return { action: "write", state: plan.state, operation: saved.operation };
+            return { action: "write", issue, pr: saved.pr, head: saved.head, state: plan.state, operation: saved.operation };
         }
         if (saved.phase === "pending") {
             saved.phase = "acknowledged";

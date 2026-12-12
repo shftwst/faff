@@ -1,5 +1,5 @@
 // FAFF-943 — heading-slug: the spec_anchor join key's single rule home, and the
-// prose-identity oracle holding the six producer files to the same canonical rule.
+// prose-identity oracle holding the five authoring prompts to the same canonical rule.
 //
 // Two halves:
 //   1. The pure rule (headingText extraction + headingSlug transform): the three worked
@@ -7,7 +7,7 @@
 //      kept), a matching slug, a missing field, and a no-match slug.
 //   2. The prose-identity oracle: the canonical bullet is READ out of the committed spec
 //      document (the `> spec_anchor:` blockquote — one physical source), asserted equal to
-//      this test's own literal, and then asserted verbatim in all six producer files (an
+//      this test's own literal, and then asserted verbatim in all five authoring prompts (an
 //      enumerated list, never a glob) together with all three worked examples as
 //      input-output pairs. A paraphrase anywhere in the chain goes red.
 import { test } from "node:test";
@@ -38,14 +38,13 @@ const WORKED_EXAMPLES = [
   ["The `spec_anchor` field", "the-spec-anchor-field"],
 ];
 
-// The six producer files — an enumerated literal list by exact path, never a glob: a
+// The five authoring prompts — an enumerated literal list by exact path, never a glob: a
 // renamed or added prompt file changes this list in the same diff or goes red here.
-const SIX_FILES = [
+const AUTHORING_PROMPTS = [
   "plugin/skills/faffter-dark-spec-review/refute-architectural.md",
   "plugin/skills/faffter-dark-spec-review/refute-infosec.md",
   "plugin/skills/faffter-dark-spec-review/refute-methodology.md",
   "plugin/skills/faffter-dark-spec-review/refute-qa.md",
-  "plugin/skills/faffter-dark-spec-review/SKILL.md",
   "plugin/skills/faffter-noon-spec-review/SKILL.md",
 ];
 
@@ -105,8 +104,8 @@ test("the canonical bullet in the committed spec document equals this test's lit
   assert.equal(quoted[0].replace(/^>\s*/, ""), CANONICAL_BULLET, "spec blockquote and test literal are byte-identical");
 });
 
-test("all six producer files carry the canonical bullet and all three worked examples verbatim", () => {
-  for (const rel of SIX_FILES) {
+test("all five authoring prompts carry the canonical bullet and all three worked examples verbatim", () => {
+  for (const rel of AUTHORING_PROMPTS) {
     const body = readFileSync(join(REPO, rel), "utf8");
     assert.ok(body.includes(CANONICAL_BULLET), `${rel}: canonical rule sentence (with its omit sentence) present verbatim`);
     for (const [text, slug] of WORKED_EXAMPLES) {
@@ -114,4 +113,10 @@ test("all six producer files carry the canonical bullet and all three worked exa
       assert.ok(body.includes(slug), `${rel}: worked-example output slug "${slug}" present`);
     }
   }
+});
+
+test("the L4 dispatcher forwards the supplied anchors without authoring one", () => {
+  const wrapper = readFileSync(join(REPO, "plugin/skills/faffter-dark-spec-review/SKILL.md"), "utf8");
+  assert.match(wrapper, /Forward the single fenced block from dispatch or the retry aggregate unchanged/);
+  assert.ok(!wrapper.includes(CANONICAL_BULLET));
 });

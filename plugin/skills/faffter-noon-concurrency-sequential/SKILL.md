@@ -22,7 +22,7 @@ Invoked by `/faff-beep-boop`'s build pass (full pipeline step 6 and explicit-lis
 
 When standalone, Read the sibling `faff/references/kernel.md` (the shared kernel) first, then the lane references this executor consumes — `faff/references/build.md` (Worktree policy) and `faff/references/l4.md` (the concurrency contract, Mechanism slot, and Evaluator lane).
 
-The `concurrency` slot contract is **fixed in the gateway** — see `faff/references/l4.md` → **Mechanism slot (`concurrency`)** → _The `concurrency` slot contract_. It defines every occupant's input (partition + per-issue build action + run ledger) and seven obligations — (1) build every partition issue, (2) serialise within a collision group and require a *dependency* blocker to have **merged** (else park the dependent), (3) record every terminal outcome to the run ledger using the fixed buckets, (4) never weaken the merge gate — AC + CI-green + review `pass`, **plus the L4 per-issue code-blind holdout `meets-spec`**, (5) bracket every graft dispatch with integrity-digest custody (snapshot, verify on return, tamper/unavailable parks the unit), (6) persist + verify the returned per-issue AC/review evidence, parking the unit on a mismatch, (7) run the merge above the cut — for each `pr-ready` member the dispatcher, not the lane, runs the merge locus and records the resulting bucket. This skill **refers back** to that contract; the recap here is non-normative and the gateway wins on any conflict. What follows is only *how this default discharges it*.
+The `concurrency` slot contract is fixed in the gateway. Follow every obligation in `faff/references/l4.md` → **Mechanism slot (`concurrency`)**. Never weaken the merge gate.
 
 ## How the default runs it
 

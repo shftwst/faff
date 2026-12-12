@@ -85,7 +85,7 @@ RECORD UserSession:
 
 **Design decisions:** every tradeoff table, "X vs Y" comparison, or architecture pick must conclude with a canonical marker per the spec contract:
 - `**Chosen:** X` / `**Decision:** X` — closed
-- `**Punt:** X or Y — needs human` — open, in "Open Questions" section. When the punt's class is clear, emit the optional `(decides: <owner>)` suffix per the gateway (`product | architecture | qa | security | any`, or a free-form handle); omit when ambiguous, never guess. The `faff-contract:spec-readiness` block is unchanged — a tagged punt still emits `{ "marker": "punt" }`.
+- `**Punt:** X or Y — needs human` starts a line or list item in Open Questions. Always suffix a known owner, e.g. `(decides: qa)`. Use `product`, `architecture`, `qa`, `security`, `any` or a handle. Omit the tag silently if unknown. JSON stays `{ "marker": "punt" }`.
 - `**Assumes:** X exists` — external dependency, in "Assumptions" section
 
 ### 4. HOW — Behavior
@@ -245,7 +245,7 @@ Follow sibling `faffter-noon-spec/SKILL.md` → _Self-review before returning_ *
 
 ## Contract artifact
 
-Emit the gateway's **Spec readiness (fixed)** JSON shape, including its `decisions` and `self_review` formats.
+Open the gateway's **Spec readiness (fixed)** JSON block with exactly ```` ```faff-contract:spec-readiness ````. Use its `decisions` and `self_review` formats.
 
 ## Rules
 

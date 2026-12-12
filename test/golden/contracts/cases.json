@@ -119,13 +119,27 @@
  {
   "contract": "delivery-outcome",
   "name": "valid",
-  "input": "{\"outcome\":\"shipped\"}",
+  "input": "{\"outcome\":\"shipped\",\"corroborated\":true}",
   "expectExit": 0,
   "expectStdout": {
    "outcome": "shipped",
    "reason": "",
    "conformant": true,
    "violations": []
+  }
+ },
+ {
+  "contract": "delivery-outcome",
+  "name": "missing-confirmation",
+  "input": "{\"outcome\":\"shipped\"}",
+  "expectExit": 1,
+  "expectStdout": {
+   "outcome": "failed",
+   "reason": "unconfirmed merge/deploy",
+   "conformant": false,
+   "violations": [
+    "shipped is not corroborated by the producer's result \u2014 coerced to failed"
+   ]
   }
  },
  {

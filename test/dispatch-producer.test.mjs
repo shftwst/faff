@@ -115,9 +115,8 @@ test("dispatch config and argument errors leave no handoff", t => {
 
 test("prep uses producer handoffs for spec, review and conditional architecture", () => {
   const prep = readFileSync(join(repoRoot, "plugin/skills/faff-prep/SKILL.md"), "utf8");
-  for (const lane of ["architecture", "spec"]) {
-    assert.ok(prep.includes("faff dispatch prepare-producer " + lane + "`"));
-  }
+  assert.ok(prep.includes("faff dispatch prepare-producer architecture`"));
+  assert.ok(prep.includes("faff dispatch prepare-producer spec --open-marker <ISSUE>`"));
   assert.match(prep, /spec-review-lenses [^\n]*--handoff ordinary/);
   assert.match(prep, /prepare-producer architecture` \(add `--in-context` when prep is a subagent\)/);
 });
@@ -275,5 +274,36 @@ test("combined review selection refuses missing chains and bad configuration wit
     const result = runCli(["spec-review-lenses", ...flags, "--root", root]);
     assert.equal(result.code, code, result.stderr);
     assert.equal(result.stdout, "");
+  }
+});
+
+test("ready spec producers pair the owned marker with private shared output paths", t => {
+  for (const occupant of ["faffter-noon-spec", "faffter-dark-nlspec", "team:spec"]) {
+    const root = project(t, "slots:\n  spec: " + occupant + "\n");
+    const scratch = project(t);
+    const env = { ...process.env, FAFF_SESSION_ID: "PREP", FAFF_RUN_DIR: join(root, ".faff/runs/prep"),
+      TMPDIR: scratch, TEMP: scratch, TMP: scratch };
+    const key = "EX-17";
+    const handoff = JSON.parse(output(runCli(["dispatch", "prepare-producer", "spec",
+      "--shared-spec-files", "--open-marker", key], { cwd: root, env })));
+    const inflight = join(root, ".faff/inflight");
+    if (occupant === "team:spec") {
+      assert.equal(handoff.validation, "validate");
+      assert.equal(handoff.open_marker, undefined);
+      assert.equal(handoff.output_files, undefined);
+      assert.ok(!readdirSync(join(root, ".faff")).includes("inflight"));
+      continue;
+    }
+    assert.equal(handoff.open_marker, key);
+    assert.equal(dirname(dirname(handoff.output_files.spec)), scratch);
+    const [scope] = readdirSync(inflight);
+    const dir = join(inflight, scope);
+    assert.deepEqual(readdirSync(dir), [key + ".json"]);
+    const marker = JSON.parse(readFileSync(join(dir, key + ".json"), "utf8"));
+    assert.equal(marker.describe, "spec");
+    assert.deepEqual(marker.owner, { run_dir: env.FAFF_RUN_DIR, session_id: "PREP" });
+    output(runCli(["inflightcheck", "--close", "--key", handoff.open_marker], { cwd: root, env }));
+    assert.deepEqual(readdirSync(dir), []);
+    assert.deepEqual(readdirSync(dirname(handoff.output_files.spec)), []);
   }
 });

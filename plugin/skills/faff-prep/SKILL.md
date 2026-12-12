@@ -12,7 +12,7 @@ Turn a vague ticket into something buildable.
 
 Faff-prep is an **orchestrator**: it owns tracker lifecycle and codebase exploration, **always delegates spec production to the `spec` slot** (default `faffter-noon-spec`), gates the result and manages attachment. It never drafts the spec body.
 
-**Methodology lens.** When a `methodology` slot is configured, prep appends a **`## Methodology critique`** block after the spec body (before any chaining gates), per gateway → **The `methodology` slot** (display convention).
+**Methodology lens.** When configured, append `## Methodology critique` after the spec body, before chaining gates (see **What Prep Produces**).
 
 ## Configuration
 
@@ -27,20 +27,20 @@ slots:
   spec: superpowers:brainstorming   # optional override; unset → faffter-noon-spec
 ```
 
-**Producer requirements (the slot contract relies on):** the `spec` skill must return a final confidence self-rating (`confidence: high|medium|low`), use the gateway Spec-readiness decision markers, and discharge its own quality bar. For `faffter-noon-spec`, that includes clean-context self-review (its `SKILL.md` → _Self-review before returning_). Prep gates on confidence; downstream `/faff-graft` and `/faff-beep-boop` distinguish closed decisions from open punts by the markers. A producer unable to self-rate is usable interactively, never autonomously; configure one that can (the default does).
+**Producer requirements:** return a final `confidence: high|medium|low`, use the gateway Spec-readiness decision markers, and meet the producer's quality bar (the default includes clean-context self-review). Prep gates on confidence; graft and beep-boop use the markers to distinguish closed decisions from punts. Producers unable to self-rate are interactive-only.
 
 ## Rendering
 
-All human-facing output, including spec-attach and park **comments** and terminal summaries, passes through the configured `rendering_adaptor` normalise pass **before it is printed or written** (gateway → **Rendering**, Universal-routing rule). Enumerable sets render as lists, never `·`/comma run-on paragraphs. Skill source files and `.faff/` logs are exempt.
+Normalise human-facing output, including comments and terminal summaries, through the configured `rendering_adaptor` before printing or writing (gateway → **Rendering**, Universal-routing rule). Render enumerable sets as lists, never `·`/comma run-ons. Skill sources and `.faff/` logs are exempt.
 
 ## What Prep Produces
 
-A single artifact: the **spec**. It answers two questions:
+The **spec** records:
 
 1. **What to build and why** — design decisions, architecture, interfaces, key technical choices with rationale
 2. **How do we know it's done** — acceptance criteria, concrete and testable
 
-The spec is high-level design, not step-by-step code changes, TDD cycles or exact commands. Implementation planning/execution belongs to the implementer (e.g., `superpowers:writing-plans`, `superpowers:subagent-driven-development`, or direct implementation).
+Keep implementation planning with the implementer: no step-by-step code changes, TDD cycles or exact commands in the high-level spec.
 
 **Methodology critique block (rendered only when a `methodology` skill is configured).**
 
@@ -50,7 +50,7 @@ The agile-delivery lens checks sizing (split independent concerns or merge insep
 
 ## Spec contract
 
-Every produced or refreshed spec must satisfy the **fixed spec-readiness contract in the gateway** (_Spec readiness (fixed)_): canonical decision markers (`**Chosen:**` / `**Punt:**` / `**Assumes:**`), marker rules, skimmable-not-coded style, confidence and provenance stamp. Pass the gateway's JSON example with the contract. Stage the result before attaching it. The retired `spec_adaptor` is replaced by producer-emitted, consumer-parsed conformance. Elsewhere, "_spec contract_" means this gateway contract.
+Every fresh or refreshed spec must satisfy gateway **Spec readiness (fixed)**: decision markers (`**Chosen:**` / `**Punt:**` / `**Assumes:**`) and their rules, skimmable-not-coded style, confidence and provenance. Pass that contract and its JSON example to the producer; stage before attach. "Spec contract" below means this producer-emitted, consumer-parsed contract.
 
 **Validation — the consumer-fold.** faff-prep is the consumer of the producer's `faff-contract:spec-readiness` block. `faff prep attach` runs the fold at stage: it locates the single block, parses it, adds `provenance_present` from the stamp it has just written, and runs the spec-readiness contract, the sole source of contract data. A producer that emitted no block yields `needs-judgement:no-readiness-block`: read the markers and confidence from the spec prose into extraction JSON (`{ confidence, decisions }`, the only surviving LLM seam), write it to a file, and stage again with `--extraction <file>`. Autonomous `invalid` → park; interactive `invalid` → add the missing markers and stage again.
 
@@ -225,29 +225,29 @@ What prep still owns around the producer's output:
 - **Logging.** Record each producer's findings and resolutions once, alongside prep's decisions. A missing review record is a process failure. Set `prep_log` to the run's `.faff/runs/<run-id>/ISSUE-XX/prep.md` whenever in a run. Outside a run, use `.faff/logs/YYYY-MM-DD/HHMMSS-prep-ISSUE-XX.md` for narrative logging or an empty value for `logging: essential`.
 - **The confidence gate** uses the staged rating: high promotes, medium attaches for review, low parks.
 
-**Refresh exemption.** On the stale-refresh path (Path 1 in autonomous), prep refreshes an already-vetted spec itself rather than re-invoking the producer — a scoped, annotated change, not a whole-cloth redraft — so the producer's self-review does not re-fire. If a refresh would require a whole-cloth redraft, prep re-invokes the producer (which self-reviews) instead — and because a redraft is fresh spec production, the conditional **Architecture proposal step** (below) runs first, exactly as on the fresh-spec paths (the superseded spec's own proposal block is what is being redrafted, so it does not count as the trigger's existing sibling proposal).
+**Refresh exemption.** On Path 1 stale-refresh, prep annotates an already-vetted spec itself, including narrowing-only changes; no producer self-review. A whole-spec redraft instead runs **Architecture proposal step** then the producer and its self-review. The superseded spec's proposal does not count as an existing sibling proposal for that trigger.
 
 ## Architecture proposal step (shared subroutine — conditional)
 
-Invoke this subroutine in interactive **Scenario A**, between explore Step 1 and spec dispatch Step 2, and autonomous **Path 2 (fresh-spec)** immediately before production. Decide whether architecture is needed; its proposal must reach downstream spec-review architectural and holdout env consumers **from the spec**, never out-of-band.
+Run between Scenario A explore Step 1 and spec dispatch Step 2, and immediately before Path 2 fresh production. Carry any proposal in the spec for downstream architectural review and holdout env consumers.
 
-1. **Trigger test (prose judgement, precision-biased).** Fire **only** when the issue + explore findings show **new-runnable-surface work** — a new runnable system, or a material change to the deployment shape (new service / app / deployable / datastore / runtime surface) — with **no established architecture to inherit**, **and** no current proposal already exists for the same system (a sibling spec in the same project already carrying a proposal block counts as existing — never dispatch a second proposer for one system). **Uncertain → do not fire**: skip, and prep proceeds exactly as today. This is deliberately the opposite bias from spec-review lens selection (recall-biased): a spurious proposal injects unfounded architecture prose into a spec, while a missed fire costs nothing beyond the status quo and is caught fail-closed by the downstream holdout gates.
+1. **Trigger test (precision-biased judgement).** Fire only when issue and explore findings establish a new runnable system or material deployment-shape change (new service, app, deployable, datastore or runtime surface), with no established architecture to inherit and no current proposal for that system. A sibling spec in the project carrying a proposal counts: never propose twice for one system. Uncertain → skip. Keep spec-review lens selection recall-biased; downstream holdout gates still fail closed.
 2. **On fire**, run `faff dispatch prepare-producer architecture` (add `--in-context` when prep is a subagent). Follow gateway → **Producer dispatch** with the issue/brief and explore findings. The occupant reads the infra profile.
 3. **Fold the result.** Locate the returned `faff-contract:architecture-proposal` block and pipe it to `faff contract architecture-proposal`:
-   - **exit 0** → pass the block + the producer's `## ADR promotion intent` section to the spec producer as input, with the instruction that the spec body carries the block **verbatim** — it must survive onto the attached spec, because downstream readers depend on it.
-   - **exit non-zero / no block** → **degrade**: proceed to spec production with no proposal and surface the failure loudly in prep's output. **Never park solely for this** — the proposal is an enrichment of spec production, not a gate; the gates that depend on its consequences (env-handle, holdout-verdict) already fail closed. In interactive mode a contract exit 1 may be retried once at the operator's discretion; autonomous mode never retries — degrade and continue.
+   - **exit 0** → pass the block and `## ADR promotion intent` to the spec producer; require the attached spec to carry the block **verbatim** for downstream readers.
+   - **exit non-zero / no block** → surface the failure loudly and continue without a proposal; never park solely for this enrichment. Env/holdout gates still fail closed. Interactive contract exit 1 may retry once at the operator's discretion; autonomous never retries.
 
 ## Decisions-register capture step (shared subroutine)
 
-Invoke immediately after human Punt/Assumes closure at Scenario A Step 3's `resolve` branch and Scenario B Step 2a's **Resolution** classification. Prep captures intent; graft materialises it. This is not the gateway resolve-attempt consumption step.
+Run after human Punt/Assumes closure in Scenario A Step 3 `resolve` or Scenario B Step 2a **Resolution**. Prep captures intent; graft materialises it. This is separate from the gateway resolve-attempt consumption step.
 
 1. **Offer.** After the human's resolution is folded into the spec, ask: *"Capture this as a decisions-register precedent? (y/n)"*
-2. **On yes:** draft the proposed entry — topic (the punt's short phrasing), `Chosen:`, `Rationale:`, `Scope:`, and suggested `Matches:` keys (the topic phrasing plus any close variants the human used) — and record it as a tracker comment headed `## Decisions-register intent`. Prep writes **no** repo files here — it stays tracker-only, exactly like `## ADR promotion intent`.
-   - **If a build follows** (the resolve gate re-presents and the human confirms build, or Scenario B's `build`), `/faff-graft` reads the intent comment and materialises it into `docs/decisions.md` on the feature branch (Step 4c) — ratified by the human's PR review.
-   - **If no build follows** (a pure interactive resolve with no immediate `/faff-graft` invocation), surface the drafted entry text in the reply so the human can add it to `docs/decisions.md` and commit it directly.
+2. **On yes:** post `## Decisions-register intent` with topic (short punt phrasing), `Chosen:`, `Rationale:`, `Scope:` and suggested `Matches:` keys (topic plus close human-used variants). Write no repo files.
+   - A subsequent build materialises the comment into `docs/decisions.md` at graft Step 4c, under human PR review.
+   - Without a build, surface the draft for the human to add and commit directly.
 3. **On no:** continue — no comment, no draft.
 
-**A second trigger — ratifying a design-lens objection in place (no punt involved).** Immediately after the Spec-review gate's ratify path appends the `(ratified: human)` tag (see _Ratify a design-lens objection in place_ above), run this same offer: *"Capture this as a ratified tradeoff for ISSUE-XX, so this issue's own spec-review defers to it? (y/n)"*. The original Punt/Assumes-closure trigger above is unchanged and keeps drafting the precedent shape; this trigger drafts the **tradeoff shape** instead:
+**A second trigger: ratifying a design-lens objection.** After the review gate appends `(ratified: human)`, offer: *"Capture this as a ratified tradeoff for ISSUE-XX, so this issue's own spec-review defers to it? (y/n)"*. Use the tradeoff shape below; Punt/Assumes closure retains the precedent shape above:
 
 ```
 Chosen:       <the decision, verbatim from the spec>
@@ -258,21 +258,19 @@ Ratified-by:  human
 Date:         <today>
 ```
 
-No `Matches:` field: `faff decisions match` skips tradeoffs. Follow the existing offer: a subsequent build has `/faff-graft` Step 4c materialise the comment in `docs/decisions.md`; without a build, surface the draft for human commit. On no: continue with no comment or draft. Step 4c appends the intent fields; lexical `Ratified-by:` yields `kind: "ratified_tradeoff"`, validated by its existing `faff decisions validate` call.
+Omit `Matches:`; `faff decisions match` skips tradeoffs. Apply the same yes/no offer and build/no-build handling. Graft Step 4c appends the intent fields; lexical `Ratified-by:` yields `kind: "ratified_tradeoff"` for `faff decisions validate`.
 
-**The autonomous resolve-attempt path (gateway) never runs this offer and never writes the register** — capture is human-confirmed only, at these two interactive sites, so every entry is human-authored by construction.
+**Autonomous resolve-attempt never offers capture or writes the register.** Capture is human-confirmed only, at these two interactive sites.
 
 ## Decisions-register reconcile step (shared subroutine)
 
-Run at each finalisation seam below, **after** finalising the spec (re-attached / reattached / replaced) and **before** its next-step offer. A revision may invalidate captured intent; reconcile it here. This is not the sole guard: `faff-graft` Step 4c re-checks at materialisation, including paths that skip this pass (e.g. mid-build respec), as its Step 4b/3b ADR-promotion guard does for ADR intent.
+After finalising the spec and before its next-step offer, reconcile intent at Scenario A Step 3 `resolve`, Scenario B `iterate`, **Re-prepping**, and autonomous Path 1 stale-refresh. Graft Step 4c independently rechecks at materialisation, including mid-build respec paths that skip this pass, as Step 4b/3b does for ADR intent.
 
-1. **Enumerate.** Fetch every `## Decisions-register intent` comment on the issue (a single tracker list-comments call; reuse a same-turn comment fetch — e.g. Scenario B Step 2a's — instead of a second round-trip). For each, pipe the comment body to `faff decisions intent-status --file -` and **skip** any it reports `superseded` (nothing to re-check) or `not-intent` (not a register intent).
-2. **Re-check each live intent** (in-context LLM judgement, the sole judgement step here — mirrors the ADR `detect_contradictions` seam): does the just-finalised spec still support this intent's `topic`/`Chosen`/`Scope`?
-   - **Still supported** → leave live, no write.
-   - **Obsoleted / contradicted** → edit the comment in place (tracker `save_comment` on its id) to append `> Superseded <today> (<ISSUE-XX>): <one-line reason>` — **never delete** the comment. Record the supersession: interactive surfaces it to the human in the same turn ("Superseded a stale decisions-register intent: `<topic>` — `<reason>`"); autonomous Path 1 annotates the refreshed spec's own annotation block with the same one-liner.
-3. **Never park solely for this.** A superseded intent is surfaced, not build-blocking — autonomous mode marks it and continues, the same "enrichment, not a gate" posture as the capture step and the Architecture proposal step. A `faff decisions intent-status` failure (unreadable comment, non-0/1/2 exit) fails safe to **leave the intent live and surface the failure** — never guess a status, never supersede on a read error.
-
-**Finalisation seams** (run this subroutine at each, immediately before the seam's own next step, each wired inline at its own site below): Scenario A Step 3's `resolve` branch, Scenario B's `iterate` exit, `## Re-prepping`, and the autonomous mirror's Path 1 stale-refresh.
+1. **Enumerate.** Fetch all issue comments headed `## Decisions-register intent` once; reuse a same-turn fetch. Pipe each body to `faff decisions intent-status --file -`; skip `superseded` and `not-intent`.
+2. **Re-check live intent** using in-context judgement: does the final spec still support its `topic`/`Chosen`/`Scope`?
+   - Supported → no write.
+   - Obsoleted/contradicted → edit the comment to append `> Superseded <today> (<ISSUE-XX>): <one-line reason>`; never delete it. Interactive prep reports topic and reason that turn; autonomous Path 1 adds them to the refreshed spec's annotations.
+3. **Never park solely for supersession.** Surface it and continue. On `faff decisions intent-status` failure (unreadable input or exit outside 0/1/2), leave intent live and surface the failure; never infer status or supersede on read error.
 
 ## Prep Gate
 
@@ -428,24 +426,24 @@ Both autonomous paths and interactive Scenario A Step 1c invoke this shared scan
 
 **1. Already-shipped scan.** Four steps:
 
-1. **Extract surface-area signals** from the candidate spec and the issue: named file paths, top-level module / directory names, named subsystems (e.g. *"audit workflow"*, *"prompt substrate"*, *"HMAC envelope"*). Heuristic — false positives cost a few tokens, false negatives miss matches.
+1. **Extract surface-area signals** from the candidate spec and issue: paths, top-level modules/directories and named subsystems.
 2. **Query Done tickets in the same project (and initiative when one is named).** Use whichever tracker MCP is configured (per gateway auto-detect, no hardcoded tool names). Filter to Done / Completed / Closed. Match on the surface-area signals from step 1, plus name proximity to the candidate spec's title or subsystem labels.
 3. **Pull a one-line summary of each match** — title plus the first line of description or the most recent significant comment.
 4. **Emit findings under a new section** `## Already shipped against this surface` in the candidate spec. If no matches, omit the section.
 
-Surface-area extraction is heuristic. Tune toward **recall** — false positives cost human review time but do not produce wrong parks; false negatives miss real overlaps and let prep elaborate stale-premise specs. When surface-area signals miss, fall back to querying Done tickets in the same initiative by name.
+Bias heuristic extraction toward **recall**: false positives require review; false negatives miss overlap. If signals miss, query Done tickets in the same initiative by name.
 
-**2. Premise-superseded gate.** After the scan emits findings, prep evaluates: *given the `## Already shipped against this surface` findings, is the spec's stated motivation still load-bearing?* Three outcomes:
+**2. Premise-superseded gate.** Judge whether the findings supersede the spec's motivation:
 
-- **Substantially delivered** — significant portion of the premise is already covered by Done tickets. → **Park** with cause `premise-superseded`. The park comment **must** cite at least one Done ticket ID and the matched surface area or subsystem name. Without that evidence the cause is invalid and prep must not use it (it degrades into a forbidden capacity excuse per gateway → Autonomous Mode Contract).
-- **Partially delivered** — some of the premise is covered, but a real delta remains. → **Narrow** the spec to that delta, calling out what's already done (in the `## Already shipped against this surface` section) so the implementer doesn't redo it. The narrow is then handled **per the calling path**: a fresh-spec caller (Path 2) re-invokes the producer on the narrowed scope, so its clean-context self-review fires on the narrowed spec; a stale-refresh caller (Path 1) refreshes the already-vetted spec in place, so the self-review is **exempted** (a scoped reduction, not a whole-cloth redraft, matching the producer's own _Self-review before returning_ → _When NOT to run_ narrowing exemption). If the narrowing crosses architectural lines (the remaining delta needs a different module structure than the original spec assumed), **park** under the architectural-change rule instead of reattaching. Either way the cited Done tickets are the audit trail; continue the rest of the path on the narrowed scope.
-- **Premise still holds** — no substantial coverage by Done work. → **Proceed** unchanged. The `## Already shipped against this surface` section may still appear with related-but-not-superseding findings as reader context.
+- **Substantially delivered** → park with cause `premise-superseded`, citing at least one Done ticket ID and matched surface/subsystem in the comment. Without that evidence the cause is invalid; never use it as a capacity excuse (gateway → Autonomous Mode Contract).
+- **Partially delivered** → narrow to the remaining delta; record completed work and cited Done tickets under `## Already shipped against this surface`. Path 2 re-invokes the producer and clean-context self-review; Path 1 refreshes the vetted spec in place with the narrowing self-review exemption. If the delta changes architecture/module structure, park under the architectural-change rule. Otherwise continue on the narrowed scope.
+- **Premise still holds** → proceed unchanged; related findings may remain as context.
 
-Prep judges substantial / partial / no coverage, backed by cited Done tickets and matched surface area for review.
+Back every coverage judgement with cited Done tickets and matched surface area.
 
-**Orthogonal to the existing confidence gate.** Run this before Path 2's final confidence + marker validation (`confidence: high / medium / low`). Both must pass before attach: premise validity and spec well-formedness are separate checks.
+Run before Path 2's final confidence/marker gate. Both premise validity and spec well-formedness must pass before attach.
 
-**Park-protocol compatibility.** `premise-superseded` parks apply the standard `faff-parked` label per the shared park protocol below. Downstream surfacers (`/faff-wtf`, `/faff-beep-boop`) carry the cause string transparently — no special handling there.
+`premise-superseded` follows the shared park protocol, including `faff-parked`; wtf and beep-boop carry the cause unchanged.
 
 ### Path 1 — Stale-refresh (existing spec on the ticket)
 
@@ -473,9 +471,9 @@ If the refreshed spec fails marker validation → **park** with cause "spec cont
 
 ### Path 2 — Fresh-spec (no existing spec)
 
-Always delegated to the `spec` slot (default `faffter-noon-spec`) — autonomous never parks merely because no `spec` override is configured; the default producer always exists.
+Use the configured/default `spec` slot; an absent override never justifies parking.
 
-**Step 0 — architecture proposal (conditional).** Run the shared **Architecture proposal step** (above) on the issue + explore findings, immediately before spec production. The autonomous path is the one that feeds the holdout consumers, so this invocation is load-bearing — a fired trigger's validated proposal block becomes spec-producer input carried verbatim into the spec; a failed dispatch/fold degrades loud and never parks.
+**Step 0: architecture proposal.** Run **Architecture proposal step** on the issue and explore findings before production: pass a validated proposal verbatim into the spec; surface dispatch/fold failure and continue without parking.
 
 **Step 1 — produce the spec.** Use **Delegated skill output handling** for each fresh or narrowed spec. The producer self-reviews and retains its confidence line in the spec.
 
@@ -487,7 +485,7 @@ Always delegated to the `spec` slot (default `faffter-noon-spec`) — autonomous
 - `medium` — mostly clean but 1–2 substantive `**Punt:**` markers, thin rationale a human would want to weigh in on, or a self-review that forced a downgrade.
 - `low` — multiple `**Punt:**` markers, intent the explore couldn't pin down, or a self-review `blocker` that needed architectural reframing.
 
-**Run the Spec-review gate** (the approach-critique consumer-fold above) on the attached spec, **after** the confidence rating and **before** promotion — invoke `slots.spec_review` and route on `faff spec-review round`'s `action` (canonical semantics: `faff contract spec-review-verdict --describe`): the fixable-in-place verdict or a prep-destined reject-approach loop in place (bounded by the gate's cap), a plot-destined reject-approach parks for `/faff-plot`, and the human-judgement verdict or a contract failure (exit 1/2) parks. Only an `approve` verdict (retained as `spec-review: approve` on the spec) clears this gate; it then composes with the confidence gate below — **both** must pass to promote.
+**Run the Spec-review gate** after rating and attachment, before promotion. Route `faff spec-review round`'s `action` through its table above, including bounded revisions, re-plans, re-slicing and holds. Only retained `spec-review: approve` clears review; the confidence gate must also pass.
 
 Apply the gate to the producer's output:
 
@@ -514,7 +512,3 @@ Return to caller one of:
 - `errored` — something went wrong (MCP failure, unexpected state); treated as park for purposes of the run
 
 Before returning `refreshed`, `promoted` or `promoted-needs-review`, run `"$faff" prepcheck --issue "$issue" ${FAFF_RUN_DIR:+--run-dir "$FAFF_RUN_DIR"} --json`. If `owner_matches_run` is false, return `errored` without writing. If `state` is `attached`, return the outcome. Otherwise retry attach once (stage, post, confirm) and repeat the check. Return `errored` if unresolved. The caller reconciles independently.
-
-## Notes
-
-- When a `methodology` slot is configured, prep appends a `## Methodology critique` block to every prepped spec (invoking the methodology for issue-level findings). In autonomous prep the critique is written but does not block confidence-high promotion.

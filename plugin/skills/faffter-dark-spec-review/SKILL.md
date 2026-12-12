@@ -54,7 +54,7 @@ Forward the single fenced block from dispatch or the retry aggregate unchanged, 
 
 ## Rendering
 
-Any human-facing summary this skill emits (e.g. the run log line naming the verdict and the objecting lenses) passes through the configured `rendering_adaptor` normalise pass before it is printed — enumerable sets render as lists, never `·`/comma run-on paragraphs (gateway → Rendering, Universal-routing rule). The machine-only contract block and the `.faff/` logs are exempt.
+For prep return the unchanged block, served counts, diagnostics, advisory and retained paths. Do not repeat findings in prose. Normalise human summaries via `rendering_adaptor` before printing, listing sets (gateway → Rendering). Exempt the contract and `.faff/` logs.
 
 ## Rules
 

@@ -230,11 +230,11 @@ During the build, if a decision arises that the spec doesn't resolve:
 
 Record concrete separable work under Step 9 → _Discovered scope_ and continue the current build. **Ad-hoc review forks in worktree lanes:** the harness cwd stays at the main checkout. Pass the explicit target from `faff review-target --resolve --issue <ISSUE-XX>`. The `--guard` backstop refuses ambient review on the wrong branch. For normal Step 9, capture the remote-backed diff in the feature worktree; that is the review target.
 
-**Staging & committing the build — stage SELECTIVELY, never `git add -A`.** Worktrees collect unintended untracked files (a local `.env`, scratch output, copied config). `git add -A` / `git add .` would stage them whenever `.gitignore` misses one. Stage an **allowlist** instead:
+**Staging & committing the build.** Inspect `git status`. Unexpected staged path? Preserve the index, run the guard, report and log the path, then stop even if clean. Otherwise stage tracked edits with `git add -u` and intended new files individually with `git add -- <path>`. Never stage everything (`git add -A`, `git add .` or directory wildcards). Leave stray files out.
 
-1. **Tracked edits** — `git add -u` (modifications/deletions of files already in history).
-2. **Each intended new file by explicit path** — `git add -- <path>` per file the build created. Enumerate them from `git status` (you made the changes; you can name them). **Never** `git add -A`, `git add .`, or a bare directory wildcard.
-3. **Guard before commit** — `faff stage-guard --worktree . --mode assert`. It exits non-zero if any staged path is secret-class (a filename-class check, not a content scanner); on a hit, **abort the commit**, surface the path(s), log to `.faff/runs/<run-id>/<ISSUE>/graft.md`, and do **not** push — a hit means an intended-path list was wrong. Only commit + proceed to Step 8b when it exits 0.
+Run `faff stage-guard --worktree . --mode assert` before committing. It checks staged filenames, not content. On failure abort, surface offending paths, log to `$run_dir/<ISSUE>/graft.md` and never push.
+
+**Dispatched graft with bundled gates already resolved:** in one foreground shell chain staging, guard, commit and Step 7.5's first verify-build with `&&` (600000 ms). Never dispatch these concurrently. Resume verification alone on exit 3 from verify-build. Never repeat a successful commit. Keep custom gates and bare-executor reconciliation separate.
 
 **Step 7.5: Engineering gate ladder (runs after build, before AC verification's full run and before review/PR/CI)**
 

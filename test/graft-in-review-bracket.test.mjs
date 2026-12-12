@@ -31,7 +31,9 @@ test("the skill calls the planner after the live read and leaves the MCP write b
     previous = at;
   }
   assert.match(block, /including after a declaration failure/);
-  assert.match(block, /confirmed MCP success/);
+  assert.match(block, /Pipe JSON `\{pr,head,live_status,review_state\}` \(URL, SHA, name, ID\) to/);
+  assert.match(block, /Save stdout to a private `\$plan`/);
+  assert.match(block, /Only on confirmed MCP success rerun with `--ack < "\$plan"` unchanged\. Remove the file after use/);
 });
 
 test("a fresh In Progress issue produces the same governed declaration and observation around the MCP write", t => {

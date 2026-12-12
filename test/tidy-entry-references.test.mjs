@@ -11,3 +11,13 @@ test("tidy entry schedules its six required references and completes partial rea
   assert.match(entry,/Finish clipped or failed reads/);
   assert.match(entry,/inherit the gateway ambiently/);
 });
+
+test("a tidy Skill call keeps the orchestration role and only a worker requests in-context transport", () => {
+  const skill = readFileSync(new URL("../plugin/skills/faff-tidy/SKILL.md",import.meta.url),"utf8");
+  const block = skill.split("**Methodology transport.**")[1].split("\n\n")[0];
+  const commands = [...block.matchAll(/`faff dispatch prepare-producer methodology ([^`]+)`/g)];
+  assert.deepEqual(commands.map(m => m[1]), ["--in-context","--open-marker KEY"]);
+  assert.match(block, /inside an Agent.*--in-context.*No nested Agent/);
+  assert.match(block, /beep-boop calling tidy via Skill.*--open-marker KEY.*Agent or engine.*close any returned marker.*resume tidy/);
+  assert.match(skill.split("## Autonomous Mode")[1], /finish tidy and continue the calling run/);
+});

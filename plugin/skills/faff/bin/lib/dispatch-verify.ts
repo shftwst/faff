@@ -24,7 +24,7 @@ function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function readManifest(dir: string) {
+export function readManifest(dir: string) {
   const manifest: unknown = JSON.parse(readFileSync(0, "utf8"));
   if (!object(manifest) || manifest.version !== MANIFEST_VERSION || manifest.grain !== "run" || !object(manifest.members)) {
     throw new Error("expected the held run-grain manifest on stdin");

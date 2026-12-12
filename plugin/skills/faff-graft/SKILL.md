@@ -523,7 +523,7 @@ Also write `.faff/runs/<run-id>/ISSUE-XX/resolve-attempt.md` capturing: original
 
 **Returned evidence and discovered scope.** A dispatched build's last action is `FAFF_WORKER_TIMING=1 "$faff" graft return-fields --run-dir "$run_dir" --issue <ISSUE>`. Forward its `EvidenceReturn` and `discovered_scope` verbatim as siblings of the terminal token. It hashes the Step 8/9 evidence (absent files report `present:false`) and counts the recorded concrete and vague items. The dispatcher verifies the hashes before merge and handles scope filing for every outcome. On failure report the diagnostic, recover the evidence with `faff evidence return` (null on failure), and report scope from the recorded file. Never substitute zero for unreadable scope. Interactive top-level graft reports scope and leaves the evidence on disk.
 
-**Ledger bucket mapping.** The run owner classifies reconciled returns via `faff run return-map` per gateway → **The `concurrency` slot contract (fixed)**.
+**Ledger bucket mapping.** The dispatcher records reconciled wave outcomes (gateway → **The `concurrency` slot contract (fixed)**).
 
 Log the full per-issue trace to `.faff/runs/<run-id>/ISSUE-XX/graft.md` (beep-boop provides the run-id directory; when invoked outside beep-boop, use `.faff/logs/YYYY-MM-DD/HHMMSS-graft-ISSUE-XX.md`). The standalone narrative `HHMMSS-graft-ISSUE-XX.md` write is subject to the gateway logging gate (skip the narrative write when `logging: essential`); the `runs/<run-id>/ISSUE-XX/graft.md` resume artifact is hard floor and written regardless.
 ## Notes

@@ -173,6 +173,8 @@ function writeMemberHeartbeatFile(runDir, issue, nowIso) {
 // "single-active-writer" assumption is formally retired):
 //   - `sentry abort` (sentry.js) — the detached poller's resumable abort mark
 //   - `events append --tokens` (events.js) — the token-checkpoint advance
+//   - `dispatch record-return` (dispatch-record.ts) combines a terminal outcome,
+//     its annotation and the metering checkpoint in one ledger mutation.
 //   - `budget baseline` and window-opening `budget check` (budget.js)
 //   - `run checkpoint` delegates budget, token and abort writes; `run wave-consult` records progress
 //   - `lights-out` mint + `--resume` (lights-out.js) — run creation and epoch takeover

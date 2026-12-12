@@ -258,7 +258,7 @@ Reuse Step 7.5’s UNIT/LINT results before CI; per-AC tests alone are insuffici
 - **Methods.** Use `{kind:"test",locator:"file::test title"}`, `{kind:"command",locator:"command"}` or source-QA `{kind:"human"}`. Tool checks use `{kind:"tool",tool:"browser|vision|interaction",artifact:"issue-relative file",media_type:"MIME"}` with observations. `record-criteria` anchors bytes/digests; locators alone cannot pass human-verifiable criteria.
 - **Secrets.** A `command` locator names a secret by environment variable (`$TOKEN`), never by value. It is committed in the anchor and published in the PR body.
 
-**Persist the AC result.** Pipe a JSON grade array, one row per DONE ID (`[]` for zero): `{ac_id, verified: "<observed result>", passed: boolean, verifications: [...], assessment}` to `faff graft record-criteria --issue "$issue" --spec "$repo_root/.faff/graft/$issue/captured-spec.md" --worktree "$wt" --run-dir "$run_dir" --builder-sha "$builder_sha256"` (add `--pr-body "$draft"` for passing PR-content criteria). Use `spec.builder_sha256` from `verify-criteria`. Reverify and join by ID for `faff evidence write ac-checklist`. On spec drift or failed reverification, stop and park autonomously. Carry other refusals to Step 9b. Never write fallback evidence.
+**Record once.** Pipe JSON grades (one per DONE ID, `[]` for zero) `{ac_id, verified: "<observed result>", passed: boolean, verifications: [...], assessment}` to `faff graft record-criteria --issue "$issue" --spec "$repo_root/.faff/graft/$issue/captured-spec.md" --worktree "$wt" --run-dir "$run_dir" --builder-sha "$builder_sha256"` (add `--pr-body "$draft"` for passing PR-content criteria). Use `spec.builder_sha256` from `verify-criteria`. This reverifies, joins by ID and runs the `faff evidence write ac-checklist` writer. On spec drift or failed reverification, stop and park autonomously. Carry other refusals to Step 9b. Never write fallback evidence.
 
 The anchor is the artifact `faff merge-gate` re-reads at merge; a missing/unreadable/malformed file is fail-closed to not-verified. (Evidence class per gateway → **Run-artifact write authority**: under a dispatched autonomous lane it must ultimately be written by the trusted side; today's in-lane write is the sanctioned rung-0 posture until the mandated relocation follow-up lands, and interactive top-level graft writes it directly regardless.)
 
@@ -268,9 +268,9 @@ This step runs in **both** interactive and autonomous modes.
 
 **Step 8b: Push branch at build-complete + build-progress checkpoint (both modes)**
 
-After gates and AC pass, set `publish=push` for a remote-backed run or `publish=git-only` in git-only mode. Run `(cd -- "$wt" && "$faff" worktree checkpoint --build-complete "$publish" --run-dir "$run_dir" --issue "$issue" --branch "$branch")`.
+Only if gates and all grades pass, set `publish=push` (remote) or `publish=git-only`. Add `--require-verified` to the grading call and append `&& (cd -- "$wt" && "$faff" worktree checkpoint --build-complete "$publish" --run-dir "$run_dir" --issue "$issue" --branch "$branch")`. Exit 4 means saved but incomplete. Keep normal AC handling, including pending QA. Never regrade to push.
 
-When `graft.push_at_build_complete` is false, `deferred` skips the step until Step 9b. Otherwise the command records a governed push around publication and verifies the durable branch before saving its three-dot diff for Step 3 resume. Recording failures warn. Park as needs-human on `commissaire-status-failed`. Surface other failures and retain the previous checkpoint. This resume record is outside the merge floor.
+`graft.push_at_build_complete: false` returns `deferred` until Step 9b. Otherwise checkpoint governs the push and verifies the durable branch before saving its three-dot diff for Step 3 resume. Recording failures warn. Park needs-human on `commissaire-status-failed`. Surface other failures and retain the prior checkpoint. Resume evidence is outside the merge floor.
 
 **Step 8c: Run the code-blind holdout (post-checkpoint — the RUN)**
 
@@ -433,7 +433,7 @@ When invoked autonomously (by `/faff-beep-boop`), follow the shared autonomous c
    - Before invoking respec, apply the gateway's "spec-closed decisions stay closed" rule (see the sibling `faff/references/autonomous.md` Autonomous Mode Contract) — parse for `Chosen:` / `Decision:` / `Punt:` markers, not topic keywords. Only invoke respec when the spec has a real punt, missing external dependency, or cost/irreversibility trigger.
 2b. After build, run **Step 7.5 (engineering gate ladder)** before AC verification, review or PR/CI. At L3 (the autonomous default) rungs are required. Fix and retry `fail`. For `needs-human`, park with no PR per the shared protocol.
 3. After the gate ladder passes, run Step 8 (AC verification) — mandatory; it **consumes** the ladder's UNIT/LINT-rung results (one resolver, one suite run), not a second run.
-3b. Run **Step 8b** (push branch at build-complete + write the build-progress checkpoint) so the built work is durable on `origin` and a re-dispatch resumes at review instead of rebuilding (Step 3's `faff worktree ensure` returns `resume_at: gate`). Gated on `graft.push_at_build_complete` (default on).
+3b. Run **Step 8b** once (default on). Step 3 resumes at `resume_at: gate`.
 4. Run Step 9 before opening a PR. Use its terminal comment and signal routes. On `fail`, fix, retest and review again. Resolve the iteration cap with `faff review-iteration-cap --appetite <appetite>` using `faff config get appetite`; park for human judgement at the cap.
 5. Only on `pass`, follow Step 9b's `faff pr open` procedure and route on its `token`. Git-only skips to Step 10.
 6. A dispatched build returns `pr-ready` + `EvidenceReturn`; the dispatcher owns the merge (gateway obligation 7). Autonomous top-level graft follows Step 10's bounded `landing_loop(issue, pr, run_dir)`. Git-only: skip CI and invoke `ship` with `--local`. Route the result:

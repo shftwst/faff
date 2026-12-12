@@ -50,8 +50,8 @@ export async function cmdGraftVerifyBuild(args: string[]): Promise<number> {
   });
 }
 
-export const RECORD_CRITERIA_USAGE = "usage: faff graft record-criteria --worktree DIR --issue ID --spec FILE --run-dir DIR --builder-sha SHA256 [--pr-body FILE] [--delivery ID] < JSON array of {ac_id, verified: string (observation), passed: boolean, verifications: [method, ...]}";
-const RECORD_SPEC = { ...SPEC, flags: { ...SPEC.flags, "--builder-sha": { arity: 1 }, "--pr-body": { arity: 1 } } };
+export const RECORD_CRITERIA_USAGE = "usage: faff graft record-criteria --worktree DIR --issue ID --spec FILE --run-dir DIR --builder-sha SHA256 [--pr-body FILE] [--delivery ID] [--require-verified] < JSON array of {ac_id, verified: string (observation), passed: boolean, verifications: [method, ...]}";
+const RECORD_SPEC = { ...SPEC, flags: { ...SPEC.flags, "--builder-sha": { arity: 1 }, "--pr-body": { arity: 1 }, "--require-verified": { arity: 0 } } };
 
 export function cmdRecordCriteria(args: string[]): number {
   const { values, errors } = argv.parseArgs(args, RECORD_SPEC);
@@ -64,7 +64,8 @@ export function cmdRecordCriteria(args: string[]): number {
   }
   const fs: typeof import("node:fs") = require("node:fs");
   const { runWriter, writeAcChecklist, writeEvidenceFile } = require("./evidence");
-  return runWriter("faff graft record-criteria", values, (secrets: string[]) => {
+  let allVerified = false;
+  const status = runWriter("faff graft record-criteria", values, (secrets: string[]) => {
     const issueDir = path.join(values["--run-dir"], issue);
     try {
       if (fs.existsSync(issueDir) && fs.lstatSync(issueDir).isSymbolicLink()) return { refused: ["issue evidence directory must not be a symbolic link"] };
@@ -164,6 +165,7 @@ export function cmdRecordCriteria(args: string[]): number {
       criteria.push({ ac_id, human_only, ac: text, ...(assessment ? {assessment} : {}), verified: (row.outcome === "unverified" || (assessment && assessmentApi.decideAssessment(assessment).status === "unverified")) ? "Unverified: " + row.verified : row.verified, passed: row.passed, verifications: methods.length ? methods : null });
     }
     const input = criteria.length ? { all_verified: criteria.every(row => row.passed), criteria } : { all_verified: true };
+    allVerified = input.all_verified;
     if (verified.delivery_id) Object.assign(input, {delivery_id:verified.delivery_id,delivery_scope_sha256:verified.delivery_scope_sha256});
     if (toolEntries.length) {
       writeEvidenceFile(issueDir, "ac-tool-evidence.json", { schema_version: 1, issue, builder_sha256: verified.builder_sha256, entries: toolEntries });
@@ -173,4 +175,11 @@ export function cmdRecordCriteria(args: string[]): number {
     }
     return writeAcChecklist(values["--run-dir"], issue, JSON.stringify(input), secrets, {cwd:path.resolve(values["--worktree"]),headSha:"HEAD"});
   });
+  // Preserve the writer's path and refusal codes. Only a successful save can
+  // report a valid but incomplete checklist to a short-circuiting caller.
+  if (status === 0 && values["--require-verified"] && !allVerified) {
+    process.stderr.write("faff graft record-criteria: checklist recorded with outstanding criteria\n");
+    return 4;
+  }
+  return status;
 }

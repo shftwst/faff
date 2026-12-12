@@ -853,6 +853,34 @@ test("the same graft command resumes an incomplete ladder and returns verified D
   assert.deepEqual(second.json().spec.criteria.map(row => row.ac_id), ["ex-3#done:1", "ex-3#done:2"]);
 });
 
+test("record-criteria --require-verified can chain a checkpoint only on a complete pass", () => {
+  const f = fixture();
+  f.rd = join(f.main, ".faff", "runs", "verified");
+  assert.equal(commit(f).status, 0);
+  gateRunner(f);
+  const { criteria, builder_sha256: digest } = verifyBuild(f).json().spec;
+  const grades = criteria.map(({ ac_id }) => ({
+    ac_id, passed: true, verified: "exit 0", verifications: [{kind:"command", locator:"npm test"}],
+  }));
+  const record = (rows, sha = digest) => spawnSync(process.execPath, [
+    CLI, "graft", "record-criteria", "--require-verified", "--worktree", f.wt, "--spec", f.specFile,
+    "--issue", "EX-3", "--run-dir", f.rd, "--builder-sha", sha,
+  ], {cwd:f.main, encoding:"utf8", input:JSON.stringify(rows)});
+  const destination = join(f.rd, "EX-3", "ac-checklist.json");
+  const pass = record(grades);
+  assert.equal(pass.status, 0, pass.stderr);
+  assert.equal(JSON.parse(readFileSync(destination)).all_verified, true);
+
+  const held = record([{ ...grades[0], passed: false, verified: "exit 1" }, grades[1]]);
+  assert.equal(held.status, 4, held.stderr);
+  assert.equal(held.stdout, pass.stdout);
+  assert.match(held.stderr, /checklist recorded/);
+  assert.equal(JSON.parse(readFileSync(destination)).all_verified, false);
+  assert.equal(record(grades.slice(1)).status, 1);
+  assert.equal(record(grades, "0".repeat(64)).status, 1);
+  assert.equal(record(grades, "bad").status, 2);
+});
+
 test("record-criteria joins observations by ID against the exact graded builder revision", () => {
   const f = fixture({ spec: SPEC.replace("second item must hold", "needs-human: operator approves display") });
   f.rd = join(f.main, ".faff", "runs", "example");
@@ -861,7 +889,7 @@ test("record-criteria joins observations by ID against the exact graded builder 
   const { criteria, builder_sha256: digest } = verifyBuild(f).json().spec;
   const first = { ac_id: criteria[0].ac_id, passed: true, verified: "exit 0", verifications: [{kind: "command", locator: "npm test"}] };
   const second = { ac_id: criteria[1].ac_id, passed: false, verified: "Needs human verification: display", verifications: [{kind: "human"}] };
-  const record = rows => spawnSync("node", [CLI, "graft", "record-criteria", "--worktree", f.wt, "--spec", f.specFile,
+  const record = (rows, ...options) => spawnSync("node", [CLI, "graft", "record-criteria", ...options, "--worktree", f.wt, "--spec", f.specFile,
     "--issue", "EX-3", "--run-dir", f.rd, "--builder-sha", digest], {cwd:f.main, encoding:"utf8", input:JSON.stringify(rows)});
   const ok = record([second, first]);
   assert.equal(ok.status, 0, ok.stderr);
@@ -872,6 +900,8 @@ test("record-criteria joins observations by ID against the exact graded builder 
   const before = readFileSync(destination, "utf8");
   const summary = JSON.parse(before);
   assert.deepEqual([summary.all_verified, summary.all_machine_ac_verified, summary.all_human_ac_verified], [false, true, false]);
+  assert.equal(record([second, first], "--require-verified").status, 4);
+  assert.equal(readFileSync(destination, "utf8"), before);
   const full = [first, second].map((r, i) => ({ ...r, ac: criteria[i].text, human_only: criteria[i].human_only }));
   const legacy = spawnSync("node", [CLI, "evidence", "write", "ac-checklist", "--issue", "EX-3", "--run-dir", f.rd],
     {cwd:f.main, encoding:"utf8", input:JSON.stringify({all_verified:false, criteria:full})});

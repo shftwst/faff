@@ -14,7 +14,7 @@ test("prep, graft and beep-boop load shared runtime guidance before acting", () 
     const skill = readFileSync(new URL(`${name}/SKILL.md`, skills), "utf8");
     const load = skill.split("**Load the kernel first.**")[1]?.split("\n")[0];
     assert.ok(load?.includes("faff/references/kernel.md"), `${name} requires the kernel on entry`);
-    assert.match(load, /Finish (?:any )?clipped or failed reads/, `${name} completes the load`);
+    assert.match(load, /Finish (?:any )?clipped or failed reads|Complete failed or clipped ranges/, `${name} completes the load`);
   }
 });
 

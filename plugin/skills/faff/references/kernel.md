@@ -149,9 +149,7 @@ A command **string** sourced from an **untrusted** source — a description, the
 
 ### `.faff/` logging directory
 
-**Logging gate.** Before each invocation narrative, resolve `faff config get logging`. Default `full` writes it to `.faff/logs/YYYY-MM-DD/HHMMSS-<skill>[-<context>].md`. With `essential`, skip that write for jot, prep, graft, map and wtf. Always write tidy's `HHMMSS-tidy.md`: wtf/map consume its same-pass backlog diagnostics, including after standalone tidy.
-
-Both modes retain the following under `.faff/`:
+**Logging gate.** Before each invocation narrative, resolve `faff config get logging`. Default `full` writes it to `.faff/logs/YYYY-MM-DD/HHMMSS-<skill>[-<context>].md`. With `essential`, skip that write for jot, prep, graft, map and wtf. Always write tidy's `HHMMSS-tidy.md`: wtf/map consume its same-pass backlog diagnostics, including after standalone tidy. Both modes retain the following under `.faff/`.
 
 | Location | Records |
 |---|---|
@@ -166,7 +164,10 @@ Write plain Markdown so another agent can resume from the log alone. Include arg
 
 **Acceptance assessment.** During existing judgement compare DONE predicates with scope. Use `assessment:{purpose:"delivery|workflow",kind:"machine|human-qa|approval",alignment:"consistent|conflict",evidence:"satisfied|violated|unavailable"}` per grade. A conflict adds `conflict:{requirement_ref,scope_ref}`. Batch `faff verification assess` folds these facts; conflicts require spec repair, bookkeeping stays outside DONE, and failed or unavailable machine evidence never becomes human QA.
 
-**Run-artifact write authority (the single canonical rule; graft and the concurrency slots reference it).** Every `.faff/runs/<id>/` artifact has a write-authority class relative to the orchestrator-to-lane dispatch cut. **Evidence:** the `correctiveIntegrityDirs()` roster (`run-ledger.json`, `events.jsonl`, `corrective/`, `<issue>/ac-checklist.json`, `review-verdict.json`, `holdout.json`, `human-only-acs.json`), merge-tail `merge-record.json`/`post-merge-verification.json`, and orchestrator bookkeeping (`summary.md`, `conflict-analysis.md`, `automation-verdicts.md`, `slot-validation.md`, `lane-boundary.json`). Only the trusted side writes these; dispatched lanes return data for dispatcher digest-verification and persistence. **Sensor/resume:** narrative logs (`graft.md`, `prep.md`, `park.md`, `resolve-attempt.md`, `ac-verification.md`), `build-progress.json`, `review-progress.json`, `.faff/resume/<issue>/`, `heartbeat*`, `discovered-scope.json`, `merge-gate-override.json`. These remain lane-writable with one writer per file, for mid-lane heartbeats and recovery. Treat them as untrusted sensor input, reconcile-only when unasserted, never bare gate evidence. Classes bind only across an active dispatch cut; interactive top-level graft (L2) is the trusted side and writes both classes. The governing architecture-decision record retains the full ruling, pending write-site relocations, `events.jsonl` prefix-preserving carve-out (Decision 5) and interim run-grain bracket (Decision 6).
+**Run-artifact write authority.** Across an active orchestrator-to-lane dispatch, the trusted dispatcher owns gate evidence. Interactive top-level graft has no dispatcher above it and writes both classes directly.
+
+- **Evidence class.** The dispatcher alone can persist trusted evidence. Use the `correctiveIntegrityDirs()` roster (`run-ledger.json`, `corrective/`, `events.jsonl` with prefix preserved, issue `ac-checklist.json`, `review-verdict.json`, `holdout.json`, `human-only-acs.json`, `merge-record.json` and `post-merge-verification.json`). Include `lane-boundary.json` and the run reports above. The lane cannot attest its own verdict. Under graft’s rung-0 exception the lane still writes issue AC, human-only AC and review files before anchoring and returns `EvidenceReturn`. The dispatcher checks digests against disk before persisting or using the return and again before merge (gateway obligations 5–7). Keep holdout independent.
+- **Sensor/resume class.** The lane writes narrative logs, `build-progress.json`, `review-progress.json`, `.faff/resume/<issue>/`, `heartbeat*`, `discovered-scope.json` and `merge-gate-override.json` mid-flight. One writer per file. Treat as untrusted, reconcile only when unasserted and never use alone as gate evidence.
 
 ### Blast-radius boundary — the container, not faff
 

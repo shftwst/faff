@@ -84,7 +84,7 @@
     "bin/lib/run-sdk-turns.ts": "d9dc0761d05fc7884c06124de2ea04058dda59a1d46365e4c0dddc7498a2673b",
     "bin/lib/run-sibling-snapshot.ts": "c864364ef70bc459241b9e8a8c8f4e4c179fa7fa43a4ab7663c86fb2fb4e0b0d",
     "bin/lib/run-stop-reason.ts": "7fa6e54373d5d51ec32b05ce238d18b2a8789bb11a6f2bb0991e0a807305b2e1",
-    "bin/lib/run-summary.ts": "50f76f988567a2f5bd7ce4d26a18f3c71d7f9f02a0b5f24db1d59ac36317e0ce",
+    "bin/lib/run-summary.ts": "a0b7353fda779c55e96e0d5390ff9ae77dc43ab6f9c17778132db82ae1db287d",
     "bin/lib/run-timing.ts": "4700501ce08bef41a94070669d32701c50d8878c838490f8bcf2ee137d0d0de6",
     "bin/lib/run-trigger.ts": "d7810195ea6ed69e075295988d1270943b6c49679f1f0ef121e8105e4c3c4b74",
     "bin/lib/run-wave-consult.ts": "df5bb3e4d7b9d768593a021dd18bf6bc37bd2c5003061ca9486c50a484424f30",
@@ -176,7 +176,7 @@
     "bin/lib/run-sdk-turns.js": "9d9fd643220af85c318391a7cd698a28a6d457251041771da428504719e3421b",
     "bin/lib/run-sibling-snapshot.js": "a4fb5799c7d33c7fa3def6914c2d1d699a85f93453e4c1b422e5619eda16c5ce",
     "bin/lib/run-stop-reason.js": "8484ba45af4115d3925cd1ebbac8460b3d8d355dcd8e78bf745a4c2aad06cd37",
-    "bin/lib/run-summary.js": "23ebbad43cbc44cac68a45e7c5c2a0c2846374bf15de5af6b1d50965878822ca",
+    "bin/lib/run-summary.js": "aaaec61de2c7568aaa69babd37649cb6809bdf27e738f4cb3931bb7065b3adfe",
     "bin/lib/run-timing.js": "87282b90e6fd6ce6f4025658b5324facda4b5bffa47db457cd374f335f99c4ae",
     "bin/lib/run-trigger.js": "192f5952f1615633edad3dd934d6f4ea4782482ffc96ed3784395070afcfa7b6",
     "bin/lib/run-wave-consult.js": "d92a873890e76c071abb3b0fe8fb4571f62b10ae762bca926adf94d079591c88",
@@ -196,5 +196,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "af8301694f78fd9a1404aa77cc39a41c78d82c06364f00223f8bc8dd172d1333"
+  "output_digest": "82e6c955ca0e35caca889c64c046f86e66999e40daa999e5fb7a21d5384547ad"
 }

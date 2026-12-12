@@ -503,11 +503,19 @@ function renderRunSummary(input, deps) {
     const routedOut = field(verdicts, "routed_out");
     // A route-out before admission has only a decline record. A later admission,
     // outcome or peer claim supersedes that observation and any stale reported class.
+    // A caller can mistakenly write a temporary hold through record-declined.
+    // Preserve the hold without telling the operator to resolve a routing failure.
+    const heldDeclines = new Map();
+    for (const id of keysOf(declined)) {
+        const reason = field(field(declined, id), "reason");
+        if (id.trim() && (reason === "ineligible" || reason === "blocked"))
+            heldDeclines.set(id, reason);
+    }
     const routeVisible = (id) => {
         const outcome = field(outcomeById, id);
         if (outcome !== undefined)
             return outcome === "routed-out";
-        return !arr(admitted).includes(id) && field(field(declined, id), "reason") !== "claimed-by-peer";
+        return !arr(admitted).includes(id) && !heldDeclines.has(id) && field(field(declined, id), "reason") !== "claimed-by-peer";
     };
     const reportedRoutes = new Map();
     for (const cls of keysOf(routedOut)) {
@@ -741,14 +749,16 @@ function renderRunSummary(input, deps) {
     }
     const heldIds = ["review_outage_pending", "spec_review_outage_pending", "spec_review_turn_budget_pending"]
         .flatMap((name) => idList(ledger, name).ids);
-    const unadmitted = keysOf(reasons).filter((id) => !parked.includes(id) && !heldIds.includes(id) &&
-        !outcomes.some(([other]) => other === id) && !Object.hasOwn(field(ledger, "declined") ?? {}, id));
+    const unadmitted = [...new Set([...keysOf(reasons), ...heldDeclines.keys()])].filter((id) => !parked.includes(id) && !heldIds.includes(id) && !arr(admitted).includes(id) &&
+        !outcomes.some(([other]) => other === id) && (!Object.hasOwn(declined ?? {}, id) || heldDeclines.has(id)));
     if (unadmitted.length > 0) {
         L.push("");
-        L.push(`## Not admitted: ${unadmitted.length}${REPORTED}`);
+        L.push(label(`## Not admitted: ${unadmitted.length}`, unadmitted.some(id => !heldDeclines.has(id))));
         for (const id of unadmitted) {
             const t = titleOf(id);
-            L.push(`- ${factText(id)}${t.text} — ${reasonOf(id) ?? "reason unavailable"}${REPORTED}`);
+            const reason = reasonOf(id);
+            const why = reason ?? heldDeclines.get(id) ?? "reason unavailable";
+            L.push(label(`- ${factText(id)}${t.text} — ${why}`, t.reported || reason !== null || !heldDeclines.has(id)));
         }
     }
     // A16: errored.

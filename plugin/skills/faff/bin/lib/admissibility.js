@@ -14,7 +14,7 @@ const DOD_SPLIT_SPEC = { flags: { "--view": { arity: 1 }, "--spec": { arity: 1 }
 const HOLDOUT_VERDICTS_SPEC = { flags: { "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--require-spawner-attested": { arity: 0 }, "--association": { arity: 1 }, "--dir": { arity: 1 }, "--persist": { arity: 0 }, "--prdr-dir": { arity: 1 } }, positionals: { min: 0, max: null, name: "verb" } };
 const HOLDOUT_VERDICT_SPEC = { flags: { "--json": { arity: 0 }, "--require-spawner-attested": { arity: 0 }, "--issue": { arity: 1 }, "--dir": { arity: 1 } }, positionals: { min: 0, max: null, name: "verb" } };
 const HOLDOUT_RECORD_SPEC = { flags: { "--json": { arity: 0 }, "--issue": { arity: 1 }, "--spec": { arity: 1 }, "--key": { arity: 1 }, "--run-dir": { arity: 1 }, "--credentials-env": { arity: 1 } }, positionals: { min: 0, max: null, name: "verb" } };
-const SPEC_REVIEW_LENSES_SPEC = { flags: { "--selftest": { arity: 0 }, "--tags": { arity: 1 }, "--level": { arity: 1 }, "--appetite": { arity: 1 }, "--adversarial-configured": { arity: 1 }, "--root": { arity: 1 } }, positionals: { min: 0, max: null, name: "arg" } };
+const SPEC_REVIEW_LENSES_SPEC = { flags: { "--selftest": { arity: 0 }, "--tags": { arity: 1 }, "--level": { arity: 1 }, "--appetite": { arity: 1 }, "--adversarial-configured": { arity: 1 }, "--handoff": { arity: 1 }, "--root": { arity: 1 } }, positionals: { min: 0, max: null, name: "arg" } };
 // FAFF-628 — declared grammar for the two subcommand-dispatch verbs this module owns. `spec`
 // carries BOTH per-subcommand CommandSpecs (a List<CommandSpec>) so the accepted-flag union
 // covers both — `dod classify --view` (a `dod split`-only flag) still correctly reads as unknown.
@@ -1921,7 +1921,7 @@ function specReviewLensesSelftest() {
 
 const SPEC_REVIEW_LENSES_USAGE =
   "usage: faff spec-review-lenses [--tags a,b] [--level L1|L2|L3|L4] [--appetite ...] " +
-  "[--adversarial-configured yes|no] [--root DIR]";
+  "[--adversarial-configured yes|no] [--handoff ready|ordinary] [--root DIR]";
 
 function cmdSpecReviewLenses(args) {
   if (args.includes("--selftest")) return specReviewLensesSelftest();
@@ -1939,9 +1939,13 @@ function cmdSpecReviewLenses(args) {
       SPEC_REVIEW_LENSES_USAGE);
   }
 
-  const cfg = appetiteFlag === null || advFlag === null
-    ? loadConfig(get("--root") || findRoot())[0]
-    : {};
+  const handoff = get("--handoff");
+  if (handoff !== null && (!["ready", "ordinary"].includes(handoff) || advFlag !== null || appetiteFlag !== null)) {
+    return usageError([{ code: "bad-value", detail: "--handoff requires ready|ordinary and uses configured appetite and backends" }], SPEC_REVIEW_LENSES_USAGE);
+  }
+  const needsConfig = appetiteFlag === null || advFlag === null;
+  const root = needsConfig ? (get("--root") || findRoot()) : null;
+  const cfg = needsConfig ? loadConfig(root)[0] : {};
   const appetite = appetiteFlag || cfg.appetite || DEFAULTS.appetite;
   const adversarialConfigured = advFlag === null
     ? !assembleAdversarialBackends(cfg, "spec_review").error
@@ -1957,6 +1961,15 @@ function cmdSpecReviewLenses(args) {
     // this same condition ("adversarial is unset ... no adversarial provider configured").
     process.stderr.write(`faff spec-review-lenses: ${selection.detail}\n`);
     return 3;
+  }
+  if (handoff !== null) {
+    try {
+      const { resolveProducerHandoff } = require("./dispatch-producer");
+      selection.handoff = resolveProducerHandoff(root, cfg, "spec_review", false, handoff === "ready" && selection.mode === "adversarial");
+    } catch (error) {
+      process.stderr.write(`faff spec-review-lenses: ${error.message}\n`);
+      return 2;
+    }
   }
   process.stdout.write(JSON.stringify(selection) + "\n");
   return 0;

@@ -51,8 +51,8 @@ async function cmdGraftVerifyBuild(args) {
         return emit("verify-criteria", 0, { spec });
     });
 }
-exports.RECORD_CRITERIA_USAGE = "usage: faff graft record-criteria --worktree DIR --issue ID --spec FILE --run-dir DIR --builder-sha SHA256 < JSON array of {ac_id, verified: string (observation), passed: boolean, verifications: [method, ...]}";
-const RECORD_SPEC = { ...SPEC, flags: { ...SPEC.flags, "--builder-sha": { arity: 1 } } };
+exports.RECORD_CRITERIA_USAGE = "usage: faff graft record-criteria --worktree DIR --issue ID --spec FILE --run-dir DIR --builder-sha SHA256 [--require-verified] < JSON array of {ac_id, verified: string (observation), passed: boolean, verifications: [method, ...]}";
+const RECORD_SPEC = { ...SPEC, flags: { ...SPEC.flags, "--builder-sha": { arity: 1 }, "--require-verified": { arity: 0 } } };
 function cmdRecordCriteria(args) {
     const { values, errors } = argv.parseArgs(args, RECORD_SPEC);
     if (errors.length)
@@ -65,7 +65,8 @@ function cmdRecordCriteria(args) {
     }
     const fs = require("node:fs");
     const { runWriter, writeAcChecklist } = require("./evidence");
-    return runWriter("faff graft record-criteria", values, (secrets) => {
+    let allVerified = false;
+    const status = runWriter("faff graft record-criteria", values, (secrets) => {
         let verified;
         try {
             verified = runSpecVerify({ worktree: path.resolve(values["--worktree"]), issue,
@@ -106,6 +107,14 @@ function cmdRecordCriteria(args) {
             criteria.push({ ac_id, ac: text, verified: row.verified, passed: row.passed, verifications: row.verifications });
         }
         const input = criteria.length ? { all_verified: criteria.every(row => row.passed), criteria } : { all_verified: true };
+        allVerified = input.all_verified;
         return writeAcChecklist(values["--run-dir"], issue, JSON.stringify(input), secrets);
     });
+    // Preserve the writer's path and refusal codes. Only a successful save can
+    // report a valid but incomplete checklist to a short-circuiting caller.
+    if (status === 0 && values["--require-verified"] && !allVerified) {
+        process.stderr.write("faff graft record-criteria: checklist recorded with outstanding criteria\n");
+        return 4;
+    }
+    return status;
 }

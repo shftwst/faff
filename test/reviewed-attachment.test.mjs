@@ -299,3 +299,24 @@ test("revision and stale approvals leave the confirmed stage alone", t => {
   assert.equal(d.staged_attachment, undefined);
   assert.deepEqual(readFileSync(f.marker), before);
 });
+
+test("a run-scoped review cannot adopt a tracker stage from a shell missing the parent run", t => {
+  for (const owned of [false, true]) {
+    const f = fixture(t, { owned, stageFlags: ["--stage-on-approval"] });
+    const run = join(f.root, ".faff", "runs", "parent");
+    const dir = join(run, issue, "spec-review");
+    if (!owned) {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(run, "run-ledger.json"), JSON.stringify({ run_id: "parent", level: "L3" }));
+    }
+    const before = readFileSync(f.marker);
+    const result = f.ok(["spec-review", "round", "--issue", issue, "--dir", dir,
+      "--mode", "autonomous", "--verdict-file", "-", "--occupant", "single-pass",
+      "--run-dir", run, ...f.flag, "--json"], approve, { FAFF_RUN_DIR: run });
+    assert.equal(result.attachment.status, owned ? "prepared" : "stale");
+    if (!owned) {
+      assert.match(result.attachment.reason, /owner/);
+      assert.deepEqual(readFileSync(f.marker), before);
+    }
+  }
+});

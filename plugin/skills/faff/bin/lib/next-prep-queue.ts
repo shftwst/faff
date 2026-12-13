@@ -72,7 +72,31 @@ function routeRows(input: unknown, prefix: string, names: Record<string, string>
   return routes;
 }
 
+// Only an external or unparked in-review parent can supply a base. The owning
+// run and the parent's automation label do not change the live PR facts.
+function externalDependencies(rows: ReturnType<typeof routeRows>, parents: Map<string, DependencyPr>) {
+  if (!parents.size) return parents;
+  const observed = new Map(rows.map(row => [row.id.toLowerCase(), row]));
+  return new Map([...parents].filter(([id]) => {
+    const row = observed.get(id);
+    return !row || (row.state.status === "in-review" && !row.state.parked);
+  }));
+}
+
+// A batch pins one PR per issue. Reuse its ancestry proof within this
+// invocation only. Preserve parent order for ties at the same Git tip.
+function batchBase(root: string) {
+  const cache = new Map<string, DependencyPr | null>();
+  return (parents: DependencyPr[]) => {
+    if (!parents.length) return null;
+    const key = JSON.stringify(parents.map(parent => parent.issue));
+    if (!cache.has(key)) cache.set(key, selectedDependencyBase(parents, root));
+    return cache.get(key) ?? null;
+  };
+}
+
 function prepQueue(rows: ReturnType<typeof routeRows>, plan: boolean, parents: Map<string, DependencyPr>, root: string) {
+  const baseFor = batchBase(root);
   const candidates = new Map<string, { id: string; needsPrep: boolean; blockers: string[] }>();
   for (const row of rows) {
     if (row.state.status !== "backlog" && row.state.status !== "todo") continue;
@@ -83,13 +107,6 @@ function prepQueue(rows: ReturnType<typeof routeRows>, plan: boolean, parents: M
     });
   }
 
-  const observed = new Map(rows.map(row => [row.id.toLowerCase(), row]));
-  const externalBase = (id: string): boolean => {
-    const row = observed.get(id);
-    // Review work supplies a base, not another prep/build admission. Its
-    // automation opt-in is irrelevant; explicit park and terminal facts still win.
-    return row === undefined || (row.state.status === "in-review" && !row.state.parked);
-  };
   const externalParents = (key: string): DependencyPr[] => {
     const seen = new Set<string>();
     const inherited: DependencyPr[] = [];
@@ -99,20 +116,20 @@ function prepQueue(rows: ReturnType<typeof routeRows>, plan: boolean, parents: M
       if (id === undefined || seen.has(id)) continue;
       seen.add(id);
       const parent = parents.get(id);
-      if (parent && externalBase(id)) inherited.push(parent);
+      if (parent) inherited.push(parent);
       else pending.push(...(candidates.get(id)?.blockers ?? []));
     }
     return inherited;
   };
   const reachable = new Set<string>(Array.from(parents.entries())
-    .filter(([id, parent]) => externalBase(id) && selectedDependencyBase([parent], root) !== null).map(([id]) => id));
+    .filter(([, parent]) => baseFor([parent]) !== null).map(([id]) => id));
   let previousSize: number;
   do {
     previousSize = reachable.size;
     for (const [key, row] of candidates) {
       if (!reachable.has(key) && row.blockers.every(id => reachable.has(id))) {
         const inherited = externalParents(key);
-        if (!inherited.length || selectedDependencyBase(inherited, root) !== null) reachable.add(key);
+        if (!inherited.length || baseFor(inherited) !== null) reachable.add(key);
       }
     }
   } while (reachable.size !== previousSize);
@@ -130,7 +147,7 @@ function prepQueue(rows: ReturnType<typeof routeRows>, plan: boolean, parents: M
       if (id === undefined) break;
       if (seen.has(id)) continue;
       seen.add(id);
-      if (parents.has(id) && externalBase(id)) continue;
+      if (parents.has(id)) continue;
       const blocker = candidates.get(id);
       if (!blocker) throw new Error("unresolved prerequisite " + id);
       if (blocker.needsPrep) prerequisites.push(blocker.id);
@@ -142,15 +159,48 @@ function prepQueue(rows: ReturnType<typeof routeRows>, plan: boolean, parents: M
   const stackBases: Record<string, DependencyPr> = {};
   for (const [key, row] of members) {
     const inherited = externalParents(key);
-    const base = selectedDependencyBase(inherited, root);
+    const base = baseFor(inherited);
     if (base) { stackParents[row.id] = inherited; stackBases[row.id] = base; }
   }
   return { prep, wait_for: Object.fromEntries(waits), ...(Object.keys(stackParents).length
     ? { stack_parents: stackParents, stack_bases: stackBases } : {}) };
 }
 
+// Re-entry is narrower than the initial prep drain. A queued prerequisite
+// cannot substitute for a verified open PR, even if both tickets need prep.
+function wavePlan(rows: ReturnType<typeof routeRows>, parents: Map<string, DependencyPr>, root: string, nextStep: NextStep) {
+  const prep: string[] = [], graft: string[] = [];
+  const held: Record<string, string[]> = {};
+  const stack = new Map<string, string>();
+  const baseFor = batchBase(root);
+  for (const row of rows) {
+    if (row.step === "error") throw new Error(row.id + ": " + row.reason);
+    const status = row.state.status;
+    if (status !== "backlog" && status !== "todo") {
+      (held[status] ??= []).push(row.id);
+      continue;
+    }
+    if (row.blocked && (row.step === "prep" || row.step === "blocked")) {
+      const ids = [...new Set(row.blockers?.map(id => id.toLowerCase()))];
+      const pinned = ids.flatMap(id => parents.get(id) ?? []);
+      const base = pinned.length === ids.length ? baseFor(pinned) : null;
+      if (!base) {
+        (held.blocked ??= []).push(row.id);
+        continue;
+      }
+      row.state.blocked = false;
+      [row.step, row.reason] = nextStep(row.state);
+      stack.set(row.id, base.issue);
+    }
+    if (row.step === "prep") prep.push(row.id);
+    else if (row.step === "graft") graft.push(row.id);
+    else (held[row.step] ??= []).push(row.id);
+  }
+  return { prep, graft, held, ...(stack.size ? { stack_on: Object.fromEntries(stack) } : {}) };
+}
+
 // Readiness is a consult. Only the later tracker gate knows which action actually ran.
-function routeResults(rows: ReturnType<typeof routeRows>, root: string, dir: string | undefined) {
+function routeResults(rows: ReturnType<typeof routeRows>, root: string, dir: string | undefined, plan: ReturnType<typeof wavePlan> | null) {
   if (dir) {
     const run = path.basename(dir);
     for (const row of rows) {
@@ -162,16 +212,17 @@ function routeResults(rows: ReturnType<typeof routeRows>, root: string, dir: str
       if (row.step !== "error") record("next", row.state, row.step);
     }
   }
-  return { routes: rows.map(({ id, step, reason }) => step === "error" ? { id, error: reason } : { id, next: step }) };
+  return plan ?? { routes: rows.map(({ id, step, reason }) => step === "error" ? { id, error: reason } : { id, next: step }) };
 }
 
-const spec = { flags: { "--plan": { arity: 0 }, "--root": { arity: 1 }, "--run-dir": { arity: 1 } }, positionals: { min: 0, max: 0 } };
+const spec = { flags: { "--wave": { arity: 0 }, "--plan": { arity: 0 }, "--root": { arity: 1 }, "--run-dir": { arity: 1 } }, positionals: { min: 0, max: 0 } };
 
 function cmdPrepQueue(args: string[], nextStep: NextStep, mode: "prep-queue" | "routes" = "prep-queue"): number {
-  const usage = `usage: faff next ${mode} [--plan] [--root DIR] [--run-dir DIR] < facts.json`;
+  const usage = `usage: faff next ${mode} ${mode === "routes" ? "[--wave]" : "[--plan]"} [--root DIR] [--run-dir DIR] < facts.json`;
   const { values, errors } = argv.parseArgs(args, spec);
   if (errors.length) return argv.usageError(errors, usage);
   try {
+    if (values["--wave"] && (mode !== "routes" || values["--plan"])) throw new Error("--wave requires next routes without --plan");
     const root = values["--root"] ?? findRoot();
     const prefix = config.resolveLabelPrefix(root);
     const labels = config.resolveControlLabels(root);
@@ -183,9 +234,14 @@ function cmdPrepQueue(args: string[], nextStep: NextStep, mode: "prep-queue" | "
     const input: unknown = JSON.parse(raw.text);
     const dir = values["--run-dir"] ?? process.env.FAFF_RUN_DIR;
     const rows = routeRows(input, prefix.prefix, labels.names, nextStep, discoveredInWave(root, dir), mode);
-    const parents = usableDependencyPrs(dependencyPrs(object(input) ? input.dependency_prs : undefined), dependencyStackEnabled(root));
-    const result = mode === "prep-queue" ? prepQueue(rows, Boolean(values["--plan"]), parents, root) : routeResults(rows, root, dir);
-    process.stdout.write(JSON.stringify(result) + "\n");
+    const prs = dependencyPrs(object(input) ? input.dependency_prs : undefined);
+    const parents = externalDependencies(rows, usableDependencyPrs(prs, prs.length > 0 && dependencyStackEnabled(root)));
+    if (mode === "prep-queue") {
+      process.stdout.write(JSON.stringify(prepQueue(rows, Boolean(values["--plan"]), parents, root)) + "\n");
+    } else {
+      const plan = values["--wave"] ? wavePlan(rows, parents, root, nextStep) : null;
+      process.stdout.write(JSON.stringify(routeResults(rows, root, dir, plan)) + "\n");
+    }
     return 0;
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);

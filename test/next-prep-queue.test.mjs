@@ -189,6 +189,16 @@ test("next routes captures both consults per issue after validating the full bat
   ]);
   assert.ok(bases.every(e => e.data.correlation_id));
   assert.equal(new Set(bases.map(e => e.data.correlation_id)).size, 4);
+  const planned = [...args, "--wave"];
+  const bad = cli(root, planned, snapshot([...rows, issue("RUN-3", { status: "mystery" })]));
+  assert.equal(bad.status, 2);
+  assert.equal(readFileSync(file, "utf8").trim().split("\n").length, events.length);
+  const reentry = cli(root, planned, snapshot(rows));
+  assert.equal(reentry.status, 0, reentry.stderr);
+  const added = readFileSync(file, "utf8").trim().split("\n").slice(events.length)
+    .map(line => JSON.parse(line)).filter(e => e.type === "decision-capture");
+  assert.deepEqual(added.map(e => [e.issue, e.data.kernel]), bases.map(e => [e.issue, e.data.kernel]));
+  assert.equal(new Set([...bases, ...added].map(e => e.data.correlation_id)).size, 8);
 });
 
 test("prep plan retains waits through specced issues and admits independent roots together", t => {
@@ -260,6 +270,8 @@ test("stack prep refuses unrelated external parent tips and missing local commit
   const right={...parent,issue:"OLD-2",pr:78,branch:"right",head_sha:git("rev-parse","HEAD")};
   const row=issue("RUN-1",{blocked:true,open_blockers:["OLD-1","OLD-2"]});
   assert.deepEqual(JSON.parse(cli(root,[...args,"--plan"],snapshot([row],{dependency_prs:[left,right]})).stdout).prep,[]);
+  assert.deepEqual(waveResult(root, [row], [left, right]).held.blocked, ["RUN-1"]);
+  assert.deepEqual(waveResult(root, [row], [parent, right]).stack_on, { "RUN-1": "OLD-2" });
   const missing={...left,head_sha:"a".repeat(40)};
   assert.deepEqual(JSON.parse(cli(root,[...args,"--plan"],snapshot([issue("RUN-1",{blocked:true,open_blockers:["OLD-1"]})],{dependency_prs:[missing]})).stdout).prep,[]);
 });
@@ -284,4 +296,64 @@ test("an observed in-review parent supplies its open PR base without being prepp
   }
   const invalid=cli(root,[...args,"--plan"],snapshot([child,{...reviewed,status:"unknown"}],{dependency_prs:[parent]}));
   assert.equal(invalid.status,2); assert.equal(invalid.stdout,"");
+});
+
+const wave = ["next", "routes", "--wave"];
+function waveResult(root, rows, parents = []) {
+  const out = cli(root, wave, snapshot(rows, { dependency_prs: parents }));
+  assert.equal(out.status, 0, out.stderr);
+  return JSON.parse(out.stdout);
+}
+
+test("wave re-entry routes through a pinned open PR only when every direct parent qualifies", t => {
+  const root = fixture(t);
+  appendFileSync(join(root, ".faffrc.yaml"), "graft:\n  dependency_wait: stack\n");
+  const parent = seedDependency(root);
+  const blocked = { blocked: true, open_blockers: [parent.issue] };
+  const rows = [
+    issue("EX-1", blocked), issue("EX-2", { ...blocked, status: "todo", spec: "high" }),
+    issue("EX-3", { ...blocked, labels: [] }), issue("EX-4", { ...blocked, labels: ["green-light", "manual-hold"] }),
+    issue("EX-5", { ...blocked, open_blockers: [parent.issue, "OLD-2"] }),
+    issue("EX-6", { ...blocked, spec: "medium" }), issue("EX-7", { blocked: true }),
+    issue("EX-8", { ...blocked, status: "done" }), issue("EX-9"),
+    issue("EX-10", { status: "todo", spec: "high" }),
+    issue("EX-11", { ...blocked, status: "todo", spec: "high", awaiting_spec_review: true }),
+  ];
+  const result = waveResult(root, rows, [parent]);
+  assert.deepEqual(result, {
+    prep: ["EX-1", "EX-9", "EX-11"], graft: ["EX-2", "EX-10"],
+    held: { "skip-ineligible": ["EX-3"], "needs-human": ["EX-4", "EX-6"],
+      blocked: ["EX-5", "EX-7"], done: ["EX-8"] },
+    stack_on: { "EX-1": parent.issue, "EX-2": parent.issue, "EX-11": parent.issue },
+  });
+  const ordinary = cli(root, ["next", "routes"], snapshot(rows.slice(0, 2), { dependency_prs: [parent] }));
+  assert.deepEqual(JSON.parse(ordinary.stdout), { routes: [{ id: "EX-1", next: "prep" }, { id: "EX-2", next: "blocked" }] });
+  for (const change of [{ draft: true }, { state: "CLOSED" }, { state: "MERGED" }, { head_sha: "f".repeat(40) }]) {
+    assert.deepEqual(waveResult(root, rows.slice(0, 2), [{ ...parent, ...change }]),
+      { prep: [], graft: [], held: { blocked: ["EX-1", "EX-2"] } });
+  }
+  assert.deepEqual(waveResult(root, [issue("EX-1"), issue("EX-2", { blocked: true, open_blockers: ["EX-1"] })]),
+    { prep: ["EX-1"], graft: [], held: { blocked: ["EX-2"] } });
+});
+
+test("wave re-entry never overrides stack off or an observed parent and fails closed on unknown facts", t => {
+  const root = fixture(t);
+  const parent = seedDependency(root);
+  const child = issue("EX-1", { blocked: true, open_blockers: [parent.issue] });
+  assert.deepEqual(waveResult(root, [child], [parent]), { prep: [], graft: [], held: { blocked: ["EX-1"] } });
+  appendFileSync(join(root, ".faffrc.yaml"), "graft:\n  dependency_wait: stack\n");
+  const live = issue(parent.issue, { status: "in-review", spec: "high", labels: [] });
+  assert.deepEqual(waveResult(root, [child, live], [parent]).prep, ["EX-1"]);
+  for (const update of [{ labels: ["manual-hold"] }, { status: "cancelled" }, { status: "todo" }]) {
+    assert.deepEqual(waveResult(root, [child, { ...live, ...update }], [parent]).held.blocked, ["EX-1"]);
+  }
+  for (const input of [snapshot([child, { ...live, status: "unknown" }]), snapshot([child], { complete: false }),
+    snapshot([child], { dependency_prs: [parent, parent] })]) {
+    const out = cli(root, wave, input);
+    assert.equal(out.status, 2);
+    assert.equal(out.stdout, "");
+  }
+  for (const cmd of [[...args, "--wave"], [...wave, "--plan"]]) {
+    assert.equal(cli(root, cmd, snapshot([])).status, 2);
+  }
 });

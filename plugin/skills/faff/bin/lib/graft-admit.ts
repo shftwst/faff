@@ -309,19 +309,12 @@ function admit(opts: AdmitOptions): AdmitOutput {
     ? blockers.map(id => parentPrs.get(id.toLowerCase())).filter((p): p is DependencyPr => p !== undefined) : [];
   const stackBase = selectedDependencyBase(stackParents, root);
   let stackReady = false;
+  let stackWarning: string | undefined;
   if (stackBase) {
     try { dependencyHandoff(root, opts.runDir, facts.issue, stackParents, stackBase, env); stackReady = true; }
-    catch (error) { out.warnings.push(error instanceof Error ? error.message : String(error)); }
-  }
-  if (stackParents.length) {
-    out.stack_parents = stackParents;
-    if (stackBase) {
-      out.stack_base = stackBase;
-      if (opts.runDir) out.stack_handoff = { ready: stackReady, anchor_path: stackAnchorPath(opts.runDir, facts.issue),
-        anchor: dependencyAnchor(opts.runDir, facts.issue, stackBase, stackParents),
-        base_env: "FAFF_WORKTREE_BASE_REF", commit_env: "FAFF_STACK_ANCHOR_COMMIT" };
-    }
-    else out.warnings.push("open dependency PRs have no verified common stack base; reconcile their branches before dispatch");
+    catch (error) { stackWarning = error instanceof Error ? error.message : String(error); }
+  } else if (stackParents.length) {
+    stackWarning = "open dependency PRs have no verified common stack base; reconcile their branches before dispatch";
   }
 
   // 3. next, always consulted. Terminal statuses win, as nextStep itself orders them.
@@ -340,7 +333,22 @@ function admit(opts: AdmitOptions): AdmitOutput {
   out.kernels.next = { step, reason: nextReason };
   cap.base("next", nextInput, step);
 
-  const finish = (d: Disposition, reason: string): AdmitOutput => { decide(d, reason); writeMarkers(cap, out); return out; };
+  const finish = (d: Disposition, reason: string): AdmitOutput => {
+    decide(d, reason);
+    // A handoff asks the caller to commit an anchor. Terminal and held issues have no such action.
+    if (stackParents.length && (d === "proceed" || (d === "excluded" && reason === "blocked"))) {
+      out.stack_parents = stackParents;
+      if (stackWarning) out.warnings.push(stackWarning);
+      if (stackBase) {
+        out.stack_base = stackBase;
+        if (opts.runDir) out.stack_handoff = { ready: stackReady, anchor_path: stackAnchorPath(opts.runDir, facts.issue),
+          anchor: dependencyAnchor(opts.runDir, facts.issue, stackBase, stackParents),
+          base_env: "FAFF_WORKTREE_BASE_REF", commit_env: "FAFF_STACK_ANCHOR_COMMIT" };
+      }
+    }
+    writeMarkers(cap, out);
+    return out;
+  };
 
   if (step === "done" || step === "none") return finish("excluded", step);
   if (!eligible) {

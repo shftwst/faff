@@ -26,29 +26,18 @@ faff=$(command -v faff || echo "${CLAUDE_PLUGIN_ROOT:-$HOME/.claude}/skills/faff
 
 **CLI-only config access.** Use `"$faff" config` for all values, including reasoning inputs. Never read config files directly through shell or Read. `CLAUDE.md` supplies project context only.
 
-| Source | Resolution |
+| CLI read | Result |
 |---|---|
-| `.faff/config.yaml` | Shared base. Recommend committing stable project IDs, team keys, repo slugs, slot choices and preferences. Keep secrets in the environment, referenced by `api_key_env`. Refetch mutable tracker data each invocation. Keep milestones, dates, issue snapshots, progress and cycle notes out of config. |
-| `.faff/config.local.yaml` | Optional gitignored overlay. Merge maps per leaf over base and defaults, replace sequences, prefer overlay scalars. |
-| `.faffrc.yaml` / `.faffrc.local.yaml` | Deprecated fallbacks. `config path` and `config check` report migration. |
-| `.faffrc`, `.faffrc.yml`, `.faffrc.local`, `.faffrc.local.yml` | Fail loudly on these invalid legacy names. |
-| Names containing `.example` | Never load as configuration. |
+| `config get <dotted.key> [-d DEFAULT]` | Resolved value or registered default: exit 0. Unregistered key missing: exit **3**, even with an explicit DEFAULT. Prints DEFAULT or empty. |
+| `config path` | Base then overlay. Exit 3 only if both are absent. |
+| `config resolved` | Run banner with paths, non-default values, overlays, dispatch and explicitly set slots. |
+| `config spec-docs-path [--create]` | Resolve the spec directory, optionally create it. |
 
-Absent, empty and comment-only bases are valid. Missing registered keys use built-in defaults. On malformed input in either file, surface the error. Meaningful base content parsing to empty or a non-map fails reads with file and remedy on stderr. `FAFF_CONFIG_BASE_LENIENT=1` permits incident recovery: warn on every read and use defaults for a malformed base. L4 lights-out minting refuses while set. `config check` still flags a malformed base (exit 1). `sentry check` uses default thresholds and reports `config_malformed: true`.
+Keep stable project settings in the shared `.faff/config.yaml`, secrets in the environment (`api_key_env`) and mutable milestones, dates and progress in the tracker. Refetch mutable state each invocation. The gitignored `.faff/config.local.yaml` overrides base/defaults per map leaf, replaces sequences and wins on scalars. `.faffrc.yaml` and `.faffrc.local.yaml` are deprecated fallbacks (`path` and `check` report migration). The legacy .faffrc and .faffrc.local names, with or without .yml, fail. Names containing `.example` never load.
 
-**Resolver.** Use the resolved executable:
+**Writes.** `config init` bootstraps nine flat tracking keys. Use `config set` for scalars at any depth, `config unset <key> [--local]` for leaves or map subtrees. Both reject lists. Only the committed-base sequences `adversarial.refs`, `adversarial.fallbacks` and `adversarial.backends` may be hand-edited; `set` always refuses these names. Before committing use `config check` for tracked base, ignored overlay and secret-shaped values (0 clean, 1 advisory findings, 2 unreadable).
 
-| `faff config` command | Behaviour |
-|---|---|
-| `path` | Print resolved paths one per line, base first. Exit 3 only when both are absent. |
-| `get <dotted.key> [-d DEFAULT]` | Resolved scalar or registered default: exit 0. Missing unregistered key: print DEFAULT or empty, exit 3. |
-| `spec-docs-path [--create]` | Resolve spec directory with default, optionally create it. |
-| `resolved` | Run banner: show both paths, non-default values, overrides/overlays, dispatch settings and all explicitly set slots. |
-| `check` | Before committing the base, check it is tracked, the overlay ignored and values free of secret-shaped data. Exit 0 clean, 1 findings, 2 unreadable. Findings are advisory. |
-| `init` / `set <dotted.key> <value>` | Bootstrap the nine flat `tracking.*` keys with `init`. Write other scalar behaviour keys at any depth with `set`. Both edit surgically and round-trip through the reader. |
-| `unset <dotted.key> [--local]` | Remove a leaf or map subtree. Like `set`, refuses list-valued keys. |
-
-Never hand-write base or overlay except for the committed-base sequences `adversarial.refs`, `adversarial.fallbacks` and `adversarial.backends`. `set` refuses those keys by name regardless of stored form.
+**Faults.** Absent, empty or comment-only base is valid. Surface malformed input from either file. Meaningful base content parsed as empty or non-map fails with file and remedy. Incident-only `FAFF_CONFIG_BASE_LENIENT=1` uses defaults for malformed base and warns on each read. Lights-out minting refuses while set; `config check` still exits 1 and `sentry check` uses default thresholds with `config_malformed: true`.
 
 - `tracking.*` selects tracker, team/project, repo, GitHub host and document paths. Follow shared spec/PRD/PRDR/ADR/spike location rules. Use `team_key` for legacy single-team config, `teams`, `default_team` and `team_routing` for multiple teams.
 - Discover the existing tracker MCP, including deferred tools, per **Tracker availability resolution**. `tracking.tracker` pins an ambiguous choice. Only an unpinned, unsuccessful discovery permits git-only (commits, branches, PRs). Linear, GitHub Issues, Jira and other tracker MCPs are supported. Git host is separate: leave `tracking.git_host` unset or pin `github`, the only supported merge-gate host.

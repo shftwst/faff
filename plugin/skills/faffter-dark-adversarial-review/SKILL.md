@@ -7,7 +7,7 @@ judgement_seam: refutation-code, adr-drift, prdr-yagni, build-adjudication
 
 # faffter-dark-adversarial-review
 
-Occupies `slots.review` in place of the default reviewer. Phase 1 produces the hard review verdict; Phase 2 supplies independent evidence, with the autonomous critical and helper-failure outcomes below. Canonical verdict semantics: `faff contract review-verdict --describe`.
+Default `slots.review` skill. Phase 1 produces the hard review verdict; Phase 2 supplies independent evidence, with the autonomous critical and helper-failure outcomes below. Canonical verdict semantics: `faff contract review-verdict --describe`.
 
 ## When it runs
 

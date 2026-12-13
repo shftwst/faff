@@ -1,24 +1,24 @@
 ---
 name: faffter-noon-spec
-description: "Default spec producer via faff-prep: turn an issue and explore findings into lite-nlspec (WHY-WHAT-HOW-DONE) with a confidence self-rating."
+description: "Lite spec producer via faff-prep: turn an issue and explore findings into lite-nlspec (WHY-WHAT-HOW-DONE) with a confidence self-rating."
 user-invocable: false
 judgement_seam: confidence, marker, specqual
 ---
 
 # faffter-noon-spec
 
-The default spec producer turns an issue and explore findings into a buildable **lite nlspec arc** (WHY → WHAT → HOW → DONE): the minimum a coding agent needs without reopening decisions.
+This spec producer turns an issue and explore findings into a buildable **lite nlspec arc** (WHY → WHAT → HOW → DONE): the minimum a coding agent needs without reopening decisions.
 
-The implicit `spec` default when unset; `faffter-dark-nlspec` supplies the heavier full-nlspec alternative with the same slot and contract. This producer can be invoked standalone, tested and swapped.
+Set `slots.spec` to select this producer in place of the full nlspec.
 
 ```yaml
 slots:
-  spec: faffter-noon-spec   # the default — explicit for clarity
+  spec: faffter-noon-spec
 ```
 
 ## When it runs
 
-Invoked by faff-prep as the configured `spec` skill (the default when the slot is unset). Can also be invoked standalone: "write the spec for SHF-123" produces the spec body for review without the tracker lifecycle.
+Invoked by faff-prep as the configured `spec` skill. Can also be invoked standalone: "write the spec for SHF-123" produces the spec body for review without the tracker lifecycle.
 
 ## Input
 

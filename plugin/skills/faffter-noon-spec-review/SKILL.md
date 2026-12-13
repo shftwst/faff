@@ -1,14 +1,14 @@
 ---
 name: faffter-noon-spec-review
-description: "Default L1-L3 spec_review slot: one architectural, infosec, methodology and QA checklist pass over a freshly rated spec; emit a founded spec-review verdict."
+description: "Single-pass spec_review slot: one architectural, infosec, methodology and QA checklist pass over a freshly rated spec; emit a founded spec-review verdict."
 judgement_seam: spec-verdict
 user-invocable: false
 ---
 
 # faffter-noon-spec-review
 
-The default L1-L3 `spec_review` reviewer: challenge approach soundness, safety,
-scope and verifiability before code exists. `faff-prep` invokes this single pass
+Challenge approach soundness, safety, scope and verifiability before code exists.
+`faff-prep` invokes this single pass
 after confidence rating and before promotion to Todo, validates the emitted
 contract and routes its verdict.
 

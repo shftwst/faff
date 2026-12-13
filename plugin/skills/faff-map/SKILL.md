@@ -24,7 +24,7 @@ Pull the live tracker state, synthesise an outcome → workstream → chain → 
 
 **Synthesis rendering.** Every issue rendered in any phase below uses the synthesis contract (gateway → **Rendering → `rendering_adaptor`**) — tracker ID + plain-English gloss + unlock-chain consequence when non-trivial. The existing ASCII chain diagram (Phase 4), workstream lane (Phase 3), and gate fire-status table (Phase 5) are canonical visual forms per the `rendering_adaptor` slot (default `faffidavit-rendering`) — preserved as-is.
 
-**Methodology lens.** Phase 1 (Now/Next/Later) sequences inside each horizon via the configured `methodology` slot's `pick-ordering` (gateway → **Ordering & judgement delegation**) — map states no ordering of its own; the thematic default supplies priority + chainable unlock value, and an opinionated lens (e.g. `faffter-dark-methodology-agile-delivery`) supplies value × risk × dep-aware order. When an opinionated lens is configured (gateway → **The `methodology` slot**, display convention), Phase 7 (Risks) also gains its findings alongside the structural risks.
+**Methodology lens.** Phase 1 (Now/Next/Later) sequences inside each horizon via the configured `methodology` slot's `pick-ordering` (gateway → **Ordering & judgement delegation**). When an opinionated lens is configured (gateway → **The `methodology` slot**, display convention), Phase 7 (Risks) also gains its findings alongside the structural risks.
 
 **Methodology transport.** Batch `pick-ordering`, `horizon-assignment` and `backlog-diagnostics` once per map pass. Follow **Transport (per-output dispatch grain)** in `faff/references/methodology.md`.
 
@@ -126,13 +126,13 @@ Later horizon:
 6. [Initiative] unpacks the collapsed Later project once [precondition].
 ```
 
-Order via the configured methodology's `pick-ordering` (gateway → **Ordering & judgement delegation**), the same as `/faff-tidy` and `/faff-wtf` — map states no ordering of its own. The thematic default ranks by priority (issue OR ancestor) → chainable unlock value, so issues gating the most downstream work float up.
+Order via the configured methodology's `pick-ordering` (gateway → **Ordering & judgement delegation**), the same as `/faff-tidy` and `/faff-wtf` — map states no ordering of its own. The thematic lens ranks by priority (issue OR ancestor) → chainable unlock value, so issues gating the most downstream work float up.
 
 ### 7. Risks the structure surfaces
 
 The output of Phases 1-6 surfaces risks that aren't visible from any single initiative or issue. Call them out explicitly.
 
-**Structural-graph risks come from `backlog-diagnostics`, every pass — never from whether tidy ran.** Request it from the configured `methodology` slot (default `faffter-noon-methodology-thematic`), which always resolves with mandatory dependency-cycle + ghost-project detection (gateway → **The `methodology` slot**). Use Phase 1's active-issue graph, **no new fetch**. Never re-implement detection or require an existing tidy log; map gets both categories every pass. Surface:
+**Structural-graph risks come from `backlog-diagnostics`, every pass — never from whether tidy ran.** Request it from the configured `methodology` slot, which always resolves with mandatory dependency-cycle + ghost-project detection (gateway → **The `methodology` slot**). Use Phase 1's active-issue graph, **no new fetch**. Never re-implement detection or require an existing tidy log; map gets both categories every pass. Surface:
 
 - **Dependency cycle**: report each cycle's `witness` and any other `members` from `diag.dependency_cycles`, including off-chain cycles. Recommend the blocker edge to cut or re-sequence.
 - **Cross-project blocker within a value stream**: a blocker edge (A blocks B) whose endpoints sit in **different projects under the same initiative** — **value stream := the initiative** map reads as its top-level container in Phase 1. Name A, B, their projects, and the gate it threatens. *(Temporal anchor: project-as-deliverable has not landed; when it does, revisit whether the value-stream container should be the deliverable rather than the initiative — a forward refinement, not a blocker.)* An edge whose two projects sit under *different* initiatives is a cross-initiative gate, already handled by Phase 5 — not double-reported here.

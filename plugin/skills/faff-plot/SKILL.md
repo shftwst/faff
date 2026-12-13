@@ -50,7 +50,7 @@ If the brief is too thin to plan a coherent roadmap (one vague capability, no st
 
 ### 2. Recurse top-down
 
-Descend **outcome → initiatives → projects → first-slice epics**, **one level at a time**. Batch every confirmed node at the current altitude into **one** configured `methodology` **`ticket-shaping`** dispatch (default `faffter-noon-methodology-thematic`; **Methodology transport** above). Shape nodes independently; confirmed children supply the next sequential level's sub-briefs. Pass:
+Descend **outcome → initiatives → projects → first-slice epics**, **one level at a time**. Batch every confirmed node at the current altitude into **one** configured `methodology` **`ticket-shaping`** dispatch (see **Methodology transport** above). Shape nodes independently; confirmed children supply the next sequential level's sub-briefs. Pass:
 
 - `shape-level` = the current altitude (`initiative` / `project` / `epic`), and
 - each confirmed node's **node-scoped sub-brief** — the slice of the parent brief relevant to that node (the capability or project being decomposed), plus the live tracker graph.

@@ -64,18 +64,18 @@ Resolve `slots.<name>` via the CLI. Unset slots use the defaults below. A missin
 | Slot | Default | Responsibility |
 |---|---|---|
 | `intake` | `faffter-noon-intake` | Discover new work for jot and emit a brief. |
-| `spec` | `faffter-noon-spec` | Produce spec and `spec-readiness`. |
-| `spec_review` | `faffter-noon-spec-review` | Critique the proposed approach at spec time. |
+| `spec` | `faffter-dark-nlspec` | Produce a formal spec and `spec-readiness`. |
+| `spec_review` | `faffter-dark-spec-review` | Challenge the approach through independent reviews. |
 | `adr` | `faffter-noon-adr` | Author the Step 4b Nygard body from settled `Chosen:`, spec rationale and the ADR log. Confidence is advisory; no pass/fail gate. |
 | `architecture` | `faffter-noon-architecture` | Propose production architecture from brief/spec and `profile show`. For a new runnable surface, prep validates `architecture-proposal` and attaches it with `## ADR promotion intent` verbatim. Spec-review critiques it; graft alone materialises candidates. |
 | `env` | `faffter-noon-env-compose` | For `build`, provision a health-checked stand-in from proposal/profile, using local compose and synthetic seed by default. Otherwise surface without provisioning. Return `env-handle` with endpoints, checks and teardown. Only `ready` passes. |
 | `transport` | `faffter-noon-transport-private-network` | Env's inline evaluator-to-SUT reachability: base host, optional credentials, teardown handle for co-resident, nested-container or cross-machine use. Default private networks, `localhost` without a separated evaluator. No gated block or dispatch lane. |
 | `evaluator` | `faffter-noon-evaluate` | Evaluate from spec and running env, blind to source. Use `dod classify`, exercise born-verifiable criteria, mark unjudgeable ones `needs-human` with human-only or env-gap `reason_code`. Emit `holdout-verdict` before teardown. CLI classifies, validates and coerces. Non-blind or incoherent verdicts cannot pass. |
 | `prd` | `faffter-noon-prd` | Judge machine-verifiable stops and implementation licence from PRD alone, blind to code/tracker. L4 run-start validates `prd-readiness`. Only `admissible` admits. |
-| `concurrency` | `faffter-noon-concurrency-sequential` | Execute beep-boop's conflict partition through graft. Parallel adds capped isolated worktrees and rebase-before-merge. Mechanism slot without a paired adaptor. |
-| `review` | `faffter-noon-review` | Step 9 pre-PR review, emits `review-verdict`. |
+| `concurrency` | `faffter-dark-concurrency-parallel` | Run independent builds in isolated worktrees up to `concurrency_max`. Rebase before merge. No paired adaptor. |
+| `review` | `faffter-dark-adversarial-review` | Review the diff before PR and emit `review-verdict`. |
 | `gates` | Built-in graft step | Step 7.5 runs `gates run` cheapest-first, fail-fast: format/lint/type/static/unit before review/PR/CI. A custom runner emits `quality-gates`. Malformed signal yields `needs-human`. |
-| `methodology` | `faffter-noon-methodology-thematic` | Answer named backlog/build diagnostic requests. |
+| `methodology` | `faffter-dark-methodology-agile-delivery` | Answer backlog and build questions. |
 | `grounding` | None | Optional domain advice. Absence is a no-op. |
 | `routing_adaptor` | `faffidavit-routing` | Assign, compute and display six fixed automation verdicts and their root-cause taxonomy. Vocabulary and queue admission are fixed. |
 | `rendering_adaptor` | `faffidavit-rendering` | Normalise human-facing form, synthesis, density, token economy and issue glosses. No internal contract. |
@@ -134,7 +134,7 @@ Use the configured `methodology` slot for importance, priority, value, size, ris
 | Assess an issue | `issue-critique` |
 | Select a crank-up batch | `crank-up-set` |
 
-The default slot, `faffter-noon-methodology-thematic`, orders by priority and chainable unlock value. It inherits the nearest ancestor priority when the issue has none and weights workstreams flagged in `CLAUDE.md`. It never reorders by value/risk. Assess value and risk even when priority is missing. They inform derived priority (WSJF / cost-of-delay).
+Agile delivery weighs value, risk and dependencies. The thematic override orders by priority and chainable unlock value. It inherits the nearest ancestor priority when the issue has none and weights workstreams flagged in `CLAUDE.md`. It never reorders by value/risk. Assess value and risk even when priority is missing. They inform derived priority (WSJF / cost-of-delay).
 
 ### Always pull fresh (never act on stale tracker state)
 
@@ -276,7 +276,7 @@ Each producer emits the named block. For `faff contract`, locate the info-string
 | Producer | Block info-string | Consumer and command | Absent-block handling |
 |---|---|---|---|
 | `review` | `faff-contract:review-verdict` | graft Step 9: `faff contract review-verdict` | Extract native `signal:` / `## Findings` prose into the same JSON, or use the fused wrapper. This fallback remains an LLM seam |
-| `spec_review` (default `faffter-noon-spec-review`) | `faff-contract:spec-review-verdict` | prep: `faff spec-review round` or `dispatch --record-round` | Follow the recorded action; absent/garbled blocks cannot approve |
+| `spec_review` | `faff-contract:spec-review-verdict` | prep: `faff spec-review round` or `dispatch --record-round` | Follow the recorded action; absent/garbled blocks cannot approve |
 | `ship` | `faff-contract:delivery-outcome` | graft Step 10: `faff contract delivery-outcome` | Wrap a native tool that cannot emit the block with the fused wrapper |
 | `spec` | `faff-contract:spec-readiness` | prep: `faff contract spec-readiness` | Extract native prose into the same JSON, or use the fused wrapper |
 

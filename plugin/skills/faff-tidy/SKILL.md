@@ -86,7 +86,7 @@ An issue is ready when:
 
 **Methodology transport.** Batch `pick-ordering`, `backlog-diagnostics` and `promotion-readiness` per pass. Request `prdr-author` separately per project. Follow **Transport (per-output dispatch grain)** in `faff/references/methodology.md`.
 
-**Order ready issues via the configured methodology's `pick-ordering`** (gateway → **Ordering & judgement delegation**) — tidy states no ordering of its own; it renders the order the methodology returns (the thematic default supplies priority + chainable unlock value when no methodology is set). Present ready issues in that order so the human (or `/faff-beep-boop`) picks up the right thing first.
+**Order ready issues via the configured methodology's `pick-ordering`** (gateway → **Ordering & judgement delegation**) — tidy states no ordering of its own; it renders the order the methodology returns. Present ready issues in that order so the human (or `/faff-beep-boop`) picks up the right thing first.
 
 ### 3. Almost ready (flag)
 
@@ -102,7 +102,7 @@ For each, read the park reason from the tracker comment or `.faff/runs/<run-id>/
 
 ### 5. Structural diagnostics
 
-Inspect backlog structure using the single `backlog-diagnostics` result from batched **Methodology transport** (default `faffter-noon-methodology-thematic`). Share it with surface-only pass 2a. Use its category definitions and fix rules, and the root-cause classes in gateway → **Automation-routing verdict (fixed)**. Apply only unambiguous mechanical fixes.
+Inspect backlog structure using the single `backlog-diagnostics` result from batched **Methodology transport**. Share it with surface-only pass 2a. Use its category definitions and fix rules, and the root-cause classes in gateway → **Automation-routing verdict (fixed)**. Apply only unambiguous mechanical fixes.
 
 Categories detected:
 
@@ -337,6 +337,6 @@ Record each finding in `.faff/logs/YYYY-MM-DD/HHMMSS-tidy.md` with the issue id,
 - **Comments are mandatory** in spec discovery (gateway → **Spec discovery**): fetch them before classifying; descriptions-only is invalid output.
 - Spec health is **not just** does-a-spec-exist; it includes scanning post-spec comments for challenges, resolutions, and context. Challenges/resolutions → "Challenged" → re-prep, not ready. Context-only → "Context-pending" → low-priority annotate-into-spec, doesn't block build.
 - Labels are `/faff-prep`'s job. Tidy never proposes them.
-- Promotion order = readiness gate → the configured methodology's `pick-ordering` (the thematic default orders by priority → chainable unlock value; gateway → **Ordering & judgement delegation**)
+- Promotion order = readiness gate → the configured methodology's `pick-ordering` (gateway → **Ordering & judgement delegation**)
 - The same methodology `pick-ordering` orders the "Stuck in prep — needs human decision" bucket — surface the highest-leverage parks first
 - When a `methodology` slot is configured, tidy adds bucket 7 (Methodology findings) — surface-only in 2a (no mechanical fixes); 2b adds them.

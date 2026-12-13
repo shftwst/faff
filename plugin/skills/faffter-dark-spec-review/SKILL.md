@@ -80,7 +80,7 @@ Any human-facing summary this skill emits (e.g. the run log line naming the verd
 
 ## Rules
 
-- **Never collapse the lenses into one pass.** Independence (decorrelation) is the only thing this buys over the single-pass default.
+- **Never collapse the lenses into one pass.** Keep each assessment independent.
 - **Never treat a provider outage as `approve`.** A down or misconfigured refuter surfaces `needs-human` — silently skipping the gate is the exact regression the exit-code discipline exists to prevent.
 - **Reuse, never fork, `review-call.mjs` or `fan-out.mjs`.** Any need to change the transport or the dispatch mechanism is a separate change with its own review.
 - **Dispatch lenses via `fan-out.mjs`'s resolved strategy, never a hand-rolled per-lens bash loop.** A hand-rolled loop is exactly the harness-shaped stall the fan-out exists to remove; the default `prime-then-parallel` strategy primes the shared-prefix cache before fanning the rest out, and `serial`/`parallel` remain configurable per deployment inside `fan-out.mjs` itself.

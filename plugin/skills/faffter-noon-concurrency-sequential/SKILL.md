@@ -1,30 +1,30 @@
 ---
 name: faffter-noon-concurrency-sequential
-description: "Default concurrency slot: execute the beep-boop build pass one faff-graft at a time, avoiding concurrent worktree and merge conflicts."
+description: "Concurrency slot: execute the beep-boop build pass one faff-graft at a time, avoiding concurrent worktree and merge conflicts."
 user-invocable: false
 judgement_seam: none
 ---
 
 # faffter-noon-concurrency-sequential
 
-The default `concurrency` executor runs `/faff-beep-boop`'s conflict-analysis partition **sequentially**, one `/faff-graft` at a time. No concurrent worktrees, merge races or cap to tune. Use `faffter-dark-concurrency-parallel` when the project can absorb concurrent worktrees.
+This `concurrency` executor runs `/faff-beep-boop`'s conflict-analysis partition **sequentially**, one `/faff-graft` at a time. No concurrent worktrees, merge races or cap to tune. Use `faffter-dark-concurrency-parallel` when the project can absorb concurrent worktrees. For `lights-out --resume`, run `faff config set slots.concurrency faffter-noon-concurrency-sequential --local`.
 
 ```yaml
 slots:
-  concurrency: faffter-noon-concurrency-sequential   # the default — explicit for clarity
+  concurrency: faffter-noon-concurrency-sequential
 ```
 
 ## When it runs
 
-Invoked by `/faff-beep-boop`'s build pass (full pipeline step 6 and explicit-list loop) as the configured `concurrency` skill, default when unset. A **mechanism** slot with no paired adaptor: it executes rather than produces or translates.
+Invoked by `/faff-beep-boop`'s build pass (full pipeline step 6 and explicit-list loop) as the configured `concurrency` skill. A **mechanism** slot with no paired adaptor: it executes rather than produces or translates.
 
 ## The slot contract
 
 When standalone, Read the sibling `faff/references/kernel.md` (the shared kernel) first, then the lane references this executor consumes — `faff/references/build.md` (Worktree policy) and `faff/references/l4.md` (the concurrency contract, Mechanism slot, and Evaluator lane).
 
-The `concurrency` slot contract is **fixed in the gateway** — see `faff/references/l4.md` → **Mechanism slot (`concurrency`)** → _The `concurrency` slot contract_. It defines every occupant's input (partition + per-issue build action + run ledger) and seven obligations — (1) build every partition issue, (2) serialise within a collision group and require a *dependency* blocker to have **merged** (else park the dependent), (3) record every terminal outcome to the run ledger using the fixed buckets, (4) never weaken the merge gate — AC + CI-green + review `pass`, **plus the L4 per-issue code-blind holdout `meets-spec`**, (5) bracket every graft dispatch with integrity-digest custody (snapshot, verify on return, tamper/unavailable parks the unit), (6) persist + verify the returned per-issue AC/review evidence, parking the unit on a mismatch, (7) run the merge above the cut — for each `pr-ready` member the dispatcher, not the lane, runs the merge locus and records the resulting bucket. This skill **refers back** to that contract; the recap here is non-normative and the gateway wins on any conflict. What follows is only *how this default discharges it*.
+The `concurrency` slot contract is **fixed in the gateway** — see `faff/references/l4.md` → **Mechanism slot (`concurrency`)** → _The `concurrency` slot contract_. It defines every occupant's input (partition + per-issue build action + run ledger) and seven obligations — (1) build every partition issue, (2) serialise within a collision group and require a *dependency* blocker to have **merged** (else park the dependent), (3) record every terminal outcome to the run ledger using the fixed buckets, (4) never weaken the merge gate — AC + CI-green + review `pass`, **plus the L4 per-issue code-blind holdout `meets-spec`**, (5) bracket every graft dispatch with integrity-digest custody (snapshot, verify on return, tamper/unavailable parks the unit), (6) persist + verify the returned per-issue AC/review evidence, parking the unit on a mismatch, (7) run the merge above the cut — for each `pr-ready` member the dispatcher, not the lane, runs the merge locus and records the resulting bucket. This skill **refers back** to that contract; the recap here is non-normative and the gateway wins on any conflict.
 
-## How the default runs it
+## Sequential execution
 
 Strictly one issue at a time, no worktree concurrency:
 

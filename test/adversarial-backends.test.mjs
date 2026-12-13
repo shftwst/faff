@@ -156,6 +156,8 @@ test("CLI: exit 3 when adversarial is entirely absent", () => {
     assert.equal(r.code, 3);
     assert.equal(r.stdout.trim(), "", "no chain on stdout for an unconfigured provider");
     assert.match(r.stderr, /unset/);
+    assert.match(r.stderr, /backends and adversarial\.refs/);
+    assert.match(r.stderr, /\.faff\/config\.local\.yaml/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

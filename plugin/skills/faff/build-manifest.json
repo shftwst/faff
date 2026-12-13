@@ -50,7 +50,7 @@
     "bin/lib/peer-cred.ts": "cae4373dd609abe1198786cbb4099792e128d9e1cded88b69d0ebfbee534ab95",
     "bin/lib/planning-graph.ts": "c61d8a17ea216b76206f44546c40be20c057b094fb9ae76febb71478ed98eef1",
     "bin/lib/post-merge-rollup.ts": "2158f9c0f9a6ea3ebf6f01971929b9850f78692cb8979c130404fd23740f1ac5",
-    "bin/lib/pr-open.ts": "105011e56b4b9651230a7aabb7735dae53ece32e979aa19ab6ac135d447c42c8",
+    "bin/lib/pr-open.ts": "0a62024b85b8948d6de7a25581e357926f61e8542735d5e567a48862805c66cb",
     "bin/lib/pr-preflight.ts": "e9719d94a3ac04f53c9578aeca8f8a2c23604c1e5f99cfde784cb1c7cfa1e39c",
     "bin/lib/prd-select.ts": "99ce451442e2f701828a17a4d882c70a75c8df15a0982f9fe8823d149a0a8c3b",
     "bin/lib/prep-attach.ts": "07f8f94f35a6939e9701c1d74f87c0f0c9f6274eca3ffe8b8aa53b841a62887b",
@@ -127,7 +127,7 @@
     "bin/lib/peer-cred.js": "ff6a21e82bfa839e2aa234687e37b7267fa164d49a58ff41ea6986b50ea536de",
     "bin/lib/planning-graph.js": "4e487a45f7e579b4fd8168f937f21a043a6209dde53290003ab043586f5e6c30",
     "bin/lib/post-merge-rollup.js": "7cc114caa8fe22595aef12ea4cdad9c291fd8ab99d219c2ec70f50f411c5ee54",
-    "bin/lib/pr-open.js": "7ae0a64fdce3798afd90a50ce90c6e6d3775f1baaf6f49f71227d4a113816395",
+    "bin/lib/pr-open.js": "3e7dc5ecbebe818a2e57b6e3b0b2905abdb1b1c2ed5588708cb931744830d5a0",
     "bin/lib/pr-preflight.js": "52723d82309fde242397e1cbec766c01c62035740bcc4c61d79eb49277d5c22e",
     "bin/lib/prd-select.js": "37514692786f35a4b87c5b603b6332b882c293414714b587494a4e2f9aa451d5",
     "bin/lib/prep-attach.js": "15729c695ab66a5ee0d3684673d90cb247ffa5c90be70821b90d43f2657aae74",
@@ -166,5 +166,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "e89643200f6a3957fd090c8e7c3003b901780f10cac96c57f5dbb86ea3b88919"
+  "output_digest": "edccc3180e7abf841902cec878c2326eac68cda5d10ebc6f91d0fc7b346cdbda"
 }

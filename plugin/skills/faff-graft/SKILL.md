@@ -416,9 +416,9 @@ It refuses unless the review verdict is `pass`, checks governance, writes availa
 | `refused` with cause `body-unsafe` | Fix the draft once and re-call; refused again → park |
 | any other `refused`, `needs-human`, `errored` | Shared park protocol naming `cause`. `anchor-no-events` / `anchor-genesis-invalid` is a provisioning fault (fix what minted the run dir, never the build); `anchor-floor-incomplete` is a build-evidence defect (fix what dropped the Step 8/9 file) |
 
-**In Review transition.** Resume interruptions with run, issue, merge authority, dispatch mode, original claim and scope. Re-read the live status name and destination ID through tracker MCP. Verify PR and head with the forge.
+**In Review transition.** Resume interruptions with run, issue, merge authority, dispatch mode, original claim and scope. Re-read the live status name and destination ID through tracker MCP. Verify PR and head with the forge. For `pr` use the full forge URL (`#N` only for a number-only PR-open receipt). For `head` use the verified head SHA.
 
-`faff pr plan-in-review --checkpoint --issue "$issue" --run-dir "$run_dir"` takes `{pr,head,live_status,review_state}`. On `write`, `save_issue` once including after a declaration failure. Only on confirmed MCP success repeat with `--ack` and `{pr,head,issue,state,operation}`. Suspend on `unconfirmed-write`, identity mismatch or checkpoint fault. `noop`/`complete`: Step 10.
+`faff pr plan-in-review --checkpoint --issue "$issue" --run-dir "$run_dir"` reads `{pr,head,live_status,review_state}`. On `write`, `save_issue` once with its state, including after a declaration failure. On confirmed MCP success rerun that command with `--ack`, piping in the original write plan. Suspend on `unconfirmed-write`, identity mismatch or checkpoint fault. `noop`/`complete`: Step 10.
 
 Legacy runs: use `--declare` with `{live_status,review_state,tracker_transition}`; save on `write`, then observe the bracket on success (Governed tracker-write record).
 

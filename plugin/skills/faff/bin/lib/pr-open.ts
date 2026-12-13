@@ -712,7 +712,7 @@ function checkpointTransition(dir: string, issue: string, facts: unknown, acknow
           if (!declared.written?.length) throw new Error("effect record refused");
         } catch (error) { process.stderr.write("effects declare failed: " + String(error) + "\n"); }
       }
-      return { action: "write", state: plan.state, operation: saved.operation };
+      return { action: "write", issue, pr: saved.pr, head: saved.head, state: plan.state, operation: saved.operation };
     }
     if (saved.phase === "pending") {
       saved.phase = "acknowledged";

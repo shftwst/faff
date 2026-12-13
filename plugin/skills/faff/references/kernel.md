@@ -241,16 +241,14 @@ At each L1/L2 phase boundary, park or stall:
 At L3/L4, sub-skills run foreground-to-terminal and return their disposition to the orchestrator, which sequences the next skill. A log may name the next step. Never prompt, offer or chain from the sub-skill.
 
 ## Core contracts and adaptor slots
-Contract states, vocabularies and classifications that the pipeline branches on, counts, gates on or admits to queues are fixed here. Swapping a skill never changes them. Adaptors translate a native dialect into the fixed contract and validate it; the default dialect is the house format. Format, parsing, presentation and producer-specific translation are swappable.
+Pipeline states, vocabularies and classifications are fixed across slot swaps. Adaptors parse and validate their native dialect against the fixed contract and own its presentation. The default dialect is the house format.
 
 ### Contract loading & conformance (how a skill actually gets these definitions)
-Skills load independently; a gateway reference alone does not load its definitions.
+A reference alone does not load the definitions. Consumers (graft, tidy, beep-boop, wtf, prep, map, jot) load this gateway on entry unless already in context. Delegated slots inherit it.
 
-- Consumers (graft, tidy, beep-boop, wtf, prep, map, jot) read this gateway on entry unless already in context. Delegated slots inherit those definitions.
-- A directly invoked adaptor reads it before applying a contract. Resolve the sibling `faff/SKILL.md` to an absolute path from the running skill's install directory: `../faff/SKILL.md` under the shared `skills/` parent. Never resolve against project CWD or hardcode `~/.claude/skills/`; plugin installations retain the sibling relationship at other paths.
-- `faffter-dark-authoring-adaptors` authors and validates new occupants with the refer-back and fixed-contract mapping.
+Directly invoked adaptors resolve `../faff/SKILL.md` from the installed skill directory to an absolute path before applying the contract. The shared sibling layout works across plugin and linked installs. Never resolve against project CWD or hardcode `~/.claude/skills/`.
 
-Every default or replacement `routing_adaptor` / `rendering_adaptor` conforms to this section. It owns dialect, verdict-assignment rules, display format and rendering style, never the fixed vocabulary/classes/verdicts. Redefining, narrowing or extending those is non-conformant; a skill's recap is non-normative and this section wins on divergence. Producer contracts use producer-emitted `faff-contract:<name>` blocks and `faff contract <name>`, not paired adaptors.
+Routing and rendering adaptors own dialect, verdict assignment and display. Redefining, narrowing or extending a fixed class, vocabulary or verdict breaks conformance. This section takes precedence over skill recaps. Use `faffter-dark-authoring-adaptors` to author and validate occupants with the refer-back and fixed-contract mapping.
 
 #### Slot conformance validation (always on)
 Before first use, take `validation` from the producer handoff (`bundled` skips, `validate` requires the check below). At other sites use `faff validate-adapters --is-bundled <occupant> --slot <slot>`:
@@ -261,7 +259,7 @@ Before first use, take `validation` from the producer handoff (`bundled` skips, 
 | Exit 1: foreign occupant or bundled occupant in the wrong slot | Validate |
 | Predicate unavailable or errors | Treat as foreign and validate |
 
-For validation, invoke `faffter-dark-authoring-adaptors` via the Skill tool, resolved per **Sibling-skill invocation**, using its Validate face with the occupant name/path and occupied slot. Foreign validation is always on, with no disabling config knob. Cache each distinct occupant's `pass`/`fail` plus violations once per session/run: `.faff/runs/<run-id>/slot-validation.md` in autonomous mode, in-session interactively. Do not repeat it on later delegations.
+Resolve `faffter-dark-authoring-adaptors` per **Sibling-skill invocation**. Invoke its Validate face via the Skill tool with the occupant name/path and slot. Always validate foreign occupants. Cache each distinct occupant's `pass`/`fail` and violations once per session/run: in-session interactively, or in `.faff/runs/<run-id>/slot-validation.md` autonomously. Reuse that result.
 
 | Result | Action |
 |---|---|
@@ -269,9 +267,10 @@ For validation, invoke `faffter-dark-authoring-adaptors` via the Skill tool, res
 | `fail`, autonomous | Park only units that would use this slot; cite violations in park comment and log, using `slot non-conformant — <slot>:<occupant>`. Do not abort the run. This is a conformance failure, not a capacity excuse |
 | `fail`, interactive | Surface violations and stop before use; user fixes the occupant or restores the default, then reruns |
 
-Optional preflight, recommended before unattended runs: `faff validate-adapters --configured` (resolve executable per **Resolver**) reads config, structurally checks configured non-shipped occupants and exits non-zero on drift. It shares the bundled/foreign classification. A clean result clears structural faults only; the runtime Validate face still performs semantic checks. Consumers already load this rule, so delegating sub-skills apply it without restatement.
+Before unattended runs, consider `faff validate-adapters --configured` (see **Resolver**). It reads config and uses the same bundled/foreign classification. Non-zero signals structural drift in configured non-shipped occupants. A clean preflight still requires the runtime semantic check for foreign occupants.
+
 **Producer contract consumption.**
-Each producer emits the named block. For `faff contract`, locate the info-string, JSON-parse the body and pipe it to the command. Its `--describe` defines the contract. Prep passes the full spec-review output to the round recorder, which validates and routes it. These contracts have no paired adaptor slots.
+Producers emit `faff-contract:<name>` blocks without paired adaptors. Locate the info-string, parse the JSON body and pipe it to `faff contract <name>`; `--describe` defines the contract. For spec review, pass the full output to the round recorder for validation and routing.
 
 | Producer | Block info-string | Consumer and command | Absent-block handling |
 |---|---|---|---|
@@ -281,7 +280,8 @@ Each producer emits the named block. For `faff contract`, locate the info-string
 | `spec` | `faff-contract:spec-readiness` | prep: `faff contract spec-readiness` | Extract native prose into the same JSON, or use the fused wrapper |
 
 ### Review verdict (fixed)
-A review returns exactly one state. Canonical semantics: `faff contract review-verdict --describe`. Malformed/unparseable verdicts coerce to human judgement, never silently to `pass`. The revert test distinguishes a fixable defect from an effect persisting past revert. Graft's post-build gate routes proceed / iterate / park from the command output. Provider unavailability is a distinct, known non-pass state: no mandatory review-chain verdict could be produced. It is neither the malformed/unknown coercion target nor a review that ran and needs human judgement. Graft uses the **`unavailable` disposition**, separate from the human-judgement park. The producer emits its contract block alongside the human-readable `signal:` line and `## Findings`.
+Graft routes proceed / iterate / park on one validated state. Canonical semantics: `faff contract review-verdict --describe`. The revert test distinguishes a fixable defect from an effect persisting past revert. Coerce malformed verdicts to human judgement, never silently to `pass`. If the mandatory review chain produces no verdict because providers are unavailable, use graft's separate **`unavailable` disposition**. Neither case may pass. Emit the contract block alongside `signal:` and `## Findings`.
+
 ### Spec-review verdict (fixed)
 The approach critique returns one closed-set verdict and objections with closed lens/severity enums. Canonical semantics: `faff contract spec-review-verdict --describe`. Approval requires zero objections; every other verdict requires at least one. Malformed or absent extraction coerces to human judgement, never approval. Consume the producer's block as specified above, per **Producer slots vs adaptor slots**.
 ### Delivery outcome (fixed)

@@ -26,6 +26,15 @@ function readStackAnchor(cwd, runDir, issue, headSha) {
   if (!parsed || typeof parsed !== "object" || parsed.parent_pr == null || !parsed.parent_branch) {
     return { present: true, malformed: true };
   }
+  if (parsed.parents !== undefined) {
+    try {
+      const { dependencyPrs, selectedDependencyBase } = require("./dependency-readiness");
+      if (parsed.run_id !== path.basename(runDir) || parsed.dependent !== issue) return { present: true, malformed: true };
+      const parents = dependencyPrs(parsed.parents);
+      const base = selectedDependencyBase(parents, cwd, parsed.parent_tip_sha);
+      if (!base || base.issue !== parsed.parent_issue || base.pr !== parsed.parent_pr || base.branch !== parsed.parent_branch) return { present: true, malformed: true };
+    } catch { return { present: true, malformed: true }; }
+  }
   return { present: true, anchor: parsed };
 }
 
@@ -83,21 +92,28 @@ function boundedRebaseOntoMain(cwd, anchor, headShaBefore) {
 // feeds decideFloor; `park` is the owner-park intent (never enacted here); `headSha` is the advanced
 // head after a successful rebase (the caller re-observes CI on it). ADDITIVE only — it can push the
 // blocker leg or the satisfied leg, never remove a floor blocker.
-function dependencyInterlock({ cwd, runDir, issue, headSha, mutate = true }) {
+function dependencyInterlock({ cwd, runDir, issue, headSha, mutate = true, observe = observeForgeMerge, rebase = boundedRebaseOntoMain }) {
   const st = readStackAnchor(cwd, runDir, issue, headSha);
   if (!st.present) return { gate: "not-applicable", park: null };
   if (st.malformed) {
     return { failLoud: `faff merge-gate: stack anchor for ${issue} at head ${headSha} is malformed or missing parent_pr/parent_branch (FAFF-1077) — a stack needs a forge parent\n` };
   }
   const anchor = st.anchor;
-  const obs = observeForgeMerge({ pr: anchor.parent_pr });
+  const parents = anchor.parents ?? [{ issue: anchor.parent_issue, pr: anchor.parent_pr }];
+  const observations = parents.map(parent => ({ parent, state: observe({ pr: parent.pr }).state }));
+  const outstanding = observations.find(row => row.state === "CLOSED") ?? observations.find(row => row.state !== "MERGED");
+  if (outstanding) {
+    const c = classifyDependencyGate(outstanding.parent.issue, outstanding.parent.pr, outstanding.state, null);
+    return { gate: c.gate, park: c.park || null, note: c.note || null, headSha: null };
+  }
+  const obs = { state: "MERGED" };
   let rebaseOutcome = null;
   let newHead = null;
   // The rebase + force-push is a mutation, so it runs only on the execute path. In check-only
   // (preview) the dependency-merged observation reports "satisfied" without touching D's branch —
   // a preview never rewrites a branch or force-pushes.
   if (obs.state === "MERGED" && mutate) {
-    const rb = boundedRebaseOntoMain(cwd, anchor, headSha);
+    const rb = rebase(cwd, anchor, headSha);
     rebaseOutcome = rb.outcome;
     if (rb.outcome === "ok" && rb.headSha) newHead = rb.headSha;
   } else if (obs.state === "MERGED") {

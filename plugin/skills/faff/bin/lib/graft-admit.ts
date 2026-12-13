@@ -10,6 +10,7 @@
 // ===========================================================================
 
 import { discoveredInWave } from "./run-wave-mode";
+import { dependencyPrs, dependencyStackEnabled, usableDependencyPrs, selectedDependencyBase, dependencyHandoff, dependencyAnchor, stackAnchorPath, type DependencyPr } from "./dependency-readiness";
 const fs: FsApi = require("node:fs");
 const path: PathApi = require("node:path");
 
@@ -102,6 +103,8 @@ export interface Facts {
   labels: string[];
   spec: { found: boolean; confidence: string };
   externally_blocked: boolean;
+  open_blockers?: string[];
+  dependency_prs?: DependencyPr[];
   claimed_at: string | null;
   tracker: { mode: string; configured: boolean; pinned: boolean; reachable: boolean };
 }
@@ -115,6 +118,9 @@ export interface ClaimReport {
 }
 
 export interface AdmitOutput {
+  stack_parents?: DependencyPr[];
+  stack_base?: DependencyPr;
+  stack_handoff?: { ready: boolean; anchor_path: string; anchor: ReturnType<typeof dependencyAnchor>; base_env: string; commit_env: string };
   issue: string;
   disposition: Disposition | null;
   reason: string;
@@ -172,8 +178,17 @@ function validateFacts(raw: unknown): { facts: Facts } | { error: string } {
     || typeof tracker.configured !== "boolean" || typeof tracker.pinned !== "boolean" || typeof tracker.reachable !== "boolean") {
     return { error: `facts.tracker must be { mode: ${TRACKER_MODES.join("|")}, configured: boolean, pinned: boolean, reachable: boolean }` };
   }
+  let parents: DependencyPr[];
+  try { parents = dependencyPrs(raw.dependency_prs); }
+  catch (error) { return { error: error instanceof Error ? error.message : String(error) }; }
+  if (raw.open_blockers !== undefined && (!isStringArray(raw.open_blockers) ||
+      raw.open_blockers.some(id => !ISSUE_RE.test(id)) || externally_blocked !== (raw.open_blockers.length > 0))) {
+    return { error: "facts.open_blockers must list every external blocker consistently" };
+  }
   return {
     facts: {
+      ...(raw.open_blockers !== undefined ? { open_blockers: raw.open_blockers } : {}),
+      ...(raw.dependency_prs !== undefined ? { dependency_prs: parents } : {}),
       issue,
       status,
       labels,
@@ -288,13 +303,34 @@ function admit(opts: AdmitOptions): AdmitOutput {
   out.kernels.eligible = { eligible };
   cap.base("eligible", { labels: normLabels, automationDefault: "opt-in", trackerPresent }, { eligible: labelled });
 
+  const parentPrs = usableDependencyPrs(facts.dependency_prs ?? [], trackerPresent && dependencyStackEnabled(root));
+  const blockers = facts.open_blockers;
+  const stackParents = blockers?.length && blockers.every(id => parentPrs.has(id.toLowerCase()))
+    ? blockers.map(id => parentPrs.get(id.toLowerCase())).filter((p): p is DependencyPr => p !== undefined) : [];
+  const stackBase = selectedDependencyBase(stackParents, root);
+  let stackReady = false;
+  if (stackBase) {
+    try { dependencyHandoff(root, opts.runDir, facts.issue, stackParents, stackBase, env); stackReady = true; }
+    catch (error) { out.warnings.push(error instanceof Error ? error.message : String(error)); }
+  }
+  if (stackParents.length) {
+    out.stack_parents = stackParents;
+    if (stackBase) {
+      out.stack_base = stackBase;
+      if (opts.runDir) out.stack_handoff = { ready: stackReady, anchor_path: stackAnchorPath(opts.runDir, facts.issue),
+        anchor: dependencyAnchor(opts.runDir, facts.issue, stackBase, stackParents),
+        base_env: "FAFF_WORKTREE_BASE_REF", commit_env: "FAFF_STACK_ANCHOR_COMMIT" };
+    }
+    else out.warnings.push("open dependency PRs have no verified common stack base; reconcile their branches before dispatch");
+  }
+
   // 3. next, always consulted. Terminal statuses win, as nextStep itself orders them.
   const nextInput: NextInput = {
     status: facts.status,
     spec: facts.spec.found ? facts.spec.confidence : "none",
     eligible,
     parked,
-    blocked: facts.externally_blocked,
+    blocked: facts.externally_blocked && !stackReady,
     ifEligible: interactive,
     awaitingSpecReview,
   };

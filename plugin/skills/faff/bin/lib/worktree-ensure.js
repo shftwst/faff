@@ -1,4 +1,6 @@
 "use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const dependency_readiness_1 = require("./dependency-readiness");
 // ===========================================================================
 // === region:factory — worktree-ensure — FAFF-1415: graft's Step 3 worktree provisioning as one command ===
 //
@@ -11,7 +13,6 @@
 // JSON. It makes no tracker call: the agent passes the tracker's branch hint and, for the hold
 // check, labels from a fresh read. Every disposition exits 0; exit 2 is bad invocation only.
 // ===========================================================================
-Object.defineProperty(exports, "__esModule", { value: true });
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -559,6 +560,12 @@ function ensure(args, deps) {
             warnings.push(`worktree ${actual} is not under the resolved root ${rootDir}`);
             Object.assign(s.detail, extra);
         }
+    }
+    try {
+        (0, dependency_readiness_1.carryDependencyHandoff)(args.root, wt, args.runDir, args.issue, deps.env, placed.mode === "fresh");
+    }
+    catch (error) {
+        return blocked(s, "stack-handoff-refused", wt, { reason: error instanceof Error ? error.message : String(error) });
     }
     const current = deps.git(["-C", wt, "branch", "--show-current"], args.root);
     if (current.status === 0 && current.stdout.trim() !== "")

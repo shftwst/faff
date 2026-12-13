@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 // === region:factory — apply the existing eligibility and next kernels to a scoped prep batch ===
 const run_wave_mode_1 = require("./run-wave-mode");
+const dependency_readiness_1 = require("./dependency-readiness");
 const argv = require("./argv");
 const path = require("node:path");
 const capture = require("./decision-capture");
@@ -52,7 +53,7 @@ function routeRows(input, prefix, names, nextStep, discovered, mode) {
     }
     return routes;
 }
-function prepQueue(rows, plan) {
+function prepQueue(rows, plan, parents, root) {
     const candidates = new Map();
     for (const row of rows) {
         if (row.state.status !== "backlog" && row.state.status !== "todo")
@@ -65,15 +66,41 @@ function prepQueue(rows, plan) {
             id: row.id, needsPrep: row.step === "prep", blockers: (row.blockers ?? []).map(id => id.toLowerCase()),
         });
     }
-    // Only chains rooted in runnable work can enter the wave. Cycles and
-    // dependencies on missing or ineligible candidates stay outside it.
-    const reachable = new Set();
+    const observed = new Map(rows.map(row => [row.id.toLowerCase(), row]));
+    const externalBase = (id) => {
+        const row = observed.get(id);
+        // Review work supplies a base, not another prep/build admission. Its
+        // automation opt-in is irrelevant; explicit park and terminal facts still win.
+        return row === undefined || (row.state.status === "in-review" && !row.state.parked);
+    };
+    const externalParents = (key) => {
+        const seen = new Set();
+        const inherited = [];
+        const pending = [...(candidates.get(key)?.blockers ?? [])];
+        while (pending.length) {
+            const id = pending.pop();
+            if (id === undefined || seen.has(id))
+                continue;
+            seen.add(id);
+            const parent = parents.get(id);
+            if (parent && externalBase(id))
+                inherited.push(parent);
+            else
+                pending.push(...(candidates.get(id)?.blockers ?? []));
+        }
+        return inherited;
+    };
+    const reachable = new Set(Array.from(parents.entries())
+        .filter(([id, parent]) => externalBase(id) && (0, dependency_readiness_1.selectedDependencyBase)([parent], root) !== null).map(([id]) => id));
     let previousSize;
     do {
         previousSize = reachable.size;
         for (const [key, row] of candidates) {
-            if (!reachable.has(key) && row.blockers.every(id => reachable.has(id)))
-                reachable.add(key);
+            if (!reachable.has(key) && row.blockers.every(id => reachable.has(id))) {
+                const inherited = externalParents(key);
+                if (!inherited.length || (0, dependency_readiness_1.selectedDependencyBase)(inherited, root) !== null)
+                    reachable.add(key);
+            }
         }
     } while (reachable.size !== previousSize);
     const members = Array.from(candidates.entries()).filter(([key, row]) => reachable.has(key) && row.needsPrep);
@@ -92,6 +119,8 @@ function prepQueue(rows, plan) {
             if (seen.has(id))
                 continue;
             seen.add(id);
+            if (parents.has(id) && externalBase(id))
+                continue;
             const blocker = candidates.get(id);
             if (!blocker)
                 throw new Error("unresolved prerequisite " + id);
@@ -103,7 +132,18 @@ function prepQueue(rows, plan) {
         }
         return [row.id, prerequisites];
     });
-    return { prep, wait_for: Object.fromEntries(waits) };
+    const stackParents = {};
+    const stackBases = {};
+    for (const [key, row] of members) {
+        const inherited = externalParents(key);
+        const base = (0, dependency_readiness_1.selectedDependencyBase)(inherited, root);
+        if (base) {
+            stackParents[row.id] = inherited;
+            stackBases[row.id] = base;
+        }
+    }
+    return { prep, wait_for: Object.fromEntries(waits), ...(Object.keys(stackParents).length
+            ? { stack_parents: stackParents, stack_bases: stackBases } : {}) };
 }
 // Readiness is a consult. Only the later tracker gate knows which action actually ran.
 function routeResults(rows, root, dir) {
@@ -140,7 +180,8 @@ function cmdPrepQueue(args, nextStep, mode = "prep-queue") {
         const input = JSON.parse(raw.text);
         const dir = values["--run-dir"] ?? process.env.FAFF_RUN_DIR;
         const rows = routeRows(input, prefix.prefix, labels.names, nextStep, (0, run_wave_mode_1.discoveredInWave)(root, dir), mode);
-        const result = mode === "prep-queue" ? prepQueue(rows, Boolean(values["--plan"])) : routeResults(rows, root, dir);
+        const parents = (0, dependency_readiness_1.usableDependencyPrs)((0, dependency_readiness_1.dependencyPrs)(object(input) ? input.dependency_prs : undefined), (0, dependency_readiness_1.dependencyStackEnabled)(root));
+        const result = mode === "prep-queue" ? prepQueue(rows, Boolean(values["--plan"]), parents, root) : routeResults(rows, root, dir);
         process.stdout.write(JSON.stringify(result) + "\n");
         return 0;
     }

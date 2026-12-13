@@ -206,3 +206,24 @@ test("wave tags preserve the cluster description and do not change execution opt
   }
   for (const wave of [0,-1,1.5,"2",null]) expectRefusal(prepare(root,"parallel",{...unit,wave}),/wave/);
 });
+
+test("graft reads the complete lane rules and leaves the dispatcher procedure to its owner", () => {
+  const read = (...parts) => readFileSync(join(repoRoot, "plugin", "skills", ...parts), "utf8");
+  const graft = read("faff-graft", "SKILL.md");
+  const lanes = read("faff", "references", "l4.md");
+  const entry = graft.split("### Worktree provisioning")[0];
+  const limit = Number(entry.match(/l4\.md` \(limit (\d+)/)?.[1]);
+  const intro = lanes.split(/\r?\n/).slice(0, limit).join("\n");
+  const cutoff = lanes.indexOf("### Build worker prompt");
+  assert.ok(cutoff > 0);
+  assert.equal(intro.trimEnd(), lanes.slice(0, cutoff).trimEnd());
+  assert.match(intro, /### Lane isolation/);
+  assert.match(intro, /## Mechanism slot/);
+  const todos = graft.split("Minimum todo set:")[1].split("Keep separate todos")[0];
+  assert.equal(Number(entry.match(/(\d+) step todos/)?.[1]), todos.match(/^- Step /gm).length);
+  for (const caller of ["faff-beep-boop", "faffter-noon-concurrency-sequential", "faffter-dark-concurrency-parallel"]) {
+    const prompt = read(caller, "SKILL.md");
+    assert.match(prompt, /faff\/references\/l4\.md/, caller);
+    assert.doesNotMatch(prompt, /l4\.md` \(limit/, caller);
+  }
+});

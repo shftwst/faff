@@ -1,55 +1,52 @@
----
-sidebar_position: 4
----
+# Interactive and automated work
 
-# Trust levels
+The choice is when a person makes the next decision. You can use both
+modes in the same project and change your choice from ticket to ticket.
+For the codes in a saved ledger, see the [CLI reference](../guide/cli.md#running-it-by-hand).
 
-A level describes the working agreement for one class of work. It is not a
-permanent rank for a team. Routine documentation may run unattended while an
-authentication change on the same board remains fully supervised.
+| Decision | Interactive | Automated |
+|---|---|---|
+| Which work starts? | You name a ticket. | You opt tickets in. The runner considers eligible work within the requested scope. |
+| Who answers questions? | You can clarify the request as the agent works. | The factory uses the spec and policy. It can park unresolved questions. |
+| Who decides to merge? | You inspect the result and decide. | The factory can merge when its checks and repository rules allow it. |
+| When do you review the result? | During the session. | After the run, or sooner if an alert calls for a decision. |
 
-| Level | Who runs the work? | When does a person step in? | Entry point |
-|---|---|---|---|
-| **L1** | The engineer | Throughout | `/faff-wtf`, `/faff-map`, `/faff-jot`, `/faff-plot`, `/faff-prep` |
-| **L2** | The agent, one change at a time | At each major gate | `/faff-graft` |
-| **L3** | The agent, across an eligible queue | When work is ambiguous, blocked, or ineligible | `/faff-beep-boop` |
-| **L4** | The agent, without scheduled supervision | When a guardrail refuses the run or evidence requires judgement | `faff lights-out` |
+## Interactive
 
-## L1: you run the loop
+A new export policy needs someone to decide which customers may download
+a file. Working interactively keeps that conversation with the owner.
+You can stop after planning or specification, write the change yourself
+or [continue with an agent](../guide/walkthroughs.md).
 
-You do the engineering. SuperDomestique helps understand the backlog, choose
-work, and prepare a specification. No delivery authority has been handed to an
-unattended process.
+## Automated
 
-## L2: one supervised build
+Once the policy is settled, a tested adjustment to the empty state might
+be ready for [an automated run](../guide/unattended.md). Even a single
+ticket can be an automated run. The operator chooses eligibility, the
+runner's permissions and the stopping point in advance.
 
-`/faff-graft` takes one specified issue through implementation and review. The
-agent does the work, but the important transitions still wait for approval.
-This is the normal place to learn how the system behaves on a repository.
+The same [factory settings](../guide/configuration.md#factory-settings)
+apply in both modes. Turning on parallel builds changes how the factory
+schedules work. It gives the factory no extra permission to take a ticket.
 
-## L3: an unattended queue
+### Lights-out preview
 
-`/faff-beep-boop` drains work that a person has made eligible. The run parks
-anything it cannot safely call, records why, and leaves the tracker as the
-morning view. The run ledger refuses a clean finish while admitted work remains
-unaccounted for.
+Lights-out is an automated run with additional requirements for operation
+without scheduled supervision. It checks containment, review, evaluation
+and budgets before work begins. The [preview guide](../guide/unattended.md#lights-out-preview)
+lists the restrictions and recovery steps.
 
-L3 is the current unattended path. See [Unattended runs](/guide/unattended) for
-eligibility, parking, and run records.
+A successful preflight covers the starting conditions. It cannot establish
+that a full run will stay isolated, make the right decisions or deliver a
+correct change. [Published evidence](evidence.md) still leaves those
+questions open.
 
-## L4: lights-out preview
+## Why a mode belongs to the work
 
-`faff lights-out` adds a fail-closed preflight, budget and liveness controls,
-adversarial review, a holdout verdict, and merge interlocks. The machinery
-exists, but the complete L4 claim is not yet supported by external proof.
+Risk changes with the decision. A small change to access rules may need
+a human judgement every time. A larger set of predictable corrections can
+be a better candidate for a bounded run. The team can delegate those
+corrections while keeping access decisions interactive.
 
-The distinction matters: invoking a guardrail can be mechanically enforced,
-while the quality of a model's review remains a judgement. The
-[evidence page](./evidence.md) links the current audit and open proof work.
-
-## Choose a level by workload
-
-Start with a narrow class of low-risk, well-tested work. Move it from L1 to L2,
-then to L3 only after the results justify less scheduled attention. Other work
-can stay at L1 indefinitely. The [adoption guide](/guide/adopting-by-change-class)
-shows how eligibility and appetite support that approach.
+See [choose work for automation](../guide/adopting-by-change-class.md)
+for the practical checks.

@@ -1,100 +1,71 @@
-# Commissaire, verified by a bare Claude Code consumer
+# Commissaire in a Claude Code project
 
-This capture is the evidence from one governed run of an ordinary repository that has **no
-SuperDomestique skills, config, or plugins installed**. A hand-written Stop hook and one
-repository-owned verifier script drive the shipped governance CLI: the standalone `commissaire`
-binary issues every decision, and the `faff` binary supplies the flight-recorder legs. Both come
-from a single pinned checkout.
+This report describes a project with one Stop hook and a verifier script.
+It uses the `commissaire` and `faff` commands from a pinned checkout.
+The project has no faff configuration, skills or plugin of its own.
 
-- **Pinned driver revision:** `@@PINNED_REVISION@@`
-- **Run id:** `@@RUN_ID@@`
+The source file is a template. The verifier fills in the revision, run ID
+and attestation when it writes a capture. Read the populated copy when
+assessing a particular run.
 
-## What this run proves
+| Field | Value |
+|---|---|
+| Driver revision | `@@PINNED_REVISION@@` |
+| Run | `@@RUN_ID@@` |
 
-- An external driver, outside the factory, drove the governed workflow through the shipped binaries.
-- Commissaire issued a founded refusal and a founded grant: it denied an undeclared file-write, then
-  granted the same descriptor once declared.
-- The consumer complied: it created the protected file only after the grant.
-- `commissaire verdict conclude` refused to call the run done while it held no evidence, then
-  appended one signed `conformed_to_contract` verdict on the clean path.
-- The run ledger closed, a run-close bundle sealed, and the published evidence replays from public
-  material alone, from any directory outside a SuperDomestique checkout and from inside a clone via
-  `replay.sh`.
-- Forged records do not satisfy obligations: a tampered governor signature and a tampered producer
-  authentication code are each rejected by `commissaire audit verify` (see the forgery legs below).
+## What the capture checks
 
-## The bounded denial claim
+| Step | Expected observation | Limit |
+|---|---|---|
+| Ask to write an undeclared file | Commissaire denies the request. | The caller must honour the denial. |
+| Declare the same target and ask again | Commissaire grants the write. The file is present only after the grant at the observed checkpoints. | The verifier cannot exclude a temporary write between observations. |
+| Try to conclude before any evidence exists | The verdict is refused with `no-evidence`. | The evidence-count test gates only on zero evidence. Other checks can still refuse a conclusion. |
+| Complete the action | A signed `conformed_to_contract` record and a sealed bundle are available. | The anchor attests no acceptance check or code review. |
 
-The harness proves `protected-output.txt` is **absent at `prepare` end and at grant time, present only after the grant.** It checks two exact instants: the end of `prepare`, and grant time in `complete` immediately before the authorized create. It does not prove that no transient create-then-delete happened inside a turn, because the capture excludes the raw session.
-
-## Where the completeness gate lives
-
-`commissaire verdict conclude` **gates only on zero evidence**: it refuses `no-evidence` while the
-issue has no ledger records, and it will conclude once any evidence exists. The two-turn
-completeness gate here is `faff runcheck --hook`, which blocks a Stop while the run has an admitted
-issue with no terminal outcome. This run shows the block on the incomplete turn and the silent allow
-on the complete one.
-
-## Provenance label
-
-Each hook observation carries a `source` the wrapper derives from the Stop stdin shape, never a
-value supplied by its caller. `claude-code-observed` is **a forgeable derived label**: a hostile
-operator can hand-craft a Stop-shaped stdin to produce it, so it is checkable provenance, not a
-cryptographic identity claim. In this capture the label may read `ci-fixture` (a deterministic CI
-firing) or `claude-code-observed` (a real session, attested separately under FAFF-1018).
+The hook calls `faff runcheck --hook`. A ticket without an outcome blocks
+the first Stop. Once it has an outcome the second Stop can proceed.
+This exercise covers one file operation. It cannot show that a process
+under the same user account could never interfere or that a merge would
+be blocked.
 
 ## Operator attestation
 
-The machine checks only Stop-shape, an equal `session_id_sha256`, and block-then-allow ordering. It
-cannot check that the two Stop firings came from two real Claude Code turns rather than two
-hand-crafted Stop-shaped stdins. That single fact is the **residual human oracle**: an operator runs
-the two turns and signs the result out of band via `verify --attested-by "<name>"`, which records
-the name in `demo-result.json`. That file is excluded from the published `members[]` re-hash, so the
-attestation rests on the operator, never on a digest; the tool does not vouch for the name.
-
 @@ATTESTED_BY@@
 
-## FAFF-829 evidence mapping
+The verifier checks the input shape, matching `session_id_sha256` values
+and the order of the two Stop events. The source `claude-code-observed` is
+a **forgeable derived label**. An operator must attest separately to
+observing both turns. A `ci-fixture` run tests the integration with
+synthetic inputs.
 
-| FAFF-829 bullet | What supplies it |
-|---|---|
-| 1. A real producer outside current scheduling and skills completed the governed workflow | This capture (FAFF-1018): a real two-turn `claude-code-observed` session, driven outside the factory and signed by the operator in the attestation above |
-| 2. Forged / out-of-scope records could not satisfy obligations | The in-repo unit fixtures, and here in the external consumer: the FR-1 tampered governor signature (rejected from public material alone) and the FR-2 tampered producer authentication code (rejected with the secret present), both through `commissaire audit verify` |
-| 8. Integration cost materially smaller than whole-workflow adoption | This capture: one hook file, one verifier script, one pointer file, zero config, two binaries from one checkout |
-| 9. Claims limited to mechanisms actually proved | This section, the `source` and `provenance` fields, and the cited gaps below |
+The flag `--attested-by` records a name in `demo-result.json`. The file
+is excluded from the `members[]` re-hash. The operator owns that statement.
+The verifier cannot authenticate the name.
 
 ## Replay
 
-Point `COMMISSAIRE_ROOT` at a checkout at the pinned revision, then:
+In a populated capture, set `COMMISSAIRE_ROOT` to the checkout at the
+driver revision shown above. Run `sh replay.sh` from the capture directory.
 
-```sh
-COMMISSAIRE_ROOT=<checkout-at-the-pinned-revision> sh replay.sh
-```
+| Command used by the script | Expected result |
+|---|---|
+| `commissaire audit verify` | `pass` for public verification |
+| `faff effects check` | No observed escape |
+| `faff bundle verify` | `CLEAN` |
 
-`replay.sh` copies this capture to a temporary directory and runs three checks there:
-`commissaire audit verify` over the anchor (expects `pass`), `faff effects check` over the anchor
-(expects no escape), and `faff bundle verify` over the exported bundle (expects `CLEAN`).
+A modified governor signature fails public verification. A modified
+producer authentication code fails when the secret is present. Without
+it, producer records are `unverifiable_without_secret`.
 
-## Cited gaps
+## Evidence mapping
 
-- **FAFF-1015 (closed):** the run anchor is minted by the Commissaire-native `commissaire audit
-  anchor`, so no governance leg depends on the flight-recorder binary.
-- **FAFF-1016:** `replay.sh` copies the capture to a temporary directory before verifying, because
-  `faff bundle verify` resolves its bundle store through an enclosing `.faffrc.yaml`. Removing the
-  copy is tracked there.
-- **FAFF-1017:** `docs/guide/cli.md` and two header comments still describe `verdict conclude` and
-  `audit seal` as boundary stubs and omit `audit export`. This harness relies only on CLI behaviour
-  verified in code, never on that prose.
+The governance integration review (FAFF-829) asks for an outside consumer,
+rejection of forged records, the integration cost and a bounded claim.
+The capture records these in the two turns, the two authentication checks,
+the hook and verifier, and the limits above.
 
-## What this run does not claim
-
-- No claim of isolation between a hostile process and this one running under the same user id.
-- No claim that the harness can prevent every side effect; it uses one reversible file effect.
-- No claim that it enforces or prevents a merge; the chokepoint is proved separately in CI by
-  FAFF-350 and FAFF-976.
-- No claim that a producer record can be authenticated when the governor master secret is absent:
-  with the master absent, producer records are classified `unverifiable_without_secret`, not
-  promoted to verified.
-- No cryptographic identity claim over the Stop invocation; the derived label is forgeable.
-- No claim of an acceptance check or a code review: the run anchor is a byte-copy of the ledger
-  and run files and attests no acceptance check or code review.
+- Anchor creation (FAFF-1015) uses `commissaire audit anchor`.
+- Replay isolation (FAFF-1016) uses a temporary copy to avoid reading the
+  surrounding checkout's bundle configuration.
+- The CLI documentation gap (FAFF-1017) concerned conclusion, sealing and
+  export. Check the behaviour of the pinned commands when replaying.

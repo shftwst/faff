@@ -1,77 +1,78 @@
-# Harness coupling — the per-seam disposition table
+# Agent environment integration points
 
-Claude Code is the primary supported harness for `faff`, but the delivery model is not inherently Claude-specific. Portability varies by seam. This page inventories where the implementation touches its harness, gives each seam a settled disposition, and names the concrete artifact that embodies it. It is the deliverable half of the FAFF-477 coupling-surface spike and the starting inventory for FAFF-483, which defines the harness-abstraction interface.
-
-For present-day usability, see [Harness support](../../guide/harness-support.md). This page classifies architectural seams; it is not a compatibility promise.
-
-**The governing principle:** prompts target the Agent Skills open standard; determinism lives in the CLI; enforcement's floor lives in git and CI; harness hooks are progressive enhancement. Each row is an application of that one principle to one seam — the rows carry evidence, not philosophy, and the principle is not restated per row.
+A harness loads the [skills](../../guide/skills.md), starts workers and
+supplies tools and permissions. The CLI and the skills are shared across
+harnesses. The [capability matrix](../../guide/harness-support.md) lists
+the workflows demonstrated with each one.
 
 ## Disposition vocabulary
 
-The closed set of four dispositions. Every row's disposition is exactly one of these; no other classification is used.
-
-| Term | Definition |
+| Term | What a port needs |
 |---|---|
-| **portable** | Works on any harness implementing the Agent Skills open standard, or is harness-independent already; no work needed. |
-| **adapter** | Stays, but behind a swappable seam — a config-selected backend or a documented mapping table. |
-| **down-stack** | The authoritative enforcement moves below the harness (git + CI); the harness hook remains as fast local feedback, not the floor. |
-| **drop** | The harness mechanic is removed; its job moves into skill-step prose or the CLI. |
+| `portable` | Reuse the file format or CLI as it stands. |
+| `adapter` | Map a tool, setting, credential or invocation to the new environment. |
+| `down-stack` | Enforce the rule in the runner, repository or CI. Keep local hooks for early feedback. |
+| `drop` | Remove the dependency on a harness feature. Carry the instruction in skill prose or a CLI command. |
 
 ## The seams
 
-| Seam | Today (Claude Code) | Disposition | Evidence / follow-on |
-|---|---|---|---|
-| **Skills + frontmatter** | `SKILL.md` prose with YAML frontmatter, read by the harness's skill loader. | **portable** | `plugin/skills/*/SKILL.md`. The Agent Skills open standard (Linux Foundation governed, 32+ tools including Codex reading `SKILL.md` from `~/.agents/skills/`). |
-| **Deterministic CLI** | The dependency-free Node CLI under `plugin/skills/faff/bin/`. | **portable** | `plugin/skills/faff/bin/` (`faff` + `lib/*.js`). Two Claude tendrils ride inside it: **(a)** transcript-JSONL telemetry — `bin/lib/budget.js` keys off `$CLAUDE_CODE_SESSION_ID`, the `~/.claude/projects/<encoded-cwd>/` transcript dirs, and child `agent-*.jsonl` attribution → an adapter seam (spend-source read: FAFF-604; window-mode ceilings: FAFF-594); **(b)** `bin/lib/hooks-ensure.js` writing `.claude/settings.json` → meaningful only where a hooks mechanism exists. |
-| **Stop hooks** | `runcheck` / `prepcheck` / `sentrycheck`, registered into `.claude/settings.json` by `hooks-ensure`. | **down-stack** | Hook list in `plugin/skills/faff/bin/lib/hooks-ensure.js`. The authoritative home is the `governance-check` required CI status check — `plugin/skills/faff/bin/lib/governance-check.js` + `.github/actions/governance-check` (FAFF-363, the FAFF-562 chain). The harness Stop hooks are fast local feedback, not the floor. |
-| **PreToolUse fences** | `merge-fence` / `background-fence`, registered into `.claude/settings.json`. | **down-stack** | `plugin/skills/faff/bin/lib/merge-fence.js`. Branch protection plus the required check *is* the merge fence, per the forge-side floor in `records/adr/0043-the-merge-floor-is-a-mechanical-interlock-faff-merge-gate-is-the-sole-sanctioned.md`; the PreToolUse deny is the local echo. |
-| **Subagent dispatch** | The Agent-tool producer-dispatch prose in the gateway. | **adapter** | The engine-fork transport — `faff engine call`: an HTTP one-shot for the openai-compatible family (`plugin/skills/faff/bin/lib/engine.js`) plus a CLI spawn for the codex family (`plugin/skills/faff/bin/lib/engine-codex.js`, `codex exec --json` under a ChatGPT seat) — is the portable path; the Agent tool is the Claude fast path. See the **Concurrent build fan-out** row below for the multi-child case this row does not cover — that row classifies the parallel build executor, not producer dispatch. |
-| **Permission / appetite relationship** | Higher autonomy requires the operator to hand the agent more permission, which is safe only inside a cage adequate to that level. | **down-stack** | The cage owns the permission envelope; faff states the environment floor and refuses admission when the cage does not meet it, but never grants or configures permissions. Follow-on: FAFF-605 (the per-level floor and check); FAFF-662 (operator guidance). |
-| **WorktreeCreate hook** | `setup-worktree.sh`, invoked by the harness on worktree creation. | **drop** | `plugin/skills/faff-graft/setup-worktree.sh`. Graft's skill step provisions the worktree directly; the hook becomes an optional enhancement. Follow-on: FAFF-595. |
-| **Model / effort lanes** | `models:` / `effort:` config resolved to Agent-tool parameters. | **adapter** | `plugin/skills/faff/bin/lib/backends.js`. Selection moves behind the `backends:` config namespace (FAFF-523), which generalises engines to named backend records. |
-| **Concurrent build fan-out** | `faffter-dark-concurrency-parallel` runs up to `concurrency_max` Agent-tool build subagents at once, each in its own worktree, each returning a `TerminalToken{ issue, outcome, pr }`. | **adapter** | The concurrency moves out of a harness feature and into faff's own orchestration, behind a documented mapping (`plugin/skills/faffter-dark-concurrency-parallel/SKILL.md`) — and the child needs hands, which faff's producer spawn (`plugin/skills/faff/bin/lib/engine-codex.js`, `buildCodexArgv`) does not give and which the environment, not faff, supplies. Distinct from the **Subagent dispatch** row above, which covers single-producer dispatch, not concurrent multi-build execution. See the **Detail** section below. Follow-on: FAFF-483 (the spawn method's floor-assertion contract), FAFF-605 (the per-level environment floor and its check). |
-| **Headless session entry** | `claude -p "<prompt>"` as a whole-session one-shot — the unattended drain in `docs/guide/unattended.md` and the eval frontier driver's `buildInvocation` in `eval/cli-driver.mjs`, whose `forwardCredentials` copies the OAuth credential into the per-repetition config dir at mode `0600`, frontier lane only. | **adapter** | Entry command, run-directory threading, exit-code contract and per-repetition credential isolation are all per-harness; each needs a mapped equivalent, none is free. `codex exec` is the transport analogue (per FAFF-593's spec) — the delta is session persistence and the `faff disposition` exit-code contract. See the **Detail** section below. Follow-on: FAFF-479 (the unattended-drain lane), FAFF-480 (the eval lane). |
-| **Tracker MCP access** | The agent calls whatever tracker MCP the harness surfaces; faff autodetects it and falls back to git-only mode when absent (`plugin/skills/faff/SKILL.md`, the tracker-autodetect paragraph). The CLI itself never touches MCP. | **adapter** | MCP servers are registered per harness, outside faff. A registration file that must be written per harness is a documented mapping, which is the vocabulary's own definition of `adapter`, not "no work needed". Miss the registration and faff degrades silently into git-only mode rather than failing (`plugin/skills/faff/SKILL.md`, tracker-autodetect paragraph). |
-| **Skill-to-skill chaining handoff** | The chaining half of the gateway's Sibling-skill invocation convention: control *transfers* to a sibling that takes over the conversation, invoked via the Skill tool (`plugin/skills/faff/SKILL.md`, "Sibling-skill invocation" — Chaining handoff). | **drop** | The Skill tool has no analogue outside a harness that offers a skill-invocation tool, and the job it does is carried out by prose instead: the running agent reads the sibling's `SKILL.md` and follows it inline. That is the committed definition of `drop` above — "the harness mechanic is removed; its job moves into skill-step prose or the CLI" — the same shape as the **WorktreeCreate hook** row. The producer-dispatch half of the wider convention is already classified in the **Subagent dispatch** row above; see it rather than this row. See the **Detail** section below. |
-| **Session context file** | Root `AGENTS.md` (60 lines) is the single source of session guidance — contributor standards plus the full writing-style half. Root `CLAUDE.md` is a 3-line file whose only content is a pointer at it. `.agents/` is empty. | **adapter** | The content is single-sourced and carries nothing harness-specific — but which file a harness auto-loads is per-harness, and that is the seam. Claude Code does not auto-load `AGENTS.md`, and that is the only reason the 3-line `CLAUDE.md` exists. **portable** above is "harness-independent already; no work needed" — a harness that does not read the root convention natively needs its own pointer file written, so the work exists. A per-harness pointer file is exactly the "documented mapping" **adapter** names, the same shape as the tracker-MCP row's per-harness registration file. Follow-on: FAFF-662. |
-| **Turn-continuation / next-step-offer posture** | The harness's forward-leaning loop continues past a phase boundary on its own and volunteers a "want me to proceed?" / recovery nudge at stalls; faff prose never encoded that forward-lean, so it inherited it — and the loop stalled at every boundary (and offered no recovery at parks) under a non-forward-leaning harness (Codex, FAFF-694). | **drop** | The mechanic is unavailable off a forward-leaning harness, so its job moves into skill prose — the gateway's **Interactive next-step offer (the forward-lean, in prose)** subsection plus the **Park protocol**'s interactive recovery-offer addendum (`plugin/skills/faff/SKILL.md`). Same shape as the **Skill-to-skill chaining handoff** and **WorktreeCreate hook** drop rows. Follow-on: FAFF-483 (interface trace); a `validate-adapters` anchor-phrase lint (the mechanical drift floor, modelled on the FAFF-491/530 foreground-posture check). |
+Paths under `bin/lib` refer to the [bundled CLI](../../../plugin/skills/faff/bin/lib/).
+The [harness register](../../../plugin/skills/faff/bin/lib/harness.js) uses the
+bold row names for `faff harness check`. Passing that check establishes
+that the registered references resolve. Test each workflow separately.
 
-Four of the five rows above land on **adapter** and one — skill-to-skill chaining handoff — on **drop**. Not one of the five runtime seams FAFF-482 set out to map is free: four need a mapped equivalent before a Codex run loop exists, and the fifth loses its harness mechanic to skill prose rather than surviving the swap at all.
-
-## Detail: seams needing more than one row can hold
-
-Three of the eight seams above carry a design question a one-line row cannot hold. Each gets a short subsection here.
-
-**Two of the three converge on the same missing thing.** Concurrent build fan-out and headless session entry both need a Codex child with hands, and both subsections below answer the "what does the environment supply" question the same way: a writable checkout, persisted session state, a write-permitting sandbox, and network reach, all supplied by the environment and checked by faff rather than configured by it. FAFF-605 owns the per-level floor and that check, at Medium priority, and it gates nothing today — at L1–L3 a human is already in the loop and `container-check`'s existing warning is proportionate (it warns and never blocks, escalating to abort only under the opt-in `autonomous.require_container=block` knob, `plugin/skills/faff/bin/lib/container-check.js`); at L4 the lights-out preflight already refuses when the environment does not meet its contract (`plugin/skills/faff/bin/lib/lights-out.js`). Credential scope is the one exception that does not follow the environment down this list — see "what faff decides" in each subsection.
+| Integration point | Disposition | What to inspect |
+|---|---|---|
+| **Skills + frontmatter** | `portable` | The [skill files](../../../plugin/skills/) follow the Agent Skills format. Check discovery and installation separately. |
+| **Deterministic CLI** | `portable` | The shipped Node.js commands run independently. Transcript accounting in `budget.js` and hook installation in `hooks-ensure.js` depend on the host. |
+| **Stop hooks** | `down-stack` | [Claude Code hooks](../../guide/cli.md#claude-code-hooks) check records during a session. Configure [required CI checks](../../guide/governance-check.md) for the evidence a protected branch should require. |
+| **PreToolUse fences** | `down-stack` | `merge-fence.js` and `background-fence.js` catch local actions. Review permissions, protected branch rules and required checks independently. |
+| **Subagent dispatch** | `adapter` | The Claude Agent tool launches a worker. `engine.js` and `engine-codex.js` support specific requests through `faff engine call`. |
+| **Permission / appetite relationship** | `down-stack` | The runner controls filesystem and network access. `container-check.js` probes the environment. Appetite sets policy within the available permissions. |
+| **WorktreeCreate hook** | `drop` | `faff worktree ensure` invokes [the setup script](../../../plugin/skills/faff-graft/setup-worktree.sh) directly. |
+| **Model / effort lanes** | `adapter` | `backends.js` resolves named backend records. Check the selected model, endpoint and credential source for each role. |
+| **Concurrent build fan-out** | `adapter` | [Each launcher](#concurrent-build-fan-out) supplies worktrees. The [parallel skill](../../../plugin/skills/faffter-dark-concurrency-parallel/SKILL.md) assigns independent worktrees and verifies evidence before merge. |
+| **Headless session entry** | `adapter` | Check the [session requirements](#headless-session-entry). The [runner](../../guide/self-hosted-rig.md) and [evaluation driver](../../../eval/cli-driver.mjs) start sessions with different permissions. |
+| **Tracker MCP access** | `adapter` | The [tracker rules](../../../plugin/skills/faff/references/tracker.md) resolve the configured connector, including deferred tools, or Git-only operation. |
+| **Skill-to-skill chaining handoff** | `drop` | For [handoffs](#skill-to-skill-chaining-handoff), the [shared kernel](../../../plugin/skills/faff/references/kernel.md) describes sibling skill invocation. |
+| **Session context file** | `adapter` | [AGENTS.md](../../../AGENTS.md) holds contributor guidance. [CLAUDE.md](../../../CLAUDE.md) points to it. Verify which file a new harness loads. |
+| **Turn-continuation / next-step-offer posture** | `drop` | The kernel and [park rules](../../../plugin/skills/faff/references/park.md) say when to offer an interactive next step and how to report a blocked automated ticket. |
 
 ### Concurrent build fan-out
 
-**What Codex offers.** Codex's exec mode is a one-shot child (`plugin/skills/faff/bin/lib/engine-codex.js`, `buildCodexArgv`; transport per FAFF-593's spec) — there is no built-in concurrent-fan-out primitive to call into. **What is missing.** The analogue is the orchestrator spawning several `codex exec` children itself and awaiting all their exits, so the concurrency moves from a harness feature into faff's own orchestration. faff's producer spawn today gives its child no hands at all, so this mapping depends on a build child that has them, and faff does not spawn one today.
+A parallel build needs a writable worktree and a way to return the ticket,
+outcome, pull request and supporting evidence. A worker that publishes a
+branch also needs permission to push. The launcher determines which
+credentials it passes on. Repository access and model access are separate
+decisions.
 
-**What the environment supplies.** A build child needs a writable checkout, persisted session state, a sandbox that permits writes, and network reach. None of that is faff's to configure — it is a property of the environment the agent runs in: a container with the CLI installed, a CI runner, a claude-box-style sibling. What the spawn method FAFF-483 defines carries is an assertion that the environment meets the floor for the autonomy level being run at, and a refusal when it does not — the same posture `plugin/skills/faff/bin/lib/lights-out.js` already takes for L4 ("the cage … is the container's job — the runner detects and refuses, it never self-grants nor weakens the host"). FAFF-483 defines a check, not a set of knobs. FAFF-605 owns the per-level floor and its check; FAFF-662 owns the operator guidance for building and verifying such an environment, including a non-Claude one.
-
-**What faff decides.** Which credentials cross into the child is not the environment's call — it is faff's own code. A child returning a `pr` in its `TerminalToken` has to push a branch and open the pull request, so it needs forge credentials on top of whatever provider credential its model access needs. `plugin/skills/faff/bin/lib/engine-codex.js` reads the value of the env var a backend names in `api_key_env` and sets it in the child's environment as `OPENAI_API_KEY` (`childEnv`); nothing about that decision is the container's. The environment provides that a credential exists on the host; faff picks which ones a given child gets.
-
-**What FAFF-483 must name.** The spawn method's contract: an environment-floor assertion plus a refusal (not a sandbox/network knob panel), and a credential-scope decision that stays faff's own. Parts of today's parallel executor's contract survive a harness swap unchanged: per-issue worktree isolation, the `concurrency_max` cap, rebase-before-merge, and the `{ issue, outcome, pr }` return token (`plugin/skills/faffter-dark-concurrency-parallel/SKILL.md`).
+A new launcher must preserve `concurrency_max`, serialise conflicting
+changes and return enough evidence for the dispatcher to check the merge.
+A successful read-only `codex exec` call demonstrates only the worker call.
+See the [observed CLI behaviour](codex-cli-observed.md) for the version
+tested.
 
 ### Headless session entry
 
-**What Codex offers.** `codex exec` is the direct transport analogue (per FAFF-593's spec) and faff already spawns it for the producer lanes, so the transport question is settled. **What is missing.** A whole-session headless run needs what a producer call does not: a working repository rather than `--skip-git-repo-check` with a temp directory, persisted session artifacts rather than `--ephemeral`, a run directory threaded through to the child, and a process exit code the wrapper can gate on — the contract `faff disposition` fills for the Claude path (`docs/guide/unattended.md`, `FAFF_RUN_DIR="$FAFF_RUN_DIR" claude -p "/faff-beep-boop"`).
+An automated session needs the intended checkout, a persistent run directory
+and a reliable exit status. The [job handoff](../../guide/self-hosted-rig.md#capture-the-run-directory)
+connects the finished session to its ledger. A successful session exit
+does not establish a successful merge.
 
-The eval call site carries a security invariant that a mapping must reproduce, not merely describe. `eval/cli-driver.mjs` gives each repetition its own `CLAUDE_CONFIG_DIR` so a repetition never writes the parent session's config, and `forwardCredentials` copies the OAuth credential file into that per-repetition directory and chmods the copy to `0600`. It does that for the frontier lane only: the local lane redirects the Anthropic Messages API at a local gateway, and the code's own rule is that the real credential must not be copied into a run pointed at a third-party endpoint. Two properties must both survive any Codex mapping: **per-repetition config isolation**, and **a provider credential is never forwarded into a run whose endpoint belongs to a different provider**. A mapping that reproduces the isolation and drops the second half looks correct and is not.
-
-**What the environment supplies.** The unattended drain's whole job is to commit, push, and merge, so a Codex equivalent needs the same environment properties the fan-out child does — a writable checkout, persisted session state, a sandbox permitting writes, and network reach. Those the environment provides and faff checks.
-
-**What faff decides.** The credentials are not the environment's call: `eval/cli-driver.mjs`'s `forwardCredentials` decides per lane which credential travels, forwarding the OAuth file for the frontier lane and withholding it from the local lane pointed at a local gateway. Every additional credential a headless child carries is one more thing the "never forward a provider credential into a foreign-endpoint run" rule applies to, and that rule lives in faff's own spawn path — so it is FAFF-483's interface that has to preserve it.
-
-**What FAFF-483 must name.** The transport is settled (`codex exec`); what remains is the working-repository / persisted-session / run-directory / exit-code contract, plus the two-part credential invariant stated as properties that must remain true. FAFF-479 and FAFF-480 own the two lanes; FAFF-662 owns the guidance for standing the environment up.
+The evaluation driver creates a separate `CLAUDE_CONFIG_DIR` for each
+repetition. Its `forwardCredentials` function copies the OAuth file with
+mode `0600` for the frontier run only. Keep repetitions isolated and withhold
+provider credentials when the endpoint belongs to another provider.
 
 ### Skill-to-skill chaining handoff
 
-Two neighbouring classifications already exist and this subsection touches neither: `SKILL.md` is **portable** in the **Skills + frontmatter** row above, and Agent-tool producer dispatch is **adapter** in the **Subagent dispatch** row above, with the engine fork as its portable transport. The question this subsection answers is the one neither of those rows covers: the chaining half of the gateway's Sibling-skill invocation convention — the **Chaining pattern** gates (prep→graft, jot→prep/plot, graft→prep/wtf), where control *transfers* to a sibling that takes over the conversation, invoked via the Skill tool precisely so a subagent does not run it in a throwaway context and discard the new driver (`plugin/skills/faff/SKILL.md`, Sibling-skill invocation).
-
-Outside a harness offering a skill-invocation tool there is no equivalent call: the mechanic goes away and its job moves into prose, with the running agent reading the sibling's `SKILL.md` and following it inline in the same context. In practice, a handoff that was a single tool call becomes an instruction the agent has to obey — the chain point stops being enforced by the harness and becomes something the prose has to make unmissable. **What FAFF-483 must name.** The interface needs no chaining primitive; every gateway chain gate needs a prose form that reads as an instruction rather than a suggestion. This subsection carries no environment sentence and no credential sentence — transferring control between skills is not a hands question and moves no secret.
+A handoff transfers the current task to a sibling skill in the same
+conversation. Where a Skill tool is unavailable, the agent can read the
+sibling instructions and continue in context. Starting a separate worker
+for a contract or a build has its own access and evidence requirements.
 
 ## How to extend
 
-A new harness coupling gets a row here **before** it gets an implementation — the disposition is decided against the four-term vocabulary first, then the adapter/drop work follows in its own ticket. When FAFF-483 defines the harness-abstraction interface, every seam it names must trace to exactly one row above; a seam with no row is an unclassified coupling and a gap in this inventory. Keep each row anchored to a concrete artifact (a file, a hook list, an ADR, or a config key) so a reviewer can check the classification against the codebase.
+Add one row for each new integration point before implementing it.
+Name the responsible file or check, select a disposition and record the
+workflows demonstrated in the capability matrix.

@@ -13,7 +13,7 @@ On the machine you will run this from:
 
 - `claude` on PATH (`command -v claude`).
 - Node 20 or newer, and `git` (preflight check 1 refuses anything older).
-- A full SuperDomestique checkout whose **HEAD** is the pinned driver revision
+- A full faff checkout whose **HEAD** is the pinned driver revision
   `ec676cfc468de9d7ca140cb0c08ec3b8ef1b196d`, supplied below as `COMMISSAIRE_ROOT`.
 
 The pin is enforced by the **verifier**, not the scaffolder. `scaffold-commissaire-bare-claude.sh`

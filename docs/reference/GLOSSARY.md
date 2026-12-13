@@ -1,62 +1,71 @@
 # Glossary
 
-SuperDomestique uses a specific vocabulary for its files, commands, hooks, and contracts. Each row is a short lookup. Follow the artifact link for the full rule.
+Look up words that appear in a factory report, a skill or the
+[CLI](../guide/cli.md). The [run review guide](../guide/inspect-a-run.md)
+lists outcomes and who needs to act.
 
 ## Terms
 
-| Term | Meaning | Artifact it names |
+| Term | Meaning | Where to look |
 |---|---|---|
-| adapter | The spelling faff prose standardises on for a slot's swappable occupant (the legacy `adaptor` spelling is deprecated in prose); the CLI keeps its existing `validate-adapters` name. | `faff validate-adapters` (`plugin/skills/faff/bin/lib/validate-adapters.js`) — see **Naming decisions** |
-| admissibility | The lights-out check that a spec's Definition of Done is machine-checkable enough for an unattended build to grade its own done, run as a backstop before a direct L4 `/faff-graft`. | `faff admissible` (`plugin/skills/faff/bin/lib/admissibility.js`) |
-| appetite | The dial (`low`/`medium`/`high`/`full`) that sets how much rope the autonomous pipeline gets before checking back — it never loosens the hard floor (no autonomous cancel/delete, no autonomous ADR supersede past the admit gate). | `appetite` key in `.faff/config.yaml`; gateway → **Appetite for destruction** |
-| born-verifiable | A DoD criterion class (`scenario`/`assertion`) the evaluator may machine-judge itself, as opposed to `prose`. A prose DONE item is delegated to the AC checklist and a prose Scenarios unit is recorded `needs-human`. | `faff dod classify` (`plugin/skills/faff/bin/lib/admissibility.js`) |
-| cage | The container an L4 lane runs inside — faff implements no sandbox of its own; any containerised Claude Code satisfies the isolation requirement. | `faff container-check` (`plugin/skills/faff/bin/lib/container-check.js`); ADR 0041 |
-| channel | The reserved term for a step in the sentry corrective ladder — e.g. **Channel A**, stop-and-redispatch with a machine-authored, subtractive-only corrective input. Reserved by the naming decision below (execution folds into FAFF-74). | ADR 0062 |
-| Commissaire | SuperDomestique's governance system, in two halves. The **governance region** (events, ledger, sentry, budget, audit) writes `schema:2` hash-chained records and is what faff's own runner drives today. The **Commissaire facade** is a separate trust boundary: it signs protected-effect decisions with Ed25519 while a producer holds only a symmetric HMAC key, writes `schema:3` author-bound records, and ships as a standalone `commissaire` CLI. faff's own runner now drives the facade as a governed producer for the merge and pr-create effects (FAFF-1034); other protected effects are planned. | `faff regions --region governance`; `commissaire` (`plugin/skills/faff/bin/commissaire`, `plugin/skills/faff/bin/lib/commissaire.js`); [Names and language](../concept/positioning-and-language.md#product-names) |
-| concurrency | The mechanism slot that executes the build-pass for `/faff-beep-boop` — sequential by default, or a capped, worktree-isolated parallel executor. | `slots.concurrency` in `.faff/config.yaml`; default `faffter-noon-concurrency-sequential` |
-| conformed to contract | The verdict Commissaire signs when a work unit's run kept to its contract: every protected effect was declared, granted and observed, with no escapes. It does not mean the work was accepted, reviewed or judged for quality. Records written before FAFF-1221 carry the former name `accepted_under_contract`, and readers accept both. In `commissaire verdict conclude` output, `kind_of_entry` reports the stored name and `verdict` the current name. | `conformed_to_contract` record kind, written by `commissaire verdict conclude` (`plugin/skills/faff/bin/lib/commissaire.ts`) |
-| contract | A fixed, versioned data shape a producer slot emits as a `faff-contract:<name>` block and a deterministic CLI validates — e.g. `review-verdict`, `quality-gates`, `delivery-outcome`. Never restate a contract's enum values outside its own describe surface. | `faff contract <name> --describe` (`plugin/skills/faff/bin/lib/contract-engine.js`, `contract-defs.js`) |
-| delegated | The `verification_tier` of a criterion the code-blind holdout does not judge because another verifier covers it: a prose DONE item goes to the AC checklist (`delegated`), an `integration` criterion to the review and merge test floor. The record lists each one in `delegated[]` with its `verifier`, and `meets-spec` then means every judged criterion was met. | `faff dod classify` (`plugin/skills/faff/bin/lib/admissibility.js`); `delegated[]` in `holdout.json` |
-| dial | The generic term for a graded, human-set configuration knob (appetite is the best-known one) — as opposed to a binary flag. | `appetite` key in `.faff/config.yaml`; gateway → **Appetite for destruction** |
-| DoD | Definition of Done — a spec's `## Scenarios` + numbered `### N. DONE` criteria, classified by born-verifiability before an evaluator or a build gate acts on them. | `faff dod classify` / `faff dod split` (`plugin/skills/faff/bin/lib/admissibility.js`) |
-| envelope | The fixed shape of a contract block's payload (field names, types, nesting) — distinct from its enum semantics, which live at `faff contract <name> --describe`. | `plugin/skills/faff/bin/lib/contract-defs.js` |
-| escape | An observed protected side effect with no matching declared effect for its `(issue, step)` — the escaped-side-effect signal the effect reconciler computes over a run's declared-vs-observed ledger. | `faff effects check` / `faff effects reconcile-merges` (`plugin/skills/faff/bin/lib/effects-reconcile.js`) |
-| evaluator | The code-blind holdout producer slot: given a spec and a running environment but never the codebase, it exercises born-verifiable criteria and emits a `holdout-verdict` block. | `slots.evaluator` in `.faff/config.yaml`; default `faffter-noon-evaluate` |
-| fence | A PreToolUse hook that mechanically denies a specific dangerous call shape rather than relying on prose — e.g. `merge-fence` denies a raw `gh pr merge`, `background-fence` denies a backgrounded gate command. | `plugin/skills/faff/bin/lib/merge-fence.js`, `background-fence.js` |
-| floor | Never appears bare — always compounded (merge floor, no-execute floor, appetite hard floor, structural/topology floor). Each compound names its own non-delegable minimum a producer or slot may extend but never weaken. Execution of this compounding rule across existing prose folds into FAFF-74. | see **Naming decisions**; e.g. `faff merge-gate` (`plugin/skills/faff/bin/lib/merge-gate.js`) for the merge floor |
-| gate | A point in the pipeline where a skill decides whether/how to act on an issue, backed by a deterministic assertion rather than agent narration — e.g. the merge-confidence gate, the engineering gate ladder. | `faff gates run` (`plugin/skills/faff/bin/lib/gates.js`); `faff merge-gate` (`merge-gate.js`) |
-| graft | The verb/skill that drives a single issue's build end-to-end — worktree, spec commit, build, gate ladder, review, PR, merge. | `/faff-graft` (`plugin/skills/faff-graft/SKILL.md`) |
-| governed autonomy | Delivery model in which scheduled human attention decreases only as controls and evidence earn trust. | [Names and language](../concept/positioning-and-language.md#product-position) |
-| heartbeat | A per-run, per-issue liveness tick written during a long, quiet build/review sub-step so the sentry poller doesn't read an active run as abandoned. | `faff heartbeat` (`plugin/skills/faff/bin/lib/heartbeat.js`) |
-| holdout | The code-blind evaluation of a merged-or-about-to-merge feature against its spec, by a lane that never saw the implementation — the L4 per-issue merge condition and the per-run L4 phase. | `faff holdout verdict` (`plugin/skills/faff/bin/lib/admissibility.js`); `faff-contract:holdout-verdict` |
-| implementor | The innermost agent lane: full codebase read/write, sees the spec, builds and iterates — no tracker access, no project-level sequencing. | gateway → **Agent Lanes** |
-| lane | One of the three structurally isolated executor contexts (orchestrator / implementor / evaluator) with controlled visibility, so the build agent can't mark its own homework. | gateway → **Agent Lanes** |
-| leash | The deliberate hold that keeps a DoD-gated container (e.g. a PRDR-tracked project) open until a run actually supplies holdout verdicts — an absence of verdicts is a by-design not-passed, not a defect. | `faff holdout verdicts --association` (`plugin/skills/faff/bin/lib/admissibility.js`) |
-| ledger | The per-run JSON record of admitted issues and their terminal outcomes, audited at run-end so a run can never call itself "done" while leaving admitted work dangling. | `.faff/runs/<run-id>/run-ledger.json`; `faff runcheck` (`plugin/skills/faff/bin/lib/runcheck.js`) |
-| mint | The verb for producing a fresh, strict-defaults L4 run-ledger + trust banner once the lights-out preflight passes. | `faff lights-out` (`plugin/skills/faff/bin/lib/lights-out.js`) |
-| orchestrator | The outermost agent lane: tracker + human dialogue + pipeline sequencing — decides what runs when, never touches implementation detail. | gateway → **Agent Lanes** |
-| park | The verb/state for an issue the autonomous pipeline can't safely resolve on its own — a WIP commit, a draft PR, a tracker comment naming the cause, and the `faff-parked` label. | gateway → **Park protocol**; `faff label add <issue> faff-parked` |
-| prep | The verb/skill that turns a vague ticket into an attached, reviewed spec before any build starts. | `/faff-prep` (`plugin/skills/faff-prep/SKILL.md`) |
-| PRDR | Product-Requirements Decision Record — the supersedable, product-axis decision log between the immutable PRD and a per-slice spec, with its own admission/coverage/yagni gates. | `faff prdr` (`plugin/skills/faff/bin/lib/prdr.js`); configured PRDR directory |
-| producer | A slot category that authors an artifact (spec, review verdict, delivery outcome, ADR body, …) and emits it as a `faff-contract:<name>` block for a deterministic CLI to validate — as opposed to an adaptor, which only reshapes or renders. | gateway → **Core contracts and adaptor slots** |
-| reason_code | A machine-readable, closed-vocabulary per-criterion code on a `needs-human` holdout criterion explaining *why* it could not be machine-judged. Exactly one value — `human-only` — means "a human must look" (a prose Scenarios unit); the other four (`no-surface`, `wire-error`, `credentials-unavailable`, `env-not-ready`) are environment/infrastructure reachability gaps the operator fixes and re-runs. A born-verifiable criterion is never `human-only`; a prose criterion is always `human-only`. Reporting detail only — it never touches the aggregate or the fail-closed merge decision. | `HOLDOUT_REASON_CODES` (`plugin/skills/faff/bin/lib/holdout-record.js`); `faff contract holdout-verdict --describe`; `needs_human_reasons` in `faff holdout verdict` |
-| region | The faff-owned span of a tracker comment body — the text strictly between a marker-pair like `<!-- faff-review-findings:<ID> -->` … `<!-- /faff-review-findings:<ID> -->` — that a rewrite may replace while everything outside it (a human's own edits) stays untouched. | gateway → **Review-findings comment identity** |
-| rung | Reserved for the isolation/trust ladder — the L1–L4 level table and the multi-cage isolation ladder (ADR 0041). Never used for external-verification levels (those are tiers) or sentry corrective steps (those are channels). Execution of this reservation across existing prose folds into FAFF-74. | gateway → the L1–L4 levels table; ADR 0041; see **Naming decisions** |
-| seam | A documented hand-off point between two components (e.g. a pure function signature) that is built once and later callers plug into or replace without touching the surrounding plumbing. | gateway → e.g. **Agent Lanes → Implementor** (the bare-executor seam) |
-| sentry | The corrective/watchdog layer that supervises a running unattended loop and can pause, abort, or (Channel A) issue a subtractive corrective redispatch. | `faff sentry check` / `faff sentry-poller` (`plugin/skills/faff/bin/lib/sentry.js`, `sentry-poller.js`) |
-| slot | A named, swappable delegation point in the pipeline (e.g. `review`, `ship`, `methodology`) with a faff-owned default — the mechanism behind "configurable, not opinionated." | `.faff/config.yaml` `slots:` key; gateway → **Slots (optional delegation)** |
-| spec | The durable, reviewable artefact a build is gated on — produced by the `spec` slot, attached to the tracker issue, and committed to the feature branch on graft. Never a substitute description, however well-written. | `/faff-prep`; gateway → **Spec discovery** |
-| SuperDomestique | Product name for the delivery and governance system; current commands and identifiers remain `faff`. | [Names and language](../concept/positioning-and-language.md#product-names) |
-| tidy | The verb/skill that grooms the backlog in both directions — finds problems and promotes ready issues to Todo. | `/faff-tidy` (`plugin/skills/faff-tidy/SKILL.md`) |
-| tier | Reserved for the external-verification P-levels (P1–P5) — the throwaway scaffolded SUTs faff's own lab runs itself against. Never used for the L1–L4 trust ladder (that's rungs) or sentry corrective steps (that's channels). Execution of this reservation across existing prose folds into FAFF-74. | `verification/external-verification/README.md`; see **Naming decisions** |
-| verdict | The fixed, closed-vocabulary outcome a producer's contract block carries — never a free-text judgement. Its exact value set is per-contract, not restated here. | `faff contract <name> --describe` |
-| wave | One re-entry pass of `/faff-beep-boop`'s queue assembly, where eligibility, status, and human edits are re-read fresh before the next batch of issues is picked. | `/faff-beep-boop` (`plugin/skills/faff-beep-boop/SKILL.md`) |
-| worktree | The isolated git checkout `/faff-graft` provisions per issue, under the resolved worktree root, so a build never touches the main checkout. | `plugin/skills/faff-graft/setup-worktree.sh`; `faff worktree-root` (`plugin/skills/faff/bin/lib/lights-out.js`) |
+| Adapter | A skill that fills a slot and follows its contract. | `faff validate-adapters` |
+| Admission | A decision to accept work into the build queue, or to accept a producer under a contract. | `run-ledger.json` or `commissaire contract status` |
+| Admissibility | Whether the specification has checks the factory can evaluate for the requested run. | `faff admissible` |
+| Anchor | A snapshot of a ticket's evidence committed with the change before merge. | [Verify a pull request](../guide/verify-run-evidence.md#check-a-pull-request) |
+| Appetite | How much judgement the factory may exercise within authorized work. | [Configuration](../guide/configuration.md#appetite) |
+| Automated | A mode in which the factory can act on eligible work without waiting for a person at each step. | [Run the factory](../guide/unattended.md) |
+| Born-verifiable | A completion criterion that an evaluator can check directly, such as an assertion or scenario. | `faff dod classify` |
+| Cage | The container supplied by the operator to restrict a worker's access. | `faff container-check` |
+| Channel | One way Sentry can respond to a problem, such as stopping and reassigning a task. | `faff sentry check` |
+| Commissaire | The subsystem that checks permissions and records signed decisions for governed actions. | [Who can approve a change?](../concept/execution-and-governance.md) |
+| Concurrency | The number of independent builds that may run at once. The default cap is four. | `slots.concurrency` and `concurrency_max` |
+| Conformed to contract | A signed conclusion about the recorded actions of a unit of work. | `conformed_to_contract` |
+| Contract | The required shape of a worker's output, or the declared scope of permitted actions for a producer. | `faff contract NAME --describe` or `commissaire contract status` |
+| Delegated | A criterion assigned to another check outside the independent evaluator's remit. | `verification_tier` |
+| Dial | An older term for a setting such as appetite. | `appetite` |
+| Disposition | Whether the run has recorded problems that need attention. | `faff disposition` |
+| DoD | Definition of done. The criteria for accepting the change. | `faff dod classify` |
+| Effect | An action with a target, such as a merge into a branch. | `commissaire effect authorize` |
+| Envelope | The fields, types and structure of a contract payload, or the limits in a budget. | `faff contract NAME --describe` or `budget.envelope` |
+| Escape | An observed action outside the declared scope. | `commissaire effect reconcile` |
+| Evaluator | A worker that tests the result against the specification. | `slots.evaluator` |
+| Factory | The part of faff that prepares, builds, reviews and delivers changes. | [How the factory works](../concept/what-is-faff.md) |
+| Fence | A restraint that blocks a specific action, such as a worker merging independently. | [Agent lanes](../guide/architecture.md) |
+| Floor | A minimum requirement. A merge floor lists checks required to merge. | `faff merge-gate` |
+| Gate | A check that determines whether work may continue. | `faff gates run` or `faff merge-gate` |
+| Graft | Build a ticket from its specification. | `faff-graft` skill |
+| Governed action | An action that requires a recorded decision under an admitted contract. | [Commissaire](../concept/execution-and-governance.md) |
+| Harness | The environment that loads skills and provides the agent's tools and permissions. | [Agent harnesses](../guide/harness-support.md) |
+| Heartbeat | A progress signal that a worker is still active. | `faff heartbeat` |
+| Holdout | An acceptance scenario withheld from the builder and checked separately. | `faff holdout verdict` |
+| Implementor | The worker responsible for changing the code. | [Agent lanes](../guide/architecture.md) |
+| Interactive | A mode in which you answer questions during the session and decide whether to merge. | [Interactive tutorial](../guide/walkthroughs.md) |
+| Lane | One worker's job, with defined inputs, access and outputs. | [Who can see what](../guide/architecture.md#who-can-see-what) |
+| Leash | A hold on closing a group of work until the required evaluation results arrive. | `faff holdout verdicts` |
+| Ledger | The run's record of accepted tickets, outcomes, limits and status. | `run-ledger.json` |
+| Lights-out | A preview of automated work with extra conditions for running without scheduled supervision. | [Preview requirements](../guide/unattended.md#lights-out-preview) |
+| Mint | Create a new run record after preflight passes. | `faff lights-out` |
+| Orchestrator | The agent coordinating the queue, workers and handoffs. | [Agent lanes](../guide/architecture.md) |
+| Park | Set aside a ticket and record the decision it still needs. | `summary.md` and the tracker |
+| Prep | Turn a ticket into a specification and attach it to the issue. | `faff-prep` skill |
+| PRDR | Product requirements decision record. It records a decision that affects the product scope. | `faff prdr` |
+| Producer | A worker or program that submits a claim, result or request under a contract. | `commissaire contract admit` |
+| `reason_code` | A machine-readable reason attached to a decision. | Holdout record |
+| Region | A section of a tracker comment faff can update, or a group of CLI commands with shared dependency rules. | Review comment markers or `faff regions check` |
+| Rung | A step in a sequence of checks or isolation options. | `faff gates discover` |
+| Seam | A handoff where one component can be replaced while preserving its interface. | [Change a skill](../guide/change-a-skill.md) |
+| Sentry | The supervisor that detects stalled or repeatedly failing work and can stop a configured run. | `faff sentry check` |
+| Slot | A setting that selects the skill to use for one job. | [Factory settings](../guide/skills.md#factory-settings) |
+| Spec | The specification that records the expected behaviour and how to check it. | `faff-prep` skill |
+| Tidy | Review the backlog for duplicates, dependencies and status changes. | `faff-tidy` skill |
+| Tier | A classification such as build complexity or the scope of an external verification case. | `build-tier` or the [case index](https://github.com/shftwst/faff/blob/main/verification/external-verification/README.md) |
+| Verdict | A result chosen from the values a contract allows. | `faff contract NAME --describe` |
+| Wave | One pass through the queue, including a fresh check of tracker state. | `faff-beep-boop` skill |
+| Worktree | A separate Git checkout for one change. It shares the repository's Git data. | `faff worktree-root` |
 
 ## Naming decisions
 
-Three decisions are recorded here as the target for existing prose; execution — the actual sweep and rename across the repo — folds into **FAFF-74** whenever that vocabulary migration runs. New prose should already follow these.
-
-- **`rung` is reserved for the isolation/trust ladder.** The L1–L4 level ladder and the multi-cage isolation ladder (ADR 0041) keep `rung`. External-verification P-levels (P1–P5) become **tiers**. Sentry corrective ladder steps become **channels** (the Channel A/B language ADR 0062 already uses). Execution folds into FAFF-74.
-- **`floor` never appears bare.** It is always compounded — merge floor, no-execute floor, structural/topology floor, appetite hard floor — because a bare "floor" cannot be bound to a single artifact. Execution folds into FAFF-74.
-- **Prose standardises on `adapter`.** The CLI already spells `validate-adapters`, so renaming the CLI is the expensive direction; prose converges on the `adapter` spelling (the majority spelling already), with the legacy `adaptor` spelling treated as deprecated-in-prose. Execution folds into FAFF-74.
+Use **interactive** and **automated** to describe how people work with faff.
+Name the specific check when describing a minimum requirement. Use
+**adapter** in prose and preserve spellings such as `routing_adaptor`
+in configuration. See [names and language](../concept/positioning-and-language.md).

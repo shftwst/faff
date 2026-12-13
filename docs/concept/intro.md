@@ -1,24 +1,28 @@
----
-sidebar_position: 1
----
+# Understanding faff
 
-# How SuperDomestique works
+How much software delivery can you delegate while keeping control of
+what ships? These pages explain how faff divides decisions between
+people, agents and the code that checks their work.
 
-SuperDomestique is a delivery system for teams that want software agents to do
-more work without giving them unchecked authority. It was previously presented
-as faff; the current plugin and CLI still use the `faff` name.
+| Question | Read |
+|---|---|
+| Can the factory revise its plan? | [Who can change the plan](what-is-faff.md#who-can-change-the-plan) |
+| How does a ticket become a change? | [How the factory works](what-is-faff.md) |
+| When does the agent wait for me? | [Interactive and automated work](levels.md) |
+| Which decisions do I own? | [Accountability for a change](governing-principles.md) |
+| How does faff enforce permission? | [Who can approve a change?](execution-and-governance.md) |
+| Why did a job finish with tickets open? | [Two recorded runs](../guide/run-outcomes.md) |
+| Can a builder see the independent tests? | [Agent lanes](../guide/architecture.md) |
+| What do published runs prove? | [Evidence and its limits](evidence.md) |
 
-The system has two parts:
+## The ideas behind faff
 
-- [The delivery system](./what-is-faff.md) moves work from intent to a reviewed
-  change.
-- [Commissaire](./execution-and-governance.md) checks the evidence and controls
-  whether work may advance.
+The [ShiftWest engineering papers](https://shftwst.dev/thinking/) explore
+the design problems behind the factory.
 
-The [levels](./levels.md) describe how much scheduled attention a workload
-needs. The [governing principles](./governing-principles.md) explain the design
-choices behind the system. [Evidence](./evidence.md) records which claims are
-supported today and which remain open.
+- [When Nobody Is Watching](https://shftwst.dev/thinking/when-nobody-is-watching/) looks at the decisions a person makes while supervising an agent.
+- [Who Gets to Move the Goalposts?](https://shftwst.dev/thinking/who-gets-to-move-the-goalposts/) asks how an agent can adapt a plan while the product goal stays fixed.
+- [Review the Work Without Watching the Worker](https://shftwst.dev/thinking/review-the-work-without-watching-the-worker/) explains what a new reviewer needs when a task changes hands.
+- [Evidence That Can Say No](https://shftwst.dev/thinking/evidence-that-can-say-no/) examines when a check can actually stop an action.
 
-For practical use, start with the [guide](/guide/intro). It routes new adopters,
-operators, integrators, and maintainers to the pages they need.
+For procedures and command details, use the [documentation index](../guide/intro.md).

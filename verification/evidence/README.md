@@ -1,84 +1,75 @@
-# Agent Delivery Evidence spec
+# Agent Delivery Evidence reference
 
-A versioned, in-repo description of the artifacts a governed faff run leaves behind —
-the run-ledger, the events log, and the per-issue floor artifacts — so an external
-consumer (a governance-check marketplace Action, a dashboard, an auditor) can build
-against them without reading faff's source.
+A factory run leaves a ledger, event logs and records for individual
+tickets. A pull request can carry a snapshot of some of those files,
+called an anchor. This reference describes what readers of those files
+can rely on.
 
-The **code stays the enforcement** (`faff events validate`, `faff runcheck`, `faff
-contract <name>`, `faff governance-check`); this directory is the citable description of
-what that code already produces and reads. A divergence between this spec and a
-validator is a spec bug, caught by the CI harness (`test/evidence-spec.test.mjs`), not a
-license to relax the validator.
+For a specific pull request, [verify the evidence](../../docs/guide/verify-run-evidence.md).
+For a job report, [review the run](../../docs/guide/inspect-a-run.md).
 
 ## Versions
 
 | Version | Status | What it covers |
 |---|---|---|
-| [`v0.1/`](v0.1/) | current baseline | The nine artifacts a governed run produces at construction time: `run-ledger.json`, `events.jsonl`, and the five per-issue floor artifacts (`ac-checklist.json`, `review-verdict.json`, `holdout.json`, `merge-record.json`, `supersession.json`), plus the two supporting artifacts (`build-progress.json`, `lane-boundary.json`) the L4 holdout leg transitively reads. |
-| [`v0.2/`](v0.2/) | current | Adds the `chain-head.json` witness artifact, the `faff events verify` / `faff events anchor` verbs, and governance-check's sixth `integrity` leg — the hash-chain anchoring/verification surface FAFF-568 shipped after v0.1 was approved. v0.1's nine pages are otherwise unchanged; see `v0.2/conformance.md` for the six-leg conformance statement FAFF-610's Action should cite going forward. |
-| [`v0.3/`](v0.3/) | current | A closed schema for every file a per-PR anchor can hold, the anchor manifest, and the read-only `faff evidence validate` command (FAFF-1256, slice 1 of FAFF-1255). A copy ships with the plugin. Enforced since FAFF-1261: the mint refuses and CI fails a non-conforming anchor. Changes follow the versioning rule below. |
+| [`v0.3/`](v0.3/) | current | The anchor manifest, schemas for each permitted file and `faff evidence validate`. The plugin bundles a copy. |
+| [`v0.2/`](v0.2/) | current integrity checks | The saved chain head, event verification, anchoring and the [six-part conformance statement](v0.2/conformance.md). |
+| [`v0.1/`](v0.1/) | baseline | The ledger, events, acceptance checklist, review and holdout verdicts, merge and supersession records, build progress and lane boundary. |
 
-Each version directory is a **full, self-contained description of its own scope** —
-`v0.2/` does not restate v0.1's unchanged pages; it documents only what's new and points
-back to `v0.1/` for everything else. `v0.1/conformance.md` stays on disk unedited as the
-historical record of what v0.1 asserted; `v0.2/conformance.md` supersedes it as the
-citable statement.
+The documents build on one another. Use v0.2 for integrity checks and v0.1
+for the original files. The v0.2 conformance statement supersedes the
+original. The specification version, the faff release and the `schema`
+number in a log record have separate meanings.
+
+## What validation establishes
+
+| Check | What it covers |
+|---|---|
+| `faff evidence validate DIR` | File names, shapes and required values in a pull request snapshot. |
+| `faff runcheck DIR` | Whether admitted tickets have valid recorded outcomes. |
+| `faff events verify` | Agreement between the recorded history and its witness. |
+| [Governance check](../../docs/guide/governance-check.md) | The recorded evidence for the checks required by the job. |
+| [Commissaire records](../commissaire-facade/README.md) | Signatures, producer authentication and the limits of replay with public material. |
+
+The producer supplies these files. Conforming data can still describe a
+mistaken or incomplete account of the work. Compare claims with Git and
+the tracker. Check who controlled the signing key.
 
 ## Versioning policy
 
-The spec version is **independent of faff's release version** and of the per-record
-`schema: 1|2` field inside `events.jsonl` (in-band record versioning, orthogonal to the
-spec version). v0.1 = the shipped dialect at the date of landing.
+Before 1.0, v0.1 and v0.2 are **immutable**. A typo or prose fix that
+leaves the schema and every requirement unchanged can land in place.
+From v0.3, record each change in the dated changelog and apply these rules.
 
-**Pre-1.0 rule:** v0.1 and v0.2 are **immutable** once landed (a typo or prose fix that changes
-no schema or normative statement may land in place), and this durable rule binds FAFF-610 (the
-Action names the spec version it checks), FAFF-611 (per-unit release plumbing), and the
-flight-recorder extraction (v2 is reserved for the `issue`→`unit` rename). From v0.3 on, one
-versioning rule applies, and every change carries a dated changelog entry below:
-
-- An **additive change to a JSON evidence document** (as `classifySchemaChange` defines additive,
-  with the array tightening of FAFF-1278) may land in place, with no new version directory.
-- A **change to a JSONL record** (a new event type, effect kind, payload field or enum value) lands
-  in place in schema-first, writer-second order, with the line-validator change in the first PR.
+- An **additive change to a JSON evidence document** can land in place.
+  The implementation of `classifySchemaChange` determines what qualifies,
+  including the rules for arrays.
+- A change to a JSONL record lands in place in **schema-first, writer-second**
+  order. Update the line validator with the schema.
 - **Any other change** to a v0.3 schema needs a new minor version.
 
-**Vocabulary sequencing:** a new event type, effect kind or enum value lands before any anchor uses
-it. "In place" means no new version directory, not one PR: the mint validates with the installed
-CLI's bundled schemas, which in normal use match `main`, so a writer may emit a new field only
-after the schema change that adds it is on `main` (and in the installed CLI). The schema change
-and the writer change are two PRs, in that order, for JSON documents as well as JSONL records.
+**Vocabulary sequencing:** Land the schema in one pull request before a
+writer emits the new field, event type, effect kind or enum value in a
+second pull request. The installed CLI validates each anchor with its
+bundled schemas. Apply this order to both JSON and JSONL.
 
-v1.0 is reserved for the first version an external consumer pins.
+v1.0 is reserved for the first version an external consumer pins. The move
+from `issue` to `unit` in this evidence format is reserved for v2.
 
 ## Schema authoring rules
 
-- Draft 2020-12, `$id: faff/evidence/<version>/<name>`.
-- **One source per schema.** Where a normative schema for an artifact body already exists
-  under `plugin/skills/faff/contracts/` (`review-verdict`, `holdout-verdict`,
-  `lane-boundary`), the relevant page references it — it is never copied. New schemas are
-  authored only for artifacts that have none.
-- Enums restate the closed vocabularies exported by `governance-profile.js`
-  (`DELIVERY_PROFILE`) — that module is the implementation source; this directory's
-  schemas mirror it, never redefine it independently.
-- Examples under each version's `schema/examples/` are hand-carried from real run
-  artifacts wherever one exists (never invented from memory) and validated in CI against
-  their schema — see `test/evidence-spec.test.mjs`.
+1. Use JSON Schema Draft 2020-12 and `$id: faff/evidence/<version>/<name>`.
+   Reference an existing contract for a body already defined in
+   [the plugin](../../plugin/skills/faff/contracts/README.md).
+2. Match the closed value lists in `DELIVERY_PROFILE` in
+   [governance-profile.js](../../plugin/skills/faff/bin/lib/governance-profile.js).
+3. Use scrubbed examples from runs where possible. Verify them in
+   [the specification tests](../../test/evidence-spec.test.mjs).
+4. For v0.3, run `node scripts/evidence-v0.3-compose.mjs --check` from the
+   repository root to check the generated schemas and bundled copy.
 
-## Conformance ≠ authenticity
-
-Every conformance claim in this directory inherits the posture stated in
-[`docs/guide/governance-check.md`](../../docs/guide/governance-check.md): artifacts are
-**emitter-authored**. Validation catches a cooperating-but-fallible emitter — incomplete
-runs, budget breaches, tampered/missing floor artifacts — never a forging one. Signing
-and attestation are a separate trust layer, out of scope for this directory.
-
-That signing/attestation layer has its own sibling spec:
-[`verification/commissaire-facade/`](../commissaire-facade/) documents Commissaire's
-`schema:3` facade records — signature/HMAC-verified, forgery-resistant, and replayable
-secret-free via `commissaire audit verify` — for a reuser embedding Commissaire standalone.
-It holds the opposite posture to this directory and serves a different reader; the two
-cross-link rather than merge.
+A discrepancy with the validator calls for a correction to this reference.
+Keep the enforcing check intact.
 
 ## Changelog
 

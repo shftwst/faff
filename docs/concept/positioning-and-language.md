@@ -1,87 +1,57 @@
----
-sidebar_position: 7
----
-
 # Names and language
 
-This page records how the product names map to the software people can use
-today. It is mainly a reference for contributors; readers should not have to
-learn a naming transition before they can understand the product.
+Use this reference when writing a README, guide, skill description, CLI
+message or release note.
 
 ## Product names
 
-**SuperDomestique** is the product name. It covers the complete system for
-planning, delivering, and governing increasingly independent software work.
+| Use | Meaning |
+|---|---|
+| faff | The product, software factory, plugin and CLI. Keep the name lowercase, even at the start of a sentence. |
+| Commissaire | The governance subsystem of faff. Name the action it checks and where the decision is enforced. |
+| `faff` and `commissaire` | Literal commands in a shell. Use code formatting for paths, settings and flags too. |
+| Interactive | A person answers questions and decides whether to merge during a session. |
+| Automated | A person sets the scope and limits before a run. The factory can merge or return work for a decision. |
+| Lights-out preview | An automated run with additional requirements and incomplete external verification. |
 
-**Commissaire** is the governance system within SuperDomestique. It records and
-checks evidence, applies deterministic rules, and controls progress at named
-boundaries.
+Use the two modes in headings and everyday explanations. Keep literal
+identifiers intact in commands, schemas, saved records and compatibility
+examples. Preserve historical names in decisions, dated reports, tickets
+and signed evidence. Use the current names when linking to them.
 
-**`faff`** is the current technical name. It remains in the repository URL,
-plugin, CLI, commands, configuration, paths, package names, and run records.
+## Agent harnesses
 
-The clearest introduction for readers arriving through an old link is:
+Describe faff as a software factory that works across agent harnesses.
+Use the [skill name](../guide/skills.md#invoke-a-skill) for a shared task.
+Name the harness when showing its installation, command syntax, hooks or
+runner. Distinguish a working interactive session from a verified automated
+job in the [capability matrix](../guide/harness-support.md#capability-matrix).
 
-> SuperDomestique (formerly known as `faff`)
+## Documentation types
 
-After that introduction, use SuperDomestique for the product, Commissaire for
-the governance system, and `faff` for literal technical names. There is no need
-to repeat the transition on every page.
+The [documentation index](../guide/intro.md) follows Diátaxis. Give each
+page one main purpose and link to the others when the reader's task changes.
 
-Commissaire has two halves, and they differ in exactly this respect.
+| Type | Reader's purpose | Include |
+|---|---|---|
+| Tutorial | Learn by completing an exercise | Starting state, steps, expected results and a clear finish |
+| How-to guide | Finish a real task | Prerequisites, choices, actions, checks and recovery |
+| Reference | Look up a fact | Exact names, accepted inputs, defaults, output and limits |
+| Explanation | Understand a decision | A concrete problem, how the parts interact and what remains uncertain |
 
-Its governance region is a logical code region in the `faff` repository. It is
-not a separate package, process, service, or security boundary.
+Use the same source Markdown on GitHub and the site. Link to neighbouring
+pages with relative `.md` links. Add new pages to the index and to the
+matching group in `website/sidebars.js`.
 
-Its facade is. The facade holds a private signing key a producer never sees,
-signs protected-effect decisions a producer cannot forge, and ships as a
-standalone `commissaire` command. It is a key and trust boundary, and an
-adopter's chokepoint turns a verified decision into prevention. What it is not
-yet is in force for SuperDomestique's own runs: faff's runner does not drive
-the facade, so its own work is recorded but not governed by it.
+## Accountability
 
-A future change to packaging or technical identifiers needs its own
-compatibility plan.
-
-## Product position
-
-SuperDomestique helps teams reduce scheduled human attention one workload at a
-time. The short form is "safe to stop watching". That phrase always refers to a
-named trust level and its supporting controls. It does not promise defect-free
-output or remove human judgement where evidence is insufficient.
-
-Treat delivery and governance as equal parts of the product:
-
-- the delivery system does the work;
-- Commissaire checks whether the work may continue or land.
-
-## Evidence language
-
-Use the status recorded by the dated
-[public trust-claim audit](https://github.com/shftwst/faff/blob/main/verification/audits/2026-08-07-FAFF-732-public-trust-claims.md):
-
-- **enforced** means a named mechanism applies the rule;
-- **attested** means the system reports the condition but the boundary does not
-  independently force it;
-- **demonstrated** means a recorded run has shown the behaviour;
-- **planned** means the work has not shipped;
-- **unsupported** means the available evidence does not support the claim.
-
-The audit is a dated record. Update it when the evidence changes instead of
-quietly strengthening copy elsewhere.
-
-## Writing rules
-
-- Lead with the reader's job and the working product, not the naming history.
-- Describe autonomy per workload and per level.
-- Put evidence or a clear limit beside material trust claims.
-- Use `faff` exactly for commands and other technical identifiers.
-- Keep historical ADRs, specifications, audits, and captured output under the
-  names used when they were written.
-- Avoid presenting the product as a project-management shortcut, a chore
-  remover, or unqualified full autonomy.
-
-[ADR 0096](https://github.com/shftwst/faff/blob/main/records/adr/0096-adopt-superdomestique-and-commissaire-through-staged-naming.md)
-records the naming decision. This page is the current authority for the
-evidence-first position, trust-per-level model, information architecture, and
-public tone.
+- State who can authorize work, what may change and who follows up. Warn
+  about real writes or merges before presenting a command that can do them.
+- Distinguish a report from an observation. Name the file, check or
+  repository record someone can inspect.
+- Use `shipped` for the recorded outcome. The default shipping skill merges
+  a pull request. Claim deployment only with deployment evidence.
+- Describe the scope of a signature and who holds the key. Describe a
+  preview's limits where a reader is about to rely on it.
+- Use the [glossary](../reference/GLOSSARY.md) for terms from the software.
+  Explain ordinary actions in plain English.

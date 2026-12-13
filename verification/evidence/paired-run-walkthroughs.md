@@ -1,11 +1,11 @@
 # Evidence record: paired pass-and-stop runs
 
 This is the companion evidence record for
-[Why one run continued and another stopped](../../docs/guide/run-outcomes.md). It keeps
+[Why a finished run can still need you](../../docs/guide/run-outcomes.md). It keeps
 the run and ticket identifiers out of the consumer guide while retaining direct
 links to the committed evidence.
 
-These walkthroughs use two real L3 runs from this repository. Both processed an
+These walkthroughs use two automated runs from this repository. Both processed an
 automation-eligible queue through prep and admission. One had room in its
 attempt budget and shipped changes. The other reached a zero-attempt ceiling at
 the build-launch gate and stopped.
@@ -81,8 +81,8 @@ admitted before the next budget check.
    and [run-end event](https://github.com/shftwst/faff/blob/5d95025/.faff/anchors/run-20260724-125424-beepboop-full/FAFF-633/events.jsonl#L26).
 
 Stopping was justified because the configured ceiling allowed no build
-attempts. Admission did not override the budget. The tickets remained available
-for later work; FAFF-634 was subsequently delivered in
+attempts. Admission did not override the budget. A [later snapshot](../../.faff/anchors/run-20260724-125424-beepboop-full/FAFF-634/run-ledger.json)
+records the portability ticket as shipped. The guidance change was subsequently delivered in
 [PR 489](https://github.com/shftwst/faff/pull/489).
 
 ## Enforced checks and attestations
@@ -103,17 +103,18 @@ The budget gate is enforced by the execution path: the admitted tickets became
 review results are attested. Their contracts and presence are checked, but the
 underlying judgements remain claims made by their producers.
 
-Both committed event anchors verify with:
+From the repository root, check each saved event history.
 
 ```sh
-faff events verify --run-dir .faff/anchors/<run-id>/<issue>
+faff events verify --run-dir .faff/anchors/run-20260724-125424-beepboop-full/FAFF-633
+faff events verify --run-dir .faff/anchors/run-20260803-232227-beepboop-full/FAFF-676
 ```
 
 ## Where human authority remains
 
 People set the two inputs that matter here. The `faff-automate` label grants a
 ticket automation eligibility, and the attempt budget limits how far an
-eligible run may go. SuperDomestique does not add the eligibility label itself.
+eligible run may go. Only a person can grant that permission.
 
 The run may prepare, admit, build, or stop only within those inputs. A person
 can remove eligibility, apply `faff-automation-hold`, or start a later run with

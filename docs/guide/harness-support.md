@@ -1,122 +1,61 @@
-# Harness support
+# Agent harnesses
 
-SuperDomestique's primary supported harness is Claude Code. Codex has driven a
-complete interactive prep-to-merge run, but that run still needed manual
-handoffs and exposed gaps in installation, containment, review, and run
-attribution. Selected read-only producer calls through Codex are experimental.
-Codex is not currently a supported unattended L3 or L4 path.
-
-pi.dev is planned as a future harness target. It is not supported, and no
-implementation or verification work is currently scheduled.
-
-This status was checked on 2026-08-09. The `faff` plugin, CLI, and configuration
-names are unchanged whichever harness starts the work.
-
-## What the labels mean
-
-- **Supported** means there is a documented, repeatable path with no known
-  missing essential integration for the stated level.
-- **Demonstrated with limitations** means a recorded successful path exists,
-  but important setup, lifecycle, safety, or automation gaps remain.
-- **Experimental** means a narrow implementation or observation exists. It is
-  not an end-user support promise.
-- **Planned** means the path has not shipped.
-- **Not supported** means there is no current path to rely on.
-
-A portable `SKILL.md`, a working CLI transport, and a supported delivery loop
-are different claims. SuperDomestique treats them separately.
+faff works across agent harnesses. A harness loads the skills, connects
+tools such as your tracker and controls what the agent can do. The project
+keeps its [configuration](configuration.md), skill names and run records
+when you change harnesses.
 
 ## Capability matrix
 
-The short answer is to use Claude Code for the documented product today. Use
-Codex only when the limitations below fit the job and you are prepared to
-drive the handoffs yourself.
+| Task | Codex | Claude Code |
+|---|---|---|
+| Install the skills | [Link the skills](setup.md#link-the-skills) into `~/.agents/skills`. | Use [the same installer](setup.md#link-the-skills) or the [marketplace plugin](setup.md#claude-code-marketplace). |
+| Work on a ticket interactively | [Demonstrated through merge](https://github.com/shftwst/faff/pull/510) with a person starting each step. | [Work through a change](walkthroughs.md) with prompts between steps. |
+| Inspect the queue | Connect the tracker in Codex and ask for `faff-wtf`. | Connect the tracker in Claude Code and invoke `faff-wtf`. |
+| Check a run | Use the [CLI](cli.md#review-a-run) with the run directory. | The same CLI works. [Session hooks](cli.md#claude-code-hooks) can also check the records. |
+| Run an automated queue | No verified end-to-end runner in this repository. | The [one-ticket guide](unattended.md#run-one-ticket) and [scheduled job](self-hosted-rig.md) use this harness. |
+| Run the lights-out preview | No verified launch path. | [Preview](unattended.md#lights-out-preview) with additional checks and [limits on the evidence](../concept/evidence.md). |
 
-| Capability | Claude Code | Codex | pi.dev |
-|---|---|---|---|
-| Setup | [Supported](walkthroughs.md) | [Demonstrated with limitations](https://github.com/shftwst/faff/pull/507) | Not supported; no work scheduled |
-| Skill discovery | [Supported](skills.md) | [Demonstrated with limitations](https://github.com/shftwst/faff/pull/501) | Not supported; no work scheduled |
-| Tracker access | [Supported](configuration.md) | [Demonstrated with limitations](https://github.com/shftwst/faff/pull/516) | Not supported; no work scheduled |
-| Interactive prep | [Supported](walkthroughs.md) | [Demonstrated with limitations](https://github.com/shftwst/faff/pull/510) | Not supported; no work scheduled |
-| Interactive build and merge | [Supported](walkthroughs.md) | [Demonstrated with limitations](https://github.com/shftwst/faff/pull/510) | Not supported; no work scheduled |
-| Producer dispatch | [Supported](https://github.com/shftwst/faff/blob/main/plugin/skills/faff/SKILL.md) | [Experimental, read-only](https://github.com/shftwst/faff/blob/main/plugin/skills/faff/bin/lib/engine-codex.js) | Not supported; no work scheduled |
-| Independent review | [Supported](https://github.com/shftwst/faff/blob/main/plugin/skills/faffter-dark-adversarial-review/SKILL.md) | [Demonstrated with limitations](https://github.com/shftwst/faff/pull/510) | Not supported; no work scheduled |
-| Parallel review fan-out | [Supported](https://github.com/shftwst/faff/blob/main/plugin/skills/faffter-dark-spec-review/SKILL.md) | [Experimental](https://github.com/shftwst/faff/pull/579) | Not supported; no work scheduled |
-| L3 unattended entry | [Supported](unattended.md) | [Planned](https://github.com/shftwst/faff/blob/main/docs/reference/architecture/harness-coupling.md#headless-session-entry) | Not supported; no work scheduled |
-| L4 isolation and holdout | [Supported as preview](/concept/levels) | [Not supported](https://github.com/shftwst/faff/blob/main/docs/reference/architecture/harness-coupling.md#headless-session-entry) | Not supported; no work scheduled |
-| Usage telemetry | [Supported](https://github.com/shftwst/faff/blob/main/plugin/skills/faff/bin/lib/budget.js) | [Experimental](https://github.com/shftwst/faff/blob/main/docs/reference/architecture/codex-cli-observed.md#token-usage) | Not supported; no work scheduled |
-| Live event stream | [Supported](self-hosted-rig.md#watching-a-run-live) | [Experimental CLI stream](https://github.com/shftwst/faff/blob/main/docs/reference/architecture/codex-cli-observed.md#event-stream) | Not supported; no work scheduled |
+Other tools that read Agent Skills can use the [linked files](setup.md#link-the-skills).
+[Skill discovery](https://github.com/shftwst/faff/pull/501) is only the
+first step. Check tracker access, worktree isolation, review and handoffs
+in that harness before relying on them. There is no verified pi.dev
+workflow in this repository.
 
-L4 is preview-labelled on every harness. The mechanisms exist, but the public
-repository does not yet have enough external evidence for an unqualified
-L4-complete claim. The [levels page](/concept/levels) describes the current
-boundary.
+## Codex handoffs
 
-## What differs under Codex
+The [recorded interactive run](https://github.com/shftwst/faff/pull/510)
+reached merge. The operator started each handoff and some work escaped the
+intended worktree. In an [interactive session](walkthroughs.md), confirm
+the ticket, branch and working directory before edits. Check the review
+result before approving a merge. The recorded run also encountered
+provider restrictions during review.
 
-### Installation and discovery
+Running Codex as a **worker** is a separate use. The
+[Codex engine](https://github.com/shftwst/faff/blob/main/plugin/skills/faff/bin/lib/engine-codex.js)
+can start a short-lived, read-only `codex exec` process outside the project
+for selected tasks. That process cannot write the implementation.
+[Concurrent review calls](https://github.com/shftwst/faff/pull/579) cover
+one stage of the factory.
 
-Codex can discover globally linked skills, and the installer and doctor now
-understand the shared agent skill locations. Repo-local and marketplace plugin
-installs remain unavailable to Codex. The standard marketplace installation in
-the README is therefore not a complete Codex setup path.
+## Harness and model on a record
 
-Tracker discovery has been corrected, but the tracker connector is still
-registered by the harness. A connector available in Claude Code is not
-automatically available in Codex.
+Run the following in the agent's shell to see what faff can identify.
 
-### Session lifecycle
+```sh
+faff harness identify --json
+```
 
-The recorded Codex run reached prep, implementation, pull request, and merge.
-It did not prove unattended operation. The operator had to initiate each
-handoff, and that lifecycle gap remains open.
+| Field | Meaning |
+|---|---|
+| `harness` | `provenance.harness` if set, otherwise the harness inferred from environment variables. With no signal the fallback is `claude-code`. |
+| `model` | The worker model when available, otherwise `provenance.model`, `FAFF_HARNESS_MODEL` or `unknown`. |
+| `source` | The strongest source for either field. A declared model can coexist with a fallback harness. |
 
-`faff engine call` can spawn `codex exec` for selected producer lanes. That
-child is deliberately read-only, ephemeral, and outside the working repository.
-It cannot act as the write-capable build lane or the whole-session unattended
-entry point. Build and evaluation routing remain planned work.
+A result of `claude-code/unknown (default)` in the plain-text output
+means the command used its fallback. Check the session or job log before
+attributing work to a particular harness or model.
 
-### Safety and evidence
-
-The demonstrated run was uncaged, and work escaped its intended worktree. A
-checked environment floor and non-Claude operator guidance have not shipped.
-
-Codex events expose useful usage and tool information, but current run records
-do not consistently identify the harness and model. That attribution gap
-remains open.
-
-### Review and fan-out
-
-Concurrent non-Claude review-lens dispatch shipped in
-[PR #579](https://github.com/shftwst/faff/pull/579). This improves the review
-path, but it does not establish full fan-out or isolation parity. Whether
-subagents actually ran remained opaque in the recorded workflow, and provider
-policy blocked some adversarial work.
-
-## Evidence
-
-- The [Codex CLI observation](https://github.com/shftwst/faff/blob/main/docs/reference/architecture/codex-cli-observed.md)
-  records flags, event shapes, auth, state, and skill discovery observed with
-  Codex CLI 0.145.0 on 2026-07-28.
-- [PR #510](https://github.com/shftwst/faff/pull/510) is the durable repository
-  outcome from the interactive Codex run. Its description and committed report
-  record both the successful delivery path and the failed L4 audit result.
-- The [Codex engine implementation](https://github.com/shftwst/faff/blob/main/plugin/skills/faff/bin/lib/engine-codex.js)
-  defines the experimental read-only producer boundary.
-- The [harness coupling inventory](https://github.com/shftwst/faff/blob/main/docs/reference/architecture/harness-coupling.md)
-  classifies the architectural seams. It is a design inventory, not a support
-  promise.
-
-## When this status can change
-
-A completed ticket is not enough by itself. A support label moves only when the
-path is documented, repeatable, and backed by a committed observation, run
-result, enforcing mechanism, or merged implementation.
-
-Codex L3 support needs a whole-session entry and run-lifecycle contract, plus a
-documented environment that meets the level's floor. Codex L4 support also
-needs the external B10 portability run and evidence that isolation, holdout,
-attribution, and review still work together. Until then, a successful
-interactive session does not imply unattended support. The
-[harness coupling inventory](https://github.com/shftwst/faff/blob/main/docs/reference/architecture/harness-coupling.md)
-records the current implementation owners.
+See the [CLI observations](https://github.com/shftwst/faff/blob/main/docs/reference/architecture/codex-cli-observed.md)
+for the version tested and the [integration inventory](https://github.com/shftwst/faff/blob/main/docs/reference/architecture/harness-coupling.md)
+for the specific tools and permissions a harness supplies.

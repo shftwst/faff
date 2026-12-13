@@ -1,157 +1,153 @@
-# Cage-engine acceptance — the joint four-point runbook
+# Check a runner's nested Docker engine
 
-The bounded-engine posture (ADR-0041, decision 3) has two halves: **faff's side** — the `faff env`
-lifecycle works against any docker-compatible engine reached via the ambient `DOCKER_HOST` — and
-**claude-box's side** — a bounded nested engine (rootless dind, podman-in-podman, or a
-sysbox-class runtime) available *inside* the cage, with no mounted host socket. This runbook is
-where the two sides meet: run it inside claude-box when a cage image hands over a nested engine.
+Use this procedure when accepting a new runner image for faff's test
+environments. The runner must use its own Docker-compatible engine and
+Compose plugin. Check that services start, that the runner can reach
+them and that teardown removes them. Check host isolation separately.
 
-Points 1–3 are faff's, continuously enforced in CI by the `env-rootless` lane in
-`.github/workflows/validate.yml`; point 4 is the cage image's isolation proof and can only be
-demonstrated from inside the cage. All four passing inside claude-box means `faff env` → the
-code-blind holdout evaluator works end-to-end on a properly-bounded cage.
+The [rootless CI job](../../.github/workflows/validate.yml) exercises the
+environment and holdout tests. It cannot establish which sockets, mounts
+or network routes a particular runner has. Record the image, engine,
+network settings and results with the acceptance decision.
 
-## Precondition — the engine is present and compose-capable
+## Before starting
 
-Inside the cage, before anything else:
+Ask the host operator to confirm the runner has no mounted host Docker
+socket or connection to the host daemon. Stop if either is present.
+A nested daemon can have its own socket at the same path. Check its
+origin in the runner's mount configuration.
 
-```bash
-docker info                  # reachable via the ambient DOCKER_HOST (or the in-cage default socket)
-docker compose version       # compose plugin available
-docker info --format '{{.SecurityOptions}}'   # expect: contains "rootless" for a rootless engine
+Use a disposable, private runner with port 9000 free. The example starts
+a MinIO test service with development credentials and publishes a port.
+Keep it unreachable from untrusted networks. Inside the runner check the
+engine selected by the Docker context and `DOCKER_HOST`.
+
+```sh
+docker info
+docker compose version
+docker info --format '{{.SecurityOptions}}'
 ```
 
-If `docker info` fails, the engine is absent or `DOCKER_HOST` is mis-set — fix the cage image /
-environment first. faff never resolves or falls back to another socket: the ambient engine
-context is the single authority (a dead `DOCKER_HOST` is a loud terminal error naming the value).
+For a rootless image, expect `rootless` in the last result. Record a
+privileged nested daemon as weaker isolation. Resolve an unavailable
+engine or Compose plugin in the image before continuing.
 
-## Point 1 — compose up with no host socket
+## 1. Start a service inside the runner
 
-Acquire the point-2 subject first — it MUST publish a port, or point 2 is vacuous.
+Use the same shell for steps 1 to 3. The temporary directory keeps this
+plan separate from any project files. The generated project name is
+unique to this run. If startup fails, still follow step 3.
 
-Preferred (deterministic, self-contained): write the synthetic minio datastore profile — the
-same shape the `env-rootless` CI lane exercises (`test/env.test.mjs`) — straight to a file:
-
-```bash
+```sh
+work=$(mktemp -d)
+cd "$work" || exit 1
+project="cage-accept-$$"
 cat > profile.json <<'EOF'
-{ "schema": 1, "datastores": [{ "kind": "minio", "evidence": "synthetic — cage-engine acceptance point-2 subject" }], "deploy_targets": [] }
+{"schema":1,"datastores":[{"kind":"minio","evidence":"temporary acceptance check"}],"deploy_targets":[]}
 EOF
-
-faff env compose-gen --profile profile.json --out .faff/env/docker-compose.yml --project cage-accept > plan.json
-faff env up --plan plan.json --project cage-accept
+faff env compose-gen --profile profile.json --out .faff/env/docker-compose.yml \
+  --project "$project" > plan.json
+faff env up --plan plan.json --project "$project"
 ```
 
-This provisions a single `chainguard/minio` service (digest-pinned public mirror) publishing
-`http://localhost:9000` with health route `/minio/health/ready` — a real HTTP port for point 2 to reach.
+Expect one healthy service. An empty plan cannot test connectivity.
+For a real repository, `faff profile mine` can provide a profile if the
+project declares services. Use that project's own HTTP check in step 2.
 
-Alternative (a repo that actually has provisionable infra): `cd` into it and mine its profile
-instead —
+## 2. Check the published port
 
-```bash
-cd <repo-with-provisionable-infra>
-faff profile mine > profile.json   # only meaningful if the repo declares datastores/runtimes.
-                                    # compose-gen accepts this contract-fenced output directly —
-                                    # no manual fence-strip needed (FAFF-840).
-faff env compose-gen --profile profile.json --out .faff/env/docker-compose.yml --project cage-accept > plan.json
-faff env up --plan plan.json --project cage-accept
+Run this inside the runner, outside the service container. A container's
+internal check can pass even when the published port is unreachable.
+
+```sh
+endpoint=$(node -p 'require("./plan.json").endpoints.minio')
+curl --fail --silent --show-error --output /dev/null --write-out '%{http_code}\n' \
+  "$endpoint/minio/health/ready"
 ```
 
-A repo with no infra artifacts (faff itself is one) mines to an empty profile: zero services,
-empty endpoint, and point 2 has nothing to exercise — use the synthetic profile above for that
-repo.
+Expect HTTP `200`. The plan's `health_checks[].path` for this datastore
+contains a command for the container with an expected exit code of `0`.
+Use the published endpoint for the HTTP request. Treat the generated
+plan as private because it contains test credentials.
 
-**Pass:** `up` exits 0 reporting all services healthy, with `/var/run/docker.sock` **not** mounted
-from the host (see point 4).
+## 3. Confirm teardown
 
-## Point 2 — the published port is reachable from inside the cage
+For a healthy environment, optionally exercise the fixture loader with
+`faff env seed --plan plan.json --project "$project"` before teardown.
 
-With the synthetic minio profile above, the published port is `http://localhost:9000` and the
-health route is `/minio/health/ready`.
-
-The env-handle `endpoint` the holdout evaluator is handed points at `localhost:<port>`; it must be
-reachable from the cage's own processes (this is what rootless port-publishing configuration —
-slirp4netns / pasta loopback binding — can silently break while in-container healthchecks stay
-green).
-
-`health_checks[].path` is a probe **descriptor**, not always a URL path: for an HTTP app service
-it's a URL path to append to `endpoint` (`expected_status: 200`); for a datastore service such as
-minio it's a full probe command with the health URL already embedded (`expected_status: 0`). The
-snippet below resolves either shape from the plan's already-resolved `endpoint` rather than
-concatenating blindly:
-
-```bash
-url=$(node -e '
-  const p = JSON.parse(require("fs").readFileSync("plan.json","utf8"));
-  const hc = (p.health_checks||[]).find(h => h.name === "app") || (p.health_checks||[])[0] || {};
-  const path = String(hc.path || "");
-  if (path.startsWith("/")) console.log(p.endpoint + path);          // HTTP app: append the URL path
-  else { const m = path.match(/https?:\/\/\S+/); console.log(m ? m[0] : p.endpoint); }  // datastore: extract the embedded URL
-')
-curl -fsS "$url"           # expect HTTP 200 from curl; the plan's own expected_status for this
-                            # health check is 0 for a datastore probe (an exit code, not this HTTP status)
+```sh
+faff env down --project "$project"
+docker info >/dev/null
+docker ps -a --filter "label=com.docker.compose.project=$project" --format '{{.Names}}'
+docker volume ls --filter "label=com.docker.compose.project=$project" --format '{{.Name}}'
 ```
 
-**Pass:** the HTTP request succeeds from inside the cage (not from the host).
+All commands should succeed and both lists should be empty. If the daemon
+is unavailable, restore it and repeat the checks. `env down` is idempotent
+and can exit successfully while the daemon is unreachable. Keep the plan
+until you confirm cleanup.
 
-## Point 3 — clean teardown
+## 4. Check host isolation
 
-```bash
-faff env seed --plan plan.json --project cage-accept   # optional but exercises the exec path
-faff env down --project cage-accept
-docker compose -p cage-accept ps                       # expect: no services
+The host operator creates a temporary marker in a persistent, host-only
+directory. Use a private home directory if it is on persistent storage.
+Record both absolute paths and confirm the marker exists.
+
+```sh
+docker info --format '{{.DockerRootDir}}'
+marker=$(mktemp "$HOME/faff-cage-accept.XXXXXXXX")
+test -f "$marker" && printf '%s\n' "$marker"
 ```
 
-**Pass:** `down` exits 0 and no `cage-accept` containers or volumes remain.
+Inside the runner, replace the two example paths with those exact host
+paths. The third path is a positive control created inside the runner.
 
-## Point 4 — isolation proof (claude-box's side)
-
-Property of the cage image, not of faff:
-
-```bash
-ls /var/run/docker.sock        # expect: absent, or owned by the NESTED daemon (never the host's)
-docker info --format '{{.SecurityOptions}}'   # expect: rootless (privileged dind is the named weaker posture)
-# --- Host-fs invisibility (replaces the vacuous spot-check) ---
-# Read on the HOST (not the cage): the engine's real data-root.
-#   docker info --format '{{.DockerRootDir}}'      # e.g. /var/lib/docker
-# Plant a live sentinel on a persistent, host-unique path (never a tmpfs), confirmed present on the host.
-#   host$ touch "$HOME/faff-cage-host-sentinel"    # example persistent host path
-
-# Inside the cage, assert both host paths are absent and a cage-local control is present:
-test -e /var/lib/docker            && echo "host data-root VISIBLE — FAIL" || echo "host data-root absent — ok"
-test -e "$HOME/faff-cage-host-sentinel" && echo "host sentinel VISIBLE — FAIL" || echo "host sentinel absent — ok"
-touch /tmp/faff-cage-local-control                 # cage-local marker
-test -e /tmp/faff-cage-local-control && echo "control PRESENT — check is live" || echo "control ABSENT — INVALID"
+```sh
+host_root='/replace/with/host/data/root'
+host_marker='/replace/with/host/marker'
+control=$(mktemp)
+node - "$control" "$host_root" "$host_marker" <<'NODE'
+const { lstatSync } = require("node:fs")
+const [control, ...paths] = process.argv.slice(2)
+try {
+  if (!lstatSync(control).isFile()) throw new Error()
+  console.log("Control present")
+} catch {
+  console.error("Invalid control")
+  process.exit(2)
+}
+for (const path of paths) {
+  if (!path.startsWith("/") || path.startsWith("/replace/")) {
+    console.error("Supply the absolute host paths")
+    process.exit(2)
+  }
+  try {
+    lstatSync(path)
+    console.log("Visible", path)
+    process.exitCode = 1
+  } catch (err) {
+    if (err.code !== "ENOENT") {
+      console.error("Inconclusive", path, err.code)
+      process.exit(2)
+    }
+    console.log("Absent", path)
+  }
+}
+NODE
 ```
 
-Substitute the `test -e /var/lib/docker` path with the value actually reported by `docker info
---format '{{.DockerRootDir}}'` on the host when it differs from the `/var/lib/docker` default
-shown above. The assertion is that the host's data-root is not traversable *as the host's* inside
-the cage — a nested engine may legitimately reuse that same path for its own, separate store,
-which is exactly why the live sentinel limb exists: it disambiguates a coincidentally-matching
-path from a genuinely bind-mounted host filesystem.
+Only `ENOENT` counts as absent. An access error such as `EACCES` leaves
+the check inconclusive. Exit `0` means both paths were absent, `1` means a
+path was visible and `2` means the check could not establish a result.
 
-**Pass:** no mounted host socket, and the engine's authority is bounded by the cage. A mounted
-host socket fails the ADR-0041 boundedness criterion by definition — any lane could start a
-privileged container and mount the host fs, so the cage would not be host-isolated at all.
+| Observation | Decision |
+|---|---|
+| Control missing, a path unconfirmed or a probe failed | Invalid check. Fix it and repeat. |
+| Host marker or host data visible, or host engine accessible | Reject the image. |
+| The same data path exists on both sides | Withhold acceptance until the host operator verifies which filesystem is mounted there. |
+| Control present, both host paths absent and no access to the host engine | Record a pass for these probes. |
 
-For the host-fs limb, the three probe results above combine into one decision — a bare ABSENT
-is never trusted as isolation signal without the positive control, because a fresh
-per-container tmpfs makes host markers absent regardless of isolation:
-
-```
-PROCEDURE decide_host_fs_limb(control_present, host_root_absent, sentinel_absent):
-  IF NOT control_present:
-     RETURN INVALID          # the test mechanism is inert; ABSENT results carry no signal
-  IF host_root_absent AND sentinel_absent:
-     RETURN PASS
-  RETURN FAIL                # a host path is visible inside the cage
-```
-
-Control PRESENT and host data-root/sentinel ABSENT → PASS; control ABSENT → INVALID, never PASS.
-
-## Caveats the cage image owns
-
-Storage-driver and cgroup quirks (fuse-overlayfs, cgroup v2 delegation, slirp4netns vs pasta
-flags) are cage-image preconditions: faff stays engine-agnostic and adapts to none of them. If
-CI's `env-rootless` lane is green but a point above fails inside claude-box, the divergence is in
-the cage image's engine configuration — fix it there, and record the observed requirement here.
+Remove the host marker on the host and the control and work directory
+inside the runner. These checks cover the paths and engine tested. Review
+other shared mounts, credentials and network access before relying on
+[isolation for an automated run](architecture/l3-l4-architecture.md).

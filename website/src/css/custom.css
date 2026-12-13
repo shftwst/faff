@@ -1,128 +1,329 @@
 :root {
-  --ifm-color-primary: #2e5aac;
-  --ifm-color-primary-dark: #29509a;
-  --ifm-color-primary-darker: #274c91;
-  --ifm-color-primary-light: #3364bd;
-  --ifm-color-primary-lighter: #3f6bc0;
-  --ifm-color-primary-lightest: #5c81c8;
+  --ifm-color-primary: #284bb0;
+  --ifm-color-primary-dark: #234199;
+  --ifm-color-primary-darker: #203d90;
+  --ifm-color-primary-darkest: #193275;
+  --ifm-color-primary-light: #3056c3;
+  --ifm-color-primary-lighter: #405fc7;
+  --ifm-color-primary-lightest: #5e79cf;
+  --ifm-font-color-base: #192d3c;
+  --ifm-heading-color: #102939;
+  --ifm-heading-font-weight: 680;
+  --ifm-line-height-base: 1.65;
+  --ifm-navbar-shadow: none;
+  --ifm-footer-background-color: #f1f5f8;
+  --ifm-toc-border-color: #d5dfe5;
+  --ifm-table-border-color: #d5dfe5;
+  --ifm-table-stripe-background: #f7fafb;
+  --faff-button-label: white;
+  --faff-muted: #475f6d;
+  --faff-accent: #0b6558;
+  --faff-paper: #f4f8f7;
+  --faff-line: #c9d8d6;
 }
 
-.home {
-  margin: 0 auto;
-  max-width: 68rem;
-  padding: 5rem 1.5rem 6rem;
+[data-theme='dark'] {
+  --ifm-color-primary: #a1baff;
+  --ifm-color-primary-dark: #86a5fa;
+  --ifm-color-primary-darker: #7499fb;
+  --ifm-color-primary-darkest: #5681ed;
+  --ifm-color-primary-light: #b1c6ff;
+  --ifm-color-primary-lighter: #c3d3ff;
+  --ifm-color-primary-lightest: #dce6ff;
+  --ifm-font-color-base: #dee7f1;
+  --ifm-heading-color: #f3f8ff;
+  --ifm-background-color: #141d25;
+  --ifm-background-surface-color: #141d25;
+  --ifm-navbar-background-color: #141d25;
+  --ifm-footer-background-color: #101920;
+  --ifm-table-stripe-background: #1d2833;
+  --ifm-table-border-color: #3b4b57;
+  --ifm-toc-border-color: #3b4b57;
+  --faff-button-label: #101920;
+  --faff-muted: #b1c7d2;
+  --faff-accent: #8edfc9;
+  --faff-paper: #1a2c30;
+  --faff-line: #455b62;
 }
 
-.homeHero {
-  max-width: 52rem;
+.navbar {
+  border-bottom: 1px solid var(--ifm-toc-border-color);
 }
 
-.homeEyebrow {
-  color: var(--ifm-color-primary);
-  font-size: 0.85rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  margin-bottom: 0.75rem;
-  text-transform: uppercase;
+.navbar__title {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.9rem;
+  letter-spacing: -0.06em;
 }
 
-.homeHero h1 {
-  font-size: clamp(2.5rem, 7vw, 4.75rem);
-  letter-spacing: -0.04em;
+.markdown h1:first-child {
+  font-size: clamp(2rem, 4vw, 2.85rem);
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+
+.markdown h2 {
+  font-size: 1.65rem;
+  letter-spacing: -0.025em;
+}
+
+.markdown table {
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+
+.markdown table code {
+  overflow-wrap: anywhere;
+}
+
+.markdown th {
+  text-align: left;
+}
+
+.markdown th, .markdown td {
+  vertical-align: top;
+}
+
+.factoryHome {
+  width: min(76rem, 100%);
+  margin-inline: auto;
+  padding: 0 clamp(1.25rem, 4vw, 3rem) 4.5rem;
+}
+
+.homeIntro {
+  display: grid;
+  grid-template-columns: 1.12fr 1fr;
+  align-items: center;
+  gap: clamp(2rem, 6vw, 6rem);
+  padding-block: clamp(3.5rem, 6vw, 6.5rem);
+}
+
+.homeLabel {
+  font: 650 0.8rem/1.5 var(--ifm-font-family-monospace);
+  letter-spacing: 0.055em;
+  color: var(--faff-accent);
+}
+
+.homeIntro h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(2.25rem, 4.2vw, 3.6rem);
+  font-weight: 400;
   line-height: 1;
-  margin-bottom: 1.5rem;
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+  margin: 1.25rem 0 1.65rem;
 }
 
-.homeLead {
-  font-size: 1.35rem;
-  line-height: 1.55;
-  max-width: 48rem;
-}
-
-.homeStrapline {
-  font-size: 1.6rem;
-  font-weight: 650;
-  line-height: 1.3;
-  margin-bottom: 1rem;
-}
-
-.homeDistribution {
-  color: var(--ifm-color-emphasis-700);
+.homeSummary {
+  color: var(--faff-muted);
+  font-size: 1.2rem;
+  line-height: 1.58;
+  max-width: 42ch;
 }
 
 .homeActions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  align-items: center;
+  gap: 1.2rem 1.6rem;
   margin-top: 2rem;
 }
 
-.homeStatus {
-  border-left: 3px solid var(--ifm-color-primary);
-  margin: 4rem 0;
-  max-width: 52rem;
-  padding: 0.25rem 0 0.25rem 1.25rem;
+.homeActions a, .deliveryModes a, .readingTitle a {
+  font-weight: 620;
 }
 
-.homeStatus h2 {
-  font-size: 1.15rem;
-  margin-bottom: 0.4rem;
+.homeStart {
+  background-color: var(--ifm-color-primary);
+  color: var(--faff-button-label);
+  border-radius: 0.35rem;
+  padding: 0.8rem 1.2rem;
 }
 
-.homeStatus p {
+.homeStart:hover {
+  background: var(--ifm-color-primary-dark);
+  color: var(--faff-button-label);
+}
+
+.deliveryModes {
+  background: var(--faff-paper);
+  border: 1px solid var(--faff-line);
+  border-top: 4px solid var(--faff-accent);
+  border-radius: 0.35rem;
+  padding: clamp(1.25rem, 2.6vw, 2rem);
+}
+
+.readingTitle {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.deliveryModes h2 {
+  font-size: 1.42rem;
+  text-wrap: balance;
+  letter-spacing: -0.025em;
+  margin: 0 0 1.25rem;
+}
+
+.modeChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.modeChoices button {
+  font: 600 0.9rem var(--ifm-font-family-monospace);
+  color: var(--faff-accent);
+  cursor: pointer;
+  border: 1px solid var(--faff-line);
+  border-radius: 0.25rem;
+  background-color: transparent;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.8rem;
+}
+
+.modeChoices button:hover {
+  border-color: currentColor;
+}
+
+.modeChoices button[aria-pressed='true'] {
+  background-color: var(--faff-accent);
+  border-color: var(--faff-accent);
+  color: var(--faff-paper);
+}
+
+.factoryHome :focus-visible {
+  outline: 3px solid var(--ifm-color-primary);
+  outline-offset: 4px;
+}
+
+.modeSummary {
+  margin: 1.25rem 0;
+  line-height: 1.5;
+  min-height: 4.5em;
+}
+
+.deliveryModes dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.8rem 1.4rem;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  padding-block: 1.2rem;
+  border-block: 1px solid var(--faff-line);
+  margin-bottom: 1.2rem;
+}
+
+.deliveryModes dt {
+  color: var(--faff-muted);
+  font-weight: 600;
+}
+
+.deliveryModes dd, .readingGroups ul, .readingTitle h2 {
   margin: 0;
 }
 
-.homePaths {
+.readingTitle {
+  border-top: 1px solid var(--faff-line);
+  padding: 2.3rem 0 1.75rem;
+}
+
+.readingTitle h2 {
+  letter-spacing: -0.03em;
+}
+
+.readingGroups {
   display: grid;
-  gap: 1rem;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.75rem;
 }
 
-.homePath {
-  border: 1px solid var(--ifm-color-emphasis-300);
-  border-radius: 0.5rem;
-  color: var(--ifm-font-color-base);
-  padding: 1.5rem;
-  transition: border-color 120ms ease, transform 120ms ease;
+.readingGroups h3 {
+  font-size: 1.08rem;
+  margin-bottom: 0.65rem;
 }
 
-.homePath:hover {
-  border-color: var(--ifm-color-primary);
-  color: var(--ifm-font-color-base);
-  text-decoration: none;
-  transform: translateY(-2px);
+.readingGroups ul {
+  list-style: none;
+  padding: 0;
 }
 
-.homePath h2 {
-  font-size: 1.25rem;
-  margin-bottom: 0.5rem;
+.readingGroups li {
+  padding-block: 0.27rem;
 }
 
-.homePath p {
-  margin-bottom: 1rem;
-}
-
-.homePath span {
-  color: var(--ifm-color-primary);
-  font-weight: 700;
-}
-
-@media (max-width: 640px) {
-  .home {
-    padding-top: 3rem;
-  }
-
-  .homePaths {
+@media (max-width: 900px) {
+  .homeIntro {
     grid-template-columns: 1fr;
   }
+
+  .homeIntro h1 {
+    font-size: clamp(2.85rem, 8vw, 4.3rem);
+  }
+
+  .homeSummary {
+    max-width: 56ch;
+  }
+
+  .modeSummary {
+    min-height: 3em;
+  }
+
+  .readingGroups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
-[data-theme='dark'] {
-  --ifm-color-primary: #7ea3e0;
-  --ifm-color-primary-dark: #5f8bd8;
-  --ifm-color-primary-darker: #4f7fd3;
-  --ifm-color-primary-light: #9dbbe8;
-  --ifm-color-primary-lighter: #adc6ec;
-  --ifm-color-primary-lightest: #d3e0f5;
+@media (max-width: 540px) {
+  .markdown table :is(th, td) {
+    padding: 0.6rem 0.45rem;
+  }
+
+  /* Keep identifiers legible. Wide tables scroll within the article. */
+  .markdown table:has(th:nth-child(3)) th {
+    min-width: 10rem;
+  }
+
+  .markdown table code {
+    font-size: 0.88em;
+  }
+
+  .homeIntro h1 {
+    font-size: clamp(1.8rem, 9.4vw, 2.85rem);
+  }
+
+  .homeIntro {
+    padding-block: 2.25rem;
+  }
+
+  .homeSummary {
+    font-size: 1.07rem;
+  }
+
+  .modeChoices button {
+    font-size: 0.8rem;
+    padding-inline: 0.48rem;
+  }
+
+  .deliveryModes dl, .readingGroups {
+    grid-template-columns: 1fr;
+  }
+
+  .deliveryModes dl {
+    gap: 0.15rem;
+  }
+
+  .deliveryModes dd + dt {
+    margin-top: 0.6rem;
+  }
+
+  .readingTitle h2 {
+    font-size: 1.35rem;
+  }
+
+  .readingTitle {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
 }

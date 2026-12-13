@@ -70,7 +70,8 @@ test("only a ready fresh handoff to the bundled adversarial reviewer can use the
     [dark, "dispatch:\n  spec_review:\n    model: opus\n", "agent"],
     [dark, "dispatch:\n  spec_review:\n    effort: high\n", "agent"],
     [dark, "slots:\n  spec_review: team:reviewer\n", "agent"],
-    ["", "", "agent"],
+    ["", "", "spec-review-cli"],
+    ["slots:\n  spec_review: faffter-noon-spec-review\n", "", "agent"],
   ]) {
     const root = project(t, base, overlay);
     const args = ["dispatch", "prepare-producer", "spec_review", "--root", root];

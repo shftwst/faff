@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,10 +39,53 @@ test("unset registry SCALAR resolves to its baked default, exit 0 (no -d needed)
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("unset registry SLOT resolves to its default occupant, exit 0", () => {
+const factorySlots = {
+  methodology: "faffter-dark-methodology-agile-delivery",
+  spec: "faffter-dark-nlspec",
+  spec_review: "faffter-dark-spec-review",
+  review: "faffter-dark-adversarial-review",
+  concurrency: "faffter-dark-concurrency-parallel",
+  architecture: "faffter-noon-architecture",
+  env: "faffter-noon-env-compose",
+};
+
+test("a fresh checkout uses the factory slots without writing config or choosing a backend", (t) => {
   const dir = withConfig(null);
-  try { assert.deepEqual(run(dir, "config", "get", "slots.review"), { code: 0, out: "faffter-noon-review" }); }
-  finally { rmSync(dir, { recursive: true, force: true }); }
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const defaults = JSON.parse(run(dir, "config", "defaults").out);
+  for (const [slot, skill] of Object.entries(factorySlots)) {
+    assert.equal(defaults[`slots.${slot}`], skill);
+    assert.deepEqual(run(dir, "config", "get", `slots.${slot}`), { code: 0, out: skill });
+  }
+  assert.equal(run(dir, "config", "get", "adversarial.refs").code, 3);
+  assert.equal(run(dir, "config", "path").code, 3);
+});
+
+test("the skill routing table agrees with the factory defaults", () => {
+  const kernel = readFileSync(new URL("../plugin/skills/faff/references/kernel.md", import.meta.url), "utf8");
+  for (const [slot, skill] of Object.entries(factorySlots)) {
+    const row = kernel.split("\n").find(line => line.startsWith(`| \`${slot}\` |`));
+    assert.equal(row?.split("|")[2].trim(), `\`${skill}\``, slot);
+  }
+});
+
+test("the local overlay overrides a pinned skill and unset restores the factory default", (t) => {
+  const dir = withConfig(null);
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const config = (...args) => {
+    const result = run(dir, "config", ...args);
+    assert.equal(result.code, 0, result.out);
+    return result.out;
+  };
+  config("init", "--set", "tracking.team_key=APP");
+  config("set", "slots.review", "faffter-noon-review");
+  config("set", "slots.review", "my-reviewer", "--local");
+  assert.equal(config("get", "slots.review"), "my-reviewer");
+  assert.equal(config("get", "slots.spec_review"), factorySlots.spec_review);
+  config("unset", "slots.review", "--local");
+  assert.equal(config("get", "slots.review"), "faffter-noon-review");
+  config("unset", "slots.review");
+  assert.equal(config("get", "slots.review"), factorySlots.review);
 });
 
 // FAFF-191: slots.prd was documented (gateway Slots table) and relied on by faff-beep-boop's
@@ -100,8 +143,8 @@ test("configured containment.self_hosting_intake: true wins over the registry de
 });
 
 test("a configured value wins over the registry default (the bug this fixes)", () => {
-  const dir = withConfig("slots:\n  review: faffter-dark-adversarial-review\n");
-  try { assert.deepEqual(run(dir, "config", "get", "slots.review"), { code: 0, out: "faffter-dark-adversarial-review" }); }
+  const dir = withConfig("slots:\n  review: faffter-noon-review\n");
+  try { assert.deepEqual(run(dir, "config", "get", "slots.review"), { code: 0, out: "faffter-noon-review" }); }
   finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -120,7 +163,7 @@ test("config defaults prints the registry as JSON", () => {
     const r = run(dir, "config", "defaults");
     assert.equal(r.code, 0);
     const reg = JSON.parse(r.out);
-    assert.equal(reg["slots.review"], "faffter-noon-review");
+    assert.equal(reg["slots.review"], factorySlots.review);
     assert.equal(reg["logging"], "full");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

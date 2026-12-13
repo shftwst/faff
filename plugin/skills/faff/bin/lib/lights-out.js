@@ -288,7 +288,7 @@ function dialCoherence(dial) {
   if (!isAdversarial(slots.spec_review, ADVERSARIAL_SPEC_REVIEW_OCCUPANTS)) {
     refusals.push({
       gate: "dial-coherence:adversarial-spec-review",
-      detail: `L4 lights-out requires an adversarial spec_review occupant; '${slots.spec_review == null ? "" : slots.spec_review}' is the single-pass default — the approach-challenge would not be adversarial — fix slots.spec_review in ${CANONICAL_OVERLAY_CONFIG} (set: faffter-dark-spec-review)`,
+      detail: `Lights-out needs adversarial spec review. Replace '${slots.spec_review ?? ""}' in slots.spec_review with faffter-dark-spec-review in ${CANONICAL_OVERLAY_CONFIG}.`,
     });
   }
   // Rule (B) — the engineering gate ladder must fail closed under lights-out; advisory
@@ -1308,7 +1308,7 @@ function resumeLightsOut({ root, cfg, binPath, json, checkOnly, get, unreachable
   // worktree-contention + merge-race reconstruction is out of scope; see the spec).
   const concurrency = resolveSlotOccupant(cfg, "concurrency");
   if (concurrency && /parallel/i.test(concurrency)) {
-    return emitRefuse(2, `lights-out --resume: the configured concurrency slot '${concurrency}' is parallel; v1 resume is sequential-executor only (unset slots.concurrency or select the sequential default to resume)`, { state: priorState });
+    return emitRefuse(2, `lights-out --resume: resuming requires sequential builds. Current slot '${concurrency}' runs in parallel. Run 'faff config set slots.concurrency faffter-noon-concurrency-sequential --local' before retrying.`, { state: priorState });
   }
 
   // STEP 2: RE-FIRE the full mint preflight against CURRENT config/environment. Any

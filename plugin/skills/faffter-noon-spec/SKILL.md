@@ -1,13 +1,13 @@
 ---
 name: faffter-noon-spec
-description: "Default spec producer via faff-prep: turn an issue and explore findings into lite-nlspec (WHY-WHAT-HOW-DONE) with a confidence self-rating."
+description: "Lite spec producer via faff-prep: turn an issue and explore findings into lite-nlspec (WHY-WHAT-HOW-DONE) with a confidence self-rating."
 user-invocable: false
 judgement_seam: confidence, marker, specqual
 ---
 
 # faffter-noon-spec
 
-Prep uses this default `spec` producer when the slot is unset. `faffter-dark-nlspec` supplies the full-nlspec alternative under the same contract. Standalone invocation returns the body for review.
+Set `slots.spec` to `faffter-noon-spec` for lite nlspec under the same contract as `faffter-dark-nlspec`. Standalone invocation returns the body for review.
 
 ## Input
 

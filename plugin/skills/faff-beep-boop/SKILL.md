@@ -7,7 +7,7 @@ description: "Run ready work unattended: tidy, drain prep, then drain builds. Pa
 
 Unattended end-to-end runs of the faff suite. Drives the other faff skills in **autonomous mode** — no prompts, no human in the loop, parks anything ambiguous, logs everything to `.faff/runs/…`. This skill is the orchestrator: it does not reimplement prep, build, or tidy — it invokes the existing faff sub-skills with the autonomous-mode signal set.
 
-**Methodology lens.** The `methodology` slot **always runs** — it defaults to `faffter-noon-methodology-thematic` when `.faff/config.yaml` sets none, and its `pick-ordering` / `build-queue` outputs are Required (gateway → **The `methodology` slot**), so it owns build-queue order. Only the banner is *conditional*: the run summary's first line is `Methodology: [skill-name]` and an opinionated lens (e.g. `faffter-dark-methodology-agile-delivery`) re-sequences by its own logic (value × risk × dep-aware) rather than the thematic default's baseline order. When the slot is the silent thematic default, the banner is omitted and the order is whatever the default's `pick-ordering` returns (priority + chainable unlock value) — beep-boop renders the slot's order and never names a baseline of its own; the slot is never *skipped*. **No WIP gating** — autonomous queues are unbounded regardless of methodology. Admission stays governed by the verdict gate (admit `fire-and-forget` + `likely-fire`, route out the other four verdicts).
+**Methodology lens.** The `methodology` slot **always runs**. Request `pick-ordering` and `build-queue` from the resolved skill. Use its order for the queue and independent issues in each wave. Follow the gateway's **Display convention** for the `Methodology: [skill-name]` banner. **No WIP gating** — autonomous queues are unbounded regardless of methodology. Admission stays governed by the verdict gate (admit `fire-and-forget` + `likely-fire`, route out the other four verdicts).
 
 ## Configuration
 
@@ -15,10 +15,10 @@ Unattended end-to-end runs of the faff suite. Drives the other faff skills in **
 
 **Tracker availability is resolved once per run (gateway → Tracker availability resolution).** The run's once-resolved git-only signal (never per wave, step 8.5) **is** the shared tracker-side answer: honour a `tracking.tracker` pin, discover the connector before concluding git-only (never infer absence from an immediately-invisible tool list under a deferred-tool harness), and hold that one resolved answer for the run's lifecycle; delegated skills (tidy/prep/graft) consume it without re-inferring.
 
-Beep-boop uses these `slots` from `.faff/config.yaml` when set:
+Resolve these `slots` through the CLI. Local settings take precedence over project settings, then the installed defaults apply.
 
-- `concurrency` — the build-pass executor. Default `faffter-noon-concurrency-sequential` (one build at a time); swap to `faffter-dark-concurrency-parallel` for capped, worktree-isolated concurrency with rebase-before-merge.
-- `spec`, `review`, `ship` — passed through to the sub-skills; beep-boop doesn't use them directly.
+- `concurrency` selects the build-pass executor (see _Build-pass execution_).
+- `spec`, `spec_review`, `review` and `ship` pass through to the sub-skills. Prep and graft resolve their reviewers separately.
 
 ## Install-health preflight (doctor-at-entry surfacing)
 
@@ -188,7 +188,7 @@ Run once over the build queue. See _Conflict analysis_ below.
 
 ### 6. Build pass
 
-Hand the conflict-analysis partition to the **`concurrency` slot** (see _Build-pass execution_ below), which drives the `faff-graft` skill in autonomous mode per issue — sequentially by default, or concurrently when the parallel executor is configured — respecting the partition (independents in parallel where the executor supports it, serial within collision groups). **Annotate each partition entry with the spec's already-read `confidence` and `build-tier`** — the same ratings the routing verdict above read, so no new tracker read — so the executor resolves each unit's `build` dispatch lane with no config check. Independents are ordered per the configured methodology's `pick-ordering` (gateway → **Ordering & judgement delegation**); beep-boop states no ordering of its own. The thematic default supplies priority + chainable unlock value when no methodology is set; an opinionated lens supplies its own (value × risk × dep-aware).
+Hand the conflict-analysis partition to the **`concurrency` slot** (see _Build-pass execution_ below), which drives the `faff-graft` skill in autonomous mode per issue. By default, independent issues can build concurrently. Serialise issues within each collision group even when the parallel executor has spare capacity. **Annotate each partition entry with the spec's already-read `confidence` and `build-tier`** — the same ratings the routing verdict above read, so no new tracker read — so the executor resolves each unit's `build` dispatch lane with no config check. Independents are ordered per the configured methodology's `pick-ordering` (gateway → **Ordering & judgement delegation**). Preserve that order when the cap leaves some independents waiting for a worktree. With the sequential override, send one issue at a time in the same order.
 
 ### 7. Wave drain
 
@@ -430,9 +430,9 @@ Carry every returned `inferred` row into the run summary's `inferred_deps.edges`
 
 ## Build-pass execution (the `concurrency` slot)
 
-The build pass is executed by the configured **`concurrency` slot**, a mechanism slot that consumes the conflict-analysis partition and drives the `faff-graft` skill per issue. It defaults to `faffter-noon-concurrency-sequential` (one build at a time — no worktree contention, no merge races) and is overridable with `faffter-dark-concurrency-parallel` (runs independents concurrently, each in its own worktree, up to `concurrency_max` — default 4 — with rebase-before-merge so a moving `main` can't merge stale-green).
+The **`concurrency` slot** consumes the conflict-analysis partition and drives `faff-graft` per issue. Resolve the executor with `faff config get slots.concurrency`. The default parallel executor runs independent issues in separate worktrees up to `concurrency_max` (default 4) and rebases before merge so the checks apply to the current base. The sequential executor uses one worktree at a time and ignores the cap. To resume a paused run, use `faff config set slots.concurrency faffter-noon-concurrency-sequential --local` before `lights-out --resume`.
 
-Every executor honours the same slot contract: build every issue in the partition, serialise within collision groups, record each terminal outcome to the run ledger (so `runcheck` can verify completeness), and never weaken the merge gate. A missing slot is never a park reason — it defaults to sequential. The contract is fixed in the gateway → **Mechanism slot (`concurrency`)** → _The `concurrency` slot contract_ — see it for the full obligations.
+Every executor honours the same slot contract: build every issue in the partition, serialise within collision groups, record each terminal outcome to the run ledger (so `runcheck` can verify completeness), and never weaken the merge gate. An unset slot alone never parks an issue. The contract is fixed in the gateway → **Mechanism slot (`concurrency`)** → _The `concurrency` slot contract_ — see it for the full obligations.
 
 **Isolation floor (orchestrator invariant).** Every `concurrency` slot, including a third-party executor, dispatches each build as an isolated subagent (gateway → **Agent Lanes → Implementor**). Never build inline. The agent owns its worktree, build, review and merge; return only `{ issue, outcome, pr }`. Before recording the ledger bucket, reconcile that token against `.faff/runs/<run-id>/ISSUE-XX/` artifacts and git ground truth. The transcript is not evidence. **Turn-survival invariant.** Bracket every Agent dispatch, including prep and retries: open an in-flight marker before dispatch and clear it on return. Use foreground (`run_in_background: false`) when consuming the result inline, an executor's await-all gate, or harness-tracked background when the harness re-invokes the parent on completion (gateway → **Producer dispatch**). In autonomous runs, never end a turn with a dispatched agent in flight. **Stop hooks.** `faff runcheck` owns undispatched work. `faff inflightcheck` refuses a stranded turn with an open Agent marker (non-blocking note for harnesses that re-invoke the parent). `faff turncheck` refuses a non-terminal turn-end with `owner.status:"running"`, a clean queue and nothing legitimately in flight, including after an unmarked subprocess or retry. `faff disposition` flags that residual running state post-mortem.
 

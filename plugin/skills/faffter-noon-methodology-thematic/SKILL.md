@@ -1,13 +1,13 @@
 ---
 name: faffter-noon-methodology-thematic
-description: "Default `methodology` lens (`thematic`) — opinion-free analysis that reflects the tracker topology: ordering by unlock value, gating on decision closure, composing the shared structural/topology floor (cycle + ghost-project detection). The zero-config baseline every pass uses. Runs as a configured slot, not the user `/` menu."
+description: "Thematic `methodology` lens — opinion-free analysis that reflects the tracker topology: ordering by unlock value, gating on decision closure, composing the shared structural/topology floor (cycle + ghost-project detection). The zero-config baseline every pass uses. Runs as a configured slot, not the user `/` menu."
 user-invocable: false
 judgement_seam: ordering
 ---
 
 # faffter-noon-methodology-thematic
 
-Default `slots.methodology`: `faffter-noon-methodology-thematic`. Derive answers from tracker topology and stated facts, without value, risk, right-sizing or outcome opinions.
+Set `slots.methodology` to `faffter-noon-methodology-thematic`. Derive answers from tracker topology and stated facts, without value, risk, right-sizing or outcome opinions.
 
 Compose the structural floor from gateway → **The `methodology` slot** for cycle and ghost-project detection.
 

@@ -1,6 +1,6 @@
 # Faff — shared kernel
 
-> The universal core every faff sub-skill Reads on entry. The bare-`/faff` routing gateway, the "what faff is" narrative, and the heavy first-run offer live in `faff/SKILL.md` (a sub-skill never Reads that file). Lane-scoped prose lives in `faff/references/*.md`, Read on demand.
+> Every sub-skill reads this first, then its required `faff/references/*.md` files on demand. Resolve `gateway → **Section**` across the kernel and its references. Skip `faff/SKILL.md`, which handles bare `/faff` routing and onboarding.
 ## Governing principles
 
 Use these tie-breakers when specifying or building:
@@ -103,19 +103,12 @@ Inline Skill calls inherit the session model, including graft review/ship and be
 
 ## Agent Lanes
 
-Faff operates across three segregated executor lanes. These are not personas — they are structurally isolated contexts with controlled visibility, ensuring separation of concerns and preventing the build agent from marking its own homework.
+Separate orchestration, implementation and evaluation contexts. Limit visibility by lane so implementors cannot evaluate their own work.
 
 ### Orchestrator (outermost lane)
 
-**Visibility:** Issue tracker, project documentation, human dialogue, codebase (read-oriented).
-**Not concerned with:** Implementation detail, code-level decisions.
-
-Two functions:
-1. **External interface** — controls inputs and outputs between the project and the outside world: issue tracking, direct dialogue with the human, project-level reporting, stakeholder communication.
-2. **Pipeline sequencing** — owns the high-level delivery pipeline. Decides what runs when, sequences prep → build → review → ship, manages parks and escalations.
-
-Faff-* skills (wtf, map, tidy, beep-boop) operate primarily in this lane. They read the codebase for context but their job is orchestration, not implementation.
-
+- Own tracker access, human dialogue, project reporting and stakeholder communication. Read project docs and code for context. Leave implementation decisions to the implementor.
+- Sequence prep → build → review → ship, parks and escalations. `wtf`, `map`, `tidy` and `beep-boop` primarily orchestrate.
 
 ## Shared Rules
 

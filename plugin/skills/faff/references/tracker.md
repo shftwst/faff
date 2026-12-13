@@ -62,23 +62,23 @@ Replies persist across turns. Isolate reads in a subagent or out-of-context CLI;
 
 ### Tracker as the lights-out control plane
 
-During unattended runs the tracker is the complete human-visible record and control surface. Use the existing markers and gates below.
+In unattended runs the tracker is the complete human-visible record and control surface. Use these markers and gates.
 
-**Externalise pipeline transitions.** Use a tracker comment, control label, status move or run digest. File factory-created tickets in the shared Backlog for the next tidy→prep pass.
+**Externalise pipeline transitions.** Use a comment, control label, status move or digest. Factory-created tickets enter the shared Backlog for the next tidy→prep pass.
 
 - **Spec-attach / promote** — `faff-prep` attaches the spec as a comment (with provenance stamp); promotion to Todo.
 - **Park** — park comment + `faff-parked` label, via the shared **Park protocol**.
 - **Resolve-attempt-proceed** — the audit-trail comment when autonomous mode infers an answer and proceeds (**Resolve-attempt before park**).
 - **Appetite-override** — the `(appetite: …)` audit comment when an appetite-influenced decision ships.
 - **Discovered-scope / chain-gap filing** — the `Backlog` ticket with its provenance line (`faff-beep-boop` step 10; `faff-tidy` chain-gaps).
-- **Terminal disposition** — *shipped* (PR + auto-merge status move), *routed-out* (verdict gate), *errored* — surfaced via the run-summary digest.
+- **Terminal disposition** — *shipped* (PR + auto-merge status move), *routed-out* (verdict gate), *errored*, *unreached* via the run-summary digest.
 - **The once-per-run run-summary digest** — posted to the tracker as a status update / project comment. One digest per run, not per step.
 
 **Marker granularity.** Record routine file edits, tests, build decisions and CI polls in `.faff/` logs and the run digest only. Respect `logging: full|essential` and the appetite gate for discovered scope and chain gaps. Never file vague discovered scope.
 
 **Re-read human edits each pass.** Before acting on any ticket, including factory-created tickets, fetch its current state and incorporate human edits. Apply **Always pull fresh** at beep-boop wave re-entry (`faff next`), tidy’s post-spec scan and prep’s autonomous stale-refresh.
 
-**Agent Lanes.** Beep-boop records and files markers. Graft records and returns without tracker writes. Jot is interactive-only for tracker writes and uses `.faff/intake/` in autonomous mode. Report shipped, routed-out, errored and unreached dispositions without an extra per-issue marker.
+**Agent Lanes.** Beep-boop alone files graft's discovered scope and posts the run digest. In tracker mode dispatched graft keeps its gated claim, review comment and In Review steps. Jot writes the tracker only interactively, else `.faff/intake/`. No per-issue disposition markers.
 
 
 ### Spec discovery (where to look for an existing spec)

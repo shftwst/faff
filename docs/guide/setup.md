@@ -98,9 +98,13 @@ recognise the tickets and the team. Leave the automation label off for now.
 
 ## Select the factory skills
 
-For parallel builds and independent review, add the following to the
-project's `.faff/config.yaml`. Merge the entries into an existing `slots`
-section if present. Use `.faff/config.local.yaml` for a private trial.
+Check `faff config defaults` for the skills shipped with your installation.
+If they match the choices below and you have no overrides, continue to
+[choose a reviewer](#choose-a-reviewer).
+
+To pin parallel builds and independent review across versions, merge
+these entries into `slots` in the project's `.faff/config.yaml`. Use
+`.faff/config.local.yaml` for a private trial.
 
 ```yaml
 slots:
@@ -111,10 +115,10 @@ slots:
   concurrency: faffter-dark-concurrency-parallel
 ```
 
-Without those settings the CLI uses [single-pass reviews and sequential
-builds](skills.md#alternative-skills). Check `faff config get slots.review`
-and `faff config get slots.concurrency` in the runner's checkout. A local
-override takes precedence over shared settings.
+Check `faff config get slots.review` and `faff config get slots.concurrency`
+in the runner's checkout. A local override takes precedence over shared
+settings. To keep [single-pass reviews or sequential builds](skills.md#alternative-skills),
+set those slots explicitly.
 
 ## Choose a reviewer
 

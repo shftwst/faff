@@ -107,8 +107,9 @@ use [other review services](configuration.md#review-services).
 
 ## Alternative skills
 
-The CLI uses these built-in choices when the corresponding slots are
-unset. The other slots above keep their built-in values in both setups.
+Pin these skills to use a shorter specification, single-pass reviews
+or one build at a time. Run `faff config defaults` before removing a pin
+to see which skill will take its place if no other override applies.
 
 | Behaviour | Slot | Skill |
 |---|---|---|

@@ -76,7 +76,11 @@ test("the factory setup, reference tables and example config agree", (t) => {
     { ...defaults, ...configured });
   const choices = [...alternatives.matchAll(/\| `([\w-]+)` \| `(faff[\w-]+)` \|$/gm)];
   assert.deepEqual(choices.map(([, slot]) => slot).sort(), Object.keys(slots).sort());
-  for (const [, slot, choice] of choices) assert.equal(choice, defaults["slots." + slot], slot);
+  for (const [, slot, choice] of choices) {
+    assert.notEqual(choice, slots[slot], slot);
+    assert.ok(readFileSync(join(root, "plugin/skills", choice, "SKILL.md"), "utf8").length);
+    assert.ok([slots[slot], choice].includes(defaults["slots." + slot]), slot + " default is undocumented");
+  }
 });
 
 test("the setup example resolves the shared list and each review role without contacting the service", (t) => {

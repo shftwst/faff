@@ -59,9 +59,10 @@ Changing the list leaves existing links in earlier directories in place.
 ## Factory settings
 
 The [factory setup](setup.md#select-the-factory-skills) selects these
-five skills for both interactive and automated work. See the
-[skills reference](skills.md#alternative-skills) for the built-in choices
-when a slot is unset.
+five skills for both interactive and automated work. Run
+`faff config defaults` to see which ones your installation uses when
+a slot is unset. The [skills reference](skills.md#alternative-skills)
+lists alternatives for each slot.
 
 | Key | Factory skill | Effect |
 |---|---|---|

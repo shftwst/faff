@@ -72,8 +72,8 @@
 #   faff adversarial-backends
 #   faff adversarial-backends --consumer prdr_review
 
-# 3. Select the factory skills. The CLI uses sequential builds and single-pass
-#    reviews when these slots are unset. Check the choices in docs/guide/skills.md.
+# 3. Pin the factory skills to keep these choices across upgrades.
+#    Leave a slot unset to follow the installed version's default.
 slots:
   methodology: faffter-dark-methodology-agile-delivery
   spec: faffter-dark-nlspec

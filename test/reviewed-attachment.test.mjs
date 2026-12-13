@@ -67,23 +67,21 @@ for (const gitOnly of [true, false]) for (const revised of [true, false]) {
     assert.equal(statSync(a.spec_path).mode & 0o777, 0o600);
     assert.match(readFileSync(a.spec_path, "utf8"), /spec-review: approve/);
     assert.match(readFileSync(a.spec_path, "utf8"), /confidence: low\nspec-review: pretend/);
-    if (revised) {
-      const disp = join(f.root, "dispositions.json");
-      writeFileSync(disp, JSON.stringify([{ key: "1#0", lens: "architectural", disposition: "fixed" }]));
-      const evidence = readFileSync(a.evidence_path);
-      const expected = f.cli(["spec-review", "collate-evidence", "--dir", f.dir, "--dispositions", disp, "--comment"]);
-      assert.equal(expected.status, 0, expected.stderr);
-      assert.deepEqual(readFileSync(a.evidence_path), evidence);
-      if (gitOnly) {
-        assert.equal(a.comment_path, null);
-        assert.ok(readFileSync(a.spec_path, "utf8").endsWith(expected.stdout));
-      } else {
-        assert.equal(readFileSync(a.comment_path, "utf8"), expected.stdout);
-        assert.doesNotMatch(readFileSync(a.spec_path, "utf8"), /## Spec-review evidence/);
-      }
-    } else {
-      assert.equal(a.evidence_path, null);
+    const disp = join(f.root, "dispositions.json");
+    writeFileSync(disp, JSON.stringify(revised ? [{ key: "1#0", lens: "architectural", disposition: "fixed" }] : []));
+    const evidence = readFileSync(a.evidence_path);
+    const expected = f.cli(["spec-review", "collate-evidence", "--dir", f.dir, "--dispositions", disp, "--comment"]);
+    assert.equal(expected.status, 0, expected.stderr);
+    assert.deepEqual(readFileSync(a.evidence_path), evidence);
+    const doc = JSON.parse(evidence);
+    assert.equal(doc.rounds_total, revised ? 2 : 1);
+    assert.equal(doc.final_verdict, "approve");
+    if (!revised) assert.deepEqual(doc.objections, []);
+    if (gitOnly) {
       assert.equal(a.comment_path, null);
+      assert.ok(readFileSync(a.spec_path, "utf8").endsWith(expected.stdout));
+    } else {
+      assert.equal(readFileSync(a.comment_path, "utf8"), expected.stdout);
       assert.doesNotMatch(readFileSync(a.spec_path, "utf8"), /## Spec-review evidence/);
     }
     const staged = f.stage(a.spec_path, "--reviewed");
@@ -92,7 +90,7 @@ for (const gitOnly of [true, false]) for (const revised of [true, false]) {
     else {
       assert.equal(json(f.marker).attached, false);
       assert.equal(f.stage(a.spec_path, "--reviewed").reason, "reconcile-tracker-post");
-      const confirm = ["prep", "attach", "--issue", issue, "--confirm", "--comment-id", "fixture-comment", "--reviewed-spec", a.spec_path, "--json"];
+      const confirm = ["prep", "attach", "--issue", issue, "--confirm", "--comment-id", "fixture-comment", "--reviewed-spec", a.spec_path, "--review-comment-id", "fixture-review-comment", "--json"];
       const confirmed = f.ok(confirm);
       const markerAfter = readFileSync(f.marker);
       assert.equal(f.ok(confirm).token, "attached");
@@ -195,7 +193,7 @@ for (const gitOnly of [true, false]) test("a plain restage cannot establish revi
   const m = readFileSync(f.marker);
   const r = f.cli(["prep", "attach", "--issue", issue, "--spec", a.spec_path, "--mode", "autonomous", "--reviewed", "--json", ...(gitOnly ? ["--git-only"] : [])]);
   assert.equal(r.status, 2);
-  assert.match(JSON.parse(r.stdout).reason, /descend/);
+  assert.match(JSON.parse(r.stdout).reason, /stale-reviewed-attachment/);
   assert.deepEqual(readFileSync(f.marker), m);
 });
 
@@ -204,7 +202,7 @@ test("a superseding stage or a different session cannot receive the reviewed tra
   const a = f.round(approve, f.flag).attachment;
   f.stage(a.spec_path, "--reviewed");
   const confirm = ["prep", "attach", "--issue", issue, "--confirm", "--comment-id", "reviewed-post", "--json"];
-  const withProof = [...confirm, "--reviewed-spec", a.spec_path];
+  const withProof = [...confirm, "--reviewed-spec", a.spec_path, "--review-comment-id", "fixture-review-comment"];
   const pending = readFileSync(f.marker);
   assert.equal(f.cli(confirm).status, 2);
   assert.equal(f.cli(withProof, "", { FAFF_SESSION_ID: "someone-else" }).status, 2);
@@ -284,7 +282,7 @@ for (const gitOnly of [true, false]) test("an opted-in ordinary approval stages 
   assert.equal(json(join(together.dir, "decision-1.json")).staged_attachment, undefined);
   if (!gitOnly) {
     assert.equal(together.stage(decision.attachment.spec_path, "--reviewed").reason, "reconcile-tracker-post");
-    together.ok(["prep", "attach", "--issue", issue, "--confirm", "--comment-id", "reviewed-id", "--reviewed-spec", decision.attachment.spec_path, "--json"]);
+    together.ok(["prep", "attach", "--issue", issue, "--confirm", "--comment-id", "reviewed-id", "--reviewed-spec", decision.attachment.spec_path, "--review-comment-id", "reviewed-evidence-id", "--json"]);
     assert.equal(json(together.marker).comment_id, "reviewed-id");
   }
   assert.equal(together.stage(decision.attachment.spec_path, "--reviewed").token, "attached");
@@ -298,4 +296,271 @@ test("revision and stale approvals leave the confirmed stage alone", t => {
   assert.equal(d.attachment.status, "stale");
   assert.equal(d.staged_attachment, undefined);
   assert.deepEqual(readFileSync(f.marker), before);
+});
+
+test("a recorded clean approval supplies a tracker comment and reaches the actual issue anchor", async t => {
+  const f = fixture(t, { owned: true });
+  const approved = f.round(approve, f.flag);
+  const a = approved.attachment;
+  assert.equal(a.status, "prepared");
+  assert.ok(a.comment_path);
+  const before = readFileSync(a.evidence_path);
+  assert.equal(JSON.parse(before).rounds_total, 1);
+  assert.deepEqual(JSON.parse(before).objections, []);
+  assert.match(readFileSync(a.comment_path, "utf8"), /1 round, 0 objections/);
+  const { mkScopeRun } = await import("./helpers/evidence-anchor-fixtures.mjs");
+  const { runDir } = mkScopeRun(f.root, { runName: "parent", admitted: [issue], rows: [
+    { phase: "build", type: "build-start", issue, data: {} },
+  ] });
+  const dest = join(f.root, ".faff", "anchors", "parent", issue);
+  const minted = f.cli(["events", "anchor", "--run-dir", runDir, "--issue", issue, "--dest", dest]);
+  assert.equal(minted.status, 0, minted.stderr);
+  assert.deepEqual(readFileSync(join(dest, "spec-review-verdict.json")), before);
+});
+
+test("tracker review evidence stays pending until its distinct publication ID is confirmed", t => {
+  const f = fixture(t);
+  const a = f.round(approve, f.flag).attachment;
+  const state = () => JSON.parse(f.cli(["prepcheck", "--issue", issue, "--json"]).stdout).state;
+  assert.equal(state(), "open", "the earlier source-spec confirmation cannot hide pending evidence");
+  assert.equal(f.stage(a.spec_path, "--reviewed").token, "ready-to-post");
+  const confirm = ["prep", "attach", "--issue", issue, "--confirm", "--comment-id", "reviewed-spec-post", "--reviewed-spec", a.spec_path, "--json"];
+  const pending = readFileSync(f.marker);
+  const missing = f.cli(confirm);
+  assert.equal(missing.status, 2);
+  assert.match(missing.stdout, /review.*comment/i);
+  assert.deepEqual(readFileSync(f.marker), pending);
+  assert.equal(state(), "open");
+  assert.equal(f.cli([...confirm, "--review-comment-id", "reviewed-spec-post"]).status, 2);
+  const good = [...confirm, "--review-comment-id", "review-evidence-post"];
+  for (const [field, value] of [["path", join(f.root, "other-comment.md")], ["sha256", "f".repeat(64)], ["comment_id", { bad: true }], ["comment_id", "unconfirmed-id"], ["confirmed_at", "not-a-date"]]) {
+    const changed = JSON.parse(pending);
+    changed.review_evidence[field] = value;
+    writeFileSync(f.marker, JSON.stringify(changed));
+    const before = readFileSync(f.marker);
+    assert.equal(f.cli(good).status, 2, "changed receipt " + field);
+    assert.deepEqual(readFileSync(f.marker), before);
+    writeFileSync(f.marker, pending);
+  }
+  const commentBytes = readFileSync(a.comment_path);
+  writeFileSync(a.comment_path, "tampered");
+  assert.equal(f.cli(good).status, 2);
+  writeFileSync(a.comment_path, commentBytes);
+
+  assert.equal(f.ok(good).token, "attached");
+  assert.equal(state(), "attached");
+  const marker = json(f.marker);
+  assert.equal(marker.review_evidence.comment_id, "review-evidence-post");
+  assert.equal(marker.review_evidence.sha256, digest(readFileSync(a.comment_path)));
+  const receipt = readFileSync(f.marker);
+  assert.equal(f.ok(good).token, "attached");
+  assert.deepEqual(readFileSync(f.marker), receipt);
+  assert.equal(f.cli([...confirm, "--review-comment-id", "another-post"]).status, 2);
+  marker.review_evidence.comment_id = { bad: true };
+  writeFileSync(f.marker, JSON.stringify(marker));
+  assert.equal(state(), "open", "a malformed receipt is never confirmation");
+
+});
+
+for (const clearedBy of ["reviewer", "judge"]) test("standalone " + clearedBy + " evidence remains pending until its exact comment is acknowledged", t => {
+  const f = fixture(t);
+  f.round(receipt("revise", objections));
+  f.round(approve);
+  const dispositions = join(f.root, "resolutions.json");
+  writeFileSync(dispositions, JSON.stringify([{ key: "1#0", lens: "architectural", disposition: "fixed", disposition_rationale: clearedBy + " cleared this exact objection" }]));
+  const rendered = f.cli(["spec-review", "collate-evidence", "--dir", f.dir, "--dispositions", dispositions, "--comment"]);
+  assert.equal(rendered.status, 0, rendered.stderr);
+  const source = join(f.root, "rendered-comment.md");
+  writeFileSync(source, rendered.stdout);
+  const history = readFileSync(join(f.dir, "round-1.json"));
+  const prepared = f.ok(["spec-review", "prepare-comment", "--dir", f.dir, "--file", source]);
+  assert.equal(prepared.token, "ready-to-post");
+  assert.equal(readFileSync(prepared.body_path, "utf8"), rendered.stdout);
+  assert.equal(JSON.parse(f.cli(["prepcheck", "--issue", issue, "--json"]).stdout).state, "open");
+  const confirm = ["spec-review", "confirm-comment", "--dir", f.dir, "--comment-id", "native-review-id"];
+  const pending = readFileSync(f.marker);
+  for (const [field, value] of [["kind", "bad"], ["path", source], ["sha256", "f".repeat(64)], ["comment_id", {}], ["confirmed_at", "bad"]]) {
+    const changed = JSON.parse(pending);
+    changed.review_evidence[field] = value;
+    writeFileSync(f.marker, JSON.stringify(changed));
+    assert.equal(f.cli(confirm).status, 2, field);
+    writeFileSync(f.marker, pending);
+  }
+  const wrongMode = JSON.parse(pending);
+  wrongMode.mode = "git-only";
+  writeFileSync(f.marker, JSON.stringify(wrongMode));
+  assert.equal(f.cli(confirm).status, 2);
+  writeFileSync(f.marker, pending);
+  writeFileSync(prepared.body_path, "stale comment");
+  assert.equal(f.cli(confirm).status, 2);
+  assert.deepEqual(readFileSync(f.marker), pending);
+  writeFileSync(prepared.body_path, rendered.stdout);
+  assert.equal(f.ok(confirm).token, "posted");
+  assert.equal(JSON.parse(f.cli(["prepcheck", "--issue", issue, "--json"]).stdout).state, "attached");
+  const settled = readFileSync(f.marker);
+  assert.equal(f.ok(confirm).token, "posted");
+  assert.deepEqual(readFileSync(f.marker), settled);
+  assert.equal(f.ok(["spec-review", "prepare-comment", "--dir", f.dir, "--file", source]).token, "posted");
+  assert.deepEqual(readFileSync(f.marker), settled);
+  assert.deepEqual(readFileSync(join(f.dir, "round-1.json")), history);
+  assert.equal(json(f.marker).review_evidence.comment_id, "native-review-id");
+  const malformed = join(f.root, "malformed-comment.md");
+  writeFileSync(malformed, "no review payload");
+  assert.equal(f.cli(["spec-review", "prepare-comment", "--dir", f.dir, "--file", malformed]).status, 1);
+  assert.deepEqual(readFileSync(f.marker), settled);
+  writeFileSync(dispositions, JSON.stringify([{ key: "1#0", lens: "architectural", disposition: "fixed", disposition_rationale: "updated resolution" }]));
+  const changed = f.cli(["spec-review", "collate-evidence", "--dir", f.dir, "--dispositions", dispositions, "--comment"]);
+  assert.equal(changed.status, 0, changed.stderr);
+  writeFileSync(source, changed.stdout);
+  assert.equal(f.ok(["spec-review", "prepare-comment", "--dir", f.dir, "--file", source]).token, "ready-to-post");
+  assert.equal(json(f.marker).review_evidence.comment_id, undefined);
+});
+
+test("standalone evidence survives same-owner restage and initial spec confirmation", t => {
+  const f = fixture(t, { confirmed: false });
+  f.round(approve);
+  const rendered = f.cli(["spec-review", "collate-evidence", "--dir", f.dir, "--comment"]);
+  assert.equal(rendered.status, 0, rendered.stderr);
+  const source = join(f.root, "comment.md");
+  writeFileSync(source, rendered.stdout);
+  f.ok(["spec-review", "prepare-comment", "--dir", f.dir, "--file", source]);
+  const receipt = json(f.marker).review_evidence;
+  f.stage(f.file);
+  assert.deepEqual(json(f.marker).review_evidence, receipt);
+  assert.equal(f.ok(["prep", "attach", "--issue", issue, "--confirm", "--comment-id", "initial-spec-id", "--json"]).token, "attached");
+  assert.deepEqual(json(f.marker).review_evidence, receipt);
+  assert.equal(JSON.parse(f.cli(["prepcheck", "--issue", issue, "--json"]).stdout).state, "open");
+  f.ok(["spec-review", "confirm-comment", "--dir", f.dir, "--comment-id", "review-id"]);
+  assert.equal(JSON.parse(f.cli(["prepcheck", "--issue", issue, "--json"]).stdout).state, "attached");
+});
+
+test("carry-forward prepares copied valid evidence without manufacturing new local rounds", t => {
+  const f = fixture(t);
+  f.round(approve);
+  const rendered = f.cli(["spec-review", "collate-evidence", "--dir", f.dir, "--comment"]);
+  assert.equal(rendered.status, 0, rendered.stderr);
+  const source = join(f.root, "carry-comment.md");
+  writeFileSync(source, "## Spec-review evidence\nrefresh: paths only, review carried forward\n" + rendered.stdout.split("\n").slice(1).join("\n"));
+  rmSync(join(f.dir, "round-1.json"));
+  const before = readFileSync(source);
+  const prepared = f.ok(["spec-review", "prepare-comment", "--dir", f.dir, "--file", source]);
+  assert.deepEqual(readFileSync(prepared.body_path), before);
+  assert.equal(existsSync(join(f.dir, "round-1.json")), false);
+  assert.equal(f.ok(["spec-review", "confirm-comment", "--dir", f.dir, "--comment-id", "carried-review-id"]).token, "posted");
+});
+
+test("standalone git-only evidence stays embedded and creates no tracker receipt", t => {
+  const f = fixture(t, { gitOnly: true, owned: true });
+  f.round(approve);
+  const rendered = f.cli(["spec-review", "collate-evidence", "--dir", f.dir, "--comment"]);
+  assert.equal(rendered.status, 0, rendered.stderr);
+  const source = join(f.root, "comment.md");
+  writeFileSync(source, rendered.stdout);
+  const before = readFileSync(f.marker);
+  const prepared = f.ok(["spec-review", "prepare-comment", "--dir", f.dir, "--file", source]);
+  assert.equal(prepared.token, "embed");
+  assert.deepEqual(readFileSync(f.marker), before);
+  writeFileSync(f.file, readFileSync(f.file, "utf8").replace("confidence: high", "confidence: high\nspec-review: approve") + "\n" + readFileSync(prepared.body_path));
+  f.stage(f.file);
+  assert.ok(readFileSync(f.store, "utf8").endsWith(rendered.stdout));
+  assert.equal(f.cli(["spec-review", "confirm-comment", "--dir", f.dir, "--comment-id", "unused-id"]).status, 2);
+});
+
+test("an unavailable attempt then a genuine clean retry retains both rounds and can publish", t => {
+  const f = fixture(t);
+  const args = ["spec-review", "round", "--issue", issue, "--dir", f.dir, "--mode", "interactive", "--occupant", "single-pass", "--verdict-file", "-", "--json"];
+  assert.equal(f.ok(args, receipt("unavailable", [{ lens: "architectural", severity: "major" }])).action, "surface-outage");
+  assert.equal(f.ok(args, approve).action, "approve");
+  const raw = [1, 2].map(n => readFileSync(join(f.dir, `round-${n}.json`)));
+  const dispositions = join(f.root, "resolved-outage.json");
+  writeFileSync(dispositions, JSON.stringify([{ key: "1#0", lens: "architectural", disposition: "fixed", disposition_rationale: "the independent retry returned a valid clean review" }]));
+  const rendered = f.cli(["spec-review", "collate-evidence", "--dir", f.dir, "--dispositions", dispositions, "--comment"]);
+  assert.equal(rendered.status, 0, rendered.stderr);
+  const source = join(f.root, "retry-comment.md");
+  writeFileSync(source, rendered.stdout);
+  f.ok(["spec-review", "prepare-comment", "--dir", f.dir, "--file", source]);
+  f.ok(["spec-review", "confirm-comment", "--dir", f.dir, "--comment-id", "retry-review-id"]);
+  const evidence = json(join(f.dir, "spec-review-verdict.json"));
+  assert.equal(evidence.verdict, "unavailable");
+  assert.equal(evidence.final_verdict, "approve");
+  assert.equal(evidence.rounds_total, 2);
+  assert.equal(evidence.objections.length, 1);
+  [1, 2].forEach((n, i) => assert.deepEqual(readFileSync(join(f.dir, `round-${n}.json`)), raw[i]));
+});
+
+function pendingStandalone(f) {
+  f.round(approve);
+  const rendered = f.cli(["spec-review", "collate-evidence", "--dir", f.dir, "--comment"]);
+  assert.equal(rendered.status, 0, rendered.stderr);
+  const source = join(f.root, "standalone-source.md");
+  writeFileSync(source, rendered.stdout);
+  const args = ["spec-review", "prepare-comment", "--dir", f.dir, "--file", source];
+  return { source, args, prepared: f.ok(args) };
+}
+
+test("ordinary confirmation cannot acknowledge standalone review evidence", t => {
+  const f = fixture(t, { confirmed: false });
+  pendingStandalone(f);
+  const before = readFileSync(f.marker);
+  const r = f.cli(["prep", "attach", "--issue", issue, "--confirm", "--comment-id", "spec-id", "--reviewed-spec", f.file, "--review-comment-id", "bypass-id", "--json"]);
+  assert.equal(r.status, 2);
+  assert.match(r.stdout, /standalone-review-requires-confirm-comment/);
+  assert.deepEqual(readFileSync(f.marker), before);
+});
+
+test("failed restage retains pending review evidence for the next valid stage", t => {
+  const f = fixture(t);
+  pendingStandalone(f);
+  const before = json(f.marker).review_evidence;
+  writeFileSync(f.file, "# No readiness yet\n");
+  assert.equal(f.stage(f.file).token, "needs-judgement");
+  assert.deepEqual(json(f.marker).review_evidence, before);
+  writeFileSync(f.file, spec);
+  f.stage(f.file);
+  assert.deepEqual(json(f.marker).review_evidence, before);
+  assert.equal(JSON.parse(f.cli(["prepcheck", "--issue", issue, "--json"]).stdout).state, "open");
+});
+
+test("foreign preparation cannot mutate marker, prepared bytes or canonical evidence", t => {
+  const f = fixture(t);
+  const { args, source, prepared } = pendingStandalone(f);
+  const evidence = join(f.dir, "spec-review-verdict.json");
+  const paths = [f.marker, prepared.body_path, evidence];
+  const before = paths.map(p => readFileSync(p));
+  writeFileSync(source, readFileSync(source, "utf8").replace("1 round,", "different preamble: 1 round,"));
+  const r = f.cli(args, "", { FAFF_SESSION_ID: "foreign-session" });
+  assert.equal(r.status, 2);
+  paths.forEach((p, i) => assert.deepEqual(readFileSync(p), before[i], p));
+});
+
+test("Claude-only owner digest protects standalone preparation and confirmation", t => {
+  const f = fixture(t);
+  const { args, prepared } = pendingStandalone(f);
+  const marker = json(f.marker);
+  marker.owner = { pid: 1 };
+  marker.request_window = { id: "window", since: new Date().toISOString(), spec_path_digest: digest(f.file), owner_digest: digest("claude-owner") };
+  writeFileSync(f.marker, JSON.stringify(marker));
+  const before = readFileSync(f.marker);
+  const ownerEnv = { FAFF_SESSION_ID: "", FAFF_RUN_DIR: "", CLAUDE_CODE_SESSION_ID: "claude-owner" };
+  const foreignEnv = { ...ownerEnv, CLAUDE_CODE_SESSION_ID: "different-owner" };
+  assert.equal(f.cli(args, "", foreignEnv).status, 2);
+  const confirm = ["spec-review", "confirm-comment", "--dir", f.dir, "--comment-id", "review-id"];
+  assert.equal(f.cli(confirm, "", foreignEnv).status, 2);
+  assert.deepEqual(readFileSync(f.marker), before);
+  assert.equal(f.ok(args, "", ownerEnv).body_path, prepared.body_path);
+  assert.equal(f.ok(confirm, "", ownerEnv).token, "posted");
+});
+
+test("a new prep owner can replace completed review evidence but cannot discard a pending post", t => {
+  const f = fixture(t);
+  pendingStandalone(f);
+  const args = ["prep", "attach", "--issue", issue, "--spec", f.file, "--mode", "autonomous", "--json"];
+  const foreign = { FAFF_SESSION_ID: "next-session" };
+  const before = readFileSync(f.marker);
+  assert.equal(f.cli(args, "", foreign).status, 2);
+  assert.deepEqual(readFileSync(f.marker), before);
+  f.ok(["spec-review", "confirm-comment", "--dir", f.dir, "--comment-id", "completed-review"]);
+  assert.equal(f.ok(args, "", foreign).token, "ready-to-post");
+  assert.equal(json(f.marker).owner.session_id, "next-session");
+  assert.equal(json(f.marker).review_evidence, undefined, "a new spec needs its own review receipt");
 });

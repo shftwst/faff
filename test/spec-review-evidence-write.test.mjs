@@ -297,6 +297,19 @@ test("the --from-judge path writes the same file as the --dispositions path", (t
   assert.equal(viaFile.code, 0, viaFile.stderr);
   assert.equal(readFileSync(f.file(dir), "utf8"), viaJudge);
   assert.equal(viaFile.stdout, judgeRun.stdout);
+  const prep = join(f.root, ".faff", "prep");
+  mkdirSync(prep, { recursive: true });
+  writeFileSync(join(prep, "FAFF-8.json"), JSON.stringify({ issue: "FAFF-8", spec_produced: true, attached: true, mode: "tracker", owner: {} }));
+  const comment = join(f.root, "judge-comment.md");
+  writeFileSync(comment, judgeRun.stdout);
+  const ruling = readFileSync(join(judge, "ruling-p-01.json"));
+  const prepared = f.cli(["spec-review", "prepare-comment", "--dir", dir, "--file", comment]);
+  assert.equal(prepared.code, 0, prepared.stderr);
+  assert.equal(readFileSync(JSON.parse(prepared.stdout).body_path, "utf8"), judgeRun.stdout);
+  const confirmed = f.cli(["spec-review", "confirm-comment", "--dir", dir, "--comment-id", "judge-evidence-id"]);
+  assert.equal(confirmed.code, 0, confirmed.stderr);
+  assert.deepEqual(readFileSync(join(judge, "ruling-p-01.json")), ruling);
+  assert.equal(readFileSync(f.file(dir), "utf8"), viaJudge);
 });
 
 test("round readers ignore spec-review-verdict.json and its temp sibling in an interactive scratch", (t) => {
@@ -311,7 +324,7 @@ test("round readers ignore spec-review-verdict.json and its temp sibling in an i
   assert.equal(rounds.length, 2);
 });
 
-test("collation: an objection-bearing round before a clean approve is kept, a malformed round is skipped, the plain CLI exits 0 (moved from the selftest)", (t) => {
+test("collation preserves objection history and refuses a malformed later round", (t) => {
   const f = fixture(t);
   const dir = join(f.root, "collate-only");
   mkdirSync(dir);
@@ -322,14 +335,14 @@ test("collation: an objection-bearing round before a clean approve is kept, a ma
   assert.ok(record.verdict === "revise" && record.final_verdict === "approve" && record.rounds_total === 2 && record.objections.length === 2);
   assert.deepEqual(record.objections.map((o) => o.key), ["1#0", "1#1"]);
   writeFileSync(join(dir, "round-3.json"), "{ not json");
-  assert.equal(collateSpecReviewRounds(dir, []).skipped.join(), "round-3.json");
-  assert.equal(f.collate(dir).code, 0);
+  assert.throws(() => collateSpecReviewRounds(dir, []), /round-3.json/);
+  assert.equal(f.collate(dir).code, 1);
   assert.equal(f.cli(["spec-review", "collate-evidence"]).code, 2);
   const origWrite = process.stdout.write.bind(process.stdout);
   process.stdout.write = () => true;
   let code;
   try { code = cmdSpecReview(["collate-evidence", "--dir", dir]); } finally { process.stdout.write = origWrite; }
-  assert.equal(code, 0);
+  assert.equal(code, 1);
 });
 
 test("faff evidence write spec-review-verdict still refuses a --run-dir outside .faff/runs with exit 2", (t) => {

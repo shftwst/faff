@@ -69,7 +69,8 @@ test("exercisesCommand matches all five verified real call shapes, rejects subst
 });
 
 test("integration: a declared file that only mentions its command in a comment is notExercised (exit 1, offender named, no other array)", () => {
-  const [cmd, rel] = Object.entries(TEST_FILE_COVERAGE)[0];
+  const [cmd, files] = Object.entries(TEST_FILE_COVERAGE)[0];
+  const rel = Array.isArray(files) ? files[0] : files;
   const dir = mirrorRoot((d) => {
     // overwrite exactly ONE mirrored file with a body that mentions the command only in a comment
     writeFileSync(path.join(d, rel), `// this file only mentions ${cmd} in a comment, never invokes it\n`);
@@ -87,7 +88,7 @@ test("integration: a declared file that only mentions its command in a comment i
 });
 
 test("a declared coverage path that resolves to a directory exits 2 (fail-closed, uid-robust)", () => {
-  const [, rel] = Object.entries(TEST_FILE_COVERAGE)[0];
+  const rel = Object.values(TEST_FILE_COVERAGE).flat()[0];
   const dir = mirrorRoot((d) => {
     const p = path.join(d, rel);
     rmSync(p, { force: true });        // drop the mirrored file

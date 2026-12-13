@@ -26,13 +26,13 @@ const SPEC_NAME_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}-([A-Za-z][A-Za-z0-9]*-[0-9]+)-
 const COMMIT_SPEC = {
     flags: {
         "--issue": { arity: 1 }, "--title": { arity: 1 }, "--spec": { arity: 1 }, "--worktree": { arity: 1 },
-        "--run-dir": { arity: 1 }, "--prep-root": { arity: 1 }, "--json": { arity: 0 },
+        "--run-dir": { arity: 1 }, "--prep-root": { arity: 1 }, "--promotion-source": { arity: 1 }, "--json": { arity: 0 },
     },
 };
 const VERIFY_SPEC = {
     flags: { "--issue": { arity: 1 }, "--spec": { arity: 1 }, "--worktree": { arity: 1 }, "--run-dir": { arity: 1 }, "--criteria": { arity: 0 }, "--json": { arity: 0 } },
 };
-const COMMIT_USAGE = "usage: faff spec commit --issue ID --title TEXT --spec FILE --worktree DIR --run-dir DIR [--prep-root DIR] [--json]";
+const COMMIT_USAGE = "usage: faff spec commit --issue ID --title TEXT --spec FILE --worktree DIR --run-dir DIR [--prep-root DIR] [--promotion-source spec|tracker] [--json]";
 const VERIFY_USAGE = "usage: faff spec verify --issue ID --spec FILE --worktree DIR [--run-dir DIR] [--criteria] [--json]";
 const SPEC_USAGE = `${COMMIT_USAGE}\n       ${VERIFY_USAGE}\n       faff spec --selftest`;
 // ---------------------------------------------------------------------------
@@ -199,7 +199,19 @@ function runSpecCommit(opts, deps) {
     // Resolved at most once per call: the same value builds the subject, the result and the record.
     let scheme = null;
     const resolveScheme = () => (scheme === null ? (scheme = deps.commitScheme(worktree)) : scheme);
-    const advisories = () => (warnings.length ? { warnings } : {});
+    const advisories = () => {
+        const extras = warnings.length ? { warnings } : {};
+        if (opts.promotionSource) {
+            try {
+                const selector = require("./adr-promotion").selectPromotionSource;
+                extras.promotion_source = selector(worktree, opts.promotionSource === "tracker", () => require("./adr").extractAdrPromotionIntent(builder.toString("utf8")));
+            }
+            catch (error) {
+                extras.warnings = [...warnings, "ADR promotion source unavailable: " + String(error)];
+            }
+        }
+        return extras;
+    };
     const d = resolveDir(issue, worktree, deps);
     if (d.err)
         return d.err;
@@ -356,18 +368,21 @@ function cmdSpec(args, deps) {
     const title = isCommit ? collapseTitle(values["--title"]) : null;
     if (isCommit && !title)
         return usageError([{ code: "bad-value", flag: "--title", detail: "--title is empty" }], usage);
+    const promotionSource = values["--promotion-source"];
+    if (promotionSource !== undefined && promotionSource !== "spec" && promotionSource !== "tracker")
+        return usageError([{ code: "bad-value", flag: "--promotion-source", detail: "expected spec or tracker" }], usage);
     const d = deps || defaultDeps();
     const base = { issue, specPath: values["--spec"], worktree: values["--worktree"], runDir: values["--run-dir"] || null };
     let res;
     try {
-        res = isCommit ? runSpecCommit({ ...base, title, prepRoot: values["--prep-root"] || null }, d) : runSpecVerify({ ...base, includeCriteria: !!values["--criteria"] }, d);
+        res = isCommit ? runSpecCommit({ ...base, title, promotionSource, prepRoot: values["--prep-root"] || null }, d) : runSpecVerify({ ...base, includeCriteria: !!values["--criteria"] }, d);
     }
     catch (e) {
         res = errored(issue, `unexpected: ${e && get(e, "message") ? get(e, "message") : e}`);
     }
     for (const w of res.warnings || [])
         console.error(`spec ${verb} ${issue}: warning: ${w}`);
-    emit(res, !!(values["--json"] || values["--criteria"]), verb);
+    emit(res, !!(values["--json"] || values["--criteria"] || promotionSource), verb);
     if (res.token === "errored")
         return 2;
     return res.token === "mismatch" ? 1 : 0;

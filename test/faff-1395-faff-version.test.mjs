@@ -171,7 +171,8 @@ test("a copied bin/lib has no plugin.json above it: every command still exits 0 
 
   const ac = spawnSync("node", [bin, "evidence", "write", "ac-checklist", "--run-dir", runDir, "--issue", "FAFF-1"], { encoding: "utf8", cwd: root, env: cleanEnv(), input: JSON.stringify({ all_verified: true }) });
   assert.equal(ac.status, 0, ac.stderr);
-  assert.deepEqual(Object.keys(readJson(path.join(runDir, "FAFF-1", "ac-checklist.json"))), ["schema_version", "faff_version", "all_verified"]);
+  assert.deepEqual(Object.keys(readJson(path.join(runDir, "FAFF-1", "ac-checklist.json"))), ["schema_version", "faff_version", "all_verified", "all_machine_ac_verified", "all_human_ac_verified"]);
+  assert.deepEqual(readJson(path.join(runDir, "FAFF-1", "ac-checklist.json")), { schema_version: 1, faff_version: "unknown", all_verified: true, all_machine_ac_verified: true, all_human_ac_verified: true });
   assert.equal(readJson(path.join(runDir, "FAFF-1", "ac-checklist.json")).faff_version, "unknown");
 });
 

@@ -34,7 +34,7 @@
     "bin/lib/governor.ts": "bb31286dd65cd94f7a0d551f570edffe90c102b83418fe7012cfc5a0800cc153",
     "bin/lib/graft-admit.ts": "8b5db13e23a79fd2491ce1597de73b75cd428cce3647f29e0c267bb04aca99b3",
     "bin/lib/graft-return-fields.ts": "6ddd0c9635acac9ec2aca852a578973f200432071f18deb4bb81f99dcd337f4d",
-    "bin/lib/graft-verify-build.ts": "1bdb14f03a571fea9013a40300bdffe23e4d121337a98f6dd5ca28284f53a9d3",
+    "bin/lib/graft-verify-build.ts": "294a5e7e17bd2ce43064d767ed51f006672500053255fbcbb4ea14581ec714c7",
     "bin/lib/holdout-handoff.ts": "2d84734c4fe43c2b0ed40fc512c9cd05d44dc3ccaa39384bb704adf921b07d22",
     "bin/lib/human-only-acs.ts": "a133dd350629f28fc564768c589dd56099fd3a80e4e6335c9b2f44700859e990",
     "bin/lib/ids.ts": "720d6b6aec20128bf7e7433407fd399610e64663f81418d418cc7f705de196d6",
@@ -112,7 +112,7 @@
     "bin/lib/governor.js": "d542bac2eda6dc17ec66d586a96b6e7a957d93d5a1f53f4b3e1bcd171599d78c",
     "bin/lib/graft-admit.js": "9697b3933a20bd1947892d2b7184333dc7a71954921d5ca36f70ab40de81db4e",
     "bin/lib/graft-return-fields.js": "3f81c6867406e5540ce95c0122de9db6ac7d09b7b135cc3b41750e48ebf6868f",
-    "bin/lib/graft-verify-build.js": "5ab0747c2ed771696e6445ba7465fcc9db7750b278088e2eb118508aa66e0972",
+    "bin/lib/graft-verify-build.js": "55fec5b54bb7d8122159b242ed4f9ebf24228fafdbfeea276910c386bab0d636",
     "bin/lib/holdout-handoff.js": "c9baa2288c219395a570c396e72732180522bcb447d27956117a0a1287304991",
     "bin/lib/human-only-acs.js": "3972c683d4f34c9c9da60aff42ec903e64216fe05c8cc882b781cd3764b8c622",
     "bin/lib/ids.js": "ab49dd55a6a4aba4d2cfed5a9d5fa1a58da7c6da88ed4bced94085b92931fe40",
@@ -168,5 +168,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "8301c49f2dfceea933f9ade01b5ae3550dbdc9a933133b123309fbc347272bc5"
+  "output_digest": "2515dec1a5cb6c09e99206b36bd2f515ccb62a571cf24130b67c37c1d00881c2"
 }

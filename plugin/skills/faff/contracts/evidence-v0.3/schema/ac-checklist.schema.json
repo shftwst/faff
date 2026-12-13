@@ -81,10 +81,22 @@
               }
             },
             "description": "how the criterion was verified, one entry per method"
+          },
+          "human_only": {
+            "type": "boolean",
+            "description": "Explicit classification from the verified spec. Missing legacy classification is treated conservatively as non-human-only for rollups. This field grants no merge exemption."
           }
         }
       },
       "minItems": 1
+    },
+    "all_machine_ac_verified": {
+      "type": "boolean",
+      "description": "Derived from non-human-only criteria. True when every such criterion passed, including when none exist. Optional for legacy anchors."
+    },
+    "all_human_ac_verified": {
+      "type": "boolean",
+      "description": "Derived from explicitly human-only criteria. True when every such criterion passed, including when none exist. Optional for legacy anchors."
     }
   }
 }

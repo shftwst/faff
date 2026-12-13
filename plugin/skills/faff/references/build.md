@@ -2,17 +2,14 @@
 
 ### Implementor (innermost lane)
 
-**Visibility:** Codebase (full read/write), spec, architectural context, test suite.
-**Not concerned with:** Tracker state, project-level sequencing, stakeholder communication.
+Interpret the spec, plan the architecture and make technical decisions. Read and write code, docs and tests. Iterate fixes through review. Leave tracker access, work order and stakeholder communication to the orchestrator.
 
-The most active lane, where development happens:
-- Architectural planning, technical decision-making, and spec interpretation/implementation
-- Code, tests, and documentation changes, with fix→review iteration loops
+**Bare-executor.** At L1-assist, L2, L3 or L4, the orchestrator may offload self-contained builds, repo exploration or large tests to a disposable context. This can save context independently of the `concurrency` slot’s parallelism and worktree isolation.
 
-Faff-graft's build phase implements the spec, without managing the backlog or choosing the next work. **Context-hygiene delegation is a level-independent primitive:** at L1-assist / L2 / L3 / L4, a disposable **bare-executor** can take self-contained heavy work (build, repo exploration/grounding, large test runs) to reduce orchestrator context. This cost/context purpose is separate from parallelism and the `concurrency` slot's parallelism/worktree isolation. Give it only the spec, worktree path, definition-of-done and gate to run; it returns a compact diff or terminal token `{ issue, outcome, pr }` plus gate verdict. It loads no faff-skill context: no gateway, contracts or `faff-graft` SKILL.md.
+- Use **Sibling-skill invocation → Producer dispatch**. Send only the spec, worktree path, definition of done and gate. The bare-executor loads no gateway, contracts or graft skill.
+- Return a compact diff or `{ issue, outcome, pr }` plus the gate verdict. The orchestrator owns process, gates and human interaction and verifies returns against files and Git, never the transcript.
 
-The orchestrator retains process, gates and human interaction, reconciling returns against on-disk artifacts and git truth, never the transcript. The bare-executor schema, compaction cadence and isolation mechanics are documented here, not built here. Use **Sibling-skill invocation → Producer dispatch** for transport. L3/L4 concurrency executors and beep-boop's isolation floor are level-coupled instances of this rule.
-
+L3/L4 concurrency executors and beep-boop’s isolation floor apply this separation. This rule alone implements no executor schema, compaction schedule or isolation mechanism.
 
 ### Issue claim & status monotonicity (multi-orchestrator safety)
 

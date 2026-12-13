@@ -11,7 +11,7 @@ Set you up to build. Checks the spec exists, creates a worktree, commits the spe
 
 ## Configuration
 
-**Load the kernel first.** From this skill via `../` batch all Reads with tool discovery (15 step todos and preselected tracker) in one response if supported. List or size only on failure. Read `faff/references/kernel.md` first if absent this turn, `faff/references/build.md`, `faff/references/tracker.md`, `faff/references/autonomous.md`, `faff/references/review.md`, `faff/references/l4.md` (limit 50, stop there, tail for dispatchers) and `faff/references/park.md`. Skip `faff/SKILL.md`. Complete failed or clipped ranges and apply kernel before acting. Use review-verdict, spec-readiness and delivery-outcome. Validate review and ship via `faff contract <name>`.
+**Load the kernel first.** From this skill via `../` batch all Reads with tool discovery (15 step todos and preselected tracker) in one response if supported. List or size only on failure. Read `faff/references/kernel.md` first if absent this turn, `faff/references/build.md`, `faff/references/tracker.md`, `faff/references/autonomous.md`, `faff/references/review.md`, `faff/references/l4.md` (limit 34, stop there, tail for dispatchers) and `faff/references/park.md`. Skip `faff/SKILL.md`. Complete failed or clipped ranges and apply kernel before acting. Use review-verdict, spec-readiness and delivery-outcome. Validate review and ship via `faff contract <name>`.
 
 ### Worktree provisioning
 

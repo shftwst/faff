@@ -1,7 +1,5 @@
 # Faff gateway reference — park lane
 
-> Part of the faff gateway. Read on demand by the skills whose lane consumes it (see each skill's load-line). Cross-references of the form `gateway → **Section**` resolve against the kernel and all references pooled.
-
 ### Interactive park resolution (surface, don't settle)
 
 Follow **Resolve-attempt before park** for unattended work. Park unresolved decisions, gaps and cycles without prompting. Interactive prep or tidy may investigate and recommend a choice. Only the human can settle architecture, scope or taste and author the `**Chosen:**` resolution.

@@ -1,7 +1,5 @@
 # Faff gateway reference — build lane
 
-> Part of the faff gateway. Read on demand by the skills whose lane consumes it (see each skill's load-line). Cross-references of the form `gateway → **Section**` resolve against the kernel and all references pooled.
-
 ### Implementor (innermost lane)
 
 **Visibility:** Codebase (full read/write), spec, architectural context, test suite.

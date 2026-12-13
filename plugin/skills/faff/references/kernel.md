@@ -1,6 +1,6 @@
 # Faff — shared kernel
 
-> The universal core every faff sub-skill Reads on entry. The bare-`/faff` routing gateway, the "what faff is" narrative, and the heavy first-run offer live in `faff/SKILL.md` (a sub-skill never Reads that file). Lane-scoped prose lives in `faff/references/*.md`, Read on demand.
+> Every sub-skill reads this first, then its required `faff/references/*.md` files on demand. Resolve `gateway → **Section**` across the kernel and its references. Skip `faff/SKILL.md`, which handles bare `/faff` routing and onboarding.
 ## Governing principles
 
 Use these tie-breakers when specifying or building:

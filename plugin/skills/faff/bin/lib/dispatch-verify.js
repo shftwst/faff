@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.readManifest = readManifest;
 exports.cmdVerifyMember = cmdVerifyMember;
 // === region:factory — verify run custody before member evidence ===
 const run_timing_1 = require("./run-timing");

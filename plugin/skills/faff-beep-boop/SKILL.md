@@ -346,9 +346,9 @@ The orchestrator maintains `.faff/runs/<run-id>/run-ledger.json`. For direct edi
 echo '{"phase":"run","type":"ledger-write"}' | faff events append --run <run-id>
 ```
 
-**Admissions and outcomes.** Append each build admission (`fire-and-forget` or `likely-fire`) after step 4's final gate, including explicit lists and step 8.4 wave re-entry. For admitted work, run `faff run-ledger record-outcome --wave-member --run-dir "$run_dir" --issue "$issue" --outcome "$bucket"` at terminal return. This records the bare outcome and preserves the owner through later waves. Put optional detail in `outcome_details[issue]`.
+**Admissions and outcomes.** Step 4 records admissions, including lists and wave re-entry. After reconciliation and obligations 5–7, run only this command with the terminal token (never `pr-ready` or pre-admission). It verifies, maps, writes, meters and rebaselines. In the same shell set `held_manifest` from the JSON in context and run
 
-For reconciled graft returns, use the gateway concurrency contract's `faff run return-map --outcome TOKEN` result. Record its terminal `bucket` and append the ID to its `annotation` array when named. Complete a merge handoff before recording. Pre-admission returns have no terminal bucket. Resolve an admission contradiction or unknown token before writing. Emit the metered issue-outcome event below.
+`printf '%s' "$held_manifest" | faff dispatch record-return --run-dir "$run_dir" --issue "$issue" --outcome TOKEN --rework-turns N [--gate GATE] --root "$measure_root" --session-id "$session_id"`. Use the quality fields below. Hold `baseline` only on exit 0. On error or missing result follow obligation 5, never repeat a partial write. Do not append a duplicate event. Optional detail goes in `outcome_details[issue]`.
 
 | Other ledger input | What to record |
 |---|---|
@@ -414,7 +414,7 @@ Emit the transitions below even under `logging: essential`. Pipe `{phase, type, 
 | Issue admitted (final call emits this) | `run` / `issue-admitted` (issue) | no |
 | Prep of an issue start/finish (step 3) | `prep` / `prep-start` · `prep-done` (issue) | done: **yes**; start: no |
 | Graft subagent dispatched (step 6) | `build` / `build-start` (issue) | no |
-| Graft subagent returns its token | `build` / `issue-outcome` (issue, `data.outcome`, quality fields below) | **yes** |
+| Reconciled graft return | `build` / `issue-outcome` via `dispatch record-return` | automatic |
 | Discovered-scope ticket filed (steps 7 / 8.0 / 10 — the shared filing mechanism) | `run` / `discovered-scope-filed` | no |
 | Budget checkpoint | `run` / `budget-checkpoint` (`data` = `BudgetState`) | **yes** |
 | Sentry checkpoint | `run` / `sentry-checkpoint` (`data` = the `faff sentry check` payload, verbatim) | no |

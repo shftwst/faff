@@ -1147,6 +1147,26 @@ function reportLedgerSchema(ledgerRaw) {
   if (messages.length > 5) process.stderr.write(`faff events append: run-ledger.json schema: +${messages.length - 5} more\n`);
 }
 
+// Update the in-lock ledger only. Emit the delta after the writer confirms persistence.
+// Both a standalone event and a wave outcome use the same transcript checkpoint.
+function advanceTokenCheckpoint(fresh, totals) {
+  const b = fresh.budget && typeof fresh.budget === "object" ? fresh.budget : {};
+  const checkpoint = (b.tokens_at_last_event && typeof b.tokens_at_last_event === "object")
+    ? b.tokens_at_last_event
+    : (b.tokens_at_start_by_class && typeof b.tokens_at_start_by_class === "object")
+      ? b.tokens_at_start_by_class
+      : { input: 0, output: 0, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 };
+  const delta = {};
+  for (const cls of TOKEN_DELTA_CLASSES) {
+    delta[cls] = Math.max(0, (totals[cls] || 0) - (checkpoint[cls] || 0));
+  }
+  fresh.budget = b;
+  const nextCheckpoint = {};
+  for (const cls of TOKEN_DELTA_CLASSES) nextCheckpoint[cls] = totals[cls] || 0;
+  fresh.budget.tokens_at_last_event = nextCheckpoint;
+  return delta;
+}
+
 function cmdEvents(args) {
   // FAFF-576: fail-closed flag gate — unknown flag / missing value exits 2 before any sub-verb work
   // (the append/read bodies below then read validated flags via the existing manual scan).
@@ -1249,20 +1269,7 @@ function cmdEvents(args) {
           let delta = null;
           const res = mutateLedgerUnderLock(dir, (fresh) => {
             if (!fresh) return null; // ledger vanished since the pre-read → estimate degrade
-            const b = fresh.budget && typeof fresh.budget === "object" ? fresh.budget : {};
-            const checkpoint = (b.tokens_at_last_event && typeof b.tokens_at_last_event === "object")
-              ? b.tokens_at_last_event
-              : (b.tokens_at_start_by_class && typeof b.tokens_at_start_by_class === "object")
-                ? b.tokens_at_start_by_class
-                : { input: 0, output: 0, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 };
-            delta = {};
-            for (const cls of TOKEN_DELTA_CLASSES) {
-              delta[cls] = Math.max(0, (measured.tokens[cls] || 0) - (checkpoint[cls] || 0));
-            }
-            fresh.budget = b;
-            const nextCheckpoint = {};
-            for (const cls of TOKEN_DELTA_CLASSES) nextCheckpoint[cls] = measured.tokens[cls] || 0;
-            fresh.budget.tokens_at_last_event = nextCheckpoint;
+            delta = advanceTokenCheckpoint(fresh, measured.tokens);
             return fresh; // if the write throws, the catch degrades to estimate
           });
           if (res.written && delta) {
@@ -2567,4 +2574,4 @@ function eventsSelftest() {
 }
 
 
-module.exports = { RUNNER_IDENTITY_CREDENTIAL_SOURCES, DISPATCH_ALLOWED_DATA_KEYS, DISPATCH_KINDS, EFFORT_LEVELS, EVENTS_SPEC, EVENTS_SURFACE, EVENT_ISSUE_SCOPED, EVENT_LEDGER_OUTCOMES, EVENT_PHASES, EVENT_TYPES, DECISION_CAPTURE_COVERAGE_VALUES, HEX64_RE, QUALITY_GATE_CATCHES, TAIL_WINDOW_BYTES, appendEventRecord, appendRecordUnderLock, appendRecordsUnderLock, parseJsonlEntries, cmdEvents, computeChainHead, emitGenesisRunStart, eventLineCount, eventViolations, eventsSelftest, commitMint, issueScopedViolations, mintIssueAnchor, seqFinding, sha256Hex, splitPhysicalLines, tailReadNextSeq, tailReadState, validateAnchorGenesis, verifyChain, verifyEffectsChain, walkPhysicalChain, verifyExitCode, ROW_SCOPE, SCOPE_REFUSALS, classifyRow, resolveAnchorScope, ledgerIsBound, admittedIssueSet };
+module.exports = { advanceTokenCheckpoint, RUNNER_IDENTITY_CREDENTIAL_SOURCES, DISPATCH_ALLOWED_DATA_KEYS, DISPATCH_KINDS, EFFORT_LEVELS, EVENTS_SPEC, EVENTS_SURFACE, EVENT_ISSUE_SCOPED, EVENT_LEDGER_OUTCOMES, EVENT_PHASES, EVENT_TYPES, DECISION_CAPTURE_COVERAGE_VALUES, HEX64_RE, QUALITY_GATE_CATCHES, TAIL_WINDOW_BYTES, appendEventRecord, appendRecordUnderLock, appendRecordsUnderLock, parseJsonlEntries, cmdEvents, computeChainHead, emitGenesisRunStart, eventLineCount, eventViolations, eventsSelftest, commitMint, issueScopedViolations, mintIssueAnchor, seqFinding, sha256Hex, splitPhysicalLines, tailReadNextSeq, tailReadState, validateAnchorGenesis, verifyChain, verifyEffectsChain, walkPhysicalChain, verifyExitCode, ROW_SCOPE, SCOPE_REFUSALS, classifyRow, resolveAnchorScope, ledgerIsBound, admittedIssueSet };

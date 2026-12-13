@@ -1,13 +1,13 @@
 ---
 name: faffter-dark-concurrency-parallel
-description: "Parallel concurrency slot: execute beep-boop builds in capped concurrent worktrees, with rebase before merge. Alternative to the sequential default."
+description: "Parallel concurrency slot: execute beep-boop builds in capped concurrent worktrees, with rebase before merge."
 user-invocable: false
 judgement_seam: none
 ---
 
 # faffter-dark-concurrency-parallel
 
-The `concurrency` executor runs `/faff-beep-boop`'s build pass with **multiple `/faff-graft` invocations in flight**, each in its own git worktree, up to the configurable cap. **Rebase-before-merge** prevents stale-green merges against moving `main`. It favours speed; `faffter-noon-concurrency-sequential` is the safer default.
+The `concurrency` executor runs `/faff-beep-boop`'s build pass with **multiple `/faff-graft` invocations in flight**, each in its own git worktree, up to the configurable cap. **Rebase-before-merge** prevents stale-green merges against moving `main`. Use `faffter-noon-concurrency-sequential` to run one build at a time.
 
 ```yaml
 slots:

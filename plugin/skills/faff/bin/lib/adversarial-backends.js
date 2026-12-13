@@ -165,8 +165,8 @@ function cmdAdversarialBackends(args) {
   const res = assembleAdversarialBackends(cfg, values["--consumer"]);
   if (res.error === "unset") {
     process.stderr.write(
-      "faff adversarial-backends: adversarial is unset (or its host is unset) — " +
-      "no adversarial provider configured; the calling skill's --host-source default → needs-human path applies\n");
+      "faff adversarial-backends: review backend unset. Configure backends and adversarial.refs " +
+      "in .faff/config.yaml or .faff/config.local.yaml.\n");
     return 3;
   }
   if (res.error === "malformed") {

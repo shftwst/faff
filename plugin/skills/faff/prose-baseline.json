@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "files": {
-    "faff-beep-boop/SKILL.md": 104474,
+    "faff-beep-boop/SKILL.md": 103766,
 
-    "faff-graft/SKILL.md": 92556,
+    "faff-graft/SKILL.md": 92468,
 
     "faff-graft/references/landing.md": 33703,
 
@@ -13,21 +13,21 @@
 
     "faff-jot/SKILL.md": 16490,
 
-    "faff-map/SKILL.md": 22345,
+    "faff-map/SKILL.md": 22077,
 
     "faff-onboard/SKILL.md": 16690,
 
-    "faff-plot/SKILL.md": 16146,
+    "faff-plot/SKILL.md": 16105,
 
     "faff-plot/references/autonomous.md": 13408,
 
-    "faff-plot/references/rehome.md": 7136,
+    "faff-plot/references/rehome.md": 7133,
 
-    "faff-prep/SKILL.md": 74423,
+    "faff-prep/SKILL.md": 74304,
 
-    "faff-tidy/SKILL.md": 61973,
+    "faff-tidy/SKILL.md": 61766,
 
-    "faff-wtf/SKILL.md": 27987,
+    "faff-wtf/SKILL.md": 27738,
 
     "faff/SKILL.md": 5830,
 
@@ -37,11 +37,11 @@
 
     "faff/references/create.md": 2232,
 
-    "faff/references/kernel.md": 47070,
+    "faff/references/kernel.md": 47031,
 
-    "faff/references/l4.md": 23135,
+    "faff/references/l4.md": 23105,
 
-    "faff/references/methodology.md": 19993,
+    "faff/references/methodology.md": 19900,
 
     "faff/references/park.md": 5503,
 
@@ -53,23 +53,23 @@
 
     "faffidavit-routing/SKILL.md": 9784,
 
-    "faffter-dark-adversarial-review/SKILL.md": 19289,
+    "faffter-dark-adversarial-review/SKILL.md": 19261,
 
     "faffter-dark-authoring-adaptors/SKILL.md": 7709,
 
-    "faffter-dark-concurrency-parallel/SKILL.md": 17948,
+    "faffter-dark-concurrency-parallel/SKILL.md": 17901,
 
     "faffter-dark-methodology-agile-delivery/SKILL.md": 24456,
 
     "faffter-dark-nlspec/SKILL.md": 14289,
 
-    "faffter-dark-spec-review/SKILL.md": 9704,
+    "faffter-dark-spec-review/SKILL.md": 9651,
 
     "faffter-noon-adr/SKILL.md": 3936,
 
     "faffter-noon-architecture/SKILL.md": 4428,
 
-    "faffter-noon-concurrency-sequential/SKILL.md": 10240,
+    "faffter-noon-concurrency-sequential/SKILL.md": 10218,
 
     "faffter-noon-env-code-interface/SKILL.md": 9140,
 
@@ -79,17 +79,17 @@
 
     "faffter-noon-intake/SKILL.md": 7501,
 
-    "faffter-noon-methodology-thematic/SKILL.md": 26832,
+    "faffter-noon-methodology-thematic/SKILL.md": 26818,
 
     "faffter-noon-prd/SKILL.md": 2516,
 
-    "faffter-noon-review/SKILL.md": 10352,
+    "faffter-noon-review/SKILL.md": 10345,
 
     "faffter-noon-ship/SKILL.md": 6509,
 
-    "faffter-noon-spec-review/SKILL.md": 7640,
+    "faffter-noon-spec-review/SKILL.md": 7596,
 
-    "faffter-noon-spec/SKILL.md": 14452,
+    "faffter-noon-spec/SKILL.md": 14233,
 
     "faffter-noon-transport-private-network/SKILL.md": 5951
   }

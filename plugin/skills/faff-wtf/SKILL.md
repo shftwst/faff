@@ -13,7 +13,7 @@ Pull current state from your issue tracker and git, figure out what matters, tel
 
 **Load the kernel first.** If `faff/references/kernel.md` isn't in context this turn, Read it now — it holds the shared rules + fixed contracts faff applies. Do **not** Read `faff/SKILL.md` (the bare-`/faff` routing gateway — a specific-skill entry never needs it). Then Read the lane references wtf consumes: `faff/references/tracker.md`, `faff/references/methodology.md` — wtf is interactive-only and never Reads `faff/references/autonomous.md` (it surfaces calibration via the Calibration log in `faff/references/methodology.md`, which wtf Reads, carrying no autonomous-contract prose). wtf displays the **fixed automation-routing + spec-readiness contracts**; it falls back to git-only mode only when no tracker connector resolves **per gateway → Tracker availability resolution** (honour a `tracking.tracker` pin, discover before concluding absence — never infer git-only from an immediately-invisible tool list).
 
-**Ordering is delegated.** Anywhere this skill suggests, ranks, or recommends work (Coming Up, Today's Focus, Ready to pick up, build-queue independents, parked-overnight triage), it renders the order the configured `methodology` slot's `pick-ordering` returns (gateway → **Ordering & judgement delegation**). `/faff-wtf` states no ordering of its own; the thematic default supplies priority + chainable unlock value when no methodology is set.
+**Ordering is delegated.** Anywhere this skill suggests, ranks, or recommends work (Coming Up, Today's Focus, Ready to pick up, build-queue independents, parked-overnight triage), it renders the order the configured `methodology` slot's `pick-ordering` returns (gateway → **Ordering & judgement delegation**).
 
 **Methodology transport.** Batch `pick-ordering` and `standup-digest` per render pass. Include `backlog-diagnostics` only if no tidy ran this pass. Follow **Transport (per-output dispatch grain)** in `faff/references/methodology.md`.
 
@@ -86,7 +86,7 @@ For each entry with `disposition: propose-only`: surface the new ADR (number + t
 For `disposition: reject` (already refused by challenge, by-level or ratchet), nothing needs ratifying. Report a count: "N supersession(s) refused by the admit gate — see the log". Itemise prominently only at appetite `high`/`full` (gateway appetite-graded-surfacing rule). Skip the section if `.faff/adr-proposals/` is absent or empty.
 
 ### 5. Today's Focus
-Based on the above, recommend 2-3 specific things to focus on today, **selected and ordered per the configured methodology's `pick-ordering`** (gateway → **Ordering & judgement delegation**; the thematic default orders by priority → chainable unlock value):
+Based on the above, recommend 2-3 specific things to focus on today, **selected and ordered per the configured methodology's `pick-ordering`** (gateway → **Ordering & judgement delegation**):
 - **Never suggest cancelled or archived** issues or projects as candidates (shared rule)
 - Surface issues unblocked in the last 24-48 hours as freshly in play — recent shipping has just put them in reach (their order is the methodology's `pick-ordering` call)
 - Flag if something blocked needs attention first
@@ -124,7 +124,7 @@ SHF-40 → {SHF-41, SHF-42}           (2 downstream; both unblock immediately)
 
 ### 5c. Structural diagnostics (always render — at least the status line)
 
-Read the latest tidy log (`.faff/logs/YYYY-MM-DD/HHMMSS-tidy.md`) for `backlog-diagnostics`. If no tidy ran this pass, request that output from the configured methodology (default `faffter-noon-methodology-thematic`) within the pass's batched dispatch (**Methodology transport**). Render `Structural diagnostics: clean ✓` if clean; otherwise use the output's findings format.
+Read the latest tidy log (`.faff/logs/YYYY-MM-DD/HHMMSS-tidy.md`) for `backlog-diagnostics`. If no tidy ran this pass, request that output from the configured methodology within the pass's batched dispatch (**Methodology transport**). Render `Structural diagnostics: clean ✓` if clean; otherwise use the output's findings format.
 
 Also surface repeat-parks, orphaned+repeat-parked and every **chain-gap** sub-type (sub-ticket / upstream / downstream / peer) in `### Heads up`, beyond the diagnostics section. Tag each chain-gap entry with its sub-type so missing work is visible before the human picks a focus issue.
 

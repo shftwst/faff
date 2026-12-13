@@ -10,7 +10,7 @@ judgement_seam: reconciliation, prep-architecture-trigger, park-reconsider-class
 
 Turn a vague ticket into something buildable.
 
-Faff-prep is an **orchestrator**: it owns tracker lifecycle and codebase exploration, **always delegates spec production to the `spec` slot** (default `faffter-noon-spec`), gates the result and manages attachment. It never drafts the spec body.
+Faff-prep is an **orchestrator**: it owns tracker lifecycle and codebase exploration, **always delegates spec production to the `spec` slot**, gates the result and manages attachment. It never drafts the spec body.
 
 **Methodology lens.** When a `methodology` slot is configured, prep appends a **`## Methodology critique`** block after the spec body (before any chaining gates), per gateway → **The `methodology` slot** (display convention).
 
@@ -20,11 +20,11 @@ Faff-prep is an **orchestrator**: it owns tracker lifecycle and codebase explora
 
 ### Spec slot (always delegated)
 
-Delegate spec production to `slots.spec` (default `faffter-noon-spec`). Example override:
+Delegate spec production to `slots.spec`. Example override:
 
 ```yaml
 slots:
-  spec: superpowers:brainstorming   # optional override; unset → faffter-noon-spec
+  spec: superpowers:brainstorming   # optional override
 ```
 
 **Producer requirements (the slot contract relies on):** the `spec` skill must return a final confidence self-rating (`confidence: high|medium|low`), use the gateway Spec-readiness decision markers, and discharge its own quality bar. For `faffter-noon-spec`, that includes clean-context self-review (its `SKILL.md` → _Self-review before returning_). Prep gates on confidence; downstream `/faff-graft` and `/faff-beep-boop` distinguish closed decisions from open punts by the markers. A producer unable to self-rate is usable interactively, never autonomously; configure one that can (the default does).
@@ -473,7 +473,7 @@ If the refreshed spec fails marker validation → **park** with cause "spec cont
 
 ### Path 2 — Fresh-spec (no existing spec)
 
-Always delegated to the `spec` slot (default `faffter-noon-spec`) — autonomous never parks merely because no `spec` override is configured; the default producer always exists.
+Always delegated to the `spec` slot — autonomous never parks merely because no `spec` override is configured; the default producer always exists.
 
 **Step 0 — architecture proposal (conditional).** Run the shared **Architecture proposal step** (above) on the issue + explore findings, immediately before spec production. The autonomous path is the one that feeds the holdout consumers, so this invocation is load-bearing — a fired trigger's validated proposal block becomes spec-producer input carried verbatim into the spec; a failed dispatch/fold degrades loud and never parks.
 

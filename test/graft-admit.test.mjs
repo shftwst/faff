@@ -746,3 +746,55 @@ test("a prior run creation receipt never carries eligibility into the next run",
   assert.equal(cli(root, [...args, "--created-in-run", nextDir]).code, 2);
   assert.equal(events(nextDir).filter(e => e.type === "discovered-scope-filed").length, 0);
 });
+
+for (const source of ["discovered","split","chain-gap"]) {
+  test("an unrecorded ledger change cannot grant "+source+" eligibility via direct intake", t => {
+    const {root,runDir} = scratch({git:true});
+    t.after(() => require("node:fs").rmSync(root, {recursive:true,force:true}));
+    const ledger = join(runDir,"run-ledger.json");
+    const initial = JSON.stringify({run_id:RUN_ID,level:"L3"});
+    writeFileSync(ledger,initial);
+    assert.equal(cli(root,["run","wave-mode","--run-dir",runDir,"--converge"]).code,0);
+    const write = cli(root,["events","append","--run",RUN_ID],{},JSON.stringify({phase:"run",type:"ledger-write"}));
+    assert.equal(write.code,0,write.err);
+    const path = join(runDir,"events.jsonl"), before = readFileSync(path,"utf8");
+    const issue = "FAFF-291";
+    const args = ["intake-record",issue,"--via","jot","--initiated","autonomous","--created-in-run",runDir,
+      "--containment","contained","--creation-source",source,"--json"];
+    const eligible = () => cli(root,["eligible","--issue",issue,"--run-dir",runDir]).out;
+    assert.equal(eligible(),"false");
+    writeFileSync(ledger,initial+" ");
+    const refused = cli(root,args);
+    assert.equal(refused.code,2,refused.out+refused.err);
+    assert.match(refused.err,/ledger fold mismatch/);
+    assert.equal(existsSync(join(root,".faff","provenance",issue+".json")),false);
+    assert.equal(readFileSync(path,"utf8"),before);
+    assert.equal(readFileSync(ledger,"utf8"),initial+" ");
+    assert.equal(eligible(),"false");
+    writeFileSync(ledger,initial);
+    const accepted = cli(root,args);
+    assert.equal(accepted.code,0,accepted.err);
+    assert.equal(eligible(),"true");
+    assert.equal(cli(root,args).code,0);
+    assert.equal(events(runDir).filter(row=>row.type==="discovered-scope-filed").length,1);
+  });
+}
+
+test("same-run intake refuses an edited event prefix even when the ledger still matches",t=>{
+  const {root,runDir}=scratch({git:true});
+  t.after(()=>require("node:fs").rmSync(root,{recursive:true,force:true}));
+  writeFileSync(join(runDir,"run-ledger.json"),JSON.stringify({run_id:RUN_ID,level:"L3"}));
+  assert.equal(cli(root,["run","wave-mode","--run-dir",runDir,"--converge"]).code,0);
+  const seal=cli(root,["events","append","--run",RUN_ID],{},JSON.stringify({phase:"run",type:"ledger-write"}));
+  assert.equal(seal.code,0,seal.err);
+  const path=join(runDir,"events.jsonl");
+  const original=readFileSync(path,"utf8");
+  const changed=original.replace("2026-01-01T00:00:00Z","2026-01-01T00:00:01Z");
+  assert.notEqual(changed,original);
+  writeFileSync(path,changed);
+  const result=cli(root,["intake-record","FAFF-291","--via","jot","--initiated","autonomous",
+    "--created-in-run",runDir,"--containment","contained","--creation-source","discovered"]);
+  assert.equal(result.code,2,result.out+result.err);
+  assert.equal(existsSync(join(root,".faff","provenance","FAFF-291.json")),false);
+  assert.equal(readFileSync(path,"utf8"),changed);
+});

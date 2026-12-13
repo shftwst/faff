@@ -272,7 +272,7 @@ const markerPath = (root, issue) => path.join(root, ".faff", "prep", `${issue}.j
 const confirmedSourcePath = (root, issue) => path.join(root, ".faff", "prep", `${issue}.confirmed.md`);
 const sourcePath = (root, issue) => path.join(root, ".faff", "prep", `${issue}.source.json`);
 function sourceHumanIds(description) {
-    const lines = description.split("\n");
+    const lines = description.split(/\r?\n/);
     const mask = fenceMask(lines);
     const ids = [];
     for (const [i, line] of lines.entries()) {

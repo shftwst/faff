@@ -319,7 +319,7 @@ const confirmedSourcePath = (root: string, issue: string): string => path.join(r
 const sourcePath = (root: string, issue: string): string => path.join(root, ".faff", "prep", `${issue}.source.json`);
 
 function sourceHumanIds(description: string): string[] {
-  const lines = description.split("\n");
+  const lines = description.split(/\r?\n/);
   const mask = fenceMask(lines);
   const ids: string[] = [];
   for (const [i, line] of lines.entries()) {

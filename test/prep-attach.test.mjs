@@ -818,12 +818,24 @@ test('bound source cannot be downgraded by omitting the digest or removing the s
 });
 
 
+test('a CRLF ticket cannot lose a human criterion at attachment', () => {
+  const f = fixture();
+  const native = SOURCE_DESCRIPTION.replace(/\n/g, '\r\n');
+  const captured = captureSource(f, native).json();
+  const result = stage(f, ['--source-sha', captured.source_sha256]).json();
+  assert.equal(result.token, 'invalid');
+  assert.equal(result.reason, 'source-human-acs-not-preserved');
+  assert.deepEqual(result.violations, ['ac-7']);
+  assert.equal(readJson(f.marker()).attached, false);
+});
+
 test('source capture preserves CRLF and Unicode bytes and rejects invalid UTF-8', () => {
   const f = fixture({ text: sourceSpec() });
   const native = SOURCE_DESCRIPTION.replace(/\n/g, '\r\n') + 'Native café\r\n';
   const capture = captureSource(f, native);
   assert.equal(capture.status, 0, capture.stderr);
   assert.equal(capture.json().source_sha256, sha(Buffer.from(native)));
+  assert.deepEqual(capture.json().human_ac_ids, ['ac-7']);
   assert.equal(readJson(join(f.root, '.faff', 'prep', 'EX-1.source.json')).description, native);
   const file = join(f.root, 'invalid-description.md');
   writeFileSync(file, Buffer.from([0xff]));

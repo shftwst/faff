@@ -73,3 +73,11 @@ test("cross-executor landing requires the shared store before restoring a ledger
   assert.ok(store >= 0 && store < recover && recover < claim);
   assert.match(endgame.slice(store, recover), /successful `git-remote`.*?Otherwise skip as `claimed-by-peer`/);
 });
+
+test("wave re-entry uses a fresh dependency plan and reserves dispatch for live admission", () => {
+  const wave = section("### 8. Wave re-entry", "### ");
+  assert.match(wave, /open blockers.*dependency_prs.*faff next routes --wave/);
+  assert.match(wave, /stack_on/);
+  assert.match(wave, /--phases build.*Surfaced \(prep deferred to primary\)/);
+  assert.match(wave, /Repeat step 4.*Re-read every admission live/);
+});

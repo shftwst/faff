@@ -84,9 +84,11 @@ An issue is ready when:
 
 **Decide readiness in one batch** with `faff next routes`. Pipe `{complete:true,issues:[{id,status,spec,labels,blocked}]}` from this pass's live gate reads (gateway → **Next-step transition**). Use normalized status, retained spec confidence or `none`, live labels and live external blockers. For each returned ID, `graft` is a promote candidate, `prep` is Almost ready, `skip-ineligible` is silently excluded, and `needs-human` or `blocked` is not ready. Log each row's error and withhold its action. On a rejected batch correct the facts before retrying. Re-ground before acting.
 
-**Methodology transport.** Batch `pick-ordering`, `backlog-diagnostics` and `promotion-readiness` per pass. Request `prdr-author` separately per project. Follow **Transport (per-output dispatch grain)** in `faff/references/methodology.md`.
+**Methodology transport.** Batch `pick-ordering`, `backlog-diagnostics` and `promotion-readiness` per pass. Keep `prdr-author` separate per project. See **Transport (per-output dispatch grain)** in `faff/references/methodology.md`.
+- Tidy running **inside an Agent** → `faff dispatch prepare-producer methodology --in-context`. No nested Agent.
+- Otherwise (including beep-boop calling tidy via Skill) → `faff dispatch prepare-producer methodology --open-marker KEY`. Use returned Agent or engine, close any returned marker on completion and resume tidy.
 
-**Order ready issues via the configured methodology's `pick-ordering`** (gateway → **Ordering & judgement delegation**) — tidy states no ordering of its own; it renders the order the methodology returns (the thematic default supplies priority + chainable unlock value when no methodology is set). Present ready issues in that order so the human (or `/faff-beep-boop`) picks up the right thing first.
+**Order ready issues** exactly as `pick-ordering` returns (gateway → **Ordering & judgement delegation**).
 
 ### 3. Almost ready (flag)
 
@@ -98,7 +100,7 @@ Issues currently carrying the `faff-parked` label (or tracker equivalent) where 
 
 For each, read the park reason from the tracker comment or `.faff/runs/<run-id>/ISSUE-XX/park.md` and surface it concisely so the human knows what decision is being asked of them. When the blocker is an open `**Punt:**` carrying a `(decides: <owner>)` tag (gateway → Spec readiness → Punt ownership), include the owner token in the one-line diagnosis so the reader sees who owns the call — e.g. `ISSUE-BB  [gloss] — open punt (decides: product): cron vs queue-driven send`. No grouping change: tidy surfaces punts per issue, and the tag is display metadata on the existing line. Surfacing here is the whole job — if the human then asks tidy (or a follow-up `/faff-prep`) to resolve the park, the gateway's **Interactive park resolution (surface, don't settle)** rule governs: the agent surfaces the decision and may recommend, it does not author the settled call itself.
 
-**Order this bucket via the configured methodology's `pick-ordering`** (gateway → **Ordering & judgement delegation**), the same as Ready — tidy states no ordering of its own. A parked issue gating a long chain tends to surface near the top, especially in autonomous runs where unblocking it lets `/faff-beep-boop` chew through the chain on the next pass.
+**Order this bucket** by the same `pick-ordering` as Ready.
 
 ### 5. Structural diagnostics
 
@@ -243,7 +245,7 @@ After an interactive report, name the count and ask each applicable gate explici
 
 ## Autonomous Mode
 
-When invoked autonomously (e.g. by `/faff-beep-boop` in its default full-pipeline mode), follow the shared autonomous contract (see the sibling `faff/references/autonomous.md`) and these specifics:
+Follow the shared autonomous contract (`faff/references/autonomous.md`) and these specifics. Under `/faff-beep-boop`, finish tidy and continue the calling run. Methodology output alone never completes the run.
 
 **Eligibility (gateway → Automation eligibility).** Skip issues without `faff-automate` for auto-actions/prep tagging: never tag `stale-spec`/`superseded-spec`, promote to Todo or change tracker-owned eligibility labels. Nonpipeline mechanical housekeeping still applies; preserve eligibility, including on reparenting.
 

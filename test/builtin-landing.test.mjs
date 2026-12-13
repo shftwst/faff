@@ -128,3 +128,66 @@ test("requires explicit execution before invoking any command", t => {
   assert.equal(result.status, 2);
   assert.deepEqual(calls, []);
 });
+
+for (const target of [["--pr","17"], ["--local","--base","main","--branch","feature"]]) {
+  test("require-shipped permits closeout only after a corroborated " + target[0] + " receipt", t => {
+    const old = simulate(fixture(t, target));
+    const fix = fixture(t, [...target, "--require-shipped"]);
+    const {calls, result} = simulate(fix);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(result, old.result);
+    assert.deepEqual(calls.map(c => c.verb), old.calls.map(c => c.verb));
+    assert.ok(calls.every(c => !c.args.includes("--require-shipped")));
+    assert.match(result.stdout, /"outcome":"shipped"/);
+  });
+}
+
+test("require-shipped keeps the full refusal for diagnosis and stops an && chain", t => {
+  const failure = {status:1, stdout:JSON.stringify({verdict:"refuse",merged:false,blockers:["CI red"]}), stderr:"check failed"};
+  const old = simulate(fixture(t), {"merge-gate":failure});
+  const fix = fixture(t, ["--pr","17","--require-shipped"]);
+  const {calls,result} = simulate(fix, {"merge-gate":failure});
+  assert.equal(old.result.status, 0);
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, old.result.stdout);
+  assert.equal(result.stderr, old.result.stderr);
+  assert.match(result.stdout, /"outcome":"failed"/);
+  assert.ok(!calls.some(c => c.verb === "merge observe"));
+});
+
+test("a missing, changed or uncorroborated receipt cannot start closeout", t => {
+  const fix = fixture(t, ["--pr","17","--require-shipped"]);
+  const original = simulate(fixture(t)).result.stdout;
+  for (const stdout of ["", original + original, original.replace(sha, "b".repeat(40)),
+    original.replace('"shipped"','"failed"'), original.replace(',"corroborated":true',''),
+    original.replace('true}', '"true"}'), original.replace('"corroborated":true', '"corroborated":false'),
+    original.replace('"outcome":"shipped"', '"outcome":"failed","outcome":"shipped"'),
+    original.replace('merge-gate exit: 0', 'merge-gate exit: 1'), original.trimEnd().slice(0,-2)]) {
+    assert.notEqual(stdout, original);
+    const {result} = simulate(fix, {"merge-gate delivery-receipt":{status:0, stdout, stderr:""}});
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /delivery receipt/);
+  }
+});
+
+test("require-shipped stops on failed authorisation, observation or receipt generation", t => {
+  for (const stage of ["merge authorize","merge observe","merge-gate delivery-receipt"]) {
+    const fix = fixture(t, ["--pr","17","--require-shipped"]);
+    const {result,calls} = simulate(fix, {[stage]:{status:2, stdout:"", stderr:"interrupted"}});
+    assert.equal(result.status,2);
+    assert.match(result.stderr, /interrupted/);
+    assert.equal(calls.at(-1).verb,stage);
+  }
+});
+
+test("a successful receipt from a different attempt cannot override a failed gate", t => {
+  const stdout = simulate(fixture(t)).result.stdout;
+  const fix = fixture(t, ["--pr", "17", "--require-shipped"]);
+  const { calls, result } = simulate(fix, {
+    "merge-gate": { status: 1, stdout: JSON.stringify({ verdict: "refuse", merged: false }), stderr: "refused" },
+    "merge-gate delivery-receipt": { status: 0, stdout, stderr: "" },
+  });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /delivery receipt/);
+  assert.ok(!calls.some(c => c.verb === "merge observe"));
+});

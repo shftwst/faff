@@ -58,8 +58,8 @@ const TEST_FILE_COVERAGE = {
   // spec-judge-evidence — a shelling assembler with no standalone `--selftest`; its bundle
   // shape + degrade/fail-loud directions are exercised through the real CLI entrypoint here.
   "spec-judge-evidence": ["test/spec-judge-evidence.test.mjs", "test/spec-judge-sequence.test.mjs"],
-  // prep (FAFF-1406): `faff prep attach` has no `--selftest`; its stage/confirm/park paths are
-  // exercised through the real CLI entrypoint here.
+  // prep: source capture and attach stage/confirm/park have no selftest; all paths run through
+  // the real CLI entrypoint here.
   "prep": "test/prep-attach.test.mjs",
   // graft (FAFF-1414): `faff graft admit` has no `--selftest`; its dispositions, exit-2 causes and
   // marker table are exercised through the real CLI entrypoint, and the In Review corpus replay

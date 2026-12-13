@@ -491,8 +491,9 @@ the structure and the evidence recorded for each criterion.
 | `dod split --spec FILE --view builder` | Print the builder's view, withholding holdout scenarios. `--view full` includes them for evaluation. |
 | `tier FILE [--gate-history N] [--json]` | Estimate build complexity from the spec. The result is `mechanical`, `standard` or `complex`. |
 | `punt-scan FILE` | Separate unresolved decisions that block this change from decisions explicitly deferred. |
-| `prep attach --issue ID --spec FILE --mode MODE` | Prepare the attachment and record that the ticket still needs it. Use `--git-only` for a Git-only queue. |
-| `prep attach --issue ID --confirm --comment-id ID` | Record the tracker's receipt after posting. Use `--park` in place of the confirmation arguments for a parked spec. |
+| `prep source --issue ID --description FILE [--root DIR] --json` | Before writing or refreshing a spec, capture the exact issue description locally. Carry its digest and human criteria to attachment. A changed capture invalidates the old binding. |
+| `prep attach --issue ID --spec FILE --mode MODE [--source-sha SHA256] [--reviewed]` | Stage the attachment. Use `--git-only` for a Git-only queue. `--reviewed` checks approval, owner and content. Resolve any `reconcile-tracker-post` before another post. A missing or changed bound source stops staging and confirmation. |
+| `prep attach --issue ID --confirm --comment-id ID [--reviewed-spec FILE --review-comment-id ID]` | Confirm the receipt against the prepared bytes. A reviewed post also needs the reviewed file and evidence comment ID. Use `--park` instead of confirmation when the spec is parked. |
 | `spec commit --issue ID --title TEXT --spec FILE --worktree DIR --run-dir DIR` | Commit the builder's view of the captured spec in the issue worktree. |
 | `spec verify --issue ID --spec FILE --worktree DIR` | Compare the spec in the worktree with the expected builder view before grading. |
 

@@ -1,23 +1,36 @@
-# Docker-gated tests — probe cheaply, defer the heavy work
+# Write a test that needs Docker
 
-A test that needs docker must not do heavy docker work at module load. `faff gates run` splits the
-UNIT rung into N `node --test` shards run through a bounded pool (`docs/reference/GLOSSARY.md`:
-shard), and every shard imports every test file at discovery. A `docker build`/`docker run` at a
-file's top level therefore fires N times, oversubscribes the box, and starves timing-sensitive
-sibling tests into spurious REDs (FAFF-1137).
+A test shard can load files whose tests it will never run. Starting a
+container during discovery repeats that work across shards and can delay
+other tests. Probe the daemon once and keep expensive work inside the test.
 
-## The convention
+## 1. Check for a running daemon
 
-- **Probe with `docker info` only, at module top level.** It is a cheap daemon-liveness check; it
-  never builds or runs a container. Use its result to compute a skip reason.
-- **Defer every `docker build` / `docker run` / `docker exec` into the gated test body**, behind
-  that skip. A skipped test does no docker work at discovery, so the probe is the only cost a
-  docker-less or contended shard pays.
-- **Degrade honestly.** When the daemon is absent, `t.skip` the build legs and narrow any
-  sibling-capability assertion, rather than letting a build failure red the shard.
+At module scope, use `docker info` to set a skip reason.
 
-## Exemplar
+```js
+import { spawnSync } from "node:child_process";
+import { test } from "node:test";
 
-`test/holdout-rpc-evaluate-integration.test.mjs` (FAFF-1138): a single top-level
-`spawnSync("docker", ["info"], …)` sets `SKIP_E2E`; `buildImage` and the container run/exec all sit
-inside the gated body and `t.skip` when the daemon is unavailable.
+const available = spawnSync("docker", ["info"], { stdio: "ignore" }).status === 0;
+const skip = available ? false : "Docker daemon unavailable";
+```
+
+## 2. Gate only the work that needs Docker
+
+Pass `{ skip }` to `test`. Move image builds, container launches and
+`docker exec` calls into the test body. Register cleanup with `t.after`
+before assertions so a failure still releases resources.
+
+If a particular capability is unavailable, use `t.skip(reason)` and return
+from that case. Keep ordinary assertions active. A failed assertion in a
+running container is a test failure.
+
+## 3. Check both paths
+
+Run the file once with a working daemon and once with Docker unavailable.
+Confirm that the second run skips only the Docker cases.
+
+See the [holdout integration test](../../test/holdout-rpc-evaluate-integration.test.mjs).
+Its `SKIP_E2E` check runs at discovery. Its `buildImage` call runs inside
+the gated test.

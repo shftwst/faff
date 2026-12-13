@@ -1,88 +1,81 @@
-# Your first runs
+# Work through one change interactively
 
-This page is for new adopters taking a supervised path through the product.
-Read the [guide overview](intro.md) first and keep [Configuration](configuration.md)
-nearby. The examples cover starting from nothing and building one existing
-ticket. Continue with [Adopt by change class](adopting-by-change-class.md) before
-making work eligible for an unattended run.
+Suppose someone clicks **Export CSV** on an empty table and gets a file
+with just the column names. You will turn the request into a ticket, check
+the plan and review the change before deciding whether to merge.
 
-The output is illustrative; your run will use its own issue identifiers.
+Use a [configured project](setup.md) with a testable feature and a tracker
+where you can create a ticket. If your project has no CSV export, pick a
+similar small change with two observable cases. This exercise creates real
+work. Leave the automation label off.
 
-## Starting from nothing: idea → tickets
+## 1. Give the change a boundary
 
-No backlog yet — an empty repo or a fresh idea. `/faff-jot` is the front door; it turns a loose starting point into well-formed tickets the rest of the loop can pick up.
+In your agent session, ask to use [`faff-jot`](skills.md#invoke-a-skill).
+If you use Codex, start each step yourself. With the Claude Code plugin,
+you can use [slash commands](skills.md#slash-commands).
 
-**1. Point faff at your tracker** — the three-line `.faff/config.yaml` from [Configuration](configuration.md).
+Describe the problem and what should stay the same.
 
-**2. `/faff-jot` — describe what you want.** It runs a short discovery conversation, then shapes tickets (it asks before creating anything):
+> When a filter matches no rows, disable Export CSV. When it matches at
+> least one row, keep the button enabled and include the column names in
+> the downloaded file.
 
-```
-You: a CLI that lints our YAML configs and prints fixable diffs
+Read the proposed ticket. Look for **both cases** before agreeing to
+create it. The second one protects an existing behaviour. Use the ticket
+ID from your tracker in place of `APP-42` below.
 
-jot: A few questions… (which formats? fix-in-place or report-only? CI mode?)
-     → Shaped 3 tickets under a new "yaml-lint" workstream:
-       SHF-1  parse + validate a config file        (first slice)
-       SHF-2  render a fixable diff                  (blocked-by SHF-1)
-       SHF-3  --fix to apply diffs in place          (blocked-by SHF-2)
-     Create these 3 tickets? (yes / edit / no)
-```
+## 2. Check the specification
 
-`y` → they're created in your tracker, with an intake-provenance marker recording that they came in the front door. Then jot chains straight into interactive prep: *"Prep the first one for build now? (y/n)"* — say yes and you're into the build loop below. (Unattended pickup by `/faff-beep-boop` is a separate opt-in — you crank a ticket up first; see [Before your first unattended run](unattended.md#before-your-first-unattended-run).)
+If your agent already offered to prepare the ticket and you agreed,
+continue in that session. Otherwise, ask for the next skill by name.
 
-**Bigger than a feature?** If you describe a whole application, jot spots the scale and offers the top-down route instead:
+> Use faff-prep to prepare APP-42. Show me the acceptance checks before
+> starting a build.
 
-```
-jot: This looks application-scale — decompose into a full roadmap
-     (initiatives → projects → first-slice epics) via /faff-plot first? (y/n)
+Open the specification attached to the ticket. Find the steps that a
+reviewer can repeat. For this example the checks should be specific enough
+to fill in the last column.
 
-y → /faff-plot  recurses it level by level, confirming each:
-     Initiative: Billing  →  Projects: Invoicing, Dunning, Reporting
-       Invoicing  →  first-slice epics: SHF-10 issue model, SHF-11 PDF render …
-     (stops at first-slice epics — the leaves grow later from specs)
-     Audit the roadmap via /faff-map? · Prep the first slice via /faff-prep? (y/n)
-```
+| Starting state | Action | Expected result |
+|---|---|---|
+| No matching rows | Inspect Export CSV | The button is disabled. |
+| One matching row | Download the file | It contains the header and that row. |
 
-To steer how ambitious an initiative or project should be, add `target: thin-mvp` or `target: finished` on its own line in the container's tracker description. The key is case-insensitive, the first occurrence wins, and any other value is treated as unset. A project with no explicit target inherits its initiative's target; without either, the methodology default is `finished`.
+If the plan changes the file format or omits a case, correct it before
+building. You can stop here and give the spec to another developer.
 
-Either way you end up with tickets in Todo and a chain into prep. From here it's the same loop as below.
+## 3. Inspect the implementation
 
-## A first run, start to finish
+Ask the agent to start the build and pause before editing.
 
-What the loop looks like once you have tickets — whether jot just made them or you already had a backlog.
+> Use faff-graft for APP-42. Show me the worktree path and branch before
+> you change any files. Wait for my confirmation.
 
-**1. Point faff at your tracker** — the three-line `.faff/config.yaml` from [Configuration](configuration.md).
+Check that the path belongs to the ticket's separate worktree and that
+the feature branch is active. This check matters when you
+[hand work between skills](harness-support.md#codex-handoffs). If the path
+points at your main checkout, stop and correct it before continuing.
 
-**2. `/faff-wtf` — "what should I work on?"**
+When you confirm, faff commits the spec on the feature branch and works
+on the change. Compare any decisions with the two rows in the table.
 
-```
-Recently completed
-  SHF-31  rate-limit middleware shipped → unblocked SHF-40
+At review, find the test for the empty table and the test for a populated
+one. Compare the verdict with the [review you configured](skills.md#review-behaviour).
+If you requested a second opinion, check the provider and model in the
+adversarial findings heading. If a check is missing or a review was
+skipped, leave the change open until you understand the gap.
 
-Today's focus
-  1. SHF-40  cache the token lookup   — now unblocked by SHF-31, gates SHF-41 → SHF-42
-  2. SHF-12  fix the timezone bug     — quick, isolated
+## 4. Make the merge decision
 
-Parked work: none
-```
+Open the pull request and match the reviewed diff to the current commit.
+Try the two cases yourself. You can decline the merge and leave a comment
+describing what still needs work.
 
-**3. `/faff-prep SHF-40` — turn it into a spec.** Prep explores the codebase, delegates the spec to the producer, and attaches it to the ticket:
+If you choose to merge, confirm the merge on the hosting service and check
+the ticket status. A release is a separate step with the default shipping
+skill.
 
-```
-Explored src/auth/ and src/cache.ts.
-Spec attached to SHF-40 (confidence: high — every decision marked, ACs testable).
-Moved SHF-40 to Todo.
-Start building now via /faff-graft? (y/n)
-```
-
-**4. `y` → `/faff-graft SHF-40` — build it.** Graft sets up a worktree, commits the spec, and gets out of your way; you pair with it from there:
-
-```
-Worktree ready at ~/.faff/worktrees/faff/SHF-40. Spec committed as the first commit.
-Building to the spec — 3 ACs, tests alongside.
-```
-
-When it's done it verifies the ACs, runs review, waits for CI, and (interactively) asks before merging.
-
-**5. `/faff-beep-boop` — or let it run the lot unattended.** Same loop, no babysitting: it grooms, specs, and builds the ready queue, parking anything ambiguous for `/faff-wtf` to show you in the morning. See [Unattended runs](unattended.md).
-
-Each step offers to chain into the next — `wtf → prep → graft` — so on a good day you just keep saying yes.
+You made the scope and merge decisions on one change. Next, decide
+[which decisions to delegate](adopting-by-change-class.md) and see
+[how automated delivery differs](../concept/levels.md).

@@ -1,40 +1,54 @@
-# Add governance-check to GitHub
+# Require evidence on GitHub pull requests
 
-This page is for repository administrators making run-evidence checks part of
-the merge path. Read [Commissaire](/concept/execution-and-governance) first if
-the responsibility boundary is unfamiliar. Continue with
-[Agent lanes](architecture.md) for the execution model behind the evidence.
+A factory pull request carries an **anchor**, a snapshot of one issue's
+evidence. The `governance-check` GitHub Action checks the snapshot in the
+pull request. As repository administrator, you decide which branches
+require the check and what to do when a pull request has no evidence.
 
-`faff governance-check` rechecks run evidence in GitHub Actions. When branch
-protection requires that status, an agent cannot omit its own checks and merge
-through the normal path.
+## Choose a policy
 
-This guide explains how to add the check to a repository. For command flags,
-see the [`governance-check` row in the CLI reference](cli.md). For the schemas
-behind the check, see the
-[Agent Delivery Evidence specification](https://github.com/shftwst/faff/blob/main/verification/evidence/v0.2/conformance.md).
+| Target branch | `on-missing` | Result when the pull request carries no anchor or run |
+|---|---|---|
+| Only factory changes land here | `fail` | Block the pull request. |
+| People also submit changes by hand | `pass` (default) | Allow it and report `no governance artifacts carried`. |
 
-## What the check can prove
+The Action uses changed files to find evidence. It cannot tell a human pull
+request from an automated one that omitted its anchor. If every change must
+carry evidence, use `fail`. Both policies check an anchor when present.
 
-- **Emitting the format ≠ being governed — until the check is *required*.** Adding the
-  workflow only makes the check *runnable*. A PR still merges around a failing (or
-  entirely unconfigured) check unless you mark it required in branch protection (below).
-  Every run's job summary states plainly whether artifacts were carried at all — a repo
-  that never marks the check required has adopted the format without the binding.
-- **This check validates conformance, never authenticity.** The run artifacts are
-  authored by the same emitter the check is judging — a hostile or careless agent can
-  commit a *forged* clean ledger and fabricated `pass` verdicts, and the check reads
-  that indistinguishably from the real thing. What it *does* catch: a cooperating-but-
-  fallible emitter's incomplete runs, budget breaches, and tampered/missing floor
-  artifacts — plus a visible, greppable audit trail for anyone looking. Artifact
-  authenticity (signed artifacts, attestation) is a separate trust layer, out of scope
-  for this binding.
+A run directory alone triggers `anchor-missing-for-run-dir`. The Action
+warns and checks the run under `pass`, or blocks it under `fail`. **Keep live
+run directories out of Git.** They can contain private signing keys. Use
+`.faff/anchors/<run-id>/<issue>/` for factory pull requests.
 
-## 1. Wire the workflow
+## 1. Add the workflow
 
-Add a workflow that runs the composite Action on `pull_request` (faff's own
-[`.github/workflows/governance.yml`](https://github.com/shftwst/faff/blob/main/.github/workflows/governance.yml) is the
-reference — dogfooded on this repo's own PRs):
+Copy the [Action](https://github.com/shftwst/faff/blob/main/.github/actions/governance-check/action.yml)
+and the full `plugin/skills/faff/` directory from one reviewed faff revision.
+The Action's `faff-version` download fetches only the launcher. The launcher
+also needs its neighbouring modules and schemas.
+
+From the root of your project, set `source_repo` to a local clone of faff
+and `revision` to the reviewed commit. Skip this copy inside faff itself.
+
+```sh
+source_repo=../faff
+revision='replace-with-reviewed-commit-sha'
+git -C "$source_repo" archive "$revision" \
+  .github/actions/governance-check plugin/skills/faff | tar -xk
+node plugin/skills/faff/bin/faff evidence capabilities --json
+```
+
+The `-k` option keeps existing files. Resolve any conflicts before using
+the copied files. Merge both paths into the base branch **before the first
+pull request with an anchor**. The Action needs the validator in that commit.
+Review both paths together when upgrading. If you use the Action directly
+from `shftwst/faff`, pin `uses` to the same full commit SHA and keep the
+full CLI directory at the path above.
+
+Add `.github/workflows/governance.yml`. This example expects evidence on
+every pull request. For a mixed branch, change `on-missing` to `pass` before
+the first run.
 
 ```yaml
 name: governance-check
@@ -42,214 +56,96 @@ name: governance-check
 on:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   governance-check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0   # the Action diffs base...head to discover carried run dirs
-
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-
-      - uses: shftwst/faff/.github/actions/governance-check@<pinned-sha>
+      - uses: ./.github/actions/governance-check
         with:
-          on-missing: pass   # adoption mode — see §3
+          on-missing: fail
+          evidence-schema: require
 ```
 
-Consuming faff as a dependency (not faff's own repo)? Use the subpath `uses:` form above,
-pinned to a **commit sha** (§4). Faff's own dogfood workflow uses the local form
-(`uses: ./.github/actions/governance-check`) since the Action lives in the same repo.
+Full history lets the Action compare base and head commits. If you use
+different evidence paths, set `anchors-path` and `artifacts-path`. Defaults
+are `.faff/anchors` and `.faff/runs`. Downloading files into the checkout
+alone will not put them in the pull request diff.
 
-## 2. Mark the check required
+## 2. Require the check on the base branch
 
-The Action never mutates branch protection — same assert-don't-enforce posture as
-`faff branch-protection-check`. Marking `governance-check` required is a human repo-admin
-action (console or `gh api`); the autonomous build loop never performs it — it's a
-repo-settings mutation outside the PR-merge flow, the same category of side effect the
-loop's own hard floor keeps out of unattended reach.
+1. Run the workflow on a test pull request. Check the job summary for the
+   expected issue and anchor. Try a pull request without an anchor too,
+   and confirm it receives the outcome you chose.
+2. Add human maintainers to `.github/CODEOWNERS` for `/.github/`,
+   `/plugin/skills/faff/`, `/verification/` if present and
+   `/.commissaire/trust.toml` if you use a separate signer. Keep the runner
+   out of those owner groups.
+3. Under Settings, Rules, Rulesets, choose the rule for the target branch.
+   Require pull requests, code owner review and the `governance-check`
+   status. Keep existing required checks. Use the exact job name GitHub
+   reported. Review who can bypass the rules.
+4. With `gh` authenticated, check what faff can read. Replace `main` with
+   your base branch.
 
-**Use the rulesets API, not the legacy branch-protection endpoint.** A repo protected by a
-GitHub **ruleset** (Settings → Rules → Rulesets — the modern surface, and the one
-`faff branch-protection-check` reads) is not bound by the classic
-`branches/<branch>/protection/required_status_checks` endpoint; PATCHing that endpoint on a
-ruleset-protected repo silently mutates a different, unused surface and the check stays
-non-binding. Confirm which surface you're on before picking a recipe below.
-
-**Rulesets (recommended, and what faff's own repo uses):**
-
-```console
-# 1. Discover the ruleset id targeting your branch:
-$ gh api repos/<owner>/<repo>/rulesets --jq '.[] | select(.name=="Main") | .id'
-
-# 2. Read the current required_status_checks rule:
-$ gh api repos/<owner>/<repo>/rulesets/<id> --jq '.rules[] | select(.type=="required_status_checks")'
-
-# 3. PATCH the ruleset so required_status_checks contains BOTH your existing checks
-#    and "governance-check" (the API replaces the rule wholesale — send the full
-#    rules array back with governance-check added). Console equivalent:
-#    Settings -> Rules -> Rulesets -> <ruleset name> -> Require status checks ->
-#    add governance-check.
+```sh
+faff branch-protection-check --branch main --json
 ```
 
-**Legacy classic branch protection** (only if your repo genuinely has no ruleset and
-still uses the older `branches/.../protection` surface):
+Look for `governance-check` in `required_checks` and
+`"code_owner_review": true`. A `protected` result alone can mean another
+check is required. A `null` code owner setting means the probe found no
+applicable pull request rule. The command only reports settings.
 
-```console
-$ gh api -X PUT repos/<owner>/<repo>/branches/<branch>/protection/required_status_checks \
-    -f strict=true \
-    -f 'contexts[]=governance-check'
-```
+## Read the job summary
 
-Either way, confirm it landed with `faff branch-protection-check --branch <branch>` — it
-prints the branch's `required_checks` list (reading the rulesets surface first), which
-should now include `governance-check`. Also confirm the required-check context string
-equals the job name `governance-check` exactly — a mismatch leaves PRs stuck on
-"Expected — waiting for status" forever, even once the job itself is green.
-
-A broader sweep for other docs still naming the legacy endpoint is tracked separately —
-this guide corrects only its own recipe.
-
-**Require code-owner review on the same ruleset.** GitHub runs the workflow and the
-composite Action from the PR head, so a PR that edits `.github/` can skip or rewrite the
-steps that judge it, including the base-commit evidence leg in section 5. Required review
-from code owners closes that gap: `.github/CODEOWNERS` names the repository's human admins
-for `/.github/` and `/verification/`, and the runner identity is never one of them. The
-file binds only when the ruleset requires it:
-
-1. Settings, Rules, Rulesets, "Main": under "Require a pull request before merging",
-   enable "Require review from Code Owners".
-2. Confirm with `faff branch-protection-check`. The text output ends
-   `code-owner review: required`, and `--json` carries `"code_owner_review": true`
-   (`false` when the pull-request rule does not require it, `null` when no pull-request
-   rule applies).
-
-`faff branch-protection-check` reports the setting and never changes it.
-
-## 3. Pick your artifact-passing convention
-
-The check reads a PR's carried run dirs — `<artifacts-path>/<run-id>/` directories present
-in the PR's own diff — never "the newest run dir in the checkout" (a stale, already-merged
-run must never satisfy a new PR).
-
-| Emitter class | Convention |
+| Check | What to look for |
 |---|---|
-| An agent building on a local dev machine / worktree | **Commit the run dir onto the PR branch** under `artifacts-path` (default `.faff/runs`). This is the v1-supported path — the only channel that reliably rides the PR for an emitter with no CI workflow run of its own. |
-| A CI-resident emitter (the build itself runs as a GitHub Actions job) | Upload the run dir as a **workflow artifact**, then have `governance-check`'s job download it into `artifacts-path` before the Action step runs (an `actions/download-artifact` step ahead of `uses: .../governance-check`). The Action itself never fetches artifacts across workflow runs — that step is yours to add, using the standard `actions/upload-artifact` / `download-artifact` pair. |
+| `integrity` | Event and effect logs match their recorded hashes and chain heads. Where signed decisions are present, the validator also checks their signatures. |
+| `merge_floor` | Check for a complete acceptance checklist, a `pass` review and, when a strict holdout applies, a `meets-spec` evaluation. The check skips a run-level snapshot if the ledger explicitly records that the issue did not ship. |
+| `evidence_schema` | The [evidence files](https://github.com/shftwst/faff/blob/main/verification/evidence/v0.3/anchor-manifest.md) conform to their schemas. |
+| Evidence schema (base commit) | A second check uses the validator from the base commit to find and check anchors. It accepts only compatible additions from proposed schemas. |
 
-**No artifacts carried at all** (neither convention wired yet, or a PR that genuinely
-carries none) is a declared policy choice, not a silent pass:
+When a run directory is present the Action also checks completeness, budget
+and the run owner's recorded status. Heartbeat age and inconsistencies
+between the timeline and ledger are reported for review. Those run-wide
+checks do not apply to a pull request snapshot.
 
-- `on-missing: pass` (**default, adoption mode**) — the check passes, and the job summary
-  states `no governance artifacts carried` so the gap stays visible while you roll the
-  convention out. Use this on a mixed repo (human PRs alongside agent-built ones) — a
-  required check that fails every human PR kills adoption.
-- `on-missing: fail` (**locked-down mode**) — the check fails when nothing was carried.
-  Flip individual branches to this once every PR landing there is agent-emitted and
-  expected to carry artifacts (e.g. a branch protection rule scoped to an agent-only
-  integration branch).
+`evidence-schema: require` is the default. `report` turns schema failures
+into warnings during a rollout. The `evidence-result` output still reports
+the base validator's result. Integrity failures block either way. For old
+logs, `legacy-policy` controls how to treat an [unverifiable or mixed
+chain](https://github.com/shftwst/faff/blob/main/verification/evidence/v0.2/anchor-integrity.md)
+(`pass` by default, `warn` or `fail`). A mismatched chain head always fails.
 
-**Why `on-missing: pass` is the deliberate posture on a mixed repo, not a hole.** Once a
-required check gates real PRs, "what happens on zero footprint" stops being a rollout
-detail and becomes the whole gating model. A repo that mixes human-authored PRs (which
-never run an agent build, so never carry an anchor) with agent-built ones (which always
-do) has, in the artifact footprint itself — a committed `.faff/anchors/**` entry — exactly
-the signal that discriminates the two classes, and it's already what the Action's
-discovery step keys off. So the posture is **footprint-discriminating adoption**: a PR
-that carries an anchor is gated fail-closed (the `integrity` + `merge_floor` legs)
-*regardless* of `on-missing` — that knob only governs the branch where no footprint is
-found at all, which `pass` treats as presumptively-human and lets through. This is what
-makes a required check non-blocking for every hand-authored PR while still binding for the
-honest agent-PR case. The accepted residual: a determined actor can strip the anchor to
-present as a zero-footprint human PR and bypass the floor — unobservable by construction,
-since the discriminator and the evidence are the same artifact. That's the intrinsic
-ceiling of adoption mode on a mixed repo, closed only by flipping to `on-missing: fail`
-once a branch becomes agent-only (no hand-authored PRs land there) — the same knob, no
-code change, is the future lockdown lever.
+## Resolve a failure
 
-## 4. Pin the binary fetch
-
-When no in-checkout `plugin/skills/faff/bin/faff` is found (the common case for a
-*consumer* of the Action, not faff's own repo), the Action fetches the binary from
-`raw.githubusercontent.com/shftwst/faff/<faff-version>/plugin/skills/faff/bin/faff`.
-
-**Pin `faff-version` to a commit sha, not a tag.** A tag is a mutable ref — if it moves,
-the fetch silently starts serving a different binary on your next PR, with no diff for
-anyone to review. A commit sha can't move. Both forms are *accepted* (the input is a
-free-form ref), but only a sha gives you the guarantee:
-
-```yaml
-      - uses: shftwst/faff/.github/actions/governance-check@<pinned-sha>
-        with:
-          faff-version: "a1b2c3d4e5f6..."   # a commit sha — not a tag
-```
-
-## 5. Judge anchors with the base commit's validator
-
-Every step before "Run governance-check" runs PR-head code, so a PR could weaken the
-validator, manifest or schemas that judge its own anchors. When a PR's diff touches the
-anchors path, two further steps judge the anchors with the PR **base** commit's faff CLI:
-
-1. **Resolve trusted faff CLI** extracts `plugin/skills/faff` from the base commit with
-   `git archive` (no token, no worktree, no hooks; the workflow's `fetch-depth: 0` already
-   has the history). The PR head's `contracts/evidence-v0.3/` is offered only as candidate
-   schemas, and the base CLI accepts a candidate schema only where the change is additive,
-   such as a new optional, typed, closed property. A base CLI that predates
-   `faff evidence capabilities` gets no candidate schemas. A consumer repo with no
-   in-checkout faff uses the pinned binary from section 4 and gets no candidate schemas.
-2. **Evidence schema (base commit)** re-discovers the anchor dirs with the trusted CLI,
-   runs `faff evidence validate --require-evidence-schema` on each, and writes one summary
-   row per anchor with its status, non-conforming file names and candidate-schema status
-   (`n/a`, `accepted`, `partial` or `rejected`). Reports are captured to temporary files and
-   deleted; only paths, statuses and counts reach the log, never violation text.
-
-Both steps run after the head verb under `!cancelled()`, so a failing head verb or a head
-binary whose discovery prints nothing cannot skip them. The trusted CLI runs from an
-empty working directory with a cleared environment, so a `.faff/config.yaml` or `FAFF_*`
-variable in the PR checkout cannot reach it.
-
-The new `evidence-schema` input decides how schema findings count:
-
-| Value | Schema findings | Integrity findings |
-|---|---|---|
-| `require` (default) | Fail the check; the head verb also gets `--require-evidence-schema` | Fail the check |
-| `report` | Warning annotation and summary row; the check still passes | Fail the check |
-
-Integrity findings fail under either value, since they mean tampering or a broken check
-rather than a writer that has not caught up:
-
-| Finding | Cause |
+| Finding | Next action |
 |---|---|
-| `anchor-discovery-failed` | `git diff`, `git merge-base` or the trusted `--derive-anchor-dirs` exited non-zero |
-| `evidence-validator-unavailable` | The base commit has no faff CLI to run |
-| `anchor-path-unvalidated <path>` | A changed file under the anchors path sits outside every validated anchor dir (too shallow, dropped by discovery, a quoted non-ASCII name), or is a symlink. A run-level `<anchors>/<run>/summary.md` is exempt |
-| `anchor-immutable <path>` | The PR modifies or deletes a file of an anchor committed at the merge base, or adds a file to one |
+| Missing or failed `review-verdict` | Have the factory review the change and produce a fresh anchor. Keep the failed evidence for diagnosis. |
+| `anchor-discovery-failed` | Check that both commits and their common ancestor are available and the validator runs. |
+| `evidence-validator-unavailable` | Restore the full CLI on the base branch before submitting evidence. |
+| `anchor-path-unvalidated` | Check for misplaced files or symlinks. The only run-level file exception is `<run-id>/summary.md`. |
+| `anchor-immutable` | Restore the merged snapshot unchanged. Run the build again to record a correction under a new run ID. |
+| `auth-failed` or a chain mismatch | Preserve the original files. [Verify the run](verify-run-evidence.md) and compare the signer, logs and committed snapshot. |
 
-Anchors are immutable once merged. To correct evidence found wrong after merge, run a new
-build, which mints a new `<run>/<issue>` anchor beside the old one.
+## What the check can prove
 
-The Action's `verdict` output is `fail` whenever the PR touches anchors and this leg did
-not finish with `verdict=pass`, including when the step errors or is cancelled. The
-`evidence-result` output exposes what the validator found (`pass` or `fail`) in either
-mode. The default is `require`: the per-PR mint refuses a non-conforming anchor, so a
-PR whose new anchor fails its schema fails here too. An adopter can set `report` explicitly. This leg cannot protect `.github/` itself; the
-code-owner rule in section 2 does.
+A green job says the submitted evidence passed the configured rules.
+Check for `no-artifacts` before citing it. The snapshot predates the merge,
+and a runner that holds its own key can sign inaccurate records. A change
+to the workflow itself can also change what runs, which is why human review
+of those files matters.
 
-## Failure modes worth knowing about
-
-- **Snapshot divergence.** The check verifies *what the PR carries*, not the live run —
-  a committed ledger that was clean when committed but whose local run kept going after
-  is not re-observed. The job summary prints the ledger's last recorded event
-  seq/timestamp so this is visible, not hidden.
-- **The `on-missing: pass` fail-open.** Named above — visible per-PR in the job summary,
-  closed per-branch by flipping to `fail`.
-- **Conformance, not authenticity.** Named above — the check's honest boundary.
-- **A hand-authored PR carrying an anchor without a passing review verdict.** A PRESENT
-  anchor is gated fail-closed regardless of `on-missing`. If you commit `.faff/anchors/**`
-  for an issue by hand (`gh pr create`, not `/faff-graft`), `merge_floor` fails until that
-  anchor also carries a `review-verdict.json` whose signal is `pass`. The failing job's
-  `::error::` annotation now names the exact leg and issue; get a review verdict recorded
-  before landing by hand — for example by running the issue through `/faff-graft`'s review
-  step — or don't commit an anchor for work that hasn't been reviewed.
+Before treating the issue as delivered, [compare the run with the merged
+revision](verify-run-evidence.md#check-the-completed-run). The
+[faff workflow](https://github.com/shftwst/faff/blob/main/.github/workflows/governance.yml)
+shows the mixed-branch policy in use.

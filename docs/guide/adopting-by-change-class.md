@@ -1,56 +1,48 @@
-# Adopting by change class
+# Choose work for automation
 
-This page is for teams deciding which work agents may run with less supervision.
-Complete [Your first runs](walkthroughs.md) before changing eligibility. Continue
-with [Unattended runs at L3](unattended.md) when one narrow class is ready.
+Start with one change whose result you can test and undo. Agree on the
+person who will read the run report and the person who can answer a
+question about scope. They can be the same person.
 
-Choose an autonomy level for a kind of work, not for the whole team. A repository
-can run documentation changes unattended while keeping authentication or schema
-changes under direct supervision.
+## Select a ticket
 
-A change class is an informal group of changes with a similar risk profile:
+Use a recent change as a comparison. If you cannot describe the expected
+result or the recovery step, keep the ticket interactive.
 
-| Lower risk | Higher risk |
-|---|---|
-| dependency updates | schema migrations |
-| documentation | authentication and permissions |
-| test backfill | public API changes |
-| configuration covered by CI | changes that are difficult to reverse |
+| Check | A candidate for automation | Keep interactive |
+|---|---|---|
+| Scope | Disable CSV export for an empty table. | Decide which customers can export personal data. |
+| Verification | An existing test can check both empty and non-empty exports. | Only a customer can tell you which format is right. |
+| Recovery | Revert the change and rerun the test. | A failed migration could lose data. |
+| Authority | The runner may edit and merge the relevant code. | A named approver must decide before release. |
 
-## Start with nothing eligible
+## Give permission in the tracker
 
-The default opt-in posture leaves unlabelled work alone. A person makes a ticket
-eligible by adding `faff-automate` — the sole eligibility signal; removing it
-excludes the ticket again.
+1. Check the acceptance criteria, dependencies and rollback step on the
+   ticket. Run an [interactive change](walkthroughs.md) first if the checks
+   are new.
+2. [Check the runner and the limits](unattended.md#check-before-giving-permission).
+   Confirm who controls the next launch. A scheduled job can pick up work
+   as soon as you label it.
+3. Find the `automate` label in `faff labels`. The default is `faff-automate`.
+   Apply it in the tracker to the selected ticket. Its dependencies need
+   their own permission.
+4. [Launch one ticket](unattended.md#authorize-and-launch) using its ID and
+   an attempt limit. Even a named backlog ticket needs the label.
+   Keep `--no-converge` for the trial so work discovered and filed during
+   the run waits for a later opt-in.
 
-The system may recommend a change in eligibility, but it does not set these
-tracker-owned labels itself. The decision to hand over work remains visible in
-the tracker.
+The label makes the ticket eligible. A blocker or an unresolved decision can
+still keep it out of the build queue. A larger budget, a higher appetite
+and a different review skill all leave eligibility unchanged.
 
-## Widen the scope gradually
+## Decide what to automate next
 
-1. Pick one narrow class with good tests and a cheap rollback.
-2. Run a few tickets at L2 and inspect the specifications, changes, and reviews.
-3. Mark that class eligible for L3 when the results justify unattended work.
-4. Read the tracker and run records after each unattended batch.
-5. Add another class only when its own risk and evidence support the change.
+[Check the results](inspect-a-run.md) before adding more tickets. Match
+the changes to the acceptance checks. Count skipped reviews, failed checks
+and decisions that came back to people. If several tickets stop for the
+same reason, fix the missing instruction or test first.
 
-There is no need to move sensitive work. It can remain at L1 while proven work
-runs at L3.
-
-## Three controls
-
-| Control | What it decides |
-|---|---|
-| Per-ticket eligibility | Whether the unattended pipeline may consider the ticket |
-| Project appetite | How much work the pipeline may do before checking back |
-| Routing verdict | Whether the ticket is clear and supported enough to admit |
-
-Eligibility selects the work. Appetite limits its freedom. The routing verdict
-parks work the system cannot confidently call.
-
-Current crank-up sets group work by dependency chain, not by change class. A
-person still applies eligibility to the individual tickets or proposed chain.
-
-For the mechanics of an unattended run, see [Unattended runs](unattended.md).
-For the available settings, see [Configuration](configuration.md).
+Remove the label to exclude a ticket from future pickup. If work has already
+started, check the active run and any open pull request separately. Changing
+a label cannot undo an action the runner has taken.

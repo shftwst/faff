@@ -1,55 +1,54 @@
 # Agent Delivery Evidence spec, v0.3 (current)
 
-v0.3 describes the files a per-PR anchor can hold and gives each one a closed JSON
-Schema, so the bytes can be checked without reading faff's source. It covers the shapes
-the writers produce today, plus the version stamp (`schema_version`) that later slices of
-FAFF-1255 start writing.
+**Status: current.** A pull request anchor is a snapshot of the run evidence
+for one change. Its manifest lists the files the anchor can contain. A
+closed schema defines the accepted fields in each file.
 
-**Status: current.** The per-PR mint refuses, and CI fails, an anchor that does not conform to
-these schemas. FAFF-1287 extended `ac-checklist` in place with the optional `ac_id` and
-`verifications` keys. Changes to v0.3 follow the versioning rule in
-[`verification/evidence/README.md`](../README.md).
-
-`faff evidence validate <anchor-dir>` reads an anchor and reports `pass`, `fail` or `legacy`;
-`faff events anchor` runs the same check on the anchor it is about to commit. Neither changes
-merge-gate routing.
+`faff evidence validate DIR` reads the snapshot and reports `pass`, `fail`
+or `legacy`. `faff events anchor` checks the files before writing the
+snapshot. A schema violation blocks creation. In CI, the default
+`evidence-schema: require` policy fails the check for a schema violation.
+With `report`, the violation produces a warning. Both policies fail on
+integrity errors, such as editing a committed anchor. The merge gate
+makes the merge decision.
 
 ## Contents
 
-| Page | What it holds |
+| File | Contents |
 |---|---|
-| [`anchor-manifest.md`](anchor-manifest.md) | The manifest, the legacy rule and the `faff evidence validate` command |
-| [`evidence-documents.md`](evidence-documents.md) | Each evidence document: writer, shape and the slice that starts stamping it |
-| [`logs.md`](logs.md) | The `events.jsonl` and `declared-effects.jsonl` envelopes and their line validators |
-| [`anchor-manifest.json`](anchor-manifest.json) | The machine-readable manifest |
-| [`schema/`](schema/) | One closed schema per anchor file, plus a valid and an invalid example each |
+| [Anchor manifest](anchor-manifest.md) | Required and optional files, the legacy rule and validator behaviour |
+| [Evidence documents](evidence-documents.md) | Writers, fields and version stamps for individual JSON files |
+| [Logs](logs.md) | Line formats for `events.jsonl` and `declared-effects.jsonl` |
+| [Machine-readable manifest](anchor-manifest.json) | Schema path for each permitted file |
+| [Schemas](schema/) | Closed schemas with valid and invalid examples |
 
-## Self-contained
+## Bundled copy
 
-Every schema the manifest names lives in `schema/`, and manifest paths are relative to the
-manifest's own directory. `verification/` does not ship with the plugin, so a byte-identical
-copy lives at `plugin/skills/faff/contracts/evidence-v0.3/` and the CLI reads that copy. A
-test fails if the two trees differ.
+Manifest paths resolve from this directory. The CLI uses a byte-identical
+copy under `plugin/skills/faff/contracts/evidence-v0.3/`. Tests check that
+copy and three definitions that need to work without external files.
 
-Three schemas restate shapes that live elsewhere, so the bundled copy needs no outside path:
+| Schema | What it repeats |
+|---|---|
+| `chain-head` | The six fields of the v0.2 witness, with nullable types |
+| `producer-pk` | The public producer key from the v0.2 Commissaire format |
+| `holdout-anchored` | The `attestation` object in `holdout-verdict.schema.json` |
 
-- `chain-head` restates v0.2's six keys with typed nullable fields.
-- `producer-pk` restates the Commissaire facade v0.2 `producer-pk`.
-- `holdout-anchored` restates the `attestation` object from `contracts/holdout-verdict.schema.json`.
-
-A test keeps each restatement structurally equal to its source.
+FAFF-1287 extended `ac-checklist` in place with optional `ac_id` and
+`verifications` fields. Earlier checklists can omit both.
+Changes follow the versioning rule in
+[`verification/evidence/README.md`](https://github.com/shftwst/faff/blob/main/verification/evidence/README.md#versioning-policy).
 
 ## Validator keywords
 
-The schemas use the keywords the subset validator supports: `type` (a string or an array of
-names, including `null`), `required`, `properties`, `enum`, `additionalProperties` (`false` or
-a schema), `items`, `minItems`, `pattern` and `discriminator`. No violation message contains a
-data value, so the output of `faff evidence validate` is safe to land in CI logs.
+The validator supports `type` (a name or array of names including `null`),
+`required`, `properties`, `enum`, `additionalProperties` (`false` or a
+schema), `items`, `minItems`, `pattern` and `discriminator`. Violation
+messages omit input values.
 
 ## Examples
 
-Examples for shapes that exist today (run ledger, build progress, chain head, producer key, one
-event line, one declared-effect line per record version) were carried from committed anchors
-and scrubbed: session ids, hostnames, logins and free text are replaced with synthetic values.
-The four shapes with no real instance yet (anchored review verdict, review round, anchored
-spec-review verdict, anchored holdout) are built from the FAFF-1255 design scenarios.
+The ledger, build progress, chain head, producer key and log line examples
+come from stored snapshots. Identifiers, hostnames, logins and free text
+were replaced. Anchored review verdicts, review rounds, spec review and
+holdout examples use design scenarios. They demonstrate file shapes.

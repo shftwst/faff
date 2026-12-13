@@ -1,81 +1,73 @@
-# Why one run continued and another stopped
+# Why a finished run can still need you
 
-This page is for teams deciding whether an unattended run can stop safely. Read
-[Unattended runs at L3](unattended.md) first. Continue with
-[Run unattended work on your own machine](self-hosted-rig.md) when you are ready
-to provide a persistent host.
+One automated run shipped every ticket it admitted. Another reached its
+stopping point before either build began. In both snapshots the owner
+recorded `done`, `faff runcheck` passed and `faff disposition` returned
+`needs-attention`.
 
-These walkthroughs use two real L3 runs from this repository. Both processed an
-automation-eligible queue through prep and admission. One had room in its
-attempt budget and shipped changes. The other reached a zero-attempt ceiling at
-the build-launch gate and stopped.
+Those results describe different parts of the same job.
 
-The runs used the same repository and pipeline, ten days apart. They are not a
-controlled experiment. Their budget settings differ, and that difference is
-where their paths separate.
-
-| Boundary | Continued run | Stopped run |
+| Question | Evidence | What a positive result means |
 |---|---|---|
-| Queue | Automation-eligible tickets | Automation-eligible tickets |
-| Prep and admission | Seven tickets admitted | Two tickets admitted |
-| Attempt ceiling | 500 | 0 |
-| Build launch | Builds started | Refused at the budget gate |
-| Terminal record | Owner `done`; seven tickets shipped | Owner `done`; two tickets `unreached-budget` |
-| Human follow-up | Review parked and unprocessed tickets | Choose a new budget before building the admitted tickets |
+| Did the worker finish? | `owner.status: done` | The worker closed its run. |
+| Is every admitted ticket accounted for? | `runcheck` | Each admitted ticket has a recognised outcome. A budget stop counts. |
+| Is anything waiting for an operator? | `disposition` | The local records show a problem or a decision to follow up. |
+| Did the change work? | Pull request, tests and observations after merge | The available checks support a claim about the behaviour they covered. |
 
-## Walkthrough 1: work was allowed to continue
+## Two real runs, both marked done
 
-The run had a 500-attempt ceiling. Seven tickets completed prep, crossed
-admission, and started builds. For one representative change, the committed
-record contains a completed build, a verified acceptance checklist, and a
-passing review verdict. The pull request merged and the run recorded the ticket
-as shipped.
+The [paired run records](https://github.com/shftwst/faff/blob/main/verification/evidence/paired-run-walkthroughs.md)
+come from the same repository ten days apart. They show how admission
+and permission to start a build can differ.
 
-The run ended with its owner marked `done`. Its build queue was drained, but
-some other tickets had parked at their own decision boundaries and part of the
-prep queue remained for another session. Here, success means all admitted work
-shipped. It does not mean every backlog item was accepted.
+| What the ledger recorded | 24 July 2026 | 3 August 2026 |
+|---|---|---|
+| Tickets admitted to build | 2 | 7 |
+| Attempt limit | 0 | 500 |
+| Admitted tickets at this checkpoint | Both `unreached-budget` | All seven `shipped` |
+| Other tickets | Two routed out | Ten parked |
+| Human follow-up | Decide whether to fund another run | Investigate parked tickets and the recorded abort |
 
-Continuing was justified because the work crossed admission, remained within
-the attempt budget, and presented the required merge-floor records.
+### July's run stopped after admission
 
-## Walkthrough 2: the build launch was refused
+The operator had allowed automation to consider the work. Two tickets
+passed preparation and qualified for the build queue. The next budget
+check found a zero-attempt limit with instructions to escalate.
 
-The second run used the same full unattended pipeline with a zero-attempt
-ceiling. Prep still produced two buildable tickets and admitted them. The next
-budget checkpoint recorded that the attempt ceiling had been reached and chose
-`escalate`.
+Both outcomes were `unreached-budget` at the [checkpoint used in the
+tutorial](first-run.md). A later snapshot from the same run records one
+ticket as `shipped` after the run ended. A decision about retrying either
+ticket needs the latest tracker and repository state.
 
-No build started. The run marked both admitted tickets `unreached-budget`,
-marked its owner `done`, and ended with a budget-escalation reason. The tickets
-remained available for later work.
+The ledger records `budget-escalated(max_attempts)`. It shows which limit
+stopped the run. It cannot tell us who chose that value or whether they
+intended it. Zero is a historical setting here. The current `--max` flag
+requires a positive number, and [prep alone](unattended.md#expand-the-queue)
+has its own option.
 
-Stopping was justified because admission does not override the budget. The run
-did not silently increase its limit or reinterpret the missing allowance as
-permission to build.
+### August's run delivered the admitted work
 
-## Enforced checks and attestations
+The attempt limit left room for all seven builds. For one change, the
+event log records admission at sequence 27, a build start at 31 and
+`shipped` at 38. The pull request confirms a merge. The acceptance
+checklist and review verdict record what the builder and reviewer judged.
 
-The budget gate was binding in the stopped run. The admitted tickets received
-terminal `unreached-budget` outcomes and no build-start event. That is an
-enforced execution decision recorded by the run.
+The ten parked tickets were outside that admitted set. They still appear
+in the report. An earlier `aborted-resumable` marker also remains in the
+ledger alongside the final `done` owner status. The current CLI flags that
+marker independently. Neither check erases the seven merges.
 
-The acceptance checklist and review verdict in the continued run are
-attestations. Their contracts and presence are checked, but their underlying
-judgements remain claims made by their producers. A merged pull request proves
-that a change reached the repository, not that every judgement was correct.
+## What the operator owns
 
-[Inspect the two committed run records](https://github.com/shftwst/faff/blob/main/verification/evidence/paired-run-walkthroughs.md)
-for the run ledgers, event sequences, merge records, verification command, and
-the limits of each evidence type. That page is an explanatory reconstruction;
-its links point to the machine records themselves.
+The operator chooses which tickets may run and how much work to allow.
+The factory records decisions within those limits. A later reviewer can
+compare those records with the change that reached the repository.
 
-## Where human authority remains
+Both stored event chains verify. That establishes the recorded sequence
+against its saved witness. It cannot establish whether a test covered
+the right behaviour. For the [CSV example](unattended.md#run-one-ticket),
+a passing test for an empty result leaves the header in a non-empty export
+unexamined. The ticket requires both.
 
-People set the two inputs that matter here. The `faff-automate` label grants a
-ticket automation eligibility, and the attempt budget limits how far an
-eligible run may go. SuperDomestique does not add the eligibility label itself.
-
-The run may prepare, admit, build, or stop only within those inputs. A person
-can remove eligibility (the `faff-automate` label) or start a later run with
-a new budget. A stopped run does not close unreached tickets.
+To check a job of your own, [review the run](inspect-a-run.md) and
+[verify the evidence](verify-run-evidence.md).

@@ -1,9 +1,14 @@
-# Template overrides
+# Project template reference
 
-Committed template overrides for this repository live here. Files faff reads:
+`faff config templates-path` prints the directory faff checks for shared
+templates. Set `tracking.templates_path` to use a different directory.
 
-- `adr.md`: the ADR section list, read through `faff adr format`.
-- `native-templates.yaml`: the tracker-native template map, written by `faff native-map set`.
-- `<type>.md` (`bug`, `feature`, `spike`, `chore`, `epic`, `default`): the ticket field list for `/faff-jot` and `/faff-plot`.
+| Optional file | Consumer | Purpose |
+|---|---|---|
+| `adr.md` | `faff adr format` | Define the sections of an architecture decision. |
+| `native-templates.yaml` | `faff native-map set` | Map ticket types to templates in the tracker. |
+| `bug.md`, `feature.md`, `spike.md`, `chore.md`, `epic.md` or `default.md` | `/faff:faff-jot` and `/faff:faff-plot` | List fields for a ticket of that type. |
 
-The location is resolved by `faff config templates-path`. No overrides are set here, so every consumer uses its built-in default.
+This repository uses the built-in templates. See
+[project settings](../../docs/guide/configuration.md#record-locations)
+for the other document paths.

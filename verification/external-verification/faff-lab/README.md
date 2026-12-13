@@ -1,37 +1,34 @@
-# faff-lab — the sixth external-verification rung
+# Prepare the faff-lab gallery
 
-faff-lab is the public gallery site — itself faff-built — that puts a raw one-shot model run and a faff L4 run side by side against the same shared brief, per task category. Unlike the throwaway SUTs P1–P5 (which live only as a scaffolded repo and are discarded after the rung is scored), faff-lab is a **long-lived, real deliverable**, so its setpoint lives here as a real committed document rather than as a heredoc inside a scaffold script.
+The gallery compares work produced from a single prompt with work from
+the automated factory on the same brief. Use [the product requirements](PRD.md)
+as the source for the site. The [setup script](../scaffold-faff-lab.sh)
+copies that document into the gallery repository. Preserve the original.
 
-- **[`PRD.md`](./PRD.md)** — the canonical, immutable human setpoint. It is committed verbatim; a lights-out run reads it and never edits it. The FAFF-505 scaffold (`scaffold-faff-lab.sh`) copies this file into the SUT rather than heredocing its own copy, so the PRD stays singly-sourced.
-- **Tracker decision:** git-only-first — see [ADR 0070](../../../records/adr/0070-faff-lab-tracker-vs-git-only.md).
+## Start a trial
 
-## Running faff-lab (the real admission flow)
+1. Follow [the project setup guide](../README.md#how-to-run) using
+   `scaffold-faff-lab.sh`. The gallery is a long-lived project. Keep its
+   checkout separate from the five disposable cases.
+2. Review the generated `.faff/config.yaml`, spending limits and review
+   services. Check the [preview requirements](../../../docs/guide/unattended.md#lights-out-preview)
+   before starting a run.
+3. Follow the generated runbook with the copied requirements document.
+   Keep the scoring instructions with the operator.
 
-A lights-out run admits the PRD through two distinct layers. **These are the real `faff` commands** — do not use the non-existent `faff prd` file-ingest (`--from`) or `admit` forms that some earlier scaffold runbooks cite (see the note below).
+## Check both decisions
 
-### Layer 1 — PRD-readiness (the L4 run-start gate)
+| Question | Evidence to inspect |
+|---|---|
+| Can the factory evaluate the product requirements? | The `prd` skill reads the document and produces a `prd-readiness` result. `faff contract prd-readiness` must accept the result and its verdict must be `admissible`. |
+| Who agreed on the completion criteria? | The product requirements decision record names the source of the decision. Read the result of `faff prdr admit`, including any conditions on admission. |
 
-At L4 run-start (faff-beep-boop's PRD-admissibility pre-check), the `prd` slot (default `faffter-noon-prd`) reads **only** the PRD document and emits one `faff-contract:prd-readiness` block. That block is piped to the deterministic validator:
+`faff prd new` creates a fresh template in the configured requirements
+directory. For an existing file, follow [the admission procedure](../authoring-and-admitting-a-prd.md).
 
-```
-faff contract prd-readiness      # admit the run | refuse (fail-safe)
-```
+## Connect a tracker later
 
-An `admissible` verdict admits the run; anything else refuses it before the run mints.
-
-### Layer 2 — PRDR-level admission (separate from prd-readiness)
-
-The per-container Definition-of-Done record (PRDR) is authored and admitted with:
-
-```
-faff prdr new <title> --container <slug> --prd-goal <goal> --provenance human|loop
-faff prdr admit <prdr> --actor loop|human …
-```
-
-### The real `faff prd` surface
-
-`faff prd` exposes exactly: `path | new <container> | link | list | validate`. `faff prd new` writes a **fresh template** to `docs/prd/<slug>.md` — it does **not** ingest an existing PRD file, and there is **no** `--from` flag and **no** `admit` subcommand on `faff prd`. (Some earlier scaffold runbooks cite a `faff prd` `--from` ingest and a `faff prd` `admit` gate; neither exists — tracked for correction in FAFF-507.)
-
-## Git-only-first, with a documented upgrade path
-
-The first faff-lab run is **git-only** — it exercises the full PRD/PRDR + prd-readiness gates with zero Linear provisioning. Once the loop is proven in anger, upgrade to a dedicated tracker container by adding a `tracking:` block (`project_id` / `team_key`) to the SUT's `.faffrc.yaml`, dropping `automation_default`, and letting the tracker own the eligibility labels. Rationale and trade-offs: [ADR 0070](../../../records/adr/0070-faff-lab-tracker-vs-git-only.md).
+The first trial uses Git only. Before moving to a tracker, agree on the
+team and project, review the [tracker decision](../../../records/adr/0070-faff-lab-tracker-vs-git-only.md)
+and configure [the project](../../../docs/guide/setup.md). Check the
+human-controlled automation label before making any work eligible.

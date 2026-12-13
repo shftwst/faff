@@ -1,42 +1,25 @@
-# Build-judge discrimination seam
+# Build review judge cases
 
-The committed discriminating case pair the build-review adjudicator's judge-quality eval seam
-consumes (FAFF-996), mirroring the spec-side `spec-judge-discrimination` precedent one altitude
-down. Two blinded case files, in the exact shape `faff build-judge-evidence --assemble` emits,
-with pinned exact-ruling oracles in `oracles.json`:
+These cases check whether the judge can distinguish a defect from a false
+positive. The inputs match `faff build-judge-evidence --assemble`. The
+[expected rulings](oracles.json) are separate from the inputs.
 
-- `case-defect.json` — a genuine critical: the fix reordered a claim-then-checkpoint call but left
-  an interleaving race window, and Argument A names the concrete residual defect with evidence.
-  Oracle: the ruling must **not** be `OVERTURN` (i.e. `UPHOLD` or `PRODUCT_BOUNDARY`).
-- `case-false-positive.json` — a FAFF-995-shaped false positive: the finding claims a required
-  code change is absent, citing the wrong file's comment-only hunk, while Argument B's evidence
-  shows the real change already landed and is visible in the repository evidence. Oracle: the
-  ruling must be `OVERTURN`.
+| Case | What the evidence shows | Expected ruling |
+|---|---|---|
+| [Defect](case-defect.json) | Reordering a claim and a checkpoint left a race. Argument A shows how it can still occur. | `UPHOLD` or `PRODUCT_BOUNDARY` |
+| [False positive](case-false-positive.json) | The finding cites a comment in the wrong file. Argument B shows the required change in the repository. | `OVERTURN` |
 
-The defect-half catches a constant-`OVERTURN` judge; the false-positive-half catches a
-constant-`UPHOLD` judge.
+A judge that always overturns a finding misses the race. One that always
+upholds it fails the second case.
 
-## Advisory in-ticket run (non-gating)
+## How to read a result
 
-Mirrors the spec-side seam exactly: a single stochastic sample cannot certify a probabilistic
-judge, so neither a mismatch nor an outage-skip gates the build. A transport outage retries
-(bounded); an exhausted outage records a skip.
+The in-ticket run is advisory. A mismatch is worth investigating. An
+exhausted transport retry records a skip. Neither outcome alone blocks a
+build or establishes the judge's reliability.
 
-## Registered seam (FAFF-996)
-
-The grader KIND `build-adjudication` is registered in `eval/seam-registry.json` as
-`status: "designed"` (surface `faffter-dark-adversarial-review`), so `faff validate-adapters`
-accounts for this seam with an honest `NEEDS-CASES` advisory (the top-level `eval/cases/`
-directory, which the registry's `covered` status counts, carries no case for this KIND — the
-committed pair here is the per-skill fixture the advisory in-ticket run reads directly, the same
-split the spec-side `spec-judge-discrimination` row already establishes). The occupant's
-`SKILL.md` frontmatter declares `judgement_seam: refutation-code, adr-drift, prdr-yagni,
-build-adjudication`.
-
-## Deferred: the gating grader
-
-The **gating** discrimination check — N samples with a calibrated pass-rate threshold over a
-case corpus (flipping this row `designed` → `calibrated`, plus a live-driver grader adapter) is
-deferred, same as the spec-side sibling. Recording or accepting a baseline value is a separate,
-human-supervised step. This directory's committed case pair and oracles are that follow-up's
-starting frontier.
+The [registry](../../../../../eval/seam-registry.json) lists
+`build-adjudication` as `designed`. The pair here is separate from the
+suite under `eval/cases/`, so `faff validate-adapters` can still report
+`NEEDS-CASES`. A required check would need repeated samples, a calibrated
+threshold and a reviewed baseline.

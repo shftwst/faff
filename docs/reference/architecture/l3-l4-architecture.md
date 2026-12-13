@@ -1,49 +1,41 @@
-# L3 vs L4 — architecture, control flow, and isolation
+# Automated runs and isolation
 
-Two reference diagrams for how the current `faff` implementation runs L3 and L4. Rendered SVGs live beside this file.
+Both forms of automation use the same delivery loop. The operator sets the
+scope and limits, the factory admits eligible work and the dispatcher records
+one outcome per admitted ticket. The [agent lanes](../../guide/architecture.md)
+describe who builds, who checks the evidence and who can merge.
 
-For the responsibility split beneath these levels, see [Execution and governance](../../concept/execution-and-governance.md). It distinguishes probabilistic execution, objective conformance, subjective judgement, retained human authority, and the current factory-to-governance dependency direction.
+## What changes in the lights-out preview
 
-> These are **design references**, not runtime prose — they cite tickets/ADRs for provenance (allowed under `docs/` outside `docs/guide/`).
-
-## 1. `l3-l4-architecture.svg` — the loop at L3 and L4
-
-The delivery loop, the three agent lanes, and the control flow — with L4 shown as **L3 + four additions**.
-
-- **L3 · on the loop** (`/faff-beep-boop`) — the orchestrator drains the queue unattended and **parks** anything it can't call. The safety net is mechanical (park protocol + run-ledger + `runcheck` + Stop-hook), not human vigilance. Review is a single senior pass (swappable to adversarial). Ends on queue-drained / all-parked / budget-hit.
-- **L4 · out of the loop** (lights-out) — L3's whole loop, moved **inside the cage**, plus:
-  1. a **fail-closed preflight** (container contained · spend/time budget ceiling set — a count-cap alone is refused · adversarial review + spec_review reachable · dial-coherence · 8 guardrail contracts · floor);
-  2. **adversarial** review & spec-review (a second opinion that can't collude);
-  3. the **code-blind holdout** evaluator lane (a judge that can't see the code);
-  4. **Sentry** — a live derailment watcher that can't be reached by what it watches.
-
-### The three lanes (isolation by construction)
-| Lane | Sees | Isolation |
+| Decision | Ordinary automated run | Lights-out preview |
 |---|---|---|
-| **Orchestrator** | tracker · human · read-only code | — (the main process) |
-| **Implementor** | full codebase R/W · spec · **no tracker** | throwaway subagent + git worktree; returns only `{issue, outcome, pr}` |
-| **Evaluator** (L4) | running env + spec · **no codebase** | fresh process, code-blind |
+| Who starts it? | The operator or a scheduled job invokes [`faff-beep-boop`](../../guide/unattended.md#authorize-and-launch). The Claude Code marketplace command is `/faff:faff-beep-boop`. | `faff lights-out --check` checks readiness only. A successful `faff lights-out` launch creates the run directory to pass to the same skill. |
+| What limits the work? | The operator can cap attempts, time or spend and can defer follow-up work. | A time or spend limit is required. An attempt limit alone is insufficient. The run always considers follow-up work. |
+| What happens when review is unavailable? | The factory asks for independent review by default. An outage can leave a recorded skip and still permit a merge. | Preflight requires the independent reviewers. A mandatory review outage can hold or park work. |
+| What does the evaluator check? | A normal build supplies acceptance and review evidence. | The evaluator exercises the running change against the full spec. The recorded holdout posture determines what the merge gate enforces. |
+| Who acts on a sentry intervention? | The operator sees advice. With `autonomous.unattended` enabled, the runner acts on a pause or abort. | The runner acts on a pause or abort. |
+| How does work end? | Usually `faff run-done` assesses progress. A tracker run with convergence disabled can stop at an empty queue. | `faff run-done` also checks the product requirements and escalated limits. An empty queue alone cannot establish completion. |
 
-## 2. `l4-container-permission-model.svg` — what's a container vs. a context
+For launch conditions, refusal reasons and recovery, see
+[run the factory](../../guide/unattended.md#lights-out-preview).
 
-Answers "who launches what, and who could escape".
+## Which boundary protects what
 
-- There is **one** OS container at L4: the human-launched **`claude-box`** (grants no-human-stop + host isolation — the blast-radius cage, ADR-0010). **faff runs inside it, asserts it via `faff container-check`, and REFUSES if absent — but never launches a container and never self-grants the escape.**
-- The lanes inside are **context-isolated, not container-isolated** — orchestrator (main process), implementor (subagent + worktree), evaluator (fresh process, code-blind *by convention*). All share claude-box's one permission envelope.
-- The **only** containers faff launches are the **SUT env** — the `env` slot's `docker compose up` stands up the system under test (app · postgres · …), which needs a docker engine **inside** claude-box, and is torn down every path. The evaluator reaches it by **endpoint URL only**.
-
-### The known gap
-The evaluator's code-blindness is a **context convention** today, not a **wall**. Making it a wall (its own sandbox where the codebase is physically unreadable) is **FAFF-276**. Generalising that to **per-lane containers + the outer orchestration layer that launches them** (which faff asserts-but-never-builds) is a separate, tracked design concern — see the multi-cage-L4 ticket relating FAFF-42 / 276 / 225 / 32 / 73.
-
-## Where each piece is tracked
-| Concept | Ticket |
+| Boundary | What to verify |
 |---|---|
-| Container = the blast-radius cage (ADR-0010) | FAFF-42 (Done) |
-| Build context-isolation (orchestrator holds only the ledger) | FAFF-201 (Done) |
-| Lights-out runner (in-container L4 entry) | FAFF-225 (Done) |
-| Code-blind holdout wired into a run + enforced | FAFF-309 (Done) · dial-coherence FAFF-298 (Done) · level-scoped appetite FAFF-308 (Done) |
-| Evaluator **hard** sandbox (code physically unreadable) | FAFF-276 |
-| Lane→secret visibility | FAFF-32 · FAFF-104 |
-| Isolation as a declared field | FAFF-73 |
-| Sentry (derailment kill-switch · corrective authority) | FAFF-49 (shipped) · FAFF-278 |
-| L4 governance (run-done terminates · Sentry interrupts · budget backstops) | FAFF-312 |
+| Host and runner | The operator supplies the runner environment. Inspect mounts, credentials and network access. A passing `faff container-check` covers only its own probes. |
+| Parallel builds | Each build has a worktree. This separates edits. Workers on a shared host can still share access to credentials and files. |
+| Evaluator | The intended inputs are the full spec and a running feature. Check `lane-boundary.json`, launcher evidence and `holdout_posture` before claiming the evaluator could not read the implementation. |
+| Application under test | The `env` slot can launch Docker Compose services. The `transport` slot supplies the evaluator's path to the service. These containers host the application. |
+| Signing authority | Identify who held the signing key when the action was approved. A key held by the runner gives less independent evidence than one held by a separately controlled governor. |
+
+See [holdout evidence](../../guide/architecture.md#how-much-does-a-holdout-prove)
+and [who can approve a change](../../concept/execution-and-governance.md).
+
+## Earlier design drawings
+
+The [delivery loop](l3-l4-architecture.svg) and
+[container permissions](l4-container-permission-model.svg) show an earlier
+design with numeric labels, a single reviewer and one shared environment.
+Use the [skills reference](../../guide/skills.md#factory-settings) for the
+current defaults and the run's own records for evidence of isolation.

@@ -86,24 +86,18 @@ A request arising after its batch closes gets a separate dispatch. On a failed o
 
 ### Calibration log
 
-Captures evidence about over-cautious parks, wrong inferences, and post-merge reverts so the resolve-attempt rules and verdict gates can evolve with data.
+Append evidence to `.faff/calibration/<directory>/<issue-id>.md`:
 
-**Capture points (append-only):**
-
-| Event | Path | Captured |
+| Event | Directory | Record |
 |---|---|---|
-| Autonomous-park then interactive-complete-no-questions | `.faff/calibration/over-cautious-parks/<issue-id>.md` | Park reason, root-cause class, what the interactive resolution actually was (read from the commit / PR) |
-| Autonomous-resolve-attempt then human-overrode | `.faff/calibration/wrong-inferences/<issue-id>.md` | Original marker, inferred answer, human's correction |
-| Autonomous-shipped then post-merge-reverted within 7 days | `.faff/calibration/post-merge-reverts/<issue-id>.md` | Shipped commit SHA, revert commit SHA, the diff between them, any comments on the revert |
-| Appetite-influenced decision (at `appetite: high`, autonomous proceeded on `confidence: medium` or widened-threshold resolve-attempt) | `.faff/calibration/appetite-decisions/<issue-id>.md` | The verdict, the spec marker, the inferred answer, the audit-trail comment posted, and the merge outcome (pass / human-overrode / post-merge-reverted) once known. Pairs with the wrong-inferences and post-merge-reverts captures above for the cross-cut "is `high` over-shooting?" tidy signal. |
-| Medium-confidence held for human (at `appetite: low`/`medium`, a `confidence: medium` spec was attached + surfaced, not built) | `.faff/calibration/held-decisions/<issue-id>.md` | The verdict, the spec marker + thin area, the appetite at the time, and the human's eventual resolution (resolved-as-flagged / changed-direction / waved-through-no-change) once known. The symmetric counterpart to `appetite-decisions` — pairs with it for the cross-cut "is `low`/`medium` *under*-shooting — holding things the human just rubber-stamps?" tidy signal. |
+| Autonomous park completed interactively without questions | `over-cautious-parks` | Park reason, root cause and actual resolution from commit or PR |
+| Human overrides an autonomous resolve-attempt | `wrong-inferences` | Original marker, inferred answer and correction |
+| Autonomous shipment reverted within 7 days | `post-merge-reverts` | Shipped and revert SHAs, their diff and revert comments |
+| High appetite proceeds on medium confidence or widens the resolve threshold | `appetite-decisions` | Verdict, spec marker, inference, audit comment and eventual outcome (pass / human-overrode / post-merge-reverted) |
+| Low or medium appetite attaches and surfaces a medium-confidence spec without building | `held-decisions` | Verdict, spec marker, thin area, appetite and eventual resolution (resolved-as-flagged / changed-direction / waved-through-no-change) |
 
-**Synthesis and surfacing.** Every `/faff-tidy` run (or the equivalent step within `/faff-wtf` when no tidy ran this pass) reads the calibration log and surfaces patterns when they cross a threshold:
+Every tidy pass (or wtf if tidy did not run this pass) surfaces ≥4 events with the same root cause within 14 days. The separate repeat-park threshold for demoting Todo to Backlog is 3+ parks in 21 days. Both thresholds are fixed. Compare high-appetite decisions with overrides and reverts for overreach, and held decisions with eventual resolutions for unnecessary holds.
 
-> _Calibration signal:_ Your autonomous mode parked 4 issues in the last 14 days flagged `needs-decision-first` on `Punt: pino vs winston`. All 4 completed interactively without questions. The codebase has used pino since SHF-92 shipped (3 months ago). Consider: (a) extending the resolve-attempt rules to recognise this pattern, (b) running `/faff-prep --refresh` on the affected issues to update their specs with `Chosen: pino`, or (c) ignore — no change.
+Show the pattern, evidence and options. For example, four parks over logger choice all finished without questions after the project adopted pino. Suggest recognizing the precedent, refreshing affected specs with `/faff-prep --refresh`, or leaving the rules alone.
 
-Surfaced signals are **advisory** — they suggest a fix but never auto-apply rule changes.
-
-**Critical invariant.** The calibration log is **append-only and never authoritative**. A skill never reads calibration to make a current decision; only humans (or the skills' future iterations) read it to evolve the rules.
-
-**Threshold (fixed):** surface ≥4 same-root-cause events within 14 days; demote repeat-parked Todo to Backlog at 3+ parks in 21 days. These are built-in defaults, not config knobs; signals remain advisory for human action. Automatic appetite/spec/resolve-rule tuning, including evaluator business-value/QA evidence beyond parks/reverts, is an unbuilt L4 capability requiring the evaluator lane.
+Calibration is append-only and advisory. Never use it to decide a current issue or automatically change rules. Automatic appetite, spec or resolve-rule tuning using evaluator business-value or QA evidence remains unimplemented and requires the evaluator lane.

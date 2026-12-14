@@ -319,7 +319,7 @@ Never key the unattended run on `verif.legs.holdout` — hard-zeroed unattended 
 
 Run after AC verification and before PR open, in every mode. Review the branch/diff against the fetched remote default, never stale local `main`. Finalise ADRs before capture as below. Only `pass` opens a PR; review-fix iterations remain pre-PR. Human review and passing tests never replace this step. Step 0 requires its todo, Step 10 requires its verdict and Step 11 checks before prompting.
 
-For Phase-2 criticals retain round 1 or the resumed `next_round`. Resolve `faff config get slots.review` per gateway → **Sibling-skill invocation**. Invoke the Skill tool with the diff path and hash, `$base` as `remote_base`, run directory, issue, spec, test results and Step 8 AC checklist. Use absolute paths. Forward both signals:
+For Phase-2 criticals retain round 1 or the resumed `next_round`. Resolve `faff config get slots.review` per gateway → **Sibling-skill invocation**. Invoke the Skill tool with the returned `diff_file`, `diff_hash`, `remote_base` (keep as `$base` for Step 9b), run directory, issue, spec, test results and Step 8 AC checklist. Use absolute paths. Forward both signals:
 
 - **`autonomous`** comes from graft's invocation mode. Forward true for any autonomous graft (including every beep-boop-dispatched L3/L4 build), false interactively or if unresolvable. On `autonomous:true`, the adversarial reviewer escalates a Phase-2 `critical` to `needs-human` and loudly annotates a full-chain outage. Both are advisory interactively.
 - **`lights_out`** is the same `$lights_out` (`level:"L4"`) resolved for Step 10's holdout gate, default false. Forward it for L4-specific review (`autonomous ∧ lights_out`). The adversarial helper derives mandatory chain-outage `--lights-out` from `$run_dir`'s `run-ledger.json` (`level:"L4"`). Never translate the forwarded signal into that flag.
@@ -340,17 +340,15 @@ Only an attended run reads `verification.*`. An unattended L3 or L4 run resolves
 
 **Acting invariant.** An interactive floor result is *reported*, never acted on: the merge-gate auto-merge interlock and the autonomous auto-park stay gated on the unattended signal, unchanged. Enabling a leg never mints or escalates a ledger, so appetite, eligibility, and the four autonomous parks are untouched.
 
-**Remote-backed review diff.** In every mode, finalise implementation ADRs before capturing review input. Apply Step 4's governed file-write record. The resolver fetches the remote default (local default in git-only mode). Stop on failure. After finalisation, capture and review the new head; CI must also cover it.
+**Remote-backed review diff.** Apply Step 4's governed write rule. Use the invocation's `$autonomous` boolean and a new private path. In one request run this block once in the worktree, then check live git, worktree and any existing PR against its receipt. Only a post-capture check counts. Stop on error or mismatch.
 
 ```bash
-base=$(bash "$graft_skill_dir/remote-diff-base.sh") || exit 1
-"$faff" adr finalize --base "$base" --issue "$issue" || exit $?
-git diff "$base...HEAD" > "$diff_file" || exit 1
-cur_hash=$(node -e 'process.stdin.pipe(require("node:crypto").createHash("sha256").setEncoding("hex")).pipe(process.stdout)' < "$diff_file") || exit 1
+bash "$graft_skill_dir/review-input.sh" "$faff" "$issue" "$autonomous" "${run_dir:-}" "$diff_file" || exit $?
 ```
-**Heartbeat ticks (autonomous only).** Review's different, slower adversarial LLM can run for minutes without ledger writes. Tick **`faff heartbeat "$run_dir" --unit <issue>`** at review **entry**, **between** adversarial Phase-1/Phase-2 calls, and **after** the verdict; tick **before and after** an L4 holdout eval. This sanctioned path is a soft no-op outside a run. Pass the `BuildDispatch`'s explicit `$run_dir`, never "latest run"; every mode passes the current `--unit <issue>` as in Step 7.5. Each tick resets age to ~0, bounding it by one blocking adversarial phase, well under 900s.
 
-**Autonomous review resume.** Run `faff review-progress resume "$run_dir" <ISSUE> --diff-hash "$cur_hash"` from the worktree. Reconcile its hint with observed git, PR and worktree state. Interactive review skips checkpoints.
+The helper fetches the default (local in git-only mode), runs `faff adr finalize` and captures `diff_file`. Review precedes PR creation. Step 10 requires CI on the reviewed head. Interactive review skips checkpoints.
+
+**Automated review.** The helper ticks before ADR work and returns `action`. Do not call the entry heartbeat, hash or resume lookup separately. Run `faff heartbeat "$run_dir" --unit "$issue"` between adversarial phases, after the verdict and before and after lights-out holdout evaluation. Use the dispatched directory and unit (Step 7.5).
 
 - `fresh` runs the review from Phase 1. `phase2` forwards the trusted skip-Phase-1 hint for bounded Phase 2.
 - `dispose-findings` reads `findings_ref` and resumes disposition and the usual merge gate.

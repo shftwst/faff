@@ -56,19 +56,23 @@ function extractBlock(md, heading) {
 const MD = readFileSync(SKILL_MD, "utf8");
 const REVIEW_BLOCK = extractBlock(MD, "Remote-backed review diff");
 
-// Run an extracted block with an appended `echo "$<var>"`, capturing that variable's value from the
-// last stdout line. env supplies the placeholders the block references ($branch, $diff_file).
-function runBlock(block, cwd, echoVar, env) {
-  const script = `${block}\necho "$${echoVar}"`;
+// Run the skill verbatim. Only stdout survives a shell call.
+function runBlock(block, cwd, env) {
+  const script = block;
   const r = spawnSync("bash", ["-c", script], {
     cwd,
     encoding: "utf8",
     // graft_skill_dir is the faff-graft skill dir the blocks resolve remote-diff-base.sh under
     // (in a real graft run the skill knows its own dir, resolved as in Step 3).
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", graft_skill_dir: GRAFT_SKILL_DIR, faff: FAFF_BIN, issue: "TT-1", ...env },
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", graft_skill_dir: GRAFT_SKILL_DIR, faff: FAFF_BIN, issue: "TT-1", autonomous: "false", ...env },
   });
-  assert.equal(r.status, 0, `block for $${echoVar} exited non-zero: ${r.stderr}`);
-  return { value: r.stdout.trim().split("\n").pop().trim(), stdout: r.stdout };
+  assert.equal(r.status, 0, r.stderr);
+  const handoff = JSON.parse(r.stdout);
+  assert.equal(handoff.diff_file, env.diff_file);
+  assert.equal(handoff.head, git(cwd, 'rev-parse', 'HEAD').trim());
+  assert.equal(handoff.base_sha, git(cwd, 'rev-parse', handoff.remote_base).trim());
+  assert.equal(handoff.action, undefined);
+  return handoff;
 }
 
 function rmParent(parent) {
@@ -136,11 +140,12 @@ test('the executed review block captures the final Accepted ADR head', () => {
   try {
     mkdirSync(path.join(fx.work, 'docs/adr'), { recursive: true });
     commitFile(fx.work, 'docs/adr/0001-queue.md', '# ADR 0001 - Queue\n\n- **Status:** Proposed\n- **Date:** 2026-12-06\n- **Issue:** TT-1\n- **Acceptance:** Implementation merge\n\n## Context\nRetry work.\n\n## Decision\nUse a queue.\n\n## Consequences\nJobs are durable.\n', 'Record implementation decision');
-    const review = runBlock(REVIEW_BLOCK, fx.work, 'cur_hash', { branch: fx.branch, diff_file: diffFile });
+    const review = runBlock(REVIEW_BLOCK, fx.work, { branch: fx.branch, diff_file: diffFile });
+    assert.deepEqual(review.accepted, ['docs/adr/0001-queue.md']);
     const captured = readFileSync(diffFile, 'utf8');
     assert.match(captured, /\+- \*\*Status:\*\* Accepted/);
     assert.doesNotMatch(captured, /\+- \*\*Status:\*\* Proposed/);
-    assert.equal(review.value, createHash('sha256').update(captured).digest('hex'));
+    assert.equal(review.diff_hash, createHash('sha256').update(captured).digest('hex'));
     assert.match(git(fx.work, 'log', '-1', '--format=%B'), /Signed-off-by:/);
   } finally { rmParent(fx.parent); }
 });
@@ -151,16 +156,17 @@ test("review, worktree checkpoint, and worktree ensure share one remote-based di
   const fx = setupFixture("trunk");
   const diffFile = path.join(fx.parent, "review.diff");
   try {
-    // Review block: captures the diff once to $diff_file and hashes those exact bytes into cur_hash.
-    const review = runBlock(REVIEW_BLOCK, fx.work, "cur_hash", { branch: fx.branch, diff_file: diffFile });
+    // Review block: captures the diff once to $diff_file and hashes those exact bytes into diff_hash.
+    const review = runBlock(REVIEW_BLOCK, fx.work, { branch: fx.branch, diff_file: diffFile });
     assert.ok(existsSync(diffFile), "review block must write the captured diff to $diff_file");
+    assert.equal(review.remote_base, "origin/trunk");
     const captured = readFileSync(diffFile, "utf8");
     // The remote-only sibling (B) is excluded; the feature commit (C) is included.
     assert.ok(captured.includes("C.txt"), "captured review diff must include the feature commit's file (C.txt)");
     assert.ok(!captured.includes("B.txt"), "captured review diff must EXCLUDE the remote-only sibling (B.txt)");
-    // cur_hash is the digest of those exact bytes (no second git diff).
+    // diff_hash is the digest of those exact bytes (no second git diff).
     const expected = createHash("sha256").update(captured).digest("hex");
-    assert.equal(review.value, expected, "cur_hash must be the sha256 of the captured diff file");
+    assert.equal(review.diff_hash, expected, "diff_hash must be the sha256 of the captured diff file");
 
     const step8b = MD.slice(MD.indexOf("**Step 8b:"), MD.indexOf("**Step 8c:"));
     assert.match(step8b, /cd -- "\$wt" && "\$faff" worktree checkpoint --build-complete "\$publish" [^`]*--branch "\$branch"/);
@@ -169,7 +175,7 @@ test("review, worktree checkpoint, and worktree ensure share one remote-based di
     const checkpoint = runFaff(fx, ["worktree", "checkpoint", "--run-dir", runDir, "--issue", "FAFF-9", "--branch", fx.branch, "--head", fx.shaC]);
     assert.equal(checkpoint.status, 0, checkpoint.stderr);
     const record = JSON.parse(readFileSync(path.join(runDir, "FAFF-9", "build-progress.json"), "utf8"));
-    assert.equal(record.build.diff_hash, review.value, "the checkpoint must hash the same bytes the reviewer received");
+    assert.equal(record.build.diff_hash, review.diff_hash, "the checkpoint must hash the same bytes the reviewer received");
 
     // Free the branch from the main checkout before worktree ensure recreates it.
     git(fx.work, "checkout", "-q", "--detach");
@@ -178,7 +184,7 @@ test("review, worktree checkpoint, and worktree ensure share one remote-based di
     assert.equal(fromBuildProgress.cause, "checkpoint-match");
     assert.equal(git(fromBuildProgress.wt, "rev-parse", "HEAD").trim(), fx.shaC, "the resumed worktree is at the feature tip");
     git(fx.work, "worktree", "remove", "--force", fromBuildProgress.wt);
-    const fromReview = ensureFromCheckpoint(fx, mkdtempSync(path.join(fx.parent, "run-")), review.value);
+    const fromReview = ensureFromCheckpoint(fx, mkdtempSync(path.join(fx.parent, "run-")), review.diff_hash);
     assert.equal(fromReview.mode, "resumed", `a checkpoint with the review hash must resume: ${JSON.stringify(fromReview)}`);
     git(fx.work, "worktree", "remove", "--force", fromReview.wt);
     const other = ensureFromCheckpoint(fx, mkdtempSync(path.join(fx.parent, "run-")), createHash("sha256").update(`${captured}\n`).digest("hex"));
@@ -189,13 +195,168 @@ test("review, worktree checkpoint, and worktree ensure share one remote-based di
   }
 });
 
+function reviewEntry(fx, diff_file, env = {}) {
+  return spawnSync('bash', ['-c', REVIEW_BLOCK], {
+    cwd: fx.work, encoding: 'utf8',
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', graft_skill_dir: GRAFT_SKILL_DIR,
+      faff: FAFF_BIN, issue: 'TT-1', diff_file, autonomous: 'false', run_dir: '', ...env },
+  });
+}
+
+test('autonomous review entry ticks the dispatched unit before finalisation and resumes on exact bytes', t => {
+  const fx = setupFixture('trunk');
+  t.after(() => rmParent(fx.parent));
+  const run = mkdtempSync(path.join(fx.parent, 'run-'));
+  writeFileSync(path.join(run, 'run-ledger.json'), JSON.stringify({ owner: { status: 'running' } }));
+  const unit = path.join(run, 'heartbeat.TT-1');
+  const faff = path.join(fx.parent, 'verify-tick');
+  writeFileSync(faff, '#!/bin/bash\nif [[ $1 = adr && ! -s "$run_dir/heartbeat.TT-1" ]]; then exit 1; fi\nexec "$cli" "$@"\n', { mode: 0o700 });
+  const env = { run_dir: run, autonomous: 'true', faff, cli: FAFF_BIN };
+  const read = (file, expected) => {
+    const diff = path.join(fx.parent, file);
+    const r = reviewEntry(fx, diff, env);
+    assert.equal(r.status, 0, r.stderr);
+    const handoff = JSON.parse(r.stdout);
+    assert.equal(handoff.action, expected);
+    assert.equal(handoff.diff_hash, createHash('sha256').update(readFileSync(diff)).digest('hex'));
+    assert.ok(existsSync(unit));
+    return handoff.diff_hash;
+  };
+  const hash = read('first.diff', 'fresh');
+  const write = runFaff(fx, ['review-progress', 'write', run, 'TT-1', '--phase1-pass', '--diff-hash', hash]);
+  assert.equal(write.status, 0, write.stderr);
+  assert.equal(read('same.diff', 'phase2'), hash);
+  commitFile(fx.work, 'later.txt', 'later', 'new content');
+  assert.notEqual(read('changed.diff', 'fresh'), hash);
+  const out = path.join(fx.parent, 'invalid.diff');
+  for (const options of [{ autonomous: 'true' }, { autonomous: '' }, { autonomous: undefined }, { autonomous: 'sure' }, { issue: '../other' }]) {
+    assert.notEqual(reviewEntry(fx, out, options).status, 0);
+    assert.equal(existsSync(out), false);
+  }
+});
+
+for (const mode of ['interactive', 'automated']) {
+  test(mode + ' review uses the commit accepting the ADR and discards any earlier pass', t => {
+    const fx = setupFixture();
+    t.after(() => rmParent(fx.parent));
+    const file = 'docs/adr/0001-decision.md';
+    mkdirSync(path.join(fx.work, 'docs/adr'), { recursive: true });
+    const before = commitFile(fx.work, file, [
+      '# ADR 0001 - Queue', '', '- **Status:** Proposed', '- **Date:** 2026-12-06',
+      '- **Issue:** TT-1', '- **Acceptance:** Implementation merge', '',
+      '## Context', 'Delay retries.', '', '## Decision', 'Use a queue.', '',
+      '## Consequences', 'Retry work.', '',
+    ].join('\n'), 'Implement queue');
+    const old = createHash('sha256').update(git(fx.work, 'diff', 'origin/main...HEAD')).digest('hex');
+    const run = mkdtempSync(path.join(fx.parent, 'run-'));
+    writeFileSync(path.join(run, 'run-ledger.json'), JSON.stringify({ owner: { status: 'running' } }));
+    const write = runFaff(fx, ['review-progress', 'write', run, 'TT-1', '--phase1-pass', '--diff-hash', old]);
+    assert.equal(write.status, 0, write.stderr);
+    const out = path.join(fx.parent, 'review.diff');
+    const result = reviewEntry(fx, out, { autonomous: String(mode === 'automated'), run_dir: run });
+    assert.equal(result.status, 0, result.stderr);
+    const receipt = JSON.parse(result.stdout);
+    assert.notEqual(receipt.head, before);
+    assert.equal(receipt.head, git(fx.work, 'rev-parse', 'HEAD').trim());
+    assert.deepEqual(receipt.accepted, [file]);
+    assert.equal(receipt.action, mode === 'automated' ? 'fresh' : undefined);
+    assert.equal(existsSync(path.join(run, 'heartbeat.TT-1')), mode === 'automated');
+    const captured = readFileSync(out, 'utf8');
+    assert.equal(captured, git(fx.work, 'diff', 'origin/main...HEAD'));
+    assert.match(captured, /Status:\*\* Accepted/);
+    assert.notEqual(receipt.diff_hash, old);
+    assert.equal(receipt.diff_hash, createHash('sha256').update(captured).digest('hex'));
+  });
+}
+
+test('the review receipt supplies the next shell with the exact file, digest and both refs', t => {
+  const fx = setupFixture('trunk');
+  t.after(() => rmParent(fx.parent));
+  const file = path.join(fx.parent, 'review with spaces.diff');
+  const captured = reviewEntry(fx, file);
+  assert.equal(captured.status, 0, captured.stderr);
+  const receipt = JSON.parse(captured.stdout);
+  assert.equal(receipt.action, undefined);
+  assert.equal(receipt.head, git(fx.work, 'rev-parse', 'HEAD').trim());
+  assert.equal(receipt.base_sha, git(fx.work, 'rev-parse', 'origin/trunk').trim());
+  assert.equal(receipt.diff_file, file);
+  assert.equal(receipt.diff_hash, createHash('sha256').update(readFileSync(file)).digest('hex'));
+  assert.equal(receipt.remote_base.replace(/^origin\//, ''), 'trunk');
+  const exceptions = readFileSync(path.join(GRAFT_SKILL_DIR, 'references', 'review-exceptions.md'), 'utf8');
+  assert.match(exceptions, /build-review-round record .*--diff-hash <diff_hash>/);
+  assert.doesNotMatch(exceptions, /\$cur_hash/);
+  assert.match(MD, /remote_base.{0,60}\$base/);
+});
+
+for (const change of ['head', 'base', 'out', 'failure']) {
+  test('review refuses a change during ADR finalisation, ' + change, t => {
+    const fx = setupFixture('trunk');
+    t.after(() => rmParent(fx.parent));
+    const faff = path.join(fx.parent, 'faff');
+    const out = path.join(fx.parent, 'review.diff');
+    writeFileSync(faff, [
+      '#!/bin/bash', 'set -e', '"$cli" "$@"',
+      'case "$event" in',
+      '  head) git commit -qm other --allow-empty ;;',
+      '  base) git update-ref refs/remotes/origin/trunk refs/heads/trunk ;;',
+      '  out) echo keep > "$diff_file" ;;',
+      '  failure) exit 1 ;;', 'esac', '',
+    ].join('\n'), { mode: 0o700 });
+    const result = reviewEntry(fx, out, { faff, cli: FAFF_BIN, event: change });
+    assert.notEqual(result.status, 0);
+    assert.equal(result.stdout, '');
+    if (change === 'out') assert.equal(readFileSync(out, 'utf8'), 'keep\n');
+    else assert.equal(existsSync(out), false);
+    if (change === 'head' || change === 'base') assert.match(result.stderr, /HEAD or base changed/);
+  });
+}
+
+test('resume cannot publish a stale or incomplete review handoff', t => {
+  const fx = setupFixture('trunk');
+  t.after(() => rmParent(fx.parent));
+  const run = mkdtempSync(path.join(fx.parent, 'run-'));
+  writeFileSync(path.join(run, 'run-ledger.json'), JSON.stringify({ owner: { status: 'running' } }));
+  const faff = path.join(fx.parent, 'observe-resume');
+  writeFileSync(faff, [
+    '#!/bin/bash', 'set -e',
+    'if [[ "$1 $2" == "review-progress resume" ]]; then',
+    '  case "$event" in',
+    '    head) git commit -qm other --allow-empty ;;',
+    '    base) git update-ref refs/remotes/origin/trunk refs/heads/trunk ;;',
+    '    invalid) echo "{}"; exit 0 ;;',
+    '    failure) exit 2 ;;',
+    '  esac',
+    'fi',
+    'exec "$cli" "$@"', '',
+  ].join('\n'), { mode: 0o700 });
+  for (const event of ['head', 'base', 'failure', 'invalid']) {
+    const file = path.join(fx.parent, event + '.diff');
+    const r = reviewEntry(fx, file, { cli: FAFF_BIN, faff, run_dir: run, autonomous: 'true', event });
+    assert.notEqual(r.status, 0, event);
+    assert.equal(r.stdout, '');
+    assert.equal(existsSync(file), false);
+    if (event === 'head' || event === 'base') assert.match(r.stderr, /HEAD or base changed/);
+  }
+});
+
+test('review honours the private destination and refuses existing files and symlinks', t => {
+  const fx = setupFixture();
+  t.after(() => rmParent(fx.parent));
+  const out = path.join(fx.parent, 'existing');
+  const link = path.join(fx.parent, 'link');
+  writeFileSync(out, 'retain');
+  symlinkSync(out, link);
+  for (const file of [out, link]) assert.notEqual(reviewEntry(fx, file).status, 0);
+  assert.equal(readFileSync(out, 'utf8'), 'retain');
+});
+
 test("a diff with no merge base stops before producing a review handoff", () => {
   const fx = setupFixture("trunk");
   try {
     git(fx.work, "checkout", "-q", "--orphan", "unrelated");
     commitFile(fx.work, "unrelated.txt", "different history", "unrelated root");
-    const res = spawnSync("bash", ["-c", REVIEW_BLOCK + '\nprintf "handoff %s\\n" "$cur_hash"'], { cwd: fx.work, encoding: "utf8", env: {
-      ...process.env, graft_skill_dir: GRAFT_SKILL_DIR, faff: FAFF_BIN, issue: "TT-1", diff_file: path.join(fx.parent, "review.diff"),
+    const res = spawnSync("bash", ["-c", REVIEW_BLOCK + '\nprintf "handoff %s\\n" "$diff_hash"'], { cwd: fx.work, encoding: "utf8", env: {
+      ...process.env, graft_skill_dir: GRAFT_SKILL_DIR, faff: FAFF_BIN, issue: "TT-1", autonomous: "false", diff_file: path.join(fx.parent, "review.diff"),
       GIT_TERMINAL_PROMPT: "0",
     } });
     assert.notEqual(res.status, 0);
@@ -393,7 +554,10 @@ test("operator-set GIT_SSH_COMMAND is passed through verbatim — never clobbere
 
 test("the review block resolves its base through the shared resolver (FAFF-708 prompt-regression guard)", () => {
   assert.doesNotMatch(REVIEW_BLOCK, /main\.\.\.HEAD|origin\/main/);
-  assert.match(REVIEW_BLOCK, /remote-diff-base\.sh/);
+  assert.match(REVIEW_BLOCK, /review-input\.sh/);
+  const script = readFileSync(path.join(GRAFT_SKILL_DIR, 'review-input.sh'), 'utf8');
+  assert.doesNotMatch(script, /main\.\.\.HEAD|origin\/main/);
+  assert.match(script, /remote-diff-base\.sh/);
 });
 
 test("both reviewer occupants consume the diff captured by graft", () => {

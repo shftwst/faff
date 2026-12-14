@@ -16,7 +16,7 @@ Faff-prep is an **orchestrator**: it owns tracker lifecycle and codebase explora
 
 ## Configuration
 
-**Load the kernel first.** From the installed skills directory, batch these Reads where supported: `faff/references/kernel.md` first if absent this turn, then `faff/references/tracker.md`, `faff/references/autonomous.md`, `faff/references/methodology.md`, `faff/references/review.md` and `faff/references/park.md`. Skip `faff/SKILL.md`. Finish clipped or failed reads before applying the **fixed spec-readiness contract**. The `spec` slot inherits the gateway ambiently.
+**Load the kernel first.** From the installed skills directory, Read `faff/references/kernel.md` first if absent this turn. Then batch `faff/references/tracker.md`, `faff/references/autonomous.md`, `faff/references/methodology.md` and `faff/references/park.md` where supported. Include any kernel continuation first in that batch. Request full files. Skip `faff/SKILL.md`. Finish clipped or failed reads from the first unread line before applying the **fixed spec-readiness contract**. The `spec` slot inherits the gateway ambiently.
 
 ### Spec slot (always delegated)
 

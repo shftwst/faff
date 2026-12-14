@@ -22,7 +22,7 @@ Invoked by `/faff-graft`'s **Step 10** after the integrity floor passes: interac
 
 The gateway's fixed delivery-outcome contract governs **every** `ship` producer: sibling `faff/references/kernel.md` → **Core contracts and adaptor slots** → _Delivery outcome (fixed)_. It owns the closed vocabulary (`faff contract delivery-outcome --describe`), non-delegable integrity floor + producer deploy-readiness tier, and coercion: an unmappable `faff contract delivery-outcome` result normalises to `failed`, never `shipped`. This recap is non-normative; the gateway wins any conflict.
 
-**How this contract reaches you.** Invoking `/faff-graft` reads the gateway on entry, so the fixed definition is already in context. Standalone, **Read sibling `faff/references/kernel.md` (the shared kernel) → _Delivery outcome (fixed)_**, then `faff/references/build.md` (Worktree policy), `faff/references/l4.md` (Mechanism slot) and `faff/references/review.md` (Producer slots vs adaptor slots), before delivering.
+**How this contract reaches you.** `/faff-graft` loads the gateway. Standalone? Read sibling `faff/references/kernel.md` (Delivery outcome) in full first. Then batch `faff/references/build.md` (Worktree policy) and `faff/references/l4.md` (Mechanism slot) where supported. Request each file once, without ranges. Continue any clipped Read from its first unread line before delivery.
 
 ## How the default runs it
 

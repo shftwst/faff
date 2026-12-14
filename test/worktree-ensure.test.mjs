@@ -1517,3 +1517,18 @@ writeFileSync(1, Buffer.from([0, 13, 10]));
     assert.deepEqual(readdirSync(scratch), []);
   } finally { cleanup(fx); }
 });
+
+test("graft leaves checkout location and branch base to worktree ensure", () => {
+  const skill = readFileSync(path.join(BUNDLED, "SKILL.md"), "utf8");
+  const start = skill.indexOf("### Worktree provisioning");
+  const end = skill.indexOf("## Rendering", start);
+  assert.ok(start > 0 && end > start);
+  const entry = skill.slice(start, end);
+  assert.ok(skill.slice(0, start).includes("faff/references/build.md"), "read the shared build policy at entry");
+  assert.match(entry, /Worktree policy/);
+  assert.match(entry, /worktree ensure.*scripts\/setup-worktree\.sh/);
+  assert.ok(!/branch-off-HEAD|new branch off `?HEAD|config get worktree_root/i.test(skill), "avoid stale HEAD or root advice");
+  const step3 = skill.slice(skill.indexOf("**Step 3: Check for Existing Worktree**"), skill.indexOf("**Step 4: Commit spec"));
+  assert.ok(step3.includes("worktree ensure --issue") && step3.includes("wt := .wt"), "consume the resolved checkout");
+  assert.ok(!step3.includes("~/.faff/worktrees/"), "keep the default location in Worktree policy");
+});

@@ -76,7 +76,7 @@ Always run the gateway's structural floor. Return cycles and ghost-project point
 | Finding | Evidence and action |
 |---|---|
 | Dependency cycle | Show each witness and name all other members. Strip only a clearly defensive edge A → B where A's spec does not use B's output. Log the cycle, edge and rationale. |
-| Ghost-project pointer | Match container names in specs and descriptions against the tracker's live project, initiative or milestone list via MCP. Flag missing names. Repoint and log the move only for a clear name match. |
+| Ghost-project pointer | Compare names in specs and descriptions with the live tracker MCP list of projects, initiatives and milestones. Ignore exact matches. Flag absent names. Only repoint and log a move for one clear near match. |
 | Repeat-park | For active IDs in `repeat_parked`, show cause and count. Demote only Todo to Backlog at `medium` or above, tag `faff-parked` via the sanctioned state transition and log the demotion. |
 | Orphaned + repeat-parked | Intersect orphaned-by-cascade with `repeat_parked`. Ask whether still wanted. Only a human may cancel. |
 | Splittable spec | Inspect only specs already flagged stale or challenged. Surface two independent ticket-sized concerns and recommend a manual split or re-prep. In automated mode log only. Never auto-split. |

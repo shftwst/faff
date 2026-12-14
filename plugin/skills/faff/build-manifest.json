@@ -65,7 +65,7 @@
     "bin/lib/rule-inventory.ts": "c4cb6d85b49519c4bca68d3b30b63a603eaf0590b8d31edbd7eaffe60dff4621",
     "bin/lib/run-checkpoint.ts": "6bdb6c5fae2ef278529dd1db18cca92a4dae1400f4e8f36c5ce5d500eb331c27",
     "bin/lib/run-close.ts": "fa09a5bfdbf5834a3193a6ed3e9e983f60a55d46f0e7d8dc748f3a851840d7be",
-    "bin/lib/run-custody.ts": "cbf63d2b055b70e4b5de7d697e2b92332853cfccdc471ae99bc007ee4011a7c5",
+    "bin/lib/run-custody.ts": "80762ab030942136fcf1ebdf929821c8e47d23d9701ff1e93fdf4bfff8a9c7fc",
     "bin/lib/run-entry-preflight.ts": "8d3d710defd1b1df27fa0e709c43db9f24aa5cae9f775f9014317802a8de7d0f",
     "bin/lib/run-open.ts": "50f6d5fcf0248162c058c126813b483da74bfda65af9909c5bfd8a29f3d76b48",
     "bin/lib/run-prep-transition.ts": "016603330e3bd265838bc1b0de8d8bd8bcec644f4e538b8fa82989e8dbb39518",

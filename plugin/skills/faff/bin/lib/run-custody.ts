@@ -29,11 +29,15 @@ export type LedgerReceipt = { ledger_sha256_before: string; ledger_sha256_after:
 const ledger = "run-ledger.json";
 const digest = (s: unknown) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
 
-function unavailable(reason: string) {
-  return { custody: "unavailable" as const, reason, paths: [] as string[] };
+type Refusal = { custody: "unavailable" | "tampered"; paths: string[]; reason: string };
+type Verification = Refusal | { custody: "verified"; held: Manifest };
+type Advance = Refusal | { custody: "unchanged" } | { custody: "advanced"; baseline: Manifest };
+
+function unavailable(reason: string): Refusal {
+  return { custody: "unavailable", reason, paths: [] };
 }
-function tampered(paths: string[], reason = "run evidence changed") {
-  return { custody: "tampered" as const, paths, reason };
+function tampered(paths: string[], reason = "run evidence changed"): Refusal {
+  return { custody: "tampered", paths, reason };
 }
 
 function heldLedger(manifest: Manifest) {
@@ -56,13 +60,13 @@ function changes(dir: string, held: Manifest): string[] {
   return paths;
 }
 
-export function verifyHeld(dir: string, source?: string) {
+export function verifyHeld(dir: string, source?: string): Verification {
   try {
     const held = readManifest(dir, source);
     if (!heldLedger(held)) return unavailable("expected a ledger, corrective roster and event prefix");
     const paths = changes(dir, held);
     if (paths.length) return tampered(paths);
-    return { custody: "verified" as const, held };
+    return { custody: "verified", held };
   } catch {
     return unavailable("cannot read or verify the held run manifest");
   }
@@ -70,11 +74,11 @@ export function verifyHeld(dir: string, source?: string) {
 
 // No receipt means no ledger change is permitted. In that case keep the original
 // manifest in the caller, including its original append-only event prefix.
-export function advanceHeld(dir: string, held: Manifest, receipt?: LedgerReceipt) {
+export function advanceHeld(dir: string, held: Manifest, receipt?: LedgerReceipt): Advance {
   try {
     if (!receipt) {
       const paths = changes(dir, held);
-      return paths.length ? tampered(paths) : { custody: "unchanged" as const };
+      return paths.length ? tampered(paths) : { custody: "unchanged" };
     }
     const after = receipt.ledger_sha256_after;
     if (!digest(receipt.ledger_sha256_before) || !digest(after)) {
@@ -95,7 +99,7 @@ export function advanceHeld(dir: string, held: Manifest, receipt?: LedgerReceipt
     if (!isDeepStrictEqual(held.members.corrective, baseline.members.corrective)) {
       return tampered(["corrective"], "unexpected evidence change");
     }
-    return { custody: "advanced" as const, baseline };
+    return { custody: "advanced", baseline };
   } catch {
     return unavailable("cannot verify the ledger write");
   }

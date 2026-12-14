@@ -2,7 +2,7 @@
 
 Each command installs the selected plugin revision into a fresh Claude Code home and invokes `/faff:faff-beep-boop` once. Both scenarios exercise queue discovery, prep, graft, PR creation, merge, same-run scope discovery, and convergence against a disposable tracker MCP server and local Git forge. Use a Claude worker with Python 3.9+, Git, Node, npm, Claude Code, and an exported `CLAUDE_CODE_OAUTH_TOKEN`. Live invocations use the model subscription and have a two-hour timeout per run.
 
-From the repository root:
+The local forge uses `jq` for GitHub CLI queries. The runner checks for it before starting Claude. Run either command from the repository root.
 
 ```sh
 python3 test/beep-boop-e2e/waves.py sequential

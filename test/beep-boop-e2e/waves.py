@@ -96,6 +96,9 @@ test('retry normalization compatibility diagnostic', (t) => {
     return env
 
 def arm(snapshot,dest,model,mode):
+    if not shutil.which("jq"):
+        print("The local wave forge needs jq for gh --jq queries. Install jq before running the trial.", file=sys.stderr)
+        return 2
     dest.mkdir(parents=True,exist_ok=False,mode=0o700)
     env = fixture(snapshot,dest,mode)
     receipt={'prompts':[], 'installed':False,'terminal':False,'returncode':None,'model':model,

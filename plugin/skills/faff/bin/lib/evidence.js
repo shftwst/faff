@@ -1006,7 +1006,11 @@ const TERMINAL_ONLY_WRITER = "faff evidence write review-verdict --terminal-only
 
 function writeReviewVerdictFile(issueDir, doc) {
   const written = writeEvidenceFile(issueDir, "review-verdict.json", doc);
-  return { written, summary: { signal: doc.signal, rounds_total: doc.rounds_total, findings_count: doc.findings.length } };
+  // A pass (including a judge admission) can still carry open observations.
+  const resolved = doc.findings.filter((f) => ["fixed", "refuted", "accepted-risk"].includes(f.disposition));
+  return { written, summary: {
+    signal: doc.signal, rounds_total: doc.rounds_total, findings_count: doc.findings.length, resolved_count: resolved.length,
+  } };
 }
 
 // anchoredTerminalReview(block) -> the v1 document for a review whose earlier rounds were not

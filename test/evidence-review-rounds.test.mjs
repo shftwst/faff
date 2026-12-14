@@ -171,7 +171,7 @@ test("scenario: a judge admit writes pass with admitted_by, and refuses without 
   assert.equal(doc.admitted_by, "build-judge");
   const receipt = f.write(["--judge-admitted", "--json"]);
   assert.equal(receipt.code, 0, receipt.stderr);
-  assert.deepEqual(JSON.parse(receipt.stdout), { written: f.verdictPath, signal: "pass", rounds_total: 2, findings_count: 2 });
+  assert.deepEqual(JSON.parse(receipt.stdout), { written: f.verdictPath, signal: "pass", rounds_total: 2, findings_count: 2, resolved_count: 1 });
   assert.equal(byTitle(doc, "leaks fd").disposition, "open");
   assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass");
 });
@@ -587,7 +587,7 @@ test("review-verdict --json returns only the summary of the written redacted doc
   assert.equal(w.code, 0, w.stderr);
   const doc = f.verdict();
   assert.deepEqual(JSON.parse(w.stdout), {
-    written: f.verdictPath, signal: doc.signal, rounds_total: doc.rounds_total, findings_count: doc.findings.length,
+    written: f.verdictPath, signal: doc.signal, rounds_total: doc.rounds_total, findings_count: doc.findings.length, resolved_count: 2,
   });
   assert.deepEqual([doc.signal, doc.rounds_total, doc.findings.length], ["pass", 2, 2]);
   assert.equal(readFileSync(f.verdictPath, "utf8"), before);
@@ -598,17 +598,57 @@ test("review-verdict --json returns only the summary of the written redacted doc
   assert.equal(readReviewVerdict(f.runDir, ISSUE), "fail", "the merge floor still reads the artifact independently");
 });
 
+test("review-verdict --json counts resolved findings once and leaves open observations unresolved on pass", (t) => {
+  const f = fixture(t);
+  recordAll(f, [
+    { signal: "fail", findings: [A, B] },
+    { signal: "pass", findings: [
+      { ...A, carried_id: "P1", disposition: "accepted-risk", disposition_rationale: "owner agreed" },
+      { ...C, source: "adversarial", severity: "observation", disposition: "open" },
+    ] },
+  ]);
+  const w = f.write(["--json"]);
+  assert.equal(w.code, 0, w.stderr);
+  const verdict = f.verdict();
+  assert.deepEqual(verdict.findings.map((x) => x.disposition), ["accepted-risk", "fixed", "open"]);
+  assert.equal(verdict.findings[0].occurrences.length, 2);
+  assert.deepEqual(JSON.parse(w.stdout), {
+    written: f.verdictPath, signal: "pass", rounds_total: 2, findings_count: 3, resolved_count: 2,
+  });
+  assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass");
+});
+
+test("review-verdict --json leaves open or missing dispositions out of the resolved count", (t) => {
+  const f = fixture(t);
+  recordAll(f, [{ signal: "fail", findings: [
+    { ...A, disposition: "refuted", refutation: "closed in finally" }, B,
+  ] }]);
+  const park = f.write(["--json", "--park", "needs-human"]);
+  assert.equal(park.code, 0, park.stderr);
+  assert.deepEqual(JSON.parse(park.stdout), {
+    written: f.verdictPath, signal: "needs-human", rounds_total: 1, findings_count: 2, resolved_count: 1,
+  });
+  const other = fixture(t);
+  const recovery = other.cli(["evidence", "write", "review-verdict", "--terminal-only", "--json", "--run-dir", other.runDir, "--issue", ISSUE],
+    JSON.stringify({ signal: "pass", findings: [C] }));
+  assert.equal(recovery.code, 0, recovery.stderr);
+  assert.equal(other.verdict().findings[0].disposition, null);
+  assert.deepEqual(JSON.parse(recovery.stdout), {
+    written: other.verdictPath, signal: "pass", rounds_total: 1, findings_count: 1, resolved_count: 0,
+  });
+});
+
 test("review-verdict --json preserves empty park and terminal-only modes", (t) => {
   for (const signal of ["needs-human", "unavailable"]) {
     const f = fixture(t);
     const w = f.write(["--json", "--park", signal]);
     assert.equal(w.code, 0, w.stderr);
-    assert.deepEqual(JSON.parse(w.stdout), { written: f.verdictPath, signal, rounds_total: 0, findings_count: 0 });
+    assert.deepEqual(JSON.parse(w.stdout), { written: f.verdictPath, signal, rounds_total: 0, findings_count: 0, resolved_count: 0 });
   }
   const f = fixture(t);
   const w = f.cli(["evidence", "write", "review-verdict", "--terminal-only", "--json", "--run-dir", f.runDir, "--issue", ISSUE], JSON.stringify({ signal: "pass", findings: [] }));
   assert.equal(w.code, 0, w.stderr);
-  assert.deepEqual(JSON.parse(w.stdout), { written: f.verdictPath, signal: "pass", rounds_total: 1, findings_count: 0 });
+  assert.deepEqual(JSON.parse(w.stdout), { written: f.verdictPath, signal: "pass", rounds_total: 1, findings_count: 0, resolved_count: 0 });
 });
 
 test("review-verdict --json never emits a receipt for refused input, missing judge admission or persistence failure", (t) => {

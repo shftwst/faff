@@ -514,7 +514,8 @@ function runRound(o, deps = realDeps()) {
         n, records, windowStart, capFrom, ratified, heldAtRound, capLimit: capLimitRes.cap, retryLimit,
         mode: o.mode, level, contractData: c.contractData,
     });
-    return finish(verdict, roundRecord.objections, d);
+    const decision = finish(verdict, roundRecord.objections, d);
+    return presentRound(decision, o.actionGuide === true, o.mode, roundRecord.objections);
 }
 // --- --open-window and --mark-ratified (§4.1). ---
 function latestDecision(dir) {
@@ -575,10 +576,21 @@ const ROUND_USAGE = [
 ].join("\n");
 const ISSUE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 // Presentation only. Never store the guide in the decision or change its routing.
-function presentRound(result, includeGuide) {
-    if (!includeGuide || (result.action !== "judge" && result.action !== "re-slice"))
+function presentRound(result, includeGuide, mode, objections = []) {
+    if (!includeGuide)
         return result;
-    const file = result.action === "judge" ? "spec-review-judge.md" : "spec-review-reslice.md";
+    let file;
+    if (result.action === "judge")
+        file = "spec-review-judge.md";
+    else if (result.action === "re-slice")
+        file = "spec-review-reslice.md";
+    else if (mode === "interactive" && result.verdict !== "unavailable" && objections.some(o => {
+        const item = lensSeverity(o);
+        return item && item.lens !== "methodology" && (item.severity === "major" || item.severity === "minor");
+    }))
+        file = "spec-review-ratify.md";
+    else
+        return result;
     try {
         return { ...result, action_guide: fs.readFileSync(path.join(__dirname, "../../references", file), "utf8") };
     }
@@ -651,13 +663,13 @@ function cmdSpecReviewRound(argv) {
         }
         const retryRaw = str(values["--retry-limit"]);
         const result = withRoundLock(dir, () => runRound({
-            issue, dir, verdictText, mode, occupant, served, ...(reviewedSha ? { reviewedSha } : {}),
+            issue, dir, verdictText, mode, occupant, served, actionGuide: values["--action-guide"] === true, ...(reviewedSha ? { reviewedSha } : {}),
             runDir: namedRunDir(values["--run-dir"]),
             appetite: str(values["--appetite"]) ?? null,
             retryLimit: retryRaw === undefined ? null : parseLimit(retryRaw, "--retry-limit"),
             root: str(values["--root"]) ?? sharedInfra.findRoot(),
         }));
-        process.stdout.write(json ? `${JSON.stringify(presentRound(result, values["--action-guide"] === true))}\n` : `${result.action} round ${result.round}${result.cause === null ? "" : `: ${result.cause}`}\n`);
+        process.stdout.write(json ? `${JSON.stringify(result)}\n` : `${result.action} round ${result.round}${result.cause === null ? "" : `: ${result.cause}`}\n`);
         return 0;
     }
     catch (e) {

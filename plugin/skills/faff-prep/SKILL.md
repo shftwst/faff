@@ -138,25 +138,9 @@ For that confirmed source use its digest. With either transport, act on the retu
 | `retry-outage`, `hold-outage` | _Spec-review-outage disposition_ below | Never returned |
 | `surface-outage` | Never returned | Surface the outage; the human chooses retry or park |
 
-### Ratify a design-lens objection in place (interactive only)
+**Ratification.** Only interactive major or minor design objections qualify. Follow `action_guide` before routing (fallback `faff/references/spec-review-ratify.md`). Never offer or load for methodology, blockers, outages, invalid reviews or automation.
 
-A present human may ratify a `major` or `minor` design-lens objection to a specific existing `**Chosen:**` decision. Read its `claim` to judge scope. The `spec_anchor` identifies only the section.
-
-| Claim about the chosen Postgres store | Offer ratify? |
-|---|---|
-| “Use the file-based register instead.” | Yes. It disputes the choice. |
-| “The migration has no rollback.” | No. It disputes implementation. |
-| “Postgres is fine, but the schema will lock the table.” | No. Mixed or ambiguous claims stay in review. |
-
-Show all three choices to the human for every qualifying claim, even below the cap. Ask "Revise the spec, park as needs-human if the round cap is reached, or ratify this named choice?" Keep ordinary revision/park routing for critical, implementation-level or unclear objections. Methodology follows the computed route. Autonomous prep never offers ratify or adds a tag.
-
-Only an explicit human ratification authorises these steps:
-
-1. In the round's existing re-attach, append `(ratified: human)` to the chosen decision. Quote the human beside the tag in the existing tracker comment. First apply the same neutralisation function as `faff ratified-scope --fold-resolutions` (collapse newlines, redact secrets, scrub directives). From the result quote the shortest sentence stating the decision, capped at 200 characters including a final `…` if truncated.
-2. Run the **Decisions-register capture** tradeoff offer. Remove only this ratified objection from the must-fix set. Continue reviewing outstanding objections.
-3. If **every** objection in round `<n>` was ratified, run `faff spec-review round --mark-ratified <n> --comment-id <re-attach comment id> --dir "$scratch" --mode interactive` so it consumes no cap iteration.
-
-Revise from the current spec and carry each existing tag verbatim, including on autonomous stale-refresh. A separate prep session's full redraft has its own scope.
+Revise from the current spec. Preserve tags verbatim on every revision including automated refresh. Only humans ratify. Separate full redrafts have their own scope.
 
 **Carried design-lens objections.** On a plot-destined reject, copy each returned `{lens, severity}` verbatim under “Carried design-lens objections” in the park record or re-slice handoff log. The round already stores the verdict. The block is an audit trail; each child gets a fresh review.
 
@@ -229,20 +213,7 @@ Run after human Punt/Assumes closure in Scenario A Step 3 `resolve` or Scenario 
    - Without a build, surface the draft for the human to add and commit directly.
 3. **On no:** continue — no comment, no draft.
 
-**A second trigger: ratifying a design-lens objection.** After the review gate appends `(ratified: human)`, offer: *"Capture this as a ratified tradeoff for ISSUE-XX, so this issue's own spec-review defers to it? (y/n)"*. Use the tradeoff shape below; Punt/Assumes closure retains the precedent shape above:
-
-```
-Chosen:       <the decision, verbatim from the spec>
-Rationale:    <why, folded from the objection + the human's reply>
-Scope:        <what this decision covers>
-Source-issue: <ISSUE-XX>
-Ratified-by:  human
-Date:         <today>
-```
-
-Omit `Matches:`; `faff decisions match` skips tradeoffs. Apply the same yes/no offer and build/no-build handling. Graft Step 4c appends the intent fields; lexical `Ratified-by:` yields `kind: "ratified_tradeoff"` for `faff decisions validate`.
-
-**Autonomous resolve-attempt never offers capture or writes the register.** Capture is human-confirmed only, at these two interactive sites.
+**Autonomous resolve-attempt never offers capture or writes the register.** Capture requires human confirmation after resolution or interactive ratification.
 
 ## Decisions-register reconcile step (shared subroutine)
 

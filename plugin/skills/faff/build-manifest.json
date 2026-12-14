@@ -81,11 +81,11 @@
     "bin/lib/slot-authoring.ts": "8204bcc6316d905fbc58c595862cd2247ce01fe1152a3edeb271c33e3adec95e",
     "bin/lib/spec-commit.ts": "91ab3b81406bad62bf06f646c6e8db3974e45f4dff5c3ef7399eac6756f56a49",
     "bin/lib/spec-judge-sequence.ts": "aa4ab94142bef27d14d0a37fa6197a11aa58490044a7d468e88423afdb7a51e6",
-    "bin/lib/spec-review-dispatch.ts": "72ed426b8fc3e586606d6cc98e23fbbdf5b1d715cb5e5a81361df47fcc78fa68",
+    "bin/lib/spec-review-dispatch.ts": "df788eb430c7fc17bc923b32c20314210fda8f1988824019cf95fceb588e157d",
     "bin/lib/spec-review-hold.ts": "538479bf72ec1d3f63b6894fdaa462b7a40d0c07d44cb2d45a57a38cced91790",
     "bin/lib/spec-review-prepare.ts": "6b408218671893184281592f4274f2360429d3da69af10ad4136cb12595fcd43",
     "bin/lib/spec-review-results.ts": "78ef0c8632f4fe582213c3cc85756d5e4b505ab69ece7fac6c662da5d604260e",
-    "bin/lib/spec-review-round.ts": "c520e197786952d44cd942d43326ba3bd088a649eb54b82dd42b6b14495a032a",
+    "bin/lib/spec-review-round.ts": "de319dc8284ce0134aa040979a7868104fbb29f3e73c93a9abf6e31c26705fcd",
     "bin/lib/ticket-template-fields.ts": "941c59ca966d83726037a38173615b34d2da2b1d249b784f576e7c25faf9caa6",
     "bin/lib/worktree-ensure.ts": "867b3e68a3344c95ef8f433090f53ee399d768c21accfd6836d678ebf26040df"
   },
@@ -158,13 +158,13 @@
     "bin/lib/slot-authoring.js": "d977e73afef4a74bcb5c67d16ea081bb894c51331e548f6717525c5fc857eee5",
     "bin/lib/spec-commit.js": "cdfe156b56cc7ead61cc8162cba3fca58cba1e4a46969b77f5490f2c5530cba6",
     "bin/lib/spec-judge-sequence.js": "9568699a5403e775775c09e88ed1d673b5873759d04b62417cb53c0783451063",
-    "bin/lib/spec-review-dispatch.js": "8e4263ab39a3bb67431ffc8761281d267b0122a722ab12bc9cbb89ef892b1b45",
+    "bin/lib/spec-review-dispatch.js": "a911b7e43ad2ca5eecb09c79e27e7af7174187b520e079fccc4f21c53621f0af",
     "bin/lib/spec-review-hold.js": "1e3ab668ca1acbb249470c5dfd12f4d0d46c8b530a0fb9443bb79b26baa58f8d",
     "bin/lib/spec-review-prepare.js": "13a42aeab74d045d4d5dbf867a06720cb26700e18b4760ebac1c3a9438d85225",
     "bin/lib/spec-review-results.js": "11d07c922cd53113f25a70b68f6aa126f348ef9a2e3dc6fd3c058499cacf400b",
-    "bin/lib/spec-review-round.js": "3fb1c0bef44ee016753eb0f3e23abd5cde35ae9ca4c63b8ccc90b19026b1f863",
+    "bin/lib/spec-review-round.js": "d56ad2681d2eada1483295f4c0419a7c61b641966a37214aa0cb3095c29b7491",
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "68177568e11275937f78d3bc11f2212a6cb2760cceed08c1df1f6b3b88a77cd9"
+  "output_digest": "a0282b5a9b04cd418b5c84f66f018b9b7fa07f54605815f084b5aa58a4b624bd"
 }

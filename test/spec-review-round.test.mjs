@@ -438,6 +438,52 @@ test("action guides accompany only the requested cold decision and stay out of i
   }
 });
 
+test("interactive ratification guidance follows qualifying design findings and never enters the decision", () => {
+  const guide = join(HERE, "../plugin/skills/faff/references/spec-review-ratify.md");
+  for (const [lens, severity] of [["architectural", "major"], ["infosec", "minor"], ["QA", "major"]]) {
+    const fx = scratch();
+    const verdict = rec("revise", [o(lens, severity, { claim: "Consider the other store" })]);
+    const { code, res } = round(fx, block(verdict), { mode: "interactive", actionGuide: true });
+    assert.equal(code, 0);
+    const { action_guide, ...decision } = res;
+    assert.equal(typeof action_guide, "string");
+    assert.equal(action_guide, readFileSync(guide, "utf8"));
+    assert.match(action_guide, /explicit human/);
+    assert.match(action_guide, /--mark-ratified/);
+    assert.deepEqual(decision, readJson(join(fx.dir, "decision-1.json")));
+    assert.equal(existsSync(join(fx.dir, "ratified-1.json")), false);
+    assert.deepEqual(decision, round(scratch(), block(verdict), { mode: "interactive" }).res);
+  }
+});
+
+test("automatic, invalid, unavailable, methodology and blocker findings cannot supply ratification guidance", () => {
+  for (const [mode, verdict] of [
+    ["autonomous", REVISE_ARCH],
+    ["interactive", rec("approve", [])],
+    ["interactive", rec("approve", [o("architectural", "major")])],
+    ["interactive", rec("reject-approach", [o("methodology", "major")])],
+    ["interactive", rec("revise", [o("methodology", "minor"), o("QA", "blocker")])],
+    ["interactive", rec("unavailable", [o("architectural", "major")])],
+  ]) {
+    const fx = scratch();
+    const { code, res } = round(fx, block(verdict), { mode, actionGuide: true });
+    assert.equal(code, 0);
+    assert.equal(res.action_guide, undefined);
+    assert.deepEqual(res, readJson(join(fx.dir, "decision-1.json")));
+  }
+});
+
+test("a mixed interactive round can still surface an eligible choice at the cap", () => {
+  const fx = scratch({ 1: REVISE_ARCH, 2: REVISE_ARCH });
+  const input = rec("reject-approach", [o("methodology", "major"), o("QA", "minor")]);
+  const { code, res } = round(fx, block(input), { mode: "interactive", appetite: "medium", actionGuide: true });
+  assert.equal(code, 0);
+  assert.equal(res.action, "park");
+  assert.ok(res.cap.reached);
+  assert.match(res.action_guide, /must-fix/);
+  assert.equal(existsSync(join(fx.dir, "ratified-3.json")), false);
+});
+
 test("level whitelist: only the exact strings L3 and L4 count as levels", () => {
   for (const level of ["l4", "L4 ", "4", undefined]) {
     const fx = scratch();

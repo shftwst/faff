@@ -17,7 +17,7 @@ const { dig, findRoot } = require("./shared-infra");
 const { DEFAULTS, fmt, loadConfig } = require("./config");
 const { specReviewDir } = require("./spec-review-pin");
 const { cmdInflightcheck } = require("./inflightcheck");
-const { presentRound, runRound, withRoundLock } = require("./spec-review-round");
+const { runRound, withRoundLock } = require("./spec-review-round");
 const { DEFAULT_RENEWAL_SECS, defaultHeartbeatTick, makeLease, withHeartbeatRenewal } = require("./supervisor");
 const usage = "usage: faff spec-review dispatch --dir DIR --spec FILE [--enabled-lenses CSV | --retry-lenses CSV] [--context FILE]... [--root DIR] [--turn-budget-secs SECONDS] [--run-dir DIR] [--record-round interactive|autonomous --issue ID [--action-guide] [--prepare-attachment SHA256]]";
 const flags = {
@@ -124,10 +124,11 @@ async function cmdDispatch(argv, faff, fanOut, supervise, recorder) {
             const saveVotes = retainVotes && ((entries) => { retryFile = retainVotes(entries); });
             return recorder(recordArgs, lenses, saveVotes, (verdictText, served) => {
                 const decision = runRound({
+                    actionGuide: values["--action-guide"] === true,
                     issue, dir, verdictText, mode, occupant: "adversarial", served: served ? "any" : "none",
                     runDir: runDir ?? null, root, appetite: null, retryLimit: null, retryEntries: retryFile, reviewedSha,
                 });
-                process.stdout.write(JSON.stringify(presentRound(decision, values["--action-guide"] === true)) + "\n");
+                process.stdout.write(JSON.stringify(decision) + "\n");
             });
         });
         return await dispatchBatch(args, dir, lenses, seconds, runDir, false, faff, fanOut, supervise, finish, reviewedSha);

@@ -6,7 +6,7 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "028420926d34669f15e023682d69a8ac2733dc2aa367f30ecd278115394d3f4c"
+    "tsconfig.json": "064d07e331b5cda6f0b57e3832bd5558f6a065366b2a22866fc69df759ac0df3"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
@@ -27,7 +27,7 @@
     "bin/lib/discovered-scope-plan.ts": "a992a466ae17f4f54a3e990e90206d072950a1e5682ed99fab403da4f48efaa1",
     "bin/lib/dispatch-prepare.ts": "37dadfc37c4e3e5a99eaa960ffb36c8bb60137441d695ed15fe28be9612fca10",
     "bin/lib/dispatch-producer.ts": "74c27ce26fea4ded0ca0c1eeeb91bafe9f2da7c0f66a16b47b9aa1465d570e87",
-    "bin/lib/dispatch-verify.ts": "00632fdc2a38c88bd0282d32282ef890e93448ab57aac2ecc224aa55ebec30f0",
+    "bin/lib/dispatch-verify.ts": "edc598e12d33556d9f9cd02dd1fec78ef33667391d01c9c9cc49505e16afb2f1",
     "bin/lib/gates-progress.ts": "1b6a6a24ee5c19de679f18d85defef0871e8dcaef0a140f854e19a2001fc8394",
     "bin/lib/governor-admin.ts": "e8acab0a5166c8138265c9cd514f86269ca932a80be746e963588e863946bc02",
     "bin/lib/governor-install.ts": "964bcf08fbe828afbe96da644db691aebfaa8c31c9b2d4ccde36ecce1be7e7d7",
@@ -63,8 +63,9 @@
     "bin/lib/review-progress-resume.ts": "8d18dc02c284ed100257a60de893d2a24d706ce4e6689f8ff59ffca21651b4e9",
     "bin/lib/reviewed-attachment.ts": "cf65f60645cfa9ea265cc6a2bb547a6aa4c29b605e40f247842300a3aa6bf325",
     "bin/lib/rule-inventory.ts": "c4cb6d85b49519c4bca68d3b30b63a603eaf0590b8d31edbd7eaffe60dff4621",
-    "bin/lib/run-checkpoint.ts": "510e1ead7bc447dd662cec291ee56be98cf711aa669558d0b456bb6c64e8e171",
+    "bin/lib/run-checkpoint.ts": "6bdb6c5fae2ef278529dd1db18cca92a4dae1400f4e8f36c5ce5d500eb331c27",
     "bin/lib/run-close.ts": "fa09a5bfdbf5834a3193a6ed3e9e983f60a55d46f0e7d8dc748f3a851840d7be",
+    "bin/lib/run-custody.ts": "cbf63d2b055b70e4b5de7d697e2b92332853cfccdc471ae99bc007ee4011a7c5",
     "bin/lib/run-entry-preflight.ts": "8d3d710defd1b1df27fa0e709c43db9f24aa5cae9f775f9014317802a8de7d0f",
     "bin/lib/run-open.ts": "50f6d5fcf0248162c058c126813b483da74bfda65af9909c5bfd8a29f3d76b48",
     "bin/lib/run-prep-transition.ts": "016603330e3bd265838bc1b0de8d8bd8bcec644f4e538b8fa82989e8dbb39518",
@@ -108,7 +109,7 @@
     "bin/lib/discovered-scope-plan.js": "100746087b3fe592c5be198188a598de904b266dc8af9815d9753e4d1bfc60f4",
     "bin/lib/dispatch-prepare.js": "a382e1518fb31b6e4fc1e242369f6889fa260349383083ffd73ea00bebb5eae7",
     "bin/lib/dispatch-producer.js": "b2c5f8c46233fd6e0343a43871444502d6a90c04a0b2abf9288cc68bca67cb10",
-    "bin/lib/dispatch-verify.js": "284ad65f9993393969c4afc55fc820ee7f225dfba40a27333f1a0329f836483e",
+    "bin/lib/dispatch-verify.js": "e6690738c8184e89b3e7042da69a6d9ba3fe24d2c6291853f1d5a8d6325fa5dc",
     "bin/lib/gates-progress.js": "403f7af8db98e136131c60f71d9321156ab240e08556e1961d51bd52d34a3ba9",
     "bin/lib/governor-admin.js": "fc92a97038713648e89fba10f9a33545c218c85353cc571905bc472c346160ee",
     "bin/lib/governor-install.js": "3798f447ba92c5660b89a7e90c2cfff0043257159b2a5023bb5b002328a8a12c",
@@ -144,8 +145,9 @@
     "bin/lib/review-progress-resume.js": "e731d8670cb7a3fdfbaffa96b01c8fde7aa6967bb32239a3157439aabfde6315",
     "bin/lib/reviewed-attachment.js": "e91f32fb12be55f89042a1268d22361453d8594341c8182a7a6769a2561ab8ac",
     "bin/lib/rule-inventory.js": "e4cc399a8b003fb062065d612f5b28b578fb14cc371611568f68b47150b9e69d",
-    "bin/lib/run-checkpoint.js": "52b09875ebeaed760277686fb64ac77aa3ab94ad9e053c72ecc2e0401a5c7256",
+    "bin/lib/run-checkpoint.js": "7d8104c83938cad9b95dcfd451bc895522eecb8286a6af886d2f286d8e2dce6a",
     "bin/lib/run-close.js": "78a716ced14c0cd2fe59a1692a0dcd566bdb45461327a4f08630e15dbb751ab9",
+    "bin/lib/run-custody.js": "996951cf9ab7e7d66b3341a9f416253ee894a7fd6d41aa5639cb8945299abeeb",
     "bin/lib/run-entry-preflight.js": "9ccb5dfda03aa0e58be496b3d32a7ea4ed6bcd26f14f0baa330b2adb4cdf1e06",
     "bin/lib/run-open.js": "3ac4200575fdbd14e286713989a09b757cb12fe02f0830ed7c9460c889ac2234",
     "bin/lib/run-prep-transition.js": "084295786346db00f8a51ba36571811f09f4244de88812558e573cf5ed1394af",
@@ -174,5 +176,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "45aa6a5d243d3bc74f0cf97633e0adf5bb746ead616633058017b1a7d9493c8b"
+  "output_digest": "ee1b4c645b3ea0a9ce3e74181105876164fb56923a673d2e1e83a1aee6d50e1f"
 }

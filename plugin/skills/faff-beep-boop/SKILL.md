@@ -84,13 +84,13 @@ In-flight units finish naturally. There is **no mid-issue cancellation** — a `
 
 ### The interrupt — `faff run checkpoint`
 
-Budget backstops *rogue spend*; **Sentry** is the live **derailment interrupt** — it stops a run going *wrong* (thrash, no-progress, repeated-identical-failure, escaped side-effect, wall-clock, liveness). At **every between-units checkpoint** (the same boundaries the budget check fires), make one call — **its one home**; the call-sites (steps 3, 7, 8.1) reference it by name and never restate it (a copy per site is a `faff validate-adapters` duplicated-block violation):
+Run once per boundary. Only inside an open chain add `--manifest -` (gateway obligation 5).
 
 ```bash
 "$faff" run checkpoint --run-dir "$run_dir" --phase <prep|build|wave> --root "$measure_root" --session-id "$session_id" --json
 ```
 
-It runs the budget check, the escape checks, the Sentry consult, the checkpoint events, an acting run's abort mark and the andon pump, and returns one `action` (exit 0 keep dispatching, 3 stop). It parks, narrows and authors nothing; route on the result:
+It checks budget, escapes and Sentry, records events, marks acting aborts and pumps andon. On custody success or outside a chain, route `action` on exit 0 or 3. You park, narrow and author.
 
 | `action` | Do |
 |---|---|
@@ -100,7 +100,7 @@ It runs the budget check, the escape checks, the Sentry consult, the checkpoint 
 | `park-issues` | Run the shared park protocol on `park_issues`; continue the queue. |
 | `stop` / `escalate` / `abort` | Stop dispatching; in-flight units finish; exit to reporting with `stop_reason`. `escalate` also emits the structured needs-human signal. |
 | `fail-closed` | Stop dispatching; surface needs-human *"kill-switch evaluator down"*; close the run with `sentry-abort`. |
-| exit 2, any other non-zero exit, or unparseable output | Handle as `fail-closed`, at every level. |
+| Other exit or unreadable result | Stop dispatch. In custody follow obligation 5's failure path first. Handle as `fail-closed` at every level. |
 
 Each `needs_judgement` entry: `correct-narrowing` → `faff sentry abort --issue <id> --worktree <path>`, then `faff corrective author`; `pause-unattributed` → surface the verdicts.
 

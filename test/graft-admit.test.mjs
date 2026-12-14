@@ -5,7 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { rmSync, symlinkSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -802,4 +803,140 @@ test("same-run intake refuses an edited event prefix even when the ledger still 
   assert.equal(result.code,2,result.out+result.err);
   assert.equal(existsSync(join(root,".faff","provenance","FAFF-291.json")),false);
   assert.equal(readFileSync(path,"utf8"),changed);
+});
+
+function captureTrial(t, newline = "\n", run = false) {
+  const { root, runDir } = scratch({ run });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const source = GOOD_SPEC.trimEnd().replace(/\n/g, newline) + newline;
+  const approved = source + "spec-review: approve" + newline;
+  const digest = createHash("sha256").update(approved).digest("hex");
+  const marker = { issue: "FAFF-901", spec_produced: true, mode: "tracker", attached: true,
+    confirmed_source: true, spec_sha256: digest, comment_id: "approved",
+    reviewed_attachment: { staged_sha256: digest } };
+  const dir = join(root, ".faff", "prep");
+  const file = join(dir, "FAFF-901.json");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(file, JSON.stringify(marker));
+  const specFile = join(".faff", "graft", "FAFF-901", "captured-spec.md");
+  const capture = join(root, specFile);
+  mkdirSync(dirname(capture), { recursive: true });
+  writeFileSync(capture, source);
+  const check = (args = {}) => admit(root, "autonomous", facts(), { specFile, runDir: false, ...args });
+  const confirmed = join(dir, "FAFF-901.confirmed.md");
+  writeFileSync(confirmed, approved);
+  return { root, runDir, marker, file, capture, check, source, approved, specFile, confirmed };
+}
+
+test("admission spots a capture missing precisely the confirmed approval line, without supplying approval", t => {
+  for (const line of ["\n", "\r\n"]) {
+    const { source, capture, check, approved, file } = captureTrial(t, line);
+    const before = readFileSync(file);
+    const r = check();
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.json.disposition, "proceed");
+    assert.equal(r.json.capture_check, "approval-line-absent");
+    assert.match(r.json.warnings.join("\n"), /selected live spec/);
+    assert.equal(readFileSync(capture, "utf8"), source);
+    assert.deepEqual(readFileSync(file), before);
+    writeFileSync(capture, approved);
+    const fixed = check();
+    assert.equal(fixed.json.disposition, r.json.disposition);
+    assert.equal(fixed.json.capture_check, undefined);
+    assert.deepEqual(fixed.json.kernels, r.json.kernels);
+  }
+});
+
+test("other source edits, inline queue text and unrelated admission modes keep their existing routes", t => {
+  const { root, capture, check, source, approved, specFile } = captureTrial(t);
+  for (const text of [source.trimEnd(), source + "\n", approved.trimEnd(), source + "A later edit.\n"]) {
+    writeFileSync(capture, text);
+    const r = check();
+    assert.equal(r.json.disposition, "proceed");
+    assert.equal(r.json.capture_check, undefined);
+  }
+  writeFileSync(capture, source);
+  const offline = admit(root, "autonomous", facts({ tracker: { ...facts().tracker, reachable: false } }), { specFile, runDir: false });
+  assert.equal(offline.code, 2);
+  assert.equal(offline.json.reason, "tracker-unreachable");
+  assert.equal(offline.json.capture_check, undefined);
+  const local = { mode: "git-only", configured: false, pinned: false, reachable: false };
+  for (const r of [
+    admit(root, "interactive", facts(), { specFile, runDir: false }),
+    admit(root, "autonomous", facts({ tracker: local }), { specFile, runDir: false }),
+    admit(root, "autonomous", facts({ spec: { found: true, confidence: "high", text: source } }), { specFile: null, runDir: false }),
+  ]) {
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.json.capture_check, undefined);
+  }
+});
+
+test("missing, unreadable, unattached or different prep evidence cannot identify an omitted approval", t => {
+  const { marker, file, check } = captureTrial(t);
+  function unchanged() {
+    const r = check();
+    assert.equal(r.json.disposition, "proceed");
+    assert.equal(r.json.capture_check, undefined);
+  }
+  for (const delta of [
+    { issue: "FAFF-902" }, { mode: "git-only" }, { attached: false }, { spec_produced: false },
+    { confirmed_source: false }, { comment_id: "" }, { disposition: "parked" },
+    { reviewed_attachment: null }, { reviewed_attachment: { staged_sha256: "0".repeat(64) } },
+  ]) {
+    writeFileSync(file, JSON.stringify({ ...marker, ...delta }));
+    unchanged();
+  }
+  writeFileSync(file, "{");
+  unchanged();
+  rmSync(file);
+  unchanged();
+  writeFileSync(file + ".real", JSON.stringify(marker));
+  symlinkSync(file + ".real", file);
+  unchanged();
+});
+
+test("the queue recording call stays separate from the later automated worker's capture", t => {
+  const { runDir, check } = captureTrial(t, "\n", true);
+  const ledger = join(runDir, "run-ledger.json");
+  writeFileSync(ledger, JSON.stringify({ run_id: RUN_ID, level: "L3", admitted: [], outcomes: {}, owner: { status: "running" } }));
+  const queue = check({ runDir: true, extra: ["--record-admitted"] });
+  assert.equal(queue.code, 0, queue.err);
+  assert.equal(queue.json.capture_check, undefined);
+  const worker = check({ runDir: true });
+  assert.equal(worker.json.capture_check, "approval-line-absent");
+  assert.deepEqual(JSON.parse(readFileSync(ledger)).admitted, ["FAFF-901"]);
+  assert.equal(events(runDir).filter(e => e.type === "issue-admitted").length, 1);
+});
+
+test("recognise an approval inside confirmed metadata even without a separate review attachment", t => {
+  for (const newline of ["\n", "\r\n"]) {
+    const { marker, file, capture, source, check, confirmed } = captureTrial(t, newline);
+    delete marker.reviewed_attachment;
+    const tail = "confidence: high" + newline + "admissibility: admissible" + newline;
+    const approved = source + "spec-review: approve" + newline + tail;
+    const draft = source + tail;
+    writeFileSync(capture, draft);
+    writeFileSync(confirmed, approved);
+    marker.spec_sha256 = createHash("sha256").update(approved).digest("hex");
+    writeFileSync(file, JSON.stringify(marker));
+    const result = check();
+    assert.equal(result.json.capture_check, "approval-line-absent");
+    assert.equal(result.json.disposition, "proceed");
+    assert.equal(readFileSync(capture, "utf8"), draft);
+    writeFileSync(capture, draft + newline);
+    assert.equal(check().json.capture_check, undefined);
+    writeFileSync(capture, approved);
+    assert.equal(check().json.capture_check, undefined);
+  }
+});
+
+test("do not infer approval from the marker alone or from a damaged or linked local copy", t => {
+  const { confirmed, approved, check } = captureTrial(t);
+  writeFileSync(confirmed, approved + " ");
+  assert.equal(check().json.capture_check, undefined);
+  rmSync(confirmed);
+  assert.equal(check().json.capture_check, undefined);
+  writeFileSync(confirmed + ".real", approved);
+  symlinkSync(confirmed + ".real", confirmed);
+  assert.equal(check().json.capture_check, undefined);
 });

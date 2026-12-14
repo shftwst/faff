@@ -59,7 +59,7 @@ Use a live tracker `get_issue`. Stop on missing, cancelled or archived issues. T
 
 Check comments, body (formalised spec only), committed docs and, in git-only mode, `.faff/specs/<ISSUE>.md`. A description alone never bypasses prep.
 
-**Capture the spec.** Copy its exact bytes to `$repo_root/.faff/graft/<ISSUE>/captured-spec.md` before creating a worktree; git-only copies `.faff/specs/<ISSUE>.md`. Steps 4/8 compare against it. Before Step 3, check explicit entry preconditions against tracker/forge facts and retain timestamped observations in the issue log. Unmet or unproven conditions stop before Step 3; report facts, never human QA. Stacking does not satisfy an explicit merged-first requirement; revise the spec through prep before proceeding.
+**Capture the spec.** Copy its exact bytes to `$repo_root/.faff/graft/<ISSUE>/captured-spec.md` before creating a worktree; git-only copies `.faff/specs/<ISSUE>.md`. Steps 4/8 compare against it. On `approval-line-absent` check the live spec before Step 3. Copy only what it says. Before Step 3, check explicit entry preconditions against tracker/forge facts and retain timestamped observations in the issue log. Unmet or unproven conditions stop before Step 3; report facts, never human QA. Stacking does not satisfy an explicit merged-first requirement; revise the spec through prep before proceeding.
 
 **Admit (one command).** Pipe Step 1's live facts as JSON on stdin (gateway → **Re-ground before gate**). Never reuse queue facts. The CLI rechecks eligibility, `next`, claim, intake and autonomous admissibility locally, writing only decision captures when a run resolves.
 

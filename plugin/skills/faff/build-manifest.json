@@ -38,7 +38,7 @@
     "bin/lib/governor-admin.ts": "e8acab0a5166c8138265c9cd514f86269ca932a80be746e963588e863946bc02",
     "bin/lib/governor-install.ts": "964bcf08fbe828afbe96da644db691aebfaa8c31c9b2d4ccde36ecce1be7e7d7",
     "bin/lib/governor.ts": "bb31286dd65cd94f7a0d551f570edffe90c102b83418fe7012cfc5a0800cc153",
-    "bin/lib/graft-admit.ts": "2ea5bdc1acf2a44985097113df6cf896a3f7ff01adf9e076931e3a6bb4411132",
+    "bin/lib/graft-admit.ts": "359c23adcc1c0ea94b069a956c962a060aa7f7d926d75fba85e9fe29c5b6a00d",
     "bin/lib/graft-return-fields.ts": "6ddd0c9635acac9ec2aca852a578973f200432071f18deb4bb81f99dcd337f4d",
     "bin/lib/graft-settle-review.ts": "e6666e6519a3526c107d18b29901e87b41ab112d63173e15e32e1a4260126c33",
     "bin/lib/graft-verify-build.ts": "b493620a2c9c61c86da801b201ff80efab62674a050a6f1f8d780362b79decfa",
@@ -130,7 +130,7 @@
     "bin/lib/governor-admin.js": "fc92a97038713648e89fba10f9a33545c218c85353cc571905bc472c346160ee",
     "bin/lib/governor-install.js": "3798f447ba92c5660b89a7e90c2cfff0043257159b2a5023bb5b002328a8a12c",
     "bin/lib/governor.js": "d542bac2eda6dc17ec66d586a96b6e7a957d93d5a1f53f4b3e1bcd171599d78c",
-    "bin/lib/graft-admit.js": "cebecb6489e4105eb969023feef87607ddd3d078c14d2e138ca1abe5195bdc8e",
+    "bin/lib/graft-admit.js": "5312a5c504fe9d681cf3044f087f128c2f18c764528169d0c8657908dbccd00f",
     "bin/lib/graft-return-fields.js": "3f81c6867406e5540ce95c0122de9db6ac7d09b7b135cc3b41750e48ebf6868f",
     "bin/lib/graft-settle-review.js": "fdcf4437cc0a91521c3e1372acbcda655c89f16c64fadb45b84b882d279bd5ea",
     "bin/lib/graft-verify-build.js": "56c1e1a6213eb54f8c70cca719e5ac682abc459440c851e31659cd17123b024c",
@@ -196,5 +196,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "82ab90754864ba779c906574b8dbf77f5f8445654a0381540dcbf918f75ff9ab"
+  "output_digest": "2b83a7a114fa1dd0358e9d1e501c976da2f134fd0abaa5e16e1722ec7b71f12c"
 }

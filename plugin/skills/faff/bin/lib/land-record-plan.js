@@ -1,5 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.observePr = observePr;
+exports.checkCheckout = checkCheckout;
+exports.planFromView = planFromView;
 exports.cmdLandRecordPlan = cmdLandRecordPlan;
 // === region:factory — read-only decision record collision planning ===
 const node_path_1 = require("node:path");
@@ -19,31 +22,38 @@ function isCommitId(value) {
     return typeof value === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value);
 }
 // baseRefOid can still describe the PR's original snapshot after the target
-// moves. Read both live refs in one observation.
+// moves. Read both live refs and the merge state in one observation.
 const REF_QUERY = "query FaffLanding($owner:String!,$repo:String!,$number:Int!){" +
-    "repository(owner:$owner,name:$repo){pullRequest(number:$number){" +
+    "repository(owner:$owner,name:$repo){nameWithOwner pullRequest(number:$number){" +
     "number state headRefName headRefOid headRef{name target{... on Commit{oid}}} " +
-    "baseRefName baseRef{name target{... on Commit{oid}}}}}}";
+    "baseRefName baseRef{name target{... on Commit{oid}}} mergeStateStatus mergeable reviewDecision}}}";
 function observePr(pr, root) {
     const response = ghJson(["api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-F", "number=" + pr,
         "-f", "query=" + REF_QUERY], root);
     if (!response.ok)
-        throw new Error("cannot read PR refs");
-    const row = response.data?.data?.repository?.pullRequest;
+        return { ok: false, stderr: response.stderr };
+    const repo = response.data?.data?.repository;
+    const row = repo?.pullRequest;
     const tip = row?.baseRef?.target?.oid;
-    if (response.data?.errors?.length || row?.number !== Number(pr) || row.state !== "OPEN" ||
+    if (response.data?.errors?.length || typeof repo?.nameWithOwner !== "string" ||
+        !/^[\w.-]+\/[\w.-]+$/.test(repo.nameWithOwner) ||
+        row?.number !== Number(pr) || row.state !== "OPEN" ||
         typeof row.headRefName !== "string" || !row.headRefName || row.headRef?.name !== row.headRefName ||
         typeof row.baseRefName !== "string" || !row.baseRefName || row.baseRef?.name !== row.baseRefName ||
         !isCommitId(row.headRefOid) || row.headRef?.target?.oid !== row.headRefOid ||
         !isCommitId(tip) || tip.length !== row.headRefOid.length) {
-        throw new Error("expected an open PR with matching live head and target refs");
+        return { ok: false, recordError: "expected an open PR with matching live head and target refs" };
     }
-    return { headRefName: row.headRefName, headRefOid: row.headRefOid, targetOid: tip };
+    return { ok: true, repo: repo.nameWithOwner, data: {
+            state: row.state, headRefName: row.headRefName, headRefOid: row.headRefOid, targetOid: tip,
+            mergeStateStatus: row.mergeStateStatus, mergeable: row.mergeable, reviewDecision: row.reviewDecision,
+        } };
 }
 function target(root, head, source) {
     if ("view" in source) {
         const { view } = source;
-        if (view.headRefOid !== head) {
+        if (view?.state !== "OPEN" || view.headRefOid !== head ||
+            !isCommitId(view.targetOid) || view.targetOid.length !== head.length) {
             throw new Error("expected an open PR at the checked-out head with a known base");
         }
         return view.targetOid;
@@ -186,12 +196,26 @@ function plan(source) {
         throw new Error("checkout changed during planning");
     if (!actions.length)
         return { token: "clear" };
-    const expected = "view" in source ? source.view.headRefName : source.branch;
+    const expected = "view" in source ? source.view?.headRefName : source.branch;
     if (git(root, "symbolic-ref", "HEAD") !== "refs/heads/" + expected ||
         !gitRun(root, ["--no-optional-locks", "diff", "--cached", "--quiet", head, "--"]).ok) {
         throw new Error("record edits require the checked-out branch and a clean index");
     }
     return { token: "renumber", head, actions };
+}
+// A server-side update changes the PR but leaves the branch worktree behind.
+function checkCheckout(view) {
+    const root = git(process.cwd(), "rev-parse", "--show-toplevel");
+    const head = git(root, "rev-parse", "--verify", "HEAD");
+    const base = target(root, head, { view });
+    if (typeof view.headRefName !== "string" || git(root, "symbolic-ref", "HEAD") !== "refs/heads/" + view.headRefName ||
+        git(root, "status", "--porcelain", "-z", "--untracked-files=all")) {
+        throw new Error("expected a clean worktree on the PR branch before a refresh or conflict fix");
+    }
+    return base;
+}
+function planFromView(view) {
+    return plan({ view });
 }
 const flags = { "--pr": { arity: 1 }, "--local": { arity: 0 }, "--branch": { arity: 1 }, "--base": { arity: 1 } };
 const usage = "usage: faff land record-plan (--pr N | --local --branch NAME [--base NAME])";
@@ -205,8 +229,8 @@ function cmdLandRecordPlan(args) {
         return 2;
     }
     try {
-        const source = pr ? { view: observePr(pr, process.cwd()) } : { branch, base };
-        process.stdout.write(JSON.stringify(plan(source)) + "\n");
+        const view = pr ? observePr(pr, process.cwd()) : null;
+        process.stdout.write(JSON.stringify(plan(pr ? { view: view?.data ?? null } : { branch, base })) + "\n");
         return 0;
     }
     catch (err) {

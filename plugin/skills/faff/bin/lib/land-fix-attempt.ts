@@ -107,6 +107,28 @@ function receipt(progress: Progress | null, forStatus = false) {
   return { action: "observe-again", attempt: attempt.id, pushed: attempt.implementation.pushed };
 }
 
+function boundProgress(file: string, issue: string, pr: number, mode: string) {
+  const prior = readProgress(file, issue);
+  const active = prior?.attempt;
+  if (active && (active.pr !== pr || active.mode !== mode)) throw new Error("landing fix is bound to a different PR or mode");
+  return prior;
+}
+
+// Resume before touching CI. A config change cannot bypass an outstanding fix or a shadow stop.
+export function landingEntry(dir: string, issue: string, pr: number) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(issue) || issue.includes("..") || !Number.isSafeInteger(pr) || pr <= 0) {
+    throw new Error("expected a safe issue ID and positive PR number");
+  }
+  const { dig, findRoot } = require("./shared-infra");
+  const { loadConfig } = require("./config-core");
+  const [data] = loadConfig(findRoot());
+  const input: unknown = dig(data, "graft.landing.autofix");
+  const autofix = input === "unattended" || input === "shadow" ? input : "off";
+  const warning = input === autofix ? undefined : "graft.landing.autofix " + (input == null ? "unset" : JSON.stringify(input)) + ", using off";
+  const progress = boundProgress(effects.landingProgressPath(dir, issue), issue, pr, autofix);
+  return { autofix, warning, status: receipt(progress, true) };
+}
+
 function emit(value: object): number {
   process.stdout.write(JSON.stringify(value) + "\n");
   return 0;
@@ -126,9 +148,8 @@ export function cmdLandFixAttempt(args: string[]): number {
     const file = effects.landingProgressPath(dir, issue);
 
     const operate = (): number => {
-      const prior = readProgress(file, issue);
+      const prior = boundProgress(file, issue, pr, mode);
       const active = prior?.attempt;
-      if (active && (active.pr !== pr || active.mode !== mode)) throw new Error("landing fix is bound to a different PR or mode");
       if (verb === "status") return emit(receipt(prior, true));
       const now = new Date().toISOString();
       const progress = prior ?? { issue, fix_cycles: 0, last_head_sha: null, history: [], updated_at: now };

@@ -414,6 +414,7 @@ the workers and close the run.
 | `run preflight [--repo OWNER/REPO] [--branch NAME]` | Inspect the configuration, execution environment and GitHub permissions before starting a run. |
 | `run trigger --run-dir DIR [--prd-readiness FILE]` | Check whether the inherited lights-out run needs planning from a product requirements document (PRD). `--after-plan` records the planning result with its correlation ID. |
 | `run checkpoint --run-dir DIR --phase PHASE [--json]` | At `prep`, `build` or `wave` boundaries, check budget, effects and supervision. Read `action` even on exit 0. Work can narrow or individual tickets can park. |
+| `run prepare-wave --run-dir DIR --facts FILE\|-` | Group the current wave with the `build-queue-partition` rules. Include a `sibling_states` map of external ticket IDs to their first observed terminal status (true, false or null if unknown). Use `{}` for no new IDs. The run saves the first observations with the covered admissions in `sibling-baseline.json`. |
 | `run wave-mode --run-dir DIR [--root DIR] [--converge \| --no-converge] [--git-only]` | Report whether to include discovered work and check the stopping conditions between batches. |
 | `run wave-consult --run-dir DIR --wave N --budget JSON` | Pass `--queue JSON` and `--coverage JSON` or `--no-prd`. For Git-only work use `--git-only` and `--prd PATH` or `--no-prd`. Read the decision and its reason. |
 | `run return-map --outcome TOKEN` | Classify a reconciled build outcome and identify whether it needs a merge handoff. |

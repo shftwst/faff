@@ -7,6 +7,7 @@
 // ===========================================================================
 Object.defineProperty(exports, "__esModule", { value: true });
 const run_timing_1 = require("./run-timing");
+const run_prepare_wave_1 = require("./run-prepare-wave");
 const run_wave_mode_1 = require("./run-wave-mode");
 const run_wave_consult_1 = require("./run-wave-consult");
 const runSummary = require("./run-summary");
@@ -27,6 +28,7 @@ const VERBS = {
     preflight: cmdRunEntryPreflight,
     "wave-consult": run_wave_consult_1.cmdWaveConsult,
     "wave-mode": run_wave_mode_1.cmdWaveMode,
+    "prepare-wave": run_prepare_wave_1.cmdPrepareWave,
     "read-latest-summary": (args) => runSummary.cmdReadLatestSummary(args),
     timing: args => (0, run_timing_1.cmdTiming)(args),
     "wait-ready": args => (0, run_timing_1.cmdTiming)(args, true),

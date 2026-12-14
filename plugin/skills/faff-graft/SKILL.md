@@ -13,23 +13,15 @@ description: "Build an existing issue: check its spec, create a worktree and com
 
 ### Worktree provisioning
 
-Graft implements the gateway → **Worktree policy**: location `~/.faff/worktrees/<repo>/<branch>` by default, `.faff/config.yaml` `worktree_root` override, branch-off-HEAD naming, config-copy, install-skip, per-issue isolation and cleanup-is-housekeeping.
-
-Step 3's `faff worktree ensure` prefers a project `scripts/setup-worktree.sh`, otherwise the bundled `setup-worktree.sh`. No harness hook is needed. Graft no longer triggers `WorktreeCreate`; an existing registration is harmless and the operator may keep or remove it.
+Follow gateway → **Worktree policy**. Step 3’s `faff worktree ensure` resolves the checkout and prefers project `scripts/setup-worktree.sh` over bundled setup. Use its result directly. Graft does not trigger `WorktreeCreate`.
 
 ## Rendering
 
-All human-facing output this skill emits — PR bodies, human-facing summaries, and park **comments**, plus any terminal summaries — passes through the configured `rendering_adaptor` normalise pass **before it is printed or written** (gateway → **Rendering**, Universal-routing rule). In particular, enumerable sets render as lists, never `·`/comma run-on paragraphs (the prose-skimmability rule), so descriptions and comments are as skimmable as terminal output. Carve-outs (skill source files, `.faff/` logs) are exempt.
+Before printing or writing human-facing output, including PR bodies, park comments and summaries, apply gateway → **Rendering** via `rendering_adaptor`. Use lists for sets. Keep skill source and internal `.faff/` logs exempt.
 
 ## Input
 
-The user may provide an issue identifier, OR invoke with no arguments.
-
-**When no arguments are provided:**
-1. Check the current git branch name for a ticket pattern (e.g., `ISSUE-69-some-description` or `PROJ-123-feature`)
-2. Extract the issue ID from the branch name
-3. If found, use that as the issue identifier — no need to ask the user
-4. If no ticket pattern found, ask the user for an issue identifier
+Use the supplied issue ID. With no arguments, extract it from the current branch (e.g. `feature/PROJ-123-title`). If absent, ask interactively or follow the autonomous no-prompt rule.
 
 ## Process
 
@@ -109,7 +101,6 @@ PROCEDURE build_time_premise_superseded_gate(spec, issue, run_dir, mode):
 
 **Step 3: Check for Existing Worktree**
 
-(Worktree layout and rules: gateway → **Worktree policy**. Worktrees live at `~/.faff/worktrees/<repo>/<branch>` by default, overridable via `.faff/config.yaml` `worktree_root`.)
 **Is this run governed? (every lane, top-level or dispatched; every governed step in this skill refers to this check; `<run dir>` is `"$run_dir"`)** Governed-run check: run `"$faff" commissaire contract status --run-dir <run dir>`. If the call exits non-zero, has not returned within 30 seconds, or its stdout is anything other than exactly one parseable JSON object with a boolean `governed`, stop with the error `commissaire-status-failed` and take neither the governed nor the ungoverned path, whatever `"governed"` appears to say; otherwise the run is governed when that object's `governed` is `true` and not governed when it is `false`. In this skill a `commissaire-status-failed` stop is a needs-human park (park protocol), naming the error and the call's exit code, `timeout` or `unparseable output`, never the call's stderr text.
 
 **Mint the interactive run substrate (standalone/top-level interactive graft only; runs after the Step-2 gates PASS, before any worktree work).** A directly-invoked `/faff-graft` has no orchestrator/dispatch run dir. Mint its `events.jsonl` and `run-ledger.json` once so Step 9b's `faff events anchor` can byte-copy them and `faff merge-gate` can read them; otherwise the anchor and fail-closed merge floor refuse:

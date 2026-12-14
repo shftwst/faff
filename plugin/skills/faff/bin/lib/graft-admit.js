@@ -438,7 +438,14 @@ function missingApprovalLine(root, issue, text) {
             return false;
         const approved = saved.bytes.toString("utf8");
         const line = /^spec-review: approve(?:\r?\n|$)/m.exec(approved);
-        return !!line && approved.slice(0, line.index) + approved.slice(line.index + line[0].length) === text;
+        if (!line)
+            return false;
+        const before = approved.slice(0, line.index);
+        const after = approved.slice(line.index + line[0].length);
+        if (before + after === text)
+            return true;
+        // Appending a final line to an unterminated draft also adds its separator.
+        return !after && line[0] === "spec-review: approve" && before.replace(/\r?\n$/, "") === text;
     }
     catch {
         // Incomplete local evidence says nothing about the selected live spec.

@@ -20,3 +20,24 @@ class Capture(unittest.TestCase):
             self.assertEqual([r["response"] for r in rows], ["response1"]*2)
             self.assertEqual(rows[1]["tools"][0]["issues"], ["KIT-17"])
             self.assertNotIn("private",target.read_text())
+
+    def test_complete_records_appended_between_last_read_and_stop_are_consumed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raw, target = (Path(tmp)/f for f in ("stream", "timeline"))
+            raw.write_bytes(b"")
+            timeline = Timeline(raw, target)
+            stopped = timeline.stop.is_set
+
+            def finish():
+                if not stopped():
+                    with raw.open("a") as out:
+                        for response in ("last", "final"):
+                            print(json.dumps({"type": "assistant", "message": {"id": response, "content": []}}), file=out)
+                        out.write('{"incomplete":')
+                    timeline.stop.set()
+                return True
+
+            timeline.stop.is_set = finish
+            timeline.observe()
+            rows = [json.loads(s) for s in target.read_text().splitlines()]
+            self.assertEqual([r["response"] for r in rows], ["last", "final"])

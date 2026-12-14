@@ -70,6 +70,12 @@ function classifyRungResult(rung, res, duration_ms, rung_timeout_ms, root, diagn
       diagnostic.observe("stderr", res.stderr || "");
     }
     detail = diagnostic.render(tail, root);
+  } else if (status === "pass" && rung.kind === "UNIT" && tail.length === 500 && tail.includes("# fail 0")) {
+    if (!diagnostic) {
+      diagnostic = new GateDiagnostic();
+      diagnostic.observe("stdout", res.stdout || "");
+    }
+    detail = diagnostic.renderPassed(tail, root);
   }
   return { kind: rung.kind, name: rung.name, command: rung.command, status, duration_ms, detail };
 }

@@ -616,15 +616,7 @@ const PLAN_REVIEW_SPEC = {
   positionals: { min: 0, max: 0 },
 };
 
-function planInReview(facts: unknown, issue: string, runDir: string | null) {
-  if (!isRecord(facts)) throw new Error("expected tracker facts");
-  const destination = facts["review_state"];
-  const state = str(isRecord(destination) ? destination["id"] : destination);
-  const live = facts["live_status"];
-  const liveName = isRecord(live) && (live["type"] === undefined || live["type"] === "started") ? live["name"] : live;
-  if (liveName !== "In Progress" || state === null || !state.trim()) return { action: "noop" };
-
-  const receipt = facts["tracker_transition"];
+function checkedTransition(receipt: unknown, issue: string): TrackerTransition {
   if (!isRecord(receipt) || typeof receipt["governed"] !== "boolean" || receipt["to"] !== "In Review") {
     throw new Error("expected the PR-open tracker_transition");
   }
@@ -634,6 +626,18 @@ function planInReview(facts: unknown, issue: string, runDir: string | null) {
       effect["kind"] !== expected.effect.kind || effect["reversible"] !== expected.effect.reversible) {
     throw new Error("PR-open effect does not match the requested issue and transition");
   }
+  return expected;
+}
+
+function planInReview(facts: unknown, issue: string, runDir: string | null) {
+  if (!isRecord(facts)) throw new Error("expected tracker facts");
+  const destination = facts["review_state"];
+  const state = str(isRecord(destination) ? destination["id"] : destination);
+  const live = facts["live_status"];
+  const liveName = isRecord(live) && (live["type"] === undefined || live["type"] === "started") ? live["name"] : live;
+  if (liveName !== "In Progress" || state === null || !state.trim()) return { action: "noop" };
+
+  const expected = checkedTransition(facts["tracker_transition"], issue);
   const bracket = expected.governed && runDir !== null ? {
     args: ["--run-dir", path.resolve(runDir), "--issue", issue, "--step", expected.effect.kind],
     payload: [expected.effect],
@@ -653,13 +657,25 @@ function checkpointPath(dir: string, issue: string): string {
 }
 
 function loadPostOpen(file: string, issue: string): PostOpen {
-  const doc = JSON.parse(fs.readFileSync(file, "utf8"));
-  if (doc.issue !== issue || !doc.operation || !doc.head || !doc.pr ||
-      !["ready", "pending", "acknowledged", "complete"].includes(doc.phase) ||
-      typeof doc.transition?.governed !== "boolean" ||
-      doc.transition.effect?.target !== transition(issue, doc.transition.governed).effect.target)
-    throw new Error("invalid post-open checkpoint");
-  return doc;
+  return parsePostOpen(fs.readFileSync(file, "utf8"), issue);
+}
+
+function parsePostOpen(text: string, issue: string): PostOpen {
+  const invalid = new Error("invalid post-open checkpoint");
+  let doc: unknown;
+  try { doc = JSON.parse(text); }
+  catch { throw invalid; }
+  if (!isRecord(doc) || doc.issue !== issue) throw invalid;
+  const { phase, state } = doc;
+  const operation = str(doc.operation), head = str(doc.head), pr = str(doc.pr);
+  if (!operation?.trim() || !head?.trim() || !pr?.trim() ||
+      (phase !== "ready" && phase !== "pending" && phase !== "acknowledged" && phase !== "complete") ||
+      (state !== undefined && (typeof state !== "string" || !state.trim())) ||
+      ((phase === "pending" || phase === "acknowledged") && !state)) throw invalid;
+  let transition;
+  try { transition = checkedTransition(doc.transition, issue); }
+  catch { throw invalid; }
+  return { ...doc, issue, operation, head, pr, phase, transition, ...(state === undefined ? {} : { state }) };
 }
 
 function savePostOpen(dir: string, issue: string, opened: PrOpenResult): void {
@@ -772,4 +788,4 @@ function cmdPr(args: string[]): number {
     PR_OPEN_USAGE + "\n" + PLAN_REVIEW_USAGE);
 }
 
-module.exports = { cmdPr, runPrOpen, savePostOpen, defaultDeps };
+module.exports = { cmdPr, runPrOpen, savePostOpen, parsePostOpen, defaultDeps };

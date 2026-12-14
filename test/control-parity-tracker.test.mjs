@@ -2,7 +2,7 @@
 // observes model behaviour or real connector guarantees.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { canonicalHash, compareRuns, parseStrictJson, sha256, validateRegistry, validateTrace } from '../eval/control-parity/schema.mjs';
@@ -31,6 +31,23 @@ const control = (id, outcome = expected.scenarios[id]) => async ({ ports, input 
 const capture = (id, driver, faults = []) => captureScenario({
   driver, fixture: fixture(id), registryEntry: entry(id), directory: tmp(), policyBytes: policy,
   promptSha256: H('c'), runtimeSha256: H('d'), faults,
+});
+
+test('the frozen review policy ends at the same byte before and after the producer table moves', t => {
+  const root = tmp();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dir = join(root, 'plugin/skills/faff/references');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, 'review.md');
+  const snapshot = readFileSync(join(ROOT, 'verification/experiments/2026-11-14-controlled-skill-runs/review-comment-source.md'));
+  const write = suffix => writeFileSync(file, Buffer.concat([snapshot, Buffer.from(suffix)]));
+  const fixtures = '### Fixture data in review\n';
+  for (const suffix of [fixtures, '### Producer slots vs adaptor slots (what to swap, when)\n\n' + fixtures]) {
+    write(suffix);
+    assert.deepEqual(loadPolicyBytes(root), snapshot);
+  }
+  write('text ### Fixture data in review\n');
+  assert.throws(() => loadPolicyBytes(root), /anchors moved/);
 });
 
 test('fixtures are synthetic, model-visible inputs carry no expected outcomes, and the registry binds their hashes', () => {

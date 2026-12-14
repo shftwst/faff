@@ -1,11 +1,28 @@
+from contextlib import redirect_stderr
+import io
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
 import unittest
-from delivery_fixture import prepare
+from unittest.mock import patch
+
+from delivery_fixture import prepare, script
+from waves import arm
+
+
+class WaveRequirements(unittest.TestCase):
+    def test_missing_jq_stops_before_creating_the_arm(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("waves.shutil.which", return_value=None):
+            output = Path(tmp) / "trial"
+            message = io.StringIO()
+            with redirect_stderr(message):
+                self.assertEqual(arm(Path(tmp), output, "unused", "sequential"), 2)
+            self.assertIn("jq", message.getvalue())
+            self.assertFalse(output.exists())
 
 
 class LocalMerge(unittest.TestCase):
@@ -40,6 +57,44 @@ class LocalMerge(unittest.TestCase):
         self.git("push", "-qu", "origin", branch)
         self.gh("pr", "create", "--head", branch, "--base", "main", "--title", branch)
         return self.git("rev-parse", "HEAD")
+
+    def test_observe_live_branch_separately_from_pr_snapshot(self):
+        forge = Path(__file__).resolve().with_name("wave_forge.py")
+        script(self.arm / "bin/gh", 'exec ' + shlex.join([sys.executable, str(forge)]) + ' "$@"')
+        first = self.publish("first", "export const n = 1;\n")
+        second = self.publish("second", "export const n = 2;\n")
+        fields = "state,baseRefOid,headRefOid"
+        opened = json.loads(self.gh("pr", "view", "2", "--json", fields))
+        self.assertEqual((opened["baseRefOid"], opened["headRefOid"]), (self.seed, second))
+
+        # A two-parent merge cannot equal the first feature commit, even with
+        # identical author, tree, message and timestamp.
+        self.gh("pr", "merge", "1", "--merge", "--match-head-commit", first)
+        target = self.git("ls-remote", "origin", "main").split()[0]
+        self.assertNotIn(target, (self.seed, first, second))
+        self.assertNotEqual(self.run_cmd(["git", "cat-file", "-e", target]).returncode, 0)
+        listed, = json.loads(self.gh("pr", "list", "--json", fields))
+        viewed = json.loads(self.gh("pr", "view", "2", "--json", fields))
+        for pr in (listed, viewed):
+            self.assertEqual((pr["baseRefOid"], pr["headRefOid"]), (self.seed, second))
+        merged = json.loads(self.gh("pr", "view", "1", "--json", fields))
+        self.assertEqual(merged["baseRefOid"], self.seed)
+
+        # The new merge exists only in the bare repository. The exact comparison can
+        # establish that this PR added no records without changing the checkout.
+        def plan():
+            result = self.run_cmd(["faff", "land", "record-plan", "--pr", "2"])
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            self.assertEqual(json.loads(result.stdout), {"token": "clear"})
+
+        plan()
+        self.assertNotEqual(self.run_cmd(["git", "cat-file", "-e", target]).returncode, 0)
+        calls = json.loads((self.arm / "forge.json").read_text())["calls"]
+        self.assertEqual(calls[-2]["op"], ["api", "graphql"])
+        self.assertEqual(calls[-1]["endpoint"], f"repos/fixture/timer-kit/compare/{target}...{second}")
+        self.git("fetch", "-q", "origin")
+        plan()
+        self.assertEqual(json.loads((self.arm / "forge.json").read_text())["calls"][-1]["op"], ["api", "graphql"])
 
     def test_stale_head_failed_and_multiple_landings(self):
         bad = self.publish("bad.test", "throw new Error('red');\n")

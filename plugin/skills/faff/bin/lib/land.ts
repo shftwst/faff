@@ -320,6 +320,7 @@ function runLand(opts: LandOptions, deps: LandDeps): LandResult {
 }
 
 function cmdLand(args: string[]): number | Promise<number> {
+  if (args[0] === "record-plan") return require("./land-record-plan").cmdLandRecordPlan(args.slice(1));
   if (args[0] === "watch") return cmdLandWatch(args.slice(1));
   if (args[0] === "assess-fix") return cmdLandAssessFix(args.slice(1));
   if (args[0] === "fix-attempt") return cmdLandFixAttempt(args.slice(1));

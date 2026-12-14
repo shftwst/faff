@@ -279,6 +279,8 @@ function runLand(opts, deps) {
     }
 }
 function cmdLand(args) {
+    if (args[0] === "record-plan")
+        return require("./land-record-plan").cmdLandRecordPlan(args.slice(1));
     if (args[0] === "watch")
         return (0, land_watch_1.cmdLandWatch)(args.slice(1));
     if (args[0] === "assess-fix")

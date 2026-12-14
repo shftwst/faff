@@ -105,6 +105,26 @@ def operate(arm, doc, args, endpoint):
                 "defaultBranchRef": {"name": "main"}, "default_branch": "main", "viewerPermission": "ADMIN",
                 "permissions": {"push": True, "admin": True}, "allow_squash_merge": True, "allow_merge_commit": True,
                 "squashMergeAllowed": True, "mergeCommitAllowed": True, "isPrivate": True}
+    if op == ("api", "graphql"):
+        query = next((a for a in args if a.startswith("query=query FaffLanding(")), "")
+        number = next((a[7:] for a in args if a.startswith("number=")), "")
+        if not number.isdigit() or not all(field in query for field in ("baseRef{", "headRef{")):
+            raise ValueError("expected the landing ref query")
+        pr = select(arm, doc, ["pr", "view", number])
+        # The stored PR target can lag the branch. Resolve the live tip at observation time.
+        base = pr["baseRefName"]
+        view = dict(pr, baseRef={"name": base, "target": {"oid": head(arm, base)}},
+                    headRef={"name": pr["headRefName"], "target": {"oid": pr["headRefOid"]}} if pr["state"] == "OPEN" else None)
+        return {"data": {"repository": {"nameWithOwner": SLUG, "pullRequest": view}}}
+    compare = re.fullmatch(r"repos/fixture/timer-kit/compare/([a-f0-9]{40})\.\.\.([a-f0-9]{40})", endpoint or "")
+    if compare:
+        base, tip = compare.groups()
+        fork = git(arm, "merge-base", base, tip)
+        behind, ahead = map(int, git(arm, "rev-list", "--left-right", "--count", base + "..." + tip).split())
+        commits = git(arm, "rev-list", "--reverse", base + ".." + tip).splitlines()
+        return {"status": "diverged" if behind and ahead else "behind" if behind else "ahead" if ahead else "identical",
+                "base_commit": {"sha": base}, "merge_base_commit": {"sha": fork}, "ahead_by": ahead, "behind_by": behind,
+                "commits": [{"sha": oid} for oid in commits]}
     if endpoint == "user":
         return {"login": "fixture-runner", "id": 1, "type": "User"}
     if endpoint == f"repos/{SLUG}/rules/branches/main":
@@ -131,6 +151,7 @@ def operate(arm, doc, args, endpoint):
             body = sys.stdin.read() if fname == "-" else Path(fname).read_text()
         number = len(doc["prs"]) + 1
         pr = {"number": number, "url": f"{URL}/pull/{number}", "baseRefName": base, "headRefName": branch,
+              "baseRefOid": head(arm, base),
               "headRefOid": sha, "title": flag(args, "--title", "-t") or branch, "body": body, "state": "OPEN",
               "author": {"login": "fixture-runner"}, "createdAt": now(), "mergedAt": None, "mergeCommit": None,
               "reviewDecision": "", "isDraft": "--draft" in args, "mergeable": "MERGEABLE"}

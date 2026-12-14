@@ -175,6 +175,18 @@ class WaveScoring(TestCase):
             self.assertFalse(result["assertions"][name],name)
         self.assertFalse(result["pass"])
 
+    def test_definition_of_done_requires_a_populated_section(self):
+        stamp = f"> Spec: faffter-noon-spec · confidence: high. Full spec on Linear {A}.\n"
+        heading = "## Definition of Done\n"
+        item = "- [ ] Negative retry counts yield zero."
+        self.assertTrue(spec_comment(stamp + heading + item, A))
+        self.assertFalse(spec_comment(stamp + heading + item, B))
+        self.assertFalse(spec_comment(stamp + heading, A))
+        self.assertFalse(spec_comment(stamp + heading + "## Notes\n" + item, A))
+        self.assertFalse(spec_comment(stamp + "~~~md\n" + heading + item + "\n~~~", A))
+        self.assertFalse(spec_comment(stamp + "## Definition of Done discussion\n" + item, A))
+        self.assertFalse(spec_comment(stamp + "## Work already done\n" + item, A))
+
     def test_numbered_done_from_the_default_spec(self):
         stamp = f"> Spec: faffter-noon-spec · confidence: high. Full spec on Linear {A}.\n"
         heading = "### 4. DONE — Definition of Done (closed-loop)\n"

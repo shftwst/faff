@@ -6,6 +6,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync, spawn } = require("node:child_process");
+const { GateDiagnostic } = require("./gates-failure-detail");
 const { readGatesConfig } = require("./gates-config");
 
 // FAFF-981: spawnSync's default maxBuffer (1 MB) is far below what a noisy-but-passing rung (the
@@ -37,7 +38,7 @@ const MAX_RUNG_STDOUT_BYTES = 64 * 1024 * 1024; // 64 MiB per stream
 // overflow, then tool-missing/127/exit-status. Factored out so the non-sharded path (run_single)
 // and each individual shard (runShardedRung) classify identically — one rule set, never a forked
 // copy that could drift.
-function classifyRungResult(rung, res, duration_ms, rung_timeout_ms) {
+function classifyRungResult(rung, res, duration_ms, rung_timeout_ms, root, diagnostic) {
   const tail = ((res.stderr || "") + (res.stdout || "")).slice(-500);
   const timedOut = (res.error && res.error.code === "ETIMEDOUT") || (res.signal && !res.error);
   if (timedOut) {
@@ -61,7 +62,16 @@ function classifyRungResult(rung, res, duration_ms, rung_timeout_ms) {
   if (res.error || res.status === 127) status = "errored";       // tool missing / spawn error
   else if (res.status === 0) status = "pass";
   else status = "fail";
-  return { kind: rung.kind, name: rung.name, command: rung.command, status, duration_ms, detail: tail };
+  let detail = tail;
+  if (status === "fail" && (res.stdout?.length || 0) + (res.stderr?.length || 0) > 500) {
+    if (!diagnostic) {
+      diagnostic = new GateDiagnostic();
+      diagnostic.observe("stdout", res.stdout || "");
+      diagnostic.observe("stderr", res.stderr || "");
+    }
+    detail = diagnostic.render(tail, root);
+  }
+  return { kind: rung.kind, name: rung.name, command: rung.command, status, duration_ms, detail };
 }
 
 function rungCwd(rung, root) {
@@ -79,7 +89,7 @@ function runSingleSpawnSync(rung, root, rung_timeout_ms) {
     return { kind: rung.kind, name: rung.name, command: rung.command, status: "errored", duration_ms: Date.now() - started, detail: String(e && e.message || e).slice(-500) };
   }
   const duration_ms = Date.now() - started;
-  return classifyRungResult(rung, res, duration_ms, rung_timeout_ms);
+  return classifyRungResult(rung, res, duration_ms, rung_timeout_ms, root);
 }
 
 // FAFF-1002: a Node test invocation (`node … --test`) carrying NO existing `--test-shard` token and no explicit test path —
@@ -106,7 +116,7 @@ function shardCapable(command) {
 // own maxBuffer/ENOBUFS behaviour), and enforces timeoutMs by killing the child and tagging the
 // result exactly like spawnSync's own timeout does. Resolves to the SAME {error, status, signal,
 // stdout, stderr} shape classifyRungResult already consumes — one classifier, two producers.
-function spawnAsync(command, { cwd, timeoutMs, maxBufferBytes, cutHandle }) {
+function spawnAsync(command, { cwd, timeoutMs, maxBufferBytes, cutHandle, diagnostic }) {
   return new Promise((resolve) => {
     let child;
     try {
@@ -166,8 +176,10 @@ function spawnAsync(command, { cwd, timeoutMs, maxBufferBytes, cutHandle }) {
 
     const onChunk = (isStdout) => (chunk) => {
       const len = chunk.length;
-      if (isStdout) { stdoutBytes += len; stdout = (stdout + chunk.toString("utf8")).slice(-2000); }
-      else { stderrBytes += len; stderr = (stderr + chunk.toString("utf8")).slice(-2000); }
+      const text = chunk.toString("utf8");
+      diagnostic?.observe(isStdout ? "stdout" : "stderr", text);
+      if (isStdout) { stdoutBytes += len; stdout = (stdout + text).slice(-2000); }
+      else { stderrBytes += len; stderr = (stderr + text).slice(-2000); }
       if (!overflowed && (stdoutBytes > maxBufferBytes || stderrBytes > maxBufferBytes)) {
         overflowed = true;
         killGroup("SIGTERM");
@@ -236,9 +248,8 @@ async function runShardedRung(rung, root, rung_timeout_ms, n, concurrency) {
       const slot = nextSlot++;
       if (slot >= n) return;
       const i = slot + 1;
-      const shardStarted = Date.now();
-      const res = await spawnAsync(`${rung.command} --test-shard=${i}/${n}`, { cwd: rungCwd(rung, root), timeoutMs: rung_timeout_ms, maxBufferBytes: MAX_RUNG_STDOUT_BYTES });
-      shardResults[slot] = { index: i, ...classifyRungResult(rung, res, Date.now() - shardStarted, rung_timeout_ms) };
+      const command = `${rung.command} --test-shard=${i}/${n}`;
+      shardResults[slot] = await runUnit(rung, { index: i, command }, root, rung_timeout_ms);
     }
   };
   await Promise.all(Array.from({ length: poolSize }, () => worker()));
@@ -326,11 +337,9 @@ async function runFilePoolRung(rung, root, rung_timeout_ms, { glob, serial = [],
   const size = (f) => { try { return fs.statSync(path.join(cwd, f)).size; } catch { return 0; } };
   const pooled = files.filter((f) => !isSerial(f)).map((f) => [f, size(f)]).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([f]) => f);
   const serialFiles = files.filter(isSerial);
-  const runOne = async (f) => {
-    const t = Date.now();
-    const res = await spawnAsync(`${rung.command} ${shellQuote(f)}`, { cwd, timeoutMs: rung_timeout_ms, maxBufferBytes: MAX_RUNG_STDOUT_BYTES });
-    return { file: f, ...classifyRungResult(rung, res, Date.now() - t, rung_timeout_ms) };
-  };
+  const runOne = (file) => runUnit(rung, {
+    file, command: `${rung.command} ${shellQuote(file)}`,
+  }, root, rung_timeout_ms);
   const pooledResults = new Array(pooled.length);
   const width = Math.min((Number.isFinite(concurrency) && concurrency >= 1) ? Math.floor(concurrency) : 1, Math.max(1, pooled.length));
   let next = 0;
@@ -386,9 +395,10 @@ function listRungUnits(rung, root, cfg) {
 async function runUnit(rung, unit, root, rung_timeout_ms, cutHandle) {
   if (unit.noFiles) return { kind: rung.kind, name: rung.name, command: rung.command, status: "errored", reason: "no-test-files", duration_ms: 0, detail: unit.noFiles };
   const started = Date.now();
-  const res = await spawnAsync(unit.command, { cwd: rungCwd(rung, root), timeoutMs: rung_timeout_ms, maxBufferBytes: MAX_RUNG_STDOUT_BYTES, cutHandle });
+  const diagnostic = new GateDiagnostic();
+  const res = await spawnAsync(unit.command, { cwd: rungCwd(rung, root), timeoutMs: rung_timeout_ms, maxBufferBytes: MAX_RUNG_STDOUT_BYTES, cutHandle, diagnostic });
   if (res.cut) return { cut: true, duration_ms: Date.now() - started };
-  const r = classifyRungResult(rung, res, Date.now() - started, rung_timeout_ms);
+  const r = classifyRungResult(rung, res, Date.now() - started, rung_timeout_ms, root, diagnostic);
   if (unit.file) r.file = unit.file;
   if (unit.index) r.index = unit.index;
   return r;

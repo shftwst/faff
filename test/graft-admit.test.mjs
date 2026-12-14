@@ -940,3 +940,26 @@ test("do not infer approval from the marker alone or from a damaged or linked lo
   symlinkSync(confirmed + ".real", confirmed);
   assert.equal(check().json.capture_check, undefined);
 });
+
+test("an approval appended to an unterminated draft is missing with or without its separator", t => {
+  for (const newline of ["\n", "\r\n"]) {
+    const { marker, file, capture, source, check, confirmed } = captureTrial(t, newline);
+    const draft = source.slice(0, -newline.length);
+    const approved = draft + newline + "spec-review: approve";
+    writeFileSync(confirmed, approved);
+    marker.spec_sha256 = createHash("sha256").update(approved).digest("hex");
+    marker.reviewed_attachment.staged_sha256 = marker.spec_sha256;
+    writeFileSync(file, JSON.stringify(marker));
+    for (const text of [draft, source]) {
+      writeFileSync(capture, text);
+      const result = check();
+      assert.equal(result.json.capture_check, "approval-line-absent");
+      assert.equal(result.json.disposition, "proceed");
+      assert.equal(readFileSync(capture, "utf8"), text);
+    }
+    for (const text of [approved, draft + " ", draft + newline + newline, draft.slice(0, -1)]) {
+      writeFileSync(capture, text);
+      assert.equal(check().json.capture_check, undefined);
+    }
+  }
+});

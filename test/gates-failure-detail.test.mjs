@@ -123,3 +123,155 @@ test("an assertion at the start of the old tail survives when the missing test n
   assert.match(text, /error: wrong format/);
   assert.ok(text.length <= 500);
 });
+
+function passingTap(message, eol = "\n") {
+  const suite = ["TAP version 13"];
+  for (let n = 1; n <= 40; n++) {
+    suite.push("# Subtest: case " + n, "ok " + n + " - case " + n, "  ---", "  duration_ms: 0.123", "  type: 'test'", "  ...");
+    if (n === 2 && message) suite.push("# " + message);
+    if (n === 40) suite.push("# final diagnostic stays");
+  }
+  suite.push("1..40", "# tests 40", "# suites 0", "# pass 40", "# fail 0", "# cancelled 0", "# skipped 0", "# todo 0", "# duration_ms 133", "");
+  return suite.join(eol);
+}
+
+for (const mode of ["sync", "async"]) {
+  test(mode + " keeps a completed TAP test's early diagnostic and final counts on success", async t => {
+    const message = "Codec returned six records for seven inputs. A separate export path lost a row.";
+    const full = passingTap(message);
+    assert.ok(!full.slice(-500).includes(message));
+    const r = await runner(t, "process.stdout.write(" + JSON.stringify(full) + ")")[mode]();
+    assert.equal(r.status, "pass");
+    assert.ok(r.detail.includes(message));
+    assert.equal(r.detail.split(message).length, 2);
+    assert.match(r.detail, /ok 40 - case 40/);
+    assert.match(r.detail, /0\.123/);
+    assert.match(r.detail, /# final diagnostic stays/);
+    assert.match(r.detail, /# tests 40\n# suites 0\n# pass 40\n# fail 0/);
+    assert.ok(r.detail.length <= 500);
+  });
+
+  test(mode + " a noisy passing TAP run loses only redundant formatting", async t => {
+    const full = passingTap("", "\r\n");
+    const r = await runner(t, "process.stdout.write(" + JSON.stringify(full) + ")")[mode]();
+    assert.equal(r.status, "pass");
+    assert.ok(r.detail.length < 400);
+    for (const line of full.slice(-500).split("\r\n")) {
+      if (/^(?:ok |# (?!Subtest:)|1\.\.)/.test(line)) assert.ok(r.detail.includes(line), line);
+    }
+    assert.doesNotMatch(r.detail, /\[earlier\]/);
+  });
+
+  test(mode + " the same tail without TAP framing or a passing summary stays byte-identical", async t => {
+    const full = passingTap("a message");
+    for (const output of [full.replace("TAP version 13", "ordinary text"), full.replace("# fail 0", "# fail 1"), full + "ordinary log after the suite\n"]) {
+      const r = await runner(t, "process.stdout.write(" + JSON.stringify(output) + ")")[mode]();
+      assert.equal(r.status, "pass");
+      assert.equal(r.detail, output.slice(-500));
+    }
+  });
+}
+
+test("a split TAP diagnostic keeps stream boundaries and rejects unsafe or partial lines", t => {
+  const { root } = runner(t, "");
+  const full = passingTap("earlier note");
+  function detail(chunks) {
+    const d = new GateDiagnostic();
+    for (const [stream, chunk] of chunks) d.observe(stream, chunk);
+    return d.renderPassed(full.slice(-500), root);
+  }
+  const where = full.indexOf("earlier note");
+  const before = full.slice(0, where);
+  const after = full.slice(where + "earlier note".length);
+  for (const end of [7, 15, where - 6, where + 4, where + 12]) {
+    const text = detail([["stdout", full.slice(0, end)], ["stderr", "# separate warning\n"], ["stdout", full.slice(end)]]);
+    assert.match(text, /earlier note/);
+    assert.doesNotMatch(text, /separate warning/);
+  }
+  for (const x of ["oversize" + "k".repeat(260), "control\u001bnote", "broken\ufffdnote"]) {
+    const text = detail([["stdout", before], ["stdout", x], ["stdout", after]]);
+    assert.doesNotMatch(text, /oversize|control|broken/);
+  }
+});
+
+test("earlier TAP diagnostics use the gate redactor and cannot displace unique trailing output", t => {
+  const { root } = runner(t, "");
+  const d = new GateDiagnostic();
+  const full = passingTap("response ID " + "abcdefghijklmnop".repeat(2));
+  d.observe("stdout", full);
+  const text = d.renderPassed(full.slice(-500), root);
+  assert.doesNotMatch(text, /abcdefghijklmnop/);
+  const labelled = new GateDiagnostic();
+  const withSecret = passingTap("token=fixture-sensitive-value");
+  labelled.observe("stdout", withSecret);
+  assert.doesNotMatch(labelled.renderPassed(withSecret.slice(-500), root), /fixture-sensitive-value/);
+  const noSpace = "x".repeat(500 - 76) + "\n1..1\n# tests 1\n# pass 1\n# fail 0\n# cancelled 0\n# todo 0\n# duration_ms 1234\n";
+  assert.equal(d.renderPassed(noSpace, root), noSpace);
+});
+
+test("TAP suites without a type field retain the first complete diagnostic after their header", t => {
+  const { root } = runner(t, "");
+  const d = new GateDiagnostic();
+  const full = passingTap("first diagnostic").replaceAll("  type: 'test'\n", "")
+    .replace("# first diagnostic", "# first diagnostic\n# second diagnostic");
+  d.observe("stdout", "  ...\n# preamble\nTAP version 13\n");
+  d.observe("stdout", full.slice(full.indexOf("\n") + 1));
+  const receipt = d.renderPassed(full.slice(-500), root);
+  assert.match(receipt, /first diagnostic/);
+  assert.match(receipt, /ok 40 - case 40/);
+  assert.doesNotMatch(receipt, /preamble|second diagnostic/);
+});
+
+test("other passing reporters keep the original tail", t => {
+  const { root } = runner(t, "");
+  const d = new GateDiagnostic();
+  const full = "✔ run (0.1ms)\nℹ a diagnostic\n".repeat(22) + "ℹ pass 22\nℹ fail 0\nℹ duration_ms 242\n";
+  d.observe("stdout", full);
+  assert.equal(d.renderPassed(full.slice(-500), root), full.slice(-500));
+});
+
+test("partial TAP titles can be recovered only from the same result", t => {
+  const { root } = runner(t, "");
+  const d = new GateDiagnostic();
+  d.observe("stdout", passingTap("additional information"));
+  const part = "\nok 7 - recorded case seven\n  ---\n  duration_ms: 0.104\n  ...\n1..7\n# fail 0\n# duration_ms 123\n";
+  const receipt = d.renderPassed("ase seven" + part, root);
+  assert.match(receipt, /^ok 7 - recorded case seven \(0\.104ms\)/);
+  assert.match(receipt, /additional information/);
+  assert.match(d.renderPassed("other diagnostic" + part, root), /^other diagnostic\nok 7/);
+  const different = "# Subtest: distinct label" + part;
+  assert.equal(d.renderPassed(different, root), different);
+});
+
+test("A configured credential in a passing diagnostic stays outside the receipt", t => {
+  const { root } = runner(t, "");
+  mkdirSync(join(root, ".faff"));
+  writeFileSync(join(root, ".faff/config.yaml"), "backends:\n  x:\n    api_key_env: TAP_SUMMARY_FIXTURE\n");
+  const prior = process.env.TAP_SUMMARY_FIXTURE;
+  process.env.TAP_SUMMARY_FIXTURE = "fixture-sensitive-value";
+  t.after(() => {
+    if (prior === undefined) delete process.env.TAP_SUMMARY_FIXTURE;
+    else process.env.TAP_SUMMARY_FIXTURE = prior;
+  });
+  const full = passingTap("do not repeat fixture-sensitive-value");
+  const d = new GateDiagnostic();
+  d.observe("stdout", full);
+  const receipt = d.renderPassed(full.slice(-500), root);
+  assert.doesNotMatch(receipt, /fixture-sensitive-value|do not repeat/);
+  assert.match(receipt, /# final diagnostic stays/);
+});
+
+test("variation in duration digits preserves a diagnostic when there is room", t => {
+  const { root } = runner(t, "");
+  const note = "Optional exporter returned negative numbers for the earlier format. Check the separately versioned importer. Retain the case name, totals and timings.";
+  for (const duration of ["1", "0.012", "0.123456", "1.000001"]) {
+    const full = passingTap(note).replaceAll("  type: 'test'\n", "").replaceAll("0.123", duration);
+    const d = new GateDiagnostic();
+    d.observe("stdout", full);
+    const text = d.renderPassed(full.slice(-500), root);
+    assert.ok(text.includes(note), duration);
+    assert.ok(text.includes("ok 40 - case 40 (" + duration + "ms)"), duration);
+    assert.ok(text.includes("# fail 0"));
+    assert.ok(text.length <= 500);
+  }
+});

@@ -11,6 +11,7 @@
 // ===========================================================================
 
 const { captureRunRequests } = require("./run-request-store");
+import { finishPrep } from "./run-prep-transition";
 const fs: FsApi = require("node:fs");
 const path: PathApi = require("node:path");
 const childProcess: ChildProcessApi = require("node:child_process");
@@ -304,6 +305,7 @@ function realDeps(): Deps {
 }
 
 interface CheckpointArgs {
+  prepDone?: { issue: string; outcome: string };
   runDir: string;
   phase: Phase;
   root: string | null;
@@ -355,6 +357,23 @@ function runCheckpoint(args: CheckpointArgs, deps: Deps): CheckpointResult {
   }
   const actsAbort = sentryApi.actsOnSentryAbort(ledger, cfg);
   const actsPause = sentryApi.actsOnSentryPause(ledger, cfg);
+
+  if (args.prepDone !== undefined) {
+    try {
+      const { issue, outcome } = args.prepDone;
+      finishPrep(runDir, issue, outcome, row => {
+        const result = faff(["events", "append", "--run", runId, "--root", root, "--tokens", ...sessionArgs], JSON.stringify(row));
+        const receipt = parseJsonObject(result.stdout);
+        if (result.status !== 0 || field(receipt, "run_id") !== runId || field(receipt, "phase") !== row.phase ||
+            field(receipt, "type") !== row.type || field(receipt, "issue") !== row.issue ||
+            field(field(receipt, "data"), "outcome") !== outcome) {
+          throw new Error("could not confirm prep completion");
+        }
+      });
+    } catch (e) {
+      throw new CheckpointUsageError("prep completion: " + errText(e));
+    }
+  }
 
   // 1. Budget.
   const budget = readBudget(faff(["budget", "check", "--json", "--run-dir", runDir, "--root", root, ...sessionArgs]));
@@ -459,12 +478,14 @@ const CHECKPOINT_SPEC = {
   flags: {
     "--run-dir": { arity: 1 },
     "--phase": { arity: 1, enum: ["prep", "build", "wave"] },
+    "--prep-done": { arity: 1 },
+    "--outcome": { arity: 1 },
     "--root": { arity: 1 },
     "--session-id": { arity: 1 },
     "--json": { arity: 0 },
   },
 };
-const CHECKPOINT_USAGE = "usage: faff run checkpoint --run-dir DIR --phase prep|build|wave [--root DIR] [--session-id ID] [--json]";
+const CHECKPOINT_USAGE = "usage: faff run checkpoint --run-dir DIR --phase prep|build|wave [--prep-done ID --outcome RESULT] [--root DIR] [--session-id ID] [--json]";
 
 function toPhase(v: unknown): Phase | null {
   return v === "prep" || v === "build" || v === "wave" ? v : null;
@@ -481,9 +502,14 @@ function cmdRunCheckpoint(argv: string[], deps: Deps = realDeps()): number {
   if (runDir === undefined || runDir === "") return argvApi.usageError([{ code: "missing-required", detail: "--run-dir DIR is required" }], CHECKPOINT_USAGE);
   const phase = toPhase(values["--phase"]);
   if (phase === null) return argvApi.usageError([{ code: "missing-required", detail: "--phase prep|build|wave is required" }], CHECKPOINT_USAGE);
+  const issue = str(values["--prep-done"]);
+  const outcome = str(values["--outcome"]);
+  if ((issue !== undefined || outcome !== undefined) && (phase !== "prep" || !issue || !outcome || !str(values["--session-id"]))) {
+    return argvApi.usageError([{ code: "bad-value", detail: "prep completion requires --phase prep, --prep-done ID, --outcome RESULT and --session-id" }], CHECKPOINT_USAGE);
+  }
   let result: CheckpointResult;
   try {
-    result = runCheckpoint({ runDir, phase, root: str(values["--root"]) ?? null, sessionId: str(values["--session-id"]) ?? null }, deps);
+    result = runCheckpoint({ runDir, phase, ...(issue && outcome ? { prepDone: { issue, outcome } } : {}), root: str(values["--root"]) ?? null, sessionId: str(values["--session-id"]) ?? null }, deps);
   } catch (e) {
     if (e instanceof CheckpointUsageError) { process.stderr.write(`faff run checkpoint: ${e.message}\n`); return 2; }
     throw e;

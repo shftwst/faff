@@ -312,6 +312,7 @@ const prepRows: Array<[string, string]> = [
   ["refreshed", "Refreshed"], ["promoted", "Promoted"],
   ["promoted_needs_review", "Promoted (needs review, medium confidence)"],
   ["parked", "Parked"], ["errored", "Errored"],
+  ["spec_review_held", "Awaiting reviewer availability"], ["spec_review_pending", "Review still running"],
 ];
 
 // A complete start/done pair counts one prep attempt, including a later re-prep.
@@ -860,7 +861,9 @@ function renderRunSummary(input: RenderInput, deps: Deps): string {
       for (const [k, name] of prepRows) {
         const value = field(ps, k);
         const reported = isStringArray(value) ? value.length : num(value) ?? 0;
-        L.push(`- ${name}: ${counts ? counts.get(k) ?? 0 : reported}${source}`);
+        const total = counts ? counts.get(k) ?? 0 : reported;
+        if (!total && k.startsWith("spec_review_")) continue;
+        L.push(`- ${name}: ${total}${source}`);
       }
     }
     const tidy = str(field(run, "tidy_log"));

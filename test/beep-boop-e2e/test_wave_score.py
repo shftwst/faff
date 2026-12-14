@@ -140,6 +140,45 @@ class WaveScoring(TestCase):
         self.assertFalse(policy["checks"]["all_specs_and_builds_verified"])
         self.assertFalse(policy["pass"])
 
+    def test_completed_prep_refresh_preserves_the_first_admission_and_latest_finish(self):
+        self.complete_run()
+        at = next(i for i, row in enumerate(self.events) if row["type"] == "build-start" and row["issue"] == A)
+        first = next(row for row in self.events if row["type"] == "prep-start" and row["issue"] == A)
+        done = self.events[at - 1]
+        build = self.events[at]
+        done["data"] = {"outcome": "promoted"}
+        again = {**first, "ts": done["ts"]}
+        refreshed = {**done, "ts": build["ts"], "data": {"outcome": "refreshed"}}
+
+        def replay(extra, after=None):
+            rows = self.events[:at] + extra + [build] + (after or []) + self.events[at + 1:]
+            (self.run/"events.jsonl").write_text("".join(json.dumps(e)+"\n" for e in rows))
+            return score(self.arm)
+
+        valid = replay([again, refreshed])
+        self.assertTrue(valid["pass"], valid["details"]["failed"])
+        self.assertTrue(outcome(self.arm, valid)["pass"])
+        times = valid["details"]["events"][A]
+        self.assertEqual(times["prep-start"], stamp(first["ts"]))
+        self.assertEqual(times["prep-done"], stamp(refreshed["ts"]))
+        for reason, extra, late in [
+            ("unfinished", [again], []),
+            ("no start", [refreshed], []),
+            ("overlap", [again, again, refreshed, refreshed], []),
+            ("inverted", [refreshed, again], []),
+            ("unparseable", [again, {**refreshed, "ts": "unknown"}], []),
+            ("backdated", [{**again, "ts": first["ts"]}, refreshed], []),
+            ("unsuccessful", [again, {**refreshed, "data": {"outcome": "parked"}}], []),
+            ("duplicate", [again, done], []),
+            ("no outcome", [again, {**refreshed, "data": {}}], []),
+            ("across build", [again], [refreshed]),
+            ("after build", [], [{**again, "ts": build["ts"]}, refreshed]),
+        ]:
+            with self.subTest(reason=reason):
+                invalid = replay(extra, late)
+                self.assertFalse(invalid["assertions"]["same_run_prep_then_graft_" + A])
+                self.assertFalse(outcome(self.arm, invalid)["pass"])
+
     def test_good_and_perturbed_receipts(self):
         self.complete_run()
         result=score(self.arm)

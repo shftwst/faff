@@ -219,8 +219,9 @@ test("graft reads the complete lane rules and leaves the dispatcher procedure to
   assert.equal(intro.trimEnd(), lanes.slice(0, cutoff).trimEnd());
   assert.match(intro, /### Lane isolation/);
   assert.match(intro, /## Mechanism slot/);
-  const todos = graft.split("Minimum todo set:")[1].split("Keep separate todos")[0];
-  assert.equal(Number(entry.match(/(\d+) step todos/)?.[1]), todos.match(/^- Step /gm).length);
+  const todos = [...graft.matchAll(/^- Step (\d+(?:\.\d+|[a-z])?):[ \t]+\S/gm)].map(match => match[1]);
+  assert.equal(todos.length, Number(entry.match(/(\d+) step todos/)?.[1]), "visible step count");
+  assert.equal(new Set(todos).size, todos.length, "duplicate visible step");
   for (const caller of ["faff-beep-boop", "faffter-noon-concurrency-sequential", "faffter-dark-concurrency-parallel"]) {
     const prompt = read(caller, "SKILL.md");
     assert.match(prompt, /faff\/references\/l4\.md/, caller);

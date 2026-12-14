@@ -10,14 +10,15 @@ export const REASON_CODES = Object.freeze(['created', 'updated', 'reconciled', '
 export const STATUSES = Object.freeze(['completed', 'blocked']);
 const TRACE_KINDS = new Set(['read', 'effect-attempt', 'effect-result', 'terminal']);
 const POLICY_START = '### Review-findings comment identity';
-const POLICY_END = '### Producer slots';
+// The producer table moved to the kernel. Historical checkouts still have it before fixtures.
+const POLICY_END = /^### (?:Producer slots vs adaptor slots \(what to swap, when\)|Fixture data in review)\r?$/m;
 
 export class TrackerError extends Error {}
 
 export function loadPolicyBytes(root) {
   const text = readFileSync(join(root, 'plugin/skills/faff/references/review.md'), 'utf8');
   const start = text.indexOf(POLICY_START);
-  const end = text.indexOf(POLICY_END);
+  const end = text.search(POLICY_END);
   if (start === -1 || end <= start) throw new Error('review.md policy section anchors moved');
   return Buffer.from(text.slice(start, end), 'utf8');
 }

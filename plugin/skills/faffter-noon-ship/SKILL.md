@@ -12,7 +12,7 @@ Default `ship` producer for `/faff-graft` Step 10. Merge to the default branch o
 ## Before delivery
 
 - Require graft's integrity floor (AC verified, CI green, review `pass` and any required holdout). Never waive or reopen it. Interactive work needs "merge now" confirmation. Automated work proceeds on green. Only the dispatcher may land a dispatched build.
-- Graft supplies the gateway contract. Standalone, read sibling `faff/references/kernel.md` → **Delivery outcome (fixed)**, `faff/references/build.md` (worktree), `faff/references/l4.md` (mechanism) and `faff/references/review.md` (producer slots). The gateway governs all producers.
+- Graft supplies the gateway contract. Standalone, read sibling `faff/references/kernel.md` → **Delivery outcome (fixed)** in full first. Then batch `faff/references/build.md` (worktree) and `faff/references/l4.md` (mechanism) where supported. Request each file once, without ranges. Continue any clipped Read from its first unread line before delivery. The gateway governs all producers.
 - For a PR, check the actual diff against token scope (`gh auth status` for `.github/workflows/*`) and repo/org Actions policy, including Actions-created PRs. On a confirmed block, stop before calling any land command. Report `not-ready:precondition:<kind> — <detail>; remedy: <remedy>` with kind `token-scope` or `actions-policy`. Emit one `faff-contract:delivery-outcome` fence with `{"outcome":"not-ready","reason":"<reported reason>","corroborated":false}`.
 - Probes are read-only. Only the operator fixes permissions or settings and retries graft. Indeterminate probes allow an attempt. A failed attempt still needs its own result.
 

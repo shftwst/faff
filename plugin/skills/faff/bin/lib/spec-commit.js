@@ -69,6 +69,29 @@ function builderView(sourceBuf) {
     return { bytes: Buffer.from(split.text, "utf8"), warnings };
 }
 const builderBytes = (sourceBuf) => builderView(sourceBuf).bytes;
+const OFFER_REQUIRED = "holdout-offer-required: run faff holdout offer on the full spec. On ask, stop for the operator's answer.";
+function holdoutDisposition(source, issue, runDir, deps) {
+    if (!runDir)
+        return "withhold";
+    const file = path.join(runDir, issue, "holdout-offer.json");
+    const exists = deps.exists(file);
+    const offer = exists ? deps.readJson(file) : null;
+    // Use the same full-spec count as holdout offer. An interactive ask leaves no receipt.
+    const ledger = deps.readJson(path.join(runDir, "run-ledger.json"));
+    const needsChoice = ledger?.level === "L2" && dodClassify(source.toString("utf8")).judged_count > 0;
+    const matches = offer?.attended === true && offer.issue === issue && offer.source_sha256 === sha256(source);
+    if (needsChoice && (!matches || (offer?.decision !== "accept" && offer?.decision !== "decline")))
+        return "pending";
+    if (!exists)
+        return "withhold";
+    if (!offer || !["decline", "accept", "auto", "skip"].includes(String(offer.decision)))
+        throw new Error("invalid holdout offer");
+    if (offer.decision !== "decline")
+        return "withhold";
+    if (!matches)
+        throw new Error("declined holdout offer does not match this spec and issue");
+    return "declined";
+}
 function holdoutsWithheld(sourceBuf) {
     try {
         return dodClassify(sourceBuf.toString("utf8")).holdout_counts.holdout;
@@ -189,8 +212,13 @@ function runSpecCommit(opts, deps) {
     }
     let builder;
     let warnings;
+    let declined = false;
     try {
-        ({ bytes: builder, warnings } = builderView(source));
+        const disposition = holdoutDisposition(source, issue, runDir, deps);
+        if (disposition === "pending")
+            return errored(issue, OFFER_REQUIRED);
+        declined = disposition === "declined";
+        ({ bytes: builder, warnings } = declined ? { bytes: source, warnings: [] } : builderView(source));
     }
     catch {
         return errored(issue, "builder-split-failed");
@@ -210,7 +238,7 @@ function runSpecCommit(opts, deps) {
     const record = (extra) => {
         const rec = {
             issue, path: extra.path, commit: extra.commit, committed_sha256: builderHash, source_sha256: sha256(source),
-            holdouts_withheld: holdoutsWithheld(source),
+            holdouts_withheld: declined ? 0 : holdoutsWithheld(source),
             source_check: sourceCheck(opts.prepRoot || deps.prepRoot(worktree), issue, source, deps),
             faff_version: deps.version(),
             warnings,
@@ -278,8 +306,14 @@ function runSpecCommit(opts, deps) {
 function runSpecVerify(opts, deps) {
     const { issue, specPath, worktree, runDir } = opts;
     let expected;
+    let declined = false;
     try {
-        expected = builderBytes(deps.readBytes(specPath));
+        const source = deps.readBytes(specPath);
+        const disposition = holdoutDisposition(source, issue, runDir, deps);
+        if (disposition === "pending")
+            return errored(issue, OFFER_REQUIRED);
+        declined = disposition === "declined";
+        expected = declined ? source : builderBytes(source);
     }
     catch (e) {
         return errored(issue, e && get(e, "code") ? `spec-unreadable: ${get(e, "code")}` : "builder-split-failed");
@@ -322,7 +356,16 @@ function runSpecVerify(opts, deps) {
     if (!opts.includeCriteria)
         return result(issue, "verified", { path: rel });
     const { criteria } = dodClassify(expected.toString("utf8"), { issue });
-    return result(issue, "verified", { path: rel, builder_sha256: sha256(expected), criteria: criteria.filter((row) => row.source === "done") });
+    const done = criteria.filter((row) => row.source === "done");
+    if (declined) {
+        const { qualifyAcId } = require("./ac-id");
+        const count = done.length;
+        criteria.filter((row) => row.source === "scenarios").forEach((row, index) => {
+            if (row.holdout)
+                done.push({ text: row.text.replace(/\s+/g, " ").trim(), ac_id: qualifyAcId(issue, `done:${count + index + 1}`), human_only: false });
+        });
+    }
+    return result(issue, "verified", { path: rel, builder_sha256: sha256(expected), criteria: done });
 }
 // ---------------------------------------------------------------------------
 // CLI.

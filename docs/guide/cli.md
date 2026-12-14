@@ -596,7 +596,7 @@ builder and evaluator should receive.
 | `evaluator-preflight [--repo-path PATH] [--json]` | Check the evaluator container and whether the repository is accessible from inside it. |
 | `holdout record --issue ID --spec FILE [--run-dir DIR]` | Read the evaluator's result from standard input and bind it to the spec. |
 | `holdout criteria --spec FILE [--counts]` | Extract the scenarios that the evaluator can exercise against a running system. |
-| `holdout offer --spec FILE --issue ID --run-dir DIR --mode interactive\|autonomous [--holdout] [--answer yes\|no]` | Record the evaluation choice using the full specification and the run settings. |
+| `holdout offer --spec FILE --issue ID --run-dir DIR --mode interactive\|autonomous [--holdout] [--answer yes\|no]` | Record the choice against the full specification. On `ask`, wait for an answer. Interactive runs with judged criteria require that choice before `spec commit` or `spec verify --run-dir`. A missing or stale choice returns `holdout-offer-required`. |
 | `holdout receipt --key KEY --run-dir DIR --writer-exit CODE [--caged] [--root DIR]` | Check the evaluator record and return its aggregate verdict. |
 | `holdout verdict --issue ID [--require-spawner-attested]` | Read the evaluation for one ticket. The optional flag requires evidence from the launcher. |
 | `holdout verdicts --association @FILE [--require-spawner-attested]` | Collect results for a set of associated issues. Accepts inline JSON or `-` for standard input. |

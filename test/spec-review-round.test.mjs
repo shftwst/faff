@@ -449,6 +449,8 @@ test("interactive ratification guidance follows qualifying design findings and n
     assert.equal(typeof action_guide, "string");
     assert.equal(action_guide, readFileSync(guide, "utf8"));
     assert.match(action_guide, /explicit human/);
+    assert.match(action_guide, /quote the human/);
+    assert.match(action_guide, /verbatim spec decision/);
     assert.match(action_guide, /--mark-ratified/);
     assert.deepEqual(decision, readJson(join(fx.dir, "decision-1.json")));
     assert.equal(existsSync(join(fx.dir, "ratified-1.json")), false);

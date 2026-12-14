@@ -23,7 +23,7 @@ The automation-routing contract itself is a faff-core invariant and lives in the
 
 This boundary binds the `methodology` slot and `/faff-beep-boop` admission, `/faff-wtf` briefing and `/faff-graft` parking. The gateway fixes verdict vocabulary regardless of methodology; this skill owns only assignment and display.
 
-**How this contract reaches you.** Invoking `/faff-tidy` / `/faff-beep-boop` / `/faff-wtf` loads the gateway, so the fixed definition is already in context. Standalone ("why wouldn't SHF-123 fire?"), **Read sibling `faff/references/kernel.md` (the shared kernel) → _Core contracts and adaptor slots → Automation-routing verdict_**, plus `faff/references/autonomous.md` (Resolve-attempt before park), `faff/references/methodology.md` (methodology slot), `faff/references/review.md` (Producer slots vs adaptor slots) and `faff/references/park.md` (Park protocol), **before assigning**. The recap below never replaces that source.
+**How this contract reaches you.** `/faff-tidy`, `/faff-beep-boop` and `/faff-wtf` load the gateway. Standalone? Read sibling `faff/references/kernel.md` (Automation-routing verdict) in full first. Then batch `faff/references/autonomous.md` (Resolve-attempt before park), `faff/references/methodology.md` and `faff/references/park.md` where supported. Request each file once, without ranges. Continue any clipped Read from its first unread line before assigning. The fixed definition governs over this recap.
 
 ## The six verdicts (non-normative recap for assignment)
 

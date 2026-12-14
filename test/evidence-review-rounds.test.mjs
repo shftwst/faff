@@ -12,6 +12,7 @@ import { runCli } from "./helpers/run-cli.mjs";
 const require = createRequire(import.meta.url);
 const { emitGenesisRunStart } = require("../plugin/skills/faff/bin/lib/events.js");
 const { readReviewVerdict } = require("../plugin/skills/faff/bin/lib/merge-gate.js");
+const { recordedPassSource } = require("../plugin/skills/faff/bin/lib/evidence.js");
 const { collateReviewRounds } = require("../plugin/skills/faff/bin/lib/evidence-collate.js");
 const { computeReviewVerdict, contractReviewVerdict } = require("../plugin/skills/faff/bin/lib/contract-defs.js");
 const { validateAgainstSchema } = require("../plugin/skills/faff/bin/lib/contract-engine.js");
@@ -557,6 +558,41 @@ test("ambiguous, foreign and unavailable fenced returns cannot record a round", 
   assert.equal(existsSync(f.verdictPath), false);
 });
 
+test("publication checks the pass without reclassifying an archived review", (t) => {
+  const f = fixture(t);
+  mkdirSync(f.issueDir, { recursive: true });
+  const substantiated = { location_present: true, action_present: true };
+  for (const [findings, expected] of [
+    [[], "pass"],
+    [[substantiated], "pass"],
+    // An incomplete occurrence passes the semantic checks but fails the contract shape.
+    [[{ ...substantiated, occurrences: [{}] }], "missing"],
+    [[{ ...substantiated, location_present: false }], "needs-human"],
+    [[{ ...substantiated, action_present: false }], "needs-human"],
+    [[substantiated, { ...substantiated, severity: "unknown" }], "needs-human"],
+  ]) {
+    const verdict = { signal: "pass", findings, conformant: expected !== "pass" };
+    writeFileSync(f.verdictPath, JSON.stringify(verdict));
+    assert.equal(readReviewVerdict(f.runDir, ISSUE, { forPublication: true }), expected, JSON.stringify(findings));
+    assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass");
+  }
+});
+
+test("publication reports a stored fail as fail when it breaks the review contract", (t) => {
+  const f = fixture(t);
+  mkdirSync(f.issueDir, { recursive: true });
+  writeFileSync(f.verdictPath, JSON.stringify({ signal: "fail", findings: [] }));
+  assert.equal(contractReviewVerdict(JSON.parse(readFileSync(f.verdictPath, "utf8"))).contractData.conformant, false);
+  assert.equal(readReviewVerdict(f.runDir, ISSUE, { forPublication: true }), "fail");
+});
+
+test("publication reads a stored null verdict as missing", (t) => {
+  const f = fixture(t);
+  mkdirSync(f.issueDir, { recursive: true });
+  writeFileSync(f.verdictPath, "null");
+  assert.equal(readReviewVerdict(f.runDir, ISSUE, { forPublication: true }), "missing");
+});
+
 test("the review contract refuses a nonconformant fenced pass before recording its evidence", (t) => {
   const f = fixture(t);
   const malformed = { signal: "pass", findings: [{ title: "reviewed item", action_present: false, location_present: true }] };
@@ -677,4 +713,113 @@ test("review-verdict --json leaves an old verdict intact without reporting it af
   assert.equal(failed.code, 1, failed.stderr);
   assert.equal(failed.stdout, "");
   assert.equal(readFileSync(f.verdictPath, "utf8"), before);
+});
+
+test("publication checks the terminal reviewer, independent of the status of earlier fixes", (t) => {
+  const publish = (f) => readReviewVerdict(f.runDir, ISSUE, { forPublication: true });
+  const fixed = fixture(t);
+  recordAll(fixed, [
+    { signal: "fail", findings: [{ ...A, action: null, action_present: false }] },
+    { signal: "pass", findings: [] },
+  ]);
+  assert.equal(fixed.write().code, 0);
+  assert.equal(fixed.verdict().findings[0].disposition, "fixed");
+  assert.equal(contractReviewVerdict(fixed.verdict()).contractData.conformant, false);
+  assert.equal(publish(fixed), "pass");
+  const stale = fixed.verdict();
+  stale.findings[0].title = "unrelated";
+  writeFileSync(fixed.verdictPath, JSON.stringify(stale));
+  assert.notEqual(publish(fixed), "pass");
+  assert.equal(readReviewVerdict(fixed.runDir, ISSUE), "pass");
+
+  // A higher-severity earlier occurrence can mask an incomplete final finding.
+  const masked = fixture(t);
+  recordAll(masked, [
+    { signal: "fail", findings: [{ ...A, severity: "critical" }] },
+    { signal: "pass", findings: [{ ...A, severity: "minor", action: null, action_present: false, carried_id: "P1" }] },
+  ]);
+  assert.equal(masked.write().code, 0);
+  assert.equal(contractReviewVerdict(masked.verdict()).contractData.conformant, true);
+  assert.notEqual(publish(masked), "pass");
+  assert.equal(readReviewVerdict(masked.runDir, ISSUE), "pass");
+});
+
+test("publication preserves a verified judge admission and refuses a missing decision", (t) => {
+  const f = fixture(t);
+  const publish = () => readReviewVerdict(f.runDir, ISSUE, { forPublication: true });
+  recordAll(f, [{ signal: "needs-human", findings: [{ ...A, action: null, action_present: false }] }]);
+  const judge = join(f.issueDir, "build-review", "judge");
+  mkdirSync(judge, { recursive: true });
+  const proof = join(judge, "admit-result.json");
+  writeFileSync(proof, JSON.stringify({ admit: true }));
+  assert.equal(f.write(["--judge-admitted"]).code, 0);
+  assert.equal(publish(), "pass");
+  rmSync(proof);
+  assert.notEqual(publish(), "pass");
+  assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass");
+});
+
+test("publication refuses stale, missing or corrupt source rounds", (t) => {
+  const f = fixture(t);
+  const publish = () => readReviewVerdict(f.runDir, ISSUE, { forPublication: true });
+  recordAll(f, [{ signal: "pass", findings: [] }]);
+  assert.equal(f.write().code, 0);
+  assert.equal(publish(), "pass");
+  const rounds = join(f.issueDir, "review-rounds");
+  recordAll(f, [{ signal: "fail", findings: [A] }]);
+  assert.notEqual(publish(), "pass");
+  rmSync(join(rounds, "round-2.json"));
+  const file = join(rounds, "round-1.json");
+  const copy = join(f.root, "copy.json");
+  writeFileSync(copy, readFileSync(file));
+  rmSync(file);
+  symlinkSync(copy, file);
+  assert.notEqual(publish(), "pass");
+  rmSync(file);
+  writeFileSync(file, "[");
+  assert.notEqual(publish(), "pass");
+  rmSync(rounds, { recursive: true });
+  assert.notEqual(publish(), "pass");
+  assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass");
+});
+
+test("publication accepts a recorded pass stamped by another plugin version", (t) => {
+  const f = fixture(t);
+  recordAll(f, [{ signal: "pass", findings: [] }]);
+  assert.equal(f.write().code, 0);
+  writeFileSync(f.verdictPath, JSON.stringify({ ...f.verdict(), faff_version: "0.0.1" }));
+  assert.equal(readReviewVerdict(f.runDir, ISSUE, { forPublication: true }), "pass");
+});
+
+test("publication refuses a linked review-rounds folder", (t) => {
+  const f = fixture(t);
+  recordAll(f, [{ signal: "pass", findings: [] }]);
+  assert.equal(f.write().code, 0);
+  const rounds = join(f.issueDir, "review-rounds");
+  const elsewhere = join(f.root, "elsewhere");
+  mkdirSync(elsewhere);
+  writeFileSync(join(elsewhere, "round-1.json"), readFileSync(join(rounds, "round-1.json")));
+  rmSync(rounds, { recursive: true });
+  symlinkSync(elsewhere, rounds, "dir");
+  assert.equal(readReviewVerdict(f.runDir, ISSUE, { forPublication: true }), "missing");
+  assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass");
+});
+
+test("publication reads a recorded pass that its rounds no longer support as missing", (t) => {
+  const f = fixture(t);
+  recordAll(f, [{ signal: "pass", findings: [] }]);
+  assert.equal(f.write().code, 0);
+  rmSync(join(f.issueDir, "review-rounds"), { recursive: true });
+  assert.equal(readReviewVerdict(f.runDir, ISSUE, { forPublication: true }), "missing");
+  assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass");
+});
+
+test("publication takes only a replayed pass as its source", (t) => {
+  const f = fixture(t);
+  recordAll(f, [{ signal: "needs-human", findings: [] }]);
+  assert.equal(f.write().code, 0);
+  assert.equal(readReviewVerdict(f.runDir, ISSUE, { forPublication: true }), "needs-human");
+  assert.equal(recordedPassSource(f.issueDir, f.verdict()), null);
+  rmSync(join(f.issueDir, "review-rounds"), { recursive: true });
+  assert.equal(recordedPassSource(f.issueDir, f.verdict()), null);
 });

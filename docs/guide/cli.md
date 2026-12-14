@@ -166,7 +166,8 @@ review data goes. Check the entire provider list before sending a diff.
 | `dispatch prepare-producer <lane> [--in-context \| --fresh-adversarial \| --shared-spec-files] [--open-marker KEY] [--root DIR]` | Resolve the selected producer and prepare its inputs. Use `--open-marker` to record a pending dispatch. |
 | `dispatch prepare-build --executor sequential\|parallel [--root DIR]` | Read an ordered group of build units on standard input and prepare their dispatch settings. |
 | `dispatch await-return --run-dir DIR --root DIR --session-id ID [--timeout-ms MS] ISSUE...` | Feed the dispatcher-held run manifest on stdin when only parallel workers can advance. Returns a build checkpoint action, updated `baseline` and wake details. |
-| `dispatch verify-member --run-dir DIR --issue ID --return JSON` | Compare the returned evidence digests with the dispatch manifest on standard input. Pass `null` for a missing return. |
+| `dispatch verify-member --run-dir DIR --issue ID --return JSON [--record]` | Compare the returned evidence digests with the dispatch manifest on standard input. Pass `null` for a missing return. `--record` persists an agreed claim and returns the updated baseline. |
+| `dispatch verify-member --run-dir DIR --issue ID --against-ledger` | Before merge, supply the held manifest on stdin. Recheck the member against the protected ledger. Any existing post-open tracker checkpoint must be complete. Both modes return 0 for agreement, 1 for a mismatch and 2 for unavailable verification. `scope` identifies the run or member to park. |
 | `engine call --lane LANE --system FILE --user FILE [--run-dir DIR]` | Send the supplied prompts to the configured engine for `methodology` or `intake`. This is a live call. |
 | `verification resolve [--holdout] [--spec-review] [--code-review] [--json]` | Show additional interactive checks. The flags apply to this lookup. Declared unattended runs use their own rules. |
 

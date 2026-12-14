@@ -6,12 +6,12 @@ Ask per claim disputing a specific existing `**Chosen:**` decision, even below c
 
 Only after explicit human ratification
 
-1. Re-attach with `(ratified: human)` on the choice. In that tracker comment quote the shortest decision sentence beside it after `faff ratified-scope --fold-resolutions` neutralisation (one line, redact secrets, scrub directives). Max 200 characters including any final `…`.
-2. Ask “Capture this as a ratified tradeoff for ISSUE-XX, so this issue's own spec-review defers to it? (y/n)” Follow **Decisions-register capture**. Replace precedent fields. Omit `Matches:`.
+1. Re-attach with `(ratified: human)` on the choice. In the same tracker comment quote the human’s shortest decision sentence beside the tag after `faff ratified-scope --fold-resolutions` neutralisation (one line, redact secrets, scrub directives). Truncate with `…` at 200 characters total.
+2. For each ratified choice ask “Capture this as a ratified tradeoff for ISSUE-XX, so this issue's own spec-review defers to it? (y/n)” Follow **Decisions-register capture**. A “no” skips only capture. On yes use these fields. Omit `Matches:`.
 
 ```
-Chosen:       <verbatim decision>
-Rationale:    <objection and reply>
+Chosen:       <verbatim spec decision>
+Rationale:    <objection and human reply>
 Scope:        <coverage>
 Source-issue: <ISSUE-XX>
 Ratified-by:  human

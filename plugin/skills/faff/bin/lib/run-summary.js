@@ -13,7 +13,7 @@
 // missing a core field) exits 2. The command never reads the clock and spawns no faff subprocess.
 // ===========================================================================
 Object.defineProperty(exports, "__esModule", { value: true });
-const run_prepare_wave_1 = require("./run-prepare-wave");
+const run_sibling_snapshot_1 = require("./run-sibling-snapshot");
 const fs = require("node:fs");
 const path = require("node:path");
 const mergeGateGh = require("./merge-gate-gh");
@@ -899,7 +899,7 @@ function assembleReconcileInput(runDir, ledger, tracker, deps, outcomes, opts = 
     const baselinePath = path.join(runDir, "sibling-baseline.json");
     let baseline = null;
     try {
-        baseline = (0, run_prepare_wave_1.readSiblingCapture)(baselinePath, field(ledger, "run_id"));
+        baseline = (0, run_sibling_snapshot_1.readSiblingCapture)(baselinePath, field(ledger, "run_id"));
     }
     catch { /* Missing or invalid evidence must never attest coverage. */ }
     if (!opts.required && shipped.length === 0 && supersededIds.length === 0 && baseline === null && !fs.existsSync(baselinePath))

@@ -12,7 +12,7 @@
 // missing a core field) exits 2. The command never reads the clock and spawns no faff subprocess.
 // ===========================================================================
 
-import { readSiblingCapture } from "./run-prepare-wave";
+import { readSiblingCapture } from "./run-sibling-snapshot";
 const fs: FsApi = require("node:fs");
 const path: PathApi = require("node:path");
 

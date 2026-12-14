@@ -6,7 +6,7 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "98c37ee3b57ea2a6c18f66a81463fc94c9f04705ebd713f2b822d5835c972bda"
+    "tsconfig.json": "cdc761c85dc96c03b99d7006d0d313ff5f3e71c2c82623af9885fff0e8f10064"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
@@ -67,13 +67,14 @@
     "bin/lib/run-close.ts": "fa09a5bfdbf5834a3193a6ed3e9e983f60a55d46f0e7d8dc748f3a851840d7be",
     "bin/lib/run-entry-preflight.ts": "8d3d710defd1b1df27fa0e709c43db9f24aa5cae9f775f9014317802a8de7d0f",
     "bin/lib/run-open.ts": "50f6d5fcf0248162c058c126813b483da74bfda65af9909c5bfd8a29f3d76b48",
-    "bin/lib/run-prepare-wave.ts": "5c6246d62625553a88385c05587f4f2ae76df0100b99981bdda71a35ea9146f1",
+    "bin/lib/run-prepare-wave.ts": "1d77ced0916c5d27befb15d45c378732c2c026b989d7cca4f1074ac6fde1bfe9",
     "bin/lib/run-request-metrics.ts": "89a0e9e76ff7344b7cbe487195ad20b8981d16b8b9fa69a020edf88eccefd89e",
     "bin/lib/run-request-store.ts": "36dd82c02a4b8ee3a4c8c5bc4e70853c8271c6cbc8b3c7e0039e70ebb11ef30c",
     "bin/lib/run-return-map.ts": "1352d201369738f29fe6ce5cf35534efece9694dae2436199240ed90e894a723",
     "bin/lib/run-sdk-turns.ts": "d9dc0761d05fc7884c06124de2ea04058dda59a1d46365e4c0dddc7498a2673b",
+    "bin/lib/run-sibling-snapshot.ts": "c864364ef70bc459241b9e8a8c8f4e4c179fa7fa43a4ab7663c86fb2fb4e0b0d",
     "bin/lib/run-stop-reason.ts": "7fa6e54373d5d51ec32b05ce238d18b2a8789bb11a6f2bb0991e0a807305b2e1",
-    "bin/lib/run-summary.ts": "4f421420b7f58f6e7627f3c62924a618b9234224939581994feb234bea1ed872",
+    "bin/lib/run-summary.ts": "f056f0904a8f953cdeb0bffc5678e93296d2a30f28d8d684895239ed17344ca7",
     "bin/lib/run-timing.ts": "4700501ce08bef41a94070669d32701c50d8878c838490f8bcf2ee137d0d0de6",
     "bin/lib/run-trigger.ts": "d7810195ea6ed69e075295988d1270943b6c49679f1f0ef121e8105e4c3c4b74",
     "bin/lib/run-wave-consult.ts": "d412f72ed37aa00679f2d1842a2ed24736e622b3768d567af54915080cbb2d6d",
@@ -146,13 +147,14 @@
     "bin/lib/run-close.js": "78a716ced14c0cd2fe59a1692a0dcd566bdb45461327a4f08630e15dbb751ab9",
     "bin/lib/run-entry-preflight.js": "9ccb5dfda03aa0e58be496b3d32a7ea4ed6bcd26f14f0baa330b2adb4cdf1e06",
     "bin/lib/run-open.js": "3ac4200575fdbd14e286713989a09b757cb12fe02f0830ed7c9460c889ac2234",
-    "bin/lib/run-prepare-wave.js": "e2dc4ee6726c2749e05bbd0e4c94f161b2094bcf72d2d10f185ccea8f34954f4",
+    "bin/lib/run-prepare-wave.js": "dff6bb70ce4c1a04db2ee1640d0f5da48ed6485ba5e42226f5574960787a954c",
     "bin/lib/run-request-metrics.js": "c5ac4d6e37455a4d5d4dca45dc586fada0d6780f6f084d47a4c83525311b1e5e",
     "bin/lib/run-request-store.js": "df9aed96c700733cd39c214f057fd86e9c035a66458c27dbef8b93a6c9c68de4",
     "bin/lib/run-return-map.js": "5d3e9b9b555879700e744df4d4cde5ac7abfda5a55cd6b88426007e4ac18ac48",
     "bin/lib/run-sdk-turns.js": "9d9fd643220af85c318391a7cd698a28a6d457251041771da428504719e3421b",
+    "bin/lib/run-sibling-snapshot.js": "a4fb5799c7d33c7fa3def6914c2d1d699a85f93453e4c1b422e5619eda16c5ce",
     "bin/lib/run-stop-reason.js": "8484ba45af4115d3925cd1ebbac8460b3d8d355dcd8e78bf745a4c2aad06cd37",
-    "bin/lib/run-summary.js": "8d13230f2bafb6b94e28c2cf6d6be8cd7840329297f046b9f6824d445d423149",
+    "bin/lib/run-summary.js": "5c78fd5fabebf2c0faf1064955a15310d4eb97bef2ad02dcd048cad326ad1181",
     "bin/lib/run-timing.js": "87282b90e6fd6ce6f4025658b5324facda4b5bffa47db457cd374f335f99c4ae",
     "bin/lib/run-trigger.js": "192f5952f1615633edad3dd934d6f4ea4782482ffc96ed3784395070afcfa7b6",
     "bin/lib/run-wave-consult.js": "322e962d1f8cfd386d3a6d279b29386af3d03a013951526ed30917a20ec8be4a",
@@ -170,5 +172,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "957f13d1ee6ec5f8b789dc16d233a5b39b8e0aca8b3352c51a6172b630f536e8"
+  "output_digest": "7f19bec34b2c5c47eb705190b80270e88f4233b248315543ddeec7a437545551"
 }

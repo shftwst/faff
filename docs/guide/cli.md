@@ -200,7 +200,7 @@ missing review can still stop the build.
 | `build-queue-partition --facts FILE\|-` | Group the admitted queue for dispatch using the issues, dependencies, touched paths and inferred overlaps in the supplied JSON. |
 | `planning-graph [--cycles] [--unlock] [--unlock-details]` | Check the supplied issue IDs and blocker edges for cycles or work that completing an issue would unlock. |
 | `prep-context --issue ISSUE --root DIR [--run-dir DIR] --resolutions-file FILE\|-` | Prepare the agreed scope for a round from committed decisions and supplied resolutions. See [input format](https://github.com/shftwst/faff/blob/main/docs/reference/prep-context.md). |
-| `discovered-scope-plan --facts FILE\|- [--record RUN-ID [--phase run\|tidy]]` | Plan where a discovered ticket belongs from placement and policy facts. Use `--record` to save the decision. |
+| `discovered-scope-plan --facts FILE\|- [--record RUN-ID [--phase run\|tidy]]` | Plan where a discovered ticket belongs from placement and policy facts. Every create proposal sets `omit_automation_label: true`. Only a human can grant automation beyond this run. Use `--record` to save the decision. |
 | `park prepare\|finalize [--root DIR]` | Prepare a transition from the supplied facts, then use fresh observations to determine the next tracker action. |
 | `claim-verdict --claimed-at ISO --now ISO --ttl-hours N` | Classify a claim as live or stale using the timestamps supplied. Confirm ownership before reclaiming it. |
 | `park-verdict --status STATUS --draft-pr STATE --park-comment KIND --human-takeover BOOL` | Decide whether an old park label can be cleared. Supply draft presence, type of comment and whether a person took over. |

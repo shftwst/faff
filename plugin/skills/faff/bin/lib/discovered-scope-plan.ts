@@ -84,7 +84,8 @@ function plan(facts: unknown, audit: string[]) {
       mandate, relationship, relationship_target: link, status: "Backlog",
       ...priority,
       intake: { via: "jot", initiated: "autonomous" },
-      ...(self ? { destination: "self-intake", omit_automation_label: true } : { parent }),
+      omit_automation_label: true,
+      ...(self ? { destination: "self-intake" } : { parent }),
     },
   };
 }

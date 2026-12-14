@@ -183,10 +183,9 @@ Write plain Markdown so another agent can resume from the log alone. Include arg
 
 ### Blast-radius boundary — the container, not faff
 
-The boundary that bounds what an **unattended** run may touch is an **OS-level host-isolated container**, *not* faff. faff implements **no** sandbox, permission-prompt policy, or command allowlist of its own — that is the container's job. The container is a **substitutable mechanism**: any runtime that host-isolates the run satisfies it (`shftwst/claude-box` is one implementation — recommended, not required).
+Use an OS-level host-isolated runtime for unattended work (`shftwst/claude-box` recommended). It supplies the sandbox, permission prompts and command restrictions. `faff container-check` detects standard Docker/Podman, Kubernetes or systemd signals.
 
-faff's only role here is **assertion, not enforcement**: it detects whether that container is present and says so, but never refuses to run on its own authority. The deterministic check is `faff container-check` (reads standard runtime signals — Docker/Podman marker files, the k8s service-host var, the systemd `container=` convention — and invents no marker); the autonomous-entry preflight below consumes it.
-
+`faff run preflight` warns on unconfirmed isolation by default and blocks with `autonomous.require_container: block`. It warns even inside a container if the host Docker socket grants host access. Follow the preflight verdict. `faff container-check --gate` requires containment and confirmed socket absence. `faff lights-out` applies its own admission checks.
 
 ### Unpark protocol (shared)
 

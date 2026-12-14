@@ -659,6 +659,30 @@ test("an invalid committed checklist cannot reach push or PR creation", () => {
   assert.deepEqual(noneOf(calls, ["push", "pr-create"]), []);
 });
 
+test("CLI-level: review evidence with a rejected pass cannot reach the anchor, push or PR", () => {
+  const fx = cliFixture();
+  const before = fx.originHead();
+  const finding = { title: "Missing check", location: "work.txt:1", location_present: true, action_present: false };
+  const save = runCli(["evidence", "write", "review-verdict", "--terminal-only", "--run-dir", fx.runDir, "--issue", CLI_ISSUE], {
+    cwd: fx.repo, env: fx.env, input: JSON.stringify({ signal: "pass", findings: [finding] }),
+  });
+  assert.equal(save.code, 0, save.stderr);
+  const input = readFileSync(join(fx.runDir, CLI_ISSUE, "review-verdict.json"), "utf8");
+  const contract = runCli(["contract", "review-verdict"], { cwd: fx.repo, env: fx.env, input });
+  assert.equal(contract.code, 1);
+  assert.equal(JSON.parse(contract.stdout).conformant, false);
+
+  const r = fx.open();
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.cause, "review-not-pass", out.token);
+  assert.match(out.blockers.join(" "), /final review contract/);
+  assert.equal(r.code, 1);
+  assert.equal(out.token, "refused");
+  assert.equal(fx.originHead(), before);
+  assert.equal(git(fx.repo, "log", "-1", "--format=%s"), "work");
+  assert.equal(creates(fx).length, 0);
+});
+
 test("CLI-level: a fail review verdict refuses before anything outward", () => {
   const fx = cliFixture({ review: "fail" });
   const before = fx.originHead();

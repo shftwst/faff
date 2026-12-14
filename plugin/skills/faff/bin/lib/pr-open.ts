@@ -53,7 +53,7 @@ interface ArgvApi {
 }
 interface GhApi { runGh(args: string[], opts: { timeout?: number }): SpawnSyncResult }
 interface FloorApi {
-  readReviewVerdict(runDir: string, issue: string): string;
+  readReviewVerdict(runDir: string, issue: string, options: { forPublication: true }): string;
   resolveUnattended(level: string, cfg: unknown): boolean;
 }
 interface SharedInfraApi { mainWorktreeRoot(root: string): string | null }
@@ -325,7 +325,7 @@ function runPrOpen(opts: PrOpenOptions, deps: PrOpenDeps): PrOpenResult {
 
   // 4. Review precondition.
   const review = deps.readReviewVerdict(runDir, issue);
-  if (review !== "pass") return done({ token: "refused", exit: 1, cause: "review-not-pass", blockers: [`review verdict is ${review}, not pass`] });
+  if (review !== "pass") return done({ token: "refused", exit: 1, cause: "review-not-pass", blockers: [`review verdict is ${review}. A pass must satisfy the final review contract and match the recorded rounds or judge admission.`] });
 
   try {
     const pending = deps.adrReadiness?.(base, issue);
@@ -543,7 +543,7 @@ function defaultDeps(cwd: string): PrOpenDeps {
     git: (args) => spawned(childProcess.spawnSync("git", args, { cwd, encoding: "utf8", timeout: DEFAULT_TIMEOUT_MS })),
     gh: (args) => spawned(ghApi.runGh(args, { timeout: 60000 })),
     faff: (args, input, timeoutMs) => spawned(childProcess.spawnSync(process.execPath, [FAFF_BIN, ...args], input === null ? { cwd, encoding: "utf8", timeout: timeoutMs } : { cwd, encoding: "utf8", timeout: timeoutMs, input })),
-    readReviewVerdict: (runDir, issue) => floorApi.readReviewVerdict(runDir, issue),
+    readReviewVerdict: (runDir, issue) => floorApi.readReviewVerdict(runDir, issue, { forPublication: true }),
     sanitize: (draft, issue) => prBodyApi.sanitizePrBody(draft, issue),
     check: (body, issue) => prBodyApi.checkPrBody(body, issue),
     validateAnchorGenesis: (runDir) => eventsApi.validateAnchorGenesis(runDir),

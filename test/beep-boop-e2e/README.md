@@ -13,6 +13,8 @@ The sequential fixture seeds four tickets. KIT-18 depends on KIT-17, and KIT-19 
 
 Both commands default to the current committed HEAD. Use `--ref TAG_OR_SHA` to compare a release, `--model MODEL` to choose a Claude model, or `--output NEW_DIRECTORY` for a particular artifact location. Each run prints its directory. By default, the fixture repo, Git objects, tracker and forge receipts, and model trace live under the gitignored `runs/` directory beside the harness. `workflow.json` holds the scenario verdict and `score.json` contains supporting observations, including diagnostic checks for alternative scheduling orders. For each required delivery, the tracker must acknowledge the issue’s marked terminal review comment during the build and retain its body. A failing workflow returns a nonzero exit status.
 
+A passing workflow requires every captured spec to match the prep digest and the tracker copy acknowledged before build. A mismatch fails `all_specs_and_builds_verified` in `workflow.json`. Find the issue in `score.json` under `spec_bytes_match_<ID>`.
+
 Run the fixture/scorer tests or re-score an existing run without starting Claude:
 
 ```sh

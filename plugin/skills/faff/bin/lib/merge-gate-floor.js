@@ -8,7 +8,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { resolveFaffVersion } = require("./faff-version"); // FAFF-1395
 const { spawnSync } = require("node:child_process");
-const { FLOOR_LEVELS, computeCustodyVerdictAdmission, computeLaneBoundary, computeReviewVerdict, holdoutGateResult, requiresSelfConsistencyStamp, resolveHoldoutPosture } = require("./contract-defs");
+const { FLOOR_LEVELS, computeCustodyVerdictAdmission, computeLaneBoundary, computeReviewVerdict, contractReviewVerdict, holdoutGateResult, requiresSelfConsistencyStamp, resolveHoldoutPosture } = require("./contract-defs");
 const { realFsq } = require("./container-check");
 const { correctiveIntegrityDirs, correctiveIntegrityProbe, integrityGate, foldMergeFloorAuthority } = require("./corrective-integrity");
 const { buildProgressPath } = require("./effects");
@@ -392,12 +392,23 @@ function readAnchoredHumanOnly(cwd, repo, runDir, issue, headSha, anchoredLevel)
 // through the SAME computeReviewVerdict rule (never a forked check). Missing/unreadable/fail-loud →
 // "missing" (fail-closed). A conformant block yields its own signal (pass|fail|needs-human|unavailable —
 // FAFF-405; decideFloor's `!== "pass"` check already blocks the new value with no change here).
-function readReviewVerdict(runDir, issue) {
+function readReviewVerdict(runDir, issue, { forPublication = false } = {}) {
   let block;
   try { block = JSON.parse(fs.readFileSync(path.join(runDir, issue, "review-verdict.json"), "utf8")); }
   catch { return "missing"; }
-  const { contractData, failLoud } = computeReviewVerdict(block);
+  // History can contain resolved findings from earlier rounds. For publication
+  // validate the actual source of a pass, keeping historical landing reads intact.
+  if (forPublication && block?.signal === "pass" && block.round_history === "recorded") {
+    try {
+      const source = require("./evidence").recordedPassSource(path.join(runDir, issue), block);
+      if (!source) return "missing";
+      if (source.judgeAdmitted) return "pass";
+      block = source.terminal;
+    } catch { return "missing"; }
+  }
+  const { contractData, failLoud } = forPublication ? contractReviewVerdict(block) : computeReviewVerdict(block);
   if (failLoud || !contractData) return "missing";
+  if (forPublication && contractData.signal === "pass" && !contractData.conformant) return "needs-human";
   return contractData.signal;
 }
 

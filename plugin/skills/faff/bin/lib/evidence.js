@@ -1167,11 +1167,11 @@ function listRoundFiles(dir) {
 }
 
 // readRecordedRounds(issueDir) -> every review-rounds/round-<n>.json, ascending, each re-validated.
-function readRecordedRounds(issueDir) {
+function readRecordedRounds(issueDir, read = (file) => fs.readFileSync(file, "utf8")) {
   return listRoundFiles(path.join(issueDir, "review-rounds")).map(({ n, name, file }) => {
     const where = `review-rounds/${name}`;
     let rec;
-    try { rec = JSON.parse(fs.readFileSync(file, "utf8")); } catch { throw new RoundRecordFault(`${where}: unreadable or not valid JSON`); }
+    try { rec = JSON.parse(read(file)); } catch { throw new RoundRecordFault(`${where}: unreadable or not valid JSON`); }
     const violations = validateAgainstSchema(rec, roundSchema()).map(tidy);
     if (violations.length > 0) throw new RoundRecordFault(`${where}: ${violations[0]}`);
     if (rec.round !== n) throw new RoundRecordFault(`${where}: round does not match the file name`);
@@ -1349,8 +1349,30 @@ function collatedReviewViolations(doc, highestRound) {
 // mode: { park: "needs-human" | "unavailable" } | { judgeAdmitted: true } | {} (the default).
 function writeCollatedReviewVerdict(runDir, issue, secrets, mode) {
   const issueDir = guardWriterPaths(runDir, issue);
+  const result = prepareCollatedReview(issueDir, secrets, mode);
+  if (result.refused) return result;
+  return writeReviewVerdictFile(issueDir, result.doc);
+}
+
+// Only the last review, or a verified judge admission, authorises publication.
+// Replaying the writer binds that decision to this exact history without writing
+// another verdict. Older writers may have stamped a different plugin version.
+function recordedPassSource(issueDir, verdict) {
+  const dir = path.join(fs.realpathSync(issueDir), "review-rounds");
+  if (fs.realpathSync(dir) !== dir) return null;
+  const judgeAdmitted = verdict.admitted_by === "build-judge";
+  const { doc, terminal } = prepareCollatedReview(issueDir, [], { judgeAdmitted }, (file) => {
+    const leaf = readLeafNoFollow(file);
+    if (leaf.kind !== "regular") throw new RoundRecordFault("expected a regular review round");
+    return leaf.bytes.toString("utf8");
+  });
+  if (!terminal || doc.signal !== "pass" || !isDeepStrictEqual(doc, { ...verdict, faff_version: doc.faff_version })) return null;
+  return judgeAdmitted ? { judgeAdmitted } : { terminal };
+}
+
+function prepareCollatedReview(issueDir, secrets, mode, read) {
   let rounds;
-  try { rounds = redactKnownSecrets(readRecordedRounds(issueDir), secrets); } catch (e) {
+  try { rounds = redactKnownSecrets(readRecordedRounds(issueDir, read), secrets); } catch (e) {
     if (e instanceof RoundRecordFault) return { refused: [e.message] };
     throw e;
   }
@@ -1381,7 +1403,7 @@ function writeCollatedReviewVerdict(runDir, issue, secrets, mode) {
     ...collatedReviewViolations(doc, terminal === null ? 0 : terminal.round),
   ];
   if (violations.length > 0) return { refused: violations };
-  return writeReviewVerdictFile(issueDir, doc);
+  return { doc, terminal };
 }
 
 const WRITERS = {
@@ -1749,7 +1771,7 @@ function cmdEvidence(args) {
 module.exports = {
   evidenceReturn, claimFromStdin, verifyReturn, CAPABILITIES, EVIDENCE_SPEC, SCHEMA_UNAVAILABLE_MARKER, SchemaUnavailable, WriterFault, acChecklistWriterViolations, announceSchemaUnavailable, anchoredAcChecklist,
   anchoredTerminalReview, checkAnchorDir, classifySchemaChange, cmdEvidence, eventDataKeys, evaluateRunDirEventsSchema, evidenceSelftest, exitCodeFor,
-  recordReviewRound, writeCollatedReviewVerdict,
+  recordReviewRound, recordedPassSource, writeCollatedReviewVerdict,
   runWriter, guardWriterPaths, introducedViolations, logRecordChecker, evidenceDocumentFiles, manifestFileNames, noteSchemaUnavailable, preloadEvidenceSchemas,
   renderAcChecklist, renderAcChecklistDocument, resetEvidenceSchemaCache, sanitiseDisplay, validateAnchorDir, validateEvidenceDocument, writeAcChecklist, writeEvidenceFile,
   writeSpecReviewVerdict, writeSpecReviewVerdictTo, placeSpecReviewEvidence, writeTerminalReviewVerdict, writeHumanOnlyAcs,

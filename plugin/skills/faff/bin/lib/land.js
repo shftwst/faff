@@ -36,10 +36,10 @@ const LAND_SPEC = {
     flags: {
         "--pr": { arity: 1 }, "--issue": { arity: 1 }, "--run-dir": { arity: 1 },
         "--slice-secs": { arity: 1 }, "--fault-domain": { arity: 1 },
-        "--fix-checks": { arity: 0 }, "--expect-head": { arity: 1 }, "--dry-run": { arity: 0 }, "--json": { arity: 0 }, "--selftest": { arity: 0 },
+        "--loop": { arity: 0 }, "--fix-checks": { arity: 0 }, "--expect-head": { arity: 1 }, "--dry-run": { arity: 0 }, "--json": { arity: 0 }, "--selftest": { arity: 0 },
     },
 };
-const LAND_USAGE = "usage: faff land --pr N --issue ID --run-dir DIR [--slice-secs N] [--fault-domain code|infra] [--dry-run] [--json [--fix-checks [--expect-head SHA]]]";
+const LAND_USAGE = "usage: faff land --pr N --issue ID --run-dir DIR [--slice-secs N] [--fault-domain code|infra] [--dry-run] [--json [--loop | --fix-checks [--expect-head SHA]]]";
 // ---------------------------------------------------------------------------
 // Pure core.
 // ---------------------------------------------------------------------------
@@ -145,8 +145,9 @@ function failingRunIds(rows) {
     }
     return [...ids];
 }
-function defaultDeps(runDir, issue, fixChecks) {
+function defaultDeps(runDir, issue, fixChecks, withRecords) {
     let repo;
+    const records = withRecords ? require("./land-record-plan") : undefined;
     return {
         now: () => Date.now(),
         sleep: sleepMs,
@@ -155,7 +156,18 @@ function defaultDeps(runDir, issue, fixChecks) {
         }
         catch { /* a missed tick is not a landing fault */ } },
         repo: () => (repo === undefined ? (repo = ghRepoSlug(null)) : repo),
-        view: (pr) => ghJson(["pr", "view", String(pr), "--json", "headRefOid,mergeStateStatus,mergeable,reviewDecision"]),
+        ...(records ? { records } : {}),
+        view: (pr) => {
+            if (!records)
+                return ghJson(["pr", "view", String(pr), "--json", "headRefOid,mergeStateStatus,mergeable,reviewDecision"]);
+            const result = records.observePr(pr, process.cwd());
+            if (result.ok) {
+                if (repo && repo !== result.repo)
+                    return { ok: false, recordError: "repository changed during observation" };
+                repo = result.repo;
+            }
+            return result;
+        },
         observeCi: (r, pr, head) => observeCi(r, pr, head, fixChecks),
         fixRuns: headCheckRuns,
         checks: (pr) => ghJson(["pr", "checks", String(pr), "--json", "name,bucket,link"]),
@@ -178,9 +190,10 @@ function runLand(opts, deps) {
         writeState(runDir, issue, st); };
     const out = (token, extra) => { save(); return { token, exit: token === "pending" ? 3 : token === "errored" ? 2 : 0, ...extra }; };
     save();
-    const repo = deps.repo();
-    if (!repo)
-        return { token: "errored", exit: 2, detail: "cannot resolve the repo slug (gh repo view failed)" };
+    const repoError = { token: "errored", exit: 2, detail: "cannot resolve the repo slug (gh repo view failed)" };
+    let repo = deps.records ? null : deps.repo();
+    if (!deps.records && !repo)
+        return repoError;
     for (;;) {
         if (!dryRun)
             deps.heartbeat();
@@ -190,7 +203,12 @@ function runLand(opts, deps) {
         if (now - callStart >= sliceMs)
             return out("pending", { detail: "this call's slice is spent; re-invoke to continue the same loop" });
         const v = deps.view(pr);
+        if (v.recordError)
+            return out("leave-for-human", { reason: "record-check", detail: v.recordError });
         if (!v.ok || !v.data || !v.data.headRefOid) {
+            repo ??= deps.repo();
+            if (!repo)
+                return repoError;
             if (dryRun)
                 return { token: "dry-run", exit: 0, would: "wait", detail: `gh pr view failed: ${v.stderr}` };
             deps.sleep(POLL_MS);
@@ -202,6 +220,27 @@ function runLand(opts, deps) {
             return out("superseded", { head_sha: head });
         if (st.probe && st.probe.head_sha !== head)
             st.probe = null;
+        // Repair numbering before a red check can spend a CI rerun or a fix cycle.
+        // Conflicts and BEHIND need a new head first. Never reuse a plan across observations.
+        let records;
+        if (deps.records) {
+            try {
+                if (view.state === "OPEN" && (isConflicting(view) || view.mergeStateStatus === "BEHIND")) {
+                    deps.records.checkCheckout(view);
+                }
+                else {
+                    records = deps.records.planFromView(view);
+                }
+            }
+            catch (err) {
+                return out("leave-for-human", { reason: "record-check", head_sha: head, detail: err instanceof Error ? err.message : String(err) });
+            }
+            if (records?.token === "renumber")
+                return out("needs-renumber", { head_sha: head, record_plan: records });
+        }
+        repo ??= deps.repo();
+        if (!repo)
+            return repoError;
         const ci = deps.observeCi(repo, pr, head);
         if (ci.observation_error)
             return out("errored", { detail: ci.observation_error, head_sha: head });
@@ -248,6 +287,11 @@ function runLand(opts, deps) {
         if (step.act === "token") {
             if (step.token !== "needs-judgement")
                 st.probe = null;
+            if (step.token === "ready" && deps.records) {
+                if (records?.token !== "clear")
+                    return out("leave-for-human", { reason: "record-check", detail: "missing record plan", ...observed });
+                return out("ready", { record_plan: records, ...observed });
+            }
             return out(step.token, { reason: step.reason, ...observed });
         }
         if (step.act === "rerun") {
@@ -264,8 +308,18 @@ function runLand(opts, deps) {
             continue;
         }
         if (step.act === "update-branch") {
+            let base;
+            try {
+                // The worktree may have changed while observing CI.
+                base = deps.records?.checkCheckout(view);
+            }
+            catch (err) {
+                return out("leave-for-human", { reason: "record-check", head_sha: head, detail: err instanceof Error ? err.message : String(err) });
+            }
             if (!deps.updateBranch(pr))
                 return out("leave-for-human", { reason: "rebase-conflict", ...observed });
+            if (base)
+                return out("branch-updated", { head_sha: head, base_sha: base });
             save();
             deps.sleep(POLL_MS);
             continue;
@@ -295,6 +349,9 @@ function cmdLand(args) {
     if (values["--fix-checks"] && (!values["--json"] || values["--dry-run"]))
         return usageError([{ code: "bad-value", detail: "--fix-checks requires a live --json observation" }], LAND_USAGE);
     const expectHead = values["--expect-head"];
+    if (values["--loop"] && (!values["--json"] || values["--dry-run"] || values["--fix-checks"] || expectHead !== undefined)) {
+        return usageError([{ code: "bad-value", detail: "--loop requires live --json without --fix-checks or --expect-head" }], LAND_USAGE);
+    }
     if (expectHead !== undefined && (!values["--fix-checks"] || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(expectHead))) {
         return usageError([{ code: "bad-value", detail: "--expect-head requires a full SHA and --fix-checks" }], LAND_USAGE);
     }
@@ -309,10 +366,26 @@ function cmdLand(args) {
     const slice = values["--slice-secs"] == null ? DEFAULT_SLICE_SECS : Number(values["--slice-secs"]);
     if (!Number.isFinite(slice) || slice <= 0)
         return usageError([{ code: "bad-value", flag: "--slice-secs", detail: "--slice-secs must be a positive number" }], LAND_USAGE);
-    const result = runLand({ pr, issue, runDir, sliceMs: slice * 1000, faultDomain: fd || null, fixChecks: !!values["--fix-checks"], expectHead, dryRun: !!values["--dry-run"] }, defaultDeps(runDir, issue, !!values["--fix-checks"]));
+    let entry;
+    if (values["--loop"]) {
+        try {
+            entry = (0, land_fix_attempt_1.landingEntry)(runDir, issue, Number(pr));
+        }
+        catch (err) {
+            process.stderr.write("land: " + (err instanceof Error ? err.message : String(err)) + "\n");
+            return 2;
+        }
+        if (entry.status.action !== "observe") {
+            console.log(JSON.stringify({ pr: Number(pr), issue, autofix: entry.autofix, token: "fix-attempt", ...entry.status }));
+            return 0;
+        }
+    }
+    const fixChecks = entry ? entry.autofix !== "off" : !!values["--fix-checks"];
+    const result = runLand({ pr, issue, runDir, sliceMs: slice * 1000, faultDomain: fd || null, fixChecks, expectHead, dryRun: !!values["--dry-run"] }, defaultDeps(runDir, issue, fixChecks, !!entry));
     const { exit, ...body } = result;
+    const context = entry ? { autofix: entry.autofix, warning: entry.warning, next: entry.status.next } : {};
     if (values["--json"])
-        console.log(JSON.stringify({ pr: Number(pr), issue, ...body }));
+        console.log(JSON.stringify({ pr: Number(pr), issue, ...context, ...body }));
     else
         console.log(`land ${issue} #${pr}: ${body.token}${body.reason ? `:${body.reason}` : ""}${body.would ? ` (would ${body.would})` : ""}${body.detail ? ` — ${body.detail}` : ""}`);
     return exit;

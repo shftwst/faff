@@ -16,11 +16,12 @@ const { runGh, ghJson, ghRepoSlug, headCheckRuns } = require("./merge-gate-gh");
 const { observeCi, readReviewVerdict } = require("./merge-gate-floor");
 const { runCiTriage, writeCiTriageVerdict } = require("./ci-triage");
 import { cmdLandAssessFix, observedFailingChecks } from "./land-assess-fix";
+import type { RecordPlan } from "./land-record-plan";
 import { cmdLandWatch } from "./land-watch";
-import { cmdLandFixAttempt } from "./land-fix-attempt";
+import { cmdLandFixAttempt, landingEntry } from "./land-fix-attempt";
 const { cmdHeartbeat } = require("./heartbeat");
 
-export type LandToken = "ready" | "needs-fix" | "needs-judgement" | "leave-for-human" | "landing-resumable" | "pending" | "superseded" | "errored" | "dry-run";
+export type LandToken = "ready" | "branch-updated" | "needs-renumber" | "needs-fix" | "needs-judgement" | "leave-for-human" | "landing-resumable" | "pending" | "superseded" | "errored" | "dry-run";
 export type Transience = "unknown" | "persistent" | "transient";
 
 // The persisted loop state, <run-dir>/<issue>/landing-loop.json.
@@ -34,10 +35,10 @@ export type LandState = {
   no_ci: { head_sha: string; at: string } | null;
 };
 
-// observeCi's reading, and the merge fields of `gh pr view`.
+// observeCi's reading and the corresponding forge observation.
 export type CiObservation = { ci_state: string; observation_error?: string | undefined; head_sha_matches?: boolean | undefined };
 export type MergeView = { mergeStateStatus?: string | undefined; mergeable?: string | undefined };
-export type PrView = MergeView & { headRefOid: string; reviewDecision?: string | undefined };
+export type PrView = MergeView & { state?: string; headRefName?: string; targetOid?: string; headRefOid: string; reviewDecision?: string | undefined };
 export type Observation = { head: string; ci: CiObservation; view: MergeView; reviewPass: boolean };
 
 // ci-triage's verdict fields the loop routes on.
@@ -56,6 +57,8 @@ export type Observed = { head_sha: string; ci_state: string; merge_state: string
 
 // runLand's result: the token, its exit code, and the fields that token carries.
 export type LandExtras = {
+  record_plan?: RecordPlan;
+  base_sha?: string;
   failing_checks?: string[] | undefined;
   reason?: string | undefined;
   detail?: string | undefined;
@@ -70,9 +73,10 @@ export type LandResult = { token: LandToken; exit: number } & LandExtras;
 
 export type LandOptions = { fixChecks?: boolean | undefined; expectHead?: string | undefined; pr: string | number; issue: string; runDir: string; sliceMs: number; faultDomain: string | null; dryRun: boolean };
 
-type GhResult<T> = { ok: boolean; data?: T | null | undefined; stderr?: string | undefined };
+type GhResult<T> = { ok: boolean; recordError?: string; data?: T | null | undefined; stderr?: string | undefined };
 
 export type LandDeps = {
+  records?: { planFromView(view: PrView): RecordPlan; checkCheckout(view: PrView): string };
   now: () => number;
   sleep: (ms: number) => void;
   heartbeat: () => void;
@@ -104,10 +108,10 @@ const LAND_SPEC = {
   flags: {
     "--pr": { arity: 1 }, "--issue": { arity: 1 }, "--run-dir": { arity: 1 },
     "--slice-secs": { arity: 1 }, "--fault-domain": { arity: 1 },
-    "--fix-checks": { arity: 0 }, "--expect-head": { arity: 1 }, "--dry-run": { arity: 0 }, "--json": { arity: 0 }, "--selftest": { arity: 0 },
+    "--loop": { arity: 0 }, "--fix-checks": { arity: 0 }, "--expect-head": { arity: 1 }, "--dry-run": { arity: 0 }, "--json": { arity: 0 }, "--selftest": { arity: 0 },
   },
 };
-const LAND_USAGE = "usage: faff land --pr N --issue ID --run-dir DIR [--slice-secs N] [--fault-domain code|infra] [--dry-run] [--json [--fix-checks [--expect-head SHA]]]";
+const LAND_USAGE = "usage: faff land --pr N --issue ID --run-dir DIR [--slice-secs N] [--fault-domain code|infra] [--dry-run] [--json [--loop | --fix-checks [--expect-head SHA]]]";
 
 // ---------------------------------------------------------------------------
 // Pure core.
@@ -210,14 +214,24 @@ function failingRunIds(rows: unknown): string[] | null {
   return [...ids];
 }
 
-function defaultDeps(runDir: string, issue: string, fixChecks: boolean): LandDeps {
+function defaultDeps(runDir: string, issue: string, fixChecks: boolean, withRecords: boolean): LandDeps {
   let repo: string | null | undefined;
+  const records: typeof import("./land-record-plan") | undefined = withRecords ? require("./land-record-plan") : undefined;
   return {
     now: () => Date.now(),
     sleep: sleepMs,
     heartbeat: () => { try { cmdHeartbeat([runDir, "--unit", issue]); } catch { /* a missed tick is not a landing fault */ } },
     repo: () => (repo === undefined ? (repo = ghRepoSlug(null)) : repo),
-    view: (pr) => ghJson(["pr", "view", String(pr), "--json", "headRefOid,mergeStateStatus,mergeable,reviewDecision"]),
+    ...(records ? { records } : {}),
+    view: (pr) => {
+      if (!records) return ghJson(["pr", "view", String(pr), "--json", "headRefOid,mergeStateStatus,mergeable,reviewDecision"]);
+      const result = records.observePr(pr, process.cwd());
+      if (result.ok) {
+        if (repo && repo !== result.repo) return { ok: false, recordError: "repository changed during observation" };
+        repo = result.repo;
+      }
+      return result;
+    },
     observeCi: (r, pr, head) => observeCi(r, pr, head, fixChecks),
     fixRuns: headCheckRuns,
     checks: (pr) => ghJson(["pr", "checks", String(pr), "--json", "name,bucket,link"]),
@@ -240,8 +254,9 @@ function runLand(opts: LandOptions, deps: LandDeps): LandResult {
   const out = (token: LandToken, extra: LandExtras): LandResult => { save(); return { token, exit: token === "pending" ? 3 : token === "errored" ? 2 : 0, ...extra }; };
   save();
 
-  const repo = deps.repo();
-  if (!repo) return { token: "errored", exit: 2, detail: "cannot resolve the repo slug (gh repo view failed)" };
+  const repoError: LandResult = { token: "errored", exit: 2, detail: "cannot resolve the repo slug (gh repo view failed)" };
+  let repo = deps.records ? null : deps.repo();
+  if (!deps.records && !repo) return repoError;
 
   for (;;) {
     if (!dryRun) deps.heartbeat();
@@ -250,11 +265,35 @@ function runLand(opts: LandOptions, deps: LandDeps): LandResult {
     if (now - callStart >= sliceMs) return out("pending", { detail: "this call's slice is spent; re-invoke to continue the same loop" });
 
     const v = deps.view(pr);
-    if (!v.ok || !v.data || !v.data.headRefOid) { if (dryRun) return { token: "dry-run", exit: 0, would: "wait", detail: `gh pr view failed: ${v.stderr}` }; deps.sleep(POLL_MS); continue; }
+    if (v.recordError) return out("leave-for-human", { reason: "record-check", detail: v.recordError });
+    if (!v.ok || !v.data || !v.data.headRefOid) {
+      repo ??= deps.repo();
+      if (!repo) return repoError;
+      if (dryRun) return { token: "dry-run", exit: 0, would: "wait", detail: `gh pr view failed: ${v.stderr}` };
+      deps.sleep(POLL_MS);
+      continue;
+    }
     const view = v.data;
     const head = view.headRefOid;
     if (opts.expectHead && opts.expectHead !== head) return out("superseded", { head_sha: head });
     if (st.probe && st.probe.head_sha !== head) st.probe = null;
+    // Repair numbering before a red check can spend a CI rerun or a fix cycle.
+    // Conflicts and BEHIND need a new head first. Never reuse a plan across observations.
+    let records: RecordPlan | undefined;
+    if (deps.records) {
+      try {
+        if (view.state === "OPEN" && (isConflicting(view) || view.mergeStateStatus === "BEHIND")) {
+          deps.records.checkCheckout(view);
+        } else {
+          records = deps.records.planFromView(view);
+        }
+      } catch (err) {
+        return out("leave-for-human", { reason: "record-check", head_sha: head, detail: err instanceof Error ? err.message : String(err) });
+      }
+      if (records?.token === "renumber") return out("needs-renumber", { head_sha: head, record_plan: records });
+    }
+    repo ??= deps.repo();
+    if (!repo) return repoError;
     const ci = deps.observeCi(repo, pr, head);
     if (ci.observation_error) return out("errored", { detail: ci.observation_error, head_sha: head });
     if (st.probe && st.probe.stage === "rerun-requested" && ci.ci_state === "indeterminate") st.probe.stage = "rerun-running";
@@ -292,6 +331,10 @@ function runLand(opts: LandOptions, deps: LandDeps): LandResult {
 
     if (step.act === "token") {
       if (step.token !== "needs-judgement") st.probe = null;
+      if (step.token === "ready" && deps.records) {
+        if (records?.token !== "clear") return out("leave-for-human", { reason: "record-check", detail: "missing record plan", ...observed });
+        return out("ready", { record_plan: records, ...observed });
+      }
       return out(step.token, { reason: step.reason, ...observed });
     }
     if (step.act === "rerun") {
@@ -307,7 +350,15 @@ function runLand(opts: LandOptions, deps: LandDeps): LandResult {
       continue;
     }
     if (step.act === "update-branch") {
+      let base: string | undefined;
+      try {
+        // The worktree may have changed while observing CI.
+        base = deps.records?.checkCheckout(view);
+      } catch (err) {
+        return out("leave-for-human", { reason: "record-check", head_sha: head, detail: err instanceof Error ? err.message : String(err) });
+      }
       if (!deps.updateBranch(pr)) return out("leave-for-human", { reason: "rebase-conflict", ...observed });
+      if (base) return out("branch-updated", { head_sha: head, base_sha: base });
       save();
       deps.sleep(POLL_MS);
       continue;
@@ -329,6 +380,9 @@ function cmdLand(args: string[]): number | Promise<number> {
   if (errors.length) return usageError(errors, LAND_USAGE);
   if (values["--fix-checks"] && (!values["--json"] || values["--dry-run"])) return usageError([{ code: "bad-value", detail: "--fix-checks requires a live --json observation" }], LAND_USAGE);
   const expectHead = values["--expect-head"];
+  if (values["--loop"] && (!values["--json"] || values["--dry-run"] || values["--fix-checks"] || expectHead !== undefined)) {
+    return usageError([{ code: "bad-value", detail: "--loop requires live --json without --fix-checks or --expect-head" }], LAND_USAGE);
+  }
   if (expectHead !== undefined && (!values["--fix-checks"] || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(expectHead))) {
     return usageError([{ code: "bad-value", detail: "--expect-head requires a full SHA and --fix-checks" }], LAND_USAGE);
   }
@@ -340,9 +394,25 @@ function cmdLand(args: string[]): number | Promise<number> {
   const slice = values["--slice-secs"] == null ? DEFAULT_SLICE_SECS : Number(values["--slice-secs"]);
   if (!Number.isFinite(slice) || slice <= 0) return usageError([{ code: "bad-value", flag: "--slice-secs", detail: "--slice-secs must be a positive number" }], LAND_USAGE);
 
-  const result = runLand({ pr, issue, runDir, sliceMs: slice * 1000, faultDomain: fd || null, fixChecks: !!values["--fix-checks"], expectHead, dryRun: !!values["--dry-run"] }, defaultDeps(runDir, issue, !!values["--fix-checks"]));
+  let entry: ReturnType<typeof landingEntry> | undefined;
+  if (values["--loop"]) {
+    try {
+      entry = landingEntry(runDir, issue, Number(pr));
+    } catch (err) {
+      process.stderr.write("land: " + (err instanceof Error ? err.message : String(err)) + "\n");
+      return 2;
+    }
+    if (entry.status.action !== "observe") {
+      console.log(JSON.stringify({ pr: Number(pr), issue, autofix: entry.autofix, token: "fix-attempt", ...entry.status }));
+      return 0;
+    }
+  }
+  const fixChecks = entry ? entry.autofix !== "off" : !!values["--fix-checks"];
+  const result = runLand({ pr, issue, runDir, sliceMs: slice * 1000, faultDomain: fd || null, fixChecks, expectHead, dryRun: !!values["--dry-run"] },
+    defaultDeps(runDir, issue, fixChecks, !!entry));
   const { exit, ...body } = result;
-  if (values["--json"]) console.log(JSON.stringify({ pr: Number(pr), issue, ...body }));
+  const context = entry ? { autofix: entry.autofix, warning: entry.warning, next: entry.status.next } : {};
+  if (values["--json"]) console.log(JSON.stringify({ pr: Number(pr), issue, ...context, ...body }));
   else console.log(`land ${issue} #${pr}: ${body.token}${body.reason ? `:${body.reason}` : ""}${body.would ? ` (would ${body.would})` : ""}${body.detail ? ` — ${body.detail}` : ""}`);
   return exit;
 }

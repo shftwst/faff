@@ -24,10 +24,13 @@ function fixture(t) {
   git("config", "user.name", "Record test");
   git("config", "user.email", "records@example.invalid");
   git("config", "commit.gpgsign", "false");
+  env.RECORD_LOG = join(dir, "calls.jsonl");
   writeFileSync(join(dir, "gh"), `#!/usr/bin/env node
 const args = process.argv.slice(2).join(" ");
+require("node:fs").appendFileSync(process.env.RECORD_LOG, args + "\\n");
 const view = JSON.parse(process.env.RECORD_PR);
-if (args.startsWith("api graphql ")) {
+if (args.startsWith("repo view")) console.log(JSON.stringify({ nameWithOwner: "o/r" }));
+else if (args.startsWith("api graphql ")) {
   if (!args.includes("number=71") || !args.includes("baseRef{") || !args.includes("headRef{")) process.exit(7);
   const base = Object.hasOwn(view, "liveBase") ? view.liveBase : view.baseRefOid;
   const baseRef = base ? { name: view.targetName ?? "trunk", target: { oid: base } } : null;
@@ -40,6 +43,14 @@ else if (args.startsWith("api repos/{owner}/{repo}/compare/")) {
       !view.compare) process.exit(7);
   console.log(JSON.stringify(view.compare));
 }
+else if (args === "pr update-branch 71") process.exit(view.updateFails ? 1 : 0);
+else if (args.startsWith("pr view 71 --json ")) {
+  const fields = args.split(" ").at(-1).split(",");
+  console.log(JSON.stringify(view, fields));
+} else if (args.includes("/check-runs")) {
+  const row = { head_sha: view.headRefOid, name: "unit", status: "completed", conclusion: "success" };
+  console.log(JSON.stringify(args.includes("--paginate") ? row : [row]));
+} else if (args.includes("/status")) console.log(JSON.stringify({ state: "success", count: 0 }));
 else process.exit(7);
 `, { mode: 0o755 });
   const write = (file, text) => {
@@ -65,13 +76,22 @@ else process.exit(7);
   };
   const view = data => {
     env.RECORD_PR = JSON.stringify({ state: "OPEN", baseRefOid: git("rev-parse", "trunk"),
-      headRefOid: git("rev-parse", "HEAD"), headRefName: "work", ...data });
+      headRefOid: git("rev-parse", "HEAD"), headRefName: "work", mergeStateStatus: "CLEAN", mergeable: "MERGEABLE",
+      reviewDecision: "APPROVED", ...data });
   };
   const pr = (data, code) => {
     view(data);
     return plan(["--pr", "71"], code);
   };
-  return { dir, root, git, record, write, commit, plan, pr, run };
+  const land = (data, flags = ["--json", "--loop"], code = 0) => {
+    view(data);
+    writeFileSync(env.RECORD_LOG, "");
+    const r = run("land", "--pr", "71", "--issue", "EX-1", "--run-dir", join(dir, "run"), "--slice-secs", "10", ...flags);
+    assert.equal(r.status, code, r.stderr + r.stdout);
+    const calls = readFileSync(env.RECORD_LOG, "utf8").trim().split("\n").filter(Boolean);
+    return { body: code === 0 ? JSON.parse(r.stdout) : null, calls };
+  };
+  return { dir, root, git, record, write, commit, plan, pr, run, land };
 }
 
 test("a pushed, rebased PR repairs only incoming ADRs and PRDRs, never the tracking branch's copies", t => {
@@ -282,8 +302,49 @@ test("a local target resolved by the merge gate works without an explicit base a
   assert.equal(git("status", "--porcelain"), "");
 });
 
-test("the live target wins over the recorded PR snapshot", t => {
-  const { git, record, commit, pr } = fixture(t);
+test("the optional landing guard shares one PR view, with no extra forge calls on the clean path", t => {
+  const { git, record, write, commit, land } = fixture(t);
+  record("adr", "0001", "base");
+  commit("target");
+  git("switch", "-qc", "work");
+  write("feature", "done");
+  commit("feature");
+  for (const mode of ["off", "shadow", "unattended"]) {
+    write(".faffrc.yaml", "graft:\n  landing:\n    autofix: " + mode + "\n");
+    const extra = mode === "off" ? [] : ["--fix-checks"];
+    const ordinary = land({}, ["--json", ...extra]);
+    const guarded = land({}, ["--json", "--loop"]);
+    assert.equal(ordinary.body.token, "ready");
+    assert.equal(ordinary.calls.filter(arg => arg.startsWith("pr view")).length, 1);
+    assert.equal(ordinary.calls.some(arg => arg.includes("baseRefOid")), false);
+    assert.deepEqual(guarded.body, { ...ordinary.body, autofix: mode, record_plan: { token: "clear" } });
+    assert.equal(guarded.calls.filter(x => x.startsWith("api graphql ")).length, 1);
+    assert.ok(guarded.calls[0].includes("nameWithOwner"));
+    assert.ok(!guarded.calls[0].includes("baseRefOid"));
+    assert.deepEqual(guarded.calls.slice(1).sort(),
+      ordinary.calls.filter(x => !x.startsWith("pr view") && !x.startsWith("repo view")).sort());
+    assert.equal(guarded.calls.length, ordinary.calls.length - 1);
+  }
+});
+
+test("a live collision stops before CI or fix accounting and preserves both files", t => {
+  const { git, record, commit, land, pr } = fixture(t);
+  record("adr", "0001", "target");
+  commit("target");
+  git("switch", "-qc", "work");
+  record("adr", "0001", "incoming");
+  const head = commit("new");
+  const { body, calls } = land({}, ["--loop", "--json"]);
+  assert.equal(body.token, "needs-renumber");
+  assert.equal(body.head_sha, head);
+  assert.equal(body.ci_state, undefined);
+  assert.deepEqual(body.record_plan, pr());
+  assert.deepEqual(calls.map(s => s.split(" ").slice(0, 2).join(" ")), ["api graphql"]);
+  assert.equal(git("status", "--porcelain"), "");
+});
+
+test("the current target wins over the PR snapshot during standalone and loop observations", t => {
+  const { git, record, commit, pr, land } = fixture(t);
   record("adr", "0001", "original");
   const snapshot = commit("base");
   git("switch", "-qc", "work");
@@ -295,6 +356,13 @@ test("the live target wins over the recorded PR snapshot", t => {
   git("switch", "-q", "work");
   const stale = { baseRefOid: snapshot, liveBase };
   assert.match(pr(stale, 1).reason, /refresh the branch/);
+  const { body, calls } = land(stale);
+  assert.equal(body.reason, "record-check");
+  assert.equal(calls.length, 1);
+  const updated = land({ ...stale, mergeStateStatus: "BEHIND" });
+  assert.equal(updated.body.token, "branch-updated");
+  assert.equal(updated.body.base_sha, liveBase);
+
   git("rebase", "-q", "trunk");
   const plan = pr(stale);
   assert.equal(plan.token, "renumber");
@@ -303,7 +371,7 @@ test("the live target wins over the recorded PR snapshot", t => {
 });
 
 test("an incomplete live ref observation never falls back to the recorded target", t => {
-  const { git, write, commit, pr } = fixture(t);
+  const { git, write, commit, land, pr } = fixture(t);
   write("source", "before");
   commit("parent");
   git("switch", "-qc", "work");
@@ -312,11 +380,15 @@ test("an incomplete live ref observation never falls back to the recorded target
   for (const invalid of [{ liveBase: null }, { targetName: "wrong" }, { tipName: "wrong" }, { liveHead: "b".repeat(40) },
       { number: 70 }, { errors: [{ message: "denied" }] }]) {
     assert.equal(pr(invalid, 1).token, "blocked");
+    const { body, calls } = land(invalid);
+    assert.equal(body.token, "leave-for-human");
+    assert.equal(body.reason, "record-check");
+    assert.equal(calls.length, 1);
   }
 });
 
 test("a verified comparison handles a target absent from the clone without fetching or updating refs", t => {
-  const { git, write, record, commit, pr } = fixture(t);
+  const { git, write, record, commit, land, pr } = fixture(t);
   record("adr", "0001", "accepted");
   const fork = commit("shared history");
   git("switch", "-qc", "work");
@@ -327,8 +399,13 @@ test("a verified comparison handles a target absent from the clone without fetch
   const compare = { state: "diverged", base, head, fork, count: 1, behind: 2 };
   const data = { baseRefOid: fork, liveBase: base, compare };
   assert.deepEqual(pr(data), { token: "clear" });
+  const { body, calls } = land(data);
+  assert.equal(body.token, "ready");
+  assert.deepEqual(body.record_plan, { token: "clear" });
+  assert.equal(calls.filter(x => x.includes("/compare/" + base + "..." + head)).length, 1);
   assert.equal(git("show-ref"), refs);
   assert.equal(git("status", "--porcelain"), "");
+  assert.ok(!land({}).calls.some(x => x.includes("/compare/")));
 
   // The forge can corroborate the fork, never pick an incoming record to renumber.
   record("adr", "0002", "proposed");
@@ -340,8 +417,8 @@ test("a verified comparison handles a target absent from the clone without fetch
   assert.equal(refusal.actions, undefined);
 });
 
-test("a stale or incomplete comparison cannot clear the record check", t => {
-  const { git, write, commit, pr } = fixture(t);
+test("a stale or incomplete comparison cannot clear the record check or start CI", t => {
+  const { git, write, commit, land, pr } = fixture(t);
   write("source", "base");
   const fork = commit("shared");
   git("switch", "-qc", "work");
@@ -357,6 +434,113 @@ test("a stale or incomplete comparison cannot clear the record check", t => {
     const compare = { state: "diverged", base, head, fork, count: 1, behind: 1, ...invalid };
     assert.equal(pr({ baseRefOid: base, compare }, 1).token, "blocked");
   }
+  const { body, calls } = land({ baseRefOid: base, compare: {} });
+  assert.equal(body.token, "leave-for-human");
+  assert.equal(body.reason, "record-check");
+  assert.equal(calls.length, 2);
+  assert.ok(calls[1].includes("/compare/"));
+});
+
+test("an invalid PR view cannot green-light a merge, even for a branch without records", t => {
+  const { git, write, commit, land } = fixture(t);
+  write("base", "base");
+  commit("target");
+  git("switch", "-qc", "work");
+  write("work", "done");
+  commit("change");
+  for (const data of [{ state: "CLOSED" }, { state: undefined }, { baseRefOid: undefined },
+    { headRefOid: "f".repeat(40) }, { baseRefOid: "e".repeat(40) }]) {
+    const { body, calls } = land(data);
+    assert.equal(body.token, "leave-for-human");
+    assert.equal(body.reason, "record-check");
+    assert.ok(body.detail);
+    assert.equal(body.record_plan, undefined);
+    // Only a well-formed but locally missing target warrants an exact comparison.
+    assert.match(calls[0], /^api graphql /);
+    if (data.baseRefOid === "e".repeat(40)) {
+      assert.equal(calls.length, 2);
+      assert.ok(calls[1].includes("/compare/"));
+    } else assert.equal(calls.length, 1);
+  }
+  const { body } = land({ mergeable: "CONFLICTING", mergeStateStatus: "DIRTY" });
+  assert.equal(body.token, "needs-fix");
+  assert.equal(body.reason, "conflict");
+  assert.equal(body.record_plan, undefined);
+  for (const flags of [[], ["--json", "--dry-run"], ["--json", "--fix-checks"], ["--json", "--fix-checks", "--expect-head", "a".repeat(40)]]) {
+    assert.deepEqual(land({}, ["--loop", ...flags], 2).calls, []);
+  }
+});
+
+test("loop uses the config overlay, defaults unknown modes to off, and still observes when fixes are off", t => {
+  const { git, write, commit, land } = fixture(t);
+  write("base", "base");
+  commit("target");
+  git("switch", "-qc", "work");
+  write("feature", "done");
+  commit("done");
+  for (const mode of [null, "guess"]) {
+    if (mode) write(".faffrc.yaml", "graft:\n  landing:\n    autofix: " + mode + "\n");
+    const { body } = land({});
+    assert.equal(body.token, "ready");
+    assert.equal(body.autofix, "off");
+    assert.match(body.warning, mode ? /guess/ : /unset/);
+  }
+  write(".faffrc.local.yaml", "graft:\n  landing:\n    autofix: shadow\n");
+  const { body, calls } = land({});
+  assert.equal(body.token, "ready");
+  assert.equal(body.autofix, "shadow");
+  assert.equal(body.warning, undefined);
+  assert.ok(calls.some(s => s.includes("--paginate")));
+});
+
+test("a remote update hands back the two parents before another observation on the refreshed checkout", t => {
+  const { git, record, commit, land, write } = fixture(t);
+  record("adr", "0001", "original");
+  commit("start");
+  git("switch", "-qc", "work");
+  record("adr", "0002", "incoming");
+  const from = commit("feature");
+  git("switch", "-q", "trunk");
+  record("adr", "0002", "target");
+  const base = commit("other");
+  git("switch", "-q", "work");
+  const behind = { mergeStateStatus: "BEHIND" };
+  const update = /pr update-branch/;
+  const blocked = view => {
+    const { body, calls } = land({ ...behind, ...view });
+    assert.equal(body.token, "leave-for-human");
+    assert.equal(body.reason, "record-check");
+    assert.equal(calls.some(c => update.test(c)), false);
+  };
+  blocked({ headRefOid: "a".repeat(40) });
+  blocked({ headRefName: "not-this-checkout" });
+  blocked({ baseRefOid: undefined });
+  write("draft", "pending edits");
+  blocked({});
+  git("add", "draft");
+  blocked({});
+  git("rm", "-q", "-f", "draft");
+  const refused = land({ ...behind, updateFails: true });
+  assert.equal(refused.body.reason, "rebase-conflict");
+  const { body, calls } = land(behind);
+  assert.equal(body.token, "branch-updated");
+  assert.equal(body.head_sha, from);
+  assert.equal(body.base_sha, base);
+  assert.equal(body.record_plan, undefined);
+  assert.equal(body.ci_state, undefined);
+  assert.equal(calls.filter(c => update.test(c)).length, 1);
+  assert.equal(git("rev-parse", "HEAD"), from);
+  git("switch", "-qc", "server-merge");
+  git("merge", "--no-ff", "-qm", "update branch", base);
+  const fresh = git("rev-parse", "HEAD");
+  assert.equal(git("show", "-s", "--format=%P", fresh), from + " " + base);
+  git("switch", "-q", "work");
+  git("merge", "--ff-only", "-q", fresh);
+  const replay = land({});
+  assert.equal(replay.body.head_sha, fresh);
+  assert.equal(replay.body.token, "needs-renumber");
+  assert.equal(replay.body.record_plan.actions[0].incoming, "0002-incoming.md");
+  assert.equal(replay.calls.some(c => c.includes("check-runs")), false);
 });
 
 test("a matching commit on another checkout cannot authorise edits, and staged work stays separate", t => {
@@ -378,4 +562,22 @@ test("a matching commit on another checkout cannot authorise edits, and staged w
   assert.equal(refusal.actions, undefined);
   assert.equal(git("rev-parse", "HEAD"), head);
   assert.equal(git("status", "--porcelain"), status);
+});
+
+test("a stale checkout cannot start a conflict fix or inspect CI on a behind head", t => {
+  const { git, write, commit, land } = fixture(t);
+  write("base", "base");
+  commit("target");
+  git("switch", "-qc", "work");
+  write("feature", "done");
+  const feature = commit("feature");
+  for (const mode of [{ mergeStateStatus: "DIRTY", mergeable: "CONFLICTING" }, { mergeStateStatus: "BEHIND" }]) {
+    for (const stale of [{ headRefOid: "a".repeat(40) }, { headRefName: "other" }]) {
+      const { body, calls } = land({ ...mode, ...stale });
+      assert.deepEqual([body.token, body.reason], ["leave-for-human", "record-check"]);
+      assert.equal(calls.length, 1);
+      assert.match(calls[0], /^api graphql /);
+      assert.equal(git("rev-parse", "HEAD"), feature);
+    }
+  }
 });

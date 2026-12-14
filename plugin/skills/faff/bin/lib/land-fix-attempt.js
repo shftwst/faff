@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.landingEntry = landingEntry;
 exports.cmdLandFixAttempt = cmdLandFixAttempt;
 // === region:factory — bind and record a landing fix attempt ===
 const node_crypto_1 = require("node:crypto");
@@ -90,6 +91,27 @@ function receipt(progress, forStatus = false) {
         return { action: "await-result", attempt: attempt.id };
     return { action: "observe-again", attempt: attempt.id, pushed: attempt.implementation.pushed };
 }
+function boundProgress(file, issue, pr, mode) {
+    const prior = readProgress(file, issue);
+    const active = prior?.attempt;
+    if (active && (active.pr !== pr || active.mode !== mode))
+        throw new Error("landing fix is bound to a different PR or mode");
+    return prior;
+}
+// Resume before touching CI. A config change cannot bypass an outstanding fix or a shadow stop.
+function landingEntry(dir, issue, pr) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(issue) || issue.includes("..") || !Number.isSafeInteger(pr) || pr <= 0) {
+        throw new Error("expected a safe issue ID and positive PR number");
+    }
+    const { dig, findRoot } = require("./shared-infra");
+    const { loadConfig } = require("./config-core");
+    const [data] = loadConfig(findRoot());
+    const input = dig(data, "graft.landing.autofix");
+    const autofix = input === "unattended" || input === "shadow" ? input : "off";
+    const warning = input === autofix ? undefined : "graft.landing.autofix " + (input == null ? "unset" : JSON.stringify(input)) + ", using off";
+    const progress = boundProgress(effects.landingProgressPath(dir, issue), issue, pr, autofix);
+    return { autofix, warning, status: receipt(progress, true) };
+}
 function emit(value) {
     process.stdout.write(JSON.stringify(value) + "\n");
     return 0;
@@ -109,10 +131,8 @@ function cmdLandFixAttempt(args) {
             throw new Error(usage);
         const file = effects.landingProgressPath(dir, issue);
         const operate = () => {
-            const prior = readProgress(file, issue);
+            const prior = boundProgress(file, issue, pr, mode);
             const active = prior?.attempt;
-            if (active && (active.pr !== pr || active.mode !== mode))
-                throw new Error("landing fix is bound to a different PR or mode");
             if (verb === "status")
                 return emit(receipt(prior, true));
             const now = new Date().toISOString();

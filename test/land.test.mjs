@@ -377,3 +377,65 @@ test("fix observations reject stale triage, failed reads and malformed or foreig
     assert.equal(runLand(h.opts({fixChecks: true}), h.deps).token, "errored");
   }
 });
+
+test("a poll observes records again if the target changes, before any red retry or fix", t => {
+  const frames = ["b1", "b2"].map((targetOid, i) => [{ ...CLEAN, state: "OPEN", targetOid }, i ? RED : PENDING]);
+  const h = harness({ frames });
+  t.after(() => rmSync(h.runDir, { recursive: true, force: true }));
+  const seen = [];
+  h.deps.records = { checkCheckout: () => assert.fail("unexpected update"), planFromView: view => {
+    seen.push(view.targetOid);
+    if (view.targetOid === "b2") throw new Error("stale comparison");
+    return { token: "clear" };
+  } };
+  const result = runLand(h.opts(), h.deps);
+  assert.deepEqual(seen, ["b1", "b2"]);
+  assert.equal(result.token, "leave-for-human");
+  assert.equal(result.reason, "record-check");
+  assert.deepEqual(h.calls.triage, []);
+  assert.deepEqual(h.calls.rerun, []);
+});
+
+test("a successful remote update returns the old head and base, never the old green", t => {
+  const h = harness({ frames: [[{ ...CLEAN, state: "OPEN", mergeStateStatus: "BEHIND" }, GREEN]] });
+  t.after(() => rmSync(h.runDir, { recursive: true, force: true }));
+  h.deps.records = { checkCheckout: () => "base", planFromView: () => assert.fail("unrefreshed head") };
+  const result = runLand(h.opts(), h.deps);
+  assert.equal(h.calls.updateBranch, 1);
+  assert.deepEqual(result, { token: "branch-updated", head_sha: "h1", base_sha: "base", exit: 0 });
+});
+
+test("a failed forge lookup with a record guard still reports the missing repo promptly", t => {
+  for (const readable of [false, true]) {
+    const h = harness({ frames: [[{ ...CLEAN, state: "OPEN" }, GREEN]] });
+    t.after(() => rmSync(h.runDir, { recursive: true, force: true }));
+    h.deps.records = { checkCheckout: () => assert.fail("unexpected update"), planFromView: () => ({ token: "clear" }) };
+    h.deps.repo = () => null;
+    if (!readable) h.deps.view = () => ({ ok: false });
+    const result = runLand(h.opts(), h.deps);
+    assert.equal(result.token, "errored");
+    assert.match(result.detail, /repo slug/);
+    assert.equal(h.calls.heartbeats, 1);
+  }
+});
+
+test("a branch dirtied during CI cannot be updated with a previous checkout check", t => {
+  const h = harness({ frames: [[{ ...CLEAN, state: "OPEN", mergeStateStatus: "BEHIND" }, GREEN]] });
+  t.after(() => rmSync(h.runDir, { recursive: true, force: true }));
+  let seen = false;
+  const read = h.deps.observeCi;
+  h.deps.observeCi = (...args) => { seen = true; return read(...args); };
+  const checks = [];
+  h.deps.records = {
+    checkCheckout: () => {
+      checks.push(seen);
+      if (seen) throw new Error("dirty checkout");
+      return "base";
+    },
+    planFromView: () => assert.fail("unrefreshed head"),
+  };
+  const result = runLand(h.opts(), h.deps);
+  assert.deepEqual(checks, [false, true]);
+  assert.deepEqual([result.token, result.reason], ["leave-for-human", "record-check"]);
+  assert.equal(h.calls.updateBranch, 0);
+});

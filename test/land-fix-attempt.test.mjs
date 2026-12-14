@@ -211,3 +211,50 @@ else if (args[0] === "pr" && args[1] === "view") {
   assert.equal(f.run("assess", "--attempt", attempt, "--after", f.after(current)).action, "continue");
   assert.equal(f.read().fix_cycles, 0);
 });
+
+function loop(f, mode, pr = "7") {
+  writeFileSync(join(f.cwd, ".faffrc.yaml"), "graft:\n  landing:\n    autofix: " + mode + "\n");
+  return runCli(["land", "--pr", pr, "--issue", issue, "--run-dir", f.runDir, "--loop", "--json"], { cwd: f.cwd });
+}
+
+test("loop returns an active attempt verbatim, including a pushed assessment and a shadow stop", t => {
+  const f = fixture(t, "shadow");
+  const { attempt } = f.begin();
+  const check = action => {
+    const prior = readFileSync(f.file);
+    const r = loop(f, "shadow");
+    assert.equal(r.code, 0, r.stderr);
+    const expected = f.run("status");
+    assert.equal(expected.action, action);
+    assert.deepEqual(JSON.parse(r.stdout), { issue, pr: 7, autofix: "shadow", token: "fix-attempt", ...expected });
+    assert.deepEqual(readFileSync(f.file), prior);
+  };
+  check("await-result");
+  f.run("submit", "--attempt", attempt, "--pushed", pushed);
+  check("observe-again");
+  f.run("assess", "--attempt", attempt, "--after", f.after({ token: "ready" }));
+  check("park-shadow");
+});
+
+test("loop cannot change the active mode or PR, clear exhaustion, or replace corrupt evidence", t => {
+  const f = fixture(t);
+  let active = f.begin();
+  const prior = readFileSync(f.file);
+  for (const [mode, pr] of [["off", "7"], ["shadow", "7"], ["unattended", "8"]]) {
+    const r = loop(f, mode, pr);
+    assert.equal(r.code, 2);
+    assert.match(r.stderr, /different PR or mode/);
+    assert.deepEqual(readFileSync(f.file), prior);
+  }
+  for (let n = 0; n < 3; ++n) {
+    const row = f.run("submit", "--attempt", active.attempt, "--no-push");
+    if (n < 2) active = f.begin(undefined, row.next);
+  }
+  const held = loop(f, "unattended");
+  assert.equal(held.code, 0, held.stderr);
+  assert.deepEqual(JSON.parse(held.stdout), { issue, pr: 7, autofix: "unattended", token: "fix-attempt", ...f.run("status") });
+  assert.equal(JSON.parse(held.stdout).action, "hard-park");
+  writeFileSync(f.file, "{}");
+  assert.equal(loop(f, "unattended").code, 2);
+  assert.equal(readFileSync(f.file, "utf8"), "{}");
+});

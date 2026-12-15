@@ -1004,6 +1004,11 @@ function renderAcChecklistDocument(doc, issue) {
 
 const TERMINAL_ONLY_WRITER = "faff evidence write review-verdict --terminal-only";
 
+function writeReviewVerdictFile(issueDir, doc) {
+  const written = writeEvidenceFile(issueDir, "review-verdict.json", doc);
+  return { written, summary: { signal: doc.signal, rounds_total: doc.rounds_total, findings_count: doc.findings.length } };
+}
+
 // anchoredTerminalReview(block) -> the v1 document for a review whose earlier rounds were not
 // recorded: one round, every finding raised and settled in it, every documented key present.
 function anchoredTerminalReview(block) {
@@ -1052,7 +1057,7 @@ function terminalReviewRefusal(issueDir, block) {
   return null;
 }
 
-// writeTerminalReviewVerdict(runDir, issue, text, secrets) -> { written } | { refused: [message] }.
+// writeTerminalReviewVerdict(runDir, issue, text, secrets) -> { written, summary } | { refused: [message] }.
 // The evidence-terminal-only event is appended before the file lands, so a written file always has
 // its trace; an append failure throws WriterFault (exit 2) with nothing written.
 function writeTerminalReviewVerdict(runDir, issue, text, secrets) {
@@ -1072,7 +1077,7 @@ function writeTerminalReviewVerdict(runDir, issue, text, secrets) {
     throw new WriterFault("cannot append the evidence-terminal-only event; nothing written");
   }
   try {
-    return { written: writeEvidenceFile(issueDir, "review-verdict.json", doc) };
+    return writeReviewVerdictFile(issueDir, doc);
   } catch (e) {
     throw e instanceof WriterFault ? new WriterFault(`${e.message}; the evidence-terminal-only event was already recorded`) : e;
   }
@@ -1336,7 +1341,7 @@ function collatedReviewViolations(doc, highestRound) {
   return out;
 }
 
-// writeCollatedReviewVerdict(runDir, issue, secrets, mode) -> { written } | { refused: [message] }.
+// writeCollatedReviewVerdict(runDir, issue, secrets, mode) -> { written, summary } | { refused: [message] }.
 // mode: { park: "needs-human" | "unavailable" } | { judgeAdmitted: true } | {} (the default).
 function writeCollatedReviewVerdict(runDir, issue, secrets, mode) {
   const issueDir = guardWriterPaths(runDir, issue);
@@ -1372,7 +1377,7 @@ function writeCollatedReviewVerdict(runDir, issue, secrets, mode) {
     ...collatedReviewViolations(doc, terminal === null ? 0 : terminal.round),
   ];
   if (violations.length > 0) return { refused: violations };
-  return { written: writeEvidenceFile(issueDir, "review-verdict.json", doc) };
+  return writeReviewVerdictFile(issueDir, doc);
 }
 
 const WRITERS = {
@@ -1409,7 +1414,7 @@ function runWriter(label, values, write) {
       for (const message of result.refused) process.stderr.write(`${label}: refused: ${message}\n`);
       return 1;
     }
-    process.stdout.write(`${result.written}\n`);
+    process.stdout.write(values["--json"] && result.summary ? JSON.stringify({ written: result.written, ...result.summary }) + "\n" : `${result.written}\n`);
     return 0;
   } catch (e) {
     if (e instanceof WriterFault || e instanceof SchemaUnavailable) return fail(2, e.message);
@@ -1699,7 +1704,7 @@ function evidenceSelftest() {
 // flag exits 2 just as schema-unavailable does, so probing flags could not tell the two apart.
 const CAPABILITIES = { validate: ["require-evidence-schema", "candidate-schemas", "holdout-binding"] };
 
-const USAGE = "usage: faff evidence validate <anchor-dir> [--require-evidence-schema] [--json] [--candidate-schemas <dir>]\n       faff evidence capabilities --json\n       faff evidence write spec-review-verdict --run-dir <dir> --issue <id>   (comment or spec text on stdin)\n       faff evidence write ac-checklist --run-dir <dir> --issue <id>   ({all_verified, criteria?: [{ac, verified, passed, ac_id, verifications?}]} on stdin)\n       faff evidence render ac-checklist --run-dir <dir> --issue <id>   (prints the PR-body Acceptance Criteria block)\n       faff evidence record-review-round --run-dir <dir> --issue <id> [--prior-dir <dir>]   (one JSON object or standalone faff-contract:review-verdict fence on stdin)\n       faff evidence write review-verdict --run-dir <dir> --issue <id> [--park needs-human|unavailable | --judge-admitted]   (collates review-rounds/)\n       faff evidence write review-verdict --terminal-only --run-dir <dir> --issue <id>   (terminal review-verdict block on stdin; manual recovery)\n       faff evidence write human-only-acs --run-dir <dir> --issue <id>   ({issue, level, unattended, human_only} on stdin; appends the human-only-acs-stamp event)\n       faff evidence return --run-dir <dir> --issue <id>   (prints the EvidenceReturn digest line for a dispatched lane to return)\n       faff evidence verify-return [--against-ledger] --run-dir <dir> --issue <id>   (verifies the returned digests on stdin, or the ledger entry, against the files on disk)\n       faff evidence --selftest\n";
+const USAGE = "usage: faff evidence validate <anchor-dir> [--require-evidence-schema] [--json] [--candidate-schemas <dir>]\n       faff evidence capabilities --json\n       faff evidence write spec-review-verdict --run-dir <dir> --issue <id>   (comment or spec text on stdin)\n       faff evidence write ac-checklist --run-dir <dir> --issue <id>   ({all_verified, criteria?: [{ac, verified, passed, ac_id, verifications?}]} on stdin)\n       faff evidence render ac-checklist --run-dir <dir> --issue <id>   (prints the PR-body Acceptance Criteria block)\n       faff evidence record-review-round --run-dir <dir> --issue <id> [--prior-dir <dir>]   (one JSON object or standalone faff-contract:review-verdict fence on stdin)\n       faff evidence write review-verdict --run-dir <dir> --issue <id> [--park needs-human|unavailable | --judge-admitted] [--json]   (collates review-rounds/; --json prints path and verdict summary)\n       faff evidence write review-verdict --terminal-only --run-dir <dir> --issue <id> [--json]   (terminal review-verdict block on stdin; manual recovery)\n       faff evidence write human-only-acs --run-dir <dir> --issue <id>   ({issue, level, unattended, human_only} on stdin; appends the human-only-acs-stamp event)\n       faff evidence return --run-dir <dir> --issue <id>   (prints the EvidenceReturn digest line for a dispatched lane to return)\n       faff evidence verify-return [--against-ledger] --run-dir <dir> --issue <id>   (verifies the returned digests on stdin, or the ledger entry, against the files on disk)\n       faff evidence --selftest\n";
 
 function cmdEvidence(args) {
   const parsed = parseArgs(args, EVIDENCE_SPEC);

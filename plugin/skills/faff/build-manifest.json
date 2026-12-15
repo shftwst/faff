@@ -6,7 +6,7 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "bbbd20682c97e190fab9a4799d191af7a4759bbaaf00cf08320a43cb690fef52"
+    "tsconfig.json": "293044444ce1ae018a5866ccec686d753c04e867fd654397d1c5eb5e20fdb249"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
@@ -24,6 +24,7 @@
     "bin/lib/commissaire.ts": "eccd6ce0ebb776f30d2c6c476d29f0c5c1508a71ddff3175aae74c43b86888d3",
     "bin/lib/decision-policy.ts": "bdae9ebbaf8b55c1434c6d5e2e19f1e242e73399cd1a470a823faadc2a5edc85",
     "bin/lib/discovered-scope-plan.ts": "a992a466ae17f4f54a3e990e90206d072950a1e5682ed99fab403da4f48efaa1",
+    "bin/lib/dispatch-await.ts": "f92668bcfb392a2b2fcc8e5b77340714b43702f0b472d43a3bb1de1a52f3f72f",
     "bin/lib/dispatch-prepare.ts": "37dadfc37c4e3e5a99eaa960ffb36c8bb60137441d695ed15fe28be9612fca10",
     "bin/lib/dispatch-producer.ts": "74c27ce26fea4ded0ca0c1eeeb91bafe9f2da7c0f66a16b47b9aa1465d570e87",
     "bin/lib/dispatch-record.ts": "51238669bf39eda365ed2691d66f51664044530a576ababbc929fe3e380a2f34",
@@ -63,7 +64,7 @@
     "bin/lib/review-progress-resume.ts": "8d18dc02c284ed100257a60de893d2a24d706ce4e6689f8ff59ffca21651b4e9",
     "bin/lib/reviewed-attachment.ts": "dd3be59bd78a0987f2a8c59c59f69e3e2f8acca168a3879917a08d24258861e7",
     "bin/lib/rule-inventory.ts": "c4cb6d85b49519c4bca68d3b30b63a603eaf0590b8d31edbd7eaffe60dff4621",
-    "bin/lib/run-checkpoint.ts": "7f5ed61a6e980680ed69948655fb315b879fdebb9820b95c6557fa0909138d19",
+    "bin/lib/run-checkpoint.ts": "dffa2073ec3c30bfe2556a3342b921034cbf72dbb11b12c89405936b385efd50",
     "bin/lib/run-close.ts": "fa09a5bfdbf5834a3193a6ed3e9e983f60a55d46f0e7d8dc748f3a851840d7be",
     "bin/lib/run-entry-preflight.ts": "8d3d710defd1b1df27fa0e709c43db9f24aa5cae9f775f9014317802a8de7d0f",
     "bin/lib/run-open.ts": "50f6d5fcf0248162c058c126813b483da74bfda65af9909c5bfd8a29f3d76b48",
@@ -73,7 +74,7 @@
     "bin/lib/run-sdk-turns.ts": "d9dc0761d05fc7884c06124de2ea04058dda59a1d46365e4c0dddc7498a2673b",
     "bin/lib/run-stop-reason.ts": "7fa6e54373d5d51ec32b05ce238d18b2a8789bb11a6f2bb0991e0a807305b2e1",
     "bin/lib/run-summary.ts": "6ee32422e50d9c2599d047a1c2a6587ce76354c16982a67843a844ba3ee859dc",
-    "bin/lib/run-timing.ts": "4700501ce08bef41a94070669d32701c50d8878c838490f8bcf2ee137d0d0de6",
+    "bin/lib/run-timing.ts": "fd8129ddaf1be278a6745688bae62e2ef66c9c761e774a8a84ea558d295490ea",
     "bin/lib/run-trigger.ts": "d7810195ea6ed69e075295988d1270943b6c49679f1f0ef121e8105e4c3c4b74",
     "bin/lib/run-wave-consult.ts": "d412f72ed37aa00679f2d1842a2ed24736e622b3768d567af54915080cbb2d6d",
     "bin/lib/run-wave-mode.ts": "9be43f17053a6248fa2f647cd8af4fbcc9fbb9679f1ef9b7c43aff9473b835e8",
@@ -102,6 +103,7 @@
     "bin/lib/commissaire.js": "b9d84eef9b4918c7168b8ce2524d6ec058ca00ca280a21cb49d5bbd3bcc83cd5",
     "bin/lib/decision-policy.js": "f734a0f4a670ebd738bf476e0b5c9c9f6a44c59c1dafca1c5d31c3bb33a43095",
     "bin/lib/discovered-scope-plan.js": "100746087b3fe592c5be198188a598de904b266dc8af9815d9753e4d1bfc60f4",
+    "bin/lib/dispatch-await.js": "7e95871df491f8a012c5c42cdc4421d7d2c38bc7bc0ed667346ac906adbddf67",
     "bin/lib/dispatch-prepare.js": "a382e1518fb31b6e4fc1e242369f6889fa260349383083ffd73ea00bebb5eae7",
     "bin/lib/dispatch-producer.js": "b2c5f8c46233fd6e0343a43871444502d6a90c04a0b2abf9288cc68bca67cb10",
     "bin/lib/dispatch-record.js": "7249dd4c9026738ad6927a911e3186718ba8bd19c362cc2a9949b13449b7950d",
@@ -141,7 +143,7 @@
     "bin/lib/review-progress-resume.js": "e731d8670cb7a3fdfbaffa96b01c8fde7aa6967bb32239a3157439aabfde6315",
     "bin/lib/reviewed-attachment.js": "de8fa361c3749d8c8c405599f565ad0f2371f1135c460fd0d27361173013772c",
     "bin/lib/rule-inventory.js": "e4cc399a8b003fb062065d612f5b28b578fb14cc371611568f68b47150b9e69d",
-    "bin/lib/run-checkpoint.js": "abac0b7114f473a506faf0f5a3b9118b4a267c6baa05ab1a808b9151b5b49f23",
+    "bin/lib/run-checkpoint.js": "bcf12ce6e173ba4f3ccd0a0f94d3ed8242dab66142870c6a8bb9c9febb1e758f",
     "bin/lib/run-close.js": "78a716ced14c0cd2fe59a1692a0dcd566bdb45461327a4f08630e15dbb751ab9",
     "bin/lib/run-entry-preflight.js": "9ccb5dfda03aa0e58be496b3d32a7ea4ed6bcd26f14f0baa330b2adb4cdf1e06",
     "bin/lib/run-open.js": "3ac4200575fdbd14e286713989a09b757cb12fe02f0830ed7c9460c889ac2234",
@@ -151,7 +153,7 @@
     "bin/lib/run-sdk-turns.js": "9d9fd643220af85c318391a7cd698a28a6d457251041771da428504719e3421b",
     "bin/lib/run-stop-reason.js": "8484ba45af4115d3925cd1ebbac8460b3d8d355dcd8e78bf745a4c2aad06cd37",
     "bin/lib/run-summary.js": "676c2dc1ec709cfd05c59322a7f5ea36341d5566fdda6e9f39a844fa8185567a",
-    "bin/lib/run-timing.js": "87282b90e6fd6ce6f4025658b5324facda4b5bffa47db457cd374f335f99c4ae",
+    "bin/lib/run-timing.js": "90ed3ae773c2a75372c424def1c64918b5eeaadd9df16d4c18f32905a4826891",
     "bin/lib/run-trigger.js": "192f5952f1615633edad3dd934d6f4ea4782482ffc96ed3784395070afcfa7b6",
     "bin/lib/run-wave-consult.js": "322e962d1f8cfd386d3a6d279b29386af3d03a013951526ed30917a20ec8be4a",
     "bin/lib/run-wave-mode.js": "7510f681538bd9e2be189bd4ea250105b84281e5953ff21939b0490969a0f4c6",
@@ -168,5 +170,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "66efe82b83d3ea65e3070b0215f61c3657c54bcf2df86de1ce3a414a56c8e03b"
   },
-  "output_digest": "09790287c875d06b224d46070bff54cdb078e991fcfd719af407a8c7a603ec90"
+  "output_digest": "d8093c81a18caee73f52696403b9ba4d7d213545c89199651911b9c29d246c43"
 }

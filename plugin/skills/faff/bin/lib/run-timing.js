@@ -4,6 +4,7 @@ exports.noteTiming = noteTiming;
 exports.finishPrepTiming = finishPrepTiming;
 exports.timingReport = timingReport;
 exports.saveTiming = saveTiming;
+exports.waitForBuild = waitForBuild;
 exports.cmdTiming = cmdTiming;
 // === region:factory — diagnostic lifecycle timings outside the evidence chain ===
 const fs = require("node:fs");
@@ -253,6 +254,54 @@ function saveTiming(dir) {
         fs.rmSync(tmp, { force: true });
     }
 }
+// A hint can end the read immediately. The dispatcher handles terminal-message
+// grace after checking for an intervening budget stop or operator action.
+function pollEvidence(dir, starts, timeout, dispatched) {
+    const end = node_perf_hooks_1.performance.now() + timeout;
+    const sleeper = new Int32Array(new SharedArrayBuffer(4));
+    for (;;) {
+        const signals = rows(dir, spool).rows;
+        const verified = new Map();
+        if (dispatched)
+            for (const e of signals) {
+                if (e.type === reconcile && e.issue && starts.has(e.issue))
+                    verified.set(e.issue, Math.max(verified.get(e.issue) ?? -Infinity, Date.parse(e.ts)));
+            }
+        const hit = signals.find(e => e.type === ready && e.issue && Date.parse(e.ts) >= (starts.get(e.issue) ?? Infinity) &&
+            Date.parse(e.ts) > (verified.get(e.issue) ?? -Infinity));
+        const left = end - node_perf_hooks_1.performance.now();
+        if (hit)
+            return hit;
+        if (left <= 0)
+            return;
+        Atomics.wait(sleeper, 0, 0, Math.min(left, 250));
+    }
+}
+function waitForBuild(dir, issues, timeout) {
+    try {
+        const starts = new Map();
+        let last = -Infinity;
+        for (const e of rows(dir, "events.jsonl").rows) {
+            if (e.type === "sentry-checkpoint")
+                last = Date.parse(e.ts);
+            if (!e.issue || !issues.includes(e.issue))
+                continue;
+            if (e.type === "build-start")
+                starts.set(e.issue, Date.parse(e.ts));
+            if (e.type === "issue-outcome")
+                starts.delete(e.issue);
+        }
+        // A checkpoint for another worker cannot consume this worker's signal.
+        const left = last === -Infinity ? timeout : Math.max(0, 60000 - (Date.now() - last));
+        const hit = pollEvidence(dir, starts, Math.min(timeout, left), true);
+        if (!hit?.issue)
+            return { wake: "checkpoint" };
+        return { wake: "evidence-ready", issue: hit.issue, ...(timeout > 0 ? { readyAt: Date.parse(hit.ts) } : {}) };
+    }
+    catch {
+        return { wake: "unavailable" };
+    }
+}
 function cmdTiming(args, wait = false) {
     const flags = wait
         ? {
@@ -281,23 +330,9 @@ function cmdTiming(args, wait = false) {
                 timeout > 60000 ||
                 !positionals.every((id) => issueKey.test(id)))
                 throw Error("expected --since ISO_TIMESTAMP [--timeout-ms 0..60000] ISSUE...");
-            const end = node_perf_hooks_1.performance.now() + timeout;
-            const sleeper = new Int32Array(new SharedArrayBuffer(4));
-            for (;;) {
-                const hit = rows(dir, spool).rows.find((e) => e.type === ready &&
-                    Date.parse(e.ts) >= since &&
-                    positionals.includes(e.issue));
-                if (hit) {
-                    console.log(JSON.stringify({ wake: "evidence-ready", ...hit }));
-                    break;
-                }
-                const left = end - node_perf_hooks_1.performance.now();
-                if (left <= 0) {
-                    console.log(JSON.stringify({ wake: "checkpoint" }));
-                    break;
-                }
-                Atomics.wait(sleeper, 0, 0, Math.min(left, 250));
-            }
+            const starts = new Map(positionals.map((id) => [id, since]));
+            const hit = pollEvidence(dir, starts, timeout, false);
+            console.log(JSON.stringify(hit ? { wake: "evidence-ready", ...hit } : { wake: "checkpoint" }));
         }
         else {
             const report = timingReport(dir);

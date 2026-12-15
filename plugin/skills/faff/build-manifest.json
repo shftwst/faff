@@ -6,7 +6,7 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "6762cf3f63af2a8ee44ff0b72705dee768372a8e8601b9658535fc1edb841cc4"
+    "tsconfig.json": "44c9f7415fe831e92b523a4e5b7c28d00d05ce2800f9de3929f186a4d86a677a"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
@@ -30,6 +30,7 @@
     "bin/lib/dependency-readiness.ts": "6df5e26b55a25e1a6c37b09ee8ec3512242600cad8151da5c7af8b94aac67f68",
     "bin/lib/discovered-scope-capture.ts": "1e9e6179d824e7389ae05f7278d9cbaf79ee62dd8889141159efb789466b555a",
     "bin/lib/discovered-scope-plan.ts": "b14b2936c204deae4d84b3bf9b2a8d7c95a9fe812181b8b8424677f77bd58c24",
+    "bin/lib/dispatch-await.ts": "80c7437d5ea64e888d61dd8307b2d5ea4faee6e18b4fd4cbde13ad5edc84bd34",
     "bin/lib/dispatch-prepare.ts": "6c3f8dd59c2f9441279d52b2d335ac8ec31ae4dea40dd071fc98cf3f02d9e639",
     "bin/lib/dispatch-producer.ts": "9bce2b04b40a6aafa8846813cf4d3a9919d66d0aade4d6a45f61a4f1e3d8f5fd",
     "bin/lib/dispatch-record.ts": "46e2f38a4df9427887b5f2d51d1d75afdb692fff54c45c035418f8dcc50fa572",
@@ -72,7 +73,7 @@
     "bin/lib/review-progress-resume.ts": "8d18dc02c284ed100257a60de893d2a24d706ce4e6689f8ff59ffca21651b4e9",
     "bin/lib/reviewed-attachment.ts": "206210495fc0642da4b0c92383ba41b279e48423a18b133d0f5ef72adb54bf9b",
     "bin/lib/rule-inventory.ts": "c4cb6d85b49519c4bca68d3b30b63a603eaf0590b8d31edbd7eaffe60dff4621",
-    "bin/lib/run-checkpoint.ts": "6bdb6c5fae2ef278529dd1db18cca92a4dae1400f4e8f36c5ce5d500eb331c27",
+    "bin/lib/run-checkpoint.ts": "a30a244dacc89953285baa76990fc9a1f643780a5f1346c940e90d93b5e3eb25",
     "bin/lib/run-close.ts": "fa09a5bfdbf5834a3193a6ed3e9e983f60a55d46f0e7d8dc748f3a851840d7be",
     "bin/lib/run-custody.ts": "80762ab030942136fcf1ebdf929821c8e47d23d9701ff1e93fdf4bfff8a9c7fc",
     "bin/lib/run-entry-preflight.ts": "8d3d710defd1b1df27fa0e709c43db9f24aa5cae9f775f9014317802a8de7d0f",
@@ -86,7 +87,7 @@
     "bin/lib/run-sibling-snapshot.ts": "c864364ef70bc459241b9e8a8c8f4e4c179fa7fa43a4ab7663c86fb2fb4e0b0d",
     "bin/lib/run-stop-reason.ts": "7fa6e54373d5d51ec32b05ce238d18b2a8789bb11a6f2bb0991e0a807305b2e1",
     "bin/lib/run-summary.ts": "a0b7353fda779c55e96e0d5390ff9ae77dc43ab6f9c17778132db82ae1db287d",
-    "bin/lib/run-timing.ts": "4700501ce08bef41a94070669d32701c50d8878c838490f8bcf2ee137d0d0de6",
+    "bin/lib/run-timing.ts": "fd8129ddaf1be278a6745688bae62e2ef66c9c761e774a8a84ea558d295490ea",
     "bin/lib/run-trigger.ts": "d7810195ea6ed69e075295988d1270943b6c49679f1f0ef121e8105e4c3c4b74",
     "bin/lib/run-wave-consult.ts": "df5bb3e4d7b9d768593a021dd18bf6bc37bd2c5003061ca9486c50a484424f30",
     "bin/lib/run-wave-mode.ts": "63aa1b2101380f9e7505190def92359a3ac32f9dd205b8eab2f538f036755fcf",
@@ -124,6 +125,7 @@
     "bin/lib/dependency-readiness.js": "c4b3da511e948d37bdfb8b5f7342ecb9900e48c14ff45cb31a1060a6434ecfd2",
     "bin/lib/discovered-scope-capture.js": "26f57cd3aca0e353567ee852dbecd3be9037bafed61bd24727c93c0c1c7a456d",
     "bin/lib/discovered-scope-plan.js": "494f8b1c20aedde39545fe07863fb39e4923742cc6ae4b98557175572011b790",
+    "bin/lib/dispatch-await.js": "47f3dc5fa7554cac25a2972ecb15c60d9100149a3a9d8896f356f4bbc7aca1bb",
     "bin/lib/dispatch-prepare.js": "ad8caa91fd48be72bc529d68135e7f0fa9e92e761559447014ff401d3668e98d",
     "bin/lib/dispatch-producer.js": "02a7383aa7b5e54c419a39a245dc73add195b295028ccbe94cb5d4897e6a10b9",
     "bin/lib/dispatch-record.js": "27194fb284373ff9ea9f3ce2cc0c3f1c7b0f894d9cb0409a747bf5f85e4d2a5d",
@@ -166,7 +168,7 @@
     "bin/lib/review-progress-resume.js": "e731d8670cb7a3fdfbaffa96b01c8fde7aa6967bb32239a3157439aabfde6315",
     "bin/lib/reviewed-attachment.js": "df1877a6d3ea71b35ce7484dcd7474e7eb663eaa756c777f91deaebbe357317e",
     "bin/lib/rule-inventory.js": "e4cc399a8b003fb062065d612f5b28b578fb14cc371611568f68b47150b9e69d",
-    "bin/lib/run-checkpoint.js": "7d8104c83938cad9b95dcfd451bc895522eecb8286a6af886d2f286d8e2dce6a",
+    "bin/lib/run-checkpoint.js": "be4b9943c0a512e3234ce041c1e15ff637023578b0293aa5eeac28d5de0b1354",
     "bin/lib/run-close.js": "78a716ced14c0cd2fe59a1692a0dcd566bdb45461327a4f08630e15dbb751ab9",
     "bin/lib/run-custody.js": "996951cf9ab7e7d66b3341a9f416253ee894a7fd6d41aa5639cb8945299abeeb",
     "bin/lib/run-entry-preflight.js": "9ccb5dfda03aa0e58be496b3d32a7ea4ed6bcd26f14f0baa330b2adb4cdf1e06",
@@ -180,7 +182,7 @@
     "bin/lib/run-sibling-snapshot.js": "a4fb5799c7d33c7fa3def6914c2d1d699a85f93453e4c1b422e5619eda16c5ce",
     "bin/lib/run-stop-reason.js": "8484ba45af4115d3925cd1ebbac8460b3d8d355dcd8e78bf745a4c2aad06cd37",
     "bin/lib/run-summary.js": "aaaec61de2c7568aaa69babd37649cb6809bdf27e738f4cb3931bb7065b3adfe",
-    "bin/lib/run-timing.js": "87282b90e6fd6ce6f4025658b5324facda4b5bffa47db457cd374f335f99c4ae",
+    "bin/lib/run-timing.js": "90ed3ae773c2a75372c424def1c64918b5eeaadd9df16d4c18f32905a4826891",
     "bin/lib/run-trigger.js": "192f5952f1615633edad3dd934d6f4ea4782482ffc96ed3784395070afcfa7b6",
     "bin/lib/run-wave-consult.js": "d92a873890e76c071abb3b0fe8fb4571f62b10ae762bca926adf94d079591c88",
     "bin/lib/run-wave-mode.js": "746ca6656bbcaf7e51045f6afddc90939831435b0278d9081310dcd0ca9d722a",
@@ -200,5 +202,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "06614b8f5a34c9801c1e125146f6118c9a1727a5cf452499f3c9f7f700cdb78c"
+  "output_digest": "fb5496cbbf586f321468a3d77d2372bf84ed15c044ce5cedab16c10a74c19b3c"
 }

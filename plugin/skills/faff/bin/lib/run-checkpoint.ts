@@ -143,7 +143,7 @@ interface Decision {
   needs_judgement: Judgement[];
 }
 
-interface CheckpointResult {
+export interface CheckpointResult {
   ledger_write?: LedgerReceipt;
   action: string;
   stop_reason: string | null;
@@ -545,4 +545,4 @@ function cmdRunCheckpoint(argv: string[], deps: Deps = realDeps()): number {
   return exitFor(result.action);
 }
 
-module.exports = { describeEffectsWarning, cmdRunCheckpoint, decideCheckpoint, runCheckpoint, realDeps, namedIssues, ACTIONS, CHECKPOINT_USAGE };
+module.exports = { exitFor, describeEffectsWarning, cmdRunCheckpoint, decideCheckpoint, runCheckpoint, realDeps, namedIssues, ACTIONS, CHECKPOINT_USAGE };

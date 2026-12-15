@@ -165,6 +165,7 @@ review data goes. Check the entire provider list before sending a diff.
 | `dispatch resolve LANE [--tier T] [--confidence C]` | Resolve model and effort. Only `build` takes tier and confidence. Confidence can change the model only. |
 | `dispatch prepare-producer <lane> [--in-context \| --fresh-adversarial \| --shared-spec-files] [--open-marker KEY] [--root DIR]` | Resolve the selected producer and prepare its inputs. Use `--open-marker` to record a pending dispatch. |
 | `dispatch prepare-build --executor sequential\|parallel [--root DIR]` | Read an ordered group of build units on standard input and prepare their dispatch settings. |
+| `dispatch await-return --run-dir DIR --root DIR --session-id ID [--timeout-ms MS] ISSUE...` | Feed the dispatcher-held run manifest on stdin when only parallel workers can advance. Returns a build checkpoint action, updated `baseline` and wake details. |
 | `dispatch verify-member --run-dir DIR --issue ID --return JSON` | Compare the returned evidence digests with the dispatch manifest on standard input. Pass `null` for a missing return. |
 | `engine call --lane LANE --system FILE --user FILE [--run-dir DIR]` | Send the supplied prompts to the configured engine for `methodology` or `intake`. This is a live call. |
 | `verification resolve [--holdout] [--spec-review] [--code-review] [--json]` | Show additional interactive checks. The flags apply to this lookup. Declared unattended runs use their own rules. |
@@ -398,6 +399,24 @@ boundary gives a null duration. Time between the worker writing its final
 evidence and the dispatcher starting verification includes scheduling
 and transport. Concurrent request windows can overlap. The recorded
 outcome can come after the merge.
+
+Use `dispatch await-return` once per idle wait with every outstanding issue.
+Keep the current run manifest in context and pass it over stdin. Each wait
+ends at a worker hint or the next build checkpoint, within 60 seconds.
+Only an uneventful continue repeats, up to three checks or 180000 ms total
+by default. A shorter timeout is allowed, including zero for an immediate
+check. Checkpoint execution time is additional. After a clean checkpoint
+the command allows up to 13 seconds from a new evidence hint for the
+terminal message to arrive, within the original timeout. It rechecks the
+held manifest after this delay. Stops and advisories return immediately.
+
+Apply the returned checkpoint action, retain its `baseline` and collect actual
+worker returns. The `wait` field gives the number of checkpoints and a wake
+reason of `evidence-ready` (with issue), `checkpoint` or `unavailable`.
+Custody failures return no fresh baseline. Exit 1 reports changed paths,
+2 means usage or verification failure, and 3 stops dispatch. Respect any
+nested checkpoint decision on failure. A wake cannot free a slot or
+authorise a merge. Verify each terminal return before scheduling more work.
 
 `faff run wait-ready --run-dir DIR --since DISPATCH_UTC --timeout-ms MS ISSUE...`
 waits for an evidence update across issues dispatched together. On timeout

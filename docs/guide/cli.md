@@ -305,7 +305,7 @@ if validation fails so you can investigate.
 | `evidence write human-only-acs --run-dir <dir> --issue <id>` | Write `human-only-acs.json` for an issue and record the file digest in the event log. |
 | `evidence render ac-checklist --run-dir <dir> --issue <id>` | Validate the saved checklist and print the acceptance criteria section for the PR. |
 | `evidence record-review-round --run-dir DIR --issue ID [--prior-dir DIR]` | Read one review verdict from standard input and save the round. |
-| `evidence write review-verdict --run-dir DIR --issue ID` | Combine the rounds. Use `--park needs-human` or `--park unavailable` for a park, `--judge-admitted` for a judge decision, or `--terminal-only` with the final verdict on standard input during recovery. |
+| `evidence write review-verdict --run-dir DIR --issue ID [--json]` | Combine the rounds. Use `--park needs-human` or `--park unavailable` for a park, `--judge-admitted` for a judge decision, or `--terminal-only` with the final verdict on standard input during recovery. On success, stdout is the written path; `--json` instead returns `{written, signal, rounds_total, findings_count}` from the same redacted, validated document after persistence. Failure emits no receipt and preserves any previous verdict. Merge-gate still independently validates the anchored file. |
 | `evidence return --run-dir DIR --issue ID` | Print the digests the builder sends to the dispatcher. |
 | `evidence verify-return --run-dir DIR --issue ID [--against-ledger]` | Compare the returned digests on standard input with the files on disk. Use `--against-ledger` to repeat the check from the recorded return. |
 

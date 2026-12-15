@@ -51,6 +51,7 @@ export async function cmdShippedCloseout(args: string[]): Promise<number> {
     const handoff = trackerHandoff(root,issue,mode);
     let verification = {verdict:"disabled", basis:"post_merge.check off"};
     let receiptDigest: string | null = null;
+    let verificationPersisted: boolean | null = null;
     if (postMergeCheckEnabled(root)) {
       const file = join(unit,"post-merge-verification.json");
       // Only the token held by the dispatcher can authorize replay of an existing file.
@@ -62,12 +63,13 @@ export async function cmdShippedCloseout(args: string[]): Promise<number> {
           typeof prior.checked_at === "string" && Number.isFinite(Date.parse(prior.checked_at))) {
         verification = {verdict:prior.verdict,basis:prior.basis};
         receiptDigest = expectedReceipt;
+        verificationPersisted = true;
       } else {
         const check = await verifyPostMerge({issue,pr,runDir:dir,root,shaOverride:merged.head_sha});
         if (!check.record) throw Error(check.failLoud || "post-merge verification unavailable");
         verification = {verdict:check.record.verdict,basis:check.record.basis};
-        // Hash the bytes produced by this check, not a subsequent read of a mutable file.
-        receiptDigest = createHash("sha256").update(JSON.stringify(check.record,null,2) + "\n").digest("hex");
+        verificationPersisted = check.persisted === true;
+        receiptDigest = verificationPersisted ? check.verification_receipt_sha256 : null;
       }
     }
     let lease = {released:false, reason:"no-returned-lease"};
@@ -76,7 +78,7 @@ export async function cmdShippedCloseout(args: string[]): Promise<number> {
         "--issue",issue,"--sha",claim,"--session-id",session,"--root",root,"--json"], {encoding:"utf8"}));
       lease = {released:result.released, reason:result.reason};
     }
-    console.log(JSON.stringify({issue,pr,merge_sha:merged.head_sha,...(mode ? {tracker_handoff:handoff} : {}),verification,verification_receipt_sha256:receiptDigest,lease}));
+    console.log(JSON.stringify({issue,pr,merge_sha:merged.head_sha,...(mode ? {tracker_handoff:handoff} : {}),verification,verification_receipt_sha256:receiptDigest,verification_persisted:verificationPersisted,lease}));
     return 0;
   } catch (error) {
     console.error("faff shipped-closeout: " + (error instanceof Error ? error.message : String(error)));

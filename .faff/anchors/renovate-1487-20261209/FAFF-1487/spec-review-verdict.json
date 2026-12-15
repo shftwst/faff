@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.47.1",
+  "verdict": "revise",
+  "final_verdict": "approve",
+  "rounds_total": 5,
+  "objections": [
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The spec's central safety property — \"neither Renovate automerge nor platform automerge is enabled\" — is delegated in part to \"Renovate's recommended preset\", which is resolved from the upstream preset registry at every hosted run, not from the committed file. The spec's validation controls this only at one point in time (\"passes the selected Renovate release's strict configuration validator, including preset resolution\"). Preset content is a third-party, mutable input the spec trusts without establishing that it stays current: an upstream change to the recommended preset's defaults (or a compromise of it) silently alters the repository's effective update policy — potentially enabling automerge or automatic approval for some dependency classes — with zero diff in this repository and no check that would notice.",
+      "evidence": "\"**Chosen:** Use Renovate's recommended preset…\" and DONE \"…passes the selected Renovate release's strict configuration validator, including preset resolution\" vs. DONE \"Effective repository configuration disables Renovate and platform automerge…\" — the latter is verified once, against a resolution the spec does not pin.",
+      "predicted_consequence": "Effective automerge/approval policy can change without any repository change or reviewable diff, contradicting the spec's own \"human merge authority\" invariant.",
+      "spec_anchor": "how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Final catch-all rule explicitly disables automerge, platformAutomerge and autoApprove after inherited preset rules.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The spec's central safety property — \"neither Renovate automerge nor platform automerge is enabled\" — is delegated in part to \"Renovate's recommended preset\", which is resolved from the upstream preset registry at every hosted run, not from the committed file. The spec's validation controls this only at one point in time (\"passes the selected Renovate release's strict configuration validator, including preset resolution\"). Preset content is a third-party, mutable input the spec trusts without establishing that it stays current: an upstream change to the recommended preset's defaults (or a compromise of it) silently alters the repository's effective update policy — potentially enabling automerge or automatic approval for some dependency classes — with zero diff in this repository and no check that would notice.",
+          "spec_anchor": "how"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The design's entire merge-safety guarantee rests on a catch-all package rule that matches only the three managers currently enumerated (`npm`, `github-actions`, `dockerfile`). The spec also hard-codes `enabledManagers` to those three, but it is the same repository file that would be edited to add a fourth manager later. Any future edit that adds, say, `docker-compose` or `pep621` to `enabledManagers` leaves that manager outside the guard, so whatever `config:recommended` (or any preset it pulls) says about `automerge`/`autoApprove` applies unguarded. The spec presents the guard as the authoritative backstop (\"a future recommended-preset change cannot enable merging\") but builds that backstop on an enumeration that the same file controls — a fail-safe that fails open for exactly the configuration change most likely to be made casually.",
+      "evidence": "`\"enabledManagers\": [\"npm\", \"github-actions\", \"dockerfile\"]` and the final rule's `matchManagers: [\"npm\", \"github-actions\", \"dockerfile\"]`; spec WHAT: \"End the local package-rule list with a catch-all guard matching every enabled manager\".",
+      "predicted_consequence": "A later manager added to `enabledManagers` inherits preset automerge/approval settings with no guard, so dependency updates in that manager can merge without human review, contradicting the spec's own DONE gate (\"the final catch-all package rule covers every enabled manager\").",
+      "spec_anchor": "what",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Guard matches every package name rather than a fixed manager list; actual matcher control includes a future manager.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The design's entire merge-safety guarantee rests on a catch-all package rule that matches only the three managers currently enumerated (`npm`, `github-actions`, `dockerfile`). The spec also hard-codes `enabledManagers` to those three, but it is the same repository file that would be edited to add a fourth manager later. Any future edit that adds, say, `docker-compose` or `pep621` to `enabledManagers` leaves that manager outside the guard, so whatever `config:recommended` (or any preset it pulls) says about `automerge`/`autoApprove` applies unguarded. The spec presents the guard as the authoritative backstop (\"a future recommended-preset change cannot enable merging\") but builds that backstop on an enumeration that the same file controls — a fail-safe that fails open for exactly the configuration change most likely to be made casually.",
+          "spec_anchor": "what"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "major",
+      "claim": "DONE item 3 requires \"Saved effective-policy evidence confirms these values remain false for every enabled manager even after an earlier matching rule enables them,\" and scenario 2 asserts the same, but the spec never states how that control is constructed — no command, no method for injecting \"an earlier matching preset package rule [that] enables automatic merging,\" and no named preset rule to use as the enabling control. The two documented commands (`renovate-config-validator` and the extraction dry run) validate and extract; neither resolves an effective policy against a hypothetical injected enabling rule.",
+      "evidence": "`## DONE` item 3; scenario 2 (\"Given an earlier matching preset package rule enables automatic merging…\"); `## HOW` (\"The effective-policy check must confirm that the final guard follows inherited package rules…\").",
+      "predicted_consequence": "A builder cannot know what artifact to produce and a tester cannot rerun or judge the check — the \"even after an earlier matching rule enables them\" clause is unverifiable as written, so DONE item 3 cannot be decided.",
+      "spec_anchor": "done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "HOW now specifies the actual pinned Renovate matcher, synthetic earlier enabling-rule control and representative dependency probes; checker executes successfully.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "major",
+          "claim": "DONE item 3 requires \"Saved effective-policy evidence confirms these values remain false for every enabled manager even after an earlier matching rule enables them,\" and scenario 2 asserts the same, but the spec never states how that control is constructed — no command, no method for injecting \"an earlier matching preset package rule [that] enables automatic merging,\" and no named preset rule to use as the enabling control. The two documented commands (`renovate-config-validator` and the extraction dry run) validate and extract; neither resolves an effective policy against a hypothetical injected enabling rule.",
+          "spec_anchor": "done"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "All three evidence artifacts (validator output, extraction discovery, effective-policy check) live under the gitignored `.local-verification/renovate-1487/`. The spec's own DONE framing (\"Saved effective-policy evidence confirms…\") makes an uncommitted, gitignored file the acceptance artifact, which a reviewer of the merged PR cannot observe.",
+      "evidence": "`## HOW` (\"save machine-readable discovery and resolved-policy evidence under the gitignored `.local-verification/renovate-1487/` directory, outside the committed product files\"); `## DONE` items 1–3.",
+      "predicted_consequence": "Post-merge review cannot distinguish a build that ran the checks from one that skipped them; acceptance reduces to trusting the builder's word unless the checks are restated as rerunnable commands with expected results (which the validator/extraction commands partly are, but the effective-policy check is not — see the major above).",
+      "spec_anchor": "how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Retained proof now records per-manager/path/update-type outputs. PR and AC anchor present the commands, tool versions and results without committing the full private harness.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "All three evidence artifacts (validator output, extraction discovery, effective-policy check) live under the gitignored `.local-verification/renovate-1487/`. The spec's own DONE framing (\"Saved effective-policy evidence confirms…\") makes an uncommitted, gitignored file the acceptance artifact, which a reviewer of the merged PR cannot observe.",
+          "spec_anchor": "how"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The DONE item requiring the UTC weekly window, prHourlyLimit/prConcurrentLimit, separate npm groups, Actions grouping, major separation and lockfile maintenance is asserted nowhere in `## Scenarios`; a build could satisfy both scenarios while omitting or misstating any of those values, and the spec's own verification method text only names the merge/approval flags and manager coverage.",
+      "evidence": "DONE item \"Configuration defines the UTC weekly window, concurrency/rate limits, separate routine npm groups…\" vs. the two scenarios, which cover only discovery contents and the merge/approval policy.",
+      "predicted_consequence": "acceptance gap — the tester's scripted pass/fail for this DONE item exists only in the builder's local checker, not in any spec-level observable check, so a holdout cannot decide whether the cadence/limit/grouping configuration is correct.",
+      "spec_anchor": "done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Added an observable scenario for the resolved weekly schedule, limits, lock maintenance and minor/major grouping; policy probes pass.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The DONE item requiring the UTC weekly window, prHourlyLimit/prConcurrentLimit, separate npm groups, Actions grouping, major separation and lockfile maintenance is asserted nowhere in `## Scenarios`; a build could satisfy both scenarios while omitting or misstating any of those values, and the spec's own verification method text only names the merge/approval flags and manager coverage.",
+          "spec_anchor": "done"
+        }
+      ]
+    }
+  ]
+}

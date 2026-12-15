@@ -71,40 +71,27 @@ Any finding here → `needs-human` (park, don't iterate)
 
 ## Verdict rules
 
-This maps *this reviewer's* five passes onto three of the review-verdict contract's four values. The contract's fourth value, `unavailable`, is an availability signal the orchestrator raises on a review-chain outage — never something this producer reports about its own run, since a reviewer can't declare its own review chain down. The verdicts' meaning and the revert test (`fail` vs `needs-human`) are part of the fixed review-verdict contract in the gateway, which also defines the envelope this reviewer emits them in.
-
-- Any finding from pass 5 (human-judgement) → the human-judgement verdict
-- Any finding from passes 1–4 → the fixable-issues verdict (iterate: fix, re-test, re-review)
-- No findings → the approving verdict
+- Any pass-5 finding → human judgement (park).
+- Otherwise any pass-1–4 finding → fixable issues (fix, re-test, re-review).
+- No findings → approve. Only the orchestrator reports `unavailable` for a review-chain outage.
 
 ## Output
 
-Returns the signal (the closed review-verdict vocabulary — `faff contract review-verdict --describe`) and structured findings to the calling skill. The review does not decide what happens next — sequencing (iterate, raise PR, park) belongs to faff-graft.
+Return the signal and findings to graft.
 
 ## Contract artifact
 
-After the prose output above (the `signal:` line and `## Findings`), append **one** fenced code block — tagged `faff-contract:review-verdict`, as the **last** thing in the output — declaring the verdict you just reached, so faff-graft (the consumer) parses it **deterministically** (no LLM re-read of your prose) and pipes it to `faff contract review-verdict`. You authored the verdict and raised each finding, so you declare them directly; the block mirrors the prose, it is not a second source of truth. (Same pattern the `spec` producer adopted for `faff-contract:spec-readiness`.)
+After the prose findings, append one final `faff-contract:review-verdict` block containing valid JSON. Mirror the prose `signal:` and include one entry per finding. Approval permits an empty array; fixable issues or human judgement require at least one finding.
 
 ````
 ```faff-contract:review-verdict
-{ "signal": "<your verdict — faff contract review-verdict --describe>",
-  "findings": [ { "title": "<defect and symbol, optional>", "location": "<path[:line], optional>",
-                  "carried_id": "<P<k> handle of the prior finding this re-raises, optional>",
-                  "action": "<the concrete fix, optional>",
-                  "location_present": <bool>, "action_present": <bool>,
-                  "severity": "<critical|major|minor|observation, optional>",
-                  "disposition": "<fixed|refuted|accepted-risk|open, optional>",
-                  "source": "standard", "model": "<your reviewer handle, optional>" },
-               ... one per finding you raised ] }
+{"signal":"fail","findings":[{"title":"Unclosed connection in fetchRow","location":"src/store.ts:42","action":"Close the connection in finally.","location_present":true,"action_present":true,"source":"standard"}]}
 ```
 ````
 
-- **One** block, at the very end. `signal` is the same value as your `signal:` line. `findings` carries one entry per finding you raised, each declaring whether it named a code **location** (`location_present`) and a concrete **action/fix** (`action_present`) — you raised the finding, so you know both directly.
-- **Finding fields (all optional, non-gating):** `title` is the `[title]` part of the finding's `### [category]: [title]` heading, without the category; name the defect and the symbol it is in, in a short noun phrase, with no line numbers, severity words or category. `location` is `path[:line]` for the file the defect is in, as it appears in the repo, not the diff header; omit it when the finding names no file. `action` is the concrete fix in one sentence; omit it when there is none. `location_present` is true exactly when `location` is present, and `action_present` exactly when `action` is. A finding's cross-round identity is computed from `title` and `location` by `findingId` in `bin/lib/finding-id.js`; never emit an id. `carried_id` is the handle of the prior finding when this finding is the same defect in the same file. For each prior finding, re-raise it with its `carried_id` if the defect is still present, and leave it out only if the change fixed it; never re-raise a finding because it is listed.
-- **Optional per-finding enrichment (all optional — an un-enriched emit still validates):** `severity` ∈ {critical, major, minor, observation}, `disposition` ∈ {fixed, refuted, accepted-risk, open}, `disposition_rationale` (free-text reasoning behind the disposition — SHOULD accompany a `disposition`, especially `accepted-risk`/`refuted`), `source` (this single-model in-session pass sets `"standard"`), and `model` (your reviewer handle). This standard pass raises no `refutation`. An out-of-enum `severity`/`disposition`/`source` is a soft data-quality violation (exit 1), never a merge block — the floor branches only on `signal`.
-- the approving verdict may carry zero findings; the fixable-issues and human-judgement verdicts carry ≥1 (the contract script enforces this).
-- Do **not** include `provenance_present` — that field is spec-specific; the review-verdict extraction is `{ signal, findings }` (findings optionally enriched per above).
-- The block is machine-only (a human reader can ignore it). **Always emit it** — it is the deterministic path; a present-but-malformed block fails loud downstream (producer breakage), so emit valid JSON matching the shape exactly. (Omitting it falls back to faff-graft reading your prose — the absent-block fallback.)
+- **Finding fields:** use the finding heading's title alone as a short noun phrase naming defect and symbol; no line numbers, severity words or category. Use the repository file path with optional line for `location`; omit it if no file is named. `action` is the one-sentence fix; omit if none. Set each presence boolean to match its field. The consumer (finding-id.js) derives the ID from title and location; never emit an id.
+- **Prior findings:** independently check each one. `carried_id` is the handle of the prior finding when this finding is the same defect in the same file. Re-raise it with that handle (e.g. `"carried_id":"P1"`) unless fixed; never re-raise a finding because it is listed.
+- **Optional enrichment:** `severity`: critical, major, minor, observation. `disposition`: fixed, refuted, accepted-risk, open. Include `disposition_rationale` when possible, especially for refuted or accepted-risk. Use `source: "standard"` and your reviewer handle for `model` if supplied. Emit neither `refutation` nor `provenance_present`. Invalid enrichment enums are a soft quality violation (exit 1); only the signal governs the merge floor.
 
 ## Appetite integration
 
@@ -122,7 +109,6 @@ Use the same bug, spec-fidelity and correctness bar at every appetite. High/full
 - Never pass a diff that introduces a regression in existing tests.
 - Never pass a diff that adds dead code (code with no execution path from the feature).
 - The review is the diff vs the spec — not the diff vs "what I think good code looks like." If the spec says do X and the code does X correctly, it passes even if you'd have done it differently.
-- Fixture files are test data: gateway → **Fixture data in review** (`faff/references/review.md`) governs what may be raised against them.
 - Findings must be specific and actionable: file, line, what's wrong, what to do. "This might be a problem" is not a finding.
 - When in doubt between the fixable-issues verdict and the approving verdict, choose fixable-issues — iteration is cheap, shipping a bug is not.
 - When in doubt between the fixable-issues verdict and the human-judgement verdict, choose fixable-issues — only escalate when the code literally cannot proceed without a human decision.

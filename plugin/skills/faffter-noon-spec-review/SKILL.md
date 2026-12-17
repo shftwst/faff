@@ -7,29 +7,13 @@ user-invocable: false
 
 # faffter-noon-spec-review
 
-The default L1-L3 `spec_review` reviewer: challenge approach soundness, safety,
-scope and verifiability before code exists. `faff-prep` invokes this single pass
-after confidence rating and before promotion to Todo, validates the emitted
-contract and routes its verdict.
+Prep invokes this reviewer after rating the spec and before promotion to Todo. Review the selected lenses in one pass and emit a founded verdict. Prep validates and routes it.
 
 > When standalone, Read the sibling `faff/references/kernel.md` (the shared kernel) first, then `faff/references/autonomous.md` and `faff/references/methodology.md` (the lanes it consumes) — together they hold the shared rules and the fixed contracts. This recap is non-normative; the gateway kernel wins.
 
-## What it does
-
-Walk exactly the selected lenses, collect objections and emit one founded verdict.
-Without a selected set, run all four. The consumer owns selection; `infosec` and
-`QA` always fire at L1-L3. This occupant does not launch adversarial refuters.
-
-This producer owns reasoning and roll-up. Prep validates the block when recording the round.
-
 ## Inputs
 
-The consumer passes:
-
-- The spec body (the freshly-produced, confidence-rated spec).
-- The **selected lens-set + mode** from the consumer's change-surface lens-selection step. Fire exactly the named lenses; absent a set, fire all four. `mode` is `single-pass` here (the `adversarial` mode routes to the L4 occupant).
-- The attached `## Methodology critique` block, when prep wrote one (the methodology slot's already-computed value/scope signal).
-- Repo architecture context, including the configured ADR directory for cross-slice decisions.
+Use the rated spec, repository architecture, configured ADR directory and attached methodology critique. Prep selects the lenses. At L1-L3, infosec and QA always fire. An absent selection or uncertain surface runs all four. The consumer can skip only confidently safe, low-risk lenses. L4 adversarial mode uses its own occupant.
 
 ## The four lenses (single-pass checklist)
 
@@ -44,32 +28,26 @@ Severities are `blocker` / `major` / `minor`. Emit at most one objection per len
 
 **Object only to what must change before build.** Any objection turns `approve` into `revise`, so these are not objections: a choice the builder settles during the build without a new decision, a test any decent suite adds anyway, a threat that needs a careless implementation the spec never asks for, and another lens's point restated in yours. A spec with nothing else gets `approve`.
 
-**Each objection carries the enrichment triple** `{claim, evidence, predicted_consequence}` alongside `{lens, severity}` — `claim` (what is wrong), `evidence` (the spec clause / file it points to), `predicted_consequence` (the concrete, checkable thing that happens if the spec ships as-is). A lens that cannot name a concrete consequence sets `predicted_consequence: "not separately stated"` — the honest signal that the objection is taste-level. Each objection also carries the optional `spec_anchor`, stated as this exact bullet (the one rule home in code is faff `bin/lib/heading-slug.js`):
+For each objection give `lens`, `severity`, `claim` (what is wrong), `evidence` (the clause or file) and `predicted_consequence` (the checkable outcome if shipped). If you cannot name a concrete consequence, use `"not separately stated"`. Include a section anchor when possible.
 
 - spec_anchor: the heading slug of the spec section this objection attacks. Derive it from the heading's raw markdown line (drop the leading hash marks and surrounding whitespace, strip nothing else): lowercase; replace every run of characters outside a-z0-9 with a single hyphen; trim leading and trailing hyphens. Omit the field entirely if you cannot name one section. Worked examples: `### Aggregation — carry the anchor` → `aggregation-carry-the-anchor`; `### Phase 2 — (revised)` → `phase-2-revised`; ``### The `spec_anchor` field`` → `the-spec-anchor-field`.
 
-The enrichment fields are additive: they never change the verdict roll-up below, and a legacy `{lens, severity}`-only objection still validates.
+Enrichment leaves the roll-up unchanged. Legacy `{lens, severity}` objections still validate.
 
-**Methodology consumes the attached critique**, never recomputes value/scope/risk, and raises at most one objection. Without a critique, emit none and note the gap. Set `remediation: revise-spec` for missing dependency/link/ordering metadata within a sound slice; `reslice` for an unsound increment. Preserve severity; blockers always return to plot.
+**Methodology.** Without an attached critique, note the gap and emit no methodology objection. For missing dependency links or ordering metadata in a sound slice use `remediation: revise-spec`. For an unsound increment use `reslice`. Keep the severity. Methodology blockers go to plot.
 
 ## The verdict roll-up (severity → verdict)
 
-After gathering objections, apply this deterministic map (a producer-local heuristic, not a contract rule):
+Use this producer's severity map. Keep every emitted objection, including the blocker that drives the verdict.
 
-```
-PROCEDURE map_verdict(objections):
-  IF objections is empty:                          → approve
-  IF any objection is a blocker:
-     IF the blocking lens is architectural         → reject-approach   # design wrong, right scope → prep re-specs
-     IF the blocking lens is methodology (scope)   → reject-approach   # route selects the repair
-     IF the blocking lens is infosec               → needs-human       # threat calls need a human at L1–L3
-     IF the blocking lens is QA                     → revise            # unverifiable → add scenarios/DoD in place
-  ELSE (only major/minor objections, no blocker)   → revise            # fixable in place
-```
+| Findings | Verdict |
+|---|---|
+| None | `approve` |
+| Architectural or methodology blocker | `reject-approach` |
+| Infosec blocker | `needs-human` |
+| QA blocker, or only major/minor findings | `revise` |
 
-The **founded-verdict invariant** (enforced by the contract): `approve` carries zero objections; every other verdict carries at least one. Keep the emitted objections consistent with the verdict — when a blocker drives the verdict, that blocker is in the array.
-
-`faff spec-review route` selects prep/plot using lens, severity and remediation; the consumer applies it. Preserve the founded verdict.
+Only `approve` has zero objections. Prep uses `faff spec-review route` to select prep or plot from lens, severity and remediation.
 
 ## Output (the contract artifact)
 
@@ -84,12 +62,3 @@ A founded non-approve example, including the enrichment fields:
 ```faff-contract:spec-review-verdict
 { "verdict": "reject-approach", "objections": [ { "lens": "architectural", "severity": "blocker", "claim": "the loop cannot terminate", "evidence": "How, step 3", "predicted_consequence": "hangs on empty --dir", "spec_anchor": "the-gate-verdict-seam" } ] }
 ```
-
-## Level gradient (the cost-stable boundary)
-
-- **L1-L3:** this occupant's one selected-lens checklist pass and founded verdict.
-- **L4:** a separate occupant uses independent per-lens adversarial refuters,
-  gated on majority/severity, and emits the same contract.
-- Depth/cost scales with level, appetite and change-surface. The consumer's
-  additive cost gate may skip only confidently safe, low-risk lenses; `infosec`
-  and `QA` always fire at L1-L3. An uncertain surface fires all four.

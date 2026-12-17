@@ -12,6 +12,7 @@
 // ===========================================================================
 Object.defineProperty(exports, "__esModule", { value: true });
 const { captureRunRequests } = require("./run-request-store");
+const run_custody_1 = require("./run-custody");
 const run_prep_transition_1 = require("./run-prep-transition");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -413,6 +414,7 @@ const CHECKPOINT_SPEC = {
     flags: {
         "--run-dir": { arity: 1 },
         "--phase": { arity: 1, enum: ["prep", "build", "wave"] },
+        "--manifest": { arity: 1 },
         "--prep-done": { arity: 1 },
         "--outcome": { arity: 1 },
         "--root": { arity: 1 },
@@ -420,7 +422,7 @@ const CHECKPOINT_SPEC = {
         "--json": { arity: 0 },
     },
 };
-const CHECKPOINT_USAGE = "usage: faff run checkpoint --run-dir DIR --phase prep|build|wave [--prep-done ID --outcome RESULT] [--root DIR] [--session-id ID] [--json]";
+const CHECKPOINT_USAGE = "usage: faff run checkpoint --run-dir DIR --phase prep|build|wave [--prep-done ID --outcome RESULT] [--root DIR] [--session-id ID] [--json [--manifest -]]";
 function toPhase(v) {
     return v === "prep" || v === "build" || v === "wave" ? v : null;
 }
@@ -442,6 +444,15 @@ function cmdRunCheckpoint(argv, deps = realDeps()) {
     if ((issue !== undefined || outcome !== undefined) && (phase !== "prep" || !issue || !outcome || !str(values["--session-id"]))) {
         return argvApi.usageError([{ code: "bad-value", detail: "prep completion requires --phase prep, --prep-done ID, --outcome RESULT and --session-id" }], CHECKPOINT_USAGE);
     }
+    const manifest = values["--manifest"];
+    if (manifest !== undefined && (manifest !== "-" || values["--json"] !== true)) {
+        return argvApi.usageError([{ code: "bad-value", detail: "use --json --manifest - with a held run manifest on stdin" }], CHECKPOINT_USAGE);
+    }
+    const before = manifest === "-" ? (0, run_custody_1.verifyHeld)(runDir) : undefined;
+    if (before && before.custody !== "verified") {
+        process.stdout.write(JSON.stringify(before) + "\n");
+        return before.custody === "tampered" ? 1 : 2;
+    }
     let result;
     try {
         result = runCheckpoint({ runDir, phase, ...(issue && outcome ? { prepDone: { issue, outcome } } : {}), root: str(values["--root"]) ?? null, sessionId: str(values["--session-id"]) ?? null }, deps);
@@ -453,8 +464,20 @@ function cmdRunCheckpoint(argv, deps = realDeps()) {
         }
         throw e;
     }
-    if (values["--json"] === true)
-        process.stdout.write(`${JSON.stringify(result)}\n`);
+    if (before) {
+        const { ledger_write, ...decision } = result;
+        const after = result.faults.includes("custody-ledger-receipt-gap")
+            ? { custody: "unavailable", paths: [], reason: "custody-ledger-receipt-gap" }
+            : (0, run_custody_1.advanceHeld)(runDir, before.held, ledger_write);
+        if (after.custody === "tampered" || after.custody === "unavailable") {
+            // Preserve an abort or park for the operator. Never expose a dispatch action on failure.
+            process.stdout.write(JSON.stringify({ ...after, checkpoint: result }) + "\n");
+            return after.custody === "tampered" ? 1 : 2;
+        }
+        process.stdout.write(JSON.stringify({ ...decision, ...after }) + "\n");
+    }
+    else if (values["--json"] === true)
+        process.stdout.write(JSON.stringify(result) + "\n");
     else {
         const lines = [`checkpoint: ${result.action}${result.stop_reason === null ? "" : ` ${result.stop_reason}`}`, ...result.faults.map((f) => `fault: ${f}`)];
         const warning = describeEffectsWarning(result.effects_warning, result.intervention);

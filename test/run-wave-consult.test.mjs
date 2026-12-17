@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtempSync, mkdirSync, readFileSync, statSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, mkdirSync, readFileSync, renameSync, statSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { runCli } from "./helpers/run-cli.mjs";
@@ -153,4 +154,112 @@ test("missing configuration uses six dry waves; invalid configuration and closed
   writeFileSync(path.join(root, ".faff", "config.yaml"), "convergence:\n  max_waves: 0\n");
   assert.equal(call(dry).code, 2);
   assert.deepEqual(JSON.parse(readFileSync(ledger)), base);
+});
+
+const dryFold = [...tracker, "--no-prd", "--admitted-work", "no"];
+
+function receipts(t, ledgerFields = {}) {
+  const fixture = setup(t);
+  const {root, dir, ledger} = fixture;
+  const run = path.basename(dir);
+  writeFileSync(ledger, JSON.stringify({schema_version:1, run_id:run, level:"L3", admitted:[], outcomes:{}, ...ledgerFields}));
+  function command(args, input) {
+    const r = runCli(args, {cwd:root, input, env:{...process.env, FAFF_RUN_DIR:dir}});
+    assert.equal(r.code, 0, r.stderr);
+  }
+  const event = (type, fields = {}) => command(["events", "append", "--root", root, "--run", run],
+    JSON.stringify({phase:"run", type, ...fields}));
+  event("run-start");
+  command(["run", "wave-mode", "--converge", "--root", root, "--run-dir", dir]);
+  const file = (id, source = "discovered") => command(["intake-record", id, "--root", root, "--via", "jot",
+    "--initiated", "autonomous", "--created-in-run", dir, "--containment", "contained", "--creation-source", source]);
+  return {...fixture, event, file, log:path.join(dir, "events.jsonl"),
+    marker:id=>path.join(root,".faff","provenance",id+".json"), read:()=>JSON.parse(readFileSync(ledger))};
+}
+
+test("a wave accounts for distinct acknowledged discoveries without admitting them or replaying a write", t => {
+  const f = receipts(t);
+  f.file("FAFF-31");
+  f.file("FAFF-31");
+  f.file("FAFF-32", "split");
+  f.file("FAFF-33", "chain-gap");
+  f.file("FAFF-34");
+  const before = readFileSync(f.ledger);
+  const log = readFileSync(f.log);
+  f.result([...tracker, "--no-prd"]);
+  assert.deepEqual(readFileSync(f.ledger), before);
+  const result = f.result(dryFold);
+  assert.equal(f.read().discovered_scope_filed, 2);
+  assert.equal(result.progress.discovered_scope_filed, 2);
+  assert.deepEqual(f.read().admitted, []);
+  assert.deepEqual(f.read().outcomes, {});
+  assert.equal(f.read().no_progress_waves, 1);
+  const hash = bytes => createHash("sha256").update(bytes).digest("hex");
+  assert.equal(result.progress.ledger_sha256_before, hash(before));
+  const saved = readFileSync(f.ledger);
+  assert.equal(result.progress.ledger_sha256_after, hash(saved));
+  assert.equal(f.result(dryFold).progress.ledger_sha256_after, null);
+  assert.deepEqual(readFileSync(f.ledger), saved);
+  const after = readFileSync(f.log);
+  assert.deepEqual(after.subarray(0, log.length), log);
+  const row = JSON.parse(after.subarray(log.length));
+  assert.equal(row.type, "ledger-write");
+  assert.equal(row.data.ledger_sha256, hash(saved));
+});
+
+test("a smaller positive count catches up, while higher manual totals survive", t => {
+  for (const [initial, total] of [[0, 2], [1, 2], [2, 2], [7, 7]]) {
+    const f = receipts(t, {discovered_scope_filed:initial});
+    f.file("FAFF-31");
+    f.file("FAFF-32");
+    f.result(dryFold);
+    assert.equal(f.read().discovered_scope_filed, total);
+  }
+});
+
+test("a discovery requires a matching receipt and provenance for this active run", t => {
+  for (const change of [
+    f => rmSync(f.marker("FAFF-31")),
+    f => writeFileSync(f.log, "{", {flag:"a"}),
+    f => writeFileSync(f.log, readFileSync(f.log,"utf8").replace("run-start","run-other")),
+    f => f.event("run-end"),
+    f => f.event("run-start"),
+    f => writeFileSync(path.join(f.dir, "chain-head.json"), JSON.stringify({head_sha256:"0".repeat(64)})),
+    f => writeFileSync(f.marker("FAFF-31"), "{"),
+    f => {
+      const folder = path.dirname(f.marker("FAFF-31"));
+      const target = path.join(f.root, "other-markers");
+      renameSync(folder, target);
+      symlinkSync(target, folder, "dir");
+    },
+    f => rmSync(path.join(f.dir,"wave-mode.json")),
+    f => {
+      const file = f.marker("FAFF-31");
+      const doc = JSON.parse(readFileSync(file));
+      doc.created_in_run.run_id = "other-run";
+      writeFileSync(file, JSON.stringify(doc));
+    },
+    f => {
+      const file = f.marker("FAFF-31");
+      const target = path.join(f.root,"other.json");
+      renameSync(file,target);
+      symlinkSync(target,file);
+    },
+  ]) {
+    const f = receipts(t);
+    f.file("FAFF-31");
+    change(f);
+    f.result(dryFold);
+    assert.equal(f.read().discovered_scope_filed, undefined);
+  }
+});
+
+test("an event alone, outward filing, split or gap supplies no discovery count", t => {
+  const f = receipts(t);
+  f.file("FAFF-31", "split");
+  f.file("FAFF-32", "chain-gap");
+  f.event("discovered-scope-filed", {issue:"FAFF-33", data:{source:"contained"}});
+  f.event("discovered-scope-filed", {issue:"FAFF-34", data:{source:"outward-self-intake"}});
+  f.result(dryFold);
+  assert.equal(f.read().discovered_scope_filed, undefined);
 });

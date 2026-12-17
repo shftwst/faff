@@ -43,6 +43,7 @@
     "bin/lib/graft-verify-build.ts",
     "bin/lib/graft-return-fields.ts",
     "bin/lib/gates-progress.ts",
+    "bin/lib/gates-failure-detail.ts",
     "bin/lib/land.ts",
     "bin/lib/land-watch.ts",
     "bin/lib/spec-commit.ts",

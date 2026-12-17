@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.48.0](https://github.com/shftwst/faff/compare/faff--v0.47.1...faff--v0.48.0) (2026-12-17)
+
+
+### Features
+
+* **evidence:** split machine and human AC verification rollups ([#1468](https://github.com/shftwst/faff/issues/1468)) ([035f298](https://github.com/shftwst/faff/commit/035f298fbe8bcc5e1459af657a9aa03505f2f792))
+
+
+### Bug Fixes
+
+* **adr:** finalise implementation decisions before review ([#1470](https://github.com/shftwst/faff/issues/1470)) ([8010a09](https://github.com/shftwst/faff/commit/8010a09e3a3fd789124dec8ea1d65b1070a3ebe5))
+* **contract:** require explicit confirmation for shipped outcomes ([#1558](https://github.com/shftwst/faff/issues/1558)) ([0be0afd](https://github.com/shftwst/faff/commit/0be0afd92b54b6fd5aa34a71dcbac2e9456efa66))
+* **graft:** verify declined holdouts as normal acceptance criteria ([#1467](https://github.com/shftwst/faff/issues/1467)) ([9dc8a11](https://github.com/shftwst/faff/commit/9dc8a11fc87075f4fd185c65fff6fa7a9e4cbbee))
+* **prep:** preserve explicit human acceptance criteria from source ([#1466](https://github.com/shftwst/faff/issues/1466)) ([b18c246](https://github.com/shftwst/faff/commit/b18c246ddcc4879406c9022d6dc20dde6df266cb))
+* **run:** preserve sibling evidence across interrupted waves ([#1600](https://github.com/shftwst/faff/issues/1600)) ([a3029da](https://github.com/shftwst/faff/commit/a3029da33c299ee27912466b08a302f3ff5551e9))
+* **run:** retain eligibility for acknowledged same-run tickets ([#1463](https://github.com/shftwst/faff/issues/1463)) ([9267d49](https://github.com/shftwst/faff/commit/9267d4909ff27d8a2a89d529a737de1bd592566d))
+* **spec-review:** preserve and confirm every review receipt ([#1465](https://github.com/shftwst/faff/issues/1465)) ([747b84a](https://github.com/shftwst/faff/commit/747b84acf845e4fa8335ed9e4d8632f6599b868b))
+* **stack:** admit dependents of earlier-run open PRs safely ([#1464](https://github.com/shftwst/faff/issues/1464)) ([be5fad7](https://github.com/shftwst/faff/commit/be5fad77974d09c8d3e05f2b14b33461a4c7450e))
+
+
+### Performance Improvements
+
+* **concurrency:** remove contradictory sequential dependency recap ([#1537](https://github.com/shftwst/faff/issues/1537)) ([eba0bd7](https://github.com/shftwst/faff/commit/eba0bd7f4803c1bf3811b9621cea768655de7b25))
+* **graft:** reuse terminal check rows after a foreground CI watch ([#1520](https://github.com/shftwst/faff/issues/1520)) ([658798b](https://github.com/shftwst/faff/commit/658798b3d15b54ef0be5494f182eab682fa9c8b6))
+* **graft:** shorten landing and post-PR routing ([#1596](https://github.com/shftwst/faff/issues/1596)) ([a1bf42f](https://github.com/shftwst/faff/commit/a1bf42f912cb52ba885cfeeab925391e15a12959))
+* **graft:** shorten the landing handoff and pin the custody pipeline ([#1563](https://github.com/shftwst/faff/issues/1563)) ([5604b2a](https://github.com/shftwst/faff/commit/5604b2aa889ce3158e3b20bd186c9d725734ffdf))
+* **kernel:** shorten contract and slot validation instructions ([#1489](https://github.com/shftwst/faff/issues/1489)) ([fe7e35e](https://github.com/shftwst/faff/commit/fe7e35e617cf334fa3e014f0e33527ce678e7a14))
+* **methodology:** shorten agile output routing table ([#1488](https://github.com/shftwst/faff/issues/1488)) ([c4d0617](https://github.com/shftwst/faff/commit/c4d0617dc32204f2c057db88ed33ff019f5a9695))
+* **review:** checkpoint a fresh pass and launch Phase 2 in one shell ([#1515](https://github.com/shftwst/faff/issues/1515)) ([c3e76c9](https://github.com/shftwst/faff/commit/c3e76c94f57d014ea9060ebbbf3b90db3b95f1c7))
+* **review:** condense verdict and finding instructions ([#1503](https://github.com/shftwst/faff/issues/1503)) ([92105b9](https://github.com/shftwst/faff/commit/92105b91618205286bb68555d060e5b40bbae4be))
+* **review:** shorten shared adversarial review instructions ([#1484](https://github.com/shftwst/faff/issues/1484)) ([7b44a07](https://github.com/shftwst/faff/commit/7b44a07c251fb43bc0859e92080573abe39f8eaf))
+* **review:** use the supplied verdict rules before contract lookup ([#1614](https://github.com/shftwst/faff/issues/1614)) ([bbc6b20](https://github.com/shftwst/faff/commit/bbc6b209e2a0dee9847579dc65fbf9f68e45aa79))
+* **spec:** shorten formal spec authoring instructions ([#1493](https://github.com/shftwst/faff/issues/1493)) ([75f76f9](https://github.com/shftwst/faff/commit/75f76f9004dd3427a4707c1a7b40f6379356cf19))
+
 ## [0.47.1](https://github.com/shftwst/faff/compare/faff--v0.47.0...faff--v0.47.1) (2026-12-07)
 
 

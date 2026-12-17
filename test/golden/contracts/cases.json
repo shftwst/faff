@@ -119,7 +119,7 @@
  {
   "contract": "delivery-outcome",
   "name": "valid",
-  "input": "{\"outcome\":\"shipped\"}",
+  "input": "{\"outcome\":\"shipped\",\"corroborated\":true}",
   "expectExit": 0,
   "expectStdout": {
    "outcome": "shipped",
@@ -1382,5 +1382,19 @@
   "input": "{\"proposition_id\": \"p-01\", \"outcome\": \"ESCALATE_UNCERTAIN\", \"rationale\": \"x\", \"correction\": null, \"synthesis_sources\": [], \"prd_gap_citation\": \"\"}",
   "expectExit": 2,
   "expectStderrIncludes": "fail-loud"
+ },
+ {
+  "contract": "delivery-outcome",
+  "name": "missing-confirmation",
+  "input": "{\"outcome\":\"shipped\"}",
+  "expectExit": 1,
+  "expectStdout": {
+   "outcome": "failed",
+   "reason": "unconfirmed merge/deploy",
+   "conformant": false,
+   "violations": [
+    "shipped is not corroborated by the producer's result \u2014 coerced to failed"
+   ]
+  }
  }
 ]

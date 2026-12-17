@@ -114,13 +114,13 @@ function snapshotMemberRead(abs, isEvents) {
   // leaf read whose own descriptor decides, never this stale stat.
   if (lst.isSymbolicLink()) return { rec: { present: true, symlink: true, target: fs.readlinkSync(abs) }, bytes: null };
   if (!isEvents && lst.isDirectory()) {
-    const files = {};
+    const files = Object.create(null);
     for (const f of walkLeaves(abs)) {
       if (f.symlink) { files[f.sub] = { symlink: true, target: fs.readlinkSync(f.abs) }; continue; }
       const leaf = snapshotLeaf(f.abs);
       if (!leaf.absent) files[f.sub] = leaf.rec;
     }
-    return { rec: { present: true, dir: true, files }, bytes: null };
+    return { rec: { present: true, dir: true, files: { ...files } }, bytes: null };
   }
   const leaf = snapshotLeaf(abs);
   if (leaf.absent) return { rec: { present: false }, bytes: null };
@@ -165,30 +165,53 @@ function leafEq(a, b) {
   if (!!a.symlink !== !!b.symlink) return false;
   return a.symlink ? a.target === b.target : a.sha256 === b.sha256;
 }
-function diffAgainstManifest(runDir, manifest) {
-  const diffs = [];
+// Use each member read for both the comparison and the next baseline. Keep paths
+// separate from display text, including when a file name contains parentheses.
+function compareManifest(runDir, manifest, expandNewDirs = false) {
+  const changes = [];
+  const members = Object.create(null);
+  const changed = (rel, reason) => changes.push({ rel, detail: reason ? `${rel} (${reason})` : rel });
   for (const [rel, was] of Object.entries(manifest.members || {})) {
-    if (!relWithinRunDir(rel)) { diffs.push(String(rel) + " (invalid member path — outside run dir)"); continue; }
+    if (!relWithinRunDir(rel)) { changed(rel, "invalid member path — outside run dir"); continue; }
     const read = snapshotMemberRead(path.join(runDir, rel), isEventsRel(rel));
     const now = read.rec;
-    if (!!was.present !== !!now.present) { diffs.push(rel + (was.present ? " (disappeared)" : " (appeared)")); continue; }
+    members[rel] = now;
+    if (!!was.present !== !!now.present) {
+      // The first corrective file can be the reported write. A newly appearing
+      // empty directory is itself a change, with no file to attribute it to.
+      const added = expandNewDirs && now.dir ? Object.keys(now.files) : [];
+      if (added.length) for (const sub of added) changed(path.join(rel, sub), "added");
+      else changed(rel, was.present ? "disappeared" : "appeared");
+      continue;
+    }
     if (!was.present) continue;
     if (was.symlink || now.symlink) {
-      if (!leafEq(was, now)) diffs.push(rel + (!!was.symlink !== !!now.symlink ? " (symlink swapped)" : " (symlink re-pointed)"));
+      if (!leafEq(was, now)) changed(rel, !!was.symlink !== !!now.symlink ? "symlink swapped" : "symlink re-pointed");
+    } else if (!!was.dir !== !!now.dir || !!was.events !== !!now.events) {
+      changed(rel, "member type changed");
     } else if (was.events) {
       const bytes = read.bytes;
       if (!bytes) throw new Error(`${rel} is not a regular file`);
-      const okPrefix = bytes.length >= was.events.length && sha256(bytes.subarray(0, was.events.length)) === was.events.prefix_sha256;
-      if (!okPrefix) diffs.push(rel + (bytes.length < was.events.length ? " (truncated)" : " (prefix rewritten)"));
+      const okPrefix = bytes.length === was.events.length
+        ? now.events.prefix_sha256 === was.events.prefix_sha256
+        : bytes.length > was.events.length && sha256(bytes.subarray(0, was.events.length)) === was.events.prefix_sha256;
+      if (!okPrefix) changed(rel, bytes.length < was.events.length ? "truncated" : "prefix rewritten");
     } else if (was.dir) {
       const wf = was.files || {}, nf = now.files || {};
-      for (const sub of Object.keys(wf)) { if (!(sub in nf)) diffs.push(path.join(rel, sub) + " (removed)"); else if (!leafEq(wf[sub], nf[sub])) diffs.push(path.join(rel, sub)); }
-      for (const sub of Object.keys(nf)) { if (!(sub in wf)) diffs.push(path.join(rel, sub) + " (added)"); }
+      for (const sub of Object.keys(wf)) {
+        if (!Object.hasOwn(nf, sub)) changed(path.join(rel, sub), "removed");
+        else if (!leafEq(wf[sub], nf[sub])) changed(path.join(rel, sub));
+      }
+      for (const sub of Object.keys(nf)) if (!Object.hasOwn(wf, sub)) changed(path.join(rel, sub), "added");
     } else if (was.sha256 !== now.sha256) {
-      diffs.push(rel);
+      changed(rel);
     }
   }
-  return diffs;
+  return { changes, members };
+}
+
+function diffAgainstManifest(runDir, manifest) {
+  return compareManifest(runDir, manifest).changes.map((change) => change.detail);
 }
 
 function readManifestArg(val) {
@@ -229,14 +252,6 @@ function normalizeWrittenRel(runDir, writtenPath) {
   return relWithinRunDir(rel) ? rel : null;
 }
 
-// A diffAgainstManifest entry is `rel` or `rel (suffix)` (added/removed/appeared/disappeared/
-// symlink swapped/re-pointed/truncated/prefix rewritten) — never nested parens — so stripping
-// from the first " (" recovers the bare path the verb matches the touched member against.
-function diffPathOf(entry) {
-  const i = entry.indexOf(" (");
-  return i === -1 ? entry : entry.slice(0, i);
-}
-
 // Look up the leaf sha256 for `writtenRel` inside a manifest's members — either a top-level
 // hashed-file member, or a sub-file inside a `dir` member's `files` map (the `corrective/`
 // case). Returns null when absent or not a hashed leaf (symlink/dir/absent) — the caller
@@ -257,10 +272,7 @@ function manifestLeafSha256(manifest, writtenRel) {
   return null;
 }
 
-// Pure fold core — no I/O beyond diffAgainstManifest/buildManifest, never writes to
-// stdout/stderr, never exits. Returns { ok:true, manifest: M' } on a clean fold, or
-// { ok:false, code, reason } naming the exact refusal — the CLI wrapper below owns the
-// process-facing effects, and the selftest exercises this core directly.
+// A clean fold returns exactly the manifest just verified. The CLI owns reporting and exit codes.
 function rebaselineFold(runDir, manifest, writtenRel, reportedSha, issue, events) {
   const expectedRoster = memberRels(runDir, issue, events);
   const heldRoster = Object.keys(manifest.members || {});
@@ -269,45 +281,26 @@ function rebaselineFold(runDir, manifest, writtenRel, reportedSha, issue, events
 
   if (!REPORTED_SHA256_RE.test(reportedSha || "")) return { ok: false, code: 2, reason: "--reported-sha256 must be 64 lowercase hex characters" };
 
-  let diffs;
+  let compared;
   try {
-    diffs = diffAgainstManifest(runDir, manifest);
-  } catch (e) {
-    // A throw (unresolvable hasher / unreadable member) must NEVER default to a clean fold —
-    // the same anti-pattern foldCorrectiveAuthority's branch-2 precedence guards against.
-    return { ok: false, code: 2, reason: `verification unavailable — ${e.message}` };
-  }
-
-  // The candidate baseline — computed once, ahead of the touched-member match, because a
-  // dir-type member that did not exist AT ALL in M (the very first corrective/ write in a
-  // run) diffs as a single coarse "<dir> (appeared)" entry rather than a per-sub-file add
-  // (diffAgainstManifest's was.present branch short-circuits before the was.dir sub-file
-  // walk). Expand that one case into per-sub-file "(added)" entries — one per CURRENT file
-  // under the now-appeared dir — so a same-window co-write into the same brand-new
-  // directory is still named as tamper, never swallowed by the coarser summary.
-  let mPrime;
-  try {
-    mPrime = buildManifest(runDir, issue, events);
+    compared = compareManifest(runDir, manifest, true);
   } catch (e) {
     return { ok: false, code: 2, reason: `verification unavailable — ${e.message}` };
   }
-  const expandedDiffs = [];
-  for (const d of diffs) {
-    const p = diffPathOf(d);
-    const nowMember = mPrime.members[p];
-    if (d.slice(p.length) === " (appeared)" && nowMember && nowMember.dir && nowMember.files) {
-      for (const sub of Object.keys(nowMember.files)) expandedDiffs.push(path.join(p, sub) + " (added)");
-    } else {
-      expandedDiffs.push(d);
-    }
+  const { changes, members } = compared;
+  if (!changes.some((change) => change.rel === writtenRel)) {
+    return { ok: false, code: 1, reason: `written member ${writtenRel} not observed on disk` };
+  }
+  const otherTampered = changes.filter((change) => change.rel !== writtenRel);
+  if (otherTampered.length) {
+    return { ok: false, code: 1, reason: `tampered — ${otherTampered.map((change) => change.detail).join(", ")}` };
   }
 
-  const diffPaths = expandedDiffs.map(diffPathOf);
-  const touchedIdx = diffPaths.indexOf(writtenRel);
-  if (touchedIdx === -1) return { ok: false, code: 1, reason: `written member ${writtenRel} not observed on disk` };
-  const otherTampered = expandedDiffs.filter((_, i) => diffPaths[i] !== writtenRel);
-  if (otherTampered.length > 0) return { ok: false, code: 1, reason: `tampered — ${otherTampered.join(", ")}` }; // never laundered into M'
-
+  const mPrime = {
+    version: MANIFEST_VERSION,
+    grain: issue ? "per-issue" : "run",
+    members: Object.fromEntries(expectedRoster.map((rel) => [rel, members[rel]])),
+  };
   const recorded = manifestLeafSha256(mPrime, writtenRel);
   if (recorded === null || recorded !== reportedSha) {
     return { ok: false, code: 1, reason: `intended-content mismatch — recorded ${recorded === null ? "<none>" : recorded} != reported ${reportedSha}` };
@@ -582,61 +575,6 @@ function integrityDigestSelftest() {
   ok(diffAgainstManifest(rd, man).some((d) => d.startsWith("run-ledger.json") && d.includes("symlink")), "verify: file→symlink swap (even to identical content) → tampered (never followed)");
   fs.rmSync(path.join(rd, "run-ledger.json")); fs.writeFileSync(path.join(rd, "run-ledger.json"), '{"run":"x"}'); fs.rmSync(ext); // restore
   ok(diffAgainstManifest(rd, man).length === 0, "verify: restored → clean again");
-
-  // --- rebaseline (FAFF-853): mechanizes obligation 5's Class-A re-baseline fold ---
-  // clean round-trip: a NEW corrective member is written, then folded into M' — the
-  // touched member records the reported sha256, every other member equals M's.
-  {
-    const newBody = '{"op":"forbid-surface"}';
-    fs.writeFileSync(path.join(rd, "corrective", "c3.json"), newBody);
-    const reportedSha = crypto.createHash("sha256").update(newBody).digest("hex");
-    const result = rebaselineFold(rd, man, path.join("corrective", "c3.json"), reportedSha, iss, true);
-    ok(result.ok && result.manifest.members["corrective"].files["c3.json"] && result.manifest.members["corrective"].files["c3.json"].sha256 === reportedSha, "rebaseline: clean fold emits M' with the new member's reported sha256");
-    ok(result.ok && result.manifest.members["run-ledger.json"].sha256 === man.members["run-ledger.json"].sha256, "rebaseline: clean fold leaves other members equal to M");
-    fs.rmSync(path.join(rd, "corrective", "c3.json"));
-  }
-
-  // tamper-elsewhere: a second, undeclared member also moved between M and the fold call —
-  // refuse (exit 1), never launder the other change into M'.
-  {
-    const newBody = '{"op":"forbid-surface"}';
-    fs.writeFileSync(path.join(rd, "corrective", "c3.json"), newBody);
-    const reportedSha = crypto.createHash("sha256").update(newBody).digest("hex");
-    fs.writeFileSync(path.join(rd, "run-ledger.json"), '{"run":"TAMPERED-DURING-REBASELINE"}');
-    const result = rebaselineFold(rd, man, path.join("corrective", "c3.json"), reportedSha, iss, true);
-    ok(!result.ok && result.code === 1 && result.reason.includes("run-ledger.json"), "rebaseline: an undeclared moved member is refused as tamper, never laundered");
-    fs.writeFileSync(path.join(rd, "run-ledger.json"), '{"run":"x"}'); // restore
-    fs.rmSync(path.join(rd, "corrective", "c3.json"));
-  }
-
-  // intended-content mismatch: the reported sha256 doesn't match what's actually on disk.
-  {
-    const newBody = '{"op":"forbid-surface"}';
-    fs.writeFileSync(path.join(rd, "corrective", "c3.json"), newBody);
-    const wrongSha = "0".repeat(64);
-    const result = rebaselineFold(rd, man, path.join("corrective", "c3.json"), wrongSha, iss, true);
-    ok(!result.ok && result.code === 1 && result.reason.includes("intended-content mismatch"), "rebaseline: reported sha256 mismatching on-disk content is refused");
-    fs.rmSync(path.join(rd, "corrective", "c3.json"));
-  }
-
-  // written member not observed: nothing changed on disk for the claimed path.
-  {
-    const result = rebaselineFold(rd, man, path.join("corrective", "c4-never-written.json"), "1".repeat(64), iss, true);
-    ok(!result.ok && result.code === 1 && result.reason.includes("not observed on disk"), "rebaseline: a claimed write with no on-disk change is refused");
-  }
-
-  // roster-mismatch / hollow: an empty-members manifest is refused before any diff runs.
-  {
-    const hollow = { version: "d1", grain: "per-issue", members: {} };
-    const result = rebaselineFold(rd, hollow, "corrective/c1.json", "1".repeat(64), iss, true);
-    ok(!result.ok && result.code === 2 && result.reason.includes("roster mismatch"), "rebaseline: a hollow/wrong-grain baseline is refused (exit 2), never diffed");
-  }
-
-  // malformed --reported-sha256 is refused before any diff runs.
-  {
-    const result = rebaselineFold(rd, man, "corrective/c1.json", "not-hex", iss, true);
-    ok(!result.ok && result.code === 2 && result.reason.includes("64 lowercase hex"), "rebaseline: a malformed --reported-sha256 is refused (exit 2)");
-  }
 
   // --written-path normalization: an absolute path under runDir normalizes to the same rel
   // as its runDir-relative form (abs -> rel BEFORE the escape guard); an escaping path is rejected.

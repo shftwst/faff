@@ -7,34 +7,19 @@ judgement_seam: confidence, marker, specqual
 
 # faffter-noon-spec
 
-The default spec producer turns an issue and explore findings into a buildable **lite nlspec arc** (WHY → WHAT → HOW → DONE): the minimum a coding agent needs without reopening decisions.
-
-The implicit `spec` default when unset; `faffter-dark-nlspec` supplies the heavier full-nlspec alternative with the same slot and contract. This producer can be invoked standalone, tested and swapped.
-
-```yaml
-slots:
-  spec: faffter-noon-spec   # the default — explicit for clarity
-```
-
-## When it runs
-
-Invoked by faff-prep as the configured `spec` skill (the default when the slot is unset). Can also be invoked standalone: "write the spec for SHF-123" produces the spec body for review without the tracker lifecycle.
+Prep uses this default `spec` producer when the slot is unset. `faffter-dark-nlspec` supplies the full-nlspec alternative under the same contract. Standalone invocation returns the body for review.
 
 ## Input
 
-The caller provides:
-
-- Issue title, description, acceptance criteria, labels, dependencies
-- Explore findings (codebase state, architecture, relevant files)
-- The spec contract from the gateway (_Spec readiness (fixed)_) — the canonical markers and writing-style rules this output must satisfy
+Issue title, description, ACs, labels and dependencies; explore findings (codebase state, architecture and relevant files); gateway _Spec readiness (fixed)_ marker and writing-style contract.
 
 ## Output
 
-Emit one markdown document following the four-phase arc and ending with a confidence self-rating line. Faff-prep validates via `faff contract spec-readiness`, then attaches it and owns lifecycle. This producer owns only the body; the gateway _Spec readiness (fixed)_ section owns the marker contract.
+Emit one buildable markdown document with the four-phase lite nlspec arc below and a final confidence line. Prep validates it with `faff contract spec-readiness`, attaches it and owns the tracker lifecycle.
 
 ## The lite nlspec arc
 
-Motivation to verifiable done, in four phases. Every non-trivial decision carries a canonical marker (`**Chosen:**` / `**Punt:**` / `**Assumes:**`) per the gateway Spec-readiness contract.
+Mark every non-trivial decision with `**Chosen:**`, `**Punt:**` or `**Assumes:**`.
 
 ### 1. WHY — Problem and scope
 
@@ -86,26 +71,17 @@ Motivation to verifiable done, in four phases. Every non-trivial decision carrie
 
 **Draft check before review.** Pipe the draft to `faff admissible --spec - --author-diagnostics`. Count each `major` entry once. Rewrite its named units with an observable Then, MUST or comparator. Move each `test_file` check into its own DONE item. For `R2a.done-present`, write the required DONE checkboxes. For human-marker findings, tag person-only items `needs-human: <reason>`, fix or remove empty markers, make other checks runnable and keep at least one untagged item. Recheck once and retain unresolved findings for the rating cap. Log `notes` or a command failure without blocking the spec.
 
-Before emitting the spec + self-rating, dispatch a **clean-context subagent** to check it against the codebase. Fresh context checks missed conventions, architectural fit, vague ACs, codebase-answerable `**Punt:**` items, false `**Assumes:**` and scope creep from the spec and codebase alone, as `/faff-graft` will. This is the default producer's delegated quality responsibility, mandatory for **every** fresh spec in both modes, regardless of size, in addition to marker conformance and self-rating. **When this producer is itself dispatched as a subagent** (gateway → **Sibling-skill invocation → Producer dispatch**), verify **in-context** in a fresh-reasoning pass with spec and codebase instead of nesting another subagent. Every claim still needs codebase verification before the spec is trusted.
+**Dispatch.** For every fresh spec, even a one-line change in either mode, dispatch a clean-context, read-only Explore Agent. If this producer is already a subagent, perform the same check in-context in a fresh-reasoning pass. Skip only on the caller's explicit narrowing-only refresh of an already-vetted spec.
 
-**No size threshold.** Small specs still risk vague ACs, false `**Assumes:**` and missed conventions. "It's a one-line change, the review is overkill" is a capacity-shaped rationalisation banned by the gateway's forbidden-park-reasons list. Dispatch the review.
+Pass issue title, description, dependencies and the **complete draft with markers**. For a draft on shared disk pass its absolute path and require a full read; supply the complete draft if missing or partial. Verify claims against the codebase. Return findings under ~400 words, each with severity (`blocker`, `major`, `minor`) and a one-line fix; the author applies fixes. Check:
 
-**Dispatch.** Use a read-only Explore Agent. Pass the issue title, description and dependencies. For a complete draft already on shared disk, pass its absolute path and require a full read. Otherwise include the full draft and markers. A missing or partial read needs the complete draft before review. Verify claims against the codebase. Return findings under ~400 words, each with severity (`blocker`, `major`, `minor`) and a one-line fix. The author applies fixes. Check:
-
-- **Codebase fit** — does each `**Chosen:**` match how the codebase already does similar things? Flag new patterns where an established one exists, or ignored existing utilities.
-- **Assumes-validity** — for every `**Assumes:**`, does the assumed thing actually exist in the repo? Flag any that don't.
-- **Punt-resolvability** — for every `**Punt:**`, is the answer already findable in the codebase? If so it should be a `**Chosen:**`.
-- **AC testability** — is each AC concrete and testable? Flag "works correctly", "is performant", or anything lacking a clear pass condition.
-- **Skimmability** — flag invented labelling schemes (`F2`, `R3`, `Phase 4`) that should be descriptive subjects; flag sections that assume the reader holds a source ADR / parent ticket in their head. Tracker IDs (`SHF-247`) are fine.
-- **Scope creep** — anything outside the issue's stated intent (an opportunistic refactor smuggled in).
-- **Missing surface** — obvious code paths / edge cases the spec omits that the codebase shows are relevant.
-- **Interface mismatch** — do proposed API shapes / props / schemas match how callers already work?
+- `**Chosen:**` against existing patterns and utilities; `**Assumes:**` against actual repo facts; codebase-answerable `**Punt:**` items should be `**Chosen:**`.
+- Concrete pass conditions for each AC; descriptive subjects and enough context to read without a source ADR or parent ticket. Flag invented labels (F2, R3, Phase 4); tracker IDs are fine.
+- Scope creep, missing code paths and edge cases, and proposed interfaces that disagree with existing callers.
 
 **Acting on findings.** `blocker` (spec is wrong about a codebase fact, false `**Assumes:**`, or a `**Chosen:**` that contradicts established convention) → revise: apply the fix, or convert the affected `**Chosen:**` to a `**Punt:**` noting the conflict; if it can't be fixed without architectural reframing, return a `low` rating with the blocker noted so the caller parks. `major` (vague AC, scope creep, a missed edge case the codebase shows is relevant) → fix where mechanical, else leave as `**Punt:**` with the reviewer's note. `minor` → fold where trivial, else note.
 
 **Return the review.** Retain each original finding in `self_review` using the gateway's disposition format, including corrected or refuted findings. Keep one major finding per recheck `major` entry, even when it names several units. Recheck corrections before marking fixed. Use `[]` only when the review found none. Return findings and resolutions for the prep log; missing evidence is a process failure.
-
-**When NOT to run.** Only when the caller signals a **narrowing-only refresh** — the original spec was already vetted and is being scoped down to a remaining delta, not redrafted whole-cloth. The caller owns that signal; absent it, the review runs.
 
 ## Confidence self-rating
 

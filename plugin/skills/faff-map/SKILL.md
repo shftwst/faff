@@ -6,21 +6,15 @@ judgement_seam: roadmap
 
 # Faff — Map (Roadmap)
 
-> **Next steps:** `/faff-wtf` to drop down to today's focus · `/faff-tidy` if structural gaps need cleanup · `/faff-prep ISSUE-XX` to prep a critical-path issue
-
-Pull the live tracker state, synthesise an outcome → workstream → chain → gate roadmap, and tell the human whether the plan actually joins up. The tracker is the sole source of structure — initiatives, project nesting, status, dates, and blocker links are read live and the roadmap's shape is deduced from them.
-
-`/faff-wtf` answers "what should I do this morning?" `/faff-map` answers "where is this whole project going, and is the path coherent end-to-end?" Different altitude.
+Synthesise the live tracker roadmap from outcomes through workstreams, dependencies and trigger gates. Tell the human whether the plan joins up; map is read-only.
 
 ## Configuration
 
 **Load the kernel first.** From the installed skills directory, batch these Reads where supported: `faff/references/kernel.md` first if absent this turn, then `faff/references/tracker.md` and `faff/references/methodology.md`. Skip `faff/SKILL.md`. Finish clipped or failed reads before acting. Map is interactive-only. Skip `faff/references/autonomous.md`. Its `methodology` slot inherits the gateway ambiently.
 
-**Resolve tracker availability first (gateway → Tracker availability resolution).** map reads the whole roadmap from the tracker, so before treating the tracker as absent it honours a `tracking.tracker` pin and discovers the connector — never inferring git-only from an immediately-invisible tool list under a deferred-tool harness — resolving the mode once for the pass.
+**Tracker and terminology.** Resolve availability once: honour `tracking.tracker` and discover the connector before declaring git-only. Infer structure from live nesting, outcomes from descriptions and success metrics, horizons from status, cycle and target date, chains from blocker links. Adopt the tracker's own container and horizon terms; Now/Next/Later is the fallback. Do not seek a methodology document.
 
-**Roadmap shape is deduced from the tracker.** Read no project "methodology doc"; no `.faff/config.yaml` key points at one (config holds values, not prose). Infer initiative shape from initiative/epic project nesting; Now / Next / Later horizons from project status + cycle membership + target dates; outcomes from initiative/project descriptions + success-metric fields; chains from blocker links. The `methodology` **slot**, not a doc, judges success-metric health and chain coherence (see **Methodology lens**).
-
-**Initiative shorthand.** Use the initiative's full name on first reference and as the heading (e.g. "Initiative — Audit-lite reliability"). A short tag like "Initiative A" / "Initiative B" is fine for cross-references in tables and ASCII diagrams, but **always restate the subject** on cross-reference in prose ("Initiative B (Platform readiness) has a hole" — never "Initiative B has a hole" alone). No ad-hoc grouping codes like "X2a" or "Wave 1.3" — those are invented label schemes, not real structure.
+**Initiative names.** Use the full name on first reference and in headings. Established tags can stand alone in tables/ASCII; in prose restate the subject (“Initiative B (Platform readiness)”). Never invent grouping codes.
 
 **Synthesis rendering.** Every issue rendered in any phase below uses the synthesis contract (gateway → **Rendering → `rendering_adaptor`**) — tracker ID + plain-English gloss + unlock-chain consequence when non-trivial. The existing ASCII chain diagram (Phase 4), workstream lane (Phase 3), and gate fire-status table (Phase 5) are canonical visual forms per the `rendering_adaptor` slot (default `faffidavit-rendering`) — preserved as-is.
 
@@ -36,16 +30,13 @@ Run through these phases in order:
 
 ### 1. Pull the live structure
 
-- Establish the roadmap's shape from the tracker itself (per **Roadmap shape is deduced from the tracker** above): what the top-level outcome containers are, how projects nest under them, and how the status / cycle / target-date fields map onto Now / Next / Later horizons. There is no methodology doc to read — don't look for one.
 - Re-fetch the tracker's top-level outcome containers (Linear: initiatives; GitHub Projects: projects; Jira: epics or initiatives — autodetect from the available MCP, don't hardcode). For each: name, status, success metric / description.
 - For each initiative, fetch its child projects with their status (started/planned/backlog or the tracker's equivalent), description, and target dates.
 - For each project, fetch its issues with status, priority, and blocker links (both directions — what blocks me, what I block). Use the gateway's **Ignore cancelled and archived** and **Satisfied blockers — edges to terminal work** batch for visibility and live edges.
 - Read `CLAUDE.md` for any consuming-project context that should weight initiatives (current workstream flag, paused initiatives, externally-imposed deadlines).
 - Pull recent git activity (last 7-14 days of commits on `main` and active branches, recent merged PRs) to ground "Now" projects against actual movement — a project marked "started" with no recent commits is a finding.
 
-**Exclude cancelled and archived per the shared rule — at every level, especially initiative and project containers.** A cancelled or deleted initiative does not exist for this skill. A cancelled or deleted project does not exist for this skill. Do not fetch their issues, do not name them in the chain, do not reference them as "previously was here", do not reconstruct them from the tracker history. They are invisible.
-
-This matters most when an initiative description mentions a Next or Later project that no longer exists in the tracker. The correct framing of the finding is **"the initiative description names a Next, no project exists"** — not **"the previous project was cancelled and not replaced"**. The cancelled thing is gone; the gap is the only fact. Phase 3 surfaces the gap, Phase 7 surfaces the structural risk — neither resurrects the cancelled container by name.
+Exclude cancelled, archived or deleted containers at every level. Never fetch their descendants, name them or reconstruct their history. If an initiative describes a Next project with no live counterpart, report the **gap** in Phase 3 and its structural risk in Phase 7.
 
 ### 2. Outcome initiatives table
 
@@ -194,17 +185,15 @@ Skip Phase 7 only if there are genuinely no findings — that itself is a notewo
 
 ## Chaining
 
-All hand-offs are yes/no gates (or short-choice where a real branch exists). No passive "run /faff-*" language.
+Offer explicit yes/no or short-choice gates. On confirmation invoke the named skill via the Skill tool:
 
-After presenting the output:
-
-- **Critical-path issue picked:** "Picking up ISSUE-XX. Prep now via `/faff-prep`? (y/n)" — on confirm, invoke the `faff-prep` skill via the Skill tool (resolve per gateway → **Sibling-skill invocation**). If already prepped, the gate becomes "Start building now via `/faff-graft`? (y/n)".
-- **Structural gap to act on (e.g. ghost project), or the chain doesn't join up:** "Plan the missing structure via `/faff-plot`? (y/n)" — on confirm, draft a one-paragraph brief of the gap and its downstream effect (which initiative has no path, which project is missing) and hand it to the `faff-plot` skill via the Skill tool to plan the missing initiatives/projects/first-slice epics. This **planning session** addresses a disconnected roadmap. map stays read-only — it *routes* to plot, which does the writing; map then re-audits plot's output. (If the human prefers to handle it themselves, the same summary is theirs to take away.)
-- **Independence concern in a Now project:** "Run `/faff-tidy` to verify independence before queuing overnight runs? (y/n)" — on confirm, invoke the `faff-tidy` skill via the Skill tool, scoped to the project in question.
-- **Stalled Now project (no recent commits):** "Stalled or stale? Open the project for review (open) / leave (skip)?" On `open`, surface the project's issues for the human. **map never writes tracker status** — but this is map's read-only-lane stance, **not** a blanket "project status is untouchable" rule: the mechanical, forward-only, child-derived state-coherence rollup (a project whose first child started → In Progress, etc.) lives in map's **write counterpart, `/faff-tidy`** (bucket 8, the `faff project-next` predicate). A *judgement* write — "is this stalled project actually worth force-stalling?" — stays read-only + human-gated here.
-- **Drop down to today's focus:** "Want to shift to today's focus via `/faff-wtf`? (y/n)".
-
-Keep the tracker as the source of truth. This skill **never** writes to the tracker — it reads, synthesises, and offers gates (the mechanical state-coherence rollup it might surface is applied by `/faff-tidy`, not here).
+| Finding or choice | Hand-off |
+|---|---|
+| Human picks a critical-path issue | Offer `/faff-prep`; if already prepped, offer `/faff-graft`. |
+| Ghost project, structural gap or disconnected chain | Offer `/faff-plot` with a one-paragraph brief naming the gap and downstream effect. On decline leave the brief with the human. Plot writes the missing skeleton; map re-audits it. |
+| Independence unclear in a Now project | Offer `/faff-tidy` scoped to that project before overnight queuing. |
+| Stalled Now project | Offer open/skip. On open, show the issues. Never change tracker status; tidy owns mechanical child-derived rollups (`faff project-next`). |
+| Human wants today's focus | Offer `/faff-wtf`. |
 
 ## Autonomous Mode
 
@@ -217,11 +206,3 @@ When invoked autonomously (rare — this is primarily a human-facing strategic a
 **No tracker writes.** Even in autonomous mode, this skill never creates projects, never re-parents issues, never closes gaps. Findings go to the log; humans act on them.
 
 Log the full pass to `.faff/logs/YYYY-MM-DD/HHMMSS-map.md`, including **every MCP call**: initiatives fetched, projects per initiative, issues per project and comments scanned for structural-gap context. The log alone must reconstruct the roadmap. This narrative `HHMMSS-map.md` obeys the gateway logging gate: skip it when `logging: essential`.
-
-## Notes
-
-- This skill is **read-only** *because it is a reporting lane* — it synthesises and recommends; it never mutates tracker state. The read-only stance is map's, not a global ban on autonomous status writes: the mechanical, reversible, child-derived state-coherence rollup is owned by the write counterpart `/faff-tidy` (bucket 8).
-- Horizon labels vary across trackers. Don't assume the consuming project uses Now/Next/Later — adopt whatever status/cycle vocabulary the tracker already uses (Phase 1), falling back to Now/Next/Later only as this skill's default labels.
-- "Initiative" is the term used here; some trackers call them objectives, programs, or themes. Adapt to the tracker's vocabulary in the output, not this skill's defaults.
-- The roadmap is a **synthesis**, not a plan. A plan tells you what to do; this tells you whether the plan you already have hangs together. If the chain doesn't join up, the answer is a planning session, not more execution.
-- Don't invent grouping codes (`X2a`, `Wave 1.3`, `Phase II.b`). Use whatever labels the tracker already uses, full names on first reference, short tags only where the tag was already established.

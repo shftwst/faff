@@ -15,6 +15,8 @@ Both commands default to the current committed HEAD. Use `--ref TAG_OR_SHA` to c
 
 A passing workflow requires every captured spec to match the prep digest and the tracker copy acknowledged before build. A mismatch fails `all_specs_and_builds_verified` in `workflow.json`. Find the issue in `score.json` under `spec_bytes_match_<ID>`.
 
+A prep refresh can precede a build. The scorer requires ordered start and finish pairs and a single build start. For repeated preps the first must record a promotion or refresh. Every extra pair must end with `outcome: refreshed`. Queue checks use the first prep start. Build checks use the last prep finish.
+
 Run the fixture/scorer tests or re-score an existing run without starting Claude:
 
 ```sh

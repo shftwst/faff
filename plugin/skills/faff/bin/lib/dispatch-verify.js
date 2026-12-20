@@ -6,9 +6,9 @@ const run_timing_1 = require("./run-timing");
 const node_crypto_1 = require("node:crypto");
 const node_util_1 = require("node:util");
 const node_path_1 = require("node:path");
-const node_fs_1 = require("node:fs");
+const run_custody_1 = require("./run-custody");
 const { parseArgs, usageError } = require("./argv");
-const { MANIFEST_VERSION, memberRels, diffAgainstManifest } = require("./integrity-digest");
+const { diffAgainstManifest } = require("./integrity-digest");
 const { guardWriterPaths, claimFromStdin, verifyReturn } = require("./evidence");
 const { mutateLedgerUnderLock, atomicWriteSingleValueFile, redactLedgerDocument } = require("./heartbeat");
 const { appendEventRecord, walkPhysicalChain } = require("./events");
@@ -21,21 +21,6 @@ const spec = {
 };
 function object(value) {
     return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-function readManifest(dir) {
-    const manifest = JSON.parse((0, node_fs_1.readFileSync)(0, "utf8"));
-    if (!object(manifest) || manifest.version !== MANIFEST_VERSION || manifest.grain !== "run" || !object(manifest.members)) {
-        throw new Error("expected the held run-grain manifest on stdin");
-    }
-    const roster = memberRels(dir, null, true);
-    const members = manifest.members;
-    if (Object.keys(members).length !== roster.length || !roster.every((key) => {
-        const member = members[key];
-        return Object.hasOwn(members, key) && object(member) && typeof member.present === "boolean";
-    })) {
-        throw new Error("incomplete run-grain manifest with events");
-    }
-    return { ...manifest, members };
 }
 function unavailable(scope, issue, err) {
     const reason = err instanceof Error ? err.message : String(err);
@@ -136,7 +121,7 @@ function cmdVerifyMember(args) {
     let manifest;
     let retry = false;
     try {
-        manifest = readManifest(dir);
+        manifest = (0, run_custody_1.readManifest)(dir);
         const paths = diffAgainstManifest(dir, manifest);
         retry = values["--record"] && paths.length === 1 && paths[0] === ledgerName;
         if (paths.length && !retry) {

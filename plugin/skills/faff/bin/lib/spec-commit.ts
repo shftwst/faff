@@ -128,6 +128,25 @@ function builderView(sourceBuf: Buffer): { bytes: Buffer; warnings: string[] } {
 }
 const builderBytes = (sourceBuf: Buffer): Buffer => builderView(sourceBuf).bytes;
 
+const OFFER_REQUIRED = "holdout-offer-required: run faff holdout offer on the full spec. On ask, stop for the operator's answer.";
+
+function holdoutDisposition(source: Buffer, issue: string, runDir: string | null, deps: SpecDeps): "pending" | "declined" | "withhold" {
+  if (!runDir) return "withhold";
+  const file = path.join(runDir, issue, "holdout-offer.json");
+  const exists = deps.exists(file);
+  const offer = exists ? deps.readJson(file) : null;
+  // Use the same full-spec count as holdout offer. An interactive ask leaves no receipt.
+  const ledger = deps.readJson(path.join(runDir, "run-ledger.json"));
+  const needsChoice = ledger?.level === "L2" && dodClassify(source.toString("utf8")).judged_count > 0;
+  const matches = offer?.attended === true && offer.issue === issue && offer.source_sha256 === sha256(source);
+  if (needsChoice && (!matches || (offer?.decision !== "accept" && offer?.decision !== "decline"))) return "pending";
+  if (!exists) return "withhold";
+  if (!offer || !["decline", "accept", "auto", "skip"].includes(String(offer.decision))) throw new Error("invalid holdout offer");
+  if (offer.decision !== "decline") return "withhold";
+  if (!matches) throw new Error("declined holdout offer does not match this spec and issue");
+  return "declined";
+}
+
 function holdoutsWithheld(sourceBuf: Buffer): number {
   try { return dodClassify(sourceBuf.toString("utf8")).holdout_counts.holdout; } catch { return 0; }
 }
@@ -230,7 +249,12 @@ function runSpecCommit(opts: CommitOptions, deps: SpecDeps): SpecResult {
   try { source = deps.readBytes(specPath); } catch (e) { return errored(issue, `spec-unreadable: ${get(e, "code") || get(e, "message")}`); }
   let builder: Buffer;
   let warnings: string[];
-  try { ({ bytes: builder, warnings } = builderView(source)); } catch { return errored(issue, "builder-split-failed"); }
+  let declined = false;
+  try {
+    const disposition = holdoutDisposition(source, issue, runDir, deps);
+    if (disposition === "pending") return errored(issue, OFFER_REQUIRED);
+    declined = disposition === "declined";
+    ({ bytes: builder, warnings } = declined ? { bytes: source, warnings: [] } : builderView(source)); } catch { return errored(issue, "builder-split-failed"); }
   const builderHash = sha256(builder);
   // Resolved at most once per call: the same value builds the subject, the result and the record.
   let scheme: string | null = null;
@@ -246,7 +270,7 @@ function runSpecCommit(opts: CommitOptions, deps: SpecDeps): SpecResult {
   const record = (extra: { path: string; commit: string }): SpecCommitRecord => {
     const rec = {
       issue, path: extra.path, commit: extra.commit, committed_sha256: builderHash, source_sha256: sha256(source),
-      holdouts_withheld: holdoutsWithheld(source),
+      holdouts_withheld: declined ? 0 : holdoutsWithheld(source),
       source_check: sourceCheck(opts.prepRoot || deps.prepRoot(worktree), issue, source, deps),
       faff_version: deps.version(),
       warnings,
@@ -308,7 +332,12 @@ function runSpecCommit(opts: CommitOptions, deps: SpecDeps): SpecResult {
 function runSpecVerify(opts: VerifyOptions, deps: SpecDeps): SpecResult {
   const { issue, specPath, worktree, runDir } = opts;
   let expected;
-  try { expected = builderBytes(deps.readBytes(specPath)); } catch (e) { return errored(issue, e && get(e, "code") ? `spec-unreadable: ${get(e, "code")}` : "builder-split-failed"); }
+  let declined = false;
+  try { const source = deps.readBytes(specPath);
+    const disposition = holdoutDisposition(source, issue, runDir, deps);
+    if (disposition === "pending") return errored(issue, OFFER_REQUIRED);
+    declined = disposition === "declined";
+    expected = declined ? source : builderBytes(source); } catch (e) { return errored(issue, e && get(e, "code") ? `spec-unreadable: ${get(e, "code")}` : "builder-split-failed"); }
 
   const d = resolveDir(issue, worktree, deps);
   if (d.err) return d.err;
@@ -335,7 +364,15 @@ function runSpecVerify(opts: VerifyOptions, deps: SpecDeps): SpecResult {
   if (differs.length) return result(issue, "mismatch", { path: rel, differs });
   if (!opts.includeCriteria) return result(issue, "verified", { path: rel });
   const { criteria } = dodClassify(expected.toString("utf8"), { issue });
-  return result(issue, "verified", { path: rel, builder_sha256: sha256(expected), criteria: criteria.filter((row: { source: string }) => row.source === "done") });
+  const done = criteria.filter((row: { source: string }) => row.source === "done");
+  if (declined) {
+    const { qualifyAcId } = require("./ac-id");
+    const count = done.length;
+    criteria.filter((row: { source: string }) => row.source === "scenarios").forEach((row: { holdout: boolean; text: string }, index: number) => {
+      if (row.holdout) done.push({ text: row.text.replace(/\s+/g, " ").trim(), ac_id: qualifyAcId(issue, `done:${count + index + 1}`), human_only: false });
+    });
+  }
+  return result(issue, "verified", { path: rel, builder_sha256: sha256(expected), criteria: done });
 }
 
 // ---------------------------------------------------------------------------

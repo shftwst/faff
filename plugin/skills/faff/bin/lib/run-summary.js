@@ -13,6 +13,7 @@
 // missing a core field) exits 2. The command never reads the clock and spawns no faff subprocess.
 // ===========================================================================
 Object.defineProperty(exports, "__esModule", { value: true });
+const run_sibling_snapshot_1 = require("./run-sibling-snapshot");
 const fs = require("node:fs");
 const path = require("node:path");
 const mergeGateGh = require("./merge-gate-gh");
@@ -229,6 +230,7 @@ const prepRows = [
     ["refreshed", "Refreshed"], ["promoted", "Promoted"],
     ["promoted_needs_review", "Promoted (needs review, medium confidence)"],
     ["parked", "Parked"], ["errored", "Errored"],
+    ["spec_review_held", "Awaiting reviewer availability"], ["spec_review_pending", "Review still running"],
 ];
 // A complete start/done pair counts one prep attempt, including a later re-prep.
 function completedPrepCounts(events) {
@@ -861,7 +863,10 @@ function renderRunSummary(input, deps) {
             for (const [k, name] of prepRows) {
                 const value = field(ps, k);
                 const reported = isStringArray(value) ? value.length : num(value) ?? 0;
-                L.push(`- ${name}: ${counts ? counts.get(k) ?? 0 : reported}${source}`);
+                const total = counts ? counts.get(k) ?? 0 : reported;
+                if (!total && k.startsWith("spec_review_"))
+                    continue;
+                L.push(`- ${name}: ${total}${source}`);
             }
         }
         const tidy = str(field(run, "tidy_log"));
@@ -896,8 +901,11 @@ function assembleReconcileInput(runDir, ledger, tracker, deps, outcomes, opts = 
     const shipped = outcomes.filter(([, o]) => o === "shipped").map(([id]) => id);
     const supersededIds = outcomes.filter(([, o]) => o === "superseded").map(([id]) => id);
     const baselinePath = path.join(runDir, "sibling-baseline.json");
-    const baselineRaw = readJson(baselinePath);
-    const baseline = Array.isArray(baselineRaw) ? baselineRaw : null;
+    let baseline = null;
+    try {
+        baseline = (0, run_sibling_snapshot_1.readSiblingCapture)(baselinePath, field(ledger, "run_id"));
+    }
+    catch { /* Missing or invalid evidence must never attest coverage. */ }
     if (!opts.required && shipped.length === 0 && supersededIds.length === 0 && baseline === null && !fs.existsSync(baselinePath))
         return { input: null, lines };
     const input = { level: field(ledger, "level") };
@@ -956,18 +964,15 @@ function assembleReconcileInput(runDir, ledger, tracker, deps, outcomes, opts = 
     const ends = field(tracker, "sibling_end_states");
     const missing = [];
     const boundSiblings = [];
-    const seen = new Set();
-    let malformed = false;
-    for (const entry of baseline ?? []) {
-        const id = str(field(entry, "issue"));
-        const start = field(entry, "start_state_terminal");
-        if (!id || !safeUnit(id) || typeof start !== "boolean" || seen.has(id)) {
-            malformed = true;
-            continue;
-        }
-        seen.add(id);
+    const covered = baseline?.admitted;
+    const incomplete = covered && (covered.size !== admitted.size || [...covered].some(id => !admitted.has(id)));
+    for (const [id, start] of baseline?.states ?? []) {
         if (admitted.has(id))
             continue;
+        if (start === null) {
+            missing.push(id);
+            continue;
+        }
         const end = field(field(ends, id), "end_state_terminal");
         if (typeof end !== "boolean") {
             missing.push(id);
@@ -976,14 +981,17 @@ function assembleReconcileInput(runDir, ledger, tracker, deps, outcomes, opts = 
         boundSiblings.push({ issue: id, start_state_terminal: start, end_state_terminal: end, admitted: false });
     }
     input["siblings"] = boundSiblings;
-    if (baseline === null || malformed) {
+    if (incomplete) {
+        lines.push("- sibling snapshot does not cover the current admissions");
+    }
+    else if (baseline === null || baseline.malformed) {
         if (opts.required)
             lines.push("- could not read sibling baseline: missing, invalid or duplicate entries");
     }
-    else if (!opts.required || missing.length === 0) {
-        input["sibling_baseline"] = { captured: true, entry_count: baseline.length };
+    else if ((!opts.required && !covered) || missing.length === 0) {
+        input["sibling_baseline"] = { captured: true, entry_count: baseline.states.size };
     }
-    if (!isRecord(tracker) && (supersededIds.length > 0 || (baseline !== null && baseline.length > 0))) {
+    if (!isRecord(tracker) && (supersededIds.length > 0 || (baseline !== null && baseline.states.size > 0))) {
         lines.push("- could not read tracker observations: superseded and sibling checks not run _(reported input missing)_");
     }
     else if (missing.length > 0) {

@@ -84,13 +84,13 @@ In-flight units finish naturally. There is **no mid-issue cancellation** — a `
 
 ### The interrupt — `faff run checkpoint`
 
-Budget backstops *rogue spend*; **Sentry** is the live **derailment interrupt** — it stops a run going *wrong* (thrash, no-progress, repeated-identical-failure, escaped side-effect, wall-clock, liveness). At **every between-units checkpoint** (the same boundaries the budget check fires), make one call — **its one home**; the call-sites (steps 3, 7, 8.1) reference it by name and never restate it (a copy per site is a `faff validate-adapters` duplicated-block violation):
+Run once per boundary. Only inside an open chain add `--manifest -` (gateway obligation 5).
 
 ```bash
 "$faff" run checkpoint --run-dir "$run_dir" --phase <prep|build|wave> --root "$measure_root" --session-id "$session_id" --json
 ```
 
-It runs the budget check, the escape checks, the Sentry consult, the checkpoint events, an acting run's abort mark and the andon pump, and returns one `action` (exit 0 keep dispatching, 3 stop). It parks, narrows and authors nothing; route on the result:
+It checks budget, escapes and Sentry, records events, marks acting aborts and pumps andon. On custody success or outside a chain, route `action` on exit 0 or 3. You park, narrow and author.
 
 | `action` | Do |
 |---|---|
@@ -100,7 +100,7 @@ It runs the budget check, the escape checks, the Sentry consult, the checkpoint 
 | `park-issues` | Run the shared park protocol on `park_issues`; continue the queue. |
 | `stop` / `escalate` / `abort` | Stop dispatching; in-flight units finish; exit to reporting with `stop_reason`. `escalate` also emits the structured needs-human signal. |
 | `fail-closed` | Stop dispatching; surface needs-human *"kill-switch evaluator down"*; close the run with `sentry-abort`. |
-| exit 2, any other non-zero exit, or unparseable output | Handle as `fail-closed`, at every level. |
+| Other exit or unreadable result | Stop dispatch. In custody follow obligation 5's failure path first. Handle as `fail-closed` at every level. |
 
 Each `needs_judgement` entry: `correct-narrowing` → `faff sentry abort --issue <id> --worktree <path>`, then `faff corrective author`; `pause-unattributed` → surface the verdicts.
 
@@ -159,16 +159,15 @@ Use the returned `wait_for` map. Start the first queued issue whose prep prerequ
 
 With tracker-backed parallel prep, the parent owns autonomous `faff-prep` for each ready cohort (up to `concurrency_max`). Load the skill once. Batch independent calls at the same step in one response: spec producers, tracker posts, then reviewers after confirmed attachment. Keep each issue's scratch, markers, evidence, gates and outcome separate. Checkpoint each return before admitting more. Split off exceptions for individual handling. Git-only and sequential executors drain one issue at a time.
 
-Open `faff inflightcheck --open --key <candidate> --describe prep` before each dispatch. Keep every dispatch foreground-to-terminal (`run_in_background: false`), including outstanding workers on interrupt. Never end the turn with prep agents running. Possible returns per `skills/faff-prep/SKILL.md` autonomous section:
-- `refreshed` — spec updated, issue stays in Todo (contributes to build queue)
-- `promoted` — fresh high-confidence spec, moved to Todo (contributes to build queue)
-- `promoted-needs-review` — medium-confidence spec attached (rating retained) and moved to Todo; it joins the candidate set but its verdict is `needs-decision-first`, so it routes out of the build queue and surfaces in the morning brief rather than auto-building
-- `re-slice-handoff` — **L4 only**: a plot-destined spec-review reject-approach (`faff-prep/SKILL.md` → Spec-review gate) re-sliced the candidate via an autonomous plot re-entry instead of parking; the candidate itself is superseded by its own re-sliced epics rather than attached or promoted. Never enters the `admitted` ledger and is **not** counted as parked — the re-sliced epics land in Backlog with no blockers of their own, so wave re-entry's blocker-closure check (step 8) picks them up on the next wave boundary like any other unblocked candidate, keeping the loop converging rather than stopping
-- `ineligible` — issue is not automation-eligible (gateway → **Automation eligibility**); skipped without speccing or promotion. Never enters the `admitted` ledger and is **not** counted as parked — surfaced in the run summary's On-hold bucket, not Parked. `spec-review-held` (see `faff-prep` → _Spec-review-outage disposition_) is a distinct token: a swing-capable spec-review outage survived the in-turn retry ceiling — append the id to `spec_review_outage_pending` (mirrors `review_outage_pending`, never an `outcomes` write since it's never `admitted`); not a park, the next prep drain resumes at review via `faff next`'s `--awaiting-spec-review` arm.
-- `parked` — low confidence, contract violation, or architectural change needed; tracker tagged, log written
-- `errored` — treated as parked for reporting
-
-**Reconcile every return against attach ground truth before recording it (mandatory, unconditional; the prep-side twin of the build isolation floor's ground-truth reconcile below).** The Stop-hook backstop only bites the session whose turn ends, so a delegated prep return can slip past it — never trust the bucket above from the returned narration alone. Run `faff prepcheck --issue <issue> --run-dir "$FAFF_RUN_DIR" --json` (the on-disk marker, never the returned prose): an attach-expecting return (`refreshed`/`promoted`/`promoted-needs-review`) needs BOTH `state:"attached"` AND a tracker spec-discovery hit (gateway → **Spec discovery**), else MISMATCH; a non-attach-expecting return (`parked`/`ineligible`/`errored`/`re-slice-handoff`) tolerates any marker state (an over-delivering `attached` is benign — record the returned bucket, note it in the run log). On MISMATCH, recover idempotently — gated on the issue being one this run's own prep-queue drain just dispatched (never act on a marker this run didn't itself just produce, regardless of what its `owner` claims): spec-discovery first (the spec already landed → ensure Todo, flip the marker `attached:true`, record the bucket — no second spec comment; an MCP error here is "unknown, do not attach", never a blind re-attach); else complete the attach from the return's artifact (stamp → validate → save_comment → flip marker → Todo); else re-dispatch `faff-prep` for the issue **once** (cap 1) and re-run this reconciliation on the retry — still unresolved → record `errored`, park per protocol, never a phantom `promoted`/`refreshed`/`promoted-needs-review` bucket. Runs until the prep queue is empty. **Never short-circuits on build-queue state.** Once the reconcile has recorded this candidate's bucket, close its in-flight marker — `faff inflightcheck --close --key <issue>` (idempotent; safe on a never-opened or already-closed key). After every prep return, run the between-units checkpoint (see _The interrupt_) before dispatching the next candidate.
+Before each issue (also explicit-list and narrow prep), run `faff run prep-start --run-dir "$run_dir" --issue <ID>`. It opens the in-flight marker and records dispatch. Keep prep foreground-to-terminal (`run_in_background: false`), even on interrupt. Never end a turn with workers running.
+- **Check every return** with `faff prepcheck --issue <ID> --run-dir "$run_dir" --json`, even after delegation. Never infer attachment from narration or the Stop hook.
+- `refreshed` (updated in Todo), `promoted` (high, moved to Todo) and `promoted-needs-review` (medium, Todo) require both `state:"attached"` and live spec discovery (gateway). The medium rating stays. Route it to `needs-decision-first` and the morning brief.
+- **On a mismatch,** recover only prep this drain dispatched, regardless of claimed owner. Discover first. If present, ensure Todo and mark attached without reposting. If absent, stamp and validate the returned artifact, save the comment, mark attached and move to Todo. If discovery fails, attachment is unknown. Never attach blindly.
+- If unresolved, retry prep once within this open attempt and reconcile again. Still unresolved means `errored` and park. Never report an unconfirmed success.
+- Other returns accept any marker state. Log unexpected attachment and retain the actual bucket. `parked` follows the park protocol. Count `errored` as parked for reporting.
+- No admission or park for `ineligible` (skip, On-hold), `spec-review-held` (outage) or `spec-review-pending` (turn budget). Record both kinds of review hold per **Prep holds** below. Resume at review on the next drain via `--awaiting-spec-review`.
+- `re-slice-handoff` (L4 only) supersedes the rejected parent without attachment, admission or park. The new Backlog epics re-enter via step 8's blocker check.
+- Record the reconciled bucket. Before further dispatch run **The interrupt** once with `--phase prep --prep-done <ID> --outcome <bucket>`. It meters completion and closes the marker. On either command's exit 2, stop and inspect events and marker before retry. Never emit these rows separately. Drain prep regardless of build readiness.
 
 ### 4. Build queue assembly
 
@@ -207,7 +206,7 @@ Query Todo/unstarted via **Workable vs terminal states**. Tracker specs remain a
 
 **Record to the run ledger.** The final call records admissions. Write each `routed-out` outcome immediately in `.faff/runs/<run-id>/run-ledger.json` (see _Run ledger_). The ledger is what step 11's `runcheck` audits — keep it current as the queue is assembled and drained. For each routed-out or `claimed-by-peer` candidate (the endgame fall-throughs included), run `faff run-ledger record-declined --issue <ID> --reason "<disposition>" --observed-at "$observed_at"`, where `observed_at=$(date -u +%FT%TZ)` is captured per candidate, never shared across candidates, immediately before the live read of the admission call that declined it; make no tracker write for a declined issue after that read, and log a non-zero exit without stopping the drain or changing the disposition.
 
-**Run-start sibling snapshot (feeds step 11.5's reconcile gate).** Each admitted candidate's spec is already read here for the routing-verdict gate above — reuse that read (no extra fetch). Extract every referenced issue id it names (`<issue id=…>` embeds and bare `FAFF-NN`-shaped mentions) that is **not** itself in `admitted`, and for each one record its **current** state-category (terminal — Done/Cancelled — or not) to `<run-dir>/sibling-baseline.json` (`{issue, start_state_terminal}[]`). This is the bounded, deterministic set step 11.5 re-reads live at run-end to catch a non-admitted sibling that flipped terminal mid-run — not an unbounded whole-tracker scan. A sibling later admitted in a subsequent wave (chain-unlock) is simply excluded from the reconcile input by virtue of being in `admitted` by then (see step 11.5). **This write has a run-end consequence:** step 11.5's `ReconcileInput` carries a `sibling_baseline` attestation whose *absence* reads as "the sibling check did not run" — a distinct, loud `sibling-check-unproven` divergence, not a silent pass. Skipping this write (a step aborted mid-run, an unhandled error before the file is flushed) is what produces that attestation gap; there is no separate opt-out.
+**Sibling snapshot (step 11.5).** From this wave's routing specs already read, collect all ticket references (bare `TEAM-123` or `<issue id=…>`, any team). Exclude all admissions so far, including this wave. For each new sibling read its live state. Supply `sibling_states` to step 5, keyed by ID. Done/Cancelled → true, other known states including In Progress → false, unavailable → null. Use `{}` only for no new siblings. The CLI keeps first observations across waves. Never write the baseline by hand.
 
 Exclude anything parked during the prep queue (no valid spec or flagged for human attention). Also exclude anything **not automation-eligible** (gateway → **Automation eligibility**) — though by construction a not-eligible item can't reach here (prep/tidy never promoted it to Todo); this is the defence-in-depth early-exit. **PRD-distance assembly (only under a resolved target PRD; skipped by default):** when §0a resolved a target PRD (`drain / prd-covered` at L4), run `faff prdr distance --container <container> --prd-goals '<goals JSON>' --dod-verdicts '<the wave's DoD-verdict map>'` (reuse §0a/holdout's `--dod-verdicts` map verbatim; absent → all-`unverified`), `JSON.parse` its stdout, and attach it as the batched methodology dispatch's optional `prd-distance` input (gateway → **Standard envelope → Optional input**) so the drain heads for the sibling PRDR nearest a `met` DoD. A non-zero exit or unparseable stdout **degrades to input-absent** (dispatch as today) and is logged — never stalls the drain; no target PRD → no call, byte-identical. beep-boop only assembles and hands over the map, never reordering the queue itself; when the map matched **zero** queue-issue containers, record the silent-no-op tripwire for the summary.
 
@@ -321,7 +320,7 @@ faff runcheck   # audits the latest .faff/runs/* ledger
 
 After `runcheck` and before reporting, compare shipped and superseded claims and sibling states with live evidence. Ledger completeness alone cannot prove delivery.
 
-1. Write the reporting facts file (see _Reporting_ below). Re-read the siblings in `sibling-baseline.json` and the delivering issues named in each superseded unit's `supersession.json`. Record each issue's terminal status (Done/Cancelled) in `tracker.sibling_end_states` or `tracker.supersession_ticket_states`, respectively. In git-only mode supply only delivery or sibling evidence you can prove from git. Omit unavailable observations and use an empty supersession state map when none apply.
+1. Write the reporting facts file (see _Reporting_ below). Re-read only still-unadmitted IDs from `sibling_states` in `sibling-baseline.json` (legacy arrays use `issue`) and the delivering issues named in each superseded unit's `supersession.json`. Record each issue's terminal status (Done/Cancelled) in `tracker.sibling_end_states` or `tracker.supersession_ticket_states`, respectively. In git-only mode supply only delivery or sibling evidence you can prove from git. Omit unavailable observations and use an empty supersession state map when none apply.
 2. Run `faff run reconcile --run-dir "$run_dir" --level <L1..L4> --facts "$run_dir/summary-facts.json" --json`. Heartbeat before and after this bounded read. It binds live PR heads or local ancestry to the merge records, checks the named delivering issues, and excludes siblings later admitted. Read only its result. Exit 2 is an input fault: surface it before reporting completion.
 3. **Route on `disposition`:**
    - **`pass`** (exit 0, `consistent:true`) — proceed to the run summary unchanged.
@@ -405,14 +404,14 @@ If no ledger resolves, the hook stays silent. A foreign running owner with a fre
 
 Emit the transitions below even under `logging: essential`. Pipe `{phase, type, issue?, data?}` JSON to `faff events append --run <run-id>`. The CLI serialises concurrent writers to `.faff/runs/<run-id>/events.jsonl` and supplies the envelope. Order by `seq`. Stick to the listed boundaries and the data keys in `verification/evidence/v0.3/schema/events/<type>.schema.json`; unknown keys are dropped and named in `data.dropped_keys`.
 
-**CLI-owned rows.** The run-dir mint emits `run-start`. `faff run checkpoint` owns `budget-checkpoint` and `sentry-checkpoint`; `faff run close` (or a fail-closed governance admit in `run open`) owns `run-end`. Let those commands emit and tag their rows once.
+**CLI-owned rows.** Mint emits `run-start`. Step 3's `run prep-start` and `run checkpoint --prep-done` own the prep pair. Checkpoint emits budget and sentry rows. `run close` or a failed governance admission in `run open` emits `run-end`. Never repeat them.
 
 | Transition | `phase` / `type` | `--tokens`? |
 |---|---|---|
 | Run start | `run` / `run-start` | no (delta ~0; seeds the baseline) |
 | Tidy pass returns (step 1) | `tidy` / `tidy-done` | **yes** |
 | Issue admitted (final call emits this) | `run` / `issue-admitted` (issue) | no |
-| Prep of an issue start/finish (step 3) | `prep` / `prep-start` · `prep-done` (issue) | done: **yes**; start: no |
+| Prep (step 3 emits both) | `prep` / `prep-start` · `prep-done` (issue) | done: **yes**; start: no |
 | Graft subagent dispatched (step 6) | `build` / `build-start` (issue) | no |
 | Graft subagent returns its token | `build` / `issue-outcome` (issue, `data.outcome`, quality fields below) | **yes** |
 | Discovered-scope ticket filed (steps 7 / 8.0 / 10 — the shared filing mechanism) | `run` / `discovered-scope-filed` | no |
@@ -421,7 +420,7 @@ Emit the transitions below even under `logging: essential`. Pipe `{phase, type, 
 | An issue is parked | `prep`\|`build` / `park` (issue) | **yes** |
 | Orchestrator exit (any path) | `run` / `run-end` | **yes** |
 
-**Token-tagging the phase-closers.** For rows marked **yes**, append with `--tokens --root "$measure_root" --session-id "$session_id"` using the pinned root and session. The CLI measures the delta since the last checkpoint, or records `tokens: null` with source `estimate` if unmetered. Omit these flags on opening events.
+**Token-tagging the phase-closers.** For caller-owned **yes** rows, append with `--tokens --root "$measure_root" --session-id "$session_id"` using the pinned root and session. The CLI measures the delta since the last checkpoint, or records `tokens: null` with source `estimate` if unmetered. Omit these flags on opening events.
 
 **Quality-tagging the issue-outcome.** Set `data.rework_turns` to the observed number of gate-driven fix-and-rerun loops (zero on a clean first pass). Include `data.gate` only for a non-shipped build caught by `structural`, `adversarial`, `holdout` or `ci`, using the return token, `review-verdict.json` or holdout verdict.
 
@@ -432,7 +431,7 @@ Emit the transitions below even under `logging: essential`. Pipe `{phase, type, 
 For each listed issue:
 - Skip if cancelled or archived (log the skip with reason).
 - Skip if the issue doesn't exist (log and continue).
-- Otherwise → step 4's admission call (`faff graft admit --mode autonomous`, above), which is itself the fresh at-queueing read (gateway → **Re-ground before gate**), routed by step 4's table with two explicit-list paths. `needs-prep` — a missing spec, or a `faff-awaiting-spec-review` hold whose resume re-runs only the held review — invokes the `faff-prep` skill (autonomous); apply its return per the full mode prep queue logic. `proceed` → **re-scan the live comment thread before queueing** (gateway → **Automation-routing verdict (fixed) → _Live-thread reconciliation_**; faff-prep → **Scenario B Step 2a**): a **Resolution** or **Challenge** posted after the spec supersedes its retained rating, so route the issue through narrow prep (the `faff-prep` skill, autonomous) to fold it in and re-rate first; otherwise queue it. A present `low` or `medium` spec arrives as `needs-human` and routes out.
+- Otherwise → step 4's admission call (`faff graft admit --mode autonomous`, above), which is itself the fresh at-queueing read (gateway → **Re-ground before gate**), routed by step 4's table with two explicit-list paths. `needs-prep` — a missing spec, or a `faff-awaiting-spec-review` hold whose resume re-runs only the held review — uses autonomous `faff-prep` via step 3, including start, reconciliation and checkpoint. `proceed` → **re-scan the live comment thread before queueing** (gateway → **Automation-routing verdict (fixed) → _Live-thread reconciliation_**; faff-prep → **Scenario B Step 2a**): a **Resolution** or **Challenge** posted after the spec supersedes its retained rating, so route the issue through step 3 for narrow autonomous prep to fold it in and re-rate first; otherwise queue it. A present `low` or `medium` spec arrives as `needs-human` and routes out.
 
 After the list is processed:
 - **Compute the automation-routing verdict** inline for every spec-gated issue (gateway → **Automation-routing verdict (fixed)**) — there is no tidy pass to read a cached verdict from, **so the live-thread re-scan above is the only thing standing between a stale retained rating and the verdict; it is mandatory, not optional, in explicit-list mode.** Admit only `fire-and-forget` and `likely-fire`, each through step 4's final call; route the other four verdicts out with a one-line reason in the run summary's "Routed out" section.
@@ -442,9 +441,9 @@ After the list is processed:
 
 ## Conflict analysis
 
-Run `faff build-queue-partition --facts FILE|-` once per nonempty admitted wave, including explicit-list runs. Reuse the specs and live blocker edges already read. In-queue dependencies serialise work within this run; do not park a ticket because its queued blocker has yet to build.
+Run `faff run prepare-wave --run-dir "$run_dir" --facts FILE|-` once per nonempty admitted wave, including explicit-list runs. Reuse the specs and live blocker edges already read. In-queue dependencies serialise work within this run; do not park a ticket because its queued blocker has yet to build.
 
-Pass one JSON object with these arrays (use `[]` when empty):
+Pass one JSON object with step 4's `sibling_states` and these arrays (use `[]` when empty).
 
 - `issues`: every admitted issue exactly once as `{id, files, directories, surfaces, scope_tags, blocked_by}`. Use repo-relative files and directories named as scope. Shared ancestor paths are not directory facts. For `surfaces`, supply consistent names for shared modules, utilities or symbols the specs say they edit or depend on. For `scope_tags`, use only subsystem labels according to the project's conventions. Use live `blocked_by` IDs.
 - `inferred`: the matches below as `{producer, consumer, match_kind, confidence, evidence}`.

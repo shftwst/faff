@@ -32,7 +32,7 @@ function fixture(t, extra = {}) {
     "--prep-done", issue, "--outcome", outcome, "--root", root, "--session-id", env.FAFF_SESSION_ID, "--json"], undefined, overrides);
   const path = join(dir, "events.jsonl");
   const events = () => readFileSync(path, "utf8").trim().split("\n").map(line => JSON.parse(line));
-  const marker = issue => markerPath(root, resolveOwnerScope(env), issue);
+  const marker = issue => markerPath(root, resolveOwnerScope(env), "_prep-" + issue);
   return { root, dir, ledger, env, path, command, begin, end, events, marker, append };
 }
 
@@ -40,6 +40,49 @@ function pass(r) {
   assert.equal(r.code, 0, r.stderr + r.stdout);
   return JSON.parse(r.stdout);
 }
+
+test("nested spec and review markers cannot overwrite or complete their parent prep", t => {
+  const f = fixture(t);
+  const issue = "KIT-17";
+  const markers = (...args) => f.command(["inflightcheck", "--root", f.root, ...args]);
+  const open = () => {
+    const result = markers("--list", "--json");
+    const keys = JSON.parse(result.stdout).open;
+    assert.equal(result.code, keys.length ? 3 : 0);
+    return keys;
+  };
+  pass(f.begin(issue));
+  const owner = open();
+  assert.equal(owner.length, 1);
+
+  const spec = pass(f.command(["dispatch", "prepare-producer", "spec", "--open-marker", issue, "--root", f.root]));
+  assert.equal(spec.open_marker, issue);
+  assert.deepEqual(open(), [...owner, issue].sort());
+  assert.equal(markers("--close", "--key", spec.open_marker).code, 0);
+  assert.deepEqual(open(), owner);
+
+  assert.equal(markers("--open", "--key", issue, "--describe", "spec-review").code, 0);
+  const before = readFileSync(f.path);
+  assert.equal(f.end(issue).code, 2);
+  assert.deepEqual(readFileSync(f.path), before);
+  assert.deepEqual(open(), [...owner, issue].sort());
+  assert.equal(markers("--close", "--key", issue).code, 0);
+  assert.deepEqual(open(), owner);
+  assert.equal(pass(f.end(issue)).action, "continue");
+  assert.deepEqual(open(), []);
+  assert.deepEqual(f.events().filter(e => e.issue === issue).map(e => e.type), ["prep-start", "prep-done"]);
+});
+
+test("an occupied producer key stops a new prep and survives the refusal", t => {
+  const f = fixture(t);
+  const issue = "KIT-18";
+  const key = markerPath(f.root, resolveOwnerScope(f.env), issue);
+  assert.equal(f.command(["inflightcheck", "--open", "--root", f.root, "--key", issue, "--describe", "spec"]).code, 0);
+  const before = readFileSync(key);
+  assert.equal(f.begin(issue).code, 2);
+  assert.deepEqual(readFileSync(key), before);
+  assert.equal(f.events().some(e => e.issue === issue), false);
+});
 
 test("one prep opens the existing marker and completes with a measured event before the regular checkpoint", t => {
   const f = fixture(t);

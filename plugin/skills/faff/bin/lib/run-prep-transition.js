@@ -38,7 +38,12 @@ function record(dir, item, append) {
         (process.env.FAFF_RUN_DIR && fs.realpathSync(process.env.FAFF_RUN_DIR) !== dir)) {
         throw new Error("wrong run directory");
     }
-    const key = markerPath(root, resolveOwnerScope(process.env), issue);
+    // Producers use the bare issue in the same hook scope. A leading underscore
+    // is a valid hook key but cannot begin an issue ID.
+    const scope = resolveOwnerScope(process.env);
+    const parent = "_prep-" + issue;
+    const key = markerPath(root, scope, parent);
+    const producer = markerPath(root, scope, issue);
     withFileLock(path.join(dir, "prep-transition.lock"), () => {
         const ledger = read(path.join(dir, "run-ledger.json"));
         if (ledger.run_id !== runId || !object(ledger.owner) ||
@@ -62,10 +67,12 @@ function record(dir, item, append) {
                 throw new Error("ambiguous prep history");
             pending = !pending;
         }
+        if (fs.lstatSync(producer, { throwIfNoEntry: false }))
+            throw new Error("issue marker still in flight");
         if (start) {
             if (pending || fs.lstatSync(key, { throwIfNoEntry: false }))
                 throw new Error("prep already in flight");
-            if (cmdInflightcheck(["--open", "--key", issue, "--describe", "prep", "--root", root]) !== 0) {
+            if (cmdInflightcheck(["--open", "--key", parent, "--describe", "prep", "--root", root]) !== 0) {
                 throw new Error("cannot open prep marker");
             }
             try {
@@ -73,7 +80,7 @@ function record(dir, item, append) {
             }
             catch (err) {
                 // No dispatch was returned. A start that reached disk remains visible on retry.
-                cmdInflightcheck(["--close", "--key", issue, "--root", root]);
+                cmdInflightcheck(["--close", "--key", parent, "--root", root]);
                 throw err;
             }
             return;
@@ -81,12 +88,12 @@ function record(dir, item, append) {
         if (!pending)
             throw new Error("no matching prep start");
         const marker = read(key);
-        if (marker.key !== issue || marker.describe !== "prep" || !object(marker.owner) ||
+        if (marker.key !== parent || marker.describe !== "prep" || !object(marker.owner) ||
             marker.owner.run_dir !== process.env.FAFF_RUN_DIR) {
             throw new Error("expected the caller's prep marker");
         }
         append(item);
-        if (cmdInflightcheck(["--close", "--key", issue, "--root", root]) !== 0 || fs.existsSync(key)) {
+        if (cmdInflightcheck(["--close", "--key", parent, "--root", root]) !== 0 || fs.existsSync(key)) {
             throw new Error("completion recorded but marker remains open");
         }
     }, { code: "PREP_LOCKED", label: "prep transition lock" });

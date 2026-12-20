@@ -1,0 +1,12 @@
+{
+  "issue": "EX-1",
+  "path": "docs/specs/ex-1.md",
+  "committed_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "source_check": "no-marker",
+  "faff_version": "unknown",
+  "holdouts_withheld": 0,
+  "warnings": [],
+  "commit_subject_scheme": "conventional"
+}

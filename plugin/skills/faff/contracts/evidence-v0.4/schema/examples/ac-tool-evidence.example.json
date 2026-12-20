@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "issue": "EX-1",
+  "builder_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "entries": [
+    {
+      "digest": "c63211bd09435d17b9e1c189698f470b2c3422d55d24adcbc0584213e54410b4",
+      "ac_id": "ex-1#ac-1",
+      "tool": "browser",
+      "observation": "Clicked Save and observed Saved.",
+      "passed": true,
+      "checked_at": "2099-01-01T00:00:00.000Z",
+      "artifact": {
+        "media_type": "application/json",
+        "sha256": "648d3efe129bb83bda7074da3fdf7be54c80de34ec68e28565d7ce012c19316c",
+        "base64": "eyJtZXNzYWdlIjoiU2F2ZWQifQo="
+      }
+    }
+  ]
+}

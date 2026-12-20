@@ -5,6 +5,7 @@
 // into code. An unknown or missing verb exits 2 with the registered verbs.
 // ===========================================================================
 
+import { cmdPrepStart } from "./run-prep-transition";
 import { cmdTiming } from "./run-timing";
 import { cmdPrepareWave } from "./run-prepare-wave";
 import { cmdWaveMode } from "./run-wave-mode";
@@ -45,6 +46,7 @@ const VERBS: { [verb: string]: (args: string[]) => number } = {
   trigger: (args) => runTrigger.cmdRunTrigger(args),
   "return-map": (args) => returnMap.cmdRunReturnMap(args),
   reconcile: (args) => runSummary.cmdRunReconcile(args),
+  "prep-start": cmdPrepStart,
   preflight: cmdRunEntryPreflight,
   "wave-consult": cmdWaveConsult,
   "wave-mode": cmdWaveMode,

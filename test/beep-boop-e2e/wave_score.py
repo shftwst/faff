@@ -93,7 +93,7 @@ def spec_comment(body, issue):
     in_ac = False
     for line in lines:
         if re.match(r"^#{1,6}\s+", line):
-            in_ac = bool(re.match(r"^#{1,6}\s+(?:(?:4\.\s+)?DONE\b|acceptance (?:checks|criteria)\b)", line, re.I))
+            in_ac = bool(re.match(r"^#{1,6}\s+(?:(?:4\.\s+)?DONE\b|definition of done\s*$|acceptance (?:checks|criteria)\b)", line, re.I))
         elif in_ac and re.search(r"\w+.*\s+.*\w+", line) and not re.match(r"^\s*(?:confidence:|>)", line, re.I):
             return True
     return False

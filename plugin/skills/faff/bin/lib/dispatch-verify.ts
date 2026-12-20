@@ -3,10 +3,10 @@ import { noteTiming } from "./run-timing";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { basename, join } from "node:path";
-import { readFileSync } from "node:fs";
+import { readManifest } from "./run-custody";
 
 const { parseArgs, usageError } = require("./argv");
-const { MANIFEST_VERSION, memberRels, diffAgainstManifest } = require("./integrity-digest");
+const { diffAgainstManifest } = require("./integrity-digest");
 const { guardWriterPaths, claimFromStdin, verifyReturn } = require("./evidence");
 
 const { mutateLedgerUnderLock, atomicWriteSingleValueFile, redactLedgerDocument } = require("./heartbeat");
@@ -22,22 +22,6 @@ const spec = {
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function readManifest(dir: string) {
-  const manifest: unknown = JSON.parse(readFileSync(0, "utf8"));
-  if (!object(manifest) || manifest.version !== MANIFEST_VERSION || manifest.grain !== "run" || !object(manifest.members)) {
-    throw new Error("expected the held run-grain manifest on stdin");
-  }
-  const roster: string[] = memberRels(dir, null, true);
-  const members = manifest.members;
-  if (Object.keys(members).length !== roster.length || !roster.every((key) => {
-    const member = members[key];
-    return Object.hasOwn(members, key) && object(member) && typeof member.present === "boolean";
-  })) {
-    throw new Error("incomplete run-grain manifest with events");
-  }
-  return { ...manifest, members };
 }
 
 function unavailable(scope: "run" | "member", issue: string, err: unknown): number {

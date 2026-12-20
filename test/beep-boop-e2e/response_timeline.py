@@ -64,6 +64,8 @@ class Timeline:
     def observe(self):
         with self.raw.open("rb") as source, self.target.open("x") as out:
             while True:
+                # Stop only at an EOF observed after the writer finished.
+                finished = self.stop.is_set()
                 start = source.tell()
                 line = source.readline()
                 if line.endswith(b"\n"):
@@ -73,7 +75,7 @@ class Timeline:
                         continue
                     if row:
                         print(json.dumps(row), file=out, flush=True)
-                elif self.stop.is_set():
+                elif finished:
                     break
                 else:
                     source.seek(start)

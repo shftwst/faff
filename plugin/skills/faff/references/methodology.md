@@ -2,33 +2,6 @@
 
 > Part of the faff gateway. Read on demand by the skills whose lane consumes it (see each skill's load-line). Cross-references of the form `gateway → **Section**` resolve against the kernel and all references pooled.
 
-### Automation eligibility
-
-Run `faff eligible --issue "$issue"` with fresh labels (`--label` each) and current FAFF_RUN_DIR. True means Automate or this run's contained receipt, expiring at run-end; both exit 0. Git-only has no tracker moves.
-
-- Autonomous false skips spec, refresh and promotion. Direct `faff next` takes `--not-eligible`; batches use `next prep-queue` / `next routes`, never label-only filtering. Graft checks again. Skips stay outside `admitted`.
-- Interactive prep/graft retain normal gates; note ineligibility and preserve opt-in.
-- Only humans toggle eligibility in tracker UI. Jot/tidy/prep may suggest `faff labels` names; never write through MCP. `faff label` refuses both directions. Cranking up does not promote.
-- Show ineligible work **On hold** in WTF/tidy, maps, counts and diagnostics. Parks record attempt blockers; both can apply. Tidy clears resolved parks, preserving eligibility. Exclude cancelled/archived work.
-
-After acknowledged creation and containment/appetite/topology gates, record intake and eligibility:
-
-`faff intake-record <new> --via jot --initiated autonomous --created-in-run "$FAFF_RUN_DIR" --containment contained --creation-source <discovered|split|chain-gap>`
-
-On failure retry the ID before scheduling; never recreate. Retries are idempotent. Old/prior-run tickets and outward self-intake/new-root never qualify. Outside convergence use ordinary intake. Labels stay unchanged; parks, blockers, terminal states and budgets still govern.
-
-### Human curation is authoritative
-
-Human-set tracker priorities, groupings, sequence, milestones, releases, blockers and status govern the run (**Tracker as the lights-out control plane**). Before acting on an issue each pass, fetch its current state and human edits. Apply **Always pull fresh** at wave re-entry and `faff next`, prep's post-spec scan, tidy reconciliation and the **Live-thread reconciliation** verdict gate. A mid-run human resolution supersedes the prior snapshot.
-
-- Respect human ordering, grouping and blockers before computed priorities. The human priority band comes first; methodology may reorder within it.
-- Propose changes to human grouping, priority, sequence or parent and obtain confirmation. Jot/plot containers always require confirmation except for a loop-authored container inside the L4 run's admitted root PRD. This exception does not transfer authority over human-curated structure.
-- Explicit human instructions, including "ask first", override every appetite. Cancel/delete is forbidden autonomously even at `full`. Appetite governs execution past the spec gate.
-
-**Methodology choice.** Select delivery opinions together via `slots.methodology`. The agile-delivery bundle supplies value grouping, increment sequencing, outcome naming, merging work that must ship together and auto-grouping. Use the thematic default or a custom methodology for a team's own practice. Level recipes name the bundle.
-
-**Provenance.** Recognize faff control labels, stamped spec/park/resolve comments and `planned by /faff-plot` as faff-authored. Treat other structure as human-curated. Autonomous tidy handles its own stale labels and obvious orphans. Preserve human priorities and sequence.
-
 ## The `methodology` slot
 
 The `methodology` slot answers named questions about backlog and build state. This table defines the contract for every lens, including the default `faffter-noon-methodology-thematic` and alternative `faffter-dark-methodology-agile-delivery`. Every lens must answer the required outputs. Each optional output specifies its fallback.
@@ -38,18 +11,18 @@ The `methodology` slot answers named questions about backlog and build state. Th
 | Output | Requested by | Required? | In → out |
 |---|---|---|---|
 | `backlog-diagnostics` | faff-tidy, faff-wtf, faff-map | **Always fires** | Active graph → structural floor below. Include repeat-parks, splittable specs and chain gaps when available. |
-| `pick-ordering` | faff-tidy, faff-wtf, faff-map, faff-beep-boop | **Required** | a set of issues → the same set ordered by the methodology's sequencing rule. **Optional `prd-distance` input** (the `faff prdr distance` map, supplied only under a resolved target PRD): a within-band tiebreaker composed into the ordering, never a takeover; absent ⇒ byte-identical (see the Standard-envelope floor). |
+| `pick-ordering` | faff-tidy, faff-wtf, faff-map, faff-beep-boop | **Required** | Return the input issues ordered by the lens. Apply the optional `prd-distance` rule below. |
 | `promotion-readiness` | faff-tidy, faff-prep | **Required** | an issue + its spec/blocker state → promote / demote / hold decision with reasons. |
-| `build-queue` | faff-beep-boop | **Required** | routed-in issues + conflict analysis → admission-filtered, ordered, wave-partitioned queue. **Optional `prd-distance` input**: same PRD-scoped within-band tiebreaker as `pick-ordering` — supplied only under a resolved target PRD, composed not substituted, absent ⇒ byte-identical. |
-| `ticket-shaping` | faff-jot, faff-plot | Optional | a discovery brief → proposed ticket set (titles, descriptions, links, container, and an **optional per-ticket `type`** — `bug`/`feature`/`spike`/`chore`/`epic` — consumed by the create-boundary **Ticket templates** fill step: absent → the fill step infers type; present and in-taxonomy → honoured; no methodology is ever required to supply it). Unanswered → faff-jot falls back to one ticket per brief item. **Optional `shape-level` input** (`initiative` / `project` / `epic`): when **absent**, the single-level brief→tickets behaviour faff-jot uses (unchanged); when **present**, shape only that altitude's children of a node-scoped sub-brief — `/faff-plot` supplies it as it recurses a roadmap top-down. The methodology shapes one level per call; **`/faff-plot` owns the recursion, stop rule, and writes** — `ticket-shaping` never recurses or writes itself. **Default landing (methodology-gated):** the `container` field *is* the landing decision, so where new work lands is the methodology's opinion — faff-jot acts on the returned shape (a proposed container ⇒ confirm-and-create; none ⇒ project-less Backlog, skip `prdr-author`) and never branches on the methodology's name. Under the agile lens new work defaults to **project-less Backlog**, deferring outcome-sequencing to a later explicit step; the thematic default keeps its homes. This is the inflow counterweight named in **Appetite for destruction → Topology-write authority** (the matched-pair legibility-preserver). |
+| `build-queue` | faff-beep-boop | **Required** | Routed-in issues and conflict analysis → admitted, ordered waves. Apply the same optional `prd-distance` rule. |
+| `ticket-shaping` | faff-jot, faff-plot | Optional | Brief → titles, descriptions, links and containers. Ticket templates honour optional `type` (bug/feature/spike/chore/epic) or infer it. Without an answer, jot proposes one ticket per brief item. Optional `shape-level` (initiative/project/epic) limits the call to that node's immediate children; otherwise shape one level of brief items. Plot owns recursion, stopping and writes. Jot follows the returned container without checking the lens name: confirm and create a proposed home, or use project-less Backlog and skip `prdr-author`. Agile defaults to project-less Backlog for later sequencing; thematic retains its homes. |
 | `standup-digest` | faff-wtf | Optional | recent + ready + heads-up state → a brief. Unanswered → faff-wtf renders the ready-queue plainly. |
 | `horizon-assignment` | faff-map | Optional | active issues → Now/Next/Later horizons + chain diagram. Unanswered → faff-map degrades to a flat structural roadmap. |
-| `issue-critique` | faff-prep | Optional | one issue + its spec → a per-issue critique through the methodology's lens (right-sizing, workstream fit, surfaced deps, risk — whatever the lens cares about). Unanswered → faff-prep omits the `## Methodology critique` block. The lens decides the critique's shape; faff-prep does not impose one. |
-| `crank-up-set` | faff-wtf, faff-tidy | Optional | the **not-automation-eligible** issue set + dependency graph + each member's `faff next --if-eligible` hypothetical transition + hypothetical routing verdict + appetite → a ranked list of **crank-up-sets**, each `{root, ordered slice-members, stop-reason, hypothetical-verdict distribution, prep-needed members, deferred-with-reason notes}` (which not-eligible root to crank up and how far down its chain, as one approvable batch). Unanswered → wtf/tidy show today's flat On-hold list (zero-config safe). Read-only analysis — it never mutates eligibility; the act of cranking up is human-gated in `/faff-tidy`. |
+| `issue-critique` | faff-prep | Optional | Issue and spec → critique in the lens's own format (e.g. sizing, workstream fit, dependencies or risk). No answer: omit `## Methodology critique`. |
+| `crank-up-set` | faff-wtf, faff-tidy | Optional | Ineligible issues, graph, each member's `faff next --if-eligible` transition and hypothetical routing verdict, plus appetite → ranked sets of {root, ordered slice-members, stop-reason, hypothetical-verdict distribution, prep-needed members, deferred-with-reason notes}. Read-only. Tidy gates changes on human approval. No answer: show the flat On-hold list. |
 | `prdr-author` | tidy, plot, jot, lights-out runner | Optional | Container outcome, child specs and target → `AuthoredPrdr` (decision, DoD, container and cited PRD goals). Low confidence produces a thin DoD flagged needs-human. If unanswered, the human authors the DoD. |
 | `yagni-judge` | upper gate | Optional | Read the proposed PRDR, PRD and optional grounding. Propose `{serves_goal, within_scope, verdict, reason}` for independent challenge. An absent proposal cannot approve new capability. |
-| `run-termination-policy` | the run-terminating-condition composer (`faff run-done`, via the orchestrator) | Optional | the run's signal context → an **ordered policy ladder** of the policy-weighted terminating rungs (`non-convergence` / `budget-narrow` / `budget-stop` / `value-inflection` / `work-remaining` / `clean-complete`) the run-end predicate applies **after** its fixed safety floor. This is the **weighting/precedence** opinion behind the one decision that ends an unattended run (the closed run-termination vocabulary — `faff contract run-termination --describe`) — homed in the methodology slot per the ordering/weighting delegation rule, exactly like `pick-ordering`. A lens may reorder the rungs or soften a non-floor rung's verdict; it may **not** touch the **safety floor** (budget-escalate, undispatched-ledger at drain, product-incomplete), which is fixed in the CLI and never methodology-overridable. Unanswered → `faff run-done` applies its built-in **structural-default** ladder (so zero-config and existing methodologies are unaffected). Read-only — the methodology authors the ladder; it never writes the tracker and never decides the run-end itself (`faff run-done` composes the ladder with the signals, purely). |
-| `rehome-set` | faff-plot | Optional | the project-less Backlog issue set + dependency graph + existing projects → proposed **outcome-led project containers** (each `{container_name, outcome}`), a **membership map** (which loose tickets move into each), proposed **coherence blocker edges** (`{blocker, blocked}`, explicit, never written), an explicit **leave-loose set** (correctly-loose tickets each with a one-line reason — never silently omitted), and principle-keyed findings; proposals ordered by which grouping unlocks sequencable value first. **Completeness:** every input loose ticket appears exactly once across membership ∪ leave-loose. Read-only — the methodology **proposes, never writes**; applying a proposal is the caller's human-gated act (`/faff-plot`). Unanswered/empty → the caller reports **no grouping opinion** and writes nothing. |
+| `run-termination-policy` | the run-terminating-condition composer (`faff run-done`, via the orchestrator) | Optional | Run signals → ordered ladder: non-convergence, budget-narrow, budget-stop, value-inflection, work-remaining, clean-complete. The lens may reorder or soften these rungs. `faff run-done` applies the fixed safety floor first (budget-escalate, undispatched-ledger at drain, product-incomplete), then evaluates the ladder. No answer: use its structural default. The lens neither writes tracker state nor ends the run. Vocabulary: `faff contract run-termination --describe`. |
+| `rehome-set` | faff-plot | Optional | Project-less Backlog, graph and existing projects → proposed {container_name, outcome} groups, membership map, proposed {blocker, blocked} coherence edges, leave-loose reasons and principle-keyed findings. Order by sequencable value unlocked. Assign every input exactly once to membership or leave-loose. Never write edges. Plot applies groupings only with human approval. Empty or absent: report no grouping opinion and write nothing. |
 
 **Authored-PRDR level-scaling.** The methodology authors the same loop-provenance `Proposed` record at L3 and L4 with `faff prdr new`. Only `faff prdr accept` writes `Accepted`.
 
@@ -89,27 +62,3 @@ Send an ordered `requests` array of `{output, input}` using each contract row's 
 | Plot `rehome-set` | Once for the entire project-less Backlog set. Confirm each grouping at apply time. |
 
 A request arising after its batch closes gets a separate dispatch. On a failed or garbled dispatch, surface **“methodology unavailable this pass”** and apply each output's unanswered rule. Never report a missing structural diagnostic as clean. Interactive callers may retry once. Autonomous callers log and continue.
-
-### Calibration log
-
-Captures evidence about over-cautious parks, wrong inferences, and post-merge reverts so the resolve-attempt rules and verdict gates can evolve with data.
-
-**Capture points (append-only):**
-
-| Event | Path | Captured |
-|---|---|---|
-| Autonomous-park then interactive-complete-no-questions | `.faff/calibration/over-cautious-parks/<issue-id>.md` | Park reason, root-cause class, what the interactive resolution actually was (read from the commit / PR) |
-| Autonomous-resolve-attempt then human-overrode | `.faff/calibration/wrong-inferences/<issue-id>.md` | Original marker, inferred answer, human's correction |
-| Autonomous-shipped then post-merge-reverted within 7 days | `.faff/calibration/post-merge-reverts/<issue-id>.md` | Shipped commit SHA, revert commit SHA, the diff between them, any comments on the revert |
-| Appetite-influenced decision (at `appetite: high`, autonomous proceeded on `confidence: medium` or widened-threshold resolve-attempt) | `.faff/calibration/appetite-decisions/<issue-id>.md` | The verdict, the spec marker, the inferred answer, the audit-trail comment posted, and the merge outcome (pass / human-overrode / post-merge-reverted) once known. Pairs with the wrong-inferences and post-merge-reverts captures above for the cross-cut "is `high` over-shooting?" tidy signal. |
-| Medium-confidence held for human (at `appetite: low`/`medium`, a `confidence: medium` spec was attached + surfaced, not built) | `.faff/calibration/held-decisions/<issue-id>.md` | The verdict, the spec marker + thin area, the appetite at the time, and the human's eventual resolution (resolved-as-flagged / changed-direction / waved-through-no-change) once known. The symmetric counterpart to `appetite-decisions` — pairs with it for the cross-cut "is `low`/`medium` *under*-shooting — holding things the human just rubber-stamps?" tidy signal. |
-
-**Synthesis and surfacing.** Every `/faff-tidy` run (or the equivalent step within `/faff-wtf` when no tidy ran this pass) reads the calibration log and surfaces patterns when they cross a threshold:
-
-> _Calibration signal:_ Your autonomous mode parked 4 issues in the last 14 days flagged `needs-decision-first` on `Punt: pino vs winston`. All 4 completed interactively without questions. The codebase has used pino since SHF-92 shipped (3 months ago). Consider: (a) extending the resolve-attempt rules to recognise this pattern, (b) running `/faff-prep --refresh` on the affected issues to update their specs with `Chosen: pino`, or (c) ignore — no change.
-
-Surfaced signals are **advisory** — they suggest a fix but never auto-apply rule changes.
-
-**Critical invariant.** The calibration log is **append-only and never authoritative**. A skill never reads calibration to make a current decision; only humans (or the skills' future iterations) read it to evolve the rules.
-
-**Threshold (fixed):** surface ≥4 same-root-cause events within 14 days; demote repeat-parked Todo to Backlog at 3+ parks in 21 days. These are built-in defaults, not config knobs; signals remain advisory for human action. Automatic appetite/spec/resolve-rule tuning, including evaluator business-value/QA evidence beyond parks/reverts, is an unbuilt L4 capability requiring the evaluator lane.

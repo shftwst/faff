@@ -92,6 +92,32 @@ test("resolver: a legacy name still throws, even beside a preferred-path config"
   } finally { cleanup(dir, overlay); }
 });
 
+test("tracker probe refuses malformed overlays without falling back to a valid pin", t => {
+  for (const filename of [".faff/config.local.yaml", ".faffrc.local.yaml"]) {
+    const dir = repo({
+      ".faff/config.yaml": "tracking:\n  tracker: caseboard\n",
+      [filename]: "- invalid-overlay-value\n",
+    });
+    t.after(() => cleanup(dir));
+    const r = cli(dir, "tracker", "probe", "--json");
+    assert.equal(r.code, 2, filename);
+    assert.equal(r.stdout, "");
+    assert.ok(r.stderr.includes(filename));
+    assert.match(r.stderr, /is malformed .*mapping/);
+    assert.doesNotMatch(r.stderr, /invalid-overlay-value|\n\s+at /);
+  }
+});
+
+test("tracker probe names the canonical replacement for a legacy overlay", t => {
+  const dir = repo({ ".faffrc.local.yml": OVERLAY });
+  t.after(() => cleanup(dir));
+  const r = cli(dir, "tracker", "probe");
+  assert.equal(r.code, 2);
+  assert.equal(r.stdout, "");
+  assert.match(r.stderr, /\.faffrc\.local\.yml.*\.faff\/config\.local\.yaml/);
+  assert.doesNotMatch(r.stderr, /\n\s+at /);
+});
+
 test("resolver: the `.example` skip holds, so .faff/config.example.yaml is never resolved as a base config", () => {
   const dir = repo({ ".faff/config.example.yaml": BASE });
   try {

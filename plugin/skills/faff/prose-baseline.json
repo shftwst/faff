@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "files": {
-    "faff-beep-boop/SKILL.md": 104259,
+    "faff-beep-boop/SKILL.md": 101084,
 
-    "faff-graft/SKILL.md": 92424,
+    "faff-graft/SKILL.md": 90549,
 
-    "faff-graft/references/landing.md": 33703,
+    "faff-graft/references/landing.md": 23822,
 
     "faff-graft/references/materialise-decisions.md": 8520,
 
@@ -27,33 +27,33 @@
 
     "faff-tidy/SKILL.md": 61791,
 
-    "faff-wtf/SKILL.md": 27987,
+    "faff-wtf/SKILL.md": 27903,
 
     "faff/SKILL.md": 5830,
 
     "faff/references/autonomous.md": 18787,
 
-    "faff/references/build.md": 7681,
+    "faff/references/build.md": 5554,
 
     "faff/references/create.md": 2232,
 
-    "faff/references/kernel.md": 47070,
+    "faff/references/kernel.md": 46016,
 
-    "faff/references/l4.md": 23135,
+    "faff/references/l4.md": 23487,
 
-    "faff/references/methodology.md": 19993,
+    "faff/references/methodology.md": 10782,
 
     "faff/references/park.md": 5503,
 
     "faff/references/review.md": 6428,
 
-    "faff/references/tracker.md": 9560,
+    "faff/references/tracker.md": 14674,
 
     "faffidavit-rendering/SKILL.md": 7184,
 
     "faffidavit-routing/SKILL.md": 9784,
 
-    "faffter-dark-adversarial-review/SKILL.md": 19289,
+    "faffter-dark-adversarial-review/SKILL.md": 16996,
 
     "faffter-dark-authoring-adaptors/SKILL.md": 7709,
 
@@ -63,7 +63,7 @@
 
     "faffter-dark-nlspec/SKILL.md": 14289,
 
-    "faffter-dark-spec-review/SKILL.md": 9704,
+    "faffter-dark-spec-review/SKILL.md": 7933,
 
     "faffter-noon-adr/SKILL.md": 3936,
 
@@ -83,7 +83,7 @@
 
     "faffter-noon-prd/SKILL.md": 2516,
 
-    "faffter-noon-review/SKILL.md": 10352,
+    "faffter-noon-review/SKILL.md": 6689,
 
     "faffter-noon-ship/SKILL.md": 6509,
 

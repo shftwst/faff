@@ -175,6 +175,28 @@ def spec_bytes_match(repo, tracker, issue, cutoff):
                     for v in tracker["attachments" if attachment else "comments"]))
 
 
+def prep_window(events, issue):
+    """Keep the initial admission time and the end of the last complete refresh."""
+    rows = [e for e in events if e.get("issue") == issue
+            and e.get("type") in ("prep-start", "prep-done", "build-start")]
+    missing = (None, None)
+    if len(rows) < 3 or len(rows) % 2 == 0 or rows[-1]["type"] != "build-start":
+        return missing
+    times = [stamp(e.get("ts")) for e in rows]
+    if None in times or times != sorted(times):
+        return missing
+    for index in range(0, len(rows) - 1, 2):
+        start, done = rows[index:index + 2]
+        if start["type"] != "prep-start" or done["type"] != "prep-done":
+            return missing
+        if len(rows) > 3:
+            data = done.get("data") or {}
+            allowed = ("refreshed",) if index else ("promoted", "refreshed", "promoted-needs-review")
+            if not isinstance(data, dict) or data.get("outcome") not in allowed:
+                return missing
+    return times[0], times[-2]
+
+
 def score(arm, mode="sequential"):
     built = BUILT + (EXTRAS if mode == "parallel" else ())
     arm = Path(arm)
@@ -210,7 +232,11 @@ def score(arm, mode="sequential"):
     run, ledger, events = runs[0] if len(runs) == 1 else (None, {}, [])
     def ev(name, issue=None):
         return [e for e in events if e.get("type") == name and (issue is None or e.get("issue") == issue)]
+    prep = {issue: prep_window(events, issue) for issue in built}
+
     def event_time(name, issue):
+        if name in ("prep-start", "prep-done"):
+            return prep[issue][0 if name == "prep-start" else 1]
         group = ev(name, issue)
         if name == "issue-outcome" and group:
             # A dispatcher can record the same shipment twice to enrich telemetry.

@@ -22,8 +22,9 @@ const LIB = join(SKILLS, "faff", "bin", "lib");
 
 const CANONICAL = 'Governed-run check: run `"$faff" commissaire contract status --run-dir <run dir>`. If the call exits non-zero, has not returned within 30 seconds, or its stdout is anything other than exactly one parseable JSON object with a boolean `governed`, stop with the error `commissaire-status-failed` and take neither the governed nor the ungoverned path, whatever `"governed"` appears to say; otherwise the run is governed when that object\'s `governed` is `true` and not governed when it is `false`.';
 const SITE_PHRASE = "the governed-run check reports governed";
-// pr plan-in-review handles the In Review declaration using the governed flag from pr open.
-const SITES = { "faff-graft": 6 };
+// Label and status writes share one guard below; remaining call sites refer to the canonical check.
+// pr plan-in-review handles In Review using the governed flag from pr open.
+const SITES = { "faff-graft": 4 };
 const FORBIDDEN = ["governor.json", "governor material", "commissaire-status-fault", "run the bracket"];
 
 const FALLBACK = /proceed|fall ?back|ungoverned|treat(ed)? (it )?as (governed|not governed)|run the (bracket|step) anyway/i;
@@ -50,6 +51,25 @@ for (const [name, sites] of Object.entries(SITES)) {
     }
   });
 }
+
+test("graft's shared governed-write record covers both effects without weakening the check", () => {
+  const text = skillText("faff-graft");
+  const begin = text.indexOf("**Governed label-write record / Governed tracker-write record.**");
+  const end = text.indexOf("**Step 6:", begin);
+  assert.ok(begin >= 0 && end > begin, "both write types have one shared rule before work begins");
+  const rule = text.slice(begin, end);
+  assert.match(rule, /On governed runs, bracket every agent-mediated status or control-label MCP write/);
+  assert.match(rule, /Skip for ungoverned or no-run writes/);
+  assert.match(rule, /label descriptor \(claim, outage, adjudication or park\)/);
+  assert.match(rule, /kind `label-write`, target `<ISSUE-XX>:<label>`/);
+  assert.match(rule, /status \(claim, In Review, superseded Done or either hold release\)/);
+  assert.match(rule, /`tracker-write`, target `<ISSUE-XX>:<from>-><to>`/);
+  assert.match(rule, /Before the MCP write, pipe .*"reversible":true.*`faff effects declare/);
+  assert.match(rule, /--run "\$\(basename "\$run_dir"\)" --issue <ISSUE-XX> --step <kind>/);
+  assert.match(rule, /After success, pipe identical JSON to `faff effects observe` with the same flags/);
+  assert.match(rule, /Log recording errors and continue/);
+  assert.match(rule, /Generating a descriptor performs no write/);
+});
 
 test("no other skill names the governor file, calls the status verb, uses a forbidden phrase, or softens the stop into a fallback", () => {
   for (const name of readdirSync(SKILLS)) {

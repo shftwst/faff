@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.47.1",
+  "issue": "FAFF-1487",
+  "build": {
+    "status": "complete",
+    "diff_hash": "e97546f79e2796946677fcfb53700d252ff7df811292769cf7135eaad9794699",
+    "branch": "faff-1487-add-renovate-dependency-updates",
+    "pushed_at": "2026-12-09T18:02:38.676Z"
+  },
+  "updated_at": "2026-12-09T18:02:38.676Z"
+}

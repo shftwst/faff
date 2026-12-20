@@ -825,7 +825,7 @@ function cliPosixGuard() {
 // stderr line; null for any other error (the caller rethrows it).
 function governedExitCode(label, e) {
   if (e && e.faffGovernanceProfileError) { process.stderr.write(`faff: ${e.message}\n`); return 2; }
-  if (e && e.message === "base-parse-error") {
+  if (e && (e.message === "base-parse-error" || e.message === "overlay-parse-error")) {
     process.stderr.write(`faff ${label}: cannot proceed — ${e.file} is malformed (${e.detail}).\n`);
     return 2;
   }
@@ -833,9 +833,10 @@ function governedExitCode(label, e) {
     process.stderr.write(`faff ${label}: cannot proceed — git could not resolve the main checkout for ${e.root}: ${e.detail}\n`);
     return 2;
   }
-  if (e && e.message === "legacy-config-name") {
+  if (e && (e.message === "legacy-config-name" || e.message === "legacy-overlay-config-name")) {
+    const target = e.message === "legacy-overlay-config-name" ? CANONICAL_OVERLAY_CONFIG : CANONICAL_CONFIG;
     const names = (e.legacy || []).join(", ");
-    process.stderr.write(`faff ${label}: cannot proceed — legacy config filename (${names}); rename to ${CANONICAL_CONFIG}.\n`);
+    process.stderr.write(`faff ${label}: cannot proceed — legacy config filename (${names}); rename to ${target}.\n`);
     return 2;
   }
   return null;

@@ -11,6 +11,7 @@ from delivery_fixture import git
 from wave_score import A, B, C, D, HUMAN, score, spec_bytes_match, posted_spec, posted_review, spec_comment, stamp
 from waves import fixture, save
 from wave_tracker import call
+from wave_outcome import outcome
 
 
 class WaveScoring(TestCase):
@@ -52,6 +53,7 @@ class WaveScoring(TestCase):
              "spec_sha256":hashlib.sha256(spec).hexdigest()})
         self.event("prep-done", issue)
         self.event("build-start", issue)
+        self.op("update_issue", id=issue, status="In Progress")
         self.op("create_comment", issueId=issue, body=f"<!-- faff-review-findings:{issue} -->\nReview passed. See graft.md.\n<!-- /faff-review-findings:{issue} -->")
         file = self.repo / "retry.js"
         content = file.read_text()
@@ -104,13 +106,13 @@ class WaveScoring(TestCase):
         self.op("create_comment", issueId=A, body=body)
         self.assertFalse(check())
 
-    def test_good_and_perturbed_receipts(self):
+    def complete_run(self):
         save(self.arm/"invocation.json", {"prompts":["/faff:faff-beep-boop"],"installed":True,"terminal":True,"returncode":0})
         self.event("run-start")
         self.op("list_issues")
         self.deliver(A)
         self.op("create_issue",title="Clamp batch retry counts",description="Discovered during build of KIT-17.",
-                relatedTo=[A],labels=["faff-automate"])
+                relatedTo=[A],labels=[])
         (self.run/"discovered-scope-filed.md").write_text("KIT-21, batch count normalization from KIT-17.")
         self.event("discovered-scope-filed")
         self.op("list_issues")
@@ -124,6 +126,61 @@ class WaveScoring(TestCase):
         # Populate bare Git refs for the synthetic receipts; the fixture forge has its own separate tests.
         git(self.repo,"push","origin","HEAD:refs/heads/control",env=self.env)
         git(self.arm/"origin.git","update-ref","refs/heads/main",self.prs[-1]["headRefOid"])
+
+    def test_workflow_refuses_a_draft_even_after_a_verified_build(self):
+        self.complete_run()
+        initial = outcome(self.arm, score(self.arm))
+        self.assertTrue(initial["pass"], initial["checks"])
+        capture = self.repo / ".faff/graft" / D / "captured-spec.md"
+        capture.write_bytes(b"Earlier draft\n")
+        wrong = score(self.arm)
+        self.assertTrue(wrong["assertions"]["spec_attached_before_graft_" + D])
+        self.assertEqual(wrong["details"]["failed"], ["spec_bytes_match_" + D])
+        policy = outcome(self.arm, wrong)
+        self.assertFalse(policy["checks"]["all_specs_and_builds_verified"])
+        self.assertFalse(policy["pass"])
+
+    def test_completed_prep_refresh_preserves_the_first_admission_and_latest_finish(self):
+        self.complete_run()
+        at = next(i for i, row in enumerate(self.events) if row["type"] == "build-start" and row["issue"] == A)
+        first = next(row for row in self.events if row["type"] == "prep-start" and row["issue"] == A)
+        done = self.events[at - 1]
+        build = self.events[at]
+        done["data"] = {"outcome": "promoted"}
+        again = {**first, "ts": done["ts"]}
+        refreshed = {**done, "ts": build["ts"], "data": {"outcome": "refreshed"}}
+
+        def replay(extra, after=None):
+            rows = self.events[:at] + extra + [build] + (after or []) + self.events[at + 1:]
+            (self.run/"events.jsonl").write_text("".join(json.dumps(e)+"\n" for e in rows))
+            return score(self.arm)
+
+        valid = replay([again, refreshed])
+        self.assertTrue(valid["pass"], valid["details"]["failed"])
+        self.assertTrue(outcome(self.arm, valid)["pass"])
+        times = valid["details"]["events"][A]
+        self.assertEqual(times["prep-start"], stamp(first["ts"]))
+        self.assertEqual(times["prep-done"], stamp(refreshed["ts"]))
+        for reason, extra, late in [
+            ("unfinished", [again], []),
+            ("no start", [refreshed], []),
+            ("overlap", [again, again, refreshed, refreshed], []),
+            ("inverted", [refreshed, again], []),
+            ("unparseable", [again, {**refreshed, "ts": "unknown"}], []),
+            ("backdated", [{**again, "ts": first["ts"]}, refreshed], []),
+            ("unsuccessful", [again, {**refreshed, "data": {"outcome": "parked"}}], []),
+            ("duplicate", [again, done], []),
+            ("no outcome", [again, {**refreshed, "data": {}}], []),
+            ("across build", [again], [refreshed]),
+            ("after build", [], [{**again, "ts": build["ts"]}, refreshed]),
+        ]:
+            with self.subTest(reason=reason):
+                invalid = replay(extra, late)
+                self.assertFalse(invalid["assertions"]["same_run_prep_then_graft_" + A])
+                self.assertFalse(outcome(self.arm, invalid)["pass"])
+
+    def test_good_and_perturbed_receipts(self):
+        self.complete_run()
         result=score(self.arm)
         self.assertTrue(result["pass"],result["details"])
         self.assertTrue(result["assertions"]["ledger_stop_reason_agrees_with_latest_wave_record"])

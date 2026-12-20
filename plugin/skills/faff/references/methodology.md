@@ -2,33 +2,6 @@
 
 > Part of the faff gateway. Read on demand by the skills whose lane consumes it (see each skill's load-line). Cross-references of the form `gateway → **Section**` resolve against the kernel and all references pooled.
 
-### Automation eligibility
-
-Run `faff eligible --issue "$issue"` with fresh labels (`--label` each) and current FAFF_RUN_DIR. True means Automate or this run's contained receipt, expiring at run-end; both exit 0. Git-only has no tracker moves.
-
-- Autonomous false skips spec, refresh and promotion. Direct `faff next` takes `--not-eligible`; batches use `next prep-queue` / `next routes`, never label-only filtering. Graft checks again. Skips stay outside `admitted`.
-- Interactive prep/graft retain normal gates; note ineligibility and preserve opt-in.
-- Only humans toggle eligibility in tracker UI. Jot/tidy/prep may suggest `faff labels` names; never write through MCP. `faff label` refuses both directions. Cranking up does not promote.
-- Show ineligible work **On hold** in WTF/tidy, maps, counts and diagnostics. Parks record attempt blockers; both can apply. Tidy clears resolved parks, preserving eligibility. Exclude cancelled/archived work.
-
-After acknowledged creation and containment/appetite/topology gates, record intake and eligibility:
-
-`faff intake-record <new> --via jot --initiated autonomous --created-in-run "$FAFF_RUN_DIR" --containment contained --creation-source <discovered|split|chain-gap>`
-
-On failure retry the ID before scheduling; never recreate. Retries are idempotent. Old/prior-run tickets and outward self-intake/new-root never qualify. Outside convergence use ordinary intake. Labels stay unchanged; parks, blockers, terminal states and budgets still govern.
-
-### Human curation is authoritative
-
-Human-set tracker priorities, groupings, sequence, milestones, releases, blockers and status govern the run (**Tracker as the lights-out control plane**). Before acting on an issue each pass, fetch its current state and human edits. Apply **Always pull fresh** at wave re-entry and `faff next`, prep's post-spec scan, tidy reconciliation and the **Live-thread reconciliation** verdict gate. A mid-run human resolution supersedes the prior snapshot.
-
-- Respect human ordering, grouping and blockers before computed priorities. The human priority band comes first; methodology may reorder within it.
-- Propose changes to human grouping, priority, sequence or parent and obtain confirmation. Jot/plot containers always require confirmation except for a loop-authored container inside the L4 run's admitted root PRD. This exception does not transfer authority over human-curated structure.
-- Explicit human instructions, including "ask first", override every appetite. Cancel/delete is forbidden autonomously even at `full`. Appetite governs execution past the spec gate.
-
-**Methodology choice.** Select delivery opinions together via `slots.methodology`. The agile-delivery bundle supplies value grouping, increment sequencing, outcome naming, merging work that must ship together and auto-grouping. Use the thematic default or a custom methodology for a team's own practice. Level recipes name the bundle.
-
-**Provenance.** Recognize faff control labels, stamped spec/park/resolve comments and `planned by /faff-plot` as faff-authored. Treat other structure as human-curated. Autonomous tidy handles its own stale labels and obvious orphans. Preserve human priorities and sequence.
-
 ## The `methodology` slot
 
 The `methodology` slot answers named questions about backlog and build state. This table defines the contract for every lens, including the default `faffter-noon-methodology-thematic` and alternative `faffter-dark-methodology-agile-delivery`. Every lens must answer the required outputs. Each optional output specifies its fallback.
@@ -89,21 +62,3 @@ Send an ordered `requests` array of `{output, input}` using each contract row's 
 | Plot `rehome-set` | Once for the entire project-less Backlog set. Confirm each grouping at apply time. |
 
 A request arising after its batch closes gets a separate dispatch. On a failed or garbled dispatch, surface **“methodology unavailable this pass”** and apply each output's unanswered rule. Never report a missing structural diagnostic as clean. Interactive callers may retry once. Autonomous callers log and continue.
-
-### Calibration log
-
-Append evidence to `.faff/calibration/<directory>/<issue-id>.md`:
-
-| Event | Directory | Record |
-|---|---|---|
-| Autonomous park completed interactively without questions | `over-cautious-parks` | Park reason, root cause and actual resolution from commit or PR |
-| Human overrides an autonomous resolve-attempt | `wrong-inferences` | Original marker, inferred answer and correction |
-| Autonomous shipment reverted within 7 days | `post-merge-reverts` | Shipped and revert SHAs, their diff and revert comments |
-| High appetite proceeds on medium confidence or widens the resolve threshold | `appetite-decisions` | Verdict, spec marker, inference, audit comment and eventual outcome (pass / human-overrode / post-merge-reverted) |
-| Low or medium appetite attaches and surfaces a medium-confidence spec without building | `held-decisions` | Verdict, spec marker, thin area, appetite and eventual resolution (resolved-as-flagged / changed-direction / waved-through-no-change) |
-
-Every tidy pass (or wtf if tidy did not run this pass) surfaces ≥4 events with the same root cause within 14 days. The separate repeat-park threshold for demoting Todo to Backlog is 3+ parks in 21 days. Both thresholds are fixed. Compare high-appetite decisions with overrides and reverts for overreach, and held decisions with eventual resolutions for unnecessary holds.
-
-Show the pattern, evidence and options. For example, four parks over logger choice all finished without questions after the project adopted pino. Suggest recognizing the precedent, refreshing affected specs with `/faff-prep --refresh`, or leaving the rules alone.
-
-Calibration is append-only and advisory. Never use it to decide a current issue or automatically change rules. Automatic appetite, spec or resolve-rule tuning using evaluator business-value or QA evidence remains unimplemented and requires the evaluator lane.

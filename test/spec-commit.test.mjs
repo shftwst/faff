@@ -100,7 +100,7 @@ function fixture({ config = "tracking:\n  tracker: none\n", spec = SPEC } = {}) 
   const root = mkdtempSync(join(tmpdir(), "faff-spec-commit-"));
   const main = join(root, "main");
   mkdirSync(main);
-  git(main, "init", "-q");
+  git(main, "init", "-q", "-b", "main");
   git(main, "config", "user.email", "t@example.com");
   git(main, "config", "user.name", "T");
   mkdirSync(join(main, "docs"));

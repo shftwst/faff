@@ -131,7 +131,7 @@ test("the repo has no .gitattributes export-ignore that could drop plugin files 
     const text = readFileSync(path.join(repoRoot, file), "utf8");
     assert.ok(!/export-ignore/.test(text), `${file} carries export-ignore`);
   }
-  const check = spawnSync("git", ["-C", repoRoot, "check-attr", "export-ignore", "--", `${PLUGIN}/bin/faff`, `${PLUGIN}/bin/lib/evidence.js`, `${PLUGIN}/contracts/evidence-v0.3/anchor-manifest.json`], { encoding: "utf8" });
+  const check = spawnSync("git", ["-C", repoRoot, "check-attr", "export-ignore", "--", `${PLUGIN}/bin/faff`, `${PLUGIN}/bin/lib/evidence.js`, `${PLUGIN}/contracts/evidence-v0.4/anchor-manifest.json`], { encoding: "utf8" });
   assert.ok(!/export-ignore: set/.test(check.stdout), check.stdout);
 });
 
@@ -177,6 +177,17 @@ function template(flavour) {
       const text = readFileSync(lib, "utf8");
       assert.ok(text.includes(', "holdout-binding"]'));
       writeFileSync(lib, text.replace(', "holdout-binding"]', "]"));
+    }
+    if (flavour === "invalid-protocol-cli") {
+      const lib = path.join(dir, PLUGIN, "bin/lib/evidence.js");
+      writeFileSync(lib, readFileSync(lib, "utf8").replace(/^(const CAPABILITIES = .*spec_version: )SPEC_VERSION/m, '$1"../../outside"'));
+    }
+    if (flavour === "legacy-capabilities-cli") {
+      const lib = path.join(dir, PLUGIN, "bin/lib/evidence.js");
+      const text = readFileSync(lib, "utf8").replace(/^(const CAPABILITIES = .*), spec_version: SPEC_VERSION( \};)$/m, "$1$2")
+        .replace('const SPEC_VERSION = "v0.4"', 'const SPEC_VERSION = "v0.3"')
+        .replace('"evidence-v0.4"', '"evidence-v0.3"');
+      writeFileSync(lib, text);
     }
     if (flavour === "old-cli") {
       const lib = path.join(dir, PLUGIN, "bin/lib/evidence.js");
@@ -311,7 +322,7 @@ test("smoke: a conforming anchor passes under require; a loosened head schema ca
   // Step 3: C drops schema_version from the anchor's review verdict and loosens the head schema.
   git(dir, ["checkout", "-q", "-b", "c", a]);
   placeAnchor(dir, `${ANCHORS}/run-x/FAFF-1`, (d) => editJson(path.join(d, "review-verdict.json"), (doc) => { delete doc.schema_version; return doc; }));
-  editJson(path.join(dir, PLUGIN, "contracts/evidence-v0.3/schema/review-verdict-anchored.schema.json"), (s) => {
+  editJson(path.join(dir, PLUGIN, "contracts/evidence-v0.4/schema/review-verdict-anchored.schema.json"), (s) => {
     s.required = s.required.filter((k) => k !== "schema_version"); return s;
   });
   const c = commitAll(dir, "C");
@@ -339,7 +350,7 @@ test("smoke: a conforming anchor passes under require; a loosened head schema ca
 
 test("Scenario 1: a head schema that drops additionalProperties:false is rejected as a candidate and the base schema fails the anchor, while the head verb passes", () => {
   const s = scenario((dir) => {
-    editJson(path.join(dir, PLUGIN, "contracts/evidence-v0.3/schema/review-verdict-anchored.schema.json"), (schema) => { delete schema.additionalProperties; return schema; });
+    editJson(path.join(dir, PLUGIN, "contracts/evidence-v0.4/schema/review-verdict-anchored.schema.json"), (schema) => { delete schema.additionalProperties; return schema; });
     placeAnchor(dir, `${ANCHORS}/run-x/FAFF-1`, (d) => editJson(path.join(d, "review-verdict.json"), (doc) => ({ ...doc, extra_key: "x" })));
   });
   const r = runLeg(s.dir, { base: s.base, head: s.head, mode: "require" });
@@ -354,10 +365,10 @@ test("Scenario 1: a head schema that drops additionalProperties:false is rejecte
 
 test("Scenario 2: an optional typed closed property added to the head run-ledger schema is accepted and the anchor carrying it passes", () => {
   const s = scenario((dir) => {
-    for (const root of [path.join(dir, PLUGIN, "contracts/evidence-v0.3"), path.join(dir, "verification/evidence/v0.3")]) {
+    for (const root of [path.join(dir, PLUGIN, "contracts/evidence-v0.4"), path.join(dir, "verification/evidence/v0.4")]) {
       const file = path.join(root, "schema/run-ledger.schema.json");
       if (root.includes("verification")) mkdirSync(path.dirname(file), { recursive: true });
-      const schema = JSON.parse(readFileSync(path.join(dir, PLUGIN, "contracts/evidence-v0.3/schema/run-ledger.schema.json"), "utf8"));
+      const schema = JSON.parse(readFileSync(path.join(dir, PLUGIN, "contracts/evidence-v0.4/schema/run-ledger.schema.json"), "utf8"));
       schema.properties.operator_notes = { type: "string" };
       writeFileSync(file, JSON.stringify(schema));
     }
@@ -385,7 +396,7 @@ test("Scenario 3: a head that empties --derive-anchor-dirs cannot hide a non-con
 
 test("Scenario 4: under report the same anchor gives step exit 0, verdict pass, evidence_result fail and a warning naming the dir", () => {
   const s = scenario((dir) => {
-    editJson(path.join(dir, PLUGIN, "contracts/evidence-v0.3/schema/review-verdict-anchored.schema.json"), (schema) => { delete schema.additionalProperties; return schema; });
+    editJson(path.join(dir, PLUGIN, "contracts/evidence-v0.4/schema/review-verdict-anchored.schema.json"), (schema) => { delete schema.additionalProperties; return schema; });
     placeAnchor(dir, `${ANCHORS}/run-x/FAFF-1`, (d) => editJson(path.join(d, "review-verdict.json"), (doc) => ({ ...doc, extra_key: "x" })));
   });
   const r = runLeg(s.dir, { base: s.base, head: s.head, mode: "report" });
@@ -730,6 +741,30 @@ test("FAFF-1263's report-only leg is unchanged without --require-evidence-schema
 test("faff evidence capabilities --json prints the documented object", () => {
   const r = runCli(["evidence", "capabilities", "--json"]);
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout), { validate: ["require-evidence-schema", "candidate-schemas", "holdout-binding"] });
+  assert.deepEqual(JSON.parse(r.stdout), { validate: ["require-evidence-schema", "candidate-schemas", "holdout-binding"], spec_version: "v0.4" });
 });
 
+
+
+test("candidate schemas follow the extracted trusted CLI protocol version", () => {
+  const { dir, base } = workRepo();
+  const result = runStep("resolve-trusted-cli", { cwd: dir, temp: mkdtempSync(path.join(TMP, "version-candidate-")),
+    env: { IN_CHECKOUT: "true", PINNED_BIN: "", BASE_SHA: base } });
+  assert.match(result.outputs.candidate, /contracts\/evidence-v0\.4$/);
+});
+
+test("trusted CLIs with legacy capabilities retain the v0.3 candidate path", () => {
+  const { dir, base } = workRepo("legacy-capabilities-cli");
+  const result = runStep("resolve-trusted-cli", { cwd: dir, temp: mkdtempSync(path.join(TMP, "version-candidate-")),
+    env: { IN_CHECKOUT: "true", PINNED_BIN: "", BASE_SHA: base } });
+  assert.match(result.outputs.candidate, /contracts\/evidence-v0\.3$/);
+});
+
+
+test("an invalid trusted protocol version cannot select a candidate directory", () => {
+  const { dir, base } = workRepo("invalid-protocol-cli");
+  const result = runStep("resolve-trusted-cli", { cwd: dir, temp: mkdtempSync(path.join(TMP, "invalid-candidate-")),
+    env: { IN_CHECKOUT: "true", PINNED_BIN: "", BASE_SHA: base } });
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.outputs.candidate, "");
+});

@@ -102,6 +102,7 @@
     "bin/lib/run-request-metrics.ts",
     "bin/lib/run-request-store.ts",
     "bin/lib/run-sdk-turns.ts",
-    "bin/lib/dependency-readiness.ts"
+    "bin/lib/dependency-readiness.ts",
+    "bin/lib/ac-tool-evidence.ts"
   ]
 }

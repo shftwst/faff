@@ -219,6 +219,7 @@ function correctiveIntegrityDirs(runDir, issue, opts) {
       path.join(runDir, issue, "review-verdict.json"),
       path.join(runDir, issue, "holdout.json"),
       path.join(runDir, issue, "human-only-acs.json"),
+      path.join(runDir, issue, "ac-tool-evidence.json"),
       path.join(runDir, issue, "merge-record.json"),
       path.join(runDir, issue, "post-merge-verification.json"),
     );

@@ -183,11 +183,14 @@ function scenario(holdout, { headSchema }) {
     mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     cpSync(path.join(repoRoot, rel), path.join(dir, rel));
   }
+  const runtimeCopies = COPIES.map(root => root.replace("v0.3", "v0.4"));
+  const runtimeOld = readJson(`${runtimeCopies[1]}/${SCHEMA_REL}`);
+  delete runtimeOld.properties.delegated;
   const schemaAt = (root) => path.join(dir, root, SCHEMA_REL);
-  mkdirSync(path.dirname(schemaAt(COPIES[0])), { recursive: true });
-  for (const root of COPIES) writeFileSync(schemaAt(root), OLD_TEXT);
+  mkdirSync(path.dirname(schemaAt(runtimeCopies[0])), { recursive: true });
+  for (const root of runtimeCopies) writeFileSync(schemaAt(root), JSON.stringify(runtimeOld));
   const base = commitAll(dir, "base (old holdout schema)");
-  if (headSchema) for (const root of COPIES) writeFileSync(schemaAt(root), read(`${root}/${SCHEMA_REL}`));
+  if (headSchema) for (const root of runtimeCopies) writeFileSync(schemaAt(root), read(`${root}/${SCHEMA_REL}`));
   const dest = path.join(dir, ANCHORS, "run-x/FAFF-1");
   cpSync(anchorWith(holdout), dest, { recursive: true });
   return { dir, base, head: commitAll(dir, "head") };
@@ -196,7 +199,7 @@ function scenario(holdout, { headSchema }) {
 test("ac-3: the base-commit leg passes for an anchor whose holdout.json carries delegated when the head carries the new schema", () => {
   const s = scenario(holdoutWithDelegated(), { headSchema: true });
   const r = runLeg(s.dir, { base: s.base, head: s.head, mode: "require" });
-  assert.equal(r.base.code, 0, r.log);
+  assert.equal(r.base.code, 0, r.log + "\n" + r.base.summary);
   assert.equal(r.base.outputs.verdict, "pass");
   assert.match(r.base.summary, /\| ok \| pass \| - \| accepted \|/);
 });

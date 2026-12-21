@@ -46,7 +46,7 @@ function pluginCopy(edit) {
   const dir = mkdtempSync(join(tmpdir(), "faff-plugin-copy-"));
   const copy = join(dir, "faff");
   cpSync(PLUGIN, copy, { recursive: true, filter: (src) => !src.includes("node_modules") });
-  const schemaDir = join(copy, "contracts", "evidence-v0.3", "schema");
+  const schemaDir = join(copy, "contracts", "evidence-v0.4", "schema");
   edit(schemaDir);
   return { dir, bin: join(copy, "bin", "faff") };
 }

@@ -726,6 +726,56 @@ function captureSource(f, description = SOURCE_DESCRIPTION, issue = 'EX-1') {
 }
 const sourceSpec = () => spec({ body: ['## DONE', '- [ ] [ac-7] needs-human: Review colours by eye', '- [ ] [ac-8] returns 200'] });
 
+test('an encoded description preserves CRLF, quotes and trailing space in the same source binding', () => {
+  const f = fixture({ text: sourceSpec() });
+  const native = SOURCE_DESCRIPTION.replaceAll('\n', '\r\n') + 'café "preview" \\n  \r\n\r\n';
+  const raw = captureSource(f, native).json();
+  const file = join(f.root, 'encoded.json');
+  writeFileSync(file, JSON.stringify(native) + '\n');
+  const result = cli(f.root, ['prep', 'source', '--issue', 'EX-1', '--description-json', file, '--json']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.json(), raw);
+  assert.equal(raw.source_sha256, sha(native));
+  assert.equal(readJson(join(f.root, '.faff', 'prep', 'EX-1.source.json')).description, native);
+  const attached = stage(f, ['--source-sha', raw.source_sha256]).json();
+  assert.deepEqual(attached.source_preservation, { status: 'checked', source_sha256: raw.source_sha256, human_ac_ids: ['ac-7'] });
+});
+
+test('a bad encoded source cannot replace a prior capture or expose its contents', () => {
+  const f = fixture({ text: sourceSpec() });
+  const prior = captureSource(f).json();
+  assert.equal(stage(f, ['--source-sha', prior.source_sha256]).json().token, 'ready-to-post');
+  const snapshot = join(f.root, '.faff', 'prep', 'EX-1.source.json');
+  const before = [snapshot, f.marker()].map(p => readFileSync(p));
+  const file = join(f.root, 'encoded.json');
+  const run = (...extra) => cli(f.root, ['prep', 'source', '--issue', 'EX-1', '--description-json', file, '--json', ...extra]);
+  for (const bad of ['"private text', '["private text"]', '{"description":"private text"}', 'null', '"\\udfff"', Buffer.from([34, 255, 34])]) {
+    writeFileSync(file, bad);
+    const result = run();
+    assert.equal(result.status, 2);
+    assert.doesNotMatch(result.stdout + result.stderr, /private text/);
+    assert.match(result.json().reason, /UTF-8|JSON string/);
+  }
+  writeFileSync(file, JSON.stringify('valid'));
+  assert.equal(run('--description', file).status, 2);
+  assert.deepEqual([snapshot, f.marker()].map(p => readFileSync(p)), before);
+});
+
+test('source capture explains the file argument without echoing tracker text or replacing prior evidence', () => {
+  const f = fixture({ text: sourceSpec() });
+  const prior = captureSource(f).json();
+  assert.equal(stage(f, ['--source-sha', prior.source_sha256]).json().token, 'ready-to-post');
+  const snapshot = join(f.root, '.faff', 'prep', 'EX-1.source.json');
+  const before = [snapshot, f.marker()].map(p => readFileSync(p));
+  const text = 'Private tracker description\n- [ ] [ac-7] needs-human: Check the colour';
+  const failed = cli(f.root, ['prep', 'source', '--issue', 'EX-1', '--description', text, '--root', f.root, '--json']);
+  assert.equal(failed.status, 2);
+  assert.equal(failed.json().token, 'errored');
+  assert.match(failed.json().reason, /^source-capture-failed: --description .*file path.*ENOENT/);
+  assert.doesNotMatch(failed.stdout + failed.stderr, /Private tracker|Check the colour/);
+  assert.deepEqual([snapshot, f.marker()].map(p => readFileSync(p)), before);
+});
+
 test('source capture binds exact native description bytes and explicit human AC IDs to the issue', () => {
   const f = fixture({ text: sourceSpec() });
   const capture = captureSource(f, SOURCE_DESCRIPTION + '\n');

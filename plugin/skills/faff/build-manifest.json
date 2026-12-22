@@ -55,7 +55,7 @@
     "bin/lib/pr-open.ts": "105011e56b4b9651230a7aabb7735dae53ece32e979aa19ab6ac135d447c42c8",
     "bin/lib/pr-preflight.ts": "e9719d94a3ac04f53c9578aeca8f8a2c23604c1e5f99cfde784cb1c7cfa1e39c",
     "bin/lib/prd-select.ts": "99ce451442e2f701828a17a4d882c70a75c8df15a0982f9fe8823d149a0a8c3b",
-    "bin/lib/prep-attach.ts": "4caafc16a0e6bc3a0937cb4d9bb2e826842400a840b837a03f4c29e17206680a",
+    "bin/lib/prep-attach.ts": "4341a1accebaacf072c0290f20e7adb42859bd7c437a06b0ffe7d64eb996227b",
     "bin/lib/prep-context.ts": "d35d81a624aded78aef00178ca0d45fc787d628868a0940f89e83f1d97d5b88a",
     "bin/lib/producer-auth.ts": "fcaed615b47929a0db1d307553291ac8d15aca206003cdedd5e6807fc3914272",
     "bin/lib/prose-size.ts": "a359145a4d7d807f8b97cfe4e0f84eb03f6091baeaf2fbe658016832b671e9aa",
@@ -138,7 +138,7 @@
     "bin/lib/pr-open.js": "7ae0a64fdce3798afd90a50ce90c6e6d3775f1baaf6f49f71227d4a113816395",
     "bin/lib/pr-preflight.js": "52723d82309fde242397e1cbec766c01c62035740bcc4c61d79eb49277d5c22e",
     "bin/lib/prd-select.js": "37514692786f35a4b87c5b603b6332b882c293414714b587494a4e2f9aa451d5",
-    "bin/lib/prep-attach.js": "25aa9089debb280bf711785f7ff94685af4e0ca927d3da150326a2e9485801b8",
+    "bin/lib/prep-attach.js": "81acb24c82d0d0d72fd543262d801f2109fe0bc73c47b666e3bbdd5c06dc9b8f",
     "bin/lib/prep-context.js": "ef676b281de3d40a193e448b3fd9acd1844ed9e8761f4657650036f0444e5eec",
     "bin/lib/producer-auth.js": "6ef8d8a93c885992b0f58c3156f1e2df96518cbedd4df95cd7e2b72fa9009baf",
     "bin/lib/prose-size.js": "df29582b5c00b007ad6dd3f135859edae851c540c2f254b5e7cf869981d5c5a7",
@@ -178,5 +178,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "7e5dabc1d511388f31cd04af7fdbff97691b54d7101b9fa4646d5f357d86a55e"
+  "output_digest": "454d12bcb5716abd60920a27089bab0e2bccab55f2af4a1d96231f36fb65c026"
 }

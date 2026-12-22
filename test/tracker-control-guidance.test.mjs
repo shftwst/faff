@@ -14,3 +14,25 @@ test("unattended tracker guidance retains marker ownership, granularity and fres
   assert.match(section, /Never file vague discovered scope/);
   assert.match(section, /CI polls in .*logs and the run digest only/);
 });
+
+test("spec discovery requires all live sources and follows only a designated file revision", () => {
+  const text = readFileSync(new URL("../plugin/skills/faff/references/tracker.md", import.meta.url), "utf8");
+  const discovery = text.split("### Spec discovery")[1].split("\n### ")[0];
+
+  assert.match(discovery, /all three before choosing, even after a hit/);
+  assert.match(discovery, /1\. Read every issue comment page.*\n2\. .*formal spec.*\n3\. Search committed docs.*feature branch/);
+  assert.match(discovery, /Do not list or read uploads unless a source names a file as the spec\. Fetch that exact revision or stop/);
+  assert.match(discovery, /most recently modified live text.*Never transfer approval/);
+  assert.match(discovery, /Stop on read failure.*Report absence only after all checks succeed/);
+  assert.match(discovery, /Git-only.*\.faff\/specs\/<gitkey>\.md/);
+});
+
+test("graft completes discovery before capture and does not treat a brief as a spec", () => {
+  const graft = readFileSync(new URL("../plugin/skills/faff-graft/SKILL.md", import.meta.url), "utf8");
+  const entry = graft.split("**Resolve tracker availability first")[1].split("**Admit (one command).**")[0];
+
+  assert.match(entry, /Complete \*\*Spec discovery\*\* .*before capture, including the committed docs search/);
+  assert.match(entry, /only if it contains a formal spec.*detailed brief.*needs prep/);
+  assert.match(entry, /If absent, skip capture.*`found:false`.*`confidence:none`.*no `--spec-file`/);
+  assert.match(entry, /resolve competing sources first.*Copy only the winning revision, once, byte-for-byte.*\.faff\/graft\/<ISSUE>\/captured-spec\.md.*main checkout.*before creating a worktree/);
+});

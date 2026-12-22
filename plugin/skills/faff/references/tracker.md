@@ -83,15 +83,19 @@ During unattended runs the tracker is the complete human-visible record and cont
 
 ### Spec discovery (where to look for an existing spec)
 
-Resolve tracker mode first. With a tracker, check all three sources in order:
+Resolve tracker mode first. With a tracker complete all three before choosing, even after a hit:
 
-1. Fetch issue comments through the discovered connector's list-comments tool. Prep normally attaches the spec here. Follow pagination as needed before declaring it absent.
-2. Check the issue body for a formal spec with context, approach and acceptance criteria. Plain requirements, notes or a detailed brief still need `/faff-prep` before building.
-3. Check committed files matching `<spec-docs-path>/*-<issue-id>-*.md`, including a spec already committed on the feature branch.
+1. Read every issue comment page via the connector. Prep normally posts here.
+2. Check the body for a formal spec (context, approach and acceptance criteria). Briefs need `/faff-prep`.
+3. Search committed docs (`<spec-docs-path>/*-<issue-id>-*.md`), including the feature branch.
 
-When multiple sources contain specs, use the most recently modified one and log the discrepancy. Report "no spec" only after every applicable check succeeds. On a failed read, surface the fault under **Tracker availability resolution**.
+Do not list or read uploads unless a source names a file as the spec. Fetch that exact revision or stop. Upload times cannot date comments.
 
-In git-only mode check committed specs and the gitignored `.faff/specs/<gitkey>.md` store. Jot and plot mint the stable key with `faff queue-state new-key`. Prep writes the local spec there and graft commits it under the resolved spec directory. Reserve the local store for git-only mode.
+Log competing specs. Use the most recently modified live text, even over an older approval. Never transfer approval.
+
+Stop on read failure per **Tracker availability resolution**. Report absence only after all checks succeed.
+
+Git-only checks committed specs and the gitignored `.faff/specs/<gitkey>.md` store. Jot and plot mint keys via `faff queue-state new-key`. Prep writes locally, graft commits under the resolved spec directory. Reserve the store for git-only mode.
 
 ### Automation eligibility
 

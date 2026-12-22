@@ -906,3 +906,66 @@ test("an approval appended to an unterminated draft is missing with or without i
     }
   }
 });
+
+function confirmedReadiness(t, newline, fence = "```", compose = (base, block) => base + newline + block) {
+  const fixture = captureTrial(t, newline);
+  const { approved, marker, file, confirmed } = fixture;
+  const block = [fence + "faff-contract:spec-readiness", '{"confidence":"high","decisions":[],"self_review":[]}', fence, ""].join(newline);
+  const saved = compose(approved, block);
+  writeFileSync(confirmed, saved);
+  marker.spec_sha256 = createHash("sha256").update(saved).digest("hex");
+  marker.reviewed_attachment.staged_sha256 = marker.spec_sha256;
+  writeFileSync(file, JSON.stringify(marker));
+  return { ...fixture, saved, block };
+}
+
+test("a capture can omit readiness but retain approval, including with CRLF and tilde fences", t => {
+  for (const nl of ["\n", "\r\n"]) {
+    for (const fence of ["```", "~~~"]) {
+      const { capture, approved, saved, check, file } = confirmedReadiness(t, nl, fence);
+      const marker = readFileSync(file);
+      writeFileSync(capture, approved);
+      const r = check();
+      assert.equal(r.code, 0, r.err);
+      assert.equal(r.json.disposition, "proceed");
+      assert.equal(r.json.capture_check, "readiness-block-absent");
+      assert.match(r.json.warnings.join("\n"), /selected live spec/);
+      assert.equal(readFileSync(capture, "utf8"), approved);
+      assert.deepEqual(readFileSync(file), marker);
+      writeFileSync(capture, saved);
+      assert.equal(check().json.capture_check, undefined);
+    }
+  }
+});
+
+test("an internal omission is distinct from an edited contract, changed wording or extra whitespace", t => {
+  const suffix = "\nEnd\n";
+  const { approved, block, saved, capture, check } = confirmedReadiness(t, "\n", "```",
+    (base, body) => base + "\n" + body + suffix);
+  writeFileSync(capture, approved + suffix);
+  assert.equal(check().json.capture_check, "readiness-block-absent");
+  for (const body of [saved.replace("high", "medium"), approved + "\nEnd.\n", approved + " " + suffix,
+    approved.replace("approve", "revise") + suffix, approved + block + suffix]) {
+    writeFileSync(capture, body);
+    const r = check();
+    assert.equal(r.json.disposition, "proceed");
+    assert.equal(r.json.capture_check, undefined);
+  }
+});
+
+test("example fences, incomplete blocks, ambiguous or unverifiable local copies give no readiness signal", t => {
+  for (const wrap of [
+    body => "~~~~example\n" + body + "~~~~\n",
+    body => body.replace("```\n", ""),
+    body => body + body,
+    body => body.replace('"high"', '"high"\ufffd'),
+  ]) {
+    const { capture, approved, check } = confirmedReadiness(t, "\n", "```", (base, body) => base + wrap(body));
+    writeFileSync(capture, approved);
+    assert.equal(check().json.capture_check, undefined);
+  }
+  const { capture, approved, confirmed, check } = confirmedReadiness(t, "\n");
+  writeFileSync(capture, approved);
+  writeFileSync(confirmed, approved + "```faff-contract:spec-readiness\n{}\n```\n");
+  assert.equal(check().json.capture_check, undefined);
+});

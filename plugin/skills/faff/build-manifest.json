@@ -47,7 +47,7 @@
     "bin/lib/land.ts": "b4c79d62812ac0013ba6c774b720fa4448451b712b8828a66c154616e71f5fa5",
     "bin/lib/merge-authorize.ts": "ac713a6416e9b89a2e13e4aa60a257399d3455b2345381e83bee91a4ecbefd46",
     "bin/lib/merge-delivery-receipt.ts": "44212d861e6d495c0b6167079880d1bfb666e1acb5ac759849df95ccf629fd7b",
-    "bin/lib/next-prep-queue.ts": "1737f05fb2b8b00a037995efd4354f3865a4cc4b47e69f3f123b3e26e51a3a5e",
+    "bin/lib/next-prep-queue.ts": "a2ac49cbe06132fb80c07ad700bfe1aade7fc49fe5607cfb7be395dbb1eeb17a",
     "bin/lib/park-finalize.ts": "72a906237ad66ae2f5661c1308f8a015408f409912603bbc741cedd6f073bfd3",
     "bin/lib/peer-cred.ts": "cae4373dd609abe1198786cbb4099792e128d9e1cded88b69d0ebfbee534ab95",
     "bin/lib/planning-graph.ts": "c61d8a17ea216b76206f44546c40be20c057b094fb9ae76febb71478ed98eef1",
@@ -130,7 +130,7 @@
     "bin/lib/land.js": "6722f3b6b1cc15cccdd58ca3555c59846604c950351ab96944cc7f340868226c",
     "bin/lib/merge-authorize.js": "411175c0735969e13aa384fdfa9e35656de784db2110f2673131746a36bac744",
     "bin/lib/merge-delivery-receipt.js": "a7946efb13f1b4a5b1b9a162dad94becc948b741c61b002ac15d269c2a4eaefd",
-    "bin/lib/next-prep-queue.js": "7cfbc22702b55ebb9fc55b45ea671146a03b27154bf6860a3c8ad99081b662d4",
+    "bin/lib/next-prep-queue.js": "9e979369527a6cfc2d517d12a61f2f09d493009751e21fb784f0ea2c57a8c2af",
     "bin/lib/park-finalize.js": "8f0b5524416dc7ff7461effbf42d86643354b2d58e4d6255ff6e1938bc955bf0",
     "bin/lib/peer-cred.js": "ff6a21e82bfa839e2aa234687e37b7267fa164d49a58ff41ea6986b50ea536de",
     "bin/lib/planning-graph.js": "4e487a45f7e579b4fd8168f937f21a043a6209dde53290003ab043586f5e6c30",
@@ -178,5 +178,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "7e5dabc1d511388f31cd04af7fdbff97691b54d7101b9fa4646d5f357d86a55e"
+  "output_digest": "d8181c895c8e5e75a3beedf2d2ee9a3ee5a9e3cabff0c016cabe336c020b5703"
 }

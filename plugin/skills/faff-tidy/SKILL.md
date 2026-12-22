@@ -126,7 +126,7 @@ Level-2 mechanical fixes (auto-applied in autonomous; offered in interactive):
 
 Surface-only by default — **except chain gaps**, whose auto-create is governed by the `appetite` dial (see the Chain gaps entry):
 
-- **Splittable specs** — interactive: surface the spec (with the two independent concerns) for the human to split manually — there is **no auto-split command**; autonomous: log only
+- **Splittable specs**. Never auto-split. Show both concerns for manual splitting in interactive mode. Automated runs log only.
 - **Chain gaps** — auto-create vs surface is governed by the `appetite` dial (gateway → **Appetite for destruction**, chain-gap row): **`high` (default) and `full` auto-create** every *identifiable* gap with no methodology required; `medium` auto-creates only when an opinionated methodology (e.g. agile) is configured; `low` surfaces only. When **surfacing** (low appetite, or the ambiguity downgrade below): interactive offers to file the missing sub-ticket(s) for sub-ticket gaps and "file gap issue" for upstream / downstream / peer; autonomous logs only. Autonomous creates require the shared plan at `/faff-beep-boop` → **Containment at the filing chokepoint** (`--phase tidy` with a run, omit recording standalone). Use the active ticket as mandate and the sub-type's intended parent. A `may-file` plan permits dedup and the proposed create only. A self-intake proposal uses its own lane without `faff-automate`. Surface `outward-new-root` for wtf, record that containment and comment on the mandate. Interactive creates retain human sanction. When **auto-creating** (post-`contained`), file per sub-type, in both interactive and autonomous runs:
   - **Sub-ticket gap:** one Backlog sub-ticket per un-ticketed deliverable on the parent. (`--relationship parent`, below.)
   - **Upstream gap:** one Backlog ticket for the prerequisite + add a blocker link from the active ticket to it. (`--relationship blocker`.)
@@ -143,15 +143,11 @@ Output rendered in the new `### Structural diagnostics` section of tidy's output
 
 #### Splittable specs
 
-Splittable-spec detection is the one structural diagnostic that is genuine LLM inspection (not a graph/history fact): it reads a spec and judges whether it covers two structurally independent concerns. The criteria the judgement applies:
-
 - **Splittable specs** — specs that cover two structurally independent concerns, each a valid ticket-sized unit. Restricted to specs already flagged stale/challenged — do not sweep every spec every run.
-
-The eval harness reads this sub-section verbatim — between the `#### Splittable specs` heading and the next `### ` heading — so the splittable eval measures the shipped criteria, not an improvised rubric.
 
 #### Chain gaps
 
-Chain-gap detection's prose-parsing half is genuine LLM inspection (the graph-traversal half — does a matching ticket exist — is deterministic). It reads an active ticket's implementation-advice prose and identifies references to work no ticket tracks, then classifies and skips. The criteria the judgement applies:
+Read each active spec for implied work. Check the ticket graph for an existing match before reporting a gap.
 
 - **Identify** references in the implementation-advice prose — work the spec names but doesn't necessarily ticket.
 - **Classify** each reference by its prose markers into exactly one sub-type:
@@ -161,17 +157,13 @@ Chain-gap detection's prose-parsing half is genuine LLM inspection (the graph-tr
   - **sub-ticket** — an umbrella's enumerated remaining deliverables (multi-PR, multi-phase, "PR 1 / PR 2", "Step N of M", numbered lists with PR-shaped action verbs) with no sub-ticket for the next deliverable.
 - **Conservative skips** — do NOT flag a reference that is: illustrative-only (not load-bearing); explicitly disclaimed ("future work — not ticketed by design"); in scope for the current PR; or a unitary spec with no external reference. Emit `[]` when no real gap remains after skips.
 
-The eval harness reads this sub-section verbatim — between the `#### Chain gaps` heading and the next `### ` heading — so the chain-gap eval measures the shipped criteria, not an improvised rubric.
-
 #### Resolved-elsewhere
 
-The symptom-similarity layer of the resolved-elsewhere diagnostic is genuine LLM inspection (the anchor/citation half is `faff findings-reconcile` — deterministic). It runs only over finding-tickets the helper did **not** already mark `strong`, comparing the finding's symptom text (title + description) against the merged-fix corpus. The criteria the judgement applies:
+`faff findings-reconcile` checks anchors and citations. Only for findings it did not mark `strong`, compare the title and description against merged fixes.
 
 - **Match** a finding to a merged fix only on a clear semantic correspondence — the same defect mechanism and the same surface (module/subsystem/behaviour), not merely the same topic area. Two distinct bugs in one subsystem are NOT a match.
 - **Evidence produced is always `symptom-similarity` kind and the candidate is always `weak`** — advisory, rendered in the separate weak sub-list, never promoted to `strong` (only deterministic evidence with a merged fix does that).
 - **Conservative skips** — do NOT match on: shared vocabulary alone (both mention "budget" or "worktree"); a fix that addresses a neighbouring symptom but a different root cause; or any fix that is not actually merged. Emit no match when unsure — a missed weak candidate costs nothing (the deterministic core still fires); a phantom match wastes human review.
-
-The eval harness reads this sub-section verbatim — between the `#### Resolved-elsewhere` heading and the next `### ` heading — so the resolved-elsewhere eval measures the shipped criteria, not an improvised rubric.
 
 ### 6. Calibration signals
 
@@ -311,7 +303,7 @@ Second sanctioned In Progress → Todo backward move (gateway **Issue claim & st
 - **Orphaned-by-cascade** — active issue whose rationale depended on a now-cancelled chain — surface for human judgement on cancel / redirect, never auto-cancel
 - **Descendants of cancelled ancestors** — active issues under any cancelled ancestor in the tracker hierarchy — surface for human decision (cancel / reparent / leave), never auto-cancel
 - **Stuck in prep (still-valid parks)** — issues whose park label survived auto-cleanup because the park reason is subjective/judgement-bound. Log each with: issue id, park reason, priority (issue or ancestor), and chainable unlock count (objective facts). Order the log via the methodology's `pick-ordering` for `/faff-wtf` and the morning human reviewer.
-- **Splittable specs** — surface only in structural mode; do not auto-split. Splitting lands when a methodology skill is configured.
+- **Splittable specs**. Log both concerns and count the finding in `splittables_surfaced`.
 - **Chain gaps** follow the shared plan in **Structural diagnostics** above. For log-only gaps, record the active ticket, sub-type, source spec line and referenced work. For sub-ticket gaps include enumerated deliverables, coverage from sub-tickets and directly referenced merged PRs, and the remainder. For acknowledged creates, also log the created ID, relationship, containment and priority. Post one consolidated comment per active ticket listing the acknowledged tickets and their roles. The separate priority-reason comment stays on each new ticket.
 - **Orphaned-by-cascade + repeat-parked combination** — strong "is this still wanted?" signal; cancelling is destructive; always surface for human.
 - **Methodology-finding relation recommendations** — when a spec comment or methodology diagnosis names a recommended `blocks` / `blocked-by` relation (e.g. *"Spec recommends blocker link until SHF-X fully merges"*), tidy never auto-creates the relation. Log as a finding with: source ticket, recommended target, the verbatim recommendation text, and a current-state snapshot of the target (open / Done / Cancelled / Archived; close date if applicable). The finding surfaces in `/faff-wtf`'s next morning brief; the human reviews and creates the relation manually if still applicable.

@@ -162,6 +162,21 @@ test("no spec → needs-prep", () => {
   assert.equal(r.json.disposition, "needs-prep");
 });
 
+test("absence without a capture requires a successful tracker read", () => {
+  const { root } = scratch();
+  const spec = { found: false, confidence: "none" };
+  const tracker = { mode: "tracker", configured: true, pinned: true, reachable: true };
+  for (const mode of ["interactive", "autonomous"]) {
+    const absent = admit(root, mode, facts({ spec, tracker }), { specFile: null });
+    assert.equal(absent.code, 0);
+    assert.equal(absent.json.disposition, "needs-prep");
+
+    const failed = admit(root, mode, facts({ spec, tracker: { ...tracker, reachable: false } }), { specFile: null });
+    assert.equal(failed.code, 2);
+    assert.equal(failed.json.reason, "tracker-unreachable");
+  }
+});
+
 test("next routing per step: medium → needs-human with next's reason; external blocker → excluded blocked; parked → needs-human; awaiting spec review → needs-prep", () => {
   const { root } = scratch();
   const medium = admit(root, "autonomous", facts({ spec: { found: true, confidence: "medium" } }));

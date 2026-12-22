@@ -17,12 +17,16 @@ function text(v: unknown): v is string {
   return typeof v === "string" && v.trim().length > 0;
 }
 
+function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 function entry(facts: unknown) {
-  if (!facts || typeof facts !== "object" || Array.isArray(facts) ||
+  if (!record(facts) ||
       Object.keys(facts).some(k => !["title", "command", "step", "observed", "expected"].includes(k))) {
     throw new Error("expected a defect object with title, command or step, observed and optional expected");
   }
-  const { title, command, step, observed, expected } = facts as Record<string, unknown>;
+  const { title, command, step, observed, expected } = facts;
   if (!text(title) || !text(observed) || (expected !== undefined && !text(expected)) ||
       !(text(command) && step === undefined || text(step) && command === undefined)) {
     throw new Error("supply title, observed, optional expected and exactly one of command or step as nonempty strings");
@@ -41,13 +45,15 @@ function entry(facts: unknown) {
 }
 
 // A missing run permits the standalone log. An unsafe path must never silently redirect a write.
+function directory(root: string, segments: string[], create: true): string;
+function directory(root: string, segments: string[], create: false): string | null;
 function directory(root: string, segments: string[], create: boolean): string | null {
   let dir = root;
   for (const part of segments) {
     dir = path.join(dir, part);
     if (create) {
       try { fs.mkdirSync(dir, { mode: 0o700 }); }
-      catch (e) { if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e; }
+      catch (e) { if (!record(e) || e.code !== "EEXIST") throw e; }
     }
     const st = fs.lstatSync(dir, { throwIfNoEntry: false });
     if (!st && !create) return null;
@@ -64,12 +70,12 @@ function destination(run: string | undefined, skill: string) {
     const main = here ? null : mainWorktreeRoot(root);
     const dir = here ?? (main && directory(main, parts, false));
     if (dir) {
-      const lane = directory(dir, ["orchestrator"], true)!;
+      const lane = directory(dir, ["orchestrator"], true);
       return path.join(lane, "discovered-scope.json");
     }
   }
   const now = new Date().toISOString();
-  const logs = directory(root, [".faff", "logs", now.slice(0, 10)], true)!;
+  const logs = directory(root, [".faff", "logs", now.slice(0, 10)], true);
   return path.join(logs, now.slice(11, 19).replaceAll(":", "") + "-" + skill + "-discovered-scope.json");
 }
 
@@ -90,8 +96,7 @@ function append(file: string, item: ReturnType<typeof entry>) {
       fs.linkSync(file, preserved);
     }
   }
-  if (entries.some(row => row && typeof row === "object" && "title" in row && row.title === item.title &&
-      "source_ref" in row && row.source_ref === item.source_ref)) {
+  if (entries.some(row => record(row) && row.title === item.title && row.source_ref === item.source_ref)) {
     return { path: relative(file), recorded: false };
   }
   const temp = file + ".tmp-" + randomUUID();

@@ -25,7 +25,7 @@
     "bin/lib/commissaire.ts": "eccd6ce0ebb776f30d2c6c476d29f0c5c1508a71ddff3175aae74c43b86888d3",
     "bin/lib/decision-policy.ts": "bdae9ebbaf8b55c1434c6d5e2e19f1e242e73399cd1a470a823faadc2a5edc85",
     "bin/lib/dependency-readiness.ts": "6df5e26b55a25e1a6c37b09ee8ec3512242600cad8151da5c7af8b94aac67f68",
-    "bin/lib/discovered-scope-capture.ts": "33038d968df8e43e0cae19971c295ca1cfae4ae3ab3ce33091c29ab07a7762e8",
+    "bin/lib/discovered-scope-capture.ts": "1e9e6179d824e7389ae05f7278d9cbaf79ee62dd8889141159efb789466b555a",
     "bin/lib/discovered-scope-plan.ts": "a992a466ae17f4f54a3e990e90206d072950a1e5682ed99fab403da4f48efaa1",
     "bin/lib/dispatch-prepare.ts": "37dadfc37c4e3e5a99eaa960ffb36c8bb60137441d695ed15fe28be9612fca10",
     "bin/lib/dispatch-producer.ts": "74c27ce26fea4ded0ca0c1eeeb91bafe9f2da7c0f66a16b47b9aa1465d570e87",
@@ -109,7 +109,7 @@
     "bin/lib/commissaire.js": "b9d84eef9b4918c7168b8ce2524d6ec058ca00ca280a21cb49d5bbd3bcc83cd5",
     "bin/lib/decision-policy.js": "f734a0f4a670ebd738bf476e0b5c9c9f6a44c59c1dafca1c5d31c3bb33a43095",
     "bin/lib/dependency-readiness.js": "c4b3da511e948d37bdfb8b5f7342ecb9900e48c14ff45cb31a1060a6434ecfd2",
-    "bin/lib/discovered-scope-capture.js": "b6b904f5c837323e4c6a21177d76a1077cb26fb04e054735638cacadf84cc5d0",
+    "bin/lib/discovered-scope-capture.js": "26f57cd3aca0e353567ee852dbecd3be9037bafed61bd24727c93c0c1c7a456d",
     "bin/lib/discovered-scope-plan.js": "100746087b3fe592c5be198188a598de904b266dc8af9815d9753e4d1bfc60f4",
     "bin/lib/dispatch-prepare.js": "a382e1518fb31b6e4fc1e242369f6889fa260349383083ffd73ea00bebb5eae7",
     "bin/lib/dispatch-producer.js": "b2c5f8c46233fd6e0343a43871444502d6a90c04a0b2abf9288cc68bca67cb10",
@@ -180,5 +180,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "a01d27d051f52c3a8158d773121f96a95f835ccc24a2b3e2eff99f70135a9f30"
+  "output_digest": "f4bfb5abaf181b99e1ae6cb03f498562961e108e5097bfde79d071b80d63d819"
 }

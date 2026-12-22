@@ -287,7 +287,7 @@ The plan checks containment before appetite and uses committed self-intake confi
 
 #### Orchestrator-lane capture
 
-Record faff tooling defects hit by beep-boop or its tidy/prep step. Pipe `{title,command,observed,expected}` to `faff discovered-scope-capture --facts - --skill <beep-boop|tidy|prep> --run <run-id>`. Substitute `step` for an unknown command. Omit unknown expectations. Either makes the entry vague. The CLI deduplicates by title and source, assigns priority and returns `path` (`.faff/logs/` fallback without a run). Surface any `preserved` backup or unsaved facts in the summary. Resume the interrupted step. Capture never parks, retries, fixes or files.
+Record faff tooling defects from beep-boop and its tidy/prep steps. Pipe JSON to `faff discovered-scope-capture --facts - --skill <beep-boop|tidy|prep> --run <run-id>`. Send `{title,command,observed,expected}`. Without a command send `{title,step,observed,expected}` with the actual step name. Omit unknown expectations. Either gap keeps the entry vague. The CLI assigns priority and returns `path` (dated log without a run). Trust `recorded:false` for duplicates. Report `preserved` backups or unsaved facts in the summary. Resume the interrupted step without parking, retrying, fixing or filing for capture.
 
 ### 10b. Per-run holdout phase (L4 lights-out signal only — the enforced holdout guardrail)
 

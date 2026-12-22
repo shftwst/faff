@@ -76,7 +76,7 @@ If the issue doesn't exist, tell the user and stop.
 
 Complete **Spec discovery** in `faff/references/tracker.md` before capture, including the committed docs search. A description counts only if it contains a formal spec. Even a detailed brief with files and tests still needs prep.
 
-**Capture the spec.** If absent, skip capture and admit with `found:false`, `confidence:none` and no `--spec-file`. If found, save it exactly as read to `.faff/graft/<ISSUE>/captured-spec.md` in the main checkout (git-only mode: a byte copy of `.faff/specs/<ISSUE>.md`), before the worktree exists. Steps 4 and 8 read this file and never the tracker text again. Copy, never summarise: both commands compare against this file.
+**Capture the spec.** If absent, skip capture and admit with `found:false`, `confidence:none` and no `--spec-file`. Otherwise resolve competing sources first. Copy only the winning revision, once, byte-for-byte to `.faff/graft/<ISSUE>/captured-spec.md` in the main checkout before creating a worktree (git-only source: `.faff/specs/<ISSUE>.md`). Steps 4 and 8 compare against this file without refetching.
 
 **Admit (one command).** Build the facts object from Step 1's `get_issue` — the at-the-gate read (gateway → **Re-ground before gate**), never a snapshot carried from an earlier read — and run `faff graft admit`. It reads no tracker: it runs eligibility, `next`, the claim check, the intake guard and (autonomous) admissibility in-process, records their decision captures when a run dir resolves, and writes nothing else.
 

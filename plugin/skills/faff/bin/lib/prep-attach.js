@@ -57,7 +57,7 @@ const ATTACH_USAGE = [
     "usage: faff prep attach --issue ID --spec FILE --mode interactive|autonomous [--source-sha SHA256] [--stage-on-approval] [--include-body --json] [--git-only] [--reviewed] [--fresh] [--gate-history N] [--extraction FILE] [--root DIR] [--json]",
     "       faff prep attach --issue ID --confirm --comment-id ID [--reviewed-spec FILE --review-comment-id ID] [--root DIR] [--json]",
     "       faff prep attach --issue ID --park [--root DIR] [--json]",
-    "       faff prep source --issue ID --description FILE [--root DIR] --json",
+    "       faff prep source --issue ID (--description FILE | --description-json FILE) [--root DIR] --json",
 ].join("\n");
 // ---------------------------------------------------------------------------
 // Pure helpers.
@@ -316,29 +316,46 @@ function missingSourceHumanIds(text, source) {
         return matches.length !== 1 || !parseHumanMarker(matches[0].text).human_only;
     });
 }
+function decodeDescription(text) {
+    const invalid = new Error("expected one UTF-8 JSON string for --description-json");
+    let value;
+    try {
+        value = JSON.parse(text);
+    }
+    catch {
+        throw invalid;
+    }
+    if (typeof value !== "string" || Buffer.from(value, "utf8").toString("utf8") !== value)
+        throw invalid;
+    return value;
+}
 function captureSource(args, depsOverride) {
-    const parsed = parseArgs(args, { flags: { "--issue": { arity: 1 }, "--description": { arity: 1 }, "--root": { arity: 1 }, "--json": { arity: 0 } }, positionals: { min: 0, max: 0 } });
+    const parsed = parseArgs(args, { flags: { "--issue": { arity: 1 }, "--description": { arity: 1 }, "--description-json": { arity: 1 }, "--root": { arity: 1 }, "--json": { arity: 0 } }, positionals: { min: 0, max: 0 } });
     const { values, errors } = parsed;
     const issue = values["--issue"];
-    if (errors.length || !issue || !ISSUE_RE.test(issue) || !values["--description"] || !values["--json"])
+    const encoded = values["--description-json"] !== undefined;
+    const file = encoded ? values["--description-json"] : values["--description"];
+    if (errors.length || !issue || !ISSUE_RE.test(issue) || !file || (encoded && values["--description"] !== undefined) || !values["--json"]) {
         return usageError(errors, ATTACH_USAGE);
+    }
     const root = path.resolve(values["--root"] || findRoot());
     const deps = depsOverride || defaultDeps(root);
     const apply = () => {
         let bytes;
         try {
-            bytes = deps.readBytes(values["--description"]);
+            bytes = deps.readBytes(file);
         }
         catch (error) {
             // A caller can mistake the description itself for its path. Keep the argument out of the receipt.
             const code = isRecord(error) && typeof error.code === "string" ? ` (${error.code})` : "";
-            throw new Error(`--description requires a readable UTF-8 file path${code}`);
+            throw new Error(`${encoded ? "--description-json" : "--description"} requires a readable UTF-8 file path${code}`);
         }
-        const description = bytes.toString("utf8");
-        if (!Buffer.from(description, "utf8").equals(bytes))
+        const text = bytes.toString("utf8");
+        if (!Buffer.from(text, "utf8").equals(bytes))
             throw new Error("source description must be UTF-8");
+        const description = encoded ? decodeDescription(text) : text;
         const humanAcIds = sourceHumanIds(description);
-        const digest = sha256(bytes);
+        const digest = sha256(Buffer.from(description, "utf8"));
         deps.writeTextAtomic(sourcePath(root, issue), JSON.stringify({ issue, sha256: digest, description }) + "\n", 0o600);
         const marker = readStagedMarker(root, issue, deps);
         if (marker && marker.source_sha256 !== digest) {

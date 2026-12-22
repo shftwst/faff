@@ -49,13 +49,13 @@ const ATTACH_SPEC = {
     flags: {
         "--issue": { arity: 1 }, "--spec": { arity: 1 }, "--stage-on-approval": { arity: 0 }, "--include-body": { arity: 0 }, "--mode": { arity: 1 }, "--git-only": { arity: 0 },
         "--source-sha": { arity: 1 }, "--reviewed": { arity: 0 }, "--fresh": { arity: 0 }, "--gate-history": { arity: 1 }, "--extraction": { arity: 1 }, "--confirm": { arity: 0 },
-        "--reviewed-spec": { arity: 1 }, "--review-comment-id": { arity: 1 }, "--comment-id": { arity: 1 }, "--park": { arity: 0 }, "--root": { arity: 1 }, "--json": { arity: 0 },
+        "--posted-comment": { arity: 1 }, "--reviewed-spec": { arity: 1 }, "--review-comment-id": { arity: 1 }, "--comment-id": { arity: 1 }, "--park": { arity: 0 }, "--root": { arity: 1 }, "--json": { arity: 0 },
     },
     positionals: { min: 0, max: 0 },
 };
 const ATTACH_USAGE = [
     "usage: faff prep attach --issue ID --spec FILE --mode interactive|autonomous [--source-sha SHA256] [--stage-on-approval] [--include-body --json] [--git-only] [--reviewed] [--fresh] [--gate-history N] [--extraction FILE] [--root DIR] [--json]",
-    "       faff prep attach --issue ID --confirm --comment-id ID [--reviewed-spec FILE --review-comment-id ID] [--root DIR] [--json]",
+    "       faff prep attach --issue ID --confirm --comment-id ID [--reviewed-spec FILE --review-comment-id ID [--posted-comment FILE]] [--root DIR] [--json]",
     "       faff prep attach --issue ID --park [--root DIR] [--json]",
     "       faff prep source --issue ID --description FILE [--root DIR] --json",
 ].join("\n");
@@ -541,8 +541,14 @@ function stage(opts, deps) {
     }
     if (reviewEvidence)
         marker.review_evidence = reviewEvidence;
-    if (preparedSha)
+    if (preparedSha) {
         marker.reviewed_attachment = { prepared_sha256: preparedSha, staged_sha256: digest, ...common, admissibility_line: adm.line };
+        // The reviewed body can be a new post or an edit in place. Remember the
+        // original ID only when its last acknowledged bytes differ from this stage.
+        if (!gitOnly && isRecord(existing) && existing.spec_sha256 !== digest && typeof existing.comment_id === "string") {
+            marker.reviewed_attachment.draft_comment_id = existing.comment_id;
+        }
+    }
     marker.body_path = bodyPath;
     marker.admissibility = adm.admissibility;
     if (gitOnly) {
@@ -607,15 +613,30 @@ function confirm(opts, deps) {
     else if (opts.reviewCommentId)
         return errored(issue, "no-pending-review-comment");
     if (opts.reviewedPath || m.reviewed_attachment) {
+        if (!commentId.trim() || commentId !== commentId.trim() || opts.reviewCommentId !== opts.reviewCommentId?.trim()) {
+            return errored(issue, "review-comment-receipt-invalid");
+        }
         if (!opts.reviewedPath || path.resolve(opts.reviewedPath) !== m.body_path || m.mode !== "tracker")
             return errored(issue, "stale-reviewed-attachment: expected tracker body");
         try {
             const { checkReviewedStage } = require("./reviewed-attachment");
             const state = checkReviewedStage(root, issue, opts.reviewedPath, body.toString("utf8"), false, m, deps.env.FAFF_SESSION_ID || "", deps.env.FAFF_RUN_DIR);
+            const draft = isRecord(m.reviewed_attachment) && m.reviewed_attachment.draft_comment_id;
+            if (opts.postedComment) {
+                const post = deps.readJson(opts.postedComment);
+                if (!isRecord(post) || post.id !== commentId || typeof post.body !== "string" || !body.equals(Buffer.from(post.body, "utf8"))) {
+                    return errored(issue, "posted-comment-mismatch: expected the returned comment ID and exact staged body");
+                }
+            }
             if (state.action === "attached" && m.comment_id === commentId)
                 return result(issue, "attached", { spec_sha256: m.spec_sha256, source_preservation: preservation });
             if (state.action !== "reconcile")
                 return errored(issue, "stale-reviewed-attachment: expected pending tracker post");
+            if (draft && draft === opts.reviewCommentId)
+                return errored(issue, "draft-comment-id: use the evidence post ID for --review-comment-id");
+            if (draft && draft === commentId && !opts.postedComment) {
+                return errored(issue, "draft-comment-id: use the reviewed post ID or supply the in-place edit result as --posted-comment FILE with {id,body}");
+            }
         }
         catch (e) {
             return errored(issue, "stale-reviewed-attachment: " + (e instanceof Error ? e.message : String(e)));
@@ -796,6 +817,10 @@ function prepareReviewComment(root, issue, file, text, expected, standalone = fa
         const m = reviewCommentMarker(root, issue, deps);
         if (expected !== undefined && JSON.stringify(m) !== JSON.stringify(expected))
             throw new Error("prep marker changed during review");
+        const prior = m.review_evidence;
+        if (standalone && m.mode === "tracker" && isRecord(prior) && prior.kind !== "comment" && !prior.comment_id) {
+            throw new Error("reviewed attachment pending: use prep attach --confirm with --reviewed-spec, --comment-id and --review-comment-id");
+        }
         if (publish)
             publish();
         if (deps.readText(file) !== text)
@@ -807,7 +832,6 @@ function prepareReviewComment(root, issue, file, text, expected, standalone = fa
         const receipt = { path: file, sha256: sha256(text) };
         if (standalone)
             receipt.kind = "comment";
-        const prior = m.review_evidence;
         if (isRecord(prior) && prior.path === receipt.path && prior.sha256 === receipt.sha256 && prior.kind === receipt.kind) {
             if (prior.comment_id !== undefined) {
                 if (typeof prior.comment_id !== "string" || !prior.comment_id.trim() || typeof prior.confirmed_at !== "string" || !Number.isFinite(Date.parse(prior.confirmed_at)))
@@ -892,6 +916,8 @@ function cmdPrep(args, depsOverride) {
         return bad("--reviewed-spec FILE requires --confirm", "--reviewed-spec");
     if (values["--review-comment-id"] !== undefined && (modes[0] !== "--confirm" || !values["--reviewed-spec"]))
         return bad("--review-comment-id requires --confirm --reviewed-spec", "--review-comment-id");
+    if (values["--posted-comment"] !== undefined && (!values["--posted-comment"] || modes[0] !== "--confirm" || !values["--reviewed-spec"]))
+        return bad("--posted-comment FILE requires --confirm --reviewed-spec", "--posted-comment");
     if (modes[0] !== "--confirm" && values["--comment-id"] !== undefined)
         return bad("--comment-id only applies with --confirm", "--comment-id");
     if (values["--source-sha"] !== undefined && !/^[a-f0-9]{64}$/.test(values["--source-sha"]))
@@ -917,7 +943,7 @@ function cmdPrep(args, depsOverride) {
             return stage({ issue, ...(values["--source-sha"] ? { sourceSha: values["--source-sha"] } : {}), specPath: values["--spec"], mode: values["--mode"], gitOnly: !!values["--git-only"], stageOnApproval: !!values["--stage-on-approval"], includeBody: !!values["--include-body"], fresh: !!values["--fresh"], reviewed: !!values["--reviewed"], gateHistory, extractionPath: values["--extraction"] || null, root }, deps);
         }
         if (modes[0] === "--confirm")
-            return confirm({ issue, commentId: values["--comment-id"], reviewedPath: values["--reviewed-spec"], reviewCommentId: values["--review-comment-id"], root }, deps);
+            return confirm({ issue, commentId: values["--comment-id"], reviewedPath: values["--reviewed-spec"], reviewCommentId: values["--review-comment-id"], postedComment: values["--posted-comment"], root }, deps);
         return park({ issue, root }, deps);
     };
     const withReceipt = () => {

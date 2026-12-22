@@ -497,7 +497,7 @@ the structure and the evidence recorded for each criterion.
 | `punt-scan FILE` | Separate unresolved decisions that block this change from decisions explicitly deferred. |
 | `prep source --issue ID --description FILE [--root DIR] --json` | Before writing or refreshing a spec, capture the exact issue description locally. Carry its digest and human criteria to attachment. A changed capture invalidates the old binding. |
 | `prep attach --issue ID --spec FILE --mode MODE [--source-sha SHA256] [--reviewed]` | Stage the attachment. Use `--git-only` for a Git-only queue. `--reviewed` checks approval, owner and content. Resolve any `reconcile-tracker-post` before another post. A missing or changed bound source stops staging and confirmation. |
-| `prep attach --issue ID --confirm --comment-id ID [--reviewed-spec FILE --review-comment-id ID]` | Confirm the receipt against the prepared bytes. A reviewed post also needs the reviewed file and evidence comment ID. Use `--park` instead of confirmation when the spec is parked. |
+| `prep attach --issue ID --confirm --comment-id ID [--reviewed-spec FILE --review-comment-id ID [--posted-comment FILE]]` | Confirm with the reviewed post ID and separate evidence ID. If the reviewed bytes changed and you edited the draft in place, save the connector's returned `{id,body}` as JSON and pass `--posted-comment FILE`. The CLI checks the returned data against the staged bytes locally. For a new post, use its new ID. Use `--park` instead of confirmation when the spec is parked. |
 | `spec commit --issue ID --title TEXT --spec FILE --worktree DIR --run-dir DIR` | Commit the builder's view of the captured spec in the issue worktree. |
 | `spec verify --issue ID --spec FILE --worktree DIR` | Compare the spec in the worktree with the expected builder view before grading. |
 
@@ -547,7 +547,7 @@ such as testing or security. `--appetite` takes `low`, `medium`, `high` or
 | Command | What it produces |
 |---|---|
 | `spec-review collate-evidence --dir DIR [--comment]` | Combine all rounds, starting at `round-1.json`. Missing, unreadable or malformed rounds stop collation. Supply `--dispositions FILE` or `--from-judge --spec FILE` to include decisions. Use `--comment` to render the evidence and check stderr to confirm the verdict file was saved. |
-| `spec-review prepare-comment --dir DIR --file FILE [--root DIR]` | Validate a new or carried review comment and save its exact contents. For `ready-to-post`, post the file at `body_path` unchanged. For `posted`, skip the duplicate. For `embed`, append the file to the spec in git-only mode. |
+| `spec-review prepare-comment --dir DIR --file FILE [--root DIR]` | Save a standalone review comment. If a reviewed attachment is pending, confirm its two posts together with `prep attach --confirm --reviewed-spec FILE --comment-id ID --review-comment-id ID`. For `ready-to-post`, post the file at `body_path` unchanged. For `posted`, skip the duplicate. For `embed`, append the file to the spec in git-only mode. |
 | `spec-review confirm-comment --dir DIR --comment-id ID [--root DIR]` | Pass the evidence comment ID returned by the tracker. faff checks the owner and digest before recording the receipt. Pending evidence blocks `prepcheck`. Confirm the spec post separately. |
 | `spec-review extract-evidence [--file FILE]` | Extract the review record carried in the spec or comment. |
 | `spec-review carry-check --before FILE --after FILE` | Detect a missing or changed record after a rewrite. |

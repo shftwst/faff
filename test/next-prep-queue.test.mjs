@@ -113,6 +113,8 @@ test("the normal prep queue uses the batch and retains its per-issue fallback", 
   const prompt = readFileSync(new URL("../plugin/skills/faff-beep-boop/SKILL.md", import.meta.url), "utf8");
   const queue = prompt.slice(prompt.indexOf("### 2. Prep queue build"), prompt.indexOf("### 3. Prep queue drain"));
   assert.match(queue, /faff next prep-queue/);
+  assert.match(queue, /open blocker IDs.*\[\]` if none.*spec:"none".*missing or stale/);
+  assert.match(queue, /issues:\[\{id,status,spec,labels,open_blockers,/);
   assert.match(queue, /Dispatch the returned `prep` IDs/);
   assert.match(queue, /On a batch error with complete observations.+per-issue transition/);
 });

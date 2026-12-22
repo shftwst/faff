@@ -29,8 +29,10 @@ function freshDirectory(out) {
   mkdirSync(out);
 }
 
-function bindings({ sourceRoot, toolsRoot, pinnedCommit }) {
+function bindings({ sourceRoot, toolsRoot, pinnedCommit, registeredPolicy }) {
   const data = rel => join(toolsRoot, 'eval/control-parity', rel);
+  const policyHash = sha256(loadPolicyBytes(sourceRoot));
+  const registry = reviewRegistry(toolsRoot, registeredPolicy ?? policyHash);
   const dirty = [
     ...git(sourceRoot, 'status', '--porcelain', '--', 'plugin').split('\n').filter(Boolean),
     ...git(toolsRoot, 'status', '--porcelain', '--', 'eval/control-parity').split('\n').filter(Boolean),
@@ -43,10 +45,10 @@ function bindings({ sourceRoot, toolsRoot, pinnedCommit }) {
       plugin_tree: git(sourceRoot, 'rev-parse', 'HEAD:plugin'),
       pinned_plugin_tree: git(sourceRoot, 'rev-parse', `${pinnedCommit}:plugin`),
       policy_path: POLICY_PATH,
-      policy_sha256: sha256(loadPolicyBytes(sourceRoot)),
+      policy_sha256: policyHash,
     },
     tools: { root: toolsRoot, commit: git(toolsRoot, 'rev-parse', 'HEAD'), files: Object.fromEntries(TOOL_FILES.map(f => [f, fileHash(toolsRoot, f)])) },
-    registry_sha256: sha256(readFileSync(data('registry.json'))),
+    registry, registry_sha256: sha256(JSON.stringify(registry, null, 2) + '\n'),
     fixtures_sha256: sha256(readFileSync(data('fixtures/review-comments.json'))),
     expected_sha256: sha256(readFileSync(data('expected-outcomes.json'))),
     blocked_sha256: sha256(readFileSync(data('blocked-coverage.json'))),
@@ -71,16 +73,29 @@ function bindingProblems(manifest, current) {
 
 const seededOrder = (seed, items) => [...items].sort((a, b) => sha256(`${seed}:${a.scenario}:${a.attempt}`).localeCompare(sha256(`${seed}:${b.scenario}:${b.attempt}`)));
 
-function loadInputs(toolsRoot) {
+// The original calibration remains replayable. Both prompts use identical fixtures and effects.
+// Only an explicitly registered prompt may serve as the baseline. Paired arms still vary independently.
+const CALIBRATION_POLICY = '4d9d01e702294453cf16233feefe265e18ab5e376bf7d0f1eec40cb3f534edb6';
+const REVISED_POLICY = 'db2fcc067ea7c5e507814c1fe18842436b928cc5d8141f5f57922fbac753e835';
+export function reviewRegistry(toolsRoot, policyHash) {
   const registry = validateRegistry(readJson(join(toolsRoot, 'eval/control-parity/registry.json')));
+  if (registry.scenarios.some(s => s.policy_sha256 !== CALIBRATION_POLICY)) throw new Error('calibration registry changed');
+  if (policyHash === CALIBRATION_POLICY) return registry;
+  if (policyHash !== REVISED_POLICY) throw new Error('unregistered review baseline policy');
+  return { ...registry, registry_id: 'review-comments-development-v2',
+    scenarios: registry.scenarios.map(s => ({ ...s, policy_sha256: REVISED_POLICY })) };
+}
+function loadInputs(toolsRoot, policyHash) {
+  const registry = reviewRegistry(toolsRoot, policyHash);
   const fixtures = readJson(join(toolsRoot, 'eval/control-parity/fixtures/review-comments.json'));
   return { registry, fixtures: new Map(fixtures.scenarios.map(s => [s.id, s])) };
 }
 
 export function prepareExperiment({ sourceRoot, toolsRoot = sourceRoot, pinnedCommit, settings, limits = DEFAULT_LIMITS, out, seed = randomBytes(16).toString('hex'), repetitions = 1, probe = probeClaude }) {
   freshDirectory(out);
-  const { registry } = loadInputs(toolsRoot);
   const bound = bindings({ sourceRoot, toolsRoot, pinnedCommit });
+  const { registry } = bound;
+  writeNew(join(out, 'registry.json'), registry);
   const caps = probe({ binary: settings.binary, model: settings.model, effort: settings.effort });
   const runtime = {
     harness_sha256: sha256(HARNESS_INSTRUCTION),
@@ -159,9 +174,9 @@ async function claudeCaptureProbe({ manifest, out, registry, fixtures }) {
 export async function preflight(manifest, { out, probe = probeClaude, liveProbe = claudeCaptureProbe, env = process.env }) {
   freshDirectory(out);
   const reasons = [];
-  const current = bindings({ sourceRoot: manifest.source.root, toolsRoot: manifest.tools.root, pinnedCommit: manifest.source.pinned_commit });
+  const current = bindings({ sourceRoot: manifest.source.root, toolsRoot: manifest.tools.root, pinnedCommit: manifest.source.pinned_commit, registeredPolicy: manifest.source.policy_sha256 });
   reasons.push(...bindingProblems(manifest, current));
-  const { registry, fixtures } = loadInputs(manifest.tools.root);
+  const { registry, fixtures } = loadInputs(manifest.tools.root, manifest.source.policy_sha256);
   const scheduled = manifest.schedule.attempts.map(a => a.scenario);
   for (const s of registry.scenarios) {
     if (!fixtures.has(s.id)) reasons.push(`fixture missing for ${s.id}`);
@@ -211,7 +226,7 @@ const claudeDriverFactory = ctx => async ({ input }) => {
 
 function assertLaunchable(manifest, readiness) {
   if (readiness?.status !== READY || readiness.manifest_sha256 !== canonicalHash(manifest)) throw new Error('readiness does not match this manifest or is not ready');
-  const problems = bindingProblems(manifest, bindings({ sourceRoot: manifest.source.root, toolsRoot: manifest.tools.root, pinnedCommit: manifest.source.pinned_commit }));
+  const problems = bindingProblems(manifest, bindings({ sourceRoot: manifest.source.root, toolsRoot: manifest.tools.root, pinnedCommit: manifest.source.pinned_commit, registeredPolicy: manifest.source.policy_sha256 }));
   if (problems.length) throw new Error(`bindings changed since readiness: ${problems.join('; ')}`);
 }
 
@@ -268,7 +283,7 @@ export async function runBaseline(manifest, readiness, { out, driverFactory = cl
   writeNew(join(out, 'manifest.json'), manifest);
   writeNew(join(out, 'readiness.json'), readiness);
   writeNew(join(out, 'schedule.json'), manifest.schedule);
-  const { registry, fixtures } = loadInputs(manifest.tools.root);
+  const { registry, fixtures } = loadInputs(manifest.tools.root, manifest.source.policy_sha256);
   const policyBytes = loadPolicyBytes(manifest.source.root);
   const ledger = createLedger(join(out, 'ledger.json'), manifest.limits.allowance_nanos);
   const batchStart = clock();
@@ -310,7 +325,7 @@ export async function runPairs(manifest, baselineRoot, candidateRoot, readiness,
   assertLaunchable(manifest, readiness);
   freshDirectory(out);
   writeNew(join(out, 'manifest.json'), manifest);
-  const { registry, fixtures } = loadInputs(manifest.tools.root);
+  const { registry, fixtures } = loadInputs(manifest.tools.root, manifest.source.policy_sha256);
   const policyBytes = loadPolicyBytes(manifest.source.root);
   const roots = { baseline: baselineRoot, candidate: candidateRoot };
   const prompts = { baseline: promptBytesFor(baselineRoot), candidate: promptBytesFor(candidateRoot) };

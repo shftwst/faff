@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DEFAULT_LIMITS, ALLOWED_TOOLS, HARNESS_TOOLS, HARNESS_INSTRUCTION } from '../eval/control-parity/claude-driver.mjs';
 import { evaluateCapture, preflight, prepareExperiment, runBaseline, runPairs } from '../eval/control-parity/run.mjs';
+import { sha256 } from '../eval/control-parity/schema.mjs';
 import { loadPolicyBytes } from '../eval/control-parity/tracker.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -49,7 +50,10 @@ const prepared = () => {
 const ready = async ({ manifest, repo }, extra = {}) => preflight(manifest, { out: tmpOut('preflight'), probe: fakeProbe, liveProbe: async () => goodCapture(repo.dir), env, ...extra });
 
 test('prepare binds source, tools, fixtures, settings and a seeded schedule covering every required case', () => {
-  const { manifest, repo } = prepared();
+  const { manifest, repo, manifestPath } = prepared();
+  const registry = readFileSync(join(dirname(manifestPath), 'registry.json'));
+  assert.equal(sha256(registry), manifest.registry_sha256);
+  assert.equal(JSON.parse(registry).registry_id, 'review-comments-development-v2');
   assert.equal(manifest.source.commit, repo.pinned);
   assert.equal(manifest.source.pinned_commit, repo.pinned);
   assert.match(manifest.source.policy_sha256, /^[a-f0-9]{64}$/);
@@ -161,6 +165,25 @@ test('a clean scripted baseline completes and writes an arm the comparator accep
   const arm = JSON.parse(readFileSync(join(out, 'run.json'), 'utf8'));
   assert.equal(arm.traces.length, 5);
   for (const f of ['manifest.json', 'readiness.json', 'schedule.json', 'report.json', 'ledger.json']) assert.ok(existsSync(join(out, f)), f);
+});
+
+test('the original calibration runs unchanged and an unknown baseline fails before a probe', async () => {
+  const repo = makeRepo();
+  const historical = readFileSync(join(ROOT, 'verification/experiments/2026-11-14-controlled-skill-runs/review-comment-source.md'), 'utf8');
+  const file = 'plugin/skills/faff/references/review.md';
+  commitChange(repo.dir, file, s => s.replace(loadPolicyBytes(repo.dir).toString('utf8'), () => historical));
+  const prepare = (out, probe) => prepareExperiment({
+    sourceRoot: repo.dir, pinnedCommit: git(repo.dir, 'rev-parse', 'HEAD'), settings: SETTINGS, out, probe,
+  });
+  const out = tmpOut('v1');
+  const manifest = prepare(out, fakeProbe);
+  const saved = readFileSync(join(out, 'registry.json'));
+  assert.deepEqual(saved, readFileSync(join(ROOT, 'eval/control-parity/registry.json')));
+  assert.equal(sha256(saved), manifest.registry_sha256);
+  const report = await runBaseline(manifest, await ready({ manifest, repo }), { out: tmpOut('original'), driverFactory: scripted() });
+  assert.equal(report.status, 'calibration_complete');
+  commitChange(repo.dir, file, s => s.replace('Never delete', 'Always delete'));
+  assert.throws(() => prepare(tmpOut('unknown'), () => assert.fail('unexpected probe')), /unregistered/);
 });
 
 test('a failed obligation and an incomplete attempt stay in the denominator, and a stop ends the batch', async () => {

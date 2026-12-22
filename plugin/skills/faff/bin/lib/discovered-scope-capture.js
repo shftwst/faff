@@ -17,8 +17,11 @@ const flags = { "--facts": { arity: 1 }, "--run": { arity: 1 }, "--skill": { ari
 function text(v) {
     return typeof v === "string" && v.trim().length > 0;
 }
+function record(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+}
 function entry(facts) {
-    if (!facts || typeof facts !== "object" || Array.isArray(facts) ||
+    if (!record(facts) ||
         Object.keys(facts).some(k => !["title", "command", "step", "observed", "expected"].includes(k))) {
         throw new Error("expected a defect object with title, command or step, observed and optional expected");
     }
@@ -41,7 +44,6 @@ function entry(facts) {
         relationship: "none", gate_defect: false, containment: null, priority,
     };
 }
-// A missing run permits the standalone log. An unsafe path must never silently redirect a write.
 function directory(root, segments, create) {
     let dir = root;
     for (const part of segments) {
@@ -51,7 +53,7 @@ function directory(root, segments, create) {
                 fs.mkdirSync(dir, { mode: 0o700 });
             }
             catch (e) {
-                if (e.code !== "EEXIST")
+                if (!record(e) || e.code !== "EEXIST")
                     throw e;
             }
         }
@@ -99,8 +101,7 @@ function append(file, item) {
             fs.linkSync(file, preserved);
         }
     }
-    if (entries.some(row => row && typeof row === "object" && "title" in row && row.title === item.title &&
-        "source_ref" in row && row.source_ref === item.source_ref)) {
+    if (entries.some(row => record(row) && row.title === item.title && row.source_ref === item.source_ref)) {
         return { path: relative(file), recorded: false };
     }
     const temp = file + ".tmp-" + randomUUID();

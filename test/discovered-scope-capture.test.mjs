@@ -159,5 +159,87 @@ test("a linked worktree records against the named run in the main checkout", t =
   const tree = join(outer, "work");
   mkdirSync(join(main, ".faff/runs/r1"), { recursive: true });
   assert.equal(join(tree, capture(tree).path), join(main, relative));
+  assert.equal(join(tree, capture(tree, build, worker).path), join(main, issueFile));
   assert.equal(read(main).length, 1);
+});
+
+const build = {
+  title: "Repair the batch path", description: "The separate batch API still returns negative counts.",
+  source: "build", source_ref: "retry-parity.test.js", confidence: "concrete", relationship: "blocked-by",
+};
+const worker = [...argv.slice(0, 5), "graft", "--issue", "KIT-17", "--run", "r1"];
+const issueFile = ".faff/runs/r1/KIT-17/discovered-scope.json";
+
+test("graft records the observation once without deciding containment or filing", t => {
+  const root = fixture(t);
+  const r = capture(root, build, worker);
+  assert.deepEqual(r, { path: issueFile, recorded: true });
+  assert.equal(capture(root, { ...build, gate_defect: false }, worker).recorded, false);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, issueFile))), [
+    { ...build, gate_defect: false, containment: null, priority: "medium" },
+  ]);
+  assert.deepEqual(readdirSync(join(root, ".faff/runs/r1")), ["KIT-17"]);
+  const run = join(root, ".faff/runs/r1");
+  const returned = spawnSync(process.execPath, [cli, "graft", "return-fields", "--issue", "KIT-17", "--run-dir", run],
+    { cwd: root, encoding: "utf8" });
+  assert.equal(returned.status, 0, returned.stderr);
+  const scope = JSON.parse(returned.stdout).discovered_scope;
+  assert.equal(scope.concrete, 1);
+  assert.equal(scope.vague, 0);
+  assert.equal(scope.path, issueFile);
+});
+
+test("graft preserves different findings at the same source and computes only concrete priorities", t => {
+  const root = fixture(t);
+  const examples = [
+    [{ relationship: "blocker" }, "high"],
+    [{ relationship: "peer" }, "low"],
+    [{ source: "review", relationship: "none" }, "medium"],
+    [{ source: "ci-triage", relationship: "none" }, "high"],
+    [{ source: "post-merge" }, "high"],
+    [{ gate_defect: true }, "high"],
+    [{ gate_defect: true, confidence: "vague" }, "absent"],
+    [{ description: "Batch tests miss a boundary case." }, "medium"],
+  ];
+  for (const [facts] of examples) assert.equal(capture(root, { ...build, ...facts }, worker).recorded, true);
+  const rows = JSON.parse(readFileSync(join(root, issueFile)));
+  assert.deepEqual(rows, examples.map(([fields, priority]) => ({ ...build, gate_defect: false, ...fields, containment: null, priority })));
+});
+
+test("graft requires an issue and rejects invalid run paths and the orchestrator lane", t => {
+  const root = fixture(t);
+  for (const id of ["../oops", "..", ".", "x/y", "a\\b", "a\nb", "orchestrator", "ORCHESTRATOR", ""]) {
+    assert.equal(call(root, build, [...worker.slice(0, 7), id, "--run", "r1"]).status, 2, id);
+  }
+  for (const a of [worker.slice(0, 6), [...worker.slice(0, -1), "missing"], [...argv, "--issue", "KIT-17"]]) {
+    assert.equal(call(root, a.includes("graft") ? build : problem, a).status, 2);
+  }
+  assert.deepEqual(readdirSync(join(root, ".faff/runs/r1")), []);
+  assert.deepEqual(readdirSync(join(root, ".faff")), ["runs"]);
+});
+
+test("graft validates the worker's decisions and rejects filing instructions", t => {
+  const root = fixture(t);
+  for (const change of [
+    { title: " " }, { description: 42 }, { source_ref: null }, { confidence: "maybe" },
+    { source: "orchestrator" }, { source: "chain-gap" }, { relationship: "parent" },
+    { priority: "high" }, { containment: "contained" }, { gate_defect: "false" }, { command: "other" },
+  ]) {
+    assert.equal(call(root, { ...build, ...change }, worker).status, 2, JSON.stringify(change));
+  }
+  assert.equal(call(root, problem, worker).status, 2);
+  assert.equal(call(root, build, argv).status, 2);
+  assert.deepEqual(readdirSync(join(root, ".faff/runs/r1")), []);
+});
+
+test("standalone graft uses the dated issue log and refuses a linked issue directory", t => {
+  const root = fixture(t);
+  const { path } = capture(root, build, worker.slice(0, -2));
+  assert.match(path, /^\.faff\/logs\/\d{4}-\d\d-\d\d\/\d{6}-graft-KIT-17-discovered-scope\.json$/);
+  assert.equal(JSON.parse(readFileSync(join(root, path)))[0].source, "build");
+  const other = join(root, "other");
+  mkdirSync(other);
+  symlinkSync(other, join(root, ".faff/runs/r1/KIT-17"));
+  assert.equal(call(root, build, worker).status, 2);
+  assert.deepEqual(readdirSync(other), []);
 });

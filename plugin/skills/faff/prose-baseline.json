@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "files": {
-    "faff-beep-boop/SKILL.md": 101084,
+    "faff-beep-boop/SKILL.md": 100880,
 
     "faff-graft/SKILL.md": 82797,
 
@@ -39,7 +39,7 @@
 
     "faff/references/kernel.md": 46016,
 
-    "faff/references/l4.md": 23487,
+    "faff/references/l4.md": 23447,
 
     "faff/references/methodology.md": 10782,
 
@@ -57,7 +57,7 @@
 
     "faffter-dark-authoring-adaptors/SKILL.md": 7709,
 
-    "faffter-dark-concurrency-parallel/SKILL.md": 17948,
+    "faffter-dark-concurrency-parallel/SKILL.md": 17917,
 
     "faffter-dark-methodology-agile-delivery/SKILL.md": 24456,
 
@@ -69,7 +69,7 @@
 
     "faffter-noon-architecture/SKILL.md": 4428,
 
-    "faffter-noon-concurrency-sequential/SKILL.md": 9239,
+    "faffter-noon-concurrency-sequential/SKILL.md": 9189,
 
     "faffter-noon-env-code-interface/SKILL.md": 9140,
 

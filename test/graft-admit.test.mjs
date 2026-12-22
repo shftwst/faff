@@ -666,6 +666,11 @@ for (const source of ["discovered", "split", "chain-gap"]) {
     const markerFile = join(root, ".faff", "provenance", issue + ".json");
     const before = readFileSync(markerFile, "utf8");
     assert.equal(cli(root, args, ctx).code, 0);
+    const receipt = events(runDir).at(-1);
+    const repeat = cli(root, ["events", "append", "--run", RUN_ID], ctx,
+      JSON.stringify({ phase: "run", type: "discovered-scope-filed", issue, data: { source: "contained" } }));
+    assert.equal(repeat.code, 0, repeat.err);
+    assert.deepEqual(JSON.parse(repeat.out), receipt);
     assert.equal(readFileSync(markerFile, "utf8"), before);
     assert.equal(events(runDir).filter(e => e.type === "discovered-scope-filed" && e.issue === issue).length, 1);
     assert.equal(cli(root, ["eligible", "--issue", issue], ctx).out, "true");

@@ -53,13 +53,15 @@ function mkRoot(prefix) {
 }
 
 // One `faff events append` child, resolved with its exit code.
-function appendOnce(root) {
+function appendOnce(root, filing) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [CLI, "events", "append", "--run", "RUN-C", "--ts", "t"], { cwd: root });
-    child.stdin.end(JSON.stringify({ phase: "run", type: "budget-checkpoint" }));
-    let err = "";
+    const time = filing ? [] : ["--ts", "t"];
+    const child = spawn(process.execPath, [CLI, "events", "append", "--run", "RUN-C", ...time], { cwd: root });
+    child.stdin.end(JSON.stringify(filing ?? { phase: "run", type: "budget-checkpoint" }));
+    let out = "", err = "";
+    child.stdout.on("data", (d) => { out += d; });
     child.stderr.on("data", (d) => { err += d; });
-    child.on("close", (code) => resolve({ code, err }));
+    child.on("close", (code) => resolve({ code, err, out }));
     child.on("error", () => resolve({ code: 1, err: "spawn-error" }));
   });
 }
@@ -67,6 +69,20 @@ function appendOnce(root) {
 function readRecords(log) {
   return readFileSync(log, "utf8").split("\n").filter((l) => l.trim() !== "").map((l) => JSON.parse(l));
 }
+
+test("concurrent contained-filing retries all return the same receipt", async () => {
+  const { root, log } = mkRoot("events-filing-");
+  try {
+    const filing = { phase: "run", type: "discovered-scope-filed", issue: "EX-1", data: { source: "contained" } };
+    const results = await Promise.all(Array.from({ length: 8 }, () => appendOnce(root, filing)));
+    const rows = readRecords(log);
+    assert.equal(rows.length, 1);
+    for (const { code, out, err } of results) {
+      assert.equal(code, 0, err);
+      assert.deepEqual(JSON.parse(out), rows[0]);
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
 
 // --- Scenario: concurrent mint uniqueness (the headline objective) -----------
 test("16 concurrent append processes × 5 events → 80 records, seq exactly 0..79, no duplicate", async () => {

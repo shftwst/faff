@@ -386,23 +386,20 @@ Legacy runs: use `--declare` with `{live_status,review_state,tracker_transition}
 
 ### Discovered scope (record, never file)
 
-Record separable follow-ups, untracked prerequisites and out-of-scope review findings. Fix in-PR findings through review `fail`; flag unverifiable ACs for human verification. Record vague impressions as `confidence: vague` for surfacing only. Graft never creates backlog tickets. The orchestrator files after the autonomous build pass or through interactive Step 12.
+At build (7), review (9), or Step 10's `verified-fail`, `main-was-red` park or flaky quarantine threshold, record separable work as you find it. Include a named follow-up or prerequisite with no ticket even when the spec already mentions it. Skip work already tracked, fixes for this PR (`fail` and revise) and unverifiable ACs (flag for human verification). Record vague impressions too, with `confidence: vague` for awareness only. Never file them.
 
-Append one array entry per finding to `.faff/runs/<run-id>/ISSUE-XX/discovered-scope.json` (outside beep-boop: `.faff/logs/YYYY-MM-DD/HHMMSS-graft-ISSUE-XX-discovered-scope.json`). Capture at build (Step 7), review (Step 9), post-merge `verified-fail`, or CI triage on a `main-was-red` park or a flaky signature crossing its quarantine threshold. Recording never blocks, loops or parks the build.
+For each finding run `faff discovered-scope-capture --skill graft --issue <ISSUE> --run <run-id> --facts -` with one JSON object on stdin, omitting `priority` and `containment`. Outside beep-boop omit `--run` for the dated issue log. Use these fields.
 
-```json
-{ "title": "...", "description": "...", "relationship": "blocker|blocked-by|peer|none",
-  "source": "build|review|post-merge|ci-triage|orchestrator", "source_ref": "spec line / review finding / post-merge-verification.json / ci-triage.json", "confidence": "concrete|vague",
-  "containment": "contained|outward-new-root|outward-self-intake|null",
-  "gate_defect": false, "priority": "high|medium|low|absent" }
-```
+- `title`, `description`, `source_ref` (spec line, finding or evidence path), `source` (`build|review|post-merge|ci-triage`), `confidence` (`concrete|vague`).
+- `relationship` to this PR (`blocker` must land first, `blocked-by` follows, `peer` parallel, `none` independent).
+- `"gate_defect": false` unless a faff gate or evidence check wrongly passed, parked or merged. An ordinary regression alone never qualifies.
 
-- `relationship` is relative to this issue: `blocker` lands first, `blocked-by` follows this PR, `peer` runs in parallel in the same workstream, `none` is independent.
-- Set `source` to the capture step; only beep-boop emits `orchestrator`. Leave `containment` null for the orchestrator. An out-of-subtree parent (`outward-new-root`) is surface-only; only the default-off self-hosting `outward-self-intake` lane may file outward, into Backlog.
-- Set `gate_defect: true` only for a faff gate/evidence check that wrongly passed, parked or merged. For a real post-merge regression, graft records `gate_defect: false, containment: null`; the orchestrator files it. This judgement is independent of relationship.
-- Store stdout of `faff discovered-scope-priority --relationship <relationship> --source <source> [--gate-defect]`. Post-merge/CI regressions already route high. Use `absent` for vague findings, CLI failure or legacy missing priority.
+The CLI sets both omitted fields and appends to `.faff/runs/<run-id>/<ISSUE>/discovered-scope.json` or the dated log with `containment: null` and `"priority": "high|medium|low|absent"`. Vague, legacy or unclassified items have absent priority. Surface any preserved path or recording failure with the finding. Never block, loop or park for capture.
 
-**The priority-reason comment.** Beep-boop §10, interactive graft Step 12 and tidy's chain-gap filing use the same priority table. For a present priority, set High=2, Medium=3 or Low=4 at ticket creation alongside status/relationship/provenance. Post one write-once comment (never edited or re-posted): `*Agent-written via <filing skill>.*`, `**Priority: <High|Medium|Low>**` and **Found:**/**Rule:**/**Changes it:** lines giving the finding, matched condition and what would change the tier. For `absent`, omit tracker priority and comment.
+- Containment stays `null` for graft; the orchestrator stamps it. An out-of-subtree parent (`outward-new-root`) is surface-only; only the default-off self-hosting `outward-self-intake` lane may file outward, into Backlog.
+- A real post-merge regression is recorded with `gate_defect: false`; the orchestrator files it.
+
+Beep-boop §10 owns containment and filing. Interactive graft needs Step 12 consent. Set a present priority on create (high 2, medium 3, low 4), then post **The priority-reason comment** once (write-once, never edited or re-posted). Use `*Agent-written via <filing skill>.*`, `**Priority: <High|Medium|Low>**` and **Found:**/**Rule:**/**Changes it:** lines for the finding, matched rule and what would change priority. Absent means no priority or comment.
 
 **Step 10: Merge-confidence gate**
 

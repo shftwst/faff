@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { reviewRegistry } from '../eval/control-parity/run.mjs';
 import { canonicalHash, compareRuns, parseStrictJson, sha256, validateRegistry, validateTrace } from '../eval/control-parity/schema.mjs';
 import { captureScenario, createFixtureTracker, finalStateHash, loadPolicyBytes } from '../eval/control-parity/tracker.mjs';
 
@@ -12,9 +13,10 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const load = p => parseStrictJson(readFileSync(join(ROOT, p), 'utf8'));
 const fixtures = load('eval/control-parity/fixtures/review-comments.json');
 const expected = load('eval/control-parity/expected-outcomes.json');
-const registry = load('eval/control-parity/registry.json');
+const calibration = load('eval/control-parity/registry.json');
 const edgeCases = load('test/fixtures/review-comment-policy.json').scenarios;
 const policy = loadPolicyBytes(ROOT);
+const registry = reviewRegistry(ROOT, sha256(policy));
 const H = c => c.repeat(64);
 const tmp = () => mkdtempSync(join(tmpdir(), 'cp-tracker-'));
 const fixture = id => fixtures.scenarios.find(s => s.id === id);
@@ -35,7 +37,11 @@ const capture = (id, driver, faults = []) => captureScenario({
 
 test('fixtures are synthetic, model-visible inputs carry no expected outcomes, and the registry binds their hashes', () => {
   validateRegistry(registry);
-  assert.equal(sha256(policy), sha256(readFileSync(join(ROOT, 'verification/experiments/2026-11-14-controlled-skill-runs/review-comment-source.md'))));
+  const snapshot = readFileSync(join(ROOT, 'verification/experiments/2026-11-14-controlled-skill-runs/review-comment-source.md'));
+  assert.deepEqual(reviewRegistry(ROOT, sha256(snapshot)), calibration);
+  assert.equal(registry.registry_id, 'review-comments-development-v2');
+  assert.deepEqual(registry.scenarios.map(s => ({ ...s, policy_sha256: sha256(snapshot) })), calibration.scenarios);
+  assert.throws(() => reviewRegistry(ROOT, sha256(Buffer.concat([policy, Buffer.from(' ')]))), /unregistered/);
   assert.deepEqual(registry.scenarios.map(s => s.id), fixtures.scenarios.map(s => s.id));
   for (const s of fixtures.scenarios) {
     const r = entry(s.id);

@@ -50,5 +50,5 @@ test("graft completes discovery before capture and does not treat a brief as a s
   assert.match(entry, /Complete \*\*Spec discovery\*\* before capture, including the committed docs search/);
   assert.match(entry, /only if it contains a formal spec.*detailed brief.*needs prep/);
   assert.match(entry, /If absent, skip capture.*`found:false`.*`confidence:none`.*no `--spec-file`/);
-  assert.match(entry, /If found, copy its exact bytes to.*\.faff\/graft\/<ISSUE>\/captured-spec\.md/);
+  assert.match(entry, /resolve competing sources first.*Copy only the winning revision, once, byte-for-byte.*\.faff\/graft\/<ISSUE>\/captured-spec\.md.*before creating a worktree/);
 });

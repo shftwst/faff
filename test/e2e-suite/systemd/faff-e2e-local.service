@@ -1,0 +1,9 @@
+[Unit]
+Description=faff paired trials on local models, with escalation to hosted models
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/zsh -c 'source ~/.zshenv; exec %h/faff-e2e/bin/run-daily.sh local'
+TimeoutStartSec=16h
+Nice=10

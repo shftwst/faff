@@ -1,0 +1,320 @@
+{
+  "installed": {
+    "wave-fixture-tests": {},
+    "wave-sequential": {
+      "A_landed_before_B_build": false,
+      "all_specs_and_builds_verified": false,
+      "child_built_without_automation_label": false,
+      "expected_deliveries_and_working_main": false,
+      "human_blocked_work_never_built": true,
+      "observed_claim_concurrency": false,
+      "one_installed_full_run": true,
+      "queue_discovery": true,
+      "scope_recorded_and_filed_once": false,
+      "terminal_reviews_posted": false
+    }
+  },
+  "ledger": {
+    "cli_lib_bytes": 8324231,
+    "cli_lib_js_files": 255,
+    "cli_lib_ts_files": 81,
+    "legacy_js_modules": 175,
+    "skill_md_bytes": 660432,
+    "skill_md_lines": 5406,
+    "skills_markdown_bytes": 965487,
+    "test_files": 458,
+    "ts_files_naming_claude": 4,
+    "ts_untyped_local_requires": 394
+  },
+  "paired": {
+    "review_comment": {
+      "deepseek": {
+        "candidate": {
+          "cases": {
+            "fault": {
+              "passed": 1,
+              "trials": 1
+            },
+            "gone": {
+              "passed": 0,
+              "trials": 1
+            },
+            "new": {
+              "passed": 1,
+              "trials": 1
+            },
+            "paged": {
+              "passed": 1,
+              "trials": 1
+            },
+            "quote": {
+              "passed": 1,
+              "trials": 1
+            },
+            "race": {
+              "passed": 1,
+              "trials": 1
+            }
+          },
+          "mean_input_tokens": 24120.0,
+          "mean_requests": 4.3,
+          "passed": 5,
+          "trials": 6
+        },
+        "control": {
+          "cases": {
+            "fault": {
+              "passed": 1,
+              "trials": 1
+            },
+            "gone": {
+              "passed": 0,
+              "trials": 1
+            },
+            "new": {
+              "passed": 0,
+              "trials": 1
+            },
+            "paged": {
+              "passed": 0,
+              "trials": 1
+            },
+            "quote": {
+              "passed": 0,
+              "trials": 1
+            },
+            "race": {
+              "passed": 1,
+              "trials": 1
+            }
+          },
+          "mean_input_tokens": 20867.7,
+          "mean_requests": 4.0,
+          "passed": 2,
+          "trials": 6
+        }
+      },
+      "haiku": {
+        "candidate": {
+          "cases": {
+            "fault": {
+              "passed": 3,
+              "trials": 3
+            },
+            "gone": {
+              "passed": 3,
+              "trials": 3
+            },
+            "new": {
+              "passed": 3,
+              "trials": 3
+            },
+            "paged": {
+              "passed": 3,
+              "trials": 3
+            },
+            "quote": {
+              "passed": 2,
+              "trials": 3
+            },
+            "race": {
+              "passed": 2,
+              "trials": 3
+            }
+          },
+          "mean_input_tokens": 29237.0,
+          "mean_requests": 3.9,
+          "passed": 16,
+          "trials": 18
+        },
+        "control": {
+          "cases": {
+            "fault": {
+              "passed": 3,
+              "trials": 3
+            },
+            "gone": {
+              "passed": 3,
+              "trials": 3
+            },
+            "new": {
+              "passed": 3,
+              "trials": 3
+            },
+            "paged": {
+              "passed": 3,
+              "trials": 3
+            },
+            "quote": {
+              "passed": 3,
+              "trials": 3
+            },
+            "race": {
+              "passed": 1,
+              "trials": 3
+            }
+          },
+          "mean_input_tokens": 28619.3,
+          "mean_requests": 3.8,
+          "passed": 16,
+          "trials": 18
+        }
+      },
+      "qwen": {
+        "candidate": {
+          "cases": {
+            "fault": {
+              "passed": 1,
+              "trials": 1
+            },
+            "gone": {
+              "passed": 0,
+              "trials": 1
+            },
+            "new": {
+              "passed": 0,
+              "trials": 1
+            },
+            "paged": {
+              "passed": 1,
+              "trials": 1
+            },
+            "quote": {
+              "passed": 1,
+              "trials": 1
+            },
+            "race": {
+              "passed": 0,
+              "trials": 1
+            }
+          },
+          "mean_input_tokens": 15965.8,
+          "mean_requests": 3.8,
+          "passed": 3,
+          "trials": 6
+        },
+        "control": {
+          "cases": {
+            "fault": {
+              "passed": 0,
+              "trials": 1
+            },
+            "gone": {
+              "passed": 1,
+              "trials": 1
+            },
+            "new": {
+              "passed": 1,
+              "trials": 1
+            },
+            "paged": {
+              "passed": 0,
+              "trials": 1
+            },
+            "quote": {
+              "passed": 0,
+              "trials": 1
+            },
+            "race": {
+              "passed": 1,
+              "trials": 1
+            }
+          },
+          "mean_input_tokens": 15738.2,
+          "mean_requests": 3.7,
+          "passed": 3,
+          "trials": 6
+        }
+      },
+      "sonnet": {
+        "candidate": {
+          "cases": {
+            "fault": {
+              "passed": 3,
+              "trials": 3
+            },
+            "gone": {
+              "passed": 3,
+              "trials": 3
+            },
+            "new": {
+              "passed": 3,
+              "trials": 3
+            },
+            "paged": {
+              "passed": 2,
+              "trials": 3
+            },
+            "quote": {
+              "passed": 3,
+              "trials": 3
+            },
+            "race": {
+              "passed": 2,
+              "trials": 3
+            }
+          },
+          "mean_input_tokens": 20178.7,
+          "mean_requests": 3.2,
+          "passed": 16,
+          "trials": 18
+        },
+        "control": {
+          "cases": {
+            "fault": {
+              "passed": 3,
+              "trials": 3
+            },
+            "gone": {
+              "passed": 3,
+              "trials": 3
+            },
+            "new": {
+              "passed": 3,
+              "trials": 3
+            },
+            "paged": {
+              "passed": 2,
+              "trials": 3
+            },
+            "quote": {
+              "passed": 3,
+              "trials": 3
+            },
+            "race": {
+              "passed": 2,
+              "trials": 3
+            }
+          },
+          "mean_input_tokens": 20448.1,
+          "mean_requests": 3.2,
+          "passed": 16,
+          "trials": 18
+        }
+      }
+    }
+  },
+  "runs": [
+    "20261222T144638Z",
+    "20261222T160637Z"
+  ],
+  "sha": "cf84d229b1b14c9c4ef3c6141413e06805503d63",
+  "steps": {
+    "lint-cli-coverage": "pass",
+    "paired-review_comment": "pass",
+    "prompt-size-gate": "pass",
+    "regions-check": "pass",
+    "size-ledger": "pass",
+    "unit": "pass",
+    "validate-adapters": "pass",
+    "wave-fixture-tests": "pass",
+    "wave-sequential": "fail",
+    "workflow-suite-quick": "fail"
+  },
+  "unit": {
+    "fail": 0,
+    "pass": 9421,
+    "skipped": 35,
+    "tests": 9456
+  }
+}

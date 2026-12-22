@@ -1,0 +1,9 @@
+[Unit]
+Description=faff daily e2e suite against origin/main
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/zsh -c 'source ~/.zshenv; exec %h/faff-e2e/bin/run-daily.sh'
+TimeoutStartSec=16h
+Nice=10

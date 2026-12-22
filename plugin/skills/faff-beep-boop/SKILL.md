@@ -216,7 +216,7 @@ Run once over the build queue. See _Conflict analysis_ below.
 
 ### 6. Build pass
 
-Hand the conflict-analysis partition to the **`concurrency` slot** (see _Build-pass execution_ below), which drives the `faff-graft` skill in autonomous mode per issue — sequentially by default, or concurrently when the parallel executor is configured — respecting the partition (independents in parallel where the executor supports it, serial within collision groups). **Annotate each partition entry with the spec's already-read `confidence` and `build-tier`** — the same ratings the routing verdict above read, so no new tracker read — so the executor resolves each unit's `build` dispatch lane with no config check. Independents are ordered per the configured methodology's `pick-ordering` (gateway → **Ordering & judgement delegation**); beep-boop states no ordering of its own. The thematic default supplies priority + chainable unlock value when no methodology is set; an opinionated lens supplies its own (value × risk × dep-aware).
+Give the **`concurrency` slot** the partition and each spec’s `confidence` and `build-tier` from routing. Resolve the `build` lane without rereading the tracker or checking config. Follow _Build-pass execution_ for autonomous `faff-graft` per issue. Serialise collision groups. Run independents sequentially by default or concurrently with the parallel executor. Order independents by the methodology’s `pick-ordering` (gateway → **Ordering & judgement delegation**). With no methodology, use the thematic default of priority and chainable unlock value. An opinionated lens supplies its own order (value × risk × dep-aware).
 
 ### 7. Wave drain
 
@@ -412,7 +412,7 @@ Emit the transitions below even under `logging: essential`. Pipe `{phase, type, 
 | Tidy pass returns (step 1) | `tidy` / `tidy-done` | **yes** |
 | Issue admitted (final call emits this) | `run` / `issue-admitted` (issue) | no |
 | Prep (step 3 emits both) | `prep` / `prep-start` · `prep-done` (issue) | done: **yes**; start: no |
-| Graft subagent dispatched (step 6) | `build` / `build-start` (issue) | no |
+| Graft dispatch (step 6) | `build` / `build-start` per issue. `dispatch prepare-build --record-start` owns the first single dispatch. See **Build worker prompt** for chains and retries. | no |
 | Graft subagent returns its token | `build` / `issue-outcome` (issue, `data.outcome`, quality fields below) | **yes** |
 | Discovered-scope ticket filed (steps 7 / 8.0 / 10 — the shared filing mechanism) | `run` / `discovered-scope-filed` | no |
 | Budget checkpoint | `run` / `budget-checkpoint` (`data` = `BudgetState`) | **yes** |

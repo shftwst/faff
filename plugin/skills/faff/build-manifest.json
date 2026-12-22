@@ -26,7 +26,7 @@
     "bin/lib/decision-policy.ts": "bdae9ebbaf8b55c1434c6d5e2e19f1e242e73399cd1a470a823faadc2a5edc85",
     "bin/lib/dependency-readiness.ts": "6df5e26b55a25e1a6c37b09ee8ec3512242600cad8151da5c7af8b94aac67f68",
     "bin/lib/discovered-scope-plan.ts": "a992a466ae17f4f54a3e990e90206d072950a1e5682ed99fab403da4f48efaa1",
-    "bin/lib/dispatch-prepare.ts": "37dadfc37c4e3e5a99eaa960ffb36c8bb60137441d695ed15fe28be9612fca10",
+    "bin/lib/dispatch-prepare.ts": "c7b8613ac3bca8ed9e707a3e9d5280c1a368fe9a7dc5a0679834a523552ed16f",
     "bin/lib/dispatch-producer.ts": "74c27ce26fea4ded0ca0c1eeeb91bafe9f2da7c0f66a16b47b9aa1465d570e87",
     "bin/lib/dispatch-verify.ts": "edc598e12d33556d9f9cd02dd1fec78ef33667391d01c9c9cc49505e16afb2f1",
     "bin/lib/gates-progress.ts": "1b6a6a24ee5c19de679f18d85defef0871e8dcaef0a140f854e19a2001fc8394",
@@ -109,7 +109,7 @@
     "bin/lib/decision-policy.js": "f734a0f4a670ebd738bf476e0b5c9c9f6a44c59c1dafca1c5d31c3bb33a43095",
     "bin/lib/dependency-readiness.js": "c4b3da511e948d37bdfb8b5f7342ecb9900e48c14ff45cb31a1060a6434ecfd2",
     "bin/lib/discovered-scope-plan.js": "100746087b3fe592c5be198188a598de904b266dc8af9815d9753e4d1bfc60f4",
-    "bin/lib/dispatch-prepare.js": "a382e1518fb31b6e4fc1e242369f6889fa260349383083ffd73ea00bebb5eae7",
+    "bin/lib/dispatch-prepare.js": "22ee3bed6f5fc47d05a5eb0996d12e7ddb748cf54d5fccee6fe394ab31e8d715",
     "bin/lib/dispatch-producer.js": "b2c5f8c46233fd6e0343a43871444502d6a90c04a0b2abf9288cc68bca67cb10",
     "bin/lib/dispatch-verify.js": "e6690738c8184e89b3e7042da69a6d9ba3fe24d2c6291853f1d5a8d6325fa5dc",
     "bin/lib/gates-progress.js": "403f7af8db98e136131c60f71d9321156ab240e08556e1961d51bd52d34a3ba9",
@@ -178,5 +178,5 @@
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "7e5dabc1d511388f31cd04af7fdbff97691b54d7101b9fa4646d5f357d86a55e"
+  "output_digest": "ebc5d1ca9c9608ae67ef6fc8abda260da61705c8791f9fe8be375df334f1ef62"
 }

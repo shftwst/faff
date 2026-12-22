@@ -32,7 +32,7 @@ Dispatch one Agent/Task per independent issue or ordered collision chain. Refill
 
 On a Sentry corrective re-dispatch only, run `faff corrective check --run-dir <run_dir> --issue <issue>` first. A mandate of `empty` or `indeterminate` parks the unit. Attach the verified `constraints` to the returned BuildDispatch only for `disposition:"trusted"` with `mandate:"narrowed"`. Omit constraints for channel-D or absent correction.
 
-Run `faff dispatch prepare-build --executor parallel` and apply **Build worker prompt** in `faff/references/l4.md`, including its foreground-to-terminal clause. Set `run_in_background: true` on the Agent/Task call itself. Foreground applies inside the worker.
+Apply **Build worker prompt** (foreground-to-terminal) in `faff/references/l4.md` to `faff dispatch prepare-build --executor parallel` and `--record-start`. Agent/Task uses `run_in_background: true`. Foreground binds the worker.
 
 Each autonomous graft builds, tests, reviews and waits for CI in its own worktree and context. It returns a `TerminalToken{ issue, outcome, pr }` and a separate `EvidenceReturn` per member. The executor verifies the return, reconciles it with the issue’s run artifacts and git, and records the bucket under concurrency obligation 3. A clean `pr-ready` goes through the executor's merge (obligation 7) before recording. Never use a worker transcript as evidence. Queue routing and budget outcomes are orchestrator-only. Peer claims resolve before dispatch.
 

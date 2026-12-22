@@ -817,6 +817,10 @@ function prepareReviewComment(root, issue, file, text, expected, standalone = fa
         const m = reviewCommentMarker(root, issue, deps);
         if (expected !== undefined && JSON.stringify(m) !== JSON.stringify(expected))
             throw new Error("prep marker changed during review");
+        const prior = m.review_evidence;
+        if (standalone && m.mode === "tracker" && isRecord(prior) && prior.kind !== "comment" && !prior.comment_id) {
+            throw new Error("reviewed attachment pending: use prep attach --confirm with --reviewed-spec, --comment-id and --review-comment-id");
+        }
         if (publish)
             publish();
         if (deps.readText(file) !== text)
@@ -828,7 +832,6 @@ function prepareReviewComment(root, issue, file, text, expected, standalone = fa
         const receipt = { path: file, sha256: sha256(text) };
         if (standalone)
             receipt.kind = "comment";
-        const prior = m.review_evidence;
         if (isRecord(prior) && prior.path === receipt.path && prior.sha256 === receipt.sha256 && prior.kind === receipt.kind) {
             if (prior.comment_id !== undefined) {
                 if (typeof prior.comment_id !== "string" || !prior.comment_id.trim() || typeof prior.confirmed_at !== "string" || !Number.isFinite(Date.parse(prior.confirmed_at)))

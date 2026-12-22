@@ -471,6 +471,31 @@ test('reviewed restaging refuses loss of a tagged source human AC and stale sour
   }
 });
 
+for (const automatic of [true, false]) test("standalone publication cannot replace a pending reviewed pair, auto-stage " + automatic, t => {
+  const f = fixture(t, { owned: true, stageFlags: automatic ? ["--stage-on-approval"] : [] });
+  const d = f.round(approve, f.flag);
+  const a = d.attachment;
+  assert.equal(a.status, "prepared");
+  if (automatic) assert.equal(d.staged_attachment.token, "ready-to-post");
+  const before = readFileSync(f.marker);
+  const standalone = join(f.dir, "review-comment.md");
+  const body = readFileSync(a.comment_path);
+  const result = f.cli(["spec-review", "prepare-comment", "--dir", f.dir, "--file", a.comment_path]);
+  assert.equal(result.status, 2, result.stdout);
+  assert.match(result.stderr, /prep attach --confirm.*--reviewed-spec.*--review-comment-id/);
+  assert.deepEqual(readFileSync(f.marker), before);
+  assert.deepEqual(readFileSync(a.comment_path), body);
+  assert.equal(existsSync(standalone), false);
+  assert.equal(f.cli(["spec-review", "confirm-comment", "--dir", f.dir, "--comment-id", "new-id"]).status, 2);
+  assert.deepEqual(readFileSync(f.marker), before);
+  if (!automatic) assert.equal(f.stage(a.spec_path, "--reviewed").token, "ready-to-post");
+  const confirm = ["prep", "attach", "--issue", issue, "--confirm", "--reviewed-spec", a.spec_path,
+    "--comment-id", "reviewed", "--review-comment-id", "approval", "--json"];
+  assert.equal(f.ok(confirm).token, "attached");
+  assert.equal(json(f.marker).review_evidence.comment_id, "approval");
+  assert.equal(json(f.marker).comment_id, "reviewed");
+});
+
 for (const clearedBy of ["reviewer", "judge"]) test("standalone " + clearedBy + " evidence remains pending until its exact comment is acknowledged", t => {
   const f = fixture(t);
   f.round(receipt("revise", objections));

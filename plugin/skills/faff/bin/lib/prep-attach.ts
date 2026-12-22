@@ -366,7 +366,13 @@ function captureSource(args: string[], depsOverride?: PrepDeps): number {
   const root = path.resolve(values["--root"] || findRoot());
   const deps = depsOverride || defaultDeps(root);
   const apply = (): void => {
-    const bytes = deps.readBytes(values["--description"]);
+    let bytes: Buffer;
+    try { bytes = deps.readBytes(values["--description"]); }
+    catch (error) {
+      // A caller can mistake the description itself for its path. Keep the argument out of the receipt.
+      const code = isRecord(error) && typeof error.code === "string" ? ` (${error.code})` : "";
+      throw new Error(`--description requires a readable UTF-8 file path${code}`);
+    }
     const description = bytes.toString("utf8");
     if (!Buffer.from(description, "utf8").equals(bytes)) throw new Error("source description must be UTF-8");
     const humanAcIds = sourceHumanIds(description);

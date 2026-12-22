@@ -726,6 +726,21 @@ function captureSource(f, description = SOURCE_DESCRIPTION, issue = 'EX-1') {
 }
 const sourceSpec = () => spec({ body: ['## DONE', '- [ ] [ac-7] needs-human: Review colours by eye', '- [ ] [ac-8] returns 200'] });
 
+test('source capture explains the file argument without echoing tracker text or replacing prior evidence', () => {
+  const f = fixture({ text: sourceSpec() });
+  const prior = captureSource(f).json();
+  assert.equal(stage(f, ['--source-sha', prior.source_sha256]).json().token, 'ready-to-post');
+  const snapshot = join(f.root, '.faff', 'prep', 'EX-1.source.json');
+  const before = [snapshot, f.marker()].map(p => readFileSync(p));
+  const text = 'Private tracker description\n- [ ] [ac-7] needs-human: Check the colour';
+  const failed = cli(f.root, ['prep', 'source', '--issue', 'EX-1', '--description', text, '--root', f.root, '--json']);
+  assert.equal(failed.status, 2);
+  assert.equal(failed.json().token, 'errored');
+  assert.match(failed.json().reason, /^source-capture-failed: --description .*file path.*ENOENT/);
+  assert.doesNotMatch(failed.stdout + failed.stderr, /Private tracker|Check the colour/);
+  assert.deepEqual([snapshot, f.marker()].map(p => readFileSync(p)), before);
+});
+
 test('source capture binds exact native description bytes and explicit human AC IDs to the issue', () => {
   const f = fixture({ text: sourceSpec() });
   const capture = captureSource(f, SOURCE_DESCRIPTION + '\n');

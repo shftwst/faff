@@ -5,6 +5,27 @@ import threading
 from datetime import datetime, timezone
 
 
+MODEL_COUNTERS = {
+    "inputTokens": "input_tokens",
+    "cacheCreationInputTokens": "cache_creation_input_tokens",
+    "cacheReadInputTokens": "cache_read_input_tokens",
+    "outputTokens": "output_tokens",
+}
+
+
+def complete_counts(data, keys):
+    return isinstance(data, dict) and all(type(data.get(k)) is int and data[k] >= 0 for k in keys)
+
+
+def model_receipt(usage):
+    """Keep only numeric counters. A partial model set cannot establish the total."""
+    if not isinstance(usage, dict) or not usage:
+        return None
+    if not all(complete_counts(row, MODEL_COUNTERS) for row in usage.values()):
+        return None
+    return {model: {k: row[k] for k in MODEL_COUNTERS} for model, row in usage.items()}
+
+
 # Recognize direct fixture CLI invocations. A mention in a log or a help lookup
 # does not start a measurement window.
 CLI = r'(?:^|[;&|(]\s*|\n\s*)(?:timeout\s+\d+[smh]?\s+)?(?:"?\$(?:faff|F|FAFF)"?|faff)\s+'

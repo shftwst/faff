@@ -195,7 +195,7 @@ missing review can still stop the build.
 | `intake-record ID --via METHOD [--reason TEXT]` | Write the intake record. The methods are `jot`, `backfill` and `fast-track`. |
 | `next --status STATUS --spec CONFIDENCE` | Determine the legal next step. Supply `none`, `low`, `medium` or `high` and known facts such as `--blocked`, `--parked` or `--not-eligible`. |
 | `next routes [--root DIR] [--run-dir DIR]` | Resolve eligibility and next actions for a complete issue batch on standard input. |
-| `next prep-queue [--root DIR]` | Return the IDs selected for preparation from a complete, ordered batch. |
+| `next prep-queue [--plan] [--root DIR] [--run-dir DIR]` | Select prep IDs from a complete, ordered batch. Supply each issue's `open_blockers` as IDs (`[]` if none). Legacy `blocked` alone is accepted. If both are present they must agree. `--plan` adds prerequisites and any usable stack bases. |
 | `graft admit --mode MODE --facts FILE [--spec-file PATH] [--run-dir DIR] [--json]` | Run the admission checks on a fresh issue snapshot, including eligibility, claim and spec checks. Use `interactive` or `autonomous`. No tracker update occurs. |
 | `build-queue-partition --facts FILE\|-` | Group the admitted queue for dispatch using the issues, dependencies, touched paths and inferred overlaps in the supplied JSON. |
 | `planning-graph [--cycles] [--unlock] [--unlock-details]` | Check the supplied issue IDs and blocker edges for cycles or work that completing an issue would unlock. |

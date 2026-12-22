@@ -113,8 +113,44 @@ test("the normal prep queue uses the batch and retains its per-issue fallback", 
   const prompt = readFileSync(new URL("../plugin/skills/faff-beep-boop/SKILL.md", import.meta.url), "utf8");
   const queue = prompt.slice(prompt.indexOf("### 2. Prep queue build"), prompt.indexOf("### 3. Prep queue drain"));
   assert.match(queue, /faff next prep-queue/);
+  assert.match(queue, /open blocker IDs.*\[\]` if none.*spec:"none".*missing or stale/);
+  assert.match(queue, /issues:\[\{id,status,spec,labels,open_blockers,/);
   assert.match(queue, /Dispatch the returned `prep` IDs/);
   assert.match(queue, /On a batch error with complete observations.+per-issue transition/);
+});
+
+test("prep derives blocked from complete blocker lists without changing the plan", t => {
+  const root = fixture(t);
+  const rows = [
+    issue("KIT-18", { open_blockers: ["KIT-17"] }), issue("KIT-17", { open_blockers: [] }),
+    issue("KIT-19", { open_blockers: ["outside"] }), issue("KIT-20", { open_blockers: ["KIT-21"] }),
+    issue("KIT-21", { open_blockers: ["KIT-20"] }), issue("KIT-22", { labels: [], open_blockers: [] }),
+  ];
+  const listed = rows.map(row => ({ ...row, blocked: undefined }));
+  const explicit = rows.map(row => ({ ...row, blocked: row.open_blockers.length > 0 }));
+  for (const flags of [args, [...args, "--plan"]]) {
+    const result = cli(root, flags, snapshot(listed));
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, cli(root, flags, snapshot(explicit)).stdout);
+    const plan = JSON.parse(result.stdout);
+    assert.deepEqual(plan.prep, ["KIT-18", "KIT-17"]);
+    if (flags.includes("--plan")) assert.deepEqual(plan.wait_for, { "KIT-18": ["KIT-17"], "KIT-17": [] });
+  }
+});
+
+test("only prep accepts a list alone and rejects conflicting or invalid blocker facts", t => {
+  const root = fixture(t);
+  for (const [blocked, open_blockers] of [
+    [false, ["KIT-17"]], [true, []], [null, []], [undefined, null], [undefined, [1]], [undefined, "KIT-17"],
+  ]) {
+    const result = cli(root, [...args, "--plan"], snapshot([issue("KIT-18", { blocked, open_blockers })]));
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.stdout, "");
+    if (typeof blocked === "boolean") assert.match(result.stderr, /blocked disagrees with open_blockers/);
+  }
+  const routes = cli(root, ["next", "routes"], snapshot([issue("KIT-18", { blocked: undefined, open_blockers: [] })]));
+  assert.equal(routes.status, 2);
+  assert.equal(routes.stdout, "");
 });
 
 test("wave prep includes reachable dependents and respects every external blocker", t => {
@@ -212,6 +248,8 @@ test("stack mode preps a labelled dependent on an open PR from outside this run"
   assert.equal(out.status,0,out.stderr);
   assert.deepEqual(JSON.parse(out.stdout).prep,["RUN-1"]);
   assert.deepEqual(JSON.parse(out.stdout).stack_parents,{"RUN-1":[parent]});
+  const listed = snapshot([issue("RUN-1", { blocked: undefined, open_blockers: ["OLD-1"] })], { dependency_prs: [parent] });
+  assert.equal(cli(root, [...args, "--plan"], listed).stdout, out.stdout);
   const closed=cli(root,[...args,"--plan"],{...input,dependency_prs:[{...parent,state:"CLOSED"}]});
   assert.deepEqual(JSON.parse(closed.stdout).prep,[]);
   writeFileSync(join(root,".faffrc.yaml"),"graft:\n  dependency_wait: off\ntracking:\n  control_labels:\n    automate: green-light\n");

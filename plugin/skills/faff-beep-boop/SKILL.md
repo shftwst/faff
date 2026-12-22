@@ -147,11 +147,11 @@ Invoke the `faff-tidy` skill via the Skill tool (resolve per gateway → **Sibli
 
 ### 2. Prep queue build
 
-Gather live Backlog/Todo under **Workable vs terminal states**, all blocker IDs and stale specs marked missing. Include specced Todo prerequisites.
+Gather live Backlog/Todo under **Workable vs terminal states**, including specced Todo prerequisites. List all open blocker IDs (`[]` if none). Use `spec:"none"` for missing or stale specs.
 
-Send `{complete:true,issues:[{id,status,spec,labels,blocked,open_blockers,awaiting_spec_review?}],dependency_prs?}` to `faff next prep-queue --plan` with live facts. In stack mode include fetched external-blocker PR facts from any run; retain `stack_parents` / `stack_bases`. Dispatch the returned `prep` IDs. Git-only resume uses `faff prepcheck --issue <id> --json`. On a batch error with complete observations, log it and use the per-issue transition for unblocked candidates only.
+Send `{complete:true,issues:[{id,status,spec,labels,open_blockers,awaiting_spec_review?}],dependency_prs?}` to `faff next prep-queue --plan`. In stack mode include fetched external PR facts for blockers from any run. Retain `stack_parents` / `stack_bases`. Dispatch the returned `prep` IDs. Git-only resume uses `faff prepcheck --issue <id> --json`. On a batch error with complete observations, log it and use the per-issue transition only if unblocked.
 
-Prep/graft recheck eligibility; skips never enter `admitted`.
+Prep/graft recheck eligibility. Skips never enter `admitted`.
 
 ### 3. Prep queue drain
 

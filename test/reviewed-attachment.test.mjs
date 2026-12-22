@@ -177,6 +177,17 @@ for (const change of ["new approval", "later park", "edited source", "edited pre
   });
 }
 
+test("review approval leaves a CRLF fenced verdict example intact", t => {
+  const body = spec.replaceAll("\n", "\r\n");
+  const f = fixture(t, { body });
+  const { attachment } = f.round(approve, f.flag);
+  assert.equal(attachment?.status, "prepared", JSON.stringify(attachment));
+  const staged = readFileSync(attachment.spec_path, "utf8");
+  assert.match(staged, /confidence: high\r\nspec-review: approve\r\n/);
+  assert.ok(staged.includes("```text\r\nconfidence: low\r\nspec-review: pretend\r\n```\r\n"));
+  assert.equal(digest(staged), attachment.spec_sha256);
+});
+
 test("unterminated example fence preserves manual evidence handling", t => {
   const f = fixture(t, { body: spec + "\n```text\nexample" });
   assert.equal(f.round(approve, f.flag).attachment.status, "manual");

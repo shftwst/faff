@@ -99,6 +99,8 @@ const ISSUE_RE = /^[A-Za-z][A-Za-z0-9]*-[0-9]+$/;
 const TOKENS = ["ready-to-post", "attached", "invalid", "needs-judgement", "parked", "errored"];
 const CONFIDENCE = ["high", "medium", "low"];
 const READINESS_INFO = "faff-contract:spec-readiness";
+// Splitting on LF preserves the original bytes, including a possible trailing CR.
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})(.*)\r?$/;
 const TRACKER_NAMES: { [k: string]: string } = { linear: "Linear", github: "GitHub", jira: "Jira" };
 
 const ATTACH_SPEC = {
@@ -128,7 +130,7 @@ export function fenceMask(lines: string[]): boolean[] {
   const mask = new Array<boolean>(lines.length).fill(false);
   let open: string | null = null;
   lines.forEach((line, i) => {
-    const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const m = FENCE_LINE.exec(line);
     const fence = m ? m[1] : undefined; // both groups always participate in a match
     const info = m ? m[2] : undefined;
     if (open) {
@@ -289,7 +291,7 @@ function readinessFences(text: string): { body: string; start: number; end: numb
   let open: string | null = null;
   let body: string[] | null = null;
   for (const [i, line] of lines.entries()) {
-    const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const m = FENCE_LINE.exec(line);
     const fence = m ? m[1] : undefined; // both groups always participate in a match
     const info = m ? m[2] : undefined;
     if (open) {

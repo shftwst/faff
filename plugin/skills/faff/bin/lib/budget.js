@@ -2009,24 +2009,6 @@ function budgetSelftest(now = Date.now()) {
       (() => { const r = sumTranscriptFileByModelClass(path.join(smcd, "nope.jsonl")); return r.by_class.input === 0 && r.by_model.size === 0; })());
   } finally { fs.rmSync(smcd, { recursive: true, force: true }); }
 
-  // --- FAFF-427: measureTokensByModelClass — same file-selection resolver, per-model split ---
-  const mtmc = fs.mkdtempSync(path.join(os.tmpdir(), "faff-budget-mtmc-"));
-  try {
-    const sidMc = "sess-mc";
-    const cwdMc = mtmc;
-    const projdir = path.join(mtmc, "cfg", "projects", cwdMc.replace(/\//g, "-"));
-    fs.mkdirSync(projdir, { recursive: true });
-    fs.writeFileSync(path.join(projdir, `${sidMc}.jsonl`), [
-      JSON.stringify({ sessionId: sidMc, message: { model: "claude-opus-4-8", usage: { input_tokens: 200 } } }),
-    ].join("\n"));
-    const envMc = { CLAUDE_CONFIG_DIR: path.join(mtmc, "cfg"), CLAUDE_CODE_SESSION_ID: sidMc };
-    const full = measureTokensByModelClass({ cwd: cwdMc, env: envMc, runStartMs: null });
-    ok("measureTokensByModelClass: transcript source, totals sum over by_model", full.source === "transcript"
-      && full.totals.input === 200 && full.by_model.get("claude-opus-4-8").input === 200);
-    const noSid = measureTokensByModelClass({ cwd: cwdMc, env: {}, runStartMs: null });
-    ok("measureTokensByModelClass: no session id → estimate degrade, mirrors measureTokensByClass's shape", noSid.source === "estimate" && noSid.by_model === undefined);
-  } finally { fs.rmSync(mtmc, { recursive: true, force: true }); }
-
   // --- FAFF-427: envelopeFromLedger derives `pricing` for a pre-change ledger ---
   const elNoPricing = envelopeFromLedger({ ceilings: { cost: 5, tokens: null, until: null, max_attempts: null }, at_ceiling: "stop", price_per_mtok: 0 }, {}, {});
   ok("envelopeFromLedger: legacy record (no `pricing` field), price_per_mtok=0 → derives pricing:map", elNoPricing.pricing === "map");

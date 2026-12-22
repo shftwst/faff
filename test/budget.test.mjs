@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
-import { readGovernanceConfig, computeBudgetState, envelopeFrom, economicsPriceForModel, PRICE_PER_MTOK } from "../plugin/skills/faff/bin/lib/budget.js";
+import { readGovernanceConfig, computeBudgetState, envelopeFrom, economicsPriceForModel, PRICE_PER_MTOK, measureTokensByModelClass, transcriptBaseDir } from "../plugin/skills/faff/bin/lib/budget.js";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "skills", "faff", "bin", "faff");
 
@@ -45,8 +45,7 @@ function fixture({ rc, ledger }) {
 // emit no sessionId field at all — the unattributable/legacy case). FAFF-229: the
 // sessionId stamp is what budget attribution now keys off, so the helper must set it.
 function withTranscripts(root, cwd, sid, files) {
-  const enc = String(cwd).replace(/\//g, "-");
-  const projdir = join(root, "cfg", "projects", enc);
+  const projdir = transcriptBaseDir(cwd, { CLAUDE_CONFIG_DIR: join(root, "cfg") });
   mkdirSync(projdir, { recursive: true });
   for (const [name, spec] of Object.entries(files)) {
     const usages = Array.isArray(spec) ? spec : spec.usage;
@@ -557,8 +556,7 @@ test("FAFF-302: production default unchanged — no clock flag uses real Date.no
 // per model, so these fixtures need a model id, unlike the class-only fixtures.
 // ===========================================================================
 function withModelTranscripts(root, cwd, sid, files) {
-  const enc = String(cwd).replace(/\//g, "-");
-  const projdir = join(root, "cfg", "projects", enc);
+  const projdir = transcriptBaseDir(cwd, { CLAUDE_CONFIG_DIR: join(root, "cfg") });
   mkdirSync(projdir, { recursive: true });
   for (const [name, entries] of Object.entries(files)) {
     // entries: [{ model, usage }] — sessionId defaults to `sid` (the owned case).
@@ -569,6 +567,25 @@ function withModelTranscripts(root, cwd, sid, files) {
   }
   return join(root, "cfg");
 }
+
+test("model totals use the dotted worktree transcript and fall back without a session", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "faff-budget-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cwd = join(root, ".worktrees", "fix-1.2");
+  const model = "claude-opus-4-8";
+  const config = withModelTranscripts(root, cwd, "sess-mc", {
+    "sess-mc.jsonl": [{ model, usage: { input_tokens: 200 } }],
+  });
+  const env = { CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_SESSION_ID: "sess-mc" };
+  const full = measureTokensByModelClass({ cwd, env, runStartMs: null });
+  assert.equal(full.source, "transcript");
+  assert.equal(full.totals.input, 200);
+  assert.equal(full.by_model.get(model).input, 200);
+
+  const missing = measureTokensByModelClass({ cwd, env: { CLAUDE_CONFIG_DIR: config }, runStartMs: null });
+  assert.equal(missing.source, "estimate");
+  assert.equal(missing.by_model, undefined);
+});
 
 test("FAFF-427: budget.cost with NO price_per_mtok configured (map pricing default) breaches at the map-priced blended dollar figure", () => {
   // Scenario 1 from the spec: budget.cost set, price_per_mtok NOT set.

@@ -8,6 +8,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { transcriptBaseDir } from "../plugin/skills/faff/bin/lib/budget.js";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,8 +42,7 @@ function fixture({ rc, ledger }) {
 // filename to { usage: [usageObj], sessionId?, meta? }. sessionId defaults to `sid`
 // (the owned case); a `meta` object is written to the sibling <stem>.meta.json.
 function withTranscripts(root, cwd, sid, files) {
-  const enc = String(cwd).replace(/\//g, "-");
-  const projdir = join(root, "cfg", "projects", enc);
+  const projdir = transcriptBaseDir(cwd, { CLAUDE_CONFIG_DIR: join(root, "cfg") });
   mkdirSync(projdir, { recursive: true });
   for (const [name, spec] of Object.entries(files)) {
     const owner = spec.sessionId !== undefined ? spec.sessionId : sid;
@@ -311,8 +311,7 @@ test("INTEGRATION: per-issue attribution via meta.json (owned only; non-issue su
 // record objects; each is stamped with sessionId (defaults to `sid`) and written as
 // one JSON line.
 function withRecords(root, cwd, sid, filesRecords) {
-  const enc = String(cwd).replace(/\//g, "-");
-  const projdir = join(root, "cfg", "projects", enc);
+  const projdir = transcriptBaseDir(cwd, { CLAUDE_CONFIG_DIR: join(root, "cfg") });
   mkdirSync(projdir, { recursive: true });
   for (const [name, recs] of Object.entries(filesRecords)) {
     const lines = recs.map((r) => JSON.stringify({ sessionId: sid, ...r }));

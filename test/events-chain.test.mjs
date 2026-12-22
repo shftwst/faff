@@ -9,6 +9,7 @@
 // hash injection, mixed-schema legality, and the spec's integration smoke test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { transcriptBaseDir } from "../plugin/skills/faff/bin/lib/budget.js";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, statSync } from "node:fs";
@@ -361,8 +362,7 @@ test("--tokens path: the checkpoint's ledger-write is emitted BEFORE the tagged 
   try {
     // A real transcript so the checkpoint advances (mirrors events.test.mjs's helper).
     const sid = "sess-chain";
-    const enc = String(root).replace(/\//g, "-");
-    const projdir = join(root, "cfg", "projects", enc);
+    const projdir = transcriptBaseDir(root, { CLAUDE_CONFIG_DIR: join(root, "cfg") });
     mkdirSync(projdir, { recursive: true });
     writeFileSync(join(projdir, `${sid}.jsonl`),
       JSON.stringify({ type: "assistant", sessionId: sid, message: { usage: { input_tokens: 10, output_tokens: 2 } } }) + "\n");

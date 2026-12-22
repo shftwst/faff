@@ -1,6 +1,7 @@
 // Checkpoints consume the held run baseline. They never trust a fresh snapshot to authorise a write.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { transcriptBaseDir } from "../plugin/skills/faff/bin/lib/budget.js";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -204,7 +205,7 @@ test("held checkpoint retains existing corrective files and rejects an empty dir
 test("a held prep checkpoint verifies before recording completion and advances once with the metered ledger", t => {
   const f = fixture(t);
   const config = join(f.root, "transcripts");
-  const project = join(config, "projects", f.root.replaceAll("/", "-"));
+  const project = transcriptBaseDir(f.root, { CLAUDE_CONFIG_DIR: config });
   mkdirSync(project, { recursive: true });
   const command = (args, held) => spawnSync(process.execPath, [CLI, "run", ...args, "--run-dir", f.dir], {
     cwd: f.root, encoding: "utf8", timeout: 15000, input: held ? JSON.stringify(held) : "",

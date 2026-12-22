@@ -12,7 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { runCli } from "./helpers/run-cli.mjs";
 import { loadConfig } from "../plugin/skills/faff/bin/lib/config.js";
-import { NATIVE_RESPONSE_METER, envelopeFrom, measureTokensByClass } from "../plugin/skills/faff/bin/lib/budget.js";
+import { NATIVE_RESPONSE_METER, envelopeFrom, measureTokensByClass, transcriptBaseDir } from "../plugin/skills/faff/bin/lib/budget.js";
 import { LIGHTS_OUT_GUARDRAIL_IDS, MAX_REMINT_ATTEMPTS, claimRunDir, cmdLightsOut, engineBoundedFromConfig, estimateOnlyPosture, guardrailClaim, guardrailReachable, lightsOutPreflight, mintAtCeiling, tokenDependentCeilingArmed } from "../plugin/skills/faff/bin/lib/lights-out.js";
 import { parseYamlSubset, sortRunDirsByMtimeDesc } from "../plugin/skills/faff/bin/lib/shared-infra.js";
 import { atomicWriteLedger } from "../plugin/skills/faff/bin/lib/heartbeat.js";
@@ -843,7 +843,7 @@ test("lights-out: until-only ceiling + estimate-only metering never fires budget
 test("lights-out: a measurable meter (real transcript) mints degraded:false, no degrades/refusals", () => {
   const root = tmpRoot({ budget: "budget:\n  tokens: 50000000\n" });
   const sid = "test-lo-measurable";
-  const projdir = path.join(root, "cfg", "projects", root.replace(/\//g, "-"));
+  const projdir = transcriptBaseDir(root, { CLAUDE_CONFIG_DIR: path.join(root, "cfg") });
   fs.mkdirSync(projdir, { recursive: true });
   fs.writeFileSync(path.join(projdir, `${sid}.jsonl`),
     JSON.stringify({ sessionId: sid, message: { usage: { input_tokens: 10, output_tokens: 5 } } }));

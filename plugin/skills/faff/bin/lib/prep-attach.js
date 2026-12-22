@@ -1024,6 +1024,6 @@ function cmdPrep(args, depsOverride) {
     return res.token === "errored" ? 2 : 0;
 }
 module.exports = {
-    ISSUE_RE, TOKENS, fenceMask, validApprovalStage, stampConfidence, trackerName, stampLine, applyStamp, applyTier, applyAdmissibility, readinessBlocks,
+    ISSUE_RE, TOKENS, fenceMask, validApprovalStage, stampConfidence, trackerName, stampLine, applyStamp, applyTier, applyAdmissibility, readinessBlocks, readinessFences,
     markerPath, confirmedSourcePath, prepareReviewComment, confirmReviewComment, stage, stageOnApproval, confirm, park, defaultDeps, cmdPrep,
 };

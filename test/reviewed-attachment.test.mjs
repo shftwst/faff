@@ -354,6 +354,27 @@ for (const gitOnly of [true, false]) test("an opted-in ordinary approval stages 
   assert.equal(together.stage(decision.attachment.spec_path, "--reviewed").token, "attached");
 });
 
+test("recovering an approval uses the reviewed stage without requesting a second automatic stage", t => {
+  const f = fixture(t, { stageFlags: ["--stage-on-approval", "--include-body", "--gate-history", "3"] });
+  const live = f.round(approve, f.flag);
+  assert.equal(live.staged_attachment.token, "ready-to-post");
+  const saved = json(join(f.dir, "decision-1.json"));
+  assert.equal(saved.staged_attachment, undefined, "only stdout includes staging");
+  assert.equal(saved.attachment.status, "prepared");
+  const marker = readFileSync(f.marker);
+  const path = saved.attachment.spec_path;
+  const command = ["prep", "attach", "--issue", issue, "--spec", path, "--mode", "autonomous",
+    "--reviewed", "--include-body", "--gate-history", "3", "--json"];
+  const conflict = f.cli([...command, "--stage-on-approval"]);
+  assert.equal(conflict.status, 2);
+  assert.match(conflict.stderr, /applies to the initial stage/);
+  assert.deepEqual(readFileSync(f.marker), marker);
+  const retry = f.ok(command);
+  assert.equal(retry.reason, "reconcile-tracker-post");
+  assert.equal(retry.spec_sha256, live.staged_attachment.spec_sha256);
+  assert.deepEqual(readFileSync(f.marker), marker, "keep the pending post and evidence");
+});
+
 test("revision and stale approvals leave the confirmed stage alone", t => {
   const f = fixture(t, {stageFlags: ["--stage-on-approval"]});
   const before = readFileSync(f.marker);

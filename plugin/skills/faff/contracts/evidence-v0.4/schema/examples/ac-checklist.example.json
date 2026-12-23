@@ -5,12 +5,24 @@
     {
       "ac": "The command exits 0 on a valid input",
       "verified": "test/example.test.mjs::exits-0 passing",
-      "passed": true
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      }
     },
     {
       "ac": "The layout reads well on a phone",
       "verified": "Needs human verification: visual inspection",
-      "passed": false
+      "passed": false,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "human-qa",
+        "alignment": "consistent",
+        "evidence": "unavailable"
+      }
     }
   ]
 }

@@ -1199,11 +1199,18 @@ function listRoundFiles(dir) {
 }
 
 // readRecordedRounds(issueDir) -> every review-rounds/round-<n>.json, ascending, each re-validated.
-function readRecordedRounds(issueDir) {
+function readRecordedRounds(issueDir, local = false) {
+  if (local) {
+    const dir = fs.lstatSync(path.join(issueDir, "review-rounds"), { throwIfNoEntry: false });
+    if (dir && !dir.isDirectory()) throw new WriterFault("expected a local review-rounds directory");
+  }
   return listRoundFiles(path.join(issueDir, "review-rounds")).map(({ n, name, file }) => {
     const where = `review-rounds/${name}`;
     let rec;
-    try { rec = JSON.parse(fs.readFileSync(file, "utf8")); } catch { throw new RoundRecordFault(`${where}: unreadable or not valid JSON`); }
+    try {
+      const bytes = local ? readLeafNoFollow(file).bytes : fs.readFileSync(file);
+      rec = JSON.parse(bytes.toString("utf8"));
+    } catch { throw new RoundRecordFault(`${where}: unreadable or not valid JSON`); }
     const violations = validateAgainstSchema(rec, roundSchema()).map(tidy);
     if (violations.length > 0) throw new RoundRecordFault(`${where}: ${violations[0]}`);
     if (rec.round !== n) throw new RoundRecordFault(`${where}: round does not match the file name`);
@@ -1318,9 +1325,16 @@ function recordReviewRound(runDir, issue, text, secrets, priorDir, pinned) {
   if (!Array.isArray(input.findings) || !input.findings.every(isObject)) return { refused: ["findings: must be an array of objects"] };
   const block = redactKnownSecrets(input, secrets);
   let existing;
-  try { existing = readRecordedRounds(issueDir); } catch (e) {
+  try { existing = readRecordedRounds(issueDir, pinned?.latest); } catch (e) {
     if (e instanceof RoundRecordFault) throw new WriterFault(e.message);
     throw e;
+  }
+  if (pinned?.latest) {
+    const latest = existing.at(-1)?.round;
+    if (latest > pinned.round) throw new WriterFault("a later review round has already been recorded");
+    if (latest !== pinned.round && fs.lstatSync(path.join(issueDir, "review-verdict.json"), { throwIfNoEntry: false })?.isFile()) {
+      throw new WriterFault("review already has a terminal verdict");
+    }
   }
   const earlier = pinned ? existing.filter((r) => r.round < pinned.round) : existing;
   const previous = earlier.at(-1) || null;
@@ -1382,11 +1396,14 @@ function collatedReviewViolations(doc, highestRound) {
 function writeCollatedReviewVerdict(runDir, issue, secrets, mode) {
   const issueDir = guardWriterPaths(runDir, issue);
   let rounds;
-  try { rounds = redactKnownSecrets(readRecordedRounds(issueDir), secrets); } catch (e) {
+  try { rounds = redactKnownSecrets(readRecordedRounds(issueDir, mode.recordedRound !== undefined), secrets); } catch (e) {
     if (e instanceof RoundRecordFault) return { refused: [e.message] };
     throw e;
   }
   const terminal = rounds.length > 0 ? rounds[rounds.length - 1] : null;
+  if (mode.recordedRound !== undefined && terminal?.round !== mode.recordedRound) {
+    throw new WriterFault("the terminal review round changed before collation");
+  }
   const park = mode.park !== undefined;
   let signal;
   if (park) {
@@ -1413,6 +1430,17 @@ function writeCollatedReviewVerdict(runDir, issue, secrets, mode) {
     ...collatedReviewViolations(doc, terminal === null ? 0 : terminal.round),
   ];
   if (violations.length > 0) return { refused: violations };
+  if (mode.recordedRound !== undefined) {
+    // A retry can acknowledge identical evidence. It cannot replace a later
+    // park or judgement, even when the last numbered round has not changed.
+    const target = path.join(issueDir, "review-verdict.json");
+    const existing = readLeafNoFollow(target);
+    if (existing.kind === "absent") return { written: writeExclusive(issueDir, "review-verdict.json", doc) };
+    if (existing.kind === "regular" && existing.bytes.equals(Buffer.from(JSON.stringify(doc, null, 2) + "\n"))) {
+      return { written: target };
+    }
+    throw new WriterFault("review-verdict.json already exists with different evidence");
+  }
   return { written: writeEvidenceFile(issueDir, "review-verdict.json", doc) };
 }
 

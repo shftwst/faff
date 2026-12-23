@@ -1,23 +1,12 @@
 // ===========================================================================
 // === region:factory — review-iteration-cap — FAFF-341: single-owner the review fail→fix→review loop bound ===
-// The `review` slot's Appetite integration table (faffter-noon-review/SKILL.md) already
-// states this as an appetite-scaled persistence policy (1/3/5/10 by low/medium/high/full)
-// — the drift this ticket removes was faff-graft/SKILL.md restating a bare "3" for the
-// same loop. This resolver's APPETITE_CAP map is now the SINGLE authoritative literal
-// source: graft resolves through it (`faff review-iteration-cap --appetite <appetite>`)
-// instead of stating a per-appetite integer of its own, and the reviewer's table is
-// annotated as materialized by this same resolver — so the two representations can never
-// silently disagree again. PURE (no tracker/network/file writes — parity with
-// eligible/dispatch resolve): the appetite is passed in by the caller (already resolved
-// via `faff config get appetite`), never re-resolved here.
+// Graft passes the configured appetite. The reviewer judges a single diff and
+// leaves iteration and escalation to graft. Keep this resolver pure.
 // ===========================================================================
 
 const { VALID_APPETITES } = require("./config");
 
-// The single authoritative source for the review-loop cap literals. Any edit here
-// must be mirrored in faffter-noon-review/SKILL.md's Appetite integration table —
-// the drift-guard test (test/review-iteration-cap.test.mjs) fails loud if the two
-// fall out of sync.
+// Both skills defer to this map. The CLI tests pin the four values.
 const APPETITE_CAP = { low: 1, medium: 3, high: 5, full: 10 };
 
 const LEGAL_SET = Array.from(VALID_APPETITES).join(" | ");

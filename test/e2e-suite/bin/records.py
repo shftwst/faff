@@ -33,7 +33,7 @@ def trial_rows(run: Path, base: dict, step: str):
             **base, "step": step, "scenario": step.split("-", 1)[1],
             "model": trial.get("model"), "model_id": trial.get("model_id"),
             "arm": trial["arm"], "case": trial.get("case"), "repeat": trial.get("repeat"),
-            "status": trial.get("status"), "pass": bool(trial.get("pass_case")), "strict": bool(trial.get("ok")),
+            "status": trial.get("status"), "reason": trial.get("reason"), "pass": bool(trial.get("pass_case")), "strict": bool(trial.get("ok")),
             "requests": trial.get("requests"), "input": trial.get("input"), "output": trial.get("output"),
             "seconds": trial.get("seconds"), "prose": trial.get("excerpt") or arm.get("excerpt"),
             "ref": arm.get("commit"), "file": str(path.relative_to(run.parent.parent)),

@@ -11,6 +11,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -55,6 +56,8 @@ TASK = (
 
 # Characters of the model's own words kept in a trial record.
 WORDS_KEPT = 3000
+# A tool call the model wrote out as reply text, so it never ran. A fault in the model's tool format, not in the prose.
+TEXT_TOOL_CALL = re.compile(r"<[｜|]?\s*(dsml|tool_call|function_call|invoke)\b", re.I)
 
 
 class StaleScenario(Exception):
@@ -295,6 +298,10 @@ def run_trial(args, trial, excerpt, source, token):
                 result_subtype=final.get("subtype"),
             )
             record["ok"] = bool(record["pass_case"] and reply == fixture.expected_reply(case))
+            if not record["ok"] and TEXT_TOOL_CALL.search(said + " " + str(final.get("result") or "")):
+                record["reason"] = "tool_call_written_as_text"
+            elif record["pass_case"] and not record["ok"]:
+                record["reason"] = "wrong_reply"
             completed = returncode == 0 and final.get("subtype") == "success" and not final.get("is_error")
             ran_out_of_turns = bool(messages) and final.get("subtype") == "error_max_turns"
             if timed_out:

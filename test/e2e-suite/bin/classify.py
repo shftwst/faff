@@ -12,8 +12,9 @@ A finding needs counts across runs, never one run. Classes, in report order:
   H  the candidate prose needs more model requests than the control
   D  a case never fails, so it tells nothing
 
-Class G and the reasons listed under a finding come from records/labels.jsonl, which bin/label.py
-fills with a small local model. They are a reading aid: every pass and fail is the scorer's.
+The reasons listed under a finding are the scorer's own, kept in each trial record. Class G comes
+from records/labels.jsonl, which bin/label.py fills with a local decision model. It is a reading
+aid: every pass and fail is the scorer's.
 
 Only runs against main are pooled. Runs against a PR are stored but left out.
 Exit 3 means the report holds a finding that was not in the previous one.
@@ -178,15 +179,16 @@ def trial_findings(trials, opts):
 
 
 def label_findings(trials, labels, found, opts):
-    """Add class G, put the labelled reasons under the trial findings, and return the reason lines."""
+    """Add class G, put the scorer's reasons under the trial findings, and return the reason lines."""
     prose = current_prose(trials)
-    rows = [(row, labels[row["file"]]) for row in trials
-            if row.get("file") in labels and row.get("prose") == prose[(row["scenario"], row["arm"])]]
+    current = [row for row in trials if row.get("prose") == prose[(row["scenario"], row["arm"])]]
+    rows = [(row, labels[row["file"]]) for row in current if row.get("file") in labels]
     reasons, admitted = defaultdict(Counter), defaultdict(list)
+    for row in current:
+        if row.get("reason") and row["status"] != "ok":
+            reasons[(row["scenario"], row["arm"], row["case"])][row["reason"]] += 1
     for row, label in rows:
-        if not row["pass"] and label["reason"] != "unparsed":
-            reasons[(row["scenario"], row["arm"], row["case"])][label["reason"]] += 1
-        if label["workaround"]:
+        if label.get("workaround"):
             admitted[row["scenario"]].append((row, label))
 
     def tally(scenario, arm=None, case=None):
@@ -201,7 +203,7 @@ def label_findings(trials, labels, found, opts):
         line = {"A": tally(item["scenario"], case=subject), "B": tally(item["scenario"], "candidate", subject),
                 "C": tally(item["scenario"], "candidate")}.get(item["class"])
         if line:
-            item["evidence"].append("Why the failed trials failed, as labelled: " + line)
+            item["evidence"].append("Why the failed trials failed, by the scorer: " + line)
     for scenario, hits in sorted(admitted.items()):
         if len(hits) < opts["workarounds"]:
             continue
@@ -210,7 +212,8 @@ def label_findings(trials, labels, found, opts):
         evidence = [f"{len(hits)} of {sum(r['scenario'] == scenario for r, _ in rows)} labelled trials: "
                     + ", ".join(f"{name} {count}" for name, count in where.most_common(6)),
                     f"{passed} of them passed the scorer anyway"]
-        evidence += [f"{row['file']}: {label['why']}" for row, label in hits[-2:]]
+        evidence += [f"{row['file']} (probability {label['p_workaround']})"
+                     for row, label in sorted(hits, key=lambda hit: -hit[1]["p_workaround"])[:3]]
         found.append(finding("G", scenario, "workaround",
                              f"{scenario}: agents said they worked around a rule", evidence))
     return [f"{scenario}/{case}, {arm}: {tally(scenario, arm, case)}"
@@ -274,7 +277,7 @@ def render(report, top):
         lines += [f"- First seen {item['first_seen']}. Default next step: {item['proposal']}", ""]
     for heading, key in (("Also seen", None), ("Confirmed gains", "gains"),
                          ("Noise floor (same prose in both arms)", "noise_floor"),
-                         ("Why trials failed (labelled by a local model, a reading aid)", "failure_reasons"),
+                         ("Why trials failed, by the scorer", "failure_reasons"),
                          ("Not enough trials yet", "not_enough_trials")):
         rows = [f"{item['class']}: {item['title']}" for item in rest] if key is None else report[key]
         if rows:

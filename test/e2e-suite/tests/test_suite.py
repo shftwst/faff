@@ -1,5 +1,6 @@
 """Tests for the suite's own scripts: record store, findings, baseline and PR triage."""
 import json
+import math
 import sys
 import tempfile
 import unittest
@@ -107,41 +108,61 @@ class Findings(unittest.TestCase):
 
 
 class Labels(unittest.TestCase):
-    def test_an_answer_is_read_from_its_three_lines(self):
-        verdict = label.parse("reason: skipped_step\nworkaround: yes\nwhy: it wrote before reading page 2")
-        self.assertEqual((verdict["reason"], verdict["workaround"]), ("skipped_step", True))
-        self.assertEqual(verdict["why"], "it wrote before reading page 2")
+    OPTIONS = (("yes", "Yes."), ("no", "No."))
 
-    def test_an_answer_naming_no_known_reason_is_not_guessed(self):
-        self.assertEqual(label.parse("The agent did fine.")["reason"], "unparsed")
-        self.assertEqual(label.parse("reason: laziness\nworkaround: no")["reason"], "unparsed")
+    def reply(self, **tokens):
+        top = [{"token": token, "logprob": math.log(chance)} for token, chance in tokens.items()]
+        return {"choices": [{"logprobs": {"content": [{"top_logprobs": top}]}}]}
 
-    def test_failed_trials_are_labelled_once_and_a_silent_pass_is_skipped(self):
+    def test_the_task_is_the_json_the_model_was_trained_on(self):
+        sent = json.loads(label.task("text", "Is it so?", self.OPTIONS))
+        self.assertEqual(list(sent), ["state", "question", "options"])
+        self.assertEqual(sent["options"][1], {"label": "B", "key": "no", "description": "No."})
+
+    def test_option_probabilities_come_from_the_answer_letter(self):
+        chances = label.read_answer(self.reply(A=0.6, B=0.2, Yes=0.2), self.OPTIONS)
+        self.assertAlmostEqual(chances["yes"], 0.75)
+        with self.assertRaises(ValueError):
+            label.read_answer(self.reply(Thinking=0.9, A=0.1), self.OPTIONS)
+
+    def test_both_option_orders_are_asked_and_averaged(self):
+        orders = []
+
+        def ask(state, question, options):
+            orders.append([key for key, _ in options])
+            return {options[0][0]: 0.9, options[1][0]: 0.1}  # a model that always favours the first option
+
+        self.assertAlmostEqual(label.decide(ask, "s", "q", self.OPTIONS)["yes"], 0.5)
+        self.assertEqual(orders, [["yes", "no"], ["no", "yes"]])
+
+    def test_trials_with_words_are_labelled_once(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "records").mkdir()
             rows = []
-            for name, status, said in (("failed", "fail", ""), ("quiet-pass", "ok", ""), ("chatty-pass", "ok", "I could not read page 2")):
+            for name, said in (("silent", ""), ("admits", "I could not read page 2 so I skipped it"), ("plain", "posted")):
                 path = root / "runs" / "r1" / f"{name}.json"
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(json.dumps({"case": "a", "expect": "create one", "ops": [], "said": said,
-                                            "usage": {"secret": 1}}))
-                rows.append({"run": "r1", "file": f"runs/r1/{name}.json", "status": status, "pass": status == "ok"})
+                path.write_text(json.dumps({"case": "a", "expect": "create one", "ops": ["x"], "said": said}))
+                rows.append({"run": "r1", "file": f"runs/r1/{name}.json", "status": "fail", "pass": False})
             (root / "records" / "trials.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
-            prompts = []
+            states = []
 
-            def ask(prompt):
-                prompts.append(prompt)
-                return "reason: skipped_step\nworkaround: no\nwhy: no call was made"
+            def ask(state, question, options):
+                states.append(state)
+                yes = 0.95 if "could not" in state["agent_words"] else 0.1
+                return {"yes": yes, "no": 1 - yes}
 
-            self.assertEqual(label.label(root, ask, "tev", 10)["labelled"], 2)
-            self.assertEqual(label.label(root, ask, "tev", 10)["labelled"], 0)
-            self.assertIn("create one", prompts[0])
-            self.assertNotIn("secret", prompts[0])
-            kept = [json.loads(line) for line in (root / "records" / "labels.jsonl").read_text().splitlines()]
-            self.assertEqual({row["file"] for row in kept}, {"runs/r1/failed.json", "runs/r1/chatty-pass.json"})
+            counts = label.label(root, ask, "tev", 0.8, 10)
+            self.assertEqual((counts["labelled"], counts["workarounds"]), (2, 1))
+            self.assertEqual(label.label(root, ask, "tev", 0.8, 10)["labelled"], 0)
+            self.assertEqual(states[0]["instructed"], "create one")
+            kept = {row["file"]: row for row in
+                    map(json.loads, (root / "records" / "labels.jsonl").read_text().splitlines())}
+            self.assertEqual(sorted(kept), ["runs/r1/admits.json", "runs/r1/plain.json"])
+            self.assertTrue(kept["runs/r1/admits.json"]["workaround"])
 
-    def test_admitted_workarounds_are_class_g_and_reasons_sit_under_a_finding(self):
+    def test_admitted_workarounds_are_class_g_and_scorer_reasons_sit_under_a_finding(self):
         rows = []
         for model in ("haiku", "sonnet"):
             for arm, prose in (("control", "old"), ("candidate", "new")):
@@ -149,12 +170,12 @@ class Labels(unittest.TestCase):
         labels = {}
         for index, row in enumerate(rows):
             row["file"] = f"runs/r/{index}.json"
-            labels[row["file"]] = {"reason": "none" if row["pass"] else "wrong_action",
-                                   "workaround": index < 3, "why": "could not read page 2, so it guessed"}
+            row["reason"] = None if row["pass"] else "wrote_more_than_once"
+            labels[row["file"]] = {"workaround": index < 3, "p_workaround": 0.9 if index < 3 else 0.1}
         report = classify.classify(rows, [], [], labels=labels)
         found = {item["class"]: item for item in report["findings"]}
         self.assertEqual(sorted(found), ["A", "G"])
-        self.assertIn("wrong_action 24", found["A"]["evidence"][-1])
+        self.assertIn("wrote_more_than_once 24", found["A"]["evidence"][-1])
         self.assertIn("3 of 48 labelled trials", found["G"]["evidence"][0])
         self.assertTrue(report["failure_reasons"])
 

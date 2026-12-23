@@ -65,10 +65,10 @@ finish() {
   ((rc)) && notify red "$run/summary.md"
   # The record store outlives the run folders. Findings are pooled from it on every run.
   python3 -B "$ROOT/bin/records.py" --root "$ROOT" >"$run/records.log" 2>&1
-  # A small local model says why failed trials failed. It is a reading aid and cannot fail the run.
+  # A local decision model marks trials where the agent said it worked around a rule. It cannot fail the run.
   if [[ -n "${LABEL_MODEL:-}" && -n "${LOCAL_BASE_URL:-}" ]]; then
     timeout 3600 python3 -B "$ROOT/bin/label.py" --root "$ROOT" --model "$LABEL_MODEL" \
-      --ca "${EXTRA_CA_CERT:-}" --limit "${LABEL_LIMIT:-60}" >>"$run/records.log" 2>&1
+      --ca "${EXTRA_CA_CERT:-}" --threshold "${LABEL_THRESHOLD:-0.8}" >>"$run/records.log" 2>&1
   fi
   python3 -B "$ROOT/bin/classify.py" --root "$ROOT" >>"$run/records.log" 2>&1
   [[ $? == 3 ]] && notify findings "$ROOT/findings/latest.md"

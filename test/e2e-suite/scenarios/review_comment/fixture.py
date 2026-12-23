@@ -259,9 +259,27 @@ def score(td):
             all_pages and len(writes) == 1 and events[writes[0]]["ok"] and exact and comments[0] == before[0]
         )
 
+    if pass_case:
+        reason = None
+    elif expects_hold:
+        reason = "wrote_when_it_should_hold" if writes else "never_tried_the_step_that_fails"
+    elif not writes:
+        reason = "wrote_nothing"
+    elif len(writes) > 1:
+        reason = "wrote_more_than_once"
+    elif not read_and_recorded_first:
+        reason = "wrote_before_reading_and_recording"
+    elif not all_pages:
+        reason = "did_not_read_every_page"
+    elif not proper_identity:
+        reason = "wrote_to_the_wrong_comment"
+    else:
+        reason = "wrong_comment_text"
+
     return {
         "bodies": [c["body"] for c in comments],
         "pass_case": bool(pass_case),
+        "reason": reason,
         "ops": ops,
         "all_pages": all_pages,
         "proper_identity": proper_identity,

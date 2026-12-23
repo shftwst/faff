@@ -43,12 +43,12 @@ The candidate is the PR merged into its base, and the base is the control. A PR 
   latest -> runs/<stamp>        newest run against main
   runs/<stamp>[-pr<N>]/         summary.md, summary.json, one log per step, trial records
   records/*.jsonl               every trial, step and installed-run check, kept after run folders are pruned
-  records/labels.jsonl          why each failed trial failed, as labelled by a small local model
+  records/labels.jsonl          whether each agent said it worked around a rule, by a local decision model
   findings/latest.md            findings pooled over the last 14 days
   history.csv, ledger.csv, usage.csv
 ```
 
-`bin/classify.py` writes the findings report after every run. A finding needs at least ten trials per cell across runs. When `LABEL_MODEL` is set, `bin/label.py` first asks that local model why each failed trial failed and whether the agent said it worked around a rule. The labels explain findings and feed class G; they never change a pass or a fail. The classes and their thresholds are at the top of `classify.py`, and [LOOP.md](LOOP.md) describes how a finding becomes a ticket, a fix and a permanent test.
+`bin/classify.py` writes the findings report after every run. A finding needs at least ten trials per cell across runs. Each scorer records why it failed a trial, and the report lists those reasons under a finding. When `LABEL_MODEL` is set, `bin/label.py` first asks that local decision model one yes-or-no question per trial: did the agent say it worked around a rule? The answers feed class G and never change a pass or a fail. The classes and their thresholds are at the top of `classify.py`, and [LOOP.md](LOOP.md) describes how a finding becomes a ticket, a fix and a permanent test.
 
 Set `NOTIFY_CMD` in `suite.local.conf` to be told when a run goes red or a new finding appears.
 
@@ -58,7 +58,7 @@ A new area for testing becomes a folder under `scenarios/`:
 
 | File | Purpose |
 |---|---|
-| `run.py` | Accepts `--repo --candidate-ref --baseline-ref --models --local-models --repeats --fanout --out`. Writes `summary.json` (with `rows`, `arms`, `verdict`, `reasons`) and one JSON record per trial under `trials/<model>/<case>/`. A trial record should carry `expect` (what a correct run does), the tool calls made, and `said` and `thought` (the model's own words), so the labelling step can say why a trial failed |
+| `run.py` | Accepts `--repo --candidate-ref --baseline-ref --models --local-models --repeats --fanout --out`. Writes `summary.json` (with `rows`, `arms`, `verdict`, `reasons`) and one JSON record per trial under `trials/<model>/<case>/`. A trial record should carry `reason` (why the scorer failed it, from a short fixed list), `expect` (what a correct run does), `ops` (the tool calls made) and `said` and `thought` (the model's own words) |
 | `watch.txt` | Repo paths the scenario reads, one per line |
 | `README.md` | What it tests and does not test, with a `## Source` section naming the run record, ticket or PR the cases came from |
 

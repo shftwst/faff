@@ -117,7 +117,7 @@ Return the resulting signal, findings and dispositions with human-readable adver
 
 ## Contract artifact
 
-End with one JSON block covering both passes. Open with `` ```faff-contract:review-verdict `` and close with `` ``` `` on separate lines.
+Give all explanations first. Finish with one JSON block covering both passes. Open with `` ```faff-contract:review-verdict `` on its own line. Stop immediately after the closing `` ``` `` line.
 
 | Field | Requirement |
 |---|---|

@@ -25,8 +25,7 @@ import { createHash } from "node:crypto";
 // 5 provider-unreachable, explicitly-configured host (→ pass+skip) ·
 // 6 provider-unreachable, unconfigured localhost default (→ needs-human, FAFF-213) ·
 // 7 auth-failed (cloud creds / unset key env, → needs-human, FAFF-209) · 2 usage · 1 other ·
-// 9 mandatory-chain-outage — a MANDATORY (L4 --lights-out) review's chain exhausted with no opinion
-//   obtained (all UNREACHABLE/5 or DEADLINE/8), which fails CLOSED → needs-human (FAFF-398).
+// 9 mandatory-chain-outage (no opinion after a mandatory review). Callers own the verdict.
 // 10 malformed (FAFF-194/FAFF-465) — a reachable+served backend's OK content is SUBSTANTIVE (non-empty,
 //   not a refusal) but not findings-shaped (no recognised `### <severity>:` section) — a genuine
 //   reachable-but-degraded model-quality symptom, per-backend, an AVAILABILITY class (a garble-only
@@ -2819,20 +2818,16 @@ export async function main(argv, { runReviewFn = runReview, checkFn = realCheck 
     process.stdout.write((finalContent || "").trim() + "\n");
     return EXIT.OK;
   }
-  // FAFF-398: single-chokepoint mandatory remap. On a MANDATORY review (L4 --lights-out), an exhausted chain
-  // that yielded NO opinion (UNREACHABLE/5 or DEADLINE/8) fails CLOSED → MANDATORY_OUTAGE(9 → needs-human).
-  // Applied ONCE here on runReviewChain's terminal exit, so every exhaustion path (the three deadline returns
-  // + the chain-exhausted return) is covered by construction; config-fault classes (2/4/6/7) pass through.
+  // Report the terminal transport result. Callers have different contracts for
+  // mandatory outages and rate limits. Keep the decision at the caller.
   const finalExit = mandatoryRemap(res.exit, a.mandatory);
   if (finalExit === EXIT.MANDATORY_OUTAGE) {
-    process.stderr.write(`adversarial review: MANDATORY second opinion unavailable — chain exhausted, no opinion obtained (mandatory-chain-outage); exit ${EXIT.MANDATORY_OUTAGE} → needs-human\n`);
+    process.stderr.write(`adversarial review: MANDATORY second opinion unavailable (mandatory-chain-outage), exit ${finalExit}\n`);
   } else if (finalExit === EXIT.DEADLINE) {
-    // FAFF-329: a deadline-skip is surfaced loudly (never silent) — its own line so the run log + /faff-wtf see it.
-    process.stderr.write(`adversarial review: phase2 skipped-deadline (total wall-clock budget hit before findings); exit ${EXIT.DEADLINE} → pass+skip\n`);
+    // Keep the deadline marker visible to the run log and faff-wtf.
+    process.stderr.write(`adversarial review: phase2 skipped-deadline (total wall-clock budget hit before findings), exit ${finalExit}\n`);
   } else if (chain.length > 1) {
-    const provenance = res.exit === EXIT.UNREACHABLE ? "pass+skip"
-      : res.exit === EXIT.DEFAULT_HOST_UNREACHABLE ? "needs-human (default host)" : "needs-human";
-    process.stderr.write(`adversarial chain exhausted (${chain.length} backends, none produced findings); terminal exit ${res.exit} → ${provenance}\n`);
+    process.stderr.write(`adversarial chain exhausted (${chain.length} backends, none produced findings), terminal exit ${finalExit}\n`);
   }
   return finalExit;
 }

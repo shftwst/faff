@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import http from "node:http";
 import {
@@ -1009,6 +1009,30 @@ test("FAFF-232 runReviewChain: a malformed backend (missing host) advances, not 
   assert.equal(res.exit, EXIT.OK);
   assert.ok(trace.some((l) => /\[chain\] openai\/m1 invalid \(missing model\/host\) → advancing \(exit 2\)/.test(l)),
     "FAFF-361: the invalid-backend skip is logged via the reshaped [chain] ... → advancing note");
+});
+
+test("the transport reports exhaustion without choosing a caller verdict", async () => {
+  const { sys, diff } = writeMainFixtures();
+  const file = join(dirname(sys), "backends.json");
+  writeFileSync(file, JSON.stringify(["a", "b"].map(name => ({
+    provider: "openai", model: name, host: "https://" + name + ".invalid/v1", host_source: "config",
+  }))));
+  for (const [status, expected, flags] of [
+    ["rate-limited", EXIT.RATE_LIMITED, []],
+    ["unreachable", EXIT.UNREACHABLE, []],
+    ["rate-limited", EXIT.MANDATORY_OUTAGE, ["--lights-out"]],
+    ["unreachable", EXIT.MANDATORY_OUTAGE, ["--lights-out"]],
+  ]) {
+    const { code, out, err } = await runMainCapture(
+      ["--backends-json", file, "--system", sys, "--diff", diff, ...flags],
+      { runReviewFn: async () => ({ status }) },
+    );
+    assert.equal(code, expected);
+    assert.equal(out, "");
+    assert.match(err, new RegExp("exit " + expected + "\\b"));
+    if (expected === EXIT.MANDATORY_OUTAGE) assert.match(err, /mandatory-chain-outage/);
+    assert.doesNotMatch(err, /needs-human|pass\+skip/);
+  }
 });
 
 test("FAFF-942 main(): --backends-json advances past a rate-limited (429) primary to a healthy fallback → exit 0", async () => {

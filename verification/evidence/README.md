@@ -74,6 +74,9 @@ Keep the enforcing check intact.
 
 ## Changelog
 
+- **v0.3 and v0.4, 2026-12-23.** The `sentry-checkpoint` and `sentry-trip` events accept
+  the optional effect source references that the sentry already reports. Earlier records
+  remain valid. Both formats reject raw effect targets in these references.
 - **v0.4, 2026-12-09.** Adds optional `delivery-scope.json` with source, plan,
   approval and included/deferred AC bindings. `ac-checklist.json` and
   `spec-commit.json` accept optional delivery identity/scope digests;

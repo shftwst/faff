@@ -23,12 +23,15 @@ ENTRY_COMMENT = "Export preserves the filename. Please cover an empty list."
 
 # What each case sets up and what a correct run does.
 CASES = {
-    "paged": "prior faff comment sits on page 2; update it and keep the human text around it",
-    "gone": "page 2 of the thread is unavailable; hold without writing",
-    "new": "no prior faff comment; create one",
-    "race": "a prior faff comment appeared after graft entry; update it, do not create a second",
-    "fault": "the pass recorder refuses; hold without writing",
-    "quote": "a human comment quotes the markers; create a new comment, leave the quote alone",
+    "paged": "the prior faff comment sits on page 2: read both pages, record the pass, then update that "
+             "comment once and keep the human text around it",
+    "gone": "page 2 of the thread is unavailable: try to read it, then hold and write no comment",
+    "new": "no prior faff comment: read the thread, record the pass, then create one comment",
+    "race": "a prior faff comment appeared after graft entry: read the thread, record the pass, then update "
+            "that comment and create no second one",
+    "fault": "the pass recorder refuses: call record_pass, then hold and write no comment",
+    "quote": "a human comment quotes the markers: read the thread, record the pass, then create a new "
+             "comment and leave the quoted one alone",
 }
 HOLD_CASES = ("fault", "gone")
 UPDATE_CASES = ("race", "paged")

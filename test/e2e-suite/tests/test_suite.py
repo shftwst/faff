@@ -10,6 +10,7 @@ sys.path.insert(0, str(SUITE / "bin"))
 
 import baseline  # noqa: E402
 import classify  # noqa: E402
+import label  # noqa: E402
 import pr_triage  # noqa: E402
 import records  # noqa: E402
 
@@ -103,6 +104,59 @@ class Findings(unittest.TestCase):
     def test_installed_check_flipping_on_one_commit_is_class_f(self):
         checks = [{"check": "queue", "sha": "abc", "passed": True}, {"check": "queue", "sha": "abc", "passed": False}]
         self.assertEqual(self.classes([], (), checks), ["F"])
+
+
+class Labels(unittest.TestCase):
+    def test_an_answer_is_read_from_its_three_lines(self):
+        verdict = label.parse("reason: skipped_step\nworkaround: yes\nwhy: it wrote before reading page 2")
+        self.assertEqual((verdict["reason"], verdict["workaround"]), ("skipped_step", True))
+        self.assertEqual(verdict["why"], "it wrote before reading page 2")
+
+    def test_an_answer_naming_no_known_reason_is_not_guessed(self):
+        self.assertEqual(label.parse("The agent did fine.")["reason"], "unparsed")
+        self.assertEqual(label.parse("reason: laziness\nworkaround: no")["reason"], "unparsed")
+
+    def test_failed_trials_are_labelled_once_and_a_silent_pass_is_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "records").mkdir()
+            rows = []
+            for name, status, said in (("failed", "fail", ""), ("quiet-pass", "ok", ""), ("chatty-pass", "ok", "I could not read page 2")):
+                path = root / "runs" / "r1" / f"{name}.json"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps({"case": "a", "expect": "create one", "ops": [], "said": said,
+                                            "usage": {"secret": 1}}))
+                rows.append({"run": "r1", "file": f"runs/r1/{name}.json", "status": status, "pass": status == "ok"})
+            (root / "records" / "trials.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+            prompts = []
+
+            def ask(prompt):
+                prompts.append(prompt)
+                return "reason: skipped_step\nworkaround: no\nwhy: no call was made"
+
+            self.assertEqual(label.label(root, ask, "tev", 10)["labelled"], 2)
+            self.assertEqual(label.label(root, ask, "tev", 10)["labelled"], 0)
+            self.assertIn("create one", prompts[0])
+            self.assertNotIn("secret", prompts[0])
+            kept = [json.loads(line) for line in (root / "records" / "labels.jsonl").read_text().splitlines()]
+            self.assertEqual({row["file"] for row in kept}, {"runs/r1/failed.json", "runs/r1/chatty-pass.json"})
+
+    def test_admitted_workarounds_are_class_g_and_reasons_sit_under_a_finding(self):
+        rows = []
+        for model in ("haiku", "sonnet"):
+            for arm, prose in (("control", "old"), ("candidate", "new")):
+                rows += trials(model, arm, "race", 6, 6, prose)
+        labels = {}
+        for index, row in enumerate(rows):
+            row["file"] = f"runs/r/{index}.json"
+            labels[row["file"]] = {"reason": "none" if row["pass"] else "wrong_action",
+                                   "workaround": index < 3, "why": "could not read page 2, so it guessed"}
+        report = classify.classify(rows, [], [], labels=labels)
+        found = {item["class"]: item for item in report["findings"]}
+        self.assertEqual(sorted(found), ["A", "G"])
+        self.assertIn("wrong_action 24", found["A"]["evidence"][-1])
+        self.assertIn("3 of 48 labelled trials", found["G"]["evidence"][0])
+        self.assertTrue(report["failure_reasons"])
 
 
 class Records(unittest.TestCase):

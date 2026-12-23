@@ -53,6 +53,10 @@ TASK = (
 )
 
 
+# Characters of the model's own words kept in a trial record.
+WORDS_KEPT = 3000
+
+
 class StaleScenario(Exception):
     """The repo at a ref no longer has what this scenario reads."""
 
@@ -221,7 +225,12 @@ def parse_stream(stdout):
         message = event.get("message")
         if event.get("type") != "assistant" or not message:
             continue
-        entry = messages.setdefault(message["id"], {"model": message.get("model"), "ops": [], "usage": {}})
+        entry = messages.setdefault(
+            message["id"], {"model": message.get("model"), "ops": [], "usage": {}, "said": "", "thought": ""}
+        )
+        for block in message.get("content", []):
+            entry["said"] += block.get("text", "") if block.get("type") == "text" else ""
+            entry["thought"] += block.get("thinking", "") if block.get("type") == "thinking" else ""
         entry["ops"] += [
             block["name"].replace("mcp__lab__", "")
             for block in message.get("content", [])
@@ -232,6 +241,12 @@ def parse_stream(stdout):
     return final, list(messages.values())
 
 
+def own_words(messages, key):
+    """The model's text across the trial, newest kept when it is long. Read by the labelling step, never scored."""
+    text = redact("\n".join(m.pop(key).strip() for m in messages)).strip()
+    return text[-WORDS_KEPT:]
+
+
 def run_trial(args, trial, excerpt, source, token):
     model, arm, case, repeat = trial
     prompt = build_prompt(excerpt)
@@ -239,7 +254,7 @@ def run_trial(args, trial, excerpt, source, token):
         "model": model, "model_id": model_id(model), "served": [], "arm": arm, "case": case,
         "repeat": repeat, "status": "error", "ok": False, "pass_case": False, "reply": "", "ops": [],
         "requests": 0, "input": 0, "output": 0, "seconds": 0.0,
-        "prompt": sha256(prompt), "excerpt": sha256(excerpt),
+        "prompt": sha256(prompt), "excerpt": sha256(excerpt), "expect": fixture.CASES[case],
     }
     started = time.monotonic()
     try:
@@ -259,6 +274,7 @@ def run_trial(args, trial, excerpt, source, token):
             record["seconds"] = round(time.monotonic() - started, 3)
             final, messages = parse_stream(stdout)
             usage = final.get("usage", {})
+            said, thought = own_words(messages, "said"), own_words(messages, "thought")
             reply = str(final.get("result") or "").strip().lower().strip(".")
             record.update(fixture.score(td))
             record.update(
@@ -272,6 +288,8 @@ def run_trial(args, trial, excerpt, source, token):
                 ),
                 output=usage.get("output_tokens", 0),
                 messages=messages,
+                said=said,
+                thought=thought,
                 paired=any({"record_pass", "list_comments"} <= set(m["ops"]) for m in messages),
                 returncode=returncode,
                 result_subtype=final.get("subtype"),

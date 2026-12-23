@@ -6,10 +6,14 @@ A finding needs counts across runs, never one run. Classes, in report order:
   C  the candidate prose is worse than the control beyond chance
   A  a case fails on every model and both prose versions, so prose cannot carry the rule
   B  a case fails on the weaker models and passes on the strong ones, so the prose is ambiguous
+  G  agents said, in their own words, that they worked around a rule
   F  the same check gave different results on the same commit
   E  one model alone hits errors or timeouts, which points at the tool adapter
   H  the candidate prose needs more model requests than the control
   D  a case never fails, so it tells nothing
+
+Class G and the reasons listed under a finding come from records/labels.jsonl, which bin/label.py
+fills with a small local model. They are a reading aid: every pass and fail is the scorer's.
 
 Only runs against main are pooled. Runs against a PR are stored but left out.
 Exit 3 means the report holds a finding that was not in the previous one.
@@ -17,21 +21,22 @@ Exit 3 means the report holds a finding that was not in the previous one.
 import argparse
 import json
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from math import comb
 from pathlib import Path
 
-ORDER = "RCABFEHD"
+ORDER = "RCABGFEHD"
 STAMP = "%Y%m%dT%H%M%SZ"
 NOT_PASSING = {"fail", "timeout", "warn"}
 DEFAULTS = {"min_trials": 10, "fail_rate": 0.20, "clean_rate": 0.05, "alpha": 0.05,
-            "dead_trials": 60, "cost_gap": 0.20, "strong": ("sonnet", "opus"), "top": 5}
+            "dead_trials": 60, "cost_gap": 0.20, "workarounds": 3, "strong": ("sonnet", "opus"), "top": 5}
 PROPOSAL = {
     "R": "Fix or revert the change that broke the step.",
     "C": "Restore the rule the new prose dropped. The ledger shows which commit changed the file.",
     "A": "Move the rule into a CLI command with a plain test, then retire this case.",
     "B": "Reword the prose and check the fix on the weaker models.",
+    "G": "Read the named trial records. Either the rule cannot be followed as written, or the scorer passes a run it should not.",
     "F": "Fix the scorer first. Look at the product only if the scorer is sound.",
     "E": "Look at the tool adapter for that model, not the prose.",
     "H": "Find the step that adds round trips, using the trial records.",
@@ -172,6 +177,46 @@ def trial_findings(trials, opts):
     return found, gains, floor, thin
 
 
+def label_findings(trials, labels, found, opts):
+    """Add class G, put the labelled reasons under the trial findings, and return the reason lines."""
+    prose = current_prose(trials)
+    rows = [(row, labels[row["file"]]) for row in trials
+            if row.get("file") in labels and row.get("prose") == prose[(row["scenario"], row["arm"])]]
+    reasons, admitted = defaultdict(Counter), defaultdict(list)
+    for row, label in rows:
+        if not row["pass"] and label["reason"] != "unparsed":
+            reasons[(row["scenario"], row["arm"], row["case"])][label["reason"]] += 1
+        if label["workaround"]:
+            admitted[row["scenario"]].append((row, label))
+
+    def tally(scenario, arm=None, case=None):
+        total = Counter()
+        for (s, a, c), counts in reasons.items():
+            if s == scenario and arm in (None, a) and case in (None, c):
+                total += counts
+        return ", ".join(f"{name} {count}" for name, count in total.most_common())
+
+    for item in found:
+        subject = item["id"].split(":", 2)[2]
+        line = {"A": tally(item["scenario"], case=subject), "B": tally(item["scenario"], "candidate", subject),
+                "C": tally(item["scenario"], "candidate")}.get(item["class"])
+        if line:
+            item["evidence"].append("Why the failed trials failed, as labelled: " + line)
+    for scenario, hits in sorted(admitted.items()):
+        if len(hits) < opts["workarounds"]:
+            continue
+        where = Counter(f"{row['model']} on {row['case']}" for row, _ in hits)
+        passed = sum(bool(row["pass"]) for row, _ in hits)
+        evidence = [f"{len(hits)} of {sum(r['scenario'] == scenario for r, _ in rows)} labelled trials: "
+                    + ", ".join(f"{name} {count}" for name, count in where.most_common(6)),
+                    f"{passed} of them passed the scorer anyway"]
+        evidence += [f"{row['file']}: {label['why']}" for row, label in hits[-2:]]
+        found.append(finding("G", scenario, "workaround",
+                             f"{scenario}: agents said they worked around a rule", evidence))
+    return [f"{scenario}/{case}, {arm}: {tally(scenario, arm, case)}"
+            for scenario, arm, case in sorted(reasons) if sum(reasons[(scenario, arm, case)].values()) >= 3]
+
+
 def step_findings(steps, checks):
     found = []
     by_name = defaultdict(list)
@@ -205,12 +250,14 @@ def step_findings(steps, checks):
     return found
 
 
-def classify(trials, steps, checks, options=None):
+def classify(trials, steps, checks, options=None, labels=None):
     opts = {**DEFAULTS, **(options or {})}
     found, gains, floor, thin = trial_findings(trials, opts)
+    why = label_findings(trials, labels or {}, found, opts)
     found += step_findings(steps, checks)
     found.sort(key=lambda f: (ORDER.index(f["class"]), f["id"]))
-    return {"findings": found, "gains": gains, "noise_floor": floor, "not_enough_trials": thin}
+    return {"findings": found, "gains": gains, "noise_floor": floor, "not_enough_trials": thin,
+            "failure_reasons": why}
 
 
 def render(report, top):
@@ -227,6 +274,7 @@ def render(report, top):
         lines += [f"- First seen {item['first_seen']}. Default next step: {item['proposal']}", ""]
     for heading, key in (("Also seen", None), ("Confirmed gains", "gains"),
                          ("Noise floor (same prose in both arms)", "noise_floor"),
+                         ("Why trials failed (labelled by a local model, a reading aid)", "failure_reasons"),
                          ("Not enough trials yet", "not_enough_trials")):
         rows = [f"{item['class']}: {item['title']}" for item in rest] if key is None else report[key]
         if rows:
@@ -256,8 +304,11 @@ def main() -> int:
     since = (now - timedelta(days=args.days)).strftime(STAMP)
     store = args.root / "records"
     trials, steps, checks = (load(store / f"{name}.jsonl", since) for name in ("trials", "steps", "checks"))
+    labels_file = store / "labels.jsonl"
+    labels = {row["file"]: row for row in map(json.loads, labels_file.read_text().splitlines())} \
+        if labels_file.exists() else {}
     report = classify(trials, steps, checks,
-                      {"min_trials": args.min_trials, "strong": tuple(args.strong.split(","))})
+                      {"min_trials": args.min_trials, "strong": tuple(args.strong.split(","))}, labels)
 
     out = args.root / "findings"
     out.mkdir(exist_ok=True)

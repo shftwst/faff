@@ -1,6 +1,6 @@
 # Self-improvement loop for faff: design
 
-Status on 2026-12-22: stages 1 and 2 run (suite, record store, findings report), and stage 6 runs by hand with `CANDIDATE=<PR>`. Stages 3, 7 and 8 and the held-out split are not built.
+Status on 2026-12-22: stages 1 and 2 run (suite, record store, findings report), and stage 6 runs by hand with `CANDIDATE=<PR>`. Stages 3, 7 and 8 and the held-out split are not built. Since 2026-12-23 a small local model labels why failed trials failed (`bin/label.py`), which supplies finding class G, agents saying they worked around a rule.
 
 ## Goal
 

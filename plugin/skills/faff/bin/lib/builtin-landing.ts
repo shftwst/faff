@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 
 type Result = { status: number; stdout: string; stderr: string };
 type Invoke = (args: string[], input?: string) => Result;
-type CheckReplay = (dir: string, issue: string, pr: string | null, base: string | null, branch: string | null, sha: string | null) => boolean;
+type ResolveLanding = (dir: string, issue: string, pr: string | null, base: string | null, branch: string | null, sha: string | null) => { replay: boolean; head: string | null };
 const { parseArgs } = require("./argv");
 const { mergeRecordPath } = require("./merge-gate-floor");
 const usage = "faff merge land-default --execute --run-dir DIR --issue ID --level L1|L2|L3|L4 (--pr N | --local [--base B] [--branch R]) [--custody-verdict FILE --custody-verdict-sha256 SHA]";
@@ -28,7 +28,22 @@ function recordSha(dir: string, issue: string, pr: string | null): string | null
   return r.head_sha;
 }
 
-export function runBuiltinLanding(args: string[], run: Invoke, checkReplay: CheckReplay = require("./merge-authorize").checkLandingReplay): Result {
+// Use the branch from the same PR lookup that checked for a previous landing.
+function checkPreflight(head: string | null, run: Invoke): Result | null {
+  if (!head) return error("preflight", "missing PR head branch");
+  const probe = run(["pr", "preflight", "--branch", head]);
+  let check;
+  try { check = JSON.parse(probe.stdout); }
+  catch { return error("preflight", probe.stderr || "unreadable preflight result"); }
+  if (check?.branch != null && check.branch !== head) return error("preflight", "PR head mismatch");
+  if (probe.status === 0 && (check?.status === "indeterminate" || (check?.status === "clear" && check.branch === head))) return null;
+  if (probe.status !== 1 || check?.status !== "blocked" || !check.cause || typeof check.cause !== "string")
+    return error("preflight", probe.stderr || "unexpected PR preflight result");
+  const outcome = { outcome: "not-ready", reason: check.cause, corroborated: false };
+  return { ...probe, stdout: "pr preflight exit: 1\n" + probe.stdout.trimEnd() + "\n```faff-contract:delivery-outcome\n" + JSON.stringify(outcome) + "\n```\n" };
+}
+
+export function runBuiltinLanding(args: string[], run: Invoke, resolveLanding: ResolveLanding = require("./merge-authorize").resolveLanding): Result {
   const { values: v, errors } = parseArgs(args, spec);
   const dir = v["--run-dir"], issue = v["--issue"], level = v["--level"];
   const pr = v["--pr"] ?? null, local = v["--local"] === true;
@@ -42,9 +57,14 @@ export function runBuiltinLanding(args: string[], run: Invoke, checkReplay: Chec
   let gate: Result;
   try {
     const sha = recordSha(dir, issue, pr);
-    if (checkReplay(dir, issue, pr, v["--base"] ?? null, v["--branch"] ?? null, sha)) {
+    const live = resolveLanding(dir, issue, pr, v["--base"] ?? null, v["--branch"] ?? null, sha);
+    if (live.replay) {
       gate = { status: 0, stdout: JSON.stringify({ verdict: "merge-ok", merged: true, blockers: [], head_sha: sha, note: "confirmed existing merge record" }), stderr: "" };
     } else {
+      if (pr !== null) {
+        const stop = checkPreflight(live.head, run);
+        if (stop) return stop;
+      }
       const grant = run(["merge", "authorize", ...effect]);
       if (grant.status !== 0) return error("authorize", grant.stderr || grant.stdout, grant.status);
       gate = run(["merge-gate", ...target, "--level", level, "--execute", "--json",

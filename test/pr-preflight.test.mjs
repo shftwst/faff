@@ -36,6 +36,10 @@ exec "$REAL_GIT" "$@"
 `, { mode: 0o755 });
   writeFileSync(join(bin, "gh"), `#!/bin/sh
 printf 'gh %s\\n' "$*" >> "$AUDIT"
+if [ "$1 $2 $3" = 'pr view 17' ] && [ -n "$PR_JSON" ]; then
+  printf '%s\\n' "$PR_JSON"
+  exit 0
+fi
 [ "$*" = 'api repos/{owner}/{repo}' ] || exit 77
 printf '%s\\n' "$REPO_METADATA"
 exit "$GH_RESULT"
@@ -48,7 +52,15 @@ exit "$GH_RESULT"
     });
     return { status: r.status, out: r.stdout.trim() ? JSON.parse(r.stdout) : null, err: r.stderr };
   };
-  return { cwd, dir, bare, git, run, reads: () => existsSync(calls) ? readFileSync(calls, "utf8") : "" };
+  const land = (delta) => spawnSync(process.execPath, [faff, "merge", "land-default", "--execute",
+    "--issue", "KIT-17", "--level", "L3", "--run-dir", join(dir, "run"), "--pr", "17"], {
+    cwd, encoding: "utf8", timeout: 15000,
+    env: { ...base, PATH: bin + delimiter + base.PATH, AUDIT: calls, REAL_GIT: realGit, GH_RESULT: "0",
+      PR_JSON: JSON.stringify({ headRefOid: git(["rev-parse", "HEAD"]), headRefName: "feature/KIT-17",
+        baseRefName: "main", state: "OPEN", url: "https://github.com/test/project/pull/17" }),
+      REPO_METADATA: '{"allow_squash_merge":true}', ...delta },
+  });
+  return { cwd, dir, bare, git, run, land, reads: () => existsSync(calls) ? readFileSync(calls, "utf8") : "" };
 }
 
 test("fresh issue uses the worktree convention, probes only, and skips local pre-push hooks", t => {
@@ -153,3 +165,23 @@ test("the ship input requires a literal head name even when Git resolves a check
   assert.equal(r.status, 2);
   assert.equal(f.reads(), "");
 });
+
+for (const [kind, delta] of [
+  ["push", { PUSH_ERROR: "remote: Write access to repository not granted." }],
+  ["merge-method", { REPO_METADATA: '{"allow_squash_merge":false}' }],
+]) {
+  test("default landing checks the live PR branch and stops on a " + kind + " block", t => {
+    const f = fixture(t);
+    const r = f.land(delta);
+    const log = f.reads();
+    assert.match(log, /git push --dry-run --no-verify --porcelain origin HEAD:refs\/heads\/feature\/KIT-17/);
+    assert.equal((log.match(/gh pr view 17/g) || []).length, 1);
+    assert.doesNotMatch(log, /gh pr merge/);
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stdout, /```faff-contract:delivery-outcome/);
+    assert.match(r.stdout, /"outcome":"not-ready"/);
+    assert.match(r.stdout, new RegExp("not-ready:precondition:" + kind + " .+remedy:"));
+    assert.match(r.stdout, /"corroborated":false/);
+    assert.equal(existsSync(join(f.dir, "run", "KIT-17", "merge-record.json")), false);
+  });
+}

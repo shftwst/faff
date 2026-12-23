@@ -15,7 +15,7 @@ Use `--guarded-run` with either scenario to test the run owner's Stop checks.
 python3 test/beep-boop-e2e/waves.py sequential --guarded-run --run-metrics
 ```
 
-The driver reserves a fresh directory as the scheduled runner does. Before Claude starts it supplies the installed `runcheck`, `inflightcheck` and `turncheck` commands through explicit settings. It keeps project settings out of the isolated session. This covers those three Stop checks only. The default mode retains the original settings for older comparisons.
+The driver reserves an ID for `run open`. Only the Stop checks receive the future directory. Passing it to `run trigger` would ask for an existing ledger. Before Claude starts it supplies the installed `runcheck`, `inflightcheck` and `turncheck` commands through explicit settings. It keeps project settings out of the isolated session. This covers those three Stop checks only. The default mode retains the original settings for older comparisons.
 
 Inspect `reserved_run_id` and `stop_hooks` in `invocation.json`. Claude must report the checks completing for the parent session. A block followed by a clean stop can pass. Missing or failed checks, a final block, the wrong run ID or an open ledger fail the workflow. The driver retains counts and discards hook output. Compare runs using the same options.
 

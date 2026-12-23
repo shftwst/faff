@@ -329,6 +329,7 @@ function verificationPosture(ledger, cfg, values) {
 // flags, OR-ed over the config posture — but ONLY on an attended run, so a flag can never confer
 // verification on an unattended run (the acting axis stays unchanged).
 function cmdVerification(args) {
+  if (args[0] === "assess") return require("./verification-assessment").cmdAssessVerification(args.slice(1));
   if (args.includes("--selftest")) return verificationSelftest();
   const { values, positionals, errors } = parseArgs(args, VERIFICATION_SPEC);
   const usage = "usage: faff verification resolve [--json] [--holdout] [--spec-review] [--code-review]";

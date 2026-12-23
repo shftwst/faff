@@ -160,7 +160,14 @@ test("FAFF-670 provenance: every entry names its triage ticket or reviewed PR", 
     const ticket = /^FAFF-\d+$/.test(e.triage_ticket || "");
     const pr = e.triage_pr === "https://github.com/shftwst/faff/pull/1462" &&
       ["refutation-spec-018", "refutation-spec-019"].includes(e.case_id);
-    assert.ok(ticket || pr, `entry ${e.case_id}: missing recognised triage ticket or PR`);
+    const source = e.triage_source;
+    const repositoryPr = source !== null && typeof source === "object" && !Array.isArray(source)
+      && Object.keys(source).length === 2 && source.kind === "pull-request"
+      && typeof source.ref === "string" && /^https:\/\/github\.com\/shftwst\/faff\/pull\/[1-9][0-9]*$/.test(source.ref);
+    if (source !== undefined) {
+      assert.ok(repositoryPr && !e.triage_ticket && !e.triage_pr, `entry ${e.case_id}: invalid or ambiguous PR provenance`);
+    }
+    assert.ok(ticket || pr || repositoryPr, `entry ${e.case_id}: missing recognised triage ticket or PR`);
   }
   const tickets = new Set(entries.map((e) => e.triage_ticket).filter(Boolean));
   for (const t of tickets) assert.ok(t === "FAFF-319" || t === "FAFF-670" || t === "FAFF-816" || t === "FAFF-907" || t === "FAFF-910" || t === "FAFF-936" || t === "FAFF-1259" || t === "FAFF-1279" || t === "FAFF-1293", `unexpected triage_ticket ${t}`);

@@ -22,6 +22,23 @@ const TOKENS = ["committed", "already-committed", "needs-judgement", "verified",
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const today = () => { const d = new Date(); const p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 
+test('a command contradicting an in-scope exception records spec conflict, never a human fallback', () => {
+  const f=fixture();f.rd=join(f.main,'.faff','runs','conflict');assert.equal(commit(f).status,0);
+  const info=cli(['spec','verify','--issue','EX-3','--worktree',f.wt,'--spec',f.specFile,'--run-dir',f.rd,'--criteria']).json();
+  const assessment={purpose:'delivery',kind:'machine',alignment:'conflict',evidence:'violated',conflict:{requirement_ref:'DONE 1',scope_ref:'Scope 2'}};
+  const rows=info.criteria.map((row,i)=>({ac_id:row.ac_id,passed:i!==0,verified:i?'Test passed':'Grep found the estate prefix that scope preserves',verifications:[{kind:'command',locator:'git grep DOOR_LINE'}],assessment:i?{purpose:'delivery',kind:'machine',alignment:'consistent',evidence:'satisfied'}:assessment}));
+  const args=[CLI,'graft','record-criteria','--worktree',f.wt,'--spec',f.specFile,'--run-dir',f.rd,'--issue','EX-3','--builder-sha',info.builder_sha256];
+  const record=input=>spawnSync(process.execPath,args,{cwd:f.main,encoding:'utf8',input:JSON.stringify(input)});
+  const result=record(rows);assert.equal(result.status,0,result.stderr);
+  const doc=JSON.parse(readFileSync(join(f.rd,'EX-3/ac-checklist.json'),'utf8'));
+  assert.equal(doc.all_verified,false);assert.equal(doc.criteria[0].assessment.alignment,'conflict');
+  const rendered=spawnSync(process.execPath,[CLI,'evidence','render','ac-checklist','--run-dir',f.rd,'--issue','EX-3'],{cwd:f.main,encoding:'utf8'});
+  assert.equal(rendered.status,0,rendered.stderr);assert.match(rendered.stdout,/Result: spec-conflict/);
+  const {readAcFloor}=require('../plugin/skills/faff/bin/lib/merge-gate-floor.js');
+  assert.equal(readAcFloor(f.rd,'EX-3',{unattended:true,ids:[rows[0].ac_id]}).complete,false);
+  assert.equal(record(rows.map((row,i)=>i?row:{...row,passed:true})).status,1);
+});
+
 test('machine criteria cannot become human QA, and unavailable checks need no invented method', () => {
   const f = fixture();
   f.rd = join(f.main, '.faff', 'runs', 'example');
@@ -41,6 +58,8 @@ test('machine criteria cannot become human QA, and unavailable checks need no in
   assert.equal(saved.criteria[0].passed, false);
   assert.match(saved.criteria[0].verified, /^Unverified:/);
   assert.equal(saved.criteria[0].verifications, null);
+  const structured=unknown.map((row,i)=>i?row:{...row,outcome:undefined,assessment:{purpose:'delivery',kind:'machine',alignment:'consistent',evidence:'unavailable'}});
+  const structuredResult=record(structured);assert.equal(structuredResult.status,0,structuredResult.stderr);
 });
 
 test('PR content grades bind the prepared narrative rather than deferring it to a reviewer', () => {

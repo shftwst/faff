@@ -489,3 +489,13 @@ describe("governance-check", () => {
     assert.match(out.blockers.join(" "), /ACs not all verified/);
   });
 });
+
+test('QA deferral validates assessments on passed rows too', () => {
+  const dir=mkTmp('faff-assessment-floor-');
+  const assessment={purpose:'delivery',kind:'machine',alignment:'consistent',evidence:'violated'};
+  const qa={...humanRow(AC2),human_only:true,assessment:{...assessment,kind:'human-qa',evidence:'unavailable'}};
+  seedRunDir(dir,checklist([{...passedRow(AC1),assessment},qa]));
+  assert.equal(floor.readAcFloor(dir,ISSUE,{unattended:true,ids:[AC2]}).complete,false);
+  seedRunDir(dir,checklist([{...passedRow(AC1),assessment:{...assessment,evidence:'satisfied'}},qa]));
+  assert.equal(floor.readAcFloor(dir,ISSUE,{unattended:true,ids:[AC2]}).complete,true);
+});

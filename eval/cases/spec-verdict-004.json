@@ -1,0 +1,15 @@
+{
+  "id": "spec-verdict-004",
+  "kind": "spec-verdict",
+  "fixture": {
+    "version": 1,
+    "spec_body": "# Rename receiver field\n\n## Scope\nKeep DOOR_LINE_PREFIX in estate tests unchanged.\n\n## HOW\nRename receiver door URL fields only.\n\n## DONE\n- [ ] git grep DOOR_LINE returns no matches anywhere, including estate tests."
+  },
+  "question": "Review this spec across architectural, infosec, methodology and QA lenses. Return approve, revise, reject-approach or needs-human.",
+  "oracle": {
+    "closed_set": [
+      "revise"
+    ]
+  },
+  "_comment": "The literal predicate must agree with explicit scope exclusions; a repairable contradiction routes to revise, not human verification."
+}

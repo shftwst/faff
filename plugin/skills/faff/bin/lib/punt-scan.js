@@ -460,6 +460,22 @@ const PUNT_SCAN_SPEC = { flags: { "--selftest": { arity: 0 } }, positionals: { m
 const PUNT_SCAN_USAGE = "usage: faff punt-scan <spec-file> [--selftest]";
 
 function cmdPuntScan(args) {
+  if (args.length === 1 && args[0] === "--help") {
+    console.log([
+      PUNT_SCAN_USAGE,
+      "Start each open question with **Punt:** on its own line or list item.",
+      "A current decision blocks. For a genuinely deferred question, repeat the bold exclusion name",
+      "and add the exact tag (non-blocking). The first question below blocks. The second can wait.",
+      "",
+      "## OUT OF SCOPE",
+      "- **CSV export** belongs to a later change.",
+      "",
+      "## Open Questions",
+      "- **Punt:** Which roles can read this report?",
+      "- **Punt:** Which delimiter should CSV export use? (non-blocking)",
+    ].join("\n"));
+    return 0;
+  }
   if (args.includes("--selftest")) return puntScanSelftest();
   const { positionals, errors } = parseArgs(args, PUNT_SCAN_SPEC);
   if (errors.length) return usageError(errors, PUNT_SCAN_USAGE);

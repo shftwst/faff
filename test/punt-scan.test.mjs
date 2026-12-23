@@ -301,3 +301,15 @@ test("each installed consumer's file operand invokes the scanner on a spec path 
     assert.equal(JSON.parse(result.stdout).blocking_open_count, 1);
   }
 });
+
+test("punt-scan help demonstrates both outcomes and does not need a file", () => {
+  const result = runCli(["punt-scan", "--help"]);
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /usage: faff punt-scan <spec-file>/);
+  const sample = result.stdout.slice(result.stdout.indexOf("## OUT OF SCOPE"));
+  const report = puntScan(sample);
+  assert.deepEqual(report.punts.map(p => p.eligible), [false, true]);
+  assert.equal(report.eligible_count, 1);
+  assert.equal(report.blocking_open_count, 1);
+  assert.equal(runCli(["punt-scan", "--help", "other.md"]).code, 2);
+});

@@ -50,7 +50,7 @@ fi
 faff container-check --gate
 
 # 2. THE L3 DRAIN — a plain /faff-beep-boop (no `faff lights-out`, so this is L3).
-#    Mint the run dir up front so the disposition step reads the SAME run's end
+#    Reserve the run ID so the disposition step reads the same run's end
 #    state. AUTH: the harness reads its seat token from the environment (exported by
 #    the timer, e.g. CLAUDE_CODE_OAUTH_TOKEN for `claude -p`; a Codex harness reads
 #    its own) — never written to disk here. Swap `claude -p` for your harness.
@@ -73,11 +73,13 @@ faff container-check --gate
 #    layering a second, shorter, silent one; the wall-clock `timeout` stays the true
 #    bound. An operator preferring a finite value can set one comfortably above
 #    post-merge-check's worst case — see docs/guide/self-hosted-rig.md.
+# Reserve a name for run open. A nonempty FAFF_RUN_DIR at launch
+# tells run trigger that the ledger must already exist.
 FAFF_RUN_DIR=".faff/runs/run-$(date -u +%Y%m%d-%H%M%S)-l3-cron"
 export FAFF_RUN_DIR FAFF_SELF_DRAIN_ID="${FAFF_RUN_DIR##*/}"
 CLAUDE_CODE_SESSION_ID=$(node -p 'require("node:crypto").randomUUID()')
 export CLAUDE_CODE_SESSION_ID
-CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 timeout 300m claude -p --session-id "$CLAUDE_CODE_SESSION_ID" --output-format json "/faff-beep-boop" | faff economics --record-claude-result || true
+FAFF_RUN_DIR= FAFF_SESSION_ID="$FAFF_SELF_DRAIN_ID" CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 timeout 300m claude -p --session-id "$CLAUDE_CODE_SESSION_ID" --output-format json "/faff-beep-boop" | faff economics --record-claude-result || true
 
 # 2.5. AUTO-RECOVER MERGED-UNCLOSED (FAFF-797) — before the final, exit-propagating
 #    disposition below, close any run whose disposition surfaces a `merged-unclosed`

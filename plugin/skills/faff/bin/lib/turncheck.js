@@ -26,7 +26,7 @@
 
 const path = require("node:path");
 const { overlayHeartbeat, readHeartbeatFile } = require("./heartbeat");
-const { auditLedger, malformedOwnedReason, ownedByEnvPointer, resolveRunDir, runIsHeld, runIsOwned } = require("./runcheck");
+const { auditLedger, malformedOwnedReason, ownedByEnvPointer, reservedCheckDir, resolveRunDir, runIsHeld, runIsOwned } = require("./runcheck");
 const { inflightWouldBlock, readInflightMarkers } = require("./inflightcheck");
 const { findRoot, readLedger } = require("./shared-infra");
 
@@ -120,9 +120,11 @@ function cmdTurncheck(args) {
   const positional = parsed.positionals;
   const root = parsed.values["--root"] || findRoot();
 
+  const reserved = hook && reservedCheckDir(process.env, root);
+  const env = reserved ? { ...process.env, FAFF_RUN_DIR: reserved } : process.env;
   let runDir;
   try {
-    runDir = resolveRunDir(positional[0]);
+    runDir = resolveRunDir(positional[0] || reserved);
   } catch (e) {
     // Defence in depth — a Stop hook fires at every turn-end and must never crash on
     // filesystem churn. Hook mode: silent (parity with runcheck). CLI mode: loud fault.
@@ -140,7 +142,7 @@ function cmdTurncheck(args) {
       // ledger object, so ownership is only establishable by the content-independent env pointer. An
       // OWNED corrupt ledger hard-blocks (fail-closed); a foreign/unprovable one stays silent — parity
       // with runcheck's FAFF-690 F4 path.
-      if (ownedByEnvPointer(runDir, process.env)) {
+      if (ownedByEnvPointer(runDir, env)) {
         console.log(JSON.stringify({ decision: "block", reason: malformedOwnedReason(runDir) }));
         return 0;
       }
@@ -150,8 +152,8 @@ function cmdTurncheck(args) {
     // fn stays filesystem-free) — the one read of the file for this seam, mirroring runcheck.
     overlayHeartbeat(ledger, readHeartbeatFile(runDir));
     const recover = !!parsed.values["--recover"];
-    const hasOpenInflight = hasOpenInflightForOwner(root, process.env, Date.now());
-    const decision = turncheckHookDecision(ledger, runDir, Date.now(), process.env, { recover, hasOpenInflight });
+    const hasOpenInflight = hasOpenInflightForOwner(root, env, Date.now());
+    const decision = turncheckHookDecision(ledger, runDir, Date.now(), env, { recover, hasOpenInflight });
     if (decision.block) console.log(JSON.stringify({ decision: "block", reason: decision.reason }));
     else if (decision.warn) process.stderr.write(`[warn] ${decision.reason}\n`);
     return 0;

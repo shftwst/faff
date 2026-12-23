@@ -279,6 +279,19 @@ for (const fault of ["source edited", "retained copy edited", "digest mismatch",
   });
 }
 
+test("approval without a usable automatic stage keeps the standalone review line beside confidence", t => {
+  for (const mode of ["tracker", "git-only", "malformed"]) {
+    const f = fixture(t, { gitOnly: mode === "git-only" });
+    if (mode === "malformed") {
+      writeFileSync(f.marker, JSON.stringify({ ...json(f.marker), approval_stage: { fresh: true } }));
+    }
+    const d = f.round(approve, f.flag);
+    assert.equal(d.attachment.status, "prepared");
+    assert.equal(d.staged_attachment, undefined);
+    assert.match(readFileSync(d.attachment.spec_path, "utf8"), /confidence: high\nspec-review: approve\n/);
+  }
+});
+
 for (const eol of ["\n", "\r\n"]) {
   test("approval preserves the staged metadata order and digest for " + JSON.stringify(eol), t => {
     const f = fixture(t, { owned: true, body: spec.replace("confidence: high\n", "confidence: high" + eol), stageFlags: ["--stage-on-approval", "--include-body"] });

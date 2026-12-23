@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fenceMask } from "./prep-attach.ts";
+import { fenceMask, validApprovalStage } from "./prep-attach.ts";
 
 const { markerPath, confirmedSourcePath, prepareReviewComment, ISSUE_RE } = require("./prep-attach");
 const { specReviewDir } = require("./spec-review-pin");
@@ -48,7 +48,7 @@ function readConfirmedSource(root: string, issue: string, marker: Record<string,
   }
 }
 
-function retainReview(text: string, retain: string): string | undefined {
+function retainReview(text: string, retain: string, stageTracker: boolean): string | undefined {
   const lines = text.split("\n");
   const mask = fenceMask([...lines, ""]);
   if (mask.at(-1)) return;
@@ -58,7 +58,7 @@ function retainReview(text: string, retain: string): string | undefined {
   const existing = lines.filter((line, i) => !mask[i] && /^spec-review:/i.test(line));
   if (existing.length) return existing.length === 1 && existing[0]?.trim() === retain ? text : undefined;
   // Keep the generated tier and admissibility lines beside confidence, as prep attach will.
-  const at = lines[idx + 1]?.startsWith("build-tier:") && lines[idx + 2]?.startsWith("admissibility:") ? idx + 3 : idx + 1;
+  const at = stageTracker && lines[idx + 1]?.startsWith("build-tier:") && lines[idx + 2]?.startsWith("admissibility:") ? idx + 3 : idx + 1;
   lines.splice(at, 0, retain + (lines[idx]?.endsWith("\r") ? "\r" : ""));
   return lines.join("\n");
 }
@@ -106,7 +106,8 @@ export function prepareApprovedAttachment(ctx: Context, latest: Round, digest: s
       return { status: "stale", reason: "git-only attachment changed since the reviewed stage" };
     }
     sourceVerified = true;
-    const spec = retainReview(bytes.toString("utf8"), latest.retain);
+    const stageTracker = m.mode === "tracker" && validApprovalStage(m.approval_stage);
+    const spec = retainReview(bytes.toString("utf8"), latest.retain, stageTracker);
     if (spec === undefined || /^#{1,6}\s+spec-review evidence\s*$/im.test(spec)) {
       return { status: "manual", reason: "reconcile existing review or confidence metadata" };
     }

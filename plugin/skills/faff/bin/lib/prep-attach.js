@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.fenceMask = fenceMask;
 exports.prepareReviewComment = prepareReviewComment;
 exports.confirmReviewComment = confirmReviewComment;
+exports.validApprovalStage = validApprovalStage;
 exports.stageOnApproval = stageOnApproval;
 // === region:factory — prep-attach — FAFF-1406: prep stages, confirms and parks its spec attach through one command ===
 // `faff prep attach` replaces the stamp, tier, marker and readiness ritual faff-prep used to perform in
@@ -846,6 +847,11 @@ function confirmReviewComment(root, issue, file, commentId) {
     };
     return deps.withMarkerLock ? deps.withMarkerLock(issue, work) : work();
 }
+function validApprovalStage(opts) {
+    return isRecord(opts) && (opts.prep_mode === "interactive" || opts.prep_mode === "autonomous") &&
+        typeof opts.fresh === "boolean" && typeof opts.include_body === "boolean" &&
+        (opts.gate_history === null || (typeof opts.gate_history === "number" && Number.isSafeInteger(opts.gate_history) && opts.gate_history >= 0));
+}
 // Called after the approved decision and its proof are durable. Propagate the
 // ordinary stage token; tracker acknowledgement remains a separate operation.
 function stageOnApproval(root, issue, specPath, gitOnly) {
@@ -853,9 +859,7 @@ function stageOnApproval(root, issue, specPath, gitOnly) {
     const apply = () => {
         const marker = readStagedMarker(root, issue, deps);
         const opts = marker?.approval_stage;
-        if (!isRecord(opts) || (opts.prep_mode !== "interactive" && opts.prep_mode !== "autonomous") ||
-            typeof opts.fresh !== "boolean" || typeof opts.include_body !== "boolean" ||
-            !(opts.gate_history === null || (typeof opts.gate_history === "number" && Number.isSafeInteger(opts.gate_history) && opts.gate_history >= 0)))
+        if (!validApprovalStage(opts))
             return undefined;
         const { admissibility_line: _, ...result } = stage({ issue, specPath, root, reviewed: true, gitOnly, mode: opts.prep_mode,
             fresh: opts.fresh, gateHistory: opts.gate_history, includeBody: opts.include_body, extractionPath: null }, deps);
@@ -969,6 +973,6 @@ function cmdPrep(args, depsOverride) {
     return res.token === "errored" ? 2 : 0;
 }
 module.exports = {
-    ISSUE_RE, TOKENS, fenceMask, stampConfidence, trackerName, stampLine, applyStamp, applyTier, applyAdmissibility, readinessBlocks,
+    ISSUE_RE, TOKENS, fenceMask, validApprovalStage, stampConfidence, trackerName, stampLine, applyStamp, applyTier, applyAdmissibility, readinessBlocks,
     markerPath, confirmedSourcePath, prepareReviewComment, confirmReviewComment, stage, stageOnApproval, confirm, park, defaultDeps, cmdPrep,
 };

@@ -133,11 +133,11 @@
                 "properties": {
                   "requirement_ref": {
                     "type": "string",
-                    "minLength": 1
+                    "pattern": "[\\s\\S]"
                   },
                   "scope_ref": {
                     "type": "string",
-                    "minLength": 1
+                    "pattern": "[\\s\\S]"
                   }
                 }
               }

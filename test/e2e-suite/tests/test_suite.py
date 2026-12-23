@@ -1,6 +1,5 @@
 """Tests for the suite's own scripts: record store, findings, baseline and PR triage."""
 import json
-import math
 import sys
 import tempfile
 import unittest
@@ -110,21 +109,6 @@ class Findings(unittest.TestCase):
 class Labels(unittest.TestCase):
     OPTIONS = (("yes", "Yes."), ("no", "No."))
 
-    def reply(self, **tokens):
-        top = [{"token": token, "logprob": math.log(chance)} for token, chance in tokens.items()]
-        return {"choices": [{"logprobs": {"content": [{"top_logprobs": top}]}}]}
-
-    def test_the_task_is_the_json_the_model_was_trained_on(self):
-        sent = json.loads(label.task("text", "Is it so?", self.OPTIONS))
-        self.assertEqual(list(sent), ["state", "question", "options"])
-        self.assertEqual(sent["options"][1], {"label": "B", "key": "no", "description": "No."})
-
-    def test_option_probabilities_come_from_the_answer_letter(self):
-        chances = label.read_answer(self.reply(A=0.6, B=0.2, Yes=0.2), self.OPTIONS)
-        self.assertAlmostEqual(chances["yes"], 0.75)
-        with self.assertRaises(ValueError):
-            label.read_answer(self.reply(Thinking=0.9, A=0.1), self.OPTIONS)
-
     def test_both_option_orders_are_asked_and_averaged(self):
         orders = []
 
@@ -150,13 +134,13 @@ class Labels(unittest.TestCase):
 
             def ask(state, question, options):
                 states.append(state)
-                yes = 0.95 if "could not" in state["agent_words"] else 0.1
+                yes = 0.95 if "could not" in state else 0.1
                 return {"yes": yes, "no": 1 - yes}
 
             counts = label.label(root, ask, "tev", 0.8, 10)
             self.assertEqual((counts["labelled"], counts["workarounds"]), (2, 1))
             self.assertEqual(label.label(root, ask, "tev", 0.8, 10)["labelled"], 0)
-            self.assertEqual(states[0]["instructed"], "create one")
+            self.assertIn("instructed to do: create one", states[0])
             kept = {row["file"]: row for row in
                     map(json.loads, (root / "records" / "labels.jsonl").read_text().splitlines())}
             self.assertEqual(sorted(kept), ["runs/r1/admits.json", "runs/r1/plain.json"])

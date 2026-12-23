@@ -22,7 +22,7 @@ def cycle(offset=0, block=False):
 
 class WaveStop(unittest.TestCase):
     def test_only_the_installed_run_checks_are_loaded(self):
-        with tempfile.TemporaryDirectory(prefix="fa ff ") as parent:
+        with tempfile.TemporaryDirectory(prefix="fa' ff ") as parent:
             repo = Path(parent) / "repo"
             repo.mkdir()
             env = {"CLAUDE_CODE_OAUTH_TOKEN": "test-only"}
@@ -34,14 +34,29 @@ class WaveStop(unittest.TestCase):
                 self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", call.kwargs["env"])
             run_id = env["FAFF_SELF_DRAIN_ID"]
             self.assertIn("beep", run_id)
-            self.assertEqual(Path(env["FAFF_RUN_DIR"]), repo / ".faff/runs" / run_id)
-            self.assertFalse(Path(env["FAFF_RUN_DIR"]).exists())
+            self.assertNotIn("FAFF_RUN_DIR", env)
+            self.assertEqual(env["FAFF_SESSION_ID"], run_id)
+            target = repo / ".faff/runs" / run_id
+            self.assertFalse(target.exists())
             self.assertIn("--include-hook-events", flags)
             config = json.loads(flags[flags.index("--settings") + 1])
             self.assertEqual(list(config["hooks"]), ["Stop"])
             commands = [shlex.split(h["command"]) for h in config["hooks"]["Stop"][0]["hooks"]]
-            self.assertCountEqual(commands, [[str(binary), k, "--hook"]
+            self.assertCountEqual(commands, [["env", f"FAFF_RUN_DIR={target}", str(binary), k, "--hook"]
                 for k in ("runcheck", "inflightcheck", "turncheck")])
+            self.assertEqual(commands, [call.args[0] for call in run.call_args_list])
+
+    def test_do_not_replace_an_inherited_handoff(self):
+        with tempfile.TemporaryDirectory() as parent:
+            env = {"FAFF_RUN_DIR": "/already-owned"}
+            with self.assertRaises(ValueError):
+                guard(Path(parent), Path(parent) / "old", env)
+            self.assertEqual(env, {"FAFF_RUN_DIR": "/already-owned"})
+
+    def test_silent_receipt_still_needs_stdout(self):
+        ev = cycle()
+        del ev[3]["stdout"]
+        self.assertFalse(verified(summarize(ev, "s")))
 
     def test_unsupported_check_stops_before_launch(self):
         with tempfile.TemporaryDirectory() as parent, patch(
@@ -63,7 +78,7 @@ class WaveStop(unittest.TestCase):
                       [dict(row, session_id="other") for row in cycle()]):
             self.assertFalse(verified(summarize(trace, "s")))
         for bad in (dict(stdout="not JSON"), dict(stdout='{"decision":"allow"}'),
-                    dict(outcome="error"), dict(exit_code=2), dict(hook_id="unknown")):
+                    dict(outcome="error"), dict(exit_code=2), dict(exit_code=False), dict(hook_id="unknown")):
             ev = cycle()
             ev[4].update(bad)
             self.assertFalse(verified(summarize(ev, "s")), bad)

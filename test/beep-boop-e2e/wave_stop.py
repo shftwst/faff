@@ -9,16 +9,20 @@ CHECKS = ("runcheck", "inflightcheck", "turncheck")
 
 
 def guard(repo, binary, env):
+    if env.get("FAFF_RUN_DIR"):
+        raise ValueError("cannot reserve a new run over an inherited handoff")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     run_id = f"run-{stamp}-beepboop-full-{secrets.token_hex(6)}"
     target = repo / ".faff/runs" / run_id
     if target.exists():
         raise FileExistsError(target)
-    env.update(FAFF_RUN_DIR=str(target), FAFF_SELF_DRAIN_ID=run_id)
+    # An inherited directory tells run trigger to read an existing ledger. Only
+    # the Stop handlers need that pointer before run open mints this reservation.
+    env.update(FAFF_SELF_DRAIN_ID=run_id, FAFF_SESSION_ID=run_id)
     probe_env = {k: v for k, v in env.items() if k != "CLAUDE_CODE_OAUTH_TOKEN"}
     checks = []
     for name in CHECKS:
-        command = [str(binary), name, "--hook"]
+        command = ["env", f"FAFF_RUN_DIR={target}", str(binary), name, "--hook"]
         subprocess.run(command, cwd=repo, env=probe_env, stdin=subprocess.DEVNULL,
                        check=True, capture_output=True, timeout=20)
         checks.append({"type": "command", "command": shlex.join(command)})
@@ -48,9 +52,10 @@ def summarize(events, session_id):
             errors += 1
         else:
             completed.add(ident)
-            if event.get("exit_code") != 0 or event.get("outcome") != "success":
+            code = event.get("exit_code")
+            if type(code) is not int or code != 0 or event.get("outcome") != "success":
                 errors += 1
-            text = event.get("stdout", "")
+            text = event.get("stdout")
             try:
                 decision = json.loads(text) if text.strip() else None
             except (AttributeError, ValueError):

@@ -15,7 +15,7 @@ Issue title, description, ACs, labels and dependencies; explore findings (codeba
 
 ## Output
 
-Emit one buildable markdown document with the four-phase lite nlspec arc below and a final confidence line. Prep validates it with `faff contract spec-readiness`, attaches it and owns the tracker lifecycle.
+Return one four-phase Markdown spec with its readiness block inside, followed by the confidence line. Finish draft diagnostics and corrections before dispatching self-review. Under prep, leave readiness validation to `faff prep attach`. Skip `faff contract spec-readiness` and its probes.
 
 ## The lite nlspec arc
 
@@ -90,13 +90,13 @@ End the spec with its confidence line:
 confidence: high | medium | low
 ```
 
-The three levels and the gate each maps to are part of the **fixed spec-readiness contract** in the gateway (_Spec readiness (fixed)_), which also defines the line's format. Either way, this skill emits it, it does not define it. In short: `high` = every decision marked, no open questions, DONE mirrors the body; `medium` = an open `**Punt:**` that `faff punt-scan "$spec_file"` does not report `eligible`, or patchy explore findings; `low` = significant unknowns or possible split. Rate open decisions, not polish: a slip the builder can settle without making a new decision (a field missing from one example, an obvious unstated default) is fixed in the draft and does not lower the rating. A Punt is eligible only when it is tagged `(non-blocking)` **and** cross-referenced under OUT OF SCOPE; an unsupported tag leaves it blocking. A spec whose only open items are eligible Punts can self-rate `high`. This is a mechanical read of the scanner, never a self-certification of the tag; tag honesty is the spec-review lens's call.
+Use the gateway's **Spec readiness (fixed)** ratings. `high` = every decision marked, no open questions, DONE mirrors the body; `medium` = an open `**Punt:**` that `faff punt-scan "$spec_file"` does not report `eligible`, or patchy explore findings; `low` = significant unknowns or possible split. Rate open decisions, not polish: a slip the builder can settle without making a new decision (a field missing from one example, an obvious unstated default) is fixed in the draft and does not lower the rating. A Punt is eligible only when it is tagged `(non-blocking)` **and** cross-referenced under OUT OF SCOPE; an unsupported tag leaves it blocking. A spec whose only open items are eligible Punts can self-rate `high`. This is a mechanical read of the scanner, never a self-certification of the tag; tag honesty is the spec-review lens's call.
 
-Prep stages the effective rating for routing and later spec-health checks. When returning a fresh spec outside prep, apply `faff contract spec-readiness` to its block and retain the returned confidence in both the line and block.
+**Standalone fresh spec only.** Pipe the readiness JSON to `faff contract spec-readiness`. Keep the returned confidence in both the block and the final line.
 
 ## Contract artifact
 
-Emit the gateway's **Spec readiness (fixed)** JSON (`decisions`, `self_review`). Open the fence with exactly ```` ```faff-contract:spec-readiness ````.
+Before the confidence line, fence the gateway's **Spec readiness (fixed)** JSON (`decisions`, `self_review`). Open the fence with exactly ```` ```faff-contract:spec-readiness ```` and close it with ```` ``` ```` on separate lines.
 
 ## Rules
 

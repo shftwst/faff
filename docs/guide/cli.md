@@ -492,7 +492,7 @@ the structure and the evidence recorded for each criterion.
 | `contract NAME --describe [--json]` | Show a producer's required output. Omit the name to list contracts. |
 | `contract NAME [--in FILE]` | Validate a result from a file or standard input. A conforming verdict can still report failure. See [change a skill](change-a-skill.md). |
 | `admissible --spec FILE [--lights-out] [--json]` | Check scenarios and completion criteria. `--lights-out` applies the stricter automated requirements. |
-| `admissible --spec <path\|-> --author-diagnostics` | Report issues with the draft scenarios by ID and reason. |
+| `admissible --spec <path\|-> --author-diagnostics` | Report draft scenario and DONE findings. Optional `filing_candidates` lists one-based DONE positions for the author to check. These hints leave the verdict and rating unchanged. |
 | `dod classify --spec <path\|-> [--issue <id>] [--json]` | Identify scenarios, assertions and prose criteria. Supply the issue to associate each `ac_id` with its ticket. |
 | `dod split --spec FILE --view builder` | Print the builder's view, withholding holdout scenarios. `--view full` includes them for evaluation. |
 | `tier FILE [--gate-history N] [--json]` | Estimate build complexity from the spec. The result is `mechanical`, `standard` or `complex`. |

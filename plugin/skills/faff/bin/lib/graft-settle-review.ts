@@ -10,13 +10,15 @@ const { runWriter, recordReviewRound, writeCollatedReviewVerdict, WriterFault, S
 const label = "faff graft settle-review";
 export const SETTLE_REVIEW_USAGE = "usage: faff graft settle-review --run-dir DIR --issue ID --round N < verdict.json";
 
-// Only ordinary review comes here. Dialogue and judge receipts have their own
+// Only settled review outside dialogue comes here. Dialogue and judge receipts have their own
 // recorders. Never let a malformed input become the contract's fallback signal.
-function ordinary(input: unknown): input is Record<string, unknown> {
+function outsideDialogue(input: unknown, secrets: string[]): input is Record<string, unknown> {
   if (input === null || typeof input !== "object" || Array.isArray(input)) return false;
   if ("receipt" in input || "author_replies" in input || "admitted_by" in input) return false;
-  return !("escalated_criticals" in input) ||
-    (Array.isArray(input.escalated_criticals) && !input.escalated_criticals.length);
+  if (!("escalated_criticals" in input)) return true;
+  if (!Array.isArray(input.escalated_criticals)) return false;
+  if (!input.escalated_criticals.length) return true;
+  return require("./build-review-round").canParkWithoutDialogue(input, secrets);
 }
 
 export function cmdGraftSettleReview(args: string[]): number {
@@ -43,7 +45,7 @@ export function cmdGraftSettleReview(args: string[]): number {
     let input: unknown;
     try { input = JSON.parse(text); }
     catch { return { refused: ["expected one review-verdict fence or JSON object"] }; }
-    if (!ordinary(input)) return { refused: ["expected an ordinary review verdict outside dialogue"] };
+    if (!outsideDialogue(input, secrets)) return { refused: ["expected an ordinary review verdict outside dialogue"] };
     const verdict = contractReviewVerdict(input).contractData;
     if (!verdict?.conformant || verdict.signal !== input.signal) {
       return { refused: ["invalid review-verdict contract"] };

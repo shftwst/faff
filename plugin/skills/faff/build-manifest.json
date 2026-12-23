@@ -18,7 +18,7 @@
     "bin/lib/adr-finalize.ts": "45f03c97080731088843836131d43cb7b989794f43319a3f0c10719f337f2959",
     "bin/lib/adr-promotion.ts": "555808b190c81e670d79feca4b842f593d8ae1eee3908b7f57da5927801bebf0",
     "bin/lib/build-queue-partition.ts": "90d0d46ca6183ce3ceedac2807a89529a025625936f38fa27ca0e6c0698416bc",
-    "bin/lib/build-review-round.ts": "e5ec3754726c95eadbcb39c58845adfd0167473ac7082b3a70874773fc2d2e6e",
+    "bin/lib/build-review-round.ts": "d3241972e090f9c124aa37eebb729b6ff63b7f64f579d5302e38d7992f7ab656",
     "bin/lib/builtin-landing.ts": "6225f5d1167bf2b6a6a57fc3f5c54964ab5e760c99b0ced8973441a77828f6dd",
     "bin/lib/commissaire-governor-client.ts": "90e01905816c4e12ea1a24eab1ed9b6d6e6106c29bb322e3988ca50b6604604b",
     "bin/lib/commissaire-trust.ts": "c2d4bffa2f153db70746395cf708195cc11ba0aa51b5ccc25e9f181c08555a65",
@@ -39,7 +39,7 @@
     "bin/lib/governor.ts": "bb31286dd65cd94f7a0d551f570edffe90c102b83418fe7012cfc5a0800cc153",
     "bin/lib/graft-admit.ts": "2ea5bdc1acf2a44985097113df6cf896a3f7ff01adf9e076931e3a6bb4411132",
     "bin/lib/graft-return-fields.ts": "6ddd0c9635acac9ec2aca852a578973f200432071f18deb4bb81f99dcd337f4d",
-    "bin/lib/graft-settle-review.ts": "4c76cff1751476f823a7dc803a86c9efc1edee8bcd3e11f6bf204919ade882d6",
+    "bin/lib/graft-settle-review.ts": "e6666e6519a3526c107d18b29901e87b41ab112d63173e15e32e1a4260126c33",
     "bin/lib/graft-verify-build.ts": "b493620a2c9c61c86da801b201ff80efab62674a050a6f1f8d780362b79decfa",
     "bin/lib/holdout-handoff.ts": "7161a51359dfc6c72504fd1c5593190f3337cd50c2ca3253a04eec03198beba2",
     "bin/lib/human-only-acs.ts": "a133dd350629f28fc564768c589dd56099fd3a80e4e6335c9b2f44700859e990",
@@ -109,7 +109,7 @@
     "bin/lib/adr-finalize.js": "3f3abd53e46cd2121b7bc3a44ac14c12ea91d3493e4f68c68f1b3da9c2a77c61",
     "bin/lib/adr-promotion.js": "453e6ab3a018e2f2e72a8170dac761985dda2726864c20529d2fce2d62c9c8d4",
     "bin/lib/build-queue-partition.js": "ad4128e8032bb6642ca6765a750e82825521ea8d8e22ca8e9895b088774c2e9e",
-    "bin/lib/build-review-round.js": "e57dcc12d48907f3417ba3d44d272cefe9e07235251fe1e64b38cdcc42680831",
+    "bin/lib/build-review-round.js": "d0a6dbce0297e06e9c33b2d3148027b761e17abb217e7ca652df14af4851cd76",
     "bin/lib/builtin-landing.js": "74231dc332f842de839d624a19c5f6a171b3a98ab582295abbd6f28656e7d943",
     "bin/lib/commissaire-governor-client.js": "9e14c9ebe762d860b0249f853dd308a4abc3ef9d3e92a416d1ad8decd44d0885",
     "bin/lib/commissaire-trust.js": "c69b5fb8ffb57c7195bc795b1aeb6a77c90e3145457a5b6b78da94589c197572",
@@ -130,7 +130,7 @@
     "bin/lib/governor.js": "d542bac2eda6dc17ec66d586a96b6e7a957d93d5a1f53f4b3e1bcd171599d78c",
     "bin/lib/graft-admit.js": "cebecb6489e4105eb969023feef87607ddd3d078c14d2e138ca1abe5195bdc8e",
     "bin/lib/graft-return-fields.js": "3f81c6867406e5540ce95c0122de9db6ac7d09b7b135cc3b41750e48ebf6868f",
-    "bin/lib/graft-settle-review.js": "d672366579f31c6940c5134a6bc3454c6685db52fb4818b50a15dfd49af0b163",
+    "bin/lib/graft-settle-review.js": "fdcf4437cc0a91521c3e1372acbcda655c89f16c64fadb45b84b882d279bd5ea",
     "bin/lib/graft-verify-build.js": "56c1e1a6213eb54f8c70cca719e5ac682abc459440c851e31659cd17123b024c",
     "bin/lib/holdout-handoff.js": "c3aa5615a5459b2939221441579ab4762206d9693fd8497b05959333f2dadc6c",
     "bin/lib/human-only-acs.js": "3972c683d4f34c9c9da60aff42ec903e64216fe05c8cc882b781cd3764b8c622",
@@ -194,5 +194,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "688823bd037bb61178322c189eb9a37fa855322ab6742822ea9f5352f2a0320b"
+  "output_digest": "7bd3834961a69f67c59ffa0230333cdf02e8cd64436b1f2856c53f5d9f4eb5ec"
 }

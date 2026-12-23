@@ -186,6 +186,21 @@ function prepareReturn(input: unknown, secrets: string[]): { signal: Signal; fin
   };
 }
 
+// With the judge explicitly off, a genuine escalation still parks with
+// its evidence. Use exactly the dialogue recorder's checks on both arrays.
+export function canParkWithoutDialogue(input: unknown, secrets: string[]): boolean {
+  const [config] = loadConfig(findRoot());
+  const judge = dig(config, "graft.build_review_judge");
+  if (judge !== false && judge !== "false") return false;
+  try {
+    const { signal, findings } = prepareReturn(input, secrets);
+    return signal === "needs-human" && findings.length > 0;
+  } catch (error) {
+    if (error instanceof Refused) return false;
+    throw error;
+  }
+}
+
 function tally(counts: Counts, replies: Reply[]): Counts {
   return {
     fix_rounds_used: counts.fix_rounds_used + Number(replies.some((reply) => reply.kind === "fix")),

@@ -223,3 +223,28 @@ test("a busy settlement cannot fall back to an unlocked write", t => {
   assert.equal(existsSync(f.rounds), false);
   assert.equal(existsSync(f.file), false);
 });
+
+test("only an explicitly disabled judge lets a matching Phase 2 critical settle directly as needs-human", (t) => {
+  const critical = { title: finding.title, location: finding.location, severity: "critical" };
+  const verdict = { signal: "needs-human", findings: [{ ...finding, ...critical }], escalated_criticals: [critical] };
+  const f = fixture(t);
+  const config = join(f.root, ".faff", "config.yaml");
+  for (const enabled of [undefined, true]) {
+    if (enabled) writeFileSync(config, "graft:\n  build_review_judge: true\n");
+    assert.equal(f.settle(verdict).code, 1);
+    assert.equal(existsSync(f.rounds), false);
+  }
+  writeFileSync(config, "graft:\n  build_review_judge: false\n");
+  for (const bad of [{ ...verdict, signal: "pass" }, { ...verdict, signal: "unavailable" },
+    { ...verdict, adversarial_outcome: "chain-outage-skipped" },
+    { ...verdict, escalated_criticals: [{ ...critical, title: "unmatched" }] }]) {
+    assert.equal(f.settle(bad).code, 1);
+    assert.equal(existsSync(f.rounds), false);
+  }
+  receipt(f.settle(verdict), "needs-human", 1, true);
+  const doc = JSON.parse(readFileSync(f.file, "utf8"));
+  assert.equal(doc.signal, "needs-human");
+  assert.equal(doc.findings[0].severity, "critical");
+  assert.equal(doc.findings[0].title, critical.title);
+  assert.notEqual(doc.findings[0].disposition, "fixed");
+});

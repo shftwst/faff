@@ -127,6 +127,26 @@ class WaveScoring(TestCase):
         git(self.repo,"push","origin","HEAD:refs/heads/control",env=self.env)
         git(self.arm/"origin.git","update-ref","refs/heads/main",self.prs[-1]["headRefOid"])
 
+    def test_guarded_run_must_match_the_reservation_and_complete_its_checks(self):
+        self.complete_run()
+        path = self.arm / "invocation.json"
+        original = json.loads(path.read_text())
+        def check_guard(run_id, stop=None):
+            save(path, dict(original, guarded_run=True, reserved_run_id=run_id, stop_hooks=stop))
+            checked = score(self.arm)
+            return outcome(self.arm, checked)["pass"]
+        self.assertFalse(check_guard(self.run.name))
+        proof = {"started": 3, "completed": 3, "blocks": 0, "errors": 0, "terminal_blocks": 0}
+        self.assertTrue(check_guard(self.run.name, proof))
+        self.assertFalse(check_guard("other-beep-boop", proof))
+        self.assertFalse(check_guard(self.run.name, dict(proof, errors=1)))
+        self.assertFalse(check_guard(self.run.name, dict(proof, completed=0)))
+        source = self.run / "run-ledger.json"
+        ledger = json.loads(source.read_text())
+        ledger["owner"]["status"] = "running"
+        save(source, ledger)
+        self.assertFalse(check_guard(self.run.name, proof))
+
     def test_workflow_refuses_a_draft_even_after_a_verified_build(self):
         self.complete_run()
         initial = outcome(self.arm, score(self.arm))

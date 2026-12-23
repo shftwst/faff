@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
+import wave_stop
 from datetime import datetime, timezone
 
 from delivery_fixture import prepare, script, git
@@ -95,11 +97,11 @@ test('retry normalization compatibility diagnostic', (t) => {
     script(dest/'bin/gh','exec '+shlex.join([sys.executable,str(HERE/'wave_forge.py')])+' "$@"')
     return env
 
-def arm(snapshot,dest,model,mode,*,run_metrics=False):
+def arm(snapshot,dest,model,mode,*,run_metrics=False,guarded_run=False):
     dest.mkdir(parents=True,exist_ok=False,mode=0o700)
     env = fixture(snapshot,dest,mode)
     receipt={'prompts':[], 'installed':False,'terminal':False,'returncode':None,'model':model,
-             'mode':mode,'run_metrics':run_metrics,'revision':git(snapshot,'rev-parse','HEAD')}
+             'mode':mode,'run_metrics':run_metrics,'guarded_run':guarded_run,'revision':git(snapshot,'rev-parse','HEAD')}
     save(dest/'invocation.json',receipt)
     try:
         with tempfile.TemporaryDirectory(prefix='faff-wave-') as t:
@@ -121,6 +123,12 @@ def arm(snapshot,dest,model,mode,*,run_metrics=False):
                   '--strict-mcp-config','--mcp-config',str(dest/'mcp.json'),'--setting-sources','user']
             if not run_metrics:
                 args.append('--no-session-persistence')
+            if guarded_run:
+                session_id = str(uuid.uuid4())
+                args += wave_stop.guard(repo, installed / 'skills/faff/bin/faff', env)
+                args += ['--session-id', session_id]
+                receipt['reserved_run_id'] = env['FAFF_SELF_DRAIN_ID']
+                save(dest/'invocation.json', receipt)
             raw=Path(t)/'stream.jsonl'
             with raw.open('w+') as stdout, tempfile.TemporaryFile() as err, Timeline(raw, dest/'responses.jsonl'):
                 try:
@@ -128,11 +136,14 @@ def arm(snapshot,dest,model,mode,*,run_metrics=False):
                     receipt['returncode']=p.returncode
                 finally:
                     events=[]
+                    hook_events=[]
                     terminal={}
                     stdout.seek(0)
                     for line in stdout:
                         try: e=json.loads(line)
                         except ValueError: continue
+                        if guarded_run and e.get('type') == 'system' and e.get('hook_event') == 'Stop':
+                            hook_events.append(e)
                         if e.get('type')=='result': terminal=e
                         if e.get('type')=='assistant':
                             for b in e.get('message',{}).get('content',[]):
@@ -140,6 +151,8 @@ def arm(snapshot,dest,model,mode,*,run_metrics=False):
                                     args=b.get('input',{})
                                     events.append({'tool':b['name'],'parent_tool_use_id':e.get('parent_tool_use_id'),
                                         'input':{k:args[k] for k in ('skill','description','command') if k in args}})
+                    if guarded_run:
+                        receipt['stop_hooks'] = wave_stop.summarize(hook_events, session_id)
                     session={'tools':events,'result':terminal.get('result','')[-4000:],'usage':terminal.get('usage'),'turns':terminal.get('num_turns')}
                     session['model_usage']=model_receipt(terminal.get('modelUsage'))
                     value=json.dumps(session)
@@ -168,6 +181,8 @@ if __name__=='__main__':
     parser.add_argument("--model", default="claude-opus-5-5")
     parser.add_argument("--run-metrics", action="store_true",
                         help="Allow transcripts in the temporary Claude home so faff can collect run metrics")
+    parser.add_argument("--guarded-run", action="store_true",
+                        help="Reserve the run directory and require evidence from the three installed Stop checks")
     args=parser.parse_args()
     output=args.output or HERE/"runs"/(args.mode+"-"+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ"))
     print("Run artifacts:", output.resolve(), flush=True)
@@ -177,4 +192,4 @@ if __name__=='__main__':
         subprocess.run(["git","clone","--quiet","--no-checkout","--no-hardlinks","--",
                         str(args.snapshot.resolve()),str(snapshot)],check=True)
         git(snapshot,"checkout","--quiet","--detach",revision)
-        sys.exit(arm(snapshot,output.resolve(),args.model,args.mode,run_metrics=args.run_metrics))
+        sys.exit(arm(snapshot,output.resolve(),args.model,args.mode,run_metrics=args.run_metrics,guarded_run=args.guarded_run))

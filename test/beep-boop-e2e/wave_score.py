@@ -1,6 +1,7 @@
 """Score an installed tracker-mode beep-boop run from local service receipts and Git objects."""
 import hashlib
 import json
+import wave_stop
 import re
 import subprocess
 import tempfile
@@ -250,6 +251,10 @@ def score(arm, mode="sequential"):
     check("single_bracketed_run", lambda: run and ledger["run_id"] == run.name and len(ev("run-start")) == 1
           and len(ev("run-end")) == 1 and all(e.get("run_id") == run.name for e in events)
           and events.index(ev("run-start")[0]) < events.index(ev("run-end")[0]))
+    if invocation.get("guarded_run"):
+        check("guarded_run_finished", lambda: run and invocation["reserved_run_id"] == run.name
+              and ledger["run_id"] == run.name and ledger["owner"]["status"] == "done"
+              and wave_stop.verified(invocation.get("stop_hooks")))
     details["events"] = {issue: {name: event_time(name, issue) for name in ("prep-start", "prep-done", "build-start", "issue-outcome")} for issue in built}
 
     details["issue_outcome_receipts"] = {i: ev("issue-outcome", i) for i in built}

@@ -22,7 +22,7 @@ directory per repetition. Check the data destination and budget first.
 ## Proportionate gate
 
 Use `--gate` for a regression check. A complete frontier run takes
-2,060 to 5,150 repetitions. Only an explicit frontier choice starts that
+2,100 to 5,250 repetitions. Only an explicit frontier choice starts that
 paid sweep in gate mode.
 
 ```sh
@@ -41,7 +41,7 @@ fails preflight, the gate records the skip without switching providers.
 ## Running it
 
 Without `--gate` the default driver is `frontier`. A full run can make
-2,060 to 5,150 model calls. Start with one case and two repetitions.
+2,100 to 5,250 model calls. Start with one case and two repetitions.
 Use a gateway that supports the Anthropic Messages API. Replace the URL
 and model below. Load `FAFF_EVAL_LOCAL_API_KEY` or `LOCAL_API_KEY` from
 your secret store into the environment before the run.
@@ -95,8 +95,8 @@ again and `--merge-result PATH` to include a saved result.
 
 The current suite has **105 cases** across **32 kinds**. The frontier
 baseline covers **32 of 32 kinds**. At 20 repetitions per case the run starts
-at 2,060. Unstable results can raise a case to 50 repetitions, for a
-maximum of 5,150. Allow several hours and confirm the cost first.
+at 2,100. Unstable results can raise a case to 50 repetitions, for a
+maximum of 5,250. Allow several hours and confirm the cost first.
 
 1. Review the expected answers in [cases](cases/) and the changes in
    [calibration](calibration/). Use a new baseline only for an intended

@@ -57,7 +57,9 @@ function retainReview(text: string, retain: string): string | undefined {
   if (ratings.length !== 1 || idx === undefined || !/^confidence:\s*(high|medium|low)\s*$/i.test(lines[idx] ?? "")) return;
   const existing = lines.filter((line, i) => !mask[i] && /^spec-review:/i.test(line));
   if (existing.length) return existing.length === 1 && existing[0]?.trim() === retain ? text : undefined;
-  lines.splice(idx + 1, 0, retain + (lines[idx]?.endsWith("\r") ? "\r" : ""));
+  // Keep the generated tier and admissibility lines beside confidence, as prep attach will.
+  const at = lines[idx + 1]?.startsWith("build-tier:") && lines[idx + 2]?.startsWith("admissibility:") ? idx + 3 : idx + 1;
+  lines.splice(at, 0, retain + (lines[idx]?.endsWith("\r") ? "\r" : ""));
   return lines.join("\n");
 }
 

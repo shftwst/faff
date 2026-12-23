@@ -815,6 +815,52 @@ function recordingFixture(t) {
   return { ...f, events, held, record, ledgerPath: join(f.runDir, "run-ledger.json") };
 }
 
+test("verify-member accepts an explicit stdin manifest for returns, recording and ledger rechecks", t => {
+  const f = recordingFixture(t);
+  const verify = (...flags) => runCli(
+    ["dispatch", "verify-member", "--run-dir", f.runDir, "--issue", ISSUE,
+      "--return", goodClaim(), "--manifest", "-", ...flags],
+    { cwd: f.root, input: JSON.stringify(f.held) });
+  const before = snapshot(f.runDir);
+  const checked = verify();
+  assert.equal(checked.code, 0, checked.stderr);
+  assert.equal(line(checked).verdict, "agree");
+  assert.deepEqual(snapshot(f.runDir), before);
+  const recorded = verify("--record");
+  assert.equal(recorded.code, 0, recorded.stderr);
+  const after = snapshot(f.runDir);
+  const replay = f.record();
+  assert.equal(replay.code, 0, replay.stderr);
+  assert.deepEqual(line(recorded).baseline, line(replay).baseline);
+  const confirm = recheck(f, ["--manifest", "-"], JSON.stringify(line(recorded).baseline));
+  assert.equal(confirm.code, 0, confirm.stderr);
+  assert.equal(line(confirm).verdict, "agree");
+  assert.deepEqual(snapshot(f.runDir), after);
+});
+
+test("verify-member refuses manifest paths, duplicate flags, absent input and changed evidence", t => {
+  const f = dispatchFixture(t, { ledger: { evidence_persisted: [priorEvidence()] } });
+  const path = join(f.root, "manifest.json");
+  writeFileSync(path, JSON.stringify(f.baseline));
+  const before = snapshot(f.runDir);
+  for (const args of [["--manifest", path], ["--manifest"], ["--manifest", "-", "--manifest", "-"]]) {
+    const bad = recheck(f, args);
+    assert.equal(bad.code, 2);
+    assert.match(bad.stderr, /usage: faff dispatch verify-member/);
+  }
+  for (const input of ["", "{", "{}"]) {
+    const bad = recheck(f, ["--manifest", "-"], input);
+    assert.equal(bad.code, 2);
+    assert.equal(line(bad).scope, "run");
+  }
+  assert.deepEqual(snapshot(f.runDir), before);
+  writeFileSync(join(f.runDir, "run-ledger.json"), '{"changed":true}');
+  const changed = recheck(f, ["--manifest", "-"]);
+  assert.equal(changed.code, 1);
+  assert.deepEqual(line(changed), line(recheck(f)));
+  assert.equal(line(changed).verdict, "tampered");
+});
+
 test("record verified evidence once, including retries after a lost response or ledger-event interruption", t => {
   const f = recordingFixture(t);
   const beforeEvents = readFileSync(f.events);

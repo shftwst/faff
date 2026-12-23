@@ -351,6 +351,7 @@ function dodClassify(specText, opts) {
     const c = criteria[i];
     c.verification_tier = c.human_only ? "delegated" : resolveVerificationTier(c.text, markerTiers[i], c);
     c.verifier = TIER_VERIFIER[c.verification_tier];
+    c.verification_stage = require("./ac-verification-policy").criterionPolicy(c.text, c.human_only).verification_stage;
     verification_tier_counts[c.verification_tier]++;
   }
   // FAFF-1291: judged_count is the judged set (every running-stack criterion, any class); the graft
@@ -834,6 +835,9 @@ function humanDoneChecks(doneTexts) {
   checks.push({ id: "R2d.not-all-human-only", pass: doneTexts.length === 0 || notHumanOnly > 0, detail: notHumanOnly > 0 || doneTexts.length === 0 ? `${notHumanOnly} DONE item(s) not tagged human-only (need at least 1)` : "every DONE item is tagged needs-human: with a reason, so no DONE item is left for the merge floor to verify (need at least one item that is not tagged human-only)" });
   const emptyMarkers = doneTexts.filter((t, i) => marks[i].marked && !marks[i].human_only);
   checks.push({ id: "R2e.human-marker-reason", pass: emptyMarkers.length === 0, detail: emptyMarkers.length === 0 ? "0 DONE item(s) begin needs-human: with no reason" : `${emptyMarkers.length} DONE item(s) begin needs-human: with no reason; give each a reason or remove the marker: ${emptyMarkers.map(trunc50).join(" | ")}` });
+  const policy = require("./ac-verification-policy");
+  const malformed = doneTexts.map((text, i) => policy.criterionPolicy(text, marks[i].human_only).authoring_problem).filter(Boolean);
+  checks.push({ id: "R2f.verification-boundary", pass: malformed.length === 0, detail: malformed.length ? [...new Set(malformed)].join("; ") : "verification and approval requirements are separate" });
   return checks;
 }
 

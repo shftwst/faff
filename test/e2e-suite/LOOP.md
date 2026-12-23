@@ -54,8 +54,8 @@ Sampling rules:
 
 | Class | Rule (window of at least 10 trials per cell) | Meaning | Default proposal |
 |---|---|---|---|
-| A, prose cannot carry it | Failure rate above 20% on every model and both prose versions | The rule needs code | New or extended CLI command, plus a plain test |
-| B, ambiguous prose | Fails above 20% on local or haiku, below 5% on sonnet | Strong models guess right | Prose fix, verified on the weak models |
+| A, prose cannot carry it | Failure rate above 20% beyond chance (exact binomial p below 0.05) on every model and both prose versions, with no model left unjudged | The rule needs code | New or extended CLI command, plus a plain test |
+| B, ambiguous prose | Fails above 20% beyond chance on one or more of the local models or haiku, below 5% on sonnet. When no strong model has 10 trials on the case yet, the finding says so and asks for those trials first | Strong models guess right | Prose fix, verified on the weak models |
 | C, regression | Candidate worse than control beyond chance (Fisher p below 0.05) on two or more models | A change dropped a rule | Restore the rule; bisect with the ledger |
 | D, dead case | Zero failures in 60 trials across models | The case tells nothing | Retire or harden the case |
 | E, harness coupling | Errors or timeouts on one model family only | Tool format or adapter | Adapter fix, not prose |

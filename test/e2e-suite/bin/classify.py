@@ -5,7 +5,7 @@ A finding needs counts across runs, never one run. Classes, in report order:
   R  a suite step is failing on main now
   C  the candidate prose is worse than the control beyond chance
   A  a case fails on every model and both prose versions, so prose cannot carry the rule
-  B  a case fails on the weaker models and passes on the strong ones, so the prose is ambiguous
+  B  a case fails on one or more weaker models and passes on the strong ones, so the prose is ambiguous
   G  agents said, in their own words, that they worked around a rule
   F  the same check gave different results on the same commit
   E  one model alone hits errors or timeouts, which points at the tool adapter
@@ -72,6 +72,14 @@ def add(cell, row):
 
 def fail_rate(cell):
     return 1 - cell["passed"] / cell["n"] if cell["n"] else 0.0
+
+
+def fails_beyond(cell, opts):
+    """True when the cell fails more often than the allowed rate, by a one-sided exact binomial test."""
+    n, fails, rate = cell["n"], cell["n"] - cell["passed"], opts["fail_rate"]
+    if not n or fails <= rate * n:
+        return False
+    return sum(comb(n, k) * rate ** k * (1 - rate) ** (n - k) for k in range(fails, n + 1)) < opts["alpha"]
 
 
 def share(cell):
@@ -155,23 +163,34 @@ def trial_findings(trials, opts):
         if len(better) > 1:
             gains.append(f"{scenario}: the new prose is better beyond chance. " + "; ".join(better))
         for case in cases:
-            per_model = {m: (merged(cells, scenario, m, "control", case), merged(cells, scenario, m, "candidate", case))
-                         for m in models}
-            ready = {m: arms for m, arms in per_model.items()
-                     if min(arms[0]["n"], arms[1]["n"]) >= opts["min_trials"]}
-            evidence = [f"{m}: control {share(a)}, candidate {share(b)}" for m, (a, b) in sorted(ready.items())]
+            # A model is judged on a case once its two arms together hold enough trials.
+            per_model = {m: (merged(cells, scenario, m, "control", case), merged(cells, scenario, m, "candidate", case),
+                             merged(cells, scenario, m, case=case)) for m in models}
+            ready = {m: arms for m, arms in per_model.items() if arms[2]["n"] >= opts["min_trials"]}
+            unjudged = sorted(m for m, arms in per_model.items() if m not in ready and arms[2]["n"])
+            evidence = [f"{m}: control {share(a)}, candidate {share(b)}" for m, (a, b, _) in sorted(ready.items())]
+            if unjudged:
+                evidence.append("Too few trials to judge: "
+                                + ", ".join(f"{m} {share(per_model[m][2])}" for m in unjudged))
             everything = merged(cells, scenario, case=case)
-            if len(ready) > 1 and all(fail_rate(a) > opts["fail_rate"] and fail_rate(b) > opts["fail_rate"]
-                                      for a, b in ready.values()):
+            if len(ready) > 1 and not unjudged and all(fails_beyond(a, opts) and fails_beyond(b, opts)
+                                                       for a, b, _ in ready.values()):
                 found.append(finding("A", scenario, case,
                                      f"{scenario}/{case}: fails on every model and both prose versions", evidence))
                 continue
-            strong = [arms[1] for m, arms in ready.items() if m in opts["strong"]]
-            weak = [arms[1] for m, arms in ready.items() if m not in opts["strong"]]
-            if (strong and weak and all(fail_rate(c) < opts["clean_rate"] for c in strong)
-                    and all(fail_rate(c) > opts["fail_rate"] for c in weak)):
-                found.append(finding("B", scenario, case,
-                                     f"{scenario}/{case}: the weaker models fail it, the strong ones pass", evidence))
+            # With the same prose in both arms the two arms are one sample; otherwise the candidate is judged.
+            judged = {m: arms[2] if same_prose else arms[1] for m, arms in ready.items()}
+            strong = [cell for m, cell in judged.items() if m in opts["strong"]]
+            failing = sorted(m for m, cell in judged.items() if m not in opts["strong"] and fails_beyond(cell, opts))
+            who = ", ".join(failing) + (" fails it" if len(failing) == 1 else " fail it")
+            if strong and failing and all(fail_rate(c) < opts["clean_rate"] for c in strong):
+                found.append(finding("B", scenario, case, f"{scenario}/{case}: {who}, the strong models pass", evidence))
+            elif failing and not strong and (same_prose or all(fails_beyond(ready[m][0], opts) for m in failing)):
+                # Whether this is class A or B is not known until a strong model has enough trials.
+                # A case that fails on the candidate prose only is a regression, which class C reports.
+                item = finding("B", scenario, case, f"{scenario}/{case}: {who}, no strong model is judged yet", evidence)
+                item["proposal"] = "Run a strong model on this case until it has enough trials, then read this again."
+                found.append(item)
             elif everything["n"] >= opts["dead_trials"] and everything["passed"] == everything["n"]:
                 found.append(finding("D", scenario, case, f"{scenario}/{case}: has never failed",
                                      [f"{everything['n']} trials across {len(models)} models, no failure"]))

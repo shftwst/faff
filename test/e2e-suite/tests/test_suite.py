@@ -58,7 +58,7 @@ class Findings(unittest.TestCase):
         self.assertEqual(self.classes(rows), [])
 
     def test_same_prose_in_both_arms_reports_a_noise_floor(self):
-        rows = trials("haiku", "control", "a", 9, 3, "same") + trials("haiku", "candidate", "a", 3, 9, "same")
+        rows = trials("haiku", "control", "a", 12, 0, "same") + trials("haiku", "candidate", "a", 8, 4, "same")
         report = classify.classify(rows, [], [])
         self.assertEqual(report["findings"], [])
         self.assertEqual(len(report["noise_floor"]), 1)
@@ -75,6 +75,32 @@ class Findings(unittest.TestCase):
         for arm, prose in (("control", "old"), ("candidate", "new")):
             rows += trials("qwen", arm, "quote", 6, 6, prose) + trials("sonnet", arm, "quote", 12, 0, prose)
         self.assertEqual(self.classes(rows), ["B"])
+
+    def test_strong_models_with_few_trials_still_stop_class_a(self):
+        rows = []
+        for arm in ("control", "candidate"):
+            rows += trials("qwen", arm, "gone", 1, 51, "same") + trials("deepseek", arm, "gone", 25, 27, "same")
+            rows += trials("haiku", arm, "gone", 6, 0, "same") + trials("sonnet", arm, "gone", 6, 0, "same")
+        found = classify.classify(rows, [], [])["findings"]
+        self.assertEqual([item["class"] for item in found], ["B"])
+        self.assertIn("deepseek, qwen fail it", found[0]["title"])
+
+    def test_a_model_with_too_few_trials_stops_class_a(self):
+        rows = []
+        for arm, prose in (("control", "old"), ("candidate", "new")):
+            rows += trials("qwen", arm, "gone", 6, 6, prose) + trials("deepseek", arm, "gone", 6, 6, prose)
+            rows += trials("sonnet", arm, "gone", 2, 0, prose)
+        found = classify.classify(rows, [], [])["findings"]
+        self.assertEqual([item["class"] for item in found], ["B"])
+        self.assertIn("no strong model is judged yet", found[0]["title"])
+        self.assertIn("Too few trials to judge: sonnet 4/4", found[0]["evidence"])
+
+    def test_a_fail_rate_just_over_the_line_is_within_chance(self):
+        rows = []
+        for arm in ("control", "candidate"):
+            rows += trials("qwen", arm, "new", 40, 12, "same") + trials("deepseek", arm, "new", 40, 12, "same")
+            rows += trials("sonnet", arm, "new", 6, 0, "same")
+        self.assertEqual(self.classes(rows), [])
 
     def test_case_that_never_fails_is_class_d(self):
         rows = []

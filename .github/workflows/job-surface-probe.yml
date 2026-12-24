@@ -42,7 +42,7 @@ on:
           - count
 
 # A workflow whose entire purpose is to enumerate what a job can reach must not
-# run on the repository default. Matches validate.yml:9 and governance.yml:27.
+# run on the repository default. Matches validate.yml:11 and governance.yml:27.
 permissions:
   contents: read
 

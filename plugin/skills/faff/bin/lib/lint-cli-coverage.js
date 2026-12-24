@@ -75,8 +75,8 @@ const TEST_FILE_COVERAGE = {
   "discovered-scope-plan": "test/discovered-scope-plan.test.mjs",
   "worktree": "test/worktree-ensure.test.mjs",
   "land": "test/land-fix-attempt.test.mjs",
-  // prose-size (FAFF-1442): `faff prose-size baseline --lower` and `tally` have no `--selftest`; both, and
-  // the validate-adapters byte ratchet, are exercised through the real CLI entrypoint and in-process.
+  // prose-size (FAFF-1442): `faff prose-size check` and `tally` have no `--selftest`; both, and the
+  // validate-adapters comparison with a base ref, are exercised through the real CLI entrypoint and in-process.
   "prose-size": "test/prose-size.test.mjs",
   // rule-inventory (FAFF-1428): `faff rule-inventory check` has no `--selftest`; it is exercised through the
   // real CLI entrypoint over fixture git repos with a local bare origin, and in-process.

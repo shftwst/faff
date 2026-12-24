@@ -670,13 +670,14 @@ These commands operate on a faff source checkout.
 
 | Command | Purpose |
 |---|---|
-| `validate-adapters [--skills-dir DIR]` | Check skill structure, contracts and authoring rules across the plugin. |
+| `validate-adapters [--skills-dir DIR] [--prose-base REF] [--allow-prose-growth]` | Check skill structure, contracts and authoring rules across the plugin. With `--prose-base REF`, a skill prose file that is larger than at `REF`, or new, fails. `--allow-prose-growth` reports that growth as warnings. |
 | `eval affected [--surfaces CSV] [--diff REF] [--json]` | Suggest evaluations for changed skill behaviour. |
 | `scenario-matrix record` | Convert a scenario result on standard input to one JSON record. `scenario-matrix render --in FILE` renders a collection. |
 | `decision-capture record --run RUN --issue ID --kernel NAME [--action JSON]` | Record a decision for replay. `decide` and `action` can capture the question and action separately. A suppressed capture can exit 0. Read the diagnostic for the affected event and rule. |
 | `decision-capture list [--run RUN] [--coverage STATUS]` | List decisions and replay coverage. `export --out DIR [--include-anchors]` writes a corpus. |
 | `shadow-fidelity run --corpus FILE [--out DIR]` | Compare replayed decisions with recorded actions. `reproduce --dir DIR` checks a saved report. |
-| `prose-size tally --from REF --to REF [--scope hot]` | Compare prompt sizes. `baseline --lower` updates the permitted size downwards. |
+| `prose-size check --base REF [--skills-dir DIR] [--allow-growth] [--json]` | Compare skill prose files with the same files at `REF`. Exit 1 means a file is larger or new. `--allow-growth` reports the growth and exits 0. Exit 2 means `REF` could not be read. |
+| `prose-size tally --from REF --to REF [--scope hot]` | Show how skill prose size changed between two revisions. |
 | `rule-inventory check [--base REF] [--summary FILE]` | Check the inventory of rules against changes since a base revision. |
 | `lint-refs [--root DIR]` | Check guides for internal tracking and decision references. |
 | `lint-cli-doc [--json]` | Compare this reference with the registered CLI commands. |

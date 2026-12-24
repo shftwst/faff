@@ -1,11 +1,10 @@
-// FAFF-1442 — skill prose measured in bytes and ratcheted down. Covers the pure comparison, the
-// validate-adapters byte ratchet over fixture skills dirs and over a copy of the bundled tree (the
-// missing-baseline fail-closed path), `faff prose-size baseline --lower`, `faff prose-size tally` over a
-// synthetic git repo, and the committed baseline against the real tree.
+// FAFF-1442: skill prose measured in bytes and compared with a git ref. Covers the pure comparison,
+// `faff prose-size check` and `faff validate-adapters --prose-base` over fixture git repos with no remote,
+// the workflow step that passes the base, and `faff prose-size tally` over a synthetic git repo.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync, appendFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,187 +16,251 @@ const SKILLS = join(REPO, "plugin", "skills");
 const CLI = join(SKILLS, "faff", "bin", "faff");
 const require = createRequire(import.meta.url);
 const prose = require("../plugin/skills/faff/bin/lib/prose-size.js");
+const { extractRunCommandsWithContext } = require("../plugin/skills/faff/bin/lib/gates.js");
 
 const run = (args, opts = {}) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", ...opts });
 
-// A fixture skills dir: demo/SKILL.md, demo/references/notes.md, and faff/prose-baseline.json at exact sizes.
-function fixture({ extraBaseline = {} } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "faff-prose-"));
-  mkdirSync(join(dir, "demo", "references"), { recursive: true });
-  mkdirSync(join(dir, "faff"));
-  writeFileSync(join(dir, "demo", "SKILL.md"), "# Demo\n\nA demo skill.\n");
-  writeFileSync(join(dir, "demo", "references", "notes.md"), "# Notes\n\nSome reference notes here.\n");
-  const files = { ...prose.measure(dir), ...extraBaseline };
-  writeFileSync(join(dir, "faff", "prose-baseline.json"), prose.serialiseBaseline(files));
-  return dir;
+// A git repo with no remote whose skills dir is plugin/skills: demo/SKILL.md, demo/references/notes.md and
+// any extra files, all committed. The larger demo/SKILL.md at the repo root is a decoy that only a
+// comparison rooted at the skills dir ignores.
+function fixture(extra = {}) {
+  const repo = mkdtempSync(join(tmpdir(), "faff-prose-"));
+  const dir = join(repo, "plugin", "skills");
+  const files = { "demo/SKILL.md": "# Demo\n\nA demo skill.\n", "demo/references/notes.md": "# Notes\n\nSome reference notes here.\n", ...extra };
+  for (const [rel, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, rel)), { recursive: true });
+    writeFileSync(join(dir, rel), body);
+  }
+  mkdirSync(join(repo, "demo"));
+  writeFileSync(join(repo, "demo", "SKILL.md"), "d".repeat(500));
+  const config = ["-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false"];
+  for (const args of [["init", "-q"], ["add", "-A"], [...config, "commit", "-q", "-m", "base"]]) {
+    const r = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+  }
+  return { repo, dir };
 }
 const size = (p) => statSync(p).size;
-const readBase = (dir) => JSON.parse(readFileSync(join(dir, "faff", "prose-baseline.json"), "utf8")).files;
-const validate = (dir) => run(["validate-adapters", "--skills-dir", dir]);
+const drop = (repo) => rmSync(repo, { recursive: true, force: true });
+const check = (dir, ...flags) => run(["prose-size", "check", "--skills-dir", dir, ...flags]);
+const validate = (dir, ...flags) => run(["validate-adapters", "--skills-dir", dir, ...flags]);
 
-test("compareProse: grew, shrank, equal, unlisted, stale and mixed, sorted by path", () => {
-  assert.deepEqual(prose.compareProse({ a: 10 }, { a: 10 }), { fails: [], ratchets: [] });
-  assert.deepEqual(prose.compareProse({ a: 12 }, { a: 10 }).fails, [{ path: "a", kind: "grew", bytes: 12, baseline: 10, delta: 2 }]);
-  assert.deepEqual(prose.compareProse({ a: 7 }, { a: 10 }), { fails: [], ratchets: [{ path: "a", bytes: 7, baseline: 10, delta: 3 }] });
-  assert.deepEqual(prose.compareProse({ a: 1 }, {}).fails, [{ path: "a", kind: "unlisted", bytes: 1 }]);
-  assert.deepEqual(prose.compareProse({}, { a: 1 }).fails, [{ path: "a", kind: "stale", baseline: 1 }]);
-  const mixed = prose.compareProse({ z: 5, b: 9, c: 1 }, { z: 4, b: 10, d: 3 });
-  assert.deepEqual(mixed.fails.map((f) => `${f.path}:${f.kind}`), ["c:unlisted", "d:stale", "z:grew"]);
-  assert.deepEqual(mixed.ratchets.map((r) => r.path), ["b"]);
-});
-
-test("serialiseBaseline writes sorted keys, one per line, a blank line between entries, and round-trips", () => {
-  const text = prose.serialiseBaseline({ "b/SKILL.md": 2, "a/SKILL.md": 1 });
-  assert.equal(text, '{\n  "schema": 1,\n  "files": {\n    "a/SKILL.md": 1,\n\n    "b/SKILL.md": 2\n  }\n}\n');
-  assert.deepEqual(prose.validateBaseline(JSON.parse(text)), { ok: true, files: { "a/SKILL.md": 1, "b/SKILL.md": 2 } });
-});
-
-test("validateBaseline refuses a wrong schema, a non-object files map and a bad value", () => {
-  assert.equal(prose.validateBaseline({ schema: 2, files: {} }).ok, false);
-  assert.equal(prose.validateBaseline({ schema: 1, files: [] }).ok, false);
-  assert.equal(prose.validateBaseline({ schema: 1, files: { a: -1 } }).ok, false);
-  assert.equal(prose.validateBaseline({ schema: 1, files: { a: 1.5 } }).ok, false);
-  assert.equal(prose.validateBaseline({ schema: 1, files: { a: "3" } }).ok, false);
+test("proseGrowth: larger or absent at the base is growth; smaller, equal or deleted is not; sorted by path", () => {
+  assert.deepEqual(prose.proseGrowth({ a: 10 }, { a: 10 }), []);
+  assert.deepEqual(prose.proseGrowth({ a: 12 }, { a: 10 }), [{ path: "a", base_bytes: 10, bytes: 12, delta: 2 }]);
+  assert.deepEqual(prose.proseGrowth({ a: 7 }, { a: 10 }), []);
+  assert.deepEqual(prose.proseGrowth({ a: 1 }, {}), [{ path: "a", base_bytes: null, bytes: 1, delta: 1 }]);
+  assert.deepEqual(prose.proseGrowth({}, { a: 1 }), []);
+  assert.deepEqual(prose.proseGrowth({ z: 5, b: 9, c: 1 }, { z: 4, b: 10, d: 3 }).map((g) => g.path), ["c", "z"]);
 });
 
 test("coveredFiles: SKILL.md and references/*.md only, not recursive, not other extensions", () => {
-  const dir = fixture();
+  const { repo, dir } = fixture();
   mkdirSync(join(dir, "demo", "references", "deep"));
   writeFileSync(join(dir, "demo", "references", "deep", "x.md"), "x");
   writeFileSync(join(dir, "demo", "references", "data.json"), "{}");
   writeFileSync(join(dir, "demo", "other.md"), "o");
   assert.deepEqual(prose.coveredFiles(dir), ["demo/SKILL.md", "demo/references/notes.md"]);
-  rmSync(dir, { recursive: true, force: true });
+  drop(repo);
 });
 
-test("validate-adapters fails a covered file that grows, naming it, its baseline and the delta", () => {
-  const dir = fixture();
+test("a covered file that grows fails, naming it, its size at the ref, its size now and the difference", () => {
+  const { repo, dir } = fixture();
   const p = join(dir, "demo", "SKILL.md");
   const before = size(p);
   appendFileSync(p, "0123456789");
-  const r = validate(dir);
-  rmSync(dir, { recursive: true, force: true });
-  assert.equal(r.status, 1);
-  assert.match(r.stdout, /FAIL {2}demo\/SKILL\.md \(prose bytes\)/);
-  assert.ok(r.stdout.includes(`demo/SKILL.md is ${before + 10} bytes (baseline ${before}, +10)`), r.stdout);
+  const detail = `${before} bytes at HEAD, ${before + 10} bytes now (+10)`;
+  const text = check(dir, "--base", "HEAD");
+  const json = check(dir, "--base", "HEAD", "--json");
+  const lint = validate(dir, "--prose-base", "HEAD");
+  drop(repo);
+  assert.equal(text.status, 1, text.stderr);
+  assert.ok(text.stdout.includes(`FAIL  demo/SKILL.md: ${detail}`), text.stdout);
+  assert.match(text.stdout, /^prose-size check: 1 covered file grew against HEAD$/m);
+  assert.equal(json.status, 1, json.stderr);
+  const out = JSON.parse(json.stdout);
+  assert.equal(out.result, "fail");
+  assert.match(out.base_sha, /^[0-9a-f]{40,64}$/);
+  assert.deepEqual(out.growths, [{ path: "demo/SKILL.md", base_bytes: before, bytes: before + 10, delta: 10 }]);
+  assert.equal(lint.status, 1, lint.stdout);
+  assert.ok(lint.stdout.includes(`FAIL  demo/SKILL.md (prose bytes)\n        ✗ ${detail}`), lint.stdout);
 });
 
-test("validate-adapters prints a RATCHET advisory, exit 0, when a covered file shrinks", () => {
-  const dir = fixture();
+test("a covered file that shrinks passes", () => {
+  const { repo, dir } = fixture();
   const p = join(dir, "demo", "references", "notes.md");
-  const body = readFileSync(p, "utf8");
-  writeFileSync(p, body.slice(0, body.length - 5));
-  const r = validate(dir);
-  rmSync(dir, { recursive: true, force: true });
-  assert.equal(r.status, 0, r.stdout);
-  assert.match(r.stdout, /RATCHET {2}demo\/references\/notes\.md — now \d+ bytes, below baseline \d+ \(-5\)/);
+  writeFileSync(p, readFileSync(p, "utf8").slice(0, -5));
+  const text = check(dir, "--base", "HEAD");
+  const lint = validate(dir, "--prose-base", "HEAD");
+  drop(repo);
+  assert.equal(text.status, 0, text.stdout + text.stderr);
+  assert.match(text.stdout, /^prose-size check: 0 covered files grew against HEAD$/m);
+  assert.equal(lint.status, 0, lint.stdout);
+  assert.doesNotMatch(lint.stdout, /prose bytes/);
 });
 
-test("validate-adapters fails a covered file with no baseline entry, naming its size", () => {
-  const dir = fixture();
+test("a new covered file fails as absent at the ref", () => {
+  const { repo, dir } = fixture();
   writeFileSync(join(dir, "demo", "references", "extra.md"), "extra!");
-  const r = validate(dir);
-  rmSync(dir, { recursive: true, force: true });
-  assert.equal(r.status, 1);
-  assert.ok(r.stdout.includes('not in prose-baseline.json; add "demo/references/extra.md": 6'), r.stdout);
+  const text = check(dir, "--base", "HEAD");
+  const lint = validate(dir, "--prose-base", "HEAD");
+  drop(repo);
+  assert.equal(text.status, 1, text.stderr);
+  assert.ok(text.stdout.includes("FAIL  demo/references/extra.md: absent at HEAD, 6 bytes now (+6)"), text.stdout);
+  assert.equal(lint.status, 1, lint.stdout);
+  assert.ok(lint.stdout.includes("FAIL  demo/references/extra.md (prose bytes)\n        ✗ absent at HEAD, 6 bytes now (+6)"), lint.stdout);
 });
 
-test("validate-adapters fails a baseline entry whose file is missing", () => {
-  const dir = fixture({ extraBaseline: { "gone/SKILL.md": 100 } });
-  const r = validate(dir);
-  rmSync(dir, { recursive: true, force: true });
-  assert.equal(r.status, 1);
-  assert.match(r.stdout, /FAIL {2}gone\/SKILL\.md \(prose bytes\)/);
-  assert.ok(r.stdout.includes("listed in prose-baseline.json but missing; remove the entry"), r.stdout);
+test("a deleted covered file passes", () => {
+  const { repo, dir } = fixture();
+  unlinkSync(join(dir, "demo", "references", "notes.md"));
+  const text = check(dir, "--base", "HEAD");
+  const lint = validate(dir, "--prose-base", "HEAD");
+  drop(repo);
+  assert.equal(text.status, 0, text.stdout + text.stderr);
+  assert.equal(lint.status, 0, lint.stdout);
+  assert.doesNotMatch(lint.stdout, /prose bytes/);
 });
 
-test("validate-adapters fails a malformed baseline and skips an absent one for an explicit skills dir", () => {
-  const dir = fixture();
-  writeFileSync(join(dir, "faff", "prose-baseline.json"), "{ not json");
-  const bad = validate(dir);
-  assert.equal(bad.status, 1);
-  assert.match(bad.stdout, /FAIL {2}prose-baseline\.json \(prose bytes\)/);
-  unlinkSync(join(dir, "faff", "prose-baseline.json"));
-  const absent = validate(dir);
-  rmSync(dir, { recursive: true, force: true });
-  assert.equal(absent.status, 0, absent.stdout);
-  assert.match(absent.stdout, /INFO {2}prose bytes: no baseline at .*; byte ratchet not applied/);
+test("--allow-growth and --allow-prose-growth pass and still print the growth", () => {
+  const { repo, dir } = fixture();
+  appendFileSync(join(dir, "demo", "SKILL.md"), "four");
+  const text = check(dir, "--base", "HEAD", "--allow-growth");
+  const json = check(dir, "--base", "HEAD", "--allow-growth", "--json");
+  const lint = validate(dir, "--prose-base", "HEAD", "--allow-prose-growth");
+  drop(repo);
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /^WARN {2}demo\/SKILL\.md: \d+ bytes at HEAD, \d+ bytes now \(\+4\)$/m);
+  assert.equal(json.status, 0, json.stderr);
+  const out = JSON.parse(json.stdout);
+  assert.deepEqual([out.result, out.allow_growth, out.growths.map((g) => g.delta)], ["pass", true, [4]]);
+  assert.equal(lint.status, 0, lint.stdout);
+  assert.match(lint.stdout, /^WARN {2}demo\/SKILL\.md \(prose bytes\): \d+ bytes at HEAD, \d+ bytes now \(\+4\)$/m);
 });
 
-test("a 601-line SKILL.md with a matching byte baseline still fails the line cap", () => {
-  const dir = mkdtempSync(join(tmpdir(), "faff-prose-"));
-  mkdirSync(join(dir, "zz-long"));
-  mkdirSync(join(dir, "faff"));
-  writeFileSync(join(dir, "zz-long", "SKILL.md"), Array.from({ length: 601 }, (_, i) => `line ${i}`).join("\n"));
-  writeFileSync(join(dir, "faff", "prose-baseline.json"), prose.serialiseBaseline(prose.measure(dir)));
-  const r = validate(dir);
-  rmSync(dir, { recursive: true, force: true });
-  assert.equal(r.status, 1);
-  assert.match(r.stdout, /\(line cap\)/);
-  assert.doesNotMatch(r.stdout, /\(prose bytes\)/);
+test("a ref that cannot be read exits 2 from prose-size check and fails validate-adapters, growth allowed or not", () => {
+  const { repo, dir } = fixture();
+  const checks = [check(dir, "--base", "no-such-ref"), check(dir, "--base", "no-such-ref", "--allow-growth")];
+  const lints = [validate(dir, "--prose-base", "no-such-ref"), validate(dir, "--prose-base", "no-such-ref", "--allow-prose-growth")];
+  drop(repo);
+  for (const r of checks) {
+    assert.equal(r.status, 2, r.stdout);
+    assert.match(r.stderr, /cannot resolve no-such-ref to a commit/);
+  }
+  for (const r of lints) {
+    assert.equal(r.status, 1, r.stdout);
+    assert.ok(r.stdout.includes("FAIL  --prose-base no-such-ref (prose bytes)\n        ✗ cannot resolve no-such-ref to a commit"), r.stdout);
+  }
 });
 
-test("the bundled tree fails closed when its baseline is missing or malformed (copied tree, no --skills-dir)", () => {
-  const tmp = mkdtempSync(join(tmpdir(), "faff-prose-tree-"));
-  const copy = join(tmp, "skills");
-  cpSync(SKILLS, copy, { recursive: true, filter: (src) => !src.split(/[\\/]/).includes("node_modules") });
-  const copyCli = join(copy, "faff", "bin", "faff");
-  const baseline = join(copy, "faff", "prose-baseline.json");
-  const runCopy = () => spawnSync(process.execPath, [copyCli, "validate-adapters", "--root", REPO], { encoding: "utf8" });
-  const intact = runCopy();
-  assert.doesNotMatch(intact.stdout, /\(prose bytes\)/, "the intact copy carries no byte-ratchet failure");
-  unlinkSync(baseline);
-  const missing = runCopy();
-  assert.equal(missing.status, 1, missing.stdout);
-  assert.match(missing.stdout, /FAIL {2}prose-baseline\.json \(prose bytes\)\n\s+✗ missing/);
-  writeFileSync(baseline, '{"schema":1,"files":{"x":"big"}}');
-  const malformed = runCopy();
-  rmSync(tmp, { recursive: true, force: true });
-  assert.equal(malformed.status, 1);
-  assert.match(malformed.stdout, /FAIL {2}prose-baseline\.json \(prose bytes\)/);
-  assert.ok(existsSyncSafe(join(SKILLS, "faff", "prose-baseline.json")), "the real baseline is never touched");
+test("growthAgainstRef fails when git cannot list the tree at the ref, never reading it as an empty base", () => {
+  const sha = "a".repeat(40);
+  const git = (dir, args) => (args[0] === "ls-tree" ? { status: 128, stdout: "" } : { status: 0, stdout: `${sha}\n` });
+  assert.deepEqual(prose.growthAgainstRef(SKILLS, "main", git), { ok: false, reason: `git ls-tree failed at ${sha}` });
 });
 
-function existsSyncSafe(p) {
-  try { statSync(p); return true; } catch { return false; }
+test("prose-size check exits 2 outside a git repository, without --base, on an unknown flag and for the removed baseline subcommand", () => {
+  const dir = mkdtempSync(join(tmpdir(), "faff-prose-plain-"));
+  mkdirSync(join(dir, "demo"));
+  writeFileSync(join(dir, "demo", "SKILL.md"), "# Demo\n");
+  // The ceiling keeps git from finding a repository above the temporary directory.
+  const outside = run(["prose-size", "check", "--skills-dir", dir, "--base", "HEAD"], { env: { ...process.env, GIT_CEILING_DIRECTORIES: dirname(dir) } });
+  drop(dir);
+  assert.equal(outside.status, 2, outside.stdout);
+  assert.match(outside.stderr, /not a git repository/);
+  assert.equal(run(["prose-size", "check"]).status, 2);
+  assert.equal(run(["prose-size", "check", "--base", "HEAD", "--bogus"]).status, 2);
+  assert.equal(run(["prose-size", "baseline", "--lower"]).status, 2);
+});
+
+test("validate-adapters without --prose-base says prose size was not compared and passes, even after growth", () => {
+  const { repo, dir } = fixture();
+  appendFileSync(join(dir, "demo", "SKILL.md"), "0123456789");
+  const lint = validate(dir);
+  drop(repo);
+  assert.equal(lint.status, 0, lint.stdout);
+  assert.match(lint.stdout, /^INFO {2}prose bytes: not compared with a base; pass --prose-base REF/m);
+  assert.doesNotMatch(lint.stdout, /\(prose bytes\)/);
+});
+
+test("a 601-line SKILL.md still fails the line cap when no covered file grew", () => {
+  const { repo, dir } = fixture({ "zz-long/SKILL.md": Array.from({ length: 601 }, (_, i) => `line ${i}`).join("\n") });
+  const lint = validate(dir, "--prose-base", "HEAD");
+  drop(repo);
+  assert.equal(lint.status, 1);
+  assert.match(lint.stdout, /601 lines \(cap 600\)/);
+  assert.doesNotMatch(lint.stdout, /\(prose bytes\)/);
+});
+
+test("a covered directory that cannot be read is a failure, growth allowed or not, never a throw", { skip: process.getuid && process.getuid() === 0 ? "root ignores directory permissions" : false }, () => {
+  const { repo, dir } = fixture();
+  const refs = join(dir, "demo", "references");
+  chmodSync(refs, 0o000);
+  let res;
+  try { res = prose.proseGrowthLint(dir, "HEAD", true); } finally { chmodSync(refs, 0o755); }
+  drop(repo);
+  assert.equal(res.failed, true);
+  assert.equal(res.lines[0], "FAIL  --prose-base HEAD (prose bytes)");
+  assert.match(res.lines[1], /✗ could not measure the covered files/);
+});
+
+// The validate-adapters step of the validate workflow, as its `run:` script.
+const WORKFLOW = readFileSync(join(REPO, ".github", "workflows", "validate.yml"), "utf8");
+const stepScript = () => extractRunCommandsWithContext(WORKFLOW)
+  .filter((r) => r.step_name === "Validate slot-skill contracts").map((r) => r.command).join("\n");
+
+// Run the step's script under bash with stub `git` and `node` first on PATH. The stubs log the git and
+// bin/faff calls, and pass every other node call (the script's JSON quoting) to real node.
+function runStep(env) {
+  const d = mkdtempSync(join(tmpdir(), "faff-prose-wf-"));
+  try {
+    const log = join(d, "calls.log");
+    writeFileSync(join(d, "git"), `#!/bin/sh\nprintf 'git %s\\n' "$*" >> "${log}"\nif [ -n "$STUB_FETCH_FAIL" ]; then exit 1; fi\n`);
+    writeFileSync(join(d, "node"), `#!/bin/sh\ncase "$1" in\n  */bin/faff) shift; printf 'faff %s\\n' "$*" >> "${log}"; exit 0 ;;\nesac\nexec "${process.execPath}" "$@"\n`);
+    chmodSync(join(d, "git"), 0o755);
+    chmodSync(join(d, "node"), 0o755);
+    writeFileSync(join(d, "step.sh"), stepScript());
+    const r = spawnSync("bash", [join(d, "step.sh")], {
+      encoding: "utf8", cwd: d, env: { PATH: `${d}:${process.env.PATH}`, EVENT: "", BASE_REF: "", PROSE_GROWTH: "", ...env },
+    });
+    let calls = [];
+    try { calls = readFileSync(log, "utf8").trim().split("\n"); } catch { calls = []; }
+    return { status: r.status, calls };
+  } finally { drop(d); }
 }
 
-test("prose-size baseline --lower lowers a shrunk entry, leaves a grown one, reports both, keeps the format", () => {
-  const dir = fixture();
-  const skill = join(dir, "demo", "SKILL.md");
-  const notes = join(dir, "demo", "references", "notes.md");
-  const before = readBase(dir);
-  appendFileSync(skill, "four");
-  const body = readFileSync(notes, "utf8");
-  writeFileSync(notes, body.slice(0, body.length - 6));
-  const r = run(["prose-size", "baseline", "--skills-dir", dir, "--lower", "--json"]);
-  const after = readBase(dir);
-  const text = readFileSync(join(dir, "faff", "prose-baseline.json"), "utf8");
-  rmSync(dir, { recursive: true, force: true });
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal(after["demo/references/notes.md"], before["demo/references/notes.md"] - 6);
-  assert.equal(after["demo/SKILL.md"], before["demo/SKILL.md"]);
-  const out = JSON.parse(r.stdout);
-  assert.deepEqual(out.grown.map((g) => g.path), ["demo/SKILL.md"]);
-  assert.deepEqual(out.lowered.map((l) => l.path), ["demo/references/notes.md"]);
-  assert.equal(text, prose.serialiseBaseline(after));
+test("workflow, static: label changes re-run the checks, and the label reaches the step only through env", () => {
+  assert.match(WORKFLOW, /\n  pull_request:\n(?: *#.*\n)* {4}types: \[opened, synchronize, reopened, labeled, unlabeled\]\n/);
+  assert.match(WORKFLOW, /PROSE_GROWTH: \$\{\{ contains\(github\.event\.pull_request\.labels\.\*\.name, 'prose-growth'\) \}\}/);
+  const script = stepScript();
+  assert.ok(script.includes("validate-adapters"), "the step runs validate-adapters");
+  assert.ok(!script.includes("${{"), "no ${{ expression inside the run: script");
 });
 
-test("prose-size baseline --lower never adds or removes an entry, and refuses without --lower or a baseline", () => {
-  const dir = fixture({ extraBaseline: { "gone/SKILL.md": 9 } });
-  writeFileSync(join(dir, "demo", "references", "new.md"), "new");
-  const r = run(["prose-size", "baseline", "--skills-dir", dir, "--lower", "--json"]);
-  const after = readBase(dir);
+test("workflow, behavioural: a pull request compares prose with its fetched base, and only the label allows growth", () => {
+  const fetch = "git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main";
+  for (const unlabelled of ["false", ""]) {
+    const plain = runStep({ EVENT: "pull_request", BASE_REF: "main", PROSE_GROWTH: unlabelled });
+    assert.equal(plain.status, 0);
+    assert.deepEqual(plain.calls, [fetch, "faff validate-adapters --prose-base origin/main"]);
+  }
+  const labelled = runStep({ EVENT: "pull_request", BASE_REF: "main", PROSE_GROWTH: "true" });
+  assert.deepEqual(labelled.calls, [fetch, "faff validate-adapters --prose-base origin/main --allow-prose-growth"]);
+});
+
+test("workflow, behavioural: a failed fetch or a shell-shaped base_ref fails the step with no faff call", () => {
+  const unfetched = runStep({ EVENT: "pull_request", BASE_REF: "main", STUB_FETCH_FAIL: "1" });
+  assert.notEqual(unfetched.status, 0);
+  assert.deepEqual(unfetched.calls, ["git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main"]);
+  const hostile = runStep({ EVENT: "pull_request", BASE_REF: "x$(id)" });
+  assert.notEqual(hostile.status, 0);
+  assert.deepEqual(hostile.calls, []);
+});
+
+test("workflow, behavioural: a push runs validate-adapters without a base", () => {
+  const r = runStep({ EVENT: "push" });
   assert.equal(r.status, 0);
-  assert.equal(after["gone/SKILL.md"], 9);
-  assert.equal(after["demo/references/new.md"], undefined);
-  const out = JSON.parse(r.stdout);
-  assert.deepEqual(out.missing.map((m) => m.path), ["gone/SKILL.md"]);
-  assert.deepEqual(out.unlisted.map((u) => u.path), ["demo/references/new.md"]);
-  assert.equal(run(["prose-size", "baseline", "--skills-dir", dir]).status, 2);
-  unlinkSync(join(dir, "faff", "prose-baseline.json"));
-  assert.equal(run(["prose-size", "baseline", "--skills-dir", dir, "--lower"]).status, 2);
-  rmSync(dir, { recursive: true, force: true });
+  assert.deepEqual(r.calls, ["faff validate-adapters"]);
 });
 
 // A synthetic repo: A adds x/SKILL.md (100 bytes); B grows it to 160 (FAFF-1); C shrinks it to 130 and adds
@@ -278,24 +341,9 @@ test("parseLsTree reads NUL-separated -z output, so a path git would C-quote is 
   assert.deepEqual(prose.parseLsTree(z, "all"), { "my skill/SKILL.md": 12, "x/references/é.md": 5 });
 });
 
-test("proseRatchet turns a covered-file read failure into a FAIL line, not a throw", { skip: process.getuid && process.getuid() === 0 ? "root ignores directory permissions" : false }, () => {
-  const dir = fixture();
-  const refs = join(dir, "demo", "references");
-  chmodSync(refs, 0o000);
-  let res;
-  try { res = prose.proseRatchet(dir, false); } finally { chmodSync(refs, 0o755); }
-  rmSync(dir, { recursive: true, force: true });
-  assert.equal(res.failed, true);
-  assert.equal(res.lines[0], "FAIL  prose-baseline.json (prose bytes)");
-  assert.match(res.lines[1], /✗ could not measure the covered files/);
-});
-
-test("the committed baseline equals the real tree exactly, entry for entry", () => {
-  const measured = prose.measure(SKILLS);
-  const base = readBase(SKILLS);
-  assert.deepEqual(Object.keys(base).sort(), Object.keys(measured).sort(), "the entry set equals the covered set");
-  for (const [rel, bytes] of Object.entries(measured)) assert.equal(base[rel], bytes, `${rel} sits exactly at its baseline`);
-  assert.equal(readFileSync(join(SKILLS, "faff", "prose-baseline.json"), "utf8"), prose.serialiseBaseline(base));
+test("parseLsTree with an empty prefix reads a listing made inside the skills dir", () => {
+  const z = ["100644 blob aaa      12\tx/SKILL.md", "100644 blob bbb       5\tplugin/skills/x/SKILL.md", ""].join("\0");
+  assert.deepEqual(prose.parseLsTree(z, "all", ""), { "x/SKILL.md": 12 });
 });
 
 test(".gitattributes keeps git from converting line endings in every covered file", () => {

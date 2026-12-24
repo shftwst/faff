@@ -1,35 +1,25 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 // ===========================================================================
-// === region:factory — prose-size — FAFF-1442: skill prose measured in bytes, ratcheted down ===
+// === region:factory — prose-size — FAFF-1442: skill prose measured in bytes, compared with a base ref ===
 //
 // The covered set is every `<skills-dir>/<skill>/SKILL.md` and every `<skills-dir>/<skill>/references/*.md`
-// (not recursive): the files an agent loads as skill prose. `prose-baseline.json` beside this CLI records the
-// exact byte size of each. `faff validate-adapters` calls proseRatchet() after its line-cap loop, so a file
-// that grows fails and a file that shrinks prints a RATCHET advisory; every line check stays as it was.
-// `faff prose-size baseline --lower` locks reductions and never raises, adds or removes an entry.
+// (not recursive): the files an agent loads as skill prose. `faff prose-size check --base REF` compares each
+// covered file in the working tree with the same file at REF: larger, or absent at REF, is growth.
+// `faff validate-adapters --prose-base REF` runs the same comparison after its line-cap loop.
 // `faff prose-size tally` derives the prose-size history from git (`git ls-tree -l`), never the working tree.
 // ===========================================================================
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const { parseArgs, usageError } = require("./argv");
-const BASELINE_FILE = "prose-baseline.json";
 const HOT_FILES = ["faff-beep-boop/SKILL.md", "faff-graft/SKILL.md", "faff-prep/SKILL.md"];
 const SKILLS_PREFIX = "plugin/skills/";
-function get(v, k) {
-    return Reflect.get(Object(v), k);
-}
-const isPlainObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const sortedKeys = (o) => Object.keys(o).sort();
 const sumSizes = (o) => Object.values(o).reduce((a, b) => a + b, 0);
 // A skills-dir-relative path (`/` separators) is in the covered set.
 function isCovered(rel) {
     return /^[^/]+\/SKILL\.md$/.test(rel) || /^[^/]+\/references\/[^/]+\.md$/.test(rel);
-}
-// The baseline path for a skills dir.
-function baselinePath(skillsDir) {
-    return path.join(skillsDir, "faff", BASELINE_FILE);
 }
 // The default skills dir: this module lives at <skills>/faff/bin/lib/.
 function defaultSkillsDir() {
@@ -76,130 +66,6 @@ function measure(skillsDir) {
         sizes[rel] = fs.statSync(path.join(skillsDir, ...rel.split("/"))).size;
     return sizes;
 }
-// Validate a parsed baseline document. Pure.
-function validateBaseline(doc) {
-    if (!isPlainObject(doc))
-        return { ok: false, reason: "not a JSON object", missing: false };
-    if (get(doc, "schema") !== 1)
-        return { ok: false, reason: "schema is not 1", missing: false };
-    const files = get(doc, "files");
-    if (!isPlainObject(files))
-        return { ok: false, reason: "files is not an object", missing: false };
-    const out = {};
-    for (const key of Object.keys(Object(files))) {
-        const v = get(files, key);
-        if (typeof v !== "number" || !Number.isInteger(v) || v < 0) {
-            return { ok: false, reason: `value for "${key}" is not a non-negative integer`, missing: false };
-        }
-        out[key] = v;
-    }
-    return { ok: true, files: out };
-}
-// Read and validate a baseline file. Never throws.
-function readBaseline(file) {
-    if (!fs.existsSync(file))
-        return { ok: false, reason: "missing", missing: true };
-    let text;
-    try {
-        text = fs.readFileSync(file, "utf8");
-    }
-    catch (e) {
-        return { ok: false, reason: `unreadable: ${e instanceof Error ? e.message : String(e)}`, missing: false };
-    }
-    let doc;
-    try {
-        doc = JSON.parse(text);
-    }
-    catch {
-        return { ok: false, reason: "not valid JSON", missing: false };
-    }
-    return validateBaseline(doc);
-}
-// Compare measured sizes with a baseline. Pure, no I/O; output sorted by path.
-function compareProse(measured, base) {
-    const fails = [];
-    const ratchets = [];
-    const all = [...new Set([...Object.keys(measured), ...Object.keys(base)])].sort();
-    for (const rel of all) {
-        const m = measured[rel];
-        const b = base[rel];
-        if (m === undefined && b !== undefined)
-            fails.push({ path: rel, kind: "stale", baseline: b });
-        else if (m !== undefined && b === undefined)
-            fails.push({ path: rel, kind: "unlisted", bytes: m });
-        else if (m !== undefined && b !== undefined) {
-            if (m > b)
-                fails.push({ path: rel, kind: "grew", bytes: m, baseline: b, delta: m - b });
-            else if (m < b)
-                ratchets.push({ path: rel, bytes: m, baseline: b, delta: b - m });
-        }
-    }
-    return { fails, ratchets };
-}
-// The byte ratchet as validate-adapters prints it. `required` is true when the skills dir was not given
-// explicitly (the bundled tree), so a missing baseline fails closed there and only skips for a fixture dir.
-function proseRatchet(skillsDir, required) {
-    const file = baselinePath(skillsDir);
-    const read = readBaseline(file);
-    if (!read.ok) {
-        if (read.missing && !required)
-            return { failed: false, lines: [`INFO  prose bytes: no baseline at faff/${BASELINE_FILE}; byte ratchet not applied`] };
-        return { failed: true, lines: [`FAIL  ${BASELINE_FILE} (prose bytes)`, `        ✗ ${read.reason}: faff/${BASELINE_FILE}`] };
-    }
-    let measured;
-    try {
-        measured = measure(skillsDir);
-    }
-    catch (e) {
-        return { failed: true, lines: [`FAIL  ${BASELINE_FILE} (prose bytes)`, `        ✗ could not measure the covered files: ${e instanceof Error ? e.message : String(e)}`] };
-    }
-    const { fails, ratchets } = compareProse(measured, read.files);
-    const lines = [];
-    for (const f of fails) {
-        lines.push(`FAIL  ${f.path} (prose bytes)`);
-        if (f.kind === "grew")
-            lines.push(`        ✗ ${f.path} is ${f.bytes} bytes (baseline ${f.baseline}, +${f.delta})`);
-        else if (f.kind === "unlisted")
-            lines.push(`        ✗ not in ${BASELINE_FILE}; add "${f.path}": ${f.bytes}`);
-        else
-            lines.push(`        ✗ listed in ${BASELINE_FILE} but missing; remove the entry`);
-    }
-    for (const r of ratchets) {
-        lines.push(`RATCHET  ${r.path} — now ${r.bytes} bytes, below baseline ${r.baseline} (-${r.delta}); run faff prose-size baseline --lower to lock the reduction`);
-    }
-    return { failed: fails.length > 0, lines };
-}
-// The baseline file's bytes: keys sorted, one entry per line, a blank line between entries, so two changes to
-// neighbouring entries never touch adjacent lines.
-function serialiseBaseline(files) {
-    const entries = sortedKeys(files).map((k) => `    ${JSON.stringify(k)}: ${files[k]}`);
-    return `{\n  "schema": 1,\n  "files": {\n${entries.join(",\n\n")}\n  }\n}\n`;
-}
-// Lower every entry whose file is now smaller. Pure: never raises, adds or removes an entry.
-function lowerBaseline(measured, base) {
-    const files = { ...base };
-    const report = { lowered: [], grown: [], unlisted: [], missing: [] };
-    for (const rel of sortedKeys(base)) {
-        const b = base[rel];
-        const m = measured[rel];
-        if (b === undefined)
-            continue;
-        if (m === undefined)
-            report.missing.push({ path: rel, baseline: b });
-        else if (m < b) {
-            files[rel] = m;
-            report.lowered.push({ path: rel, from: b, to: m });
-        }
-        else if (m > b)
-            report.grown.push({ path: rel, bytes: m, baseline: b });
-    }
-    for (const rel of sortedKeys(measured)) {
-        const m = measured[rel];
-        if (m !== undefined && base[rel] === undefined)
-            report.unlisted.push({ path: rel, bytes: m });
-    }
-    return { files, report };
-}
 const defaultGit = (repo, args) => {
     const r = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
     return { status: typeof r.status === "number" ? r.status : 1, stdout: typeof r.stdout === "string" ? r.stdout : "" };
@@ -211,8 +77,8 @@ function ticketOf(subject) {
     return last === undefined || last[1] === undefined ? "untagged" : last[1];
 }
 // Parse `git ls-tree -r -l -z` output (NUL-separated, so paths are never C-quoted) into covered sizes for a
-// scope. Newline-separated output is accepted too. Pure.
-function parseLsTree(out, scope) {
+// scope. Newline-separated output is accepted too. `prefix` is the skills dir as the listing names it. Pure.
+function parseLsTree(out, scope, prefix = SKILLS_PREFIX) {
     const sizes = {};
     for (const line of out.split(/\0|\n/)) {
         const tab = line.indexOf("\t");
@@ -220,9 +86,9 @@ function parseLsTree(out, scope) {
             continue;
         const meta = line.slice(0, tab).trim().split(/\s+/);
         const full = line.slice(tab + 1);
-        if (meta[1] !== "blob" || !full.startsWith(SKILLS_PREFIX))
+        if (meta[1] !== "blob" || !full.startsWith(prefix))
             continue;
-        const rel = full.slice(SKILLS_PREFIX.length);
+        const rel = full.slice(prefix.length);
         if (!isCovered(rel))
             continue;
         if (scope === "hot" && !HOT_FILES.includes(rel))
@@ -233,12 +99,14 @@ function parseLsTree(out, scope) {
     }
     return sizes;
 }
+// The commit a ref names in the repository at dir, or null.
+function resolveCommit(git, dir, ref) {
+    const r = git(dir, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+    const sha = r.stdout.trim();
+    return r.status === 0 && /^[0-9a-f]{40,64}$/.test(sha) ? sha : null;
+}
 function tally(opts, git = defaultGit) {
-    const resolve = (ref) => {
-        const r = git(opts.repo, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
-        const sha = r.stdout.trim();
-        return r.status === 0 && /^[0-9a-f]{40,64}$/.test(sha) ? sha : null;
-    };
+    const resolve = (ref) => resolveCommit(git, opts.repo, ref);
     const top = git(opts.repo, ["rev-parse", "--show-toplevel"]);
     if (top.status !== 0)
         return { ok: false, reason: `not a git repository: ${opts.repo}` };
@@ -311,66 +179,101 @@ function renderTally(r) {
     return `${out.join("\n")}\n`;
 }
 // ---------------------------------------------------------------------------
+// check: the working tree against a git ref.
+// ---------------------------------------------------------------------------
+// The covered files that are larger than at the base, or absent there. Pure; sorted by path.
+function proseGrowth(measured, base) {
+    const growths = [];
+    for (const rel of sortedKeys(measured)) {
+        const bytes = measured[rel];
+        const was = base[rel];
+        if (bytes === undefined)
+            continue;
+        if (was === undefined)
+            growths.push({ path: rel, base_bytes: null, bytes, delta: bytes });
+        else if (bytes > was)
+            growths.push({ path: rel, base_bytes: was, bytes, delta: bytes - was });
+    }
+    return growths;
+}
+// Compare the covered files under skillsDir with the same files at a git ref. Never throws.
+function growthAgainstRef(skillsDir, ref, git = defaultGit) {
+    if (git(skillsDir, ["rev-parse", "--show-toplevel"]).status !== 0)
+        return { ok: false, reason: `not a git repository: ${skillsDir}` };
+    const sha = resolveCommit(git, skillsDir, ref);
+    if (sha === null)
+        return { ok: false, reason: `cannot resolve ${ref} to a commit` };
+    // Listed from skillsDir, so paths are relative to it and a ref without the directory lists nothing.
+    const tree = git(skillsDir, ["ls-tree", "-r", "-l", "-z", sha]);
+    if (tree.status !== 0)
+        return { ok: false, reason: `git ls-tree failed at ${sha}` };
+    let measured;
+    try {
+        measured = measure(skillsDir);
+    }
+    catch (e) {
+        return { ok: false, reason: `could not measure the covered files: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    return { ok: true, base_sha: sha, growths: proseGrowth(measured, parseLsTree(tree.stdout, "all", "")) };
+}
+// One growth as text: the size at the ref, the size now and the difference.
+function growthDetail(g, ref) {
+    return `${g.base_bytes === null ? "absent" : `${g.base_bytes} bytes`} at ${ref}, ${g.bytes} bytes now (+${g.delta})`;
+}
+// The comparison as validate-adapters prints it. A ref that cannot be read fails, allowed growth or not.
+function proseGrowthLint(skillsDir, ref, allowGrowth) {
+    const outcome = growthAgainstRef(skillsDir, ref);
+    if (!outcome.ok)
+        return { failed: true, lines: [`FAIL  --prose-base ${ref} (prose bytes)`, `        ✗ ${outcome.reason}`] };
+    const lines = [];
+    for (const g of outcome.growths) {
+        if (allowGrowth)
+            lines.push(`WARN  ${g.path} (prose bytes): ${growthDetail(g, ref)}`);
+        else
+            lines.push(`FAIL  ${g.path} (prose bytes)`, `        ✗ ${growthDetail(g, ref)}`);
+    }
+    return { failed: !allowGrowth && outcome.growths.length > 0, lines };
+}
+// ---------------------------------------------------------------------------
 // CLI.
 // ---------------------------------------------------------------------------
-const BASELINE_SPEC = { flags: { "--lower": { arity: 0 }, "--skills-dir": { arity: 1 }, "--json": { arity: 0 } } };
+const CHECK_SPEC = { flags: { "--base": { arity: 1 }, "--skills-dir": { arity: 1 }, "--allow-growth": { arity: 0 }, "--json": { arity: 0 } } };
 const TALLY_SPEC = {
     flags: {
         "--from": { arity: 1 }, "--to": { arity: 1 }, "--scope": { arity: 1, enum: ["all", "hot"] },
         "--group": { arity: 1, repeatable: true }, "--repo": { arity: 1 }, "--json": { arity: 0 },
     },
 };
-const BASELINE_USAGE = "usage: faff prose-size baseline --lower [--skills-dir DIR] [--json]";
+const CHECK_USAGE = "usage: faff prose-size check --base REF [--skills-dir DIR] [--allow-growth] [--json]";
 const TALLY_USAGE = "usage: faff prose-size tally --from REF --to REF [--scope all|hot] [--group LABEL=T1,T2,...]... [--repo DIR] [--json]";
-const PROSE_USAGE = `${BASELINE_USAGE}\n       ${TALLY_USAGE}`;
-function cmdBaseline(args) {
-    const { values, errors } = parseArgs(args, BASELINE_SPEC);
+const PROSE_USAGE = `${CHECK_USAGE}\n       ${TALLY_USAGE}`;
+function cmdCheck(args) {
+    const { values, errors } = parseArgs(args, CHECK_SPEC);
     if (errors.length)
-        return usageError(errors, BASELINE_USAGE);
-    if (values["--lower"] !== true) {
-        process.stderr.write(`faff prose-size baseline: --lower is required (the baseline is only ever lowered by this command)\n${BASELINE_USAGE}\n`);
+        return usageError(errors, CHECK_USAGE);
+    const ref = values["--base"];
+    if (typeof ref !== "string") {
+        process.stderr.write(`faff prose-size check: --base is required\n${CHECK_USAGE}\n`);
         return 2;
     }
     const skillsDir = typeof values["--skills-dir"] === "string" ? values["--skills-dir"] : defaultSkillsDir();
-    const file = baselinePath(skillsDir);
-    const read = readBaseline(file);
-    if (!read.ok) {
-        process.stderr.write(`faff prose-size baseline: ${read.reason}: ${file}\n`);
+    const outcome = growthAgainstRef(skillsDir, ref);
+    if (!outcome.ok) {
+        process.stderr.write(`faff prose-size check: ${outcome.reason}\n`);
         return 2;
     }
-    let measured;
-    try {
-        measured = measure(skillsDir);
-    }
-    catch (e) {
-        process.stderr.write(`faff prose-size baseline: could not measure the covered files: ${e instanceof Error ? e.message : String(e)}\n`);
-        return 2;
-    }
-    const { files, report } = lowerBaseline(measured, read.files);
-    try {
-        fs.writeFileSync(file, serialiseBaseline(files));
-    }
-    catch (e) {
-        process.stderr.write(`faff prose-size baseline: write failed: ${e instanceof Error ? e.message : String(e)}\n`);
-        return 2;
-    }
-    const result = { baseline: file, ...report };
+    const allow = values["--allow-growth"] === true;
+    const count = outcome.growths.length;
+    const failed = count > 0 && !allow;
     if (values["--json"] === true) {
-        process.stdout.write(`${JSON.stringify(result)}\n`);
-        return 0;
+        process.stdout.write(`${JSON.stringify({ result: failed ? "fail" : "pass", base: ref, base_sha: outcome.base_sha, allow_growth: allow, growths: outcome.growths })}\n`);
     }
-    const out = [];
-    for (const l of report.lowered)
-        out.push(`lowered  ${l.path} ${l.from} -> ${l.to}`);
-    for (const g of report.grown)
-        out.push(`grown    ${g.path} is ${g.bytes} bytes (baseline ${g.baseline}); not raised — raise it by hand if the growth is intended`);
-    for (const u of report.unlisted)
-        out.push(`unlisted ${u.path} (${u.bytes} bytes); not added — add it by hand`);
-    for (const m of report.missing)
-        out.push(`missing  ${m.path} (baseline ${m.baseline}); not removed — remove it by hand`);
-    out.push(`${report.lowered.length} entr${report.lowered.length === 1 ? "y" : "ies"} lowered in ${file}`);
-    process.stdout.write(`${out.join("\n")}\n`);
-    return 0;
+    else {
+        const out = outcome.growths.map((g) => `${allow ? "WARN" : "FAIL"}  ${g.path}: ${growthDetail(g, ref)}`);
+        out.push(`prose-size check: ${count} covered file${count === 1 ? "" : "s"} grew against ${ref}${allow && count > 0 ? " (allowed)" : ""}`);
+        process.stdout.write(`${out.join("\n")}\n`);
+    }
+    return failed ? 1 : 0;
 }
 function cmdTally(args) {
     const { values, errors } = parseArgs(args, TALLY_SPEC);
@@ -404,15 +307,14 @@ function cmdTally(args) {
 }
 function cmdProseSize(args) {
     const sub = args[0];
-    if (sub === "baseline")
-        return cmdBaseline(args.slice(1));
+    if (sub === "check")
+        return cmdCheck(args.slice(1));
     if (sub === "tally")
         return cmdTally(args.slice(1));
     process.stderr.write(`faff prose-size: ${sub === undefined ? "missing subcommand" : `unknown subcommand '${sub}'`}\n${PROSE_USAGE}\n`);
     return 2;
 }
 module.exports = {
-    BASELINE_FILE, HOT_FILES, isCovered, baselinePath, defaultSkillsDir, coveredFiles, measure, validateBaseline,
-    readBaseline, compareProse, proseRatchet, serialiseBaseline, lowerBaseline, ticketOf, parseLsTree, tally,
-    parseGroup, renderTally, cmdProseSize,
+    HOT_FILES, isCovered, defaultSkillsDir, coveredFiles, measure, ticketOf, parseLsTree, tally, parseGroup, renderTally,
+    proseGrowth, growthAgainstRef, growthDetail, proseGrowthLint, cmdProseSize,
 };

@@ -1,13 +1,13 @@
 // FAFF-120 — the skill-authoring charter's lintable subset in `faff validate-adapters`
-// (docs/reference/skill-authoring.md): per-file line cap (a downward ratchet for the two hub files,
-// FAFF-584), wall-of-text paragraph cap (now counting bold-lead bullets, FAFF-584, as WARN), an
+// (docs/reference/skill-authoring.md): per-file line cap,
+// wall-of-text paragraph cap (now counting bold-lead bullets, FAFF-584, as WARN), an
 // anchor heading-existence lint (FAFF-584, WARN), stray transcript/retrospective markers, and a
 // cross-file duplicated-block detector. Thresholds are calibrated against the post-FAFF-114–119 tree
 // as lenient ceilings; the real tree must pass clean.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -17,7 +17,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..");
 const BIN = join(REPO, "plugin", "skills", "faff", "bin", "faff");
 const require = createRequire(import.meta.url);
-const { SKILL_LINE_BASELINE, ANCHOR_PHRASES, HANDREAD } = require(join(REPO, "plugin", "skills", "faff", "bin", "lib", "validate-adapters.js"));
+const { SKILL_LINE_CAP, ANCHOR_PHRASES, HANDREAD } = require(join(REPO, "plugin", "skills", "faff", "bin", "lib", "validate-adapters.js"));
 
 // Run validate-adapters over a throwaway skills dir of {dirName: SKILL.md body} fixtures.
 // Fixture dir names are NOT faffter-/faffidavit-/faff- prefixed (unless a test needs the gateway
@@ -61,12 +61,11 @@ test("flags a SKILL.md over the line cap", () => {
   assert.notEqual(r.status, 0);
 });
 
-test("graft uses its configured limit for the entry skill", () => {
-  const cap = SKILL_LINE_BASELINE["faff-graft"];
-  const body = Array.from({ length: cap }, (_, i) => `graft line ${i}`).join("\n");
+test("graft takes the same line cap as every other skill", () => {
+  const body = Array.from({ length: SKILL_LINE_CAP }, (_, i) => `graft line ${i}`).join("\n");
   assert.equal(has(runOne(body, "faff-graft"), "line cap"), false);
   const over = runOne(body + "\none more line", "faff-graft");
-  assert.match(over.stdout, new RegExp(`${cap + 1} lines \\(cap ${cap}\\)`));
+  assert.match(over.stdout, new RegExp(`${SKILL_LINE_CAP + 1} lines \\(cap ${SKILL_LINE_CAP}\\)`));
 });
 
 test("flags a wall-of-text paragraph", () => {
@@ -255,31 +254,6 @@ test("FAFF-439: the turn-safe check is case-insensitive (`Never end a turn`)", (
   assert.doesNotMatch(r.stdout, POSTURE, "capitalised `Never end a turn` must still pass");
 });
 
-// --- FAFF-584: line-cap downward ratchet -----------------------------------------------------
-
-// Fixtures below use "faff-beep-boop" (a SKILL_LINE_BASELINE key with no name-specific content
-// checks) rather than "faff-graft", whose real skill carries an UNRELATED name-keyed lint (the
-// FAFF-491/530 build-phase foreground-posture anchor check) that would false-fail a minimal fixture.
-test("FAFF-584: a baselined fixture at exactly its baseline plus one line FAILs the line cap", () => {
-  const cap = SKILL_LINE_BASELINE["faff-beep-boop"];
-  const body = Array.from({ length: cap + 1 }, (_, i) => `beep-boop line ${i}`).join("\n");
-  const r = runOne(body, "faff-beep-boop");
-  assert.ok(has(r, "line cap"), "one line over a baselined file's ratchet should FAIL");
-  assert.match(r.stdout, new RegExp(`${cap + 1} lines \\(cap ${cap}\\)`));
-  assert.notEqual(r.status, 0);
-});
-
-test("FAFF-584: a baselined fixture below its baseline gets a non-failing RATCHET advisory", () => {
-  // a faff-* fixture name also pulls in the unrelated FAFF-54 rendering-pass content check and the
-  // FAFF-884 turn-survival anchor check (faff-beep-boop is an ANCHOR_PHRASES skill); satisfy both with
-  // a harmless rendering_adaptor mention + the turn-survival anchors so this test isolates the RATCHET
-  // behaviour alone.
-  const r = runOne("This fixture routes through the rendering_adaptor. never end a turn with an in-flight marker open; turncheck refuses a non-terminal turn-end; foreground-to-terminal.\n\none line only\n", "faff-beep-boop");
-  assert.match(r.stdout, /RATCHET\s+faff-beep-boop/, "a baselined file below its baseline should print a RATCHET advisory");
-  assert.equal(has(r, "line cap"), false, "shrinking below baseline must not FAIL");
-  assert.equal(r.status, 0, "a RATCHET advisory alone must not force a non-zero exit");
-});
-
 // --- FAFF-584: paragraph cap counts bold-lead bullets (WARN, house style no longer exempt) -----
 
 test("FAFF-584: a 260-word bold-lead bullet WARNs the paragraph cap without forcing a non-zero exit", () => {
@@ -337,21 +311,6 @@ test("FAFF-584: .example lines are exempt from the anchor lint", () => {
 // on the real tree (the ticket's own point — visible, non-blocking) — a blanket `has()` would
 // false-fail this regression guard on exactly the advisory it's meant to introduce.
 const hasFail = (r, category) => new RegExp(`^FAIL\\s+\\S.*\\(${category}\\)`, "m").test(r.stdout);
-
-// Adversarial-review follow-up (Phase 2, FAFF-584): the FAIL-absence check above proves the real
-// hub files aren't OVER their baseline, but says nothing about headroom creeping back in below it —
-// a baseline raised above the file's actual size would print a silent (non-failing) RATCHET advisory
-// forever, unnoticed, defeating the zero-headroom invariant without ever going red. Assert directly
-// that the two hub files sit AT their baseline (no RATCHET) on the real tree.
-test("FAFF-584: the two hub files' real committed size sits exactly at their SKILL_LINE_BASELINE (zero headroom, no RATCHET)", () => {
-  const r = spawnSync(process.execPath, [BIN, "validate-adapters"], { cwd: REPO, encoding: "utf8" });
-  for (const name of ["faff", "faff-beep-boop"]) {
-    const lineCount = readFileSync(join(REPO, "plugin", "skills", name, "SKILL.md"), "utf8").split("\n").length;
-    assert.equal(lineCount, SKILL_LINE_BASELINE[name], `${name} must have zero baseline headroom`);
-    assert.equal(new RegExp(`RATCHET\\s+${name}\\s`).test(r.stdout), false,
-      `${name}'s SKILL_LINE_BASELINE entry should equal its exact committed size — a RATCHET advisory means the baseline has headroom above the real file`);
-  }
-});
 
 test("regression guard: the real shipped tree passes every charter rule clean", () => {
   const r = spawnSync(process.execPath, [BIN, "validate-adapters"], { cwd: REPO, encoding: "utf8" });

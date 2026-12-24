@@ -35,24 +35,30 @@ node plugin/skills/faff/bin/faff validate-adapters
 node plugin/skills/faff/bin/faff lint-refs
 ```
 
-`FAIL` blocks the change. `WARN` and `RATCHET` are advisory. These are
+`FAIL` blocks the change. `WARN` is advisory. These are
 the main writing checks in [the validator](../../plugin/skills/faff/bin/lib/validate-adapters.js).
 
 | Check | Rule |
 |---|---|
-| Line count | The general limit is 600 lines per `SKILL.md`. `SKILL_LINE_BASELINE` sets individual limits for `faff`, `faff-beep-boop`, `faff-graft` and `faff-prep`. The shared kernel uses `KERNEL_LINE_BASELINE`. A trailing newline counts as an empty line. |
-| Prose bytes | Every `SKILL.md` and `references/*.md` needs an entry in [prose-baseline.json](../../plugin/skills/faff/prose-baseline.json). Growth, missing entries and stale entries fail. |
+| Line count | The limit is 600 lines per `SKILL.md`. A trailing newline counts as an empty line. |
+| Prose bytes | With `--prose-base REF`, every `SKILL.md` and `references/*.md` is compared with the same file at `REF`. A file that is larger, or new, fails. A smaller or deleted file passes. |
 | Paragraphs | A plain prose line over 200 words fails. A bullet with a bold lead over that limit produces a warning. |
 | Anchors | A missing heading for a section pointer or a duplicate heading within a file produces a warning. Check that the reference points to the right section. |
 | Stray markers | Transcript identifiers and retrospective descriptions of past failures fail. |
 | Duplicated blocks | A sequence of six identical significant prose lines across skills fails. The check counts prose lines of at least 25 characters. |
 | External references | `lint-refs` rejects ticket numbers, numbered decision citations and numbered ADR paths in `docs/guide/` and `plugin/skills/*/SKILL.md`. |
 
-After shortening prose, run `faff prose-size baseline --lower`. Lower
-individual line limits to the measured counts too. The validator compares
-the checkout with its recorded limits. Review changes to the limits in the
-diff. Use `faff prose-size tally --from REF --to REF` to inspect growth
-over time.
+No prose size is committed. The limit for a file is its size on the base
+branch.
+
+- On a pull request, CI passes the base branch as `--prose-base`. A merged
+  reduction becomes the limit for the next change.
+- To accept growth, label the pull request `prose-growth`. CI then passes
+  `--allow-prose-growth` and reports the growth as warnings.
+- To compare locally, update the branch and run
+  `faff prose-size check --base origin/main`. A file that the base branch
+  has shortened since the branch was cut reads as growth.
+- To inspect growth over time, run `faff prose-size tally --from REF --to REF`.
 
 ## Rule inventory
 

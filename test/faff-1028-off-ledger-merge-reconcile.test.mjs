@@ -458,7 +458,7 @@ test("lights-out.js's L4 mint wires the same base_sha + mint-marker fields as th
   assert.match(src, /base_sha: mintBaseSha/);
 });
 
-test("faff validate-adapters passes (the faff-beep-boop checkpoint-wiring prose stays within its line-cap ratchet)", () => {
+test("faff validate-adapters passes (the faff-beep-boop checkpoint-wiring prose stays within the line cap)", () => {
   const r = runCli(["validate-adapters"]);
   assert.equal(r.code, 0, r.stderr + r.stdout);
 });

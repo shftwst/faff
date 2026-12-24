@@ -29,7 +29,7 @@
     "bin/lib/delivery-scope.ts": "9cbdaefcc629d10d8b134f56c64addcb2e43a652f94df2b527dd5f9110654863",
     "bin/lib/dependency-readiness.ts": "6df5e26b55a25e1a6c37b09ee8ec3512242600cad8151da5c7af8b94aac67f68",
     "bin/lib/discovered-scope-plan.ts": "a992a466ae17f4f54a3e990e90206d072950a1e5682ed99fab403da4f48efaa1",
-    "bin/lib/dispatch-prepare.ts": "37dadfc37c4e3e5a99eaa960ffb36c8bb60137441d695ed15fe28be9612fca10",
+    "bin/lib/dispatch-prepare.ts": "6c3f8dd59c2f9441279d52b2d335ac8ec31ae4dea40dd071fc98cf3f02d9e639",
     "bin/lib/dispatch-producer.ts": "9bce2b04b40a6aafa8846813cf4d3a9919d66d0aade4d6a45f61a4f1e3d8f5fd",
     "bin/lib/dispatch-verify.ts": "edc598e12d33556d9f9cd02dd1fec78ef33667391d01c9c9cc49505e16afb2f1",
     "bin/lib/gates-failure-detail.ts": "7ba5e1c9fe55812a88c435decc399f3c373ec7ed93ba483bfeb570e387a61009",
@@ -120,7 +120,7 @@
     "bin/lib/delivery-scope.js": "5179d819e8e0cc902b9b243fde2fda9d4a6cc4f233ca271099000fc77fe8800e",
     "bin/lib/dependency-readiness.js": "c4b3da511e948d37bdfb8b5f7342ecb9900e48c14ff45cb31a1060a6434ecfd2",
     "bin/lib/discovered-scope-plan.js": "100746087b3fe592c5be198188a598de904b266dc8af9815d9753e4d1bfc60f4",
-    "bin/lib/dispatch-prepare.js": "a382e1518fb31b6e4fc1e242369f6889fa260349383083ffd73ea00bebb5eae7",
+    "bin/lib/dispatch-prepare.js": "ad8caa91fd48be72bc529d68135e7f0fa9e92e761559447014ff401d3668e98d",
     "bin/lib/dispatch-producer.js": "02a7383aa7b5e54c419a39a245dc73add195b295028ccbe94cb5d4897e6a10b9",
     "bin/lib/dispatch-verify.js": "e6690738c8184e89b3e7042da69a6d9ba3fe24d2c6291853f1d5a8d6325fa5dc",
     "bin/lib/gates-failure-detail.js": "310d34dbce80c713fbd393c518cbf80b1ff6a96ae997c2e7405b49f828d2bb91",
@@ -194,5 +194,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "04b3c71c1dac8f0eda821769e247fa0db820529016c6b8bbddd04645ae8afbe2"
+  "output_digest": "de7c0e35a02b4764e7c2869ccdc2241fb4e043437b18db4c2d88098d049533c4"
 }

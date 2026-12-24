@@ -28,14 +28,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { transcriptBaseDir } from "../plugin/skills/faff/bin/lib/budget.js";
 
-// --- corpus resolution (mirrors faff CLI transcriptBaseDir :2540) --------------
-export function transcriptBaseDir(cwd, env) {
-  const home = env.HOME || env.USERPROFILE || "";
-  const configDir = env.CLAUDE_CONFIG_DIR || path.join(home, ".claude");
-  const encoded = String(cwd).replace(/\//g, "-");
-  return path.join(configDir, "projects", encoded);
-}
+export { transcriptBaseDir };
 
 // The four token classes faff already sums (BUDGET_TOKEN_USAGE_KEYS :2467).
 const CLASS_KEYS = ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"];

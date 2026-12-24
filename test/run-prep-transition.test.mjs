@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { transcriptBaseDir } from "../plugin/skills/faff/bin/lib/budget.js";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -188,7 +189,7 @@ test("missing or invalid prep outcome cannot consume the pending start", t => {
 test("completion accounts once for parent and child usage and returns an unbroken ledger receipt", t => {
   const f = fixture(t);
   const cfg = join(f.root, "cfg");
-  const project = join(cfg, "projects", f.root.replaceAll("/", "-"));
+  const project = transcriptBaseDir(f.root, { CLAUDE_CONFIG_DIR: cfg });
   mkdirSync(project, { recursive: true });
   const env = { CLAUDE_CONFIG_DIR: cfg };
   const hash = () => createHash("sha256").update(readFileSync(join(f.dir, "run-ledger.json"))).digest("hex");

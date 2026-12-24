@@ -5,11 +5,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { writeFileSync, mkdtempSync, mkdirSync, realpathSync } from "node:fs";
+import { writeFileSync, mkdtempSync, mkdirSync, realpathSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import {
+  transcriptBaseDir,
   estTokensFromChars,
   buildIdToTool,
   toLightRecord,
@@ -227,11 +228,21 @@ test("NON-LEAK: analyze() output serialises to JSON with no transcript payload t
 });
 
 // --- integration smoke: run the real script against a synthetic corpus ------------
-test("SMOKE: node scripts/token-breakdown.mjs --json reconciles and carries the new columns", () => {
+test("corpus lookup preserves hyphens and encodes dots in the working directory", () => {
+  const cwd = "/repo/.worktrees/fix-1.2";
+  assert.equal(transcriptBaseDir(cwd, { HOME: "/home/u" }),
+    join("/home/u", ".claude", "projects", "-repo--worktrees-fix-1-2"));
+  assert.equal(transcriptBaseDir("/repo/main", { CLAUDE_CONFIG_DIR: "/cfg" }),
+    join("/cfg", "projects", "-repo-main"));
+});
+
+test("token breakdown reads and reconciles a session under a dotted worktree path", (t) => {
   // Build a temp CLAUDE_CONFIG_DIR whose projects/<cwd-slug>/ holds one transcript.
   const cfg = realpathSync(mkdtempSync(join(tmpdir(), "tbd-")));
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "proj-")));
-  const slug = cwd.replace(/\//g, "-");
+  t.after(() => rmSync(cfg, { recursive: true, force: true }));
+  const cwd = join(cfg, ".worktrees", "proj-1.2");
+  mkdirSync(cwd, { recursive: true });
+  const slug = cwd.replace(/[/.]/g, "-");
   const projDir = join(cfg, "projects", slug);
   mkdirSync(projDir, { recursive: true });
   const lines = [
@@ -247,6 +258,7 @@ test("SMOKE: node scripts/token-breakdown.mjs --json reconciles and carries the 
   });
   assert.equal(res.status, 0, res.stderr);
   const out = JSON.parse(res.stdout);
+  assert.equal(out.by_class.cache_read, 4000);
   assert.equal(out.reconciliation.reconciles, true);                 // grand total (FAFF-407)
   const rc = out.mcp.reconciliation;
   assert.equal(rc.reconciles, true);                                 // new attribution

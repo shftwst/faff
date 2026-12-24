@@ -4,6 +4,7 @@
 // line count) is the authoritative monotonic order; ts is best-effort annotation.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { transcriptBaseDir } from "../plugin/skills/faff/bin/lib/budget.js";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync, existsSync } from "node:fs";
@@ -40,8 +41,7 @@ function lines(dir, runId) {
 // record stamped with `sid` as its owning sessionId (the FAFF-229 attribution key).
 // Mirrors budget.test.mjs's withTranscripts. Returns the CLAUDE_CONFIG_DIR to pass.
 function withTranscripts(root, cwd, sid, files) {
-  const enc = String(cwd).replace(/\//g, "-");
-  const projdir = join(root, "cfg", "projects", enc);
+  const projdir = transcriptBaseDir(cwd, { CLAUDE_CONFIG_DIR: join(root, "cfg") });
   mkdirSync(projdir, { recursive: true });
   for (const [name, usages] of Object.entries(files)) {
     const recs = usages.map((u) => JSON.stringify({ type: "assistant", sessionId: sid, message: { usage: u } }));

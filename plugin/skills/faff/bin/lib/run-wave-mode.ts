@@ -84,9 +84,13 @@ export function recordCreatedInRun(root: string, dir: string, issue: string, wri
   const ambient = process.env.FAFF_RUN_DIR;
   if (ambient && fs.realpathSync(ambient) !== fs.realpathSync(dir)) throw new Error("created-in-run differs from the current FAFF_RUN_DIR");
   const initial = activeConvergingRun(root, dir);
-  const { appendRecordUnderLock } = require("./events");
+  const { appendRecordUnderLock, verifyChain, verifyExitCode } = require("./events");
   appendRecordUnderLock(initial.actual, (seq: number, _previous: unknown, prev: string) => {
     const current = activeConvergingRun(root, dir);
+    // A direct retry must not grant eligibility after a refused ledger write.
+    // Verify the recorded digest while the event history is still locked.
+    const chain = verifyChain(current.actual);
+    if (chain.torn_tail || verifyExitCode(chain) !== 0) throw new Error(chain.detail || "unverified run history");
     writeIntake(current.run);
     if (current.found.has(issue)) return null;
     return { schema: 2, run_id: current.run, seq, prev, ts: new Date().toISOString(),

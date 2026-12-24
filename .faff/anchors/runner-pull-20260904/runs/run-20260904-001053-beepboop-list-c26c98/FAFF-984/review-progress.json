@@ -1,0 +1,14 @@
+{
+  "issue": "FAFF-984",
+  "phase1": {
+    "status": "done",
+    "verdict": "pass",
+    "diff_hash": "724fdf588f01a219f77bd4ce43ef35bfd6a67769ce81753101c442086a3b68ae"
+  },
+  "phase2": {
+    "status": "complete",
+    "attempts": 0,
+    "findings_ref": "/tmp/faff984-adversarial-out2.txt"
+  },
+  "updated_at": "2026-09-04T00:46:38.334Z"
+}

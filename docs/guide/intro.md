@@ -1,65 +1,54 @@
-# Guide
+# faff documentation
 
-Use this guide to take SuperDomestique from a first supervised change to the
-level of delegation that suits each workload. The plugin and commands are still
-named `faff`.
+Choose which changes the factory can deliver on its own and which need
+your approval. [Check what your agent harness supports](harness-support.md)
+before you schedule a run. After a session ends, you can
+[pick up work from a checkpoint](../concept/what-is-faff.md#how-a-later-run-picks-up-the-work)
+or [trace a decision in Git](../concept/governing-principles.md#what-survives-the-session).
 
-## Choose a path
+**New here?** [Inspect a recorded run](first-run.md) without connecting a
+tracker. **Setting up a project?** [Prepare the factory](setup.md).
+**A job just finished?** [Review the results](inspect-a-run.md).
 
-### Make a first change
+## Tutorials
 
-Start with [Your first runs](walkthroughs.md). It covers initial configuration,
-turning an idea into tracker work, and taking one ticket through specification
-and implementation. Then read [Adopt by change class](adopting-by-change-class.md)
-before making any work eligible for unattended delivery.
+| Try it | What you will learn |
+|---|---|
+| [Inspect a recorded factory run](first-run.md) | Find out why two accepted tickets still need a decision. |
+| [Work through one change interactively](walkthroughs.md) | Turn an idea into acceptance checks and follow a change to review. |
+| [See Commissaire deny and grant an action](commissaire-tutorial.md) | Inspect a signed decision using a temporary file. |
 
-### Run work unattended
+## How-to guides
 
-Read [Adopt by change class](adopting-by-change-class.md), then
-[Unattended runs at L3](unattended.md). See
-[Why one run continued and another stopped](run-outcomes.md) for a paired real
-run. If the run needs to survive a closed laptop or disconnected terminal, continue with
-[Run unattended work on your own machine](self-hosted-rig.md).
+| Goal | Guide |
+|---|---|
+| Install the skills and connect the tracker and reviewer | [Set up the factory](setup.md) |
+| Decide which changes to delegate | [Choose eligible work](adopting-by-change-class.md) |
+| Limit a queue, set a budget or use the lights-out preview | [Run the factory](unattended.md) |
+| Run on your own machine on a schedule | [Set up a self-hosted runner](self-hosted-rig.md) |
+| Check merges, hand off a parked ticket or recover a missing outcome | [Review an automated run](inspect-a-run.md) |
+| Require evidence on GitHub pull requests | [Add a governance check](governance-check.md) |
+| Verify signatures and identify the signer | [Verify run evidence](verify-run-evidence.md) |
+| Replace a factory skill | [Change a skill](change-a-skill.md) |
+| Protect an action in your own script | [Use Commissaire outside the factory](commissaire-reuse.md) |
+| Keep signing keys outside a Fly runner | [Deploy a separate governor](governor-on-fly.md) |
 
-### Add governance to a repository
+## Reference
 
-Read [Commissaire](/concept/execution-and-governance) for the responsibility
-boundary, then [Add governance-check to GitHub](governance-check.md) for the
-repository wiring. [Agent lanes](architecture.md) explains the execution
-separation behind the checks.
+- [Configuration](configuration.md) covers values, defaults and file precedence.
+- [Skills](skills.md) lists the jobs you can request and the skills each stage runs.
+- [CLI](cli.md) lists shell commands, inputs and results.
+- [Agent harnesses](harness-support.md) covers installation, handoffs and automation in Codex and Claude Code.
+- [Glossary](../reference/GLOSSARY.md) defines terms used in reports.
+- [Names and language](../concept/positioning-and-language.md) gives contributors the writing conventions.
 
-### Verify a completed run
+## Explanation
 
-Read [Verify and read your run's evidence](verify-run-evidence.md) to check a
-finished run's signed evidence with `faff commissaire audit verify`, find each
-artifact on disk, and understand what a `pass` does and does not prove.
+Browse [all explanations](../concept/intro.md) or start with [how the factory works](../concept/what-is-faff.md). Then explore
+[interactive and automated work](../concept/levels.md),
+[who is accountable](../concept/governing-principles.md) and
+[why a finished run can still need you](run-outcomes.md).
 
-### Embed Commissaire in your own repository
-
-Read [Embed Commissaire as your own governance layer](commissaire-reuse.md) to
-stand up Commissaire standalone (the split-key model, the runnable bare-Claude
-embed, and the reuser-runnable custody split) and verify your run from public
-key material alone.
-
-### Configure or extend the system
-
-[Configuration](configuration.md) covers the tracker, appetite, and slots.
-[Skills and slots](skills.md) explains how to replace a worker while preserving
-the contract. Use the [CLI reference](cli.md) when you need a specific command.
-
-## All guide pages
-
-| Page | For | Read next |
-|---|---|---|
-| [Your first runs](walkthroughs.md) | New adopters | [Adopt by change class](adopting-by-change-class.md) |
-| [Adopt by change class](adopting-by-change-class.md) | Teams deciding what agents may run | [Unattended runs at L3](unattended.md) |
-| [Configuration](configuration.md) | Repository owners setting up or tuning the plugin | [Skills and slots](skills.md) or [Unattended runs at L3](unattended.md) |
-| [Unattended runs at L3](unattended.md) | Teams ready to drain eligible work without scheduled supervision | [Why one run continued and another stopped](run-outcomes.md) |
-| [Why one run continued and another stopped](run-outcomes.md) | Teams checking how an unattended run handles its gates | [Run unattended work on your own machine](self-hosted-rig.md) |
-| [Run unattended work on your own machine](self-hosted-rig.md) | Operators providing a persistent self-hosted runner | [Add governance-check to GitHub](governance-check.md) |
-| [Add governance-check to GitHub](governance-check.md) | Repository administrators making run checks binding | [Agent lanes](architecture.md) |
-| [Verify and read your run's evidence](verify-run-evidence.md) | Operators checking and interpreting a completed run's signed evidence | [Embed Commissaire as your own governance layer](commissaire-reuse.md) |
-| [Embed Commissaire as your own governance layer](commissaire-reuse.md) | Engineers embedding Commissaire standalone in a repository with no SuperDomestique install | [Add governance-check to GitHub](governance-check.md) |
-| [Skills and slots](skills.md) | Teams replacing or adding workers | [CLI reference](cli.md) |
-| [Agent lanes](architecture.md) | Integrators and advanced adopters studying execution boundaries | [Commissaire](/concept/execution-and-governance) |
-| [CLI reference](cli.md) | Operators and integrators looking up a command | Return to the task guide that sent you here |
+For the implementation, read about [the factory and Commissaire](../concept/execution-and-governance.md),
+[what each worker can see](architecture.md) and
+[the limits of the published evidence](../concept/evidence.md).

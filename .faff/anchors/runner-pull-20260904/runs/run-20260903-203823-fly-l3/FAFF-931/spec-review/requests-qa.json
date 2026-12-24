@@ -1,0 +1,39 @@
+[
+  {
+    "lens": "QA",
+    "argv": [
+      "--backends-json",
+      "/home/faff/app/.faff/runs/run-20260903-203823-fly-l3/FAFF-931/spec-review/backends.json",
+      "--timeout",
+      "900",
+      "--max-tokens",
+      "12000",
+      "--system",
+      "/home/faff/.claude/plugins/marketplaces/faff/plugin/skills/faffter-dark-spec-review/refute-qa.md",
+      "--context",
+      "eval/seam-registry.json",
+      "--context",
+      "eval/grader.mjs",
+      "--context",
+      "plugin/skills/faff/bin/lib/contract-defs.js",
+      "--context",
+      "plugin/skills/faff/bin/lib/validate-adapters.js",
+      "--context",
+      "plugin/skills/faffter-dark-spec-review/SKILL.md",
+      "--context",
+      "plugin/skills/faffter-dark-spec-review/eval/spec-judge-discrimination/oracles.json",
+      "--context",
+      "plugin/skills/faffter-dark-spec-review/eval/spec-judge-discrimination/case-defect.json",
+      "--context",
+      "plugin/skills/faffter-dark-spec-review/eval/spec-judge-discrimination/case-taste.json",
+      "--context",
+      "plugin/skills/faffter-dark-spec-review/eval/spec-judge-discrimination/README.md",
+      "--context",
+      "test/seam-registry.test.mjs",
+      "--context",
+      "/home/faff/app/.faff/runs/run-20260903-203823-fly-l3/FAFF-931/spec-review/ratified-scope.md",
+      "--diff",
+      "/home/faff/app/.faff/runs/run-20260903-203823-fly-l3/FAFF-931/spec-review/spec.md"
+    ]
+  }
+]

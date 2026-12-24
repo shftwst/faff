@@ -1,6 +1,6 @@
 ---
 name: faffter-noon-intake
-description: "Default `intake` / discovery producer — turns a loose idea, bug, or empty repo into a structured discovery brief for faff-jot/faff-plot to shape into tickets. The light conversational default. Runs as a configured slot, not the user `/` menu."
+description: "Default intake skill. Turn a new project, idea or bug into a discovery brief for faff-jot or faff-plot."
 user-invocable: false
 judgement_seam: modedetect
 ---

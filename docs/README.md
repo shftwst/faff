@@ -1,22 +1,26 @@
-# Documentation map
+# faff documentation
 
-Start with the **[guide](guide/intro.md)** to install and use SuperDomestique. Read the **[concepts](concept/intro.md)** for the ideas behind governed autonomy, delivery, evidence, and Commissaire.
+[Open the documentation index](guide/intro.md) for the full reading list.
+See [agent harnesses](guide/harness-support.md) for installation and
+workflow support in Codex, Claude Code and other tools.
 
-The rest of the repository is separated by purpose so consumer guidance no longer sits beside historical records, generated evidence, and executable operations assets.
-
-| Collection | Contents |
+| If you want to... | Start here |
 |---|---|
-| [`docs/guide/`](guide/) | Consumer tasks and workflows. |
-| [`docs/concept/`](concept/) | Product concepts, positioning, and governance model. |
-| [`docs/reference/`](reference/) | Contributor and technical reference, including the [glossary](reference/GLOSSARY.md), [skill-authoring standard](reference/skill-authoring.md), and [architecture notes](reference/architecture/). |
-| [`records/`](../records/) | Durable project records: [ADRs](../records/adr/), [specs](../records/specs/), and [spikes](../records/spikes/). |
-| [`verification/`](../verification/) | Audits, evidence packages, external verification, and captured measurements. |
-| [`operations/`](../operations/) | Operational assets used by CI and automation. |
+| Learn by doing | [Tutorials](guide/intro.md#tutorials) |
+| Get a particular job done | [How-to guides](guide/intro.md#how-to-guides) |
+| Look up a command, setting or term | [Reference](guide/intro.md#reference) |
+| Understand what faff can decide and what you still own | [Explanation](guide/intro.md#explanation) |
 
-The website publishes only `docs/guide/` and `docs/concept/`. Repository records and verification material remain inspectable in GitHub, but they are not consumer documentation and should be read in the context of their date and status.
+## Working on faff
 
-## Configured record paths
+- [Contribute a change](../CONTRIBUTING.md) and [write documentation](concept/positioning-and-language.md).
+- [Write a skill](reference/skill-authoring.md) or [a Docker test](reference/docker-gated-tests.md).
+- Look up [isolation in automated runs](reference/architecture/l3-l4-architecture.md) and [agent environment integrations](reference/architecture/harness-coupling.md).
+- [Check a runner's nested engine](reference/cage-engine-acceptance.md) before accepting a new image.
+- Check the [binding manifest](reference/tier1-binding-manifest.md) and [session RPC protocol](reference/session-rpc-wire.md) for code evaluation.
+- Find the project's [decision records](../records/adr/), [specifications](../records/specs/) and [investigations](../records/spikes/).
+- Inspect [published evidence](../verification/evidence/README.md), [external tests](../verification/external-verification/README.md) and [operating files](../operations/).
 
-This repository opts into `records/specs/`, `records/prd/`, `records/prdr/`, `records/adr/`, and `records/spikes/` through `.faff/config.yaml`. Other repositories retain SuperDomestique's existing `docs/*` defaults unless they configure their own locations.
-
-These paths are consumed by commands, skills, tests, workflows, and generators. Move them only with their configuration and consumers.
+Historical records use the names, settings and commands in effect at the
+time. Use the [configuration reference](guide/configuration.md) for a new
+installation.

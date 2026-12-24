@@ -1,0 +1,55 @@
+{
+  "level": "L3",
+  "run_id": "run-20260903-213310-fly-l3",
+  "admitted": [
+    "FAFF-981",
+    "FAFF-984"
+  ],
+  "outcomes": {
+    "FAFF-946": "parked",
+    "FAFF-933": "parked"
+  },
+  "outcome_details": {
+    "FAFF-946": "needs-human (human-reserved re-slice): Punt resolved by operator (option 3, judge-aware infosec floor), but the resolution mandates a re-slice into 2 tickets the operator reserved to themselves (\"I'll re-slice\"); the refresh is an architectural rewrite. At L3 re-slice-handoff is L4-only, so prep cannot proceed. blockedBy FAFF-945 is Done (satisfied). Routed out; no prep re-dispatch (would reproduce the 2 prior identical L3 parks + duplicate comment).",
+    "FAFF-959": "claimed-by-peer / stranded landing: In Review with open PR #848 (CI validate FAILED at 21:32). Endgame landing-resume refused (faff bundle-recover: local run-ledger for run-20260903-203823-fly-l3 already exists, write-once). Prior run dead (heartbeat 21:29:58 stale, no live process). Not admitted, not parked; surfaced for human. PR #848 needs attention (red validate check).",
+    "FAFF-933": "prep parked (needs-human): resumed at spec-review against the durable high-confidence spec (not re-produced). 4 bounded re-plan rounds (15->11->9 gating objections, strictly decreasing, blocker-free) never cleared the strict-majority adversarial gate; round 4 also hit a QA-lens transport outage (deepseek empty exit 11, spark-qwen LOCAL_API_KEY unset exhausted chain) -> aggregate needs-human. Not coerced to approve. Human calls: (a) accept-as-build-ready vs keep-refining after ~13 folded objections; (b) adversarial fallback chain under-configured (LOCAL_API_KEY unset). park comment 562b73b6; transcripts under FAFF-933/spec-review/."
+  },
+  "discovered_scope_filed": 0,
+  "review_adversarial_skipped": [],
+  "review_outage_pending": [],
+  "spec_review_outage_pending": [],
+  "spec_review_turn_budget_pending": [],
+  "landing_resumable": [],
+  "post_merge_verification_failures": [],
+  "post_merge_verification_unverified": [],
+  "budget": {
+    "envelope": {
+      "ceilings": {
+        "max_attempts": 40,
+        "tokens": 3000000000
+      },
+      "at_ceiling": "escalate",
+      "pricing": "map"
+    },
+    "measure_session_id": "2f9edac0-6989-41ba-871b-161da54c0ef0",
+    "tokens_at_start_by_model_class": {
+      "claude-opus-4-8": {
+        "input": 80,
+        "output": 74124,
+        "cache_write_5m": 0,
+        "cache_write_1h": 744132,
+        "cache_read": 6764236
+      }
+    },
+    "tokens_at_start": 7582572
+  },
+  "owner": {
+    "status": "running",
+    "pid": 539,
+    "session_id": "run-20260903-213310-fly-l3",
+    "started_at": "2026-09-03T21:40:14Z",
+    "last_heartbeat": "2026-09-03T21:40:14Z",
+    "harness": "claude-code",
+    "model": "unknown"
+  }
+}

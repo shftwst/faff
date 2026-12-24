@@ -1,19 +1,19 @@
 ---
 name: faffter-noon-review
-description: "Default code review for the `review` slot — a senior-engineer pass over the diff: AC coverage, bugs, scope, human-judgement flags. Returns a review verdict (faff contract review-verdict --describe). Runs via faff-graft, not the user `/` menu."
+description: "Structural code review for faff-graft. Check acceptance criteria, bugs, scope and decisions that need a person."
 user-invocable: false
 judgement_seam: verdict-revert, verdict-build, finding-identity
 ---
 
 # faffter-noon-review
 
-The default code review. Faff-graft plays the senior-engineer role — reads the diff, checks AC coverage, scans for bugs, validates scope, and flags decisions that need a human.
+Read the diff, check acceptance criteria and spec fidelity, look for bugs and scope changes, and flag decisions that need a person.
 
-This is the implicit default when no `review` slot is configured. Extracted here so it can be referenced, tested, and swapped for a delegated skill (e.g. `gstack:review`) or an alternative faffter-dark review.
+The factory reviewer uses this as its first pass. To run only the structural check outside lights-out, select this skill directly.
 
 ```yaml
 slots:
-  review: faffter-noon-review   # the default — explicit for clarity
+  review: faffter-noon-review
 ```
 
 The verdict vocabulary and its semantics (`faff contract review-verdict --describe`) are **not** defined here — they're the fixed review-verdict contract in the gateway, which also defines the output envelope (the `review_adaptor` slot was retired; this producer emits its verdict as a `faff-contract:review-verdict` block faff-graft parses). This skill is a reviewer: it owns the five passes below and the mapping from its findings to a verdict. It conforms to the contract; it does not define it.

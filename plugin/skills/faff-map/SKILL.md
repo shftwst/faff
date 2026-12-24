@@ -1,14 +1,14 @@
 ---
 name: faff-map
-description: "Roadmap synthesis — outcome initiatives, the workstreams under them, the dependency chains between them, and whether the trigger gates can actually fire. The strategic view above /faff-wtf. Trigger for: 'roadmap', 'where are we going', 'explain the backlog', 'do these join up', 'workstream view', 'strategy view', 'what are the chains', 'big picture', 'walk me through the plan', 'is the plan coherent'."
+description: "Explain the roadmap. Show how current work, dependencies and open decisions affect each outcome. Use for a strategy view or to check whether the plan fits together."
 judgement_seam: roadmap
 ---
 
-# Faff — Map (Roadmap)
+# faff-map
 
 > **Next steps:** `/faff-wtf` to drop down to today's focus · `/faff-tidy` if structural gaps need cleanup · `/faff-prep ISSUE-XX` to prep a critical-path issue
 
-Pull the live tracker state, synthesise an outcome → workstream → chain → gate roadmap, and tell the human whether the plan actually joins up. The tracker is the sole source of structure — initiatives, project nesting, status, dates, and blocker links are read live and the roadmap's shape is deduced from them.
+Show how each outcome depends on the planned work, where a decision is due and which gaps can block delivery. The tracker is the sole source of structure — initiatives, project nesting, status, dates, and blocker links are read live and the roadmap's shape is deduced from them.
 
 `/faff-wtf` answers "what should I do this morning?" `/faff-map` answers "where is this whole project going, and is the path coherent end-to-end?" Different altitude.
 
@@ -24,7 +24,7 @@ Pull the live tracker state, synthesise an outcome → workstream → chain → 
 
 **Synthesis rendering.** Every issue rendered in any phase below uses the synthesis contract (gateway → **Rendering → `rendering_adaptor`**) — tracker ID + plain-English gloss + unlock-chain consequence when non-trivial. The existing ASCII chain diagram (Phase 4), workstream lane (Phase 3), and gate fire-status table (Phase 5) are canonical visual forms per the `rendering_adaptor` slot (default `faffidavit-rendering`) — preserved as-is.
 
-**Methodology lens.** Phase 1 (Now/Next/Later) sequences inside each horizon via the configured `methodology` slot's `pick-ordering` (gateway → **Ordering & judgement delegation**) — map states no ordering of its own; the thematic default supplies priority + chainable unlock value, and an opinionated lens (e.g. `faffter-dark-methodology-agile-delivery`) supplies value × risk × dep-aware order. When an opinionated lens is configured (gateway → **The `methodology` slot**, display convention), Phase 7 (Risks) also gains its findings alongside the structural risks.
+**Methodology.** Phase 1 uses `pick-ordering` from the resolved `methodology` within each horizon (gateway → **Ordering & judgement delegation**). In Phase 7 include any methodology findings alongside structural risks.
 
 **Methodology transport.** Map's `methodology` requests (`pick-ordering`, `horizon-assignment`, `backlog-diagnostics`) go through **producer dispatch** (gateway → **Sibling-skill invocation → Producer dispatch**), resolving the `methodology` dispatch lane. They ride **one batched dispatch per map pass** per gateway → **The `methodology` slot → Transport**; a map running inside a subagent falls back **in-context** (single-level nesting).
 
@@ -73,7 +73,7 @@ Below each initiative's block, add one line of recent grounding: "ISSUE-XX (just
 
 If an initiative is missing a horizon (no Next, no Later) — call it out as **⚠ Structural gap**: `Next: (no project planned)`. Do not silently render an empty row; the gap is the finding. **Do not reference cancelled or deleted predecessor containers** — they don't exist for this skill (see Phase 1). The gap is "no project here", not "previous project was cancelled". (Phase 4 explores whether the gap is load-bearing.)
 
-**Methodology re-sequencing (when a `methodology` skill is configured).** Within each horizon, invoke the methodology skill for sequencing guidance. The horizon assignment itself is unchanged — only the order inside each horizon shifts. The synthesis gloss for each item carries the sequencing reasoning when the new order differs materially from the default structural order.
+**Methodology re-sequencing (when a `methodology` skill is configured).** Within each horizon, invoke the methodology skill for sequencing guidance. The horizon assignment itself is unchanged — only the order inside each horizon shifts. The synthesis gloss for each item carries the sequencing reasoning when the new order differs materially from the structural order.
 
 ### 4. Dependency chain — does everything join up?
 
@@ -126,13 +126,13 @@ Later horizon:
 6. [Initiative] unpacks the collapsed Later project once [precondition].
 ```
 
-Order via the configured methodology's `pick-ordering` (gateway → **Ordering & judgement delegation**), the same as `/faff-tidy` and `/faff-wtf` — map states no ordering of its own. The thematic default ranks by priority (issue OR ancestor) → chainable unlock value, so issues gating the most downstream work float up.
+Render the methodology's `pick-ordering` order (gateway → **Ordering & judgement delegation**), as tidy and wtf do.
 
 ### 7. Risks the structure surfaces
 
 The output of Phases 1-6 surfaces risks that aren't visible from any single initiative or issue. Call them out explicitly.
 
-**Structural-graph risks come from `backlog-diagnostics`, every pass — never from whether tidy ran.** Request the `backlog-diagnostics` output from the configured `methodology` slot (default `faffter-noon-methodology-thematic`; it always resolves and its mandatory floor is dependency-graph cycle + ghost-project detection — gateway → **The `methodology` slot**). It operates on the active-issue graph already pulled in Phase 1 — **no new fetch**. Map is a declared caller of this always-fires output, so cycle + ghost coverage is present on every map pass whether or not `/faff-tidy` ran. Do **not** re-implement detection here, and do **not** gate it on a tidy log existing. Surface these categories:
+**Structural-graph risks come from `backlog-diagnostics`, every pass — never from whether tidy ran.** Request the `backlog-diagnostics` output from the configured `methodology` slot (its mandatory floor is dependency-graph cycle + ghost-project detection — gateway → **The `methodology` slot**). It operates on the active-issue graph already pulled in Phase 1 — **no new fetch**. Map is a declared caller of this always-fires output, so cycle + ghost coverage is present on every map pass whether or not `/faff-tidy` ran. Do **not** re-implement detection here, and do **not** gate it on a tidy log existing. Surface these categories:
 
 - **Dependency cycle**: a cycle of any length in the active-issue blocker graph (A→B→A; A→B→C→A; longer), from `diag.dependency_cycles`. Name the member issue IDs in cycle order and recommend the concrete break action (which blocker edge to cut or re-sequence). A cycle is a real backlog defect even when it sits entirely off the rendered chain — surface it regardless; Phase 4 additionally forces its join-up line to "No" only when a cycle touches the chain it drew.
 - **Cross-project blocker within a value stream**: a blocker edge (A blocks B) whose endpoints sit in **different projects under the same initiative** — **value stream := the initiative** map reads as its top-level container in Phase 1. Name A, B, their projects, and the gate it threatens. *(Temporal anchor: project-as-deliverable has not landed; when it does, revisit whether the value-stream container should be the deliverable rather than the initiative — a forward refinement, not a blocker.)* An edge whose two projects sit under *different* initiatives is a cross-initiative gate, already handled by Phase 5 — not double-reported here.

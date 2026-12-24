@@ -4,7 +4,7 @@
 # Runs the three public-material replays over a TEMP COPY of this capture (never in place): the
 # Commissaire decision replay, the flight-recorder reconciliation check, and the sealed-bundle
 # verify. Both binaries are resolved COMMISSAIRE_ROOT-relative, never via PATH, matching the
-# no-PATH design of the harness. The temp copy is why a capture placed inside a SuperDomestique
+# no-PATH design of the harness. The temp copy is why a capture placed inside a faff
 # checkout still verifies CLEAN (see FAFF-1016): faff bundle verify resolves its store through the
 # enclosing .faffrc.yaml, so a temp directory outside any checkout is unaffected.
 

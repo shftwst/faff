@@ -257,7 +257,7 @@ test("run-resume event: registered in DELIVERY_PROFILE.event_types and validates
 test("renderResumeBanner: names epoch, coarse-rebuild warning, and surfaces (never applies) wip_commit", () => {
   const plan = reconstructResumePlan({ admitted: ["G"], outcomes: {} }, { G: {} });
   const banner = renderResumeBanner("run-x", "aborted-resumable", 1, plan, "deadbee");
-  assert.match(banner, /RE-ENTRY — run-x/);
+  assert.match(banner, /Automated lights-out resume \(preview\) \| run-x/);
   assert.match(banner, /epoch 1/);
   assert.match(banner, /coarse rebuild/);
   assert.match(banner, /deadbee/);
@@ -267,6 +267,26 @@ test("renderResumeBanner: names epoch, coarse-rebuild warning, and surfaces (nev
 // ---------------------------------------------------------------------------
 // CLI arg + refusal seam (the proceed/mint-write path is preflight-refused in this host).
 // ---------------------------------------------------------------------------
+test("resume refuses the parallel default and gives a working sequential override", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "faff-resume-slots-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, ".faff", "runs", "paused");
+  fs.mkdirSync(dir, { recursive: true });
+  const ledger = JSON.stringify({ run_id: "paused", level: "L4", owner: { status: "aborted-resumable" } });
+  const file = path.join(dir, "run-ledger.json");
+  fs.writeFileSync(file, ledger);
+  const check = () => runCli(["lights-out", "--resume", "paused", "--check", "--json", "--root", root]);
+  const refusal = check();
+  assert.equal(refusal.code, 2);
+  const remedy = "config set slots.concurrency faffter-noon-concurrency-sequential --local";
+  assert.ok(JSON.parse(refusal.stdout).error.includes(`faff ${remedy}`));
+  assert.equal(runCli(remedy.split(" "), { cwd: root }).code, 0);
+  const next = check();
+  assert.notEqual(next.code, 2, next.stderr || next.stdout);
+  assert.ok(Array.isArray(JSON.parse(next.stdout).refusals), "resume proceeds to preflight");
+  assert.equal(fs.readFileSync(file, "utf8"), ledger);
+});
+
 test("CLI: --resume + --id is exit 2; a missing run is exit 2; --check writes nothing", () => {
   assert.equal(runCli(["lights-out", "--resume", "run-a", "--id", "run-b", "--json"]).code, 2);
   assert.equal(runCli(["lights-out", "--resume", "no-such-run", "--json"]).code, 2);

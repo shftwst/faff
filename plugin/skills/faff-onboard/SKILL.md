@@ -1,17 +1,17 @@
 ---
 name: faff-onboard
-description: "First-run setup. Bootstrap a working faff config for this repo — auto-detects your tracker, repo slug, and git host, asks only what it can't infer, and writes a valid `.faff/config.yaml`. Use for 'set up faff', 'onboard', 'first run', 'no faffrc', 'configure faff for this repo', 'get faff working here'."
+description: "Set up faff in a repository. Discover tracker settings, preview the config and explain the review backend needed for automated builds. Trigger for onboarding, first run or no faffrc."
 ---
 
 # faff-onboard
 
-The first-run front door. A repo with **no `.faff/config.yaml`** runs entirely on faff's built-in defaults — workable, but it can't know your tracker team, your repo slug, or where your specs live. `/faff-onboard` is the conversational on-ramp that fills that gap: it **discovers** what it can (tracker MCP, git remote, docs layout), **confirms** its guesses, **asks** only the one thing it genuinely can't infer (`team_key`), and **persists** a `tracking:` block via the `faff config init` CLI. It never hand-writes the rc file, and it **never clobbers** an existing config.
+Set up a repository without overwriting existing choices. Detect the tracker, team, Git remote and record directories. Confirm guesses, ask for missing details and write tracking settings with `faff config init`.
 
-It is **discovery, not interrogation** — every value it can detect is offered as a confirm, not a blank prompt. The MVP writes the `tracking` block only.
+Factory slots already resolve through `faff config get`. Never copy another project's tracker, backend or budget into this project.
 
 ## Configuration
 
-**Load the kernel first — note onboard runs *before* a config exists.** If `faff/references/kernel.md` isn't in context this turn, Read it now — onboard uses the `.faff/` logging layout, the Untrusted-input no-execute rule, the canonical Resolver snippet, and the Control-label conventions (all kernel-side). Do **not** Read `faff/SKILL.md` (the bare-`/faff` routing gateway). Then Read `faff/references/tracker.md` (the Spec docs location onboard writes). Loading needs no resolvable `.faff/config.yaml` (the kernel is static skill prose, and onboard exists for the no-config case). Don't call `faff config get …` here — onboard's only config calls are `faff config path` (bail check) and `faff config init` (final write).
+**Load the kernel first — note onboard runs *before* a config exists.** If `faff/references/kernel.md` isn't in context this turn, Read it now — onboard uses the `.faff/` logging layout, the Untrusted-input no-execute rule, the canonical Resolver snippet, and the Control-label conventions (all kernel-side). Do **not** Read `faff/SKILL.md` (the bare-`/faff` routing gateway). Then Read `faff/references/tracker.md` (the Spec docs location onboard writes). Loading needs no resolvable `.faff/config.yaml` (the kernel is static skill prose, and onboard exists for the no-config case). Before writing, use `faff config path` for the bail check and `faff config init` to preview the tracking block.
 
 **Resolving the `faff` executable.** Use the canonical gateway snippet (gateway → **Resolving the `faff` executable**) — onboard cannot assume `faff` is on `PATH`:
 
@@ -156,6 +156,10 @@ Onboard relies on an idempotent, conflict-guarded writer: re-running `/faff-onbo
 Close with a skimmable summary: the config path written, the keys set, the gitignore result, **the native-template map** (if written: the path `.faff/templates/native-templates.yaml` and each faff-type→template pairing; plus **every unmapped template named** so the human sees what was discovered but not stored — or a note that discovery was skipped/empty), **a recommendation to commit `.faff/config.yaml`** and the map at `.faff/templates/native-templates.yaml` (git is their backup + drift alarm; put any machine-local values in a gitignored `.faff/config.local.yaml` overlay, and run `faff config check` to verify posture), and (if git-only) a note that tracker-keyed values were skipped. Write a log per the gateway `.faff/logging` rule: the detected values, which MCP was inspected, what was confirmed vs. asked, the exact `config init` command run, and the outcome — enough that a follow-up agent can see how this repo's config came to exist.
 
 **Local mode reporting.** In local mode, the summary instead names the overlay path (`.faff/config.local.yaml`), both pinned values (`bundle_store: local`, `tracking.label_prefix`), the `.git/info/exclude` exclude target, and the `.claude/settings.local.json` hooks target — the "commit `.faff/config.yaml`" recommendation is omitted, since there is no base to commit. If a committed base was warned about in step 1, repeat that warning here so it isn't lost in scrollback. The log records the resolved `local` boolean alongside the usual detected/confirmed/command/outcome trail.
+
+## Check review readiness
+
+Report `slots.spec_review` and `slots.review`. Check `faff adversarial-backends` and `--consumer NAME` for `spec_review`, `code_review`, `spec_judge`, `build_judge` and `prdr_review`. Exit 0 resolves settings only, 2 means invalid and 3 means unset. For missing reviews ask about approved services or single-pass skills outside lights-out. Never select a provider, send code or change slots.
 
 ## Rules
 

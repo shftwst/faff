@@ -265,7 +265,7 @@ test("two-custodian split: no single file holds both SK_commissaire and any prod
 });
 
 // --- Assertion: the facade imports nothing faff-internal (require-graph) -----------------
-test("require-graph: the commissaire facade imports neither SuperDomestique scheduling nor any faffter-* skill", () => {
+test("require-graph: the commissaire facade imports neither faff scheduling nor any faffter-* skill", () => {
   const src = readFileSync(COMMISSAIRE_JS, "utf8");
   const requires = [...src.matchAll(/require\(["']([^"']+)["']\)/g)].map((m) => m[1]);
   for (const r of requires) {

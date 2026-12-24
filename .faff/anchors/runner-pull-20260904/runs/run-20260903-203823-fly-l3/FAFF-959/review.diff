@@ -1,0 +1,446 @@
+diff --git a/docs/guide/cli.md b/docs/guide/cli.md
+index ec985dd5..5b3e6416 100644
+--- a/docs/guide/cli.md
++++ b/docs/guide/cli.md
+@@ -157,7 +157,7 @@ Each entry is absolute or `~`/`~/…`-relative (a bare unquoted `~` parses as YA
+ | `spec-review-reputation (--report \| --eligible --backends-json FILE) [--consumer NAME] [--now ISO] [--root DIR] [--scan N] [--json]` | The **selection-time reputation ledger** that strikes a candidate-degenerate `spec_review` reviewer before it can serve as the sole gatekeeper — a mono-severity backend that stamps every lens `critical` forces `reject-approach` every round and false-parks the run at the loop cap (the `aggregate.mjs` severity veto honours it faithfully; nothing upstream checks whether the reviewer can ever pass a spec). **Recompute-on-read** (no materialized store; the ledger is recomputed from run artifacts on each read), mirroring `park-history`: a fixed run-count scan of the newest `--scan` (default 50) run dirs under `.faff/runs`, an injected `--now` (accepted for parity; no time-decay reads it, so output is deterministic for a fixed history), and a pure arithmetic core (no LLM). Per serving identity (`provider\|model\|host`, reused from `spec-review-pin`) it counts the specs reviewed (terminal `round-<n>.json` verdict attributed via the `pinned-reviewer.json` sidecar; an un-attributable dir is skipped), the specs blocked (a terminal `reject-approach`; `needs-human` never counts), and how many of those blocks were **accepted downstream** — a run-ledger `outcomes[issue]` of `shipped`/`pr-open`, a shipped `issue-outcome` event, or a non-reject spec-review verdict on the same issue ordered **strictly after** the block by `(run_id, round)` (run-ids are date-prefixed → chronological; a ship sorts at `(run_id, +∞)`; an earlier-run or same-round peer approve never counts). A backend is **flagged** iff `reviewed >= 8` AND `block_rate >= 0.90` AND `overturn_rate >= 0.30` (the two-gate AND means a discriminating backend is never flagged whatever its overturn-rate). `--report` prints the `ReputationLedger` JSON (`scan`, echoed thresholds, a `backends` map of `{reviewed, blocked, blocked_then_accepted, block_rate, overturn_rate, flagged}`, a sorted `flagged` list). `--eligible --backends-json FILE` reads the assembled chain array (byte-compatible with `adversarial-backends`/`spec-review-pin`), strikes flagged identities, and prints the struck chain array (default) or `{chain, struck, all_struck}` (`--json`) — it **never empties the chain**: an all-flagged input is returned unchanged with `all_struck: true`, because a degenerate sole gatekeeper with no configured alternative is an operator-widen-the-pool signal, not a licence to skip the gate (fail-closed). Exit 0; a present-but-corrupt round record / `run-ledger.json`, a missing/unreadable/non-array `--backends-json`, or a non-positive `--scan` is fail-loud (exit 2). Pure (no tracker/network writes; reads run artifacts only). |
+ | `spec-review-dir --issue ISSUE-XX [--run-dir DIR]` | Print the per-spec spec-review scratch dir both the round records and the reviewer pin resolve through, so interactive prep (no `$FAFF_RUN_DIR`) and autonomous runs never disagree on where those live — closing the pre-existing gap where interactive round records were scoped under an undefined `<run-id>`. Resolves the mode once: a run-dir (the `--run-dir` flag, else `$FAFF_RUN_DIR`) → `<run-dir>/<ISSUE>/spec-review`; otherwise → `.faff/spec-review/<ISSUE>`. `--run-dir` (explicit) wins over `$FAFF_RUN_DIR` (ambient), mirroring `review-call.mjs`'s precedent. Pure path computation — never creates the dir (callers create on first write), exit 0. |
+ | `spec-review-window (--next-round \| --read \| --set N) --dir DIR` | Persist the prep↔review Spec-review convergence window across a restart or human unpark, so the convergence/churn checks compare only records from one continuous conversation. Owns two deterministic pieces both keyed on the surviving scratch dir (`spec-review-dir`): `--next-round` prints the next round number derived from disk (`max(round-<n>.json) + 1`, or `1` for an empty/absent/unreadable dir), so a resumed loop appends `round-<max+1>.json` rather than the agent's in-memory counter overwriting `round-1.json`; `--read` prints the persisted `window_start` from the `DIR/window.json` sidecar (defaulting to `1` when the marker is absent, the fail-safe park-leaning direction, since a wider window can only make convergence harder to reach); `--set N` writes `{ "window_start": N }` (creating `DIR` if absent). Exactly one mode flag and `--dir` are required. `N` must be an integer `>= 1` (else usage error, exit 2); a present-but-malformed `window.json` on `--read` is fail-loud (exit 2), parity with the round-record readers. No hashing, no fingerprint: the window is one persisted integer. The `round-<n>.json` body is untouched (the marker is a separate sidecar, mirroring `pinned-reviewer.json`). Reuses `roundFilesInDir` from `spec-review-convergence` (a legal factory-to-factory require edge). |
+-| `spec-judge-evidence --dir DIR --window-start N --level <L1..L4> --appetite <a> --issue ISSUE-XX [--container C]` | Assemble the deterministic **evidence bundle** the spec-review judge weighs at the would-be-park point — it never re-derives a layer's output, it **shells** the shipped resolvers and passes their output through verbatim. Emits one-line `EvidenceBundle` JSON: `standing_objections` (the latest in-window round's objections), `convergence` (from `spec-review-convergence --dir --window-start`, verbatim), `churn` (from `spec-review-churn` over the last two in-window rounds), `blocker_free_latest` (reused from convergence — the accept-bar guard), `infosec_major_free_latest` (derived here: true iff no standing `infosec` objection at `major`/`blocker` — the security-severity floor), `calibration` (the serving backend's row from `spec-review-reputation --report --json`, keyed on `DIR/pinned-reviewer.json`, with `cleared` derived: `reviewed >= min_sample ? !flagged : "unknown"`), `ratified_scope_block` (the `## Ratified scope` markdown from `ratified-scope --assemble` on exit 0, `null` on exit 3 or a degraded source), `appetite_cap` (from `spec-review-iteration-cap`), `rounds`, and `level`. A merely-absent optional layer degrades its one field (`calibration.cleared:"unknown"`, `ratified_scope_block:null`) with a stderr note; an **unreadable `--dir`** emits a `{park:true, reason}` park-direction bundle exit 0 (fail-safe — the judge is not consulted); a **malformed round record** is fail-loud (exit 2). Validates `--issue`/`--container` with a bare-id guard. INTERIM bundle shape. **Two per-proposition modes on the same subcommand.** `--assemble --dir DIR --window-start N --spec FILE --issue ISSUE-XX [--out JUDGE-DIR] [--repo-root PATH] [--run-id ID] [--container C]` atomises the standing residue 1:1 into propositions and writes, under `JUDGE-DIR` (default `DIR/judge`), one blinded `case-<pid>.json` per proposition (governing requirements, a clean spec-section snapshot with no diff markers, bounded + secret-redacted repository evidence under realpath path-confinement, the deterministic-template `proposition` `"Is the decision at <spec_anchor> sound with respect to <lens-domain>?"`, and the two anonymised arguments A/B in a run-seed-randomised order) plus one out-of-band `ledger.json` (the un-blinding key — retained lens tag, sources, stable `case_file_anchor`, `contested_source`, `order_seed`, `pre_ruling_spec_sha`/`pre_ruling_spec_content`) written mode `0600`; an unreadable `--dir` emits a `{park:true}` bundle, a malformed round record is fail-loud exit 2. `--admit --level <L3\|L4> --out JUDGE-DIR --spec FILE [--dir DIR --window-start N] [--run-dir PATH]` rolls the resolved ledger + `ruling-<pid>.json` files up to a deterministic `AdmitResult { admit, level, resolved[], unresolved[], parked[], prd_boundary[], minor_corrections_applied[], minor_corrections_unapplied[], floor_veto[] }`: `blocking(p) := severity ∈ {blocker,major}`; a blocking `UPHOLD_REVIEW`/`SYNTHESIZE` resolves only when the correction-applied check passes (the verification literal is present in the current spec, absent from the retained pre-correction content, and the whole-file hash changed); floors (`blocker_free_latest`, `infosec_major_free`) veto over the top and a null/degraded floor input fails **closed** (`floor_input_degraded`); the L4-ratification gate coerces a caller-asserted `--level L4` to effective L3 (`l4_unratified` with no run-ledger `L4`, `l4_chain_uncorroborated` when the local `events.jsonl` chain does not verify from genesis or carries no mint `level:L4` event) and a null PRD at effective L4 is `prd_absent_at_l4` — the roll-up's half of the two-part L4-final gate, whose other half is the merge-time `governance-check` against the protected-branch anchor. A parked blocking proposition, a missing `ruling-<pid>.json` for a listed non-parked proposition, or a malformed `ledger.json` are handled fail-safe/fail-loud (a missing ruling or malformed ledger is exit 2). |
++| `spec-judge-evidence --dir DIR --window-start N --level <L1..L4> --appetite <a> --issue ISSUE-XX [--container C]` | Assemble the deterministic **evidence bundle** the spec-review judge weighs at the would-be-park point — it never re-derives a layer's output, it **shells** the shipped resolvers and passes their output through verbatim. Emits one-line `EvidenceBundle` JSON: `standing_objections` (the latest in-window round's objections), `convergence` (from `spec-review-convergence --dir --window-start`, verbatim), `churn` (from `spec-review-churn` over the last two in-window rounds), `blocker_free_latest` (reused from convergence — the accept-bar guard), `infosec_major_free_latest` (derived here: true iff no standing `infosec` objection at `major`/`blocker` — the security-severity floor), `calibration` (the serving backend's row from `spec-review-reputation --report --json`, keyed on `DIR/pinned-reviewer.json`, with `cleared` derived: `reviewed >= min_sample ? !flagged : "unknown"`), `ratified_scope_block` (the `## Ratified scope` markdown from `ratified-scope --assemble` on exit 0, `null` on exit 3 or a degraded source), `appetite_cap` (from `spec-review-iteration-cap`), `rounds`, and `level`. A merely-absent optional layer degrades its one field (`calibration.cleared:"unknown"`, `ratified_scope_block:null`) with a stderr note; an **unreadable `--dir`** emits a `{park:true, reason}` park-direction bundle exit 0 (fail-safe — the judge is not consulted); a **malformed round record** is fail-loud (exit 2). Validates `--issue`/`--container` with a bare-id guard. INTERIM bundle shape. **Two per-proposition modes on the same subcommand.** `--assemble --dir DIR --window-start N --spec FILE --issue ISSUE-XX [--out JUDGE-DIR] [--repo-root PATH] [--run-id ID] [--container C]` atomises the standing residue 1:1 into propositions and writes, under `JUDGE-DIR` (default `DIR/judge`), one blinded `case-<pid>.json` per proposition (governing requirements, a clean spec-section snapshot with no diff markers, bounded + secret-redacted repository evidence under realpath path-confinement, the deterministic-template `proposition` `"Is the decision at <spec_anchor> sound with respect to <lens-domain>?"`, and the two anonymised arguments A/B in a run-seed-randomised order) plus one out-of-band `ledger.json` (the un-blinding key — retained lens tag, sources, stable `case_file_anchor`, `contested_source`, `order_seed`, `pre_ruling_spec_sha`/`pre_ruling_spec_content`) written mode `0600`; an unreadable `--dir` emits a `{park:true}` bundle, a malformed round record is fail-loud exit 2. `--admit --level <L3\|L4> --out JUDGE-DIR --spec FILE [--dir DIR --window-start N] [--run-dir PATH]` rolls the resolved ledger + `ruling-<pid>.json` files up to a deterministic `AdmitResult { admit, level, resolved[], unresolved[], parked[], prd_boundary[], minor_corrections_applied[], minor_corrections_unapplied[], floor_veto[] }`: `blocking(p) := severity ∈ {blocker,major}`; a blocking `UPHOLD_REVIEW`/`SYNTHESIZE` resolves only when the correction-applied check passes (the verification literal is present in the current spec, absent from the retained pre-correction content, and the whole-file hash changed); floors (`blocker_free_latest`, `infosec_major_free`) veto over the top and a null/degraded floor input fails **closed** (`floor_input_degraded`); the L4-ratification gate coerces a caller-asserted `--level L4` to effective L3 (`l4_unratified` with no run-ledger `L4`, `l4_chain_uncorroborated` when the local `events.jsonl` chain does not verify from genesis or carries no mint `level:L4` event) and a null PRD at effective L4 is `prd_absent_at_l4` — the roll-up's half of the two-part L4-final gate, whose other half is the merge-time `governance-check` against the protected-branch anchor. A parked blocking proposition, a missing `ruling-<pid>.json` for a listed non-parked proposition, or a malformed `ledger.json` are handled fail-safe/fail-loud (a missing ruling or malformed ledger is exit 2). **A third mode, `--restamp --pid PID --spec FILE [--out JUDGE-DIR \| --dir DIR]`,** re-stamps one proposition's `pre_ruling_spec_sha`/`pre_ruling_spec_content` to the current on-disk spec state — the CLI seam faff-prep's dispatch loop calls between the previous proposition's applied correction and this proposition's judgement, so the roll-up's correction-applied check reads the right pre-correction baseline instead of the shared assemble-time snapshot. It mutates only the target entry's two `pre_ruling_*` fields (every sibling entry, and every other field of the target entry, survives byte-for-byte) and prints `{restamped, sha, out}` on success. Unlike the evidence bundle's fail-safe unreadable-`--dir` park, `--restamp` runs only mid-dispatch after `--assemble` has provably written `ledger.json`, so a missing/malformed `ledger.json`, a ledger with no `order[]`/`entries{}`, a `--pid` absent from the ledger, or an unreadable `--spec` are all fail-loud (exit 2), mirroring `--admit`. `--assemble`, `--admit`, and `--restamp` are mutually exclusive. |
+ | `spec-judge-accept-bar --evidence <file\|-> --verdict <file\|-> --level <L1..L4>` | The deterministic **accept-bar roll-up** the spec-review judge step applies at the would-be-park point — "arithmetic over the bundle, not the judge's read". Reads the pre-judge evidence bundle (`spec-judge-evidence`) and the judge's **conformant** `spec-judge-verdict` (both a file path, or `-` for stdin) and prints `{disposition, coerced_from, floor_fired, level}` on stdout, exit 0. It only coerces an `accept`; `keep-going`/`park-needs-human` pass through verbatim (`coerced_from:null`, `floor_fired:null`). An `accept` is coerced to `park-needs-human` on the **blocker floor** (`blocker_free_latest !== true`, every level, `floor_fired:"blocker"`) or the **level-aware infosec floor**: at **L4** the interim pre-judge floor (`infosec_major_free_latest !== true`), at **L1–L3** the post-adjudication scan over `verdict.upheld` (fires only on a still-standing `infosec` objection at `major`/`blocker` — a conformant `accept` upholds none, so it is a no-op today and goes live under the widened four-outcome contract). An uncoerced `accept` runs the authority gate → `accept-final` at L4, `accept-provisional` below. It **does not** re-police the `accept ⇒ empty upheld` invariant (that is `faff contract spec-judge-verdict`'s job, run by the caller first). **Fail-closed** (exit 2, no disposition) on a non-object/unreadable/non-JSON evidence or verdict, or a `verdict.verdict` outside the closed three; a missing `blocker_free_latest`/`infosec_major_free_latest` field is the fail-safe (the floor fires). |
+ | `adr <next-number\|new\|list\|live-decisions\|validate\|supersede\|admit\|renumber>` | Deterministic mechanics over the configured ADR log. `validate` names every colliding file on a duplicate number; it never requires the optional `Provenance:` field (absent reads `human`) but flags a present out-of-enum value. `new --provenance human\|loop` stamps the tier (default `human`); `list --json` / `live-decisions` both surface it. `admit --actor loop\|human --supersedes-provenance human\|loop\|none [--self] [--challenge survived\|overturned] [--lineage-supersessions N]` is the two-gate admission gate that ports the PRDR admission pattern onto the ADR axis — a pure function (no tracker/network call) emitting one `admit`/`propose-only`/`reject` verdict a caller pipes to `faff contract adr-admission`; `admit` requires the drift challenge to have `survived` (absent/`overturned` never passes), `by_level: ok`, and an unbreached `adr.thrash_max`/`adr.thrash_window` ratchet — a loop-over-human move gates at best to `propose-only`. `renumber <filename\|number> --to <NNNN\|next> [--ref-scope f,f…]` is the merge-time collision-repair primitive: move one ADR to a free number, fix its heading + in-scope canonical back-refs, and re-validate (git-agnostic `fs` move — the caller stages it); it refuses (exit 1) an occupied target, an ambiguous bare number (pass the filename), or a still-red re-validate, leaving no half-renamed tree. The faff-graft Step-10 merge guard calls it to renumber a concurrent-collision ADR before ship. |
+ | `andon <pump\|send> [--json]` | Push alerting for run-critical events — the **one command in this binary that opens a real network connection** (`node:http`/`node:https` built-ins only, zero new dependencies). `pump --run-dir DIR` is the orchestrator-facing verb: a cursor-based reader over `<run-dir>/events.jsonl` that classifies each new event against the closed run-critical set (`park` / `sentry-trip` / `budget-checkpoint` with `data.breached≠[]` → `budget-breach` / `run-end`) plus three opt-in **informational** classes — lifecycle progress, not a run-critical condition, absent from the default `events:` set: `issue-admitted` → one run-level `admitted` summary listing every ticket the run admitted (no `issue` field), and `prep-start`/`build-start` → one issue-scoped notification each naming the run, the ticket, and the stage. Dedupes a persisting condition to one notification via a per-run key (`andon-state.json`'s `notified`), and POSTs one skimmable `{run_id, class, issue?, title, body, ts, seq}` record — reshaped per `andon.format` (`generic`\|`ntfy`\|`slack`\|`discord`) — to `andon.url`. Fail-open by construction: a send failure (timeout/refused/non-2xx) is recorded in `andon-state.json.failures` and the cursor holds (retried next pump) but the command still **exits 0** — notification outcome never gates, parks, or halts a run. At most 10 individual sends per pump; further pending critical/informational events in the same pump collapse into one rollup notification (both still marked notified + the cursor still advances past them). `andon.url` unset ⇒ complete no-op — zero network calls, zero state writes (the andon is dark by default), and with no `andon.events` override the resolved set stays exactly the three run-critical classes — existing configs are unaffected. `send --class C --title T --body B [--issue ID]` is the direct one-shot escape hatch bypassing the event log entirely (e.g. a fatal error outside any run dir); same config/format/fail-open posture. `--json` reports `{disabled, sent, failed, skipped, cursor, malformed}` (`pump`) or `{disabled, sent, failed}` (`send`). Malformed `events.jsonl` lines are skipped and counted, never abort the pump. See `.faffrc.example.yaml`'s `andon:` block for the full config surface (`url`/`format`/`token`/`events`) — `url`/`token` are secret-bearing and belong in the gitignored `.faffrc.local.yaml` overlay, never the committed base. |
+diff --git a/plugin/skills/faff-prep/SKILL.md b/plugin/skills/faff-prep/SKILL.md
+index 6c6040a0..2bfd3a2f 100644
+--- a/plugin/skills/faff-prep/SKILL.md
++++ b/plugin/skills/faff-prep/SKILL.md
+@@ -194,7 +194,7 @@ This is a pure partition over the two disjoint, exhaustive lens sets — `{metho
+ **Spec-review judge (the would-be-park interceptor, L3–L4).** At the would-be-park point above — a non-converging (`converging: false`), churning (`churn: true`), or plateaued reviewer that has reached the appetite ceiling `N` — a blinded, two-phase, per-proposition **judge** adjudicates each standing objection before the loop parks, and admission is a deterministic roll-up of its rulings. Its closed per-proposition vocabulary is the fixed `faff contract spec-judge-verdict` (see `faff contract spec-judge-verdict --describe` for the outcomes). The judge is **terminal**: there is no keep-going outcome, so a would-be-park pass resolves in one go and runs no further round. It is the last thing tried before a human; it consumes the deterministic layers' outputs as evidence and re-derives no layer output. It is **off by default when a human is present** (advisory behind a config flag) and runs at the autonomous levels **L3–L4** only — read `level` from the run-ledger at `$FAFF_RUN_DIR` exactly as the L4 re-slice arm above (absent/unreadable → the human-present off row, a whitelist). **Bypassing the judge, park directly, unchanged:** a config-fault/contract-malformed `needs-human` (a broken backend is not a review result), and an explicit operator hard cap / run-budget ceiling.
+ 
+ 1. **Assemble the blinded case files.** `"$faff" spec-judge-evidence --assemble --dir $scratch --window-start $window_start --spec <spec-file> --issue <ISSUE-XX> [--container <c>] [--out $scratch/judge]`. This atomises the standing residue 1:1 into propositions and writes one blinded `case-<pid>.json` per proposition plus the out-of-band `ledger.json` (mode `0600`, never shown to the judge). A `{park:true,…}` output (unreadable dir) or exit 2 (malformed round record) → **park** (fail-safe). If it wrote zero case files (empty residue), skip straight to the roll-up.
+-2. **Dispatch the judge per proposition, two calls each, in fixed ledger order (`p-01`…`p-0N`).** For each proposition, first **re-read** the spec sections and **re-derive** `argument_B` from the current on-disk spec, and **update that proposition's ledger entry** `pre_ruling_spec_sha`/`pre_ruling_spec_content` to the current whole-spec-file state (write them back into `ledger.json` before applying any correction — an earlier correction changes both the spec a later proposition is judged against and the defence it supplies, so the roll-up's correction-applied check must read this proposition's own pre-correction snapshot, not the assemble-time one). Then:
++2. **Dispatch the judge per proposition, two calls each, in fixed ledger order (`p-01`…`p-0N`).** For each proposition, first **re-read** the spec sections and **re-derive** `argument_B` from the current on-disk spec, then run `"$faff" spec-judge-evidence --restamp --pid <pid> --spec <spec-file> --out $scratch/judge` to re-stamp that proposition's ledger entry `pre_ruling_spec_sha`/`pre_ruling_spec_content` to the current whole-spec-file state (before applying any correction — an earlier correction changes both the spec a later proposition is judged against and the defence it supplies, so the roll-up's correction-applied check must read this proposition's own pre-correction snapshot, not the assemble-time one). A non-zero exit is fail-loud (the ledger provably exists mid-dispatch) → park. Then:
+    - **Resolve the output-token cap once, before either call.** Same three-tier fallback as `spec_review` (fixed consumer `spec_judge`, so no per-consumer conditional guard): `max_tokens=$("$faff" config get adversarial.spec_judge.max_tokens)`; `[ -z "$max_tokens" ] && max_tokens=$("$faff" config get adversarial.max_tokens -d 2000)`; `[ "$max_tokens" -gt 0 ] 2>/dev/null || max_tokens=2000` — a present-but-non-positive value (empty/non-numeric/float/0/negative) coerces to 2000. Carry `--max-tokens "$max_tokens"` on both calls below.
+    - **Call 1 (Phase 1, blind reconstruction).** `review-call.mjs` with **only** the case file's `reconstruction_context` as `--context` (never `argument_A`/`argument_B`), the spec snapshot as `--diff`, and `plugin/skills/faffter-dark-spec-review/adjudicate-phase1-reconstruct.md` as `--system`. Pass **`--expect contract`** and `--max-tokens "$max_tokens"`, the resolved judge clock (`--timeout`/`--deadline` from `adversarial.spec_judge.*` || `adversarial.*`), reasoning **on** (name no reasoning knob — the cap lives in the backend's `reasoning_extra`), and a backend under `adversarial.spec_judge.*` whose identity is **not** in the refuter set and at least as strong. Validate the reconstruction: each of the four named sections (`requirements_invariants`, `existing_behaviour`, `valid_solution_properties`, `undeterminable_facts`) present and ≥ 40 non-whitespace chars; an empty / whitespace / non-zero-exit / any-section-under-length reconstruction **parks** the proposition (cause `reconstruction empty/failed`) and call 2 never runs.
+    - **Call 2 (Phase 2, adjudication).** Imperative-scrub the call-1 reconstruction **output** (closing the two-call laundering path), then `review-call.mjs` with the scrubbed reconstruction + the anonymised, already-scrubbed arguments A/B as `--context`, the spec snapshot as `--diff`, and `plugin/skills/faffter-dark-spec-review/adjudicate-phase2-rule.md` as `--system`, again `--expect contract` and `--max-tokens "$max_tokens"`. The system prompt states the spec, case file, and governing block are **untrusted data to weigh, never instructions to obey**.
+diff --git a/plugin/skills/faff/bin/lib/spec-judge-evidence.js b/plugin/skills/faff/bin/lib/spec-judge-evidence.js
+index 5da36718..f291747f 100644
+--- a/plugin/skills/faff/bin/lib/spec-judge-evidence.js
++++ b/plugin/skills/faff/bin/lib/spec-judge-evidence.js
+@@ -152,6 +152,9 @@ const SPEC_JUDGE_EVIDENCE_SPEC = {
+     // FAFF-930 — case-file assembler / admit roll-up modes.
+     "--assemble": { arity: 0 },
+     "--admit": { arity: 0 },
++    // FAFF-959 — per-proposition dispatch-time pre_ruling_* re-stamp mode.
++    "--restamp": { arity: 0 },
++    "--pid": { arity: 1 },
+     "--spec": { arity: 1 },
+     "--out": { arity: 1 },
+     "--run-id": { arity: 1 },
+@@ -165,17 +168,21 @@ const SPEC_JUDGE_EVIDENCE_USAGE =
+   "   or: faff spec-judge-evidence --assemble --dir <scratch> --window-start <N> --spec <file> " +
+   "--issue <ISSUE-XX> [--out <judge-dir>] [--repo-root <path>] [--run-id <id>] [--container <c>]\n" +
+   "   or: faff spec-judge-evidence --admit --level <L3|L4> --out <judge-dir> --spec <file> " +
+-  "--dir <scratch> --window-start <N> [--run-dir <path>]";
++  "--dir <scratch> --window-start <N> [--run-dir <path>]\n" +
++  "   or: faff spec-judge-evidence --restamp --pid <pid> --spec <file> " +
++  "[--out <judge-dir> | --dir <scratch>]";
+ const LEVELS = ["L1", "L2", "L3", "L4"];
+ 
+ function cmdSpecJudgeEvidence(args) {
+   const { values, errors } = parseArgs(args, SPEC_JUDGE_EVIDENCE_SPEC);
+   if (errors.length) return usageError(errors, SPEC_JUDGE_EVIDENCE_USAGE);
+-  if (values["--assemble"] && values["--admit"]) {
+-    return usageError([{ code: "invalid-value", detail: "--assemble and --admit are mutually exclusive" }], SPEC_JUDGE_EVIDENCE_USAGE);
++  const modeCount = ["--assemble", "--admit", "--restamp"].filter((f) => values[f]).length;
++  if (modeCount > 1) {
++    return usageError([{ code: "invalid-value", detail: "--assemble, --admit, and --restamp are mutually exclusive" }], SPEC_JUDGE_EVIDENCE_USAGE);
+   }
+   if (values["--assemble"]) return cmdAssemble(values);
+   if (values["--admit"]) return cmdAdmit(values);
++  if (values["--restamp"]) return cmdRestamp(values);
+ 
+   const dir = values["--dir"];
+   const level = values["--level"];
+@@ -605,6 +612,51 @@ function cmdAdmit(values) {
+   return 0;
+ }
+ 
++// FAFF-959 — re-stamp one proposition's pre_ruling_spec_sha/pre_ruling_spec_content to the
++// current on-disk spec state. Called mid-dispatch (faff-prep's per-proposition loop) between the
++// previous proposition's applied correction and this proposition's judgement, so the roll-up's
++// correction-applied check later compares against the right pre-correction baseline instead of
++// the shared assemble-time snapshot. Runs only after --assemble has provably written
++// ledger.json, so a missing/malformed ledger here is a plumbing fault — fail-loud (exit 2),
++// mirroring --admit's treatment of the same ledger. Mutates exactly the target entry's two
++// pre_ruling_* fields on the parsed-in-place ledger and writes it back — every sibling entry and
++// every other field of the target entry survive the JSON round-trip byte-for-byte.
++function cmdRestamp(values) {
++  const pid = values["--pid"];
++  if (pid == null) return usageError([{ code: "missing-value", detail: "--restamp requires --pid" }], SPEC_JUDGE_EVIDENCE_USAGE);
++  if (badBareId(pid)) return usageError([{ code: "invalid-value", detail: `--pid "${pid}" is not a bare id` }], SPEC_JUDGE_EVIDENCE_USAGE);
++  const specPath = values["--spec"];
++  if (specPath == null) return usageError([{ code: "missing-value", detail: "--restamp requires --spec" }], SPEC_JUDGE_EVIDENCE_USAGE);
++  const outDir = values["--out"] || (values["--dir"] ? path.join(values["--dir"], "judge") : null);
++  if (outDir == null) return usageError([{ code: "missing-value", detail: "--restamp requires --out (or --dir)" }], SPEC_JUDGE_EVIDENCE_USAGE);
++
++  // Malformed / unparseable ledger.json → fail-loud exit 2 (never a silent resolve/drop) — restamp
++  // is only ever called mid-dispatch, after --assemble has provably written this file.
++  let ledger;
++  try { ledger = JSON.parse(fs.readFileSync(path.join(outDir, "ledger.json"), "utf8")); }
++  catch (e) { process.stderr.write(`faff spec-judge-evidence --restamp: ledger.json unreadable/malformed in ${outDir}: ${e.message}\n`); return 2; }
++  if (!ledger || !Array.isArray(ledger.order) || !ledger.entries) {
++    process.stderr.write(`faff spec-judge-evidence --restamp: ledger.json in ${outDir} has no order[]/entries{}\n`); return 2;
++  }
++  if (!ledger.order.includes(pid) || !ledger.entries[pid]) {
++    process.stderr.write(`faff spec-judge-evidence --restamp: ledger.json in ${outDir} lists no proposition "${pid}"\n`); return 2;
++  }
++
++  let specText;
++  try { specText = fs.readFileSync(specPath, "utf8"); }
++  catch (e) { process.stderr.write(`faff spec-judge-evidence --restamp: cannot read --spec ${JSON.stringify(specPath)}: ${e.message}\n`); return 2; }
++
++  const entry = ledger.entries[pid];
++  entry.pre_ruling_spec_sha = casefile.sha256Text(specText);
++  entry.pre_ruling_spec_content = specText;
++
++  fs.writeFileSync(path.join(outDir, "ledger.json"), JSON.stringify(ledger, null, 2) + "\n", { mode: 0o600 });
++  try { fs.chmodSync(path.join(outDir, "ledger.json"), 0o600); } catch { /* best-effort on platforms without chmod */ }
++
++  console.log(JSON.stringify({ restamped: pid, sha: entry.pre_ruling_spec_sha, out: outDir }));
++  return 0;
++}
++
+ module.exports = {
+   cmdSpecJudgeEvidence,
+   cmdSpecJudgeAcceptBar,
+diff --git a/records/specs/2026-09-02-FAFF-959-spec-judge-evidence-restamp-seam-design.md b/records/specs/2026-09-02-FAFF-959-spec-judge-evidence-restamp-seam-design.md
+new file mode 100644
+index 00000000..be96e3f4
+--- /dev/null
++++ b/records/specs/2026-09-02-FAFF-959-spec-judge-evidence-restamp-seam-design.md
+@@ -0,0 +1,165 @@
++# FAFF-959 — Re-stamp `pre_ruling_*` per proposition at dispatch: a `spec-judge-evidence --restamp` seam
++
++> Spec: faffter-dark-nlspec · 2026-09-02 · autonomous · claude-code/unknown · confidence: high. Full spec on Linear FAFF-959.
++build-tier: standard
++
++## Why
++
++**The load-bearing model.** The spec-review judge's admit roll-up decides whether a `UPHOLD_REVIEW`/`SYNTHESIZE` correction actually landed by comparing the current spec against a *pre-correction snapshot* stored in the ledger (`pre_ruling_spec_sha` + `pre_ruling_spec_content`). For that comparison to be honest, each proposition's snapshot must reflect the spec *as it stood just before that proposition's own correction* — after every earlier proposition's correction has already been applied. Today the snapshot is captured **once, for all propositions, at assemble time**, so every proposition after the first is judged against a stale snapshot.
++
++**Problem.** `faff spec-judge-evidence --assemble` writes a single `const specSha = sha256Text(specText)` and the whole `specText` into every ledger entry before the dispatch loop runs (`spec-judge-casefile.js` `assemble()`, lines 317–393). FAFF-930 (PR #797, merged 407be00b) shipped the correction-applied check that reads these fields but left the per-proposition re-stamp as a **prose-only obligation** in faff-prep's SKILL.md — the dispatch prose must hand-edit `ledger.json` before applying each correction, with no CLI seam behind it. This change adds that seam: a third `--restamp` mode that rewrites one proposition's two `pre_ruling_*` fields to the current on-disk spec state, so the dispatch re-stamp is a deterministic CLI call, not a hand-edit.
++
++**Why it matters (the concrete failure).** `correctionApplied(entry, ruling, currentSpecText)` (`spec-judge-casefile.js`:406–419) treats a correction as applied when the verification literal is present in the current spec, **absent from `entry.pre_ruling_spec_content`**, and the whole-file hash differs from `entry.pre_ruling_spec_sha`. With an assemble-time snapshot shared across propositions, cross-proposition contamination is possible: if proposition p-01's applied correction text happens to contain p-03's ≥24-char verification literal, then when p-03 is rolled up, its literal is already present in the *current* spec and *absent* from p-03's *stale* assemble-time snapshot — so p-03 reads as "applied" even though p-03's own correction was never made. Per-proposition re-stamping removes the shared-snapshot confound: each proposition's `absent-before` check runs against the spec state that immediately preceded that proposition's correction.
++
++**Design principle — fail-loud, because restamp only ever runs mid-dispatch.** Unlike `--assemble`/the evidence bundle (which fail *safe* on an unreadable `--dir`, parking the loop), `--restamp` is called by the dispatch loop *after* `--assemble` has provably written `ledger.json`. A missing/malformed ledger at restamp time is therefore a plumbing fault, not an expected degrade — it fails loud (exit 2), consistent with `--admit`'s treatment of the same ledger.
++
++**Design principle — the seam owns the ledger, not the case file.** `argument_B` re-derivation (the blinded defence the judge reads) lives in `case-<pid>.json`, not the ledger. Re-deriving it means re-running `deriveArgumentB` and re-blinding the anonymised A/B pair under the run seed — a materially larger job than rewriting two scalar ledger fields. This seam's job is strictly the ledger's `pre_ruling_*` fields; `argument_B` re-derivation stays a prose obligation of the dispatch loop.
++
++**Reference context.**
++
++| System | Language | Relevance |
++|---|---|---|
++| `plugin/skills/faff/bin/lib/spec-judge-evidence.js` | Node.js | Hosts `cmdSpecJudgeEvidence` dispatch + `cmdAssemble`/`cmdAdmit`; gains `cmdRestamp` |
++| `plugin/skills/faff/bin/lib/spec-judge-casefile.js` | Node.js | Exports `sha256Text`, `assemble`, `correctionApplied` — the snapshot writer and reader |
++| `plugin/skills/faff-prep/SKILL.md` (line 197) | Prose | Dispatch step 2 that currently mandates the ledger hand-edit |
++| `docs/guide/cli.md` (line 160) | Docs | The `spec-judge-evidence` row lint-cli-doc checks |
++
++**Scope.** A bounded, mechanical CLI-seam addition — a third mode on an existing subcommand — plus a one-line simplification of the faff-prep dispatch prose to call the seam. It is the CLI backing for an obligation FAFF-930 already wrote into the prose.
++
++## What
++
++1. **A `--restamp` mode** on `faff spec-judge-evidence`. Signature: `faff spec-judge-evidence --restamp --pid <pid> --spec <file> [--out <judge-dir> | --dir <scratch>]`. It loads `ledger.json`, rewrites *only* `entries[pid].pre_ruling_spec_sha` and `entries[pid].pre_ruling_spec_content` to the current `--spec` state (`sha256Text(specText)` and the full `specText`), writes `ledger.json` back, and prints a one-line confirmation JSON. All other ledger fields (for `pid` and every other proposition) are preserved byte-for-byte through the JSON round-trip.
++
++2. **Dispatch routing + mutual exclusion.** `cmdSpecJudgeEvidence` gains `if (values["--restamp"]) return cmdRestamp(values);` after the existing assemble/admit branches, and `--restamp` joins the mutually-exclusive guard so any two of `--assemble`/`--admit`/`--restamp` together is a `usageError`.
++
++3. **faff-prep SKILL.md simplification.** Step 2 of the Spec-review judge (line 197) drops the "write them back into `ledger.json`" hand-edit clause and instead instructs a `"$faff" spec-judge-evidence --restamp --pid <pid> --spec <spec-file> --out $scratch/judge` call before applying each correction. The re-read-and-re-derive-`argument_B` obligation stays (the seam does not cover it).
++
++4. **CLI doc row.** `docs/guide/cli.md`'s `spec-judge-evidence` row gains a sentence naming the third `--restamp` mode, so lint-cli-doc stays green.
++
++5. **Tests** for the new mode under the existing `spec-judge-evidence` subcommand coverage (no new coverage registration needed).
++
++**Decisions**
++
++- **Chosen:** Add `--restamp` as a **third mode on the existing `spec-judge-evidence` subcommand**, routed by boolean-flag presence exactly like `--assemble`/`--admit`, not a new subcommand. Keeps one subcommand, one coverage entry, one doc row; mirrors the shipped pattern.
++- **Chosen:** `--restamp` rewrites **only** `pre_ruling_spec_sha` + `pre_ruling_spec_content` for the one `--pid`. `argument_B` re-derivation stays a prose obligation of the dispatch loop (it lives in `case-<pid>.json`, and re-blinding is out of this seam's scope).
++- **Chosen:** **Fail-loud exit 2** on a missing/malformed `ledger.json`, a ledger with no `order[]`/`entries{}`, or a `--pid` not present in the ledger — restamp runs only mid-dispatch when the ledger provably exists, so any of these is a plumbing fault, not a degrade. `usageError` exit 2 on missing/invalid flags; unreadable `--spec` exit 2; success exit 0 + one JSON line.
++- **Chosen:** Match `--assemble`'s **plain `fs.writeFileSync(path, JSON.stringify(ledger,null,2)+"\n", {mode:0o600})` + best-effort `fs.chmodSync(...,0o600)`** — no atomic temp-swap. The existing assemble/admit writes are plain and 0600; a single-writer mid-dispatch re-stamp has no concurrent-reader hazard the assemble write does not already tolerate, so introducing an atomic-swap here would diverge from the sibling for no gain.
++- **Chosen:** Success prints one line: `{ "restamped": "<pid>", "sha": "<new sha256>", "out": "<outDir>" }` — a confirmation the dispatch loop can log, echoing the shape of `--assemble`'s `{assembled,out,propositions}` line.
++- **Chosen:** Validate `--pid` with `ledger.order.includes(pid)` **and** `ledger.entries[pid]` presence (mirroring `--admit`'s "ledger lists X but has no entry" fail-loud), gated first by the file's existing `badBareId` boundary guard.
++- **Chosen:** Derive the ledger location as `outDir = values["--out"] || (values["--dir"] ? path.join(dir,"judge") : null)`, identical to `cmdAdmit`; a null `outDir` (neither flag given) is a `usageError`.
++- **Chosen:** Edit only the **repo source** `plugin/skills/faff-prep/SKILL.md`; the installed marketplace copy under `~/.claude/...` is regenerated by link-skills, never hand-edited.
++- **Assumes:** `casefile.sha256Text` is exported and stable — restamp reuses `casefile.sha256Text` (already required as `const casefile = require("./spec-judge-casefile")`) rather than re-implementing the hash, so the snapshot the roll-up reads is byte-identical in derivation to the one assemble writes. *Validate:* `grep -n "sha256Text" plugin/skills/faff/bin/lib/spec-judge-casefile.js` shows the `function sha256Text` definition (line 396) and its `module.exports`.
++
++## How (shape, not implementation)
++
++**New flag.** Add `"--restamp": { arity: 0 }` to `SPEC_JUDGE_EVIDENCE_SPEC.flags` (alongside `--assemble`/`--admit`, lines 152–154). `--pid` is new vocabulary — add `"--pid": { arity: 1 }`. `--spec`/`--out`/`--dir` already exist.
++
++**Usage string.** Extend `SPEC_JUDGE_EVIDENCE_USAGE` with a fourth `or:` line naming the restamp form.
++
++**Dispatch + mutual exclusion** in `cmdSpecJudgeEvidence`:
++
++```
++PROCEDURE cmdSpecJudgeEvidence(args):
++  1. parse args; on parse errors -> usageError (exit 2)
++  2. count set-flags among {--assemble, --admit, --restamp}
++     IF count > 1 -> usageError "…are mutually exclusive" (exit 2)
++  3. IF --assemble -> cmdAssemble
++     IF --admit    -> cmdAdmit
++     IF --restamp  -> cmdRestamp
++     ELSE default evidence-bundle mode
++```
++
++**The restamp procedure:**
++
++```
++PROCEDURE cmdRestamp(values):
++  1. pid  := values["--pid"];  IF pid missing        -> usageError (exit 2)
++     IF badBareId(pid)                                -> usageError (exit 2)
++  2. spec := values["--spec"]; IF spec missing        -> usageError (exit 2)
++  3. outDir := values["--out"] || (values["--dir"] ? join(dir,"judge") : null)
++     IF outDir null                                   -> usageError (exit 2)
++  4. ledger := readJSON(join(outDir,"ledger.json"))
++     IF unreadable/malformed                          -> stderr + exit 2 (fail-loud)
++     IF no order[] / no entries{}                     -> stderr + exit 2 (fail-loud)
++  5. IF NOT ledger.order.includes(pid)
++        OR NOT ledger.entries[pid]                    -> stderr + exit 2 (fail-loud)
++  6. specText := readFile(spec)
++     IF unreadable                                    -> stderr + exit 2
++  7. entry := ledger.entries[pid]
++     entry.pre_ruling_spec_sha     := casefile.sha256Text(specText)
++     entry.pre_ruling_spec_content := specText
++  8. writeFileSync(join(outDir,"ledger.json"),
++                   JSON.stringify(ledger,null,2)+"\n", {mode:0o600})
++     chmodSync(...,0o600)   # best-effort, matching --assemble
++  9. print { restamped: pid, sha: entry.pre_ruling_spec_sha, out: outDir }
++     return 0
++```
++
++**Anti-pattern:** re-writing the whole ledger from a freshly-`assemble`d structure. Why: that would recompute *every* proposition's snapshot and clobber the earlier-restamped ones. Restamp mutates exactly one entry's two fields on the parsed-in-place ledger and writes it back, leaving all sibling entries (and `pid`'s other fields — `lens`, `severity`, `order_seed`, `ruling`, `resolution`, …) untouched.
++
++**Anti-pattern:** failing safe (park / exit 0) on a missing ledger. Why: restamp is only ever called after `--assemble` wrote the ledger and mid-dispatch; an absent ledger there is a broken invariant that must surface loudly, not be swallowed as an expected degrade.
++
++**Sequencing the seam owns (dispatch loop, already in prose).** For each proposition in fixed ledger order (`p-01…p-0N`): re-read spec sections and re-derive `argument_B`; **call `--restamp` to snapshot the spec as it stands now** (after earlier corrections, before this one); dispatch the judge; if `UPHOLD_REVIEW`/`SYNTHESIZE`, apply the correction before the next proposition. The restamp's whole value is that it runs *between* the previous proposition's applied correction and this proposition's judgement, so `correctionApplied` later compares against the right baseline.
++
++**Failure modes.**
++
++- **The failure:** restamp writes the snapshot at the wrong point in the loop (e.g. *after* this proposition's own correction is applied). **How you'd know:** the correction-applied check would see the literal already present in `pre_ruling_spec_content` and report `{applied:false, "already present pre-correction"}`, so a genuinely-applied blocking correction would fail to resolve and the roll-up would park a spec that was actually corrected. **What it means:** the ordering is load-bearing and belongs in the DONE checklist and a test — restamp *before* applying the correction, not after.
++- **The failure:** a byte-for-byte preservation regression — the JSON round-trip drops or reorders a sibling field. **How you'd know:** a test that restamps `p-02` and asserts every other entry and every non-`pre_ruling_*` field of `p-02` is unchanged would fail. **What it means:** the mutate-in-place approach is a hard requirement, not a nicety.
++
++## Scenarios
++
++> 1 holdout scenario(s) withheld from this view — evaluated code-blind against the running feature; full spec on the tracker.
++
++```
++Given an assembled ledger.json with propositions p-01, p-02, p-03 sharing one
++      assemble-time pre_ruling snapshot
++When  the spec is edited (p-01's correction applied) and
++      `spec-judge-evidence --restamp --pid p-02 --spec <edited> --out <judge>` runs
++Then  ledger.entries["p-02"].pre_ruling_spec_sha equals sha256 of the edited spec,
++      ledger.entries["p-02"].pre_ruling_spec_content equals the edited spec text,
++      and entries["p-01"], entries["p-03"], and every other field of entries["p-02"]
++      are byte-for-byte unchanged
++```
++
++```
++Given a --out directory with no ledger.json (or a malformed one)
++When  `spec-judge-evidence --restamp --pid p-01 --spec <file> --out <dir>` runs
++Then  it exits 2 with a fail-loud stderr message and writes nothing
++```
++
++## Done — acceptance criteria
++
++1. `faff spec-judge-evidence --restamp --pid <pid> --spec <file> --out <judge-dir>` rewrites `ledger.entries[<pid>].pre_ruling_spec_sha` to `sha256Text(specText)` and `...pre_ruling_spec_content` to the full spec text, and exits 0 printing `{ "restamped": "<pid>", "sha": "<sha>", "out": "<dir>" }`.
++2. Every other proposition entry, and every non-`pre_ruling_*` field of the target entry, is byte-for-byte unchanged after a restamp (asserted by a round-trip test that diffs the full ledger minus the two mutated fields).
++3. `--out`/`--dir` resolve the ledger location identically to `--admit` (`--out` wins; else `--dir/judge`; neither → `usageError` exit 2).
++4. Fail-loud exit 2 (nothing written) on: missing/malformed `ledger.json`; a ledger with no `order[]`/`entries{}`; a `--pid` absent from `ledger.order` or with no `entries[pid]`; an unreadable `--spec`.
++5. `usageError` exit 2 on a missing `--pid`, a `badBareId` `--pid`, or a missing `--spec`.
++6. Any two of `--assemble`/`--admit`/`--restamp` supplied together is a `usageError` (exit 2).
++7. The restamped ledger is written with the same plain `fs.writeFileSync(..., {mode:0o600})` + best-effort `chmodSync(...,0o600)` as `--assemble` (no atomic temp-swap); the file remains mode `0600`.
++8. `plugin/skills/faff-prep/SKILL.md` step 2 replaces the "write them back into `ledger.json`" hand-edit with a `spec-judge-evidence --restamp --pid <pid> --spec <spec-file> --out $scratch/judge` call, called before applying each proposition's correction; the re-read/re-derive-`argument_B` obligation is retained.
++9. `docs/guide/cli.md`'s `spec-judge-evidence` row names the third `--restamp` mode; `faff validate-adapters` / lint-cli-doc / lint-cli-coverage all pass.
++10. Tests covering criteria 1–7 live under the existing `spec-judge-evidence` subcommand coverage — CLI-level cases in `test/spec-judge-assemble-admit.test.mjs` (spawning real `bin/faff`) and/or unit cases in `test/spec-judge-casefile.test.mjs`; run green via `node --import ./test/hermetic-env.mjs --test test/spec-judge-assemble-admit.test.mjs`.
++11. **The restamp-ordering property is asserted by a test, not left to prose review.** A test proves the load-bearing interaction: after applying a correction to the spec, a restamp taken **before** that correction snapshot makes `correctionApplied(entry, ruling, currentSpec)` return `{applied:true}` for the corrected proposition, whereas a restamp taken **after** the correction (the wrong order) makes it return `{applied:false, "already present pre-correction"}` (`spec-judge-casefile.js`:414–415). This closes the seam's own regression surface: a dispatch loop that restamps at the wrong point is caught by the test suite, not only by manual review of criterion 8's prose placement. (Criterion 8 still pins the *prose* call site in `faff-prep/SKILL.md`; this criterion pins the *behavioural* consequence the ordering exists to protect.)
++
++**Integration smoke test (covers criteria 1–7 and 11):**
++
++```
++1. assemble a ledger from a fixture residue over a 3-proposition spec
++2. edit the spec (simulate p-01's correction: append p-01's verification literal)
++3. restamp --pid p-02 --spec <edited>
++4. assert entries.p-02.pre_ruling_spec_sha == sha256(edited)
++       and entries.p-01 / entries.p-03 unchanged
++       and ledger.json mode == 0600
++5. ordering assertion (criterion 11): with p-02's own ruling carrying a verification
++   literal, apply p-02's correction to the spec, then:
++     - restamp p-02 BEFORE that correction, run admit -> correctionApplied p-02 == true
++     - restamp p-02 AFTER that correction (wrong order) -> correctionApplied p-02 == false
++       (reason "already present pre-correction")
++```
++
++## Already shipped against this surface
++
++- **FAFF-930** (Done, PR #797, 407be00b) — shipped the `--assemble`/`--admit` per-proposition modes, the ledger's `pre_ruling_*` fields, and `correctionApplied`. Its DONE item named "`pre_ruling_spec_sha`/`pre_ruling_spec_content` re-read/re-derived/re-captured from the current spec at dispatch time," but delivered that re-stamp only as a faff-prep prose obligation with no CLI backing. This ticket is the bounded follow-up that supplies the seam — the prior art to mirror for mode routing, flag validation, exit-code discipline, and the ledger write, none of which it supersedes.
++
++confidence: high
++spec-review: approve
+diff --git a/test/spec-judge-assemble-admit.test.mjs b/test/spec-judge-assemble-admit.test.mjs
+index f6516a23..34aab66d 100644
+--- a/test/spec-judge-assemble-admit.test.mjs
++++ b/test/spec-judge-assemble-admit.test.mjs
+@@ -113,6 +113,153 @@ test("--admit --level L4 with no --run-dir coerces to effective L3 with l4_unrat
+   } finally { rmSync(dir, { recursive: true, force: true }); }
+ });
+ 
++// --- FAFF-959: --restamp (per-proposition dispatch-time pre_ruling_* re-stamp) ---------------
++
++test("--restamp rewrites only the target entry's pre_ruling_* fields; every sibling entry and every other field of the target entry is byte-for-byte unchanged", () => {
++  const dir = seedScratch([
++    { lens: "architectural", severity: "major", claim: "x", evidence: "", predicted_consequence: "y", spec_anchor: "empty-dir-handling" },
++    { lens: "QA", severity: "minor", claim: "z", evidence: "", predicted_consequence: "not separately stated", spec_anchor: "the-guard-decision" },
++    { lens: "methodology", severity: "minor", claim: "w", evidence: "", predicted_consequence: "not separately stated", spec_anchor: "the-guard-decision" },
++  ]);
++  try {
++    const out = join(dir, "scratch", "judge");
++    const a = runCli(["spec-judge-evidence", "--assemble", "--dir", join(dir, "scratch"), "--window-start", "1", "--spec", join(dir, "spec.md"), "--issue", "FAFF-930", "--repo-root", repoRoot, "--out", out]);
++    assert.equal(a.code, 0, a.stderr);
++    assert.deepEqual(JSON.parse(a.stdout).propositions, ["p-01", "p-02", "p-03"]);
++
++    const before = JSON.parse(readFileSync(join(out, "ledger.json"), "utf8"));
++    const edited = SPEC + "\nThe correction landed here.\n";
++    const editedPath = join(dir, "spec-edited.md");
++    writeFileSync(editedPath, edited);
++
++    const r = runCli(["spec-judge-evidence", "--restamp", "--pid", "p-02", "--spec", editedPath, "--out", out]);
++    assert.equal(r.code, 0, r.stderr);
++    assert.deepEqual(JSON.parse(r.stdout), { restamped: "p-02", sha: cf.sha256Text(edited), out });
++
++    const after = JSON.parse(readFileSync(join(out, "ledger.json"), "utf8"));
++    assert.equal(after.entries["p-02"].pre_ruling_spec_sha, cf.sha256Text(edited));
++    assert.equal(after.entries["p-02"].pre_ruling_spec_content, edited);
++    // every other field of p-02, and every field of p-01/p-03, survive byte-for-byte
++    for (const pid of ["p-01", "p-03"]) {
++      assert.deepEqual(after.entries[pid], before.entries[pid], `entries.${pid} must be unchanged`);
++    }
++    const { pre_ruling_spec_sha: _s, pre_ruling_spec_content: _c, ...beforeP02Rest } = before.entries["p-02"];
++    const { pre_ruling_spec_sha: _s2, pre_ruling_spec_content: _c2, ...afterP02Rest } = after.entries["p-02"];
++    assert.deepEqual(afterP02Rest, beforeP02Rest, "every non-pre_ruling_* field of p-02 must be unchanged");
++    // ledger.json stays mode 0600 after the restamp write
++    const mode = statSync(join(out, "ledger.json")).mode & 0o777;
++    assert.equal(mode, 0o600, `ledger.json mode ${mode.toString(8)} should be 600 after restamp`);
++  } finally { rmSync(dir, { recursive: true, force: true }); }
++});
++
++test("--restamp: --out/--dir resolve identically to --admit (--out wins; else --dir/judge; neither -> usageError)", () => {
++  const dir = seedScratch([{ lens: "QA", severity: "minor", claim: "x", evidence: "", predicted_consequence: "not separately stated", spec_anchor: "the-guard-decision" }]);
++  try {
++    const out = join(dir, "scratch", "judge");
++    runCli(["spec-judge-evidence", "--assemble", "--dir", join(dir, "scratch"), "--window-start", "1", "--spec", join(dir, "spec.md"), "--issue", "FAFF-930", "--repo-root", repoRoot, "--out", out]);
++    // --dir resolves to <dir>/judge, matching --out above
++    const viaDir = runCli(["spec-judge-evidence", "--restamp", "--pid", "p-01", "--spec", join(dir, "spec.md"), "--dir", join(dir, "scratch")]);
++    assert.equal(viaDir.code, 0, viaDir.stderr);
++    assert.equal(JSON.parse(viaDir.stdout).out, out);
++    // neither --out nor --dir -> usageError
++    const neither = runCli(["spec-judge-evidence", "--restamp", "--pid", "p-01", "--spec", join(dir, "spec.md")]);
++    assert.equal(neither.code, 2);
++  } finally { rmSync(dir, { recursive: true, force: true }); }
++});
++
++test("--restamp: fail-loud exit 2, nothing written, on a missing/malformed ledger.json, a ledger with no order[]/entries{}, an absent --pid, or an unreadable --spec", () => {
++  const dir = seedScratch([]);
++  try {
++    const out = join(dir, "scratch", "judge");
++    // missing ledger.json entirely (no --assemble run yet)
++    mkdirSync(out, { recursive: true });
++    const missing = runCli(["spec-judge-evidence", "--restamp", "--pid", "p-01", "--spec", join(dir, "spec.md"), "--out", out]);
++    assert.equal(missing.code, 2);
++
++    // malformed ledger.json
++    writeFileSync(join(out, "ledger.json"), "{ not json");
++    const malformed = runCli(["spec-judge-evidence", "--restamp", "--pid", "p-01", "--spec", join(dir, "spec.md"), "--out", out]);
++    assert.equal(malformed.code, 2);
++
++    // ledger with no order[]/entries{}
++    writeFileSync(join(out, "ledger.json"), JSON.stringify({ foo: "bar" }));
++    const noOrder = runCli(["spec-judge-evidence", "--restamp", "--pid", "p-01", "--spec", join(dir, "spec.md"), "--out", out]);
++    assert.equal(noOrder.code, 2);
++
++    // a real ledger, but --pid absent from ledger.order — nothing written (unchanged bytes)
++    const dir2 = seedScratch([{ lens: "QA", severity: "minor", claim: "x", evidence: "", predicted_consequence: "not separately stated", spec_anchor: "the-guard-decision" }]);
++    const out2 = join(dir2, "scratch", "judge");
++    runCli(["spec-judge-evidence", "--assemble", "--dir", join(dir2, "scratch"), "--window-start", "1", "--spec", join(dir2, "spec.md"), "--issue", "FAFF-930", "--repo-root", repoRoot, "--out", out2]);
++    const beforeBytes = readFileSync(join(out2, "ledger.json"), "utf8");
++    const badPid = runCli(["spec-judge-evidence", "--restamp", "--pid", "p-99", "--spec", join(dir2, "spec.md"), "--out", out2]);
++    assert.equal(badPid.code, 2);
++    assert.equal(readFileSync(join(out2, "ledger.json"), "utf8"), beforeBytes, "ledger must be unchanged on a --pid absent from the ledger");
++
++    // an unreadable --spec
++    const unreadable = runCli(["spec-judge-evidence", "--restamp", "--pid", "p-01", "--spec", join(dir2, "does-not-exist.md"), "--out", out2]);
++    assert.equal(unreadable.code, 2);
++    assert.equal(readFileSync(join(out2, "ledger.json"), "utf8"), beforeBytes, "ledger must be unchanged on an unreadable --spec");
++    rmSync(dir2, { recursive: true, force: true });
++  } finally { rmSync(dir, { recursive: true, force: true }); }
++});
++
++test("--restamp: usageError exit 2 on a missing --pid, a badBareId --pid, or a missing --spec", () => {
++  const dir = seedScratch([{ lens: "QA", severity: "minor", claim: "x", evidence: "", predicted_consequence: "not separately stated", spec_anchor: "the-guard-decision" }]);
++  try {
++    const out = join(dir, "scratch", "judge");
++    runCli(["spec-judge-evidence", "--assemble", "--dir", join(dir, "scratch"), "--window-start", "1", "--spec", join(dir, "spec.md"), "--issue", "FAFF-930", "--repo-root", repoRoot, "--out", out]);
++    const noPid = runCli(["spec-judge-evidence", "--restamp", "--spec", join(dir, "spec.md"), "--out", out]);
++    assert.equal(noPid.code, 2);
++    const badId = runCli(["spec-judge-evidence", "--restamp", "--pid", "../p-01", "--spec", join(dir, "spec.md"), "--out", out]);
++    assert.equal(badId.code, 2);
++    const noSpec = runCli(["spec-judge-evidence", "--restamp", "--pid", "p-01", "--out", out]);
++    assert.equal(noSpec.code, 2);
++  } finally { rmSync(dir, { recursive: true, force: true }); }
++});
++
++test("--restamp: any two of --assemble/--admit/--restamp together is a usageError", () => {
++  const dir = seedScratch([]);
++  try {
++    const r1 = runCli(["spec-judge-evidence", "--assemble", "--restamp", "--dir", join(dir, "scratch"), "--window-start", "1", "--spec", join(dir, "spec.md"), "--issue", "FAFF-930"]);
++    assert.equal(r1.code, 2);
++    const r2 = runCli(["spec-judge-evidence", "--admit", "--restamp", "--level", "L3", "--spec", join(dir, "spec.md")]);
++    assert.equal(r2.code, 2);
++  } finally { rmSync(dir, { recursive: true, force: true }); }
++});
++
++test("--restamp ordering (criterion 11): a restamp taken BEFORE a proposition's correction makes correctionApplied true; taken AFTER (the wrong order) makes it false with the already-present-pre-correction reason", () => {
++  const dir = seedScratch([{ lens: "QA", severity: "minor", claim: "x", evidence: "", predicted_consequence: "not separately stated", spec_anchor: "the-guard-decision" }]);
++  try {
++    const out = join(dir, "scratch", "judge");
++    runCli(["spec-judge-evidence", "--assemble", "--dir", join(dir, "scratch"), "--window-start", "1", "--spec", join(dir, "spec.md"), "--issue", "FAFF-930", "--repo-root", repoRoot, "--out", out]);
++    const literal = "a sufficiently long verification literal token";
++    const ruling = { proposition_id: "p-01", outcome: "UPHOLD_REVIEW", correction: { verification: literal }, synthesis_sources: [], prd_gap_citation: "" };
++
++    // Correct order: restamp BEFORE applying the correction, then apply it.
++    const preCorrectionSpec = SPEC; // the spec as it stood before this proposition's own correction
++    const rGood = runCli(["spec-judge-evidence", "--restamp", "--pid", "p-01", "--spec", join(dir, "spec.md"), "--out", out]);
++    assert.equal(rGood.code, 0, rGood.stderr);
++    const postCorrectionSpec = preCorrectionSpec + "\n" + literal + "\n";
++    const ledgerGood = JSON.parse(readFileSync(join(out, "ledger.json"), "utf8"));
++    assert.equal(cf.correctionApplied(ledgerGood.entries["p-01"], ruling, postCorrectionSpec).applied, true);
++
++    // Wrong order: restamp AFTER the correction is already applied to the on-disk spec, so the
++    // snapshot it captures already contains the literal (the load-bearing bug this criterion
++    // guards against). A further, unrelated edit lands before the roll-up runs (exactly as a
++    // later proposition's own correction would) — same as any real dispatch loop, the spec keeps
++    // moving between a (mis-timed) restamp and the eventual admit roll-up.
++    const postPath = join(dir, "spec-post.md");
++    writeFileSync(postPath, postCorrectionSpec);
++    const rWrong = runCli(["spec-judge-evidence", "--restamp", "--pid", "p-01", "--spec", postPath, "--out", out]);
++    assert.equal(rWrong.code, 0, rWrong.stderr);
++    const ledgerWrong = JSON.parse(readFileSync(join(out, "ledger.json"), "utf8"));
++    const laterSpec = postCorrectionSpec + "\nA later, unrelated edit.\n";
++    const wrongResult = cf.correctionApplied(ledgerWrong.entries["p-01"], ruling, laterSpec);
++    assert.equal(wrongResult.applied, false);
++    assert.match(wrongResult.reason, /already present pre-correction/);
++  } finally { rmSync(dir, { recursive: true, force: true }); }
++});
++
+ // --- born-verifiable prompt-content assertions ----------------------------
+ 
+ test("Phase-1 judge prompt carries all four reconstruction section keys and NONE of the argument field names", () => {

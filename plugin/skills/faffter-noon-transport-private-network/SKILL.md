@@ -1,6 +1,6 @@
 ---
 name: faffter-noon-transport-private-network
-description: "Default `transport` slot occupant — the private-network reachability resolver. Given the provision context, resolves the base host the evaluator uses to reach the system under build over a private network where network-layer segmentation alone satisfies \"only the evaluator can reach it\". Runs as a configured slot, not the user `/` menu."
+description: "Default `transport` slot. Resolve how the evaluator can reach a test service on a private network."
 user-invocable: false
 judgement_seam: none
 ---
@@ -9,7 +9,7 @@ judgement_seam: none
 
 The default occupant of the **`transport`** slot, composed under `env`: given the provision context, it resolves the base host the evaluator uses to reach the system under build across the lane boundary, for the **private-network reachability class** — the system sits on a private network, the evaluator is a member of it, and network-layer segmentation alone satisfies "only the evaluator can reach it", with no application-layer auth.
 
-> When standalone, Read the sibling `faff/references/kernel.md` (the shared kernel) first, then `faff/references/l4.md` (the L4 concurrency & evaluator lane it consumes) — together they hold the shared rules and the fixed contracts. This recap is non-normative; the gateway kernel wins.
+> When standalone, Read the sibling `faff/references/kernel.md` (the shared kernel) first, then `faff/references/l4.md` (concurrency and evaluation) — together they hold the shared rules and the fixed contracts. This recap is non-normative; the gateway kernel wins.
 
 ## What it does
 

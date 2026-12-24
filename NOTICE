@@ -1,7 +1,6 @@
 faff
 Copyright 2026 Alec Hill
 
-SuperDomestique and Commissaire are the names of this project; faff is its
-technical name. Apache License 2.0 Section 6 grants no trademark rights, so
-these names are not licensed for use as marks. See the README for the naming
-and trademark notice.
+faff is the project name. Commissaire is its governance subsystem.
+The Apache License 2.0 grants no general right to use these names as
+trademarks. See Section 6 of LICENSE.

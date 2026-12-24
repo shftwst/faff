@@ -1,7 +1,7 @@
 {
   "name": "faff",
   "version": "0.44.0",
-  "description": "Takes the faff out of shipping software: the tickets, specs, test plans and review write-ups you never get around to, scaled all the way up to draining the backlog unattended while you're off thinking about the actual problem. Because, well, who codes any more anyway?!",
+  "description": "An agentic software factory from product brief to merge. Plan a roadmap, coordinate parallel builds and independent reviews, and trace the decisions behind each change.",
   "author": {
     "name": "Alec Hill"
   }

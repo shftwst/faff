@@ -1,0 +1,7 @@
+[
+  { "issue": "FAFF-981", "start_state_terminal": false },
+  { "issue": "FAFF-987", "start_state_terminal": false },
+  { "issue": "FAFF-924", "start_state_terminal": true },
+  { "issue": "FAFF-980", "start_state_terminal": true },
+  { "issue": "FAFF-977", "start_state_terminal": true }
+]

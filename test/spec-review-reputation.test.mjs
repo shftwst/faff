@@ -332,7 +332,7 @@ test("faffter-dark-spec-review occupant wires the round-1 --eligible reputation 
     "the consult is gated to round 1 (unpinned — no pin sidecar yet)");
 });
 
-test("the single-pass faffter-noon-spec-review default resolves no chain and is NOT wired", () => {
+test("the optional single-pass faffter-noon-spec-review resolves no chain and is NOT wired", () => {
   const body = readFileSync(NOON_SKILL, "utf8");
-  assert.doesNotMatch(body, /spec-review-reputation/, "the single-pass default has no adversarial chain to filter");
+  assert.doesNotMatch(body, /spec-review-reputation/, "the single-pass reviewer has no adversarial chain to filter");
 });

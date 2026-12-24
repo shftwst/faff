@@ -1,0 +1,9 @@
+{
+  "pr": 849,
+  "head_sha": "c76c29fdef98aef9f16d4e8065235a8f9bcfdb65",
+  "merged": true,
+  "merged_at": "2026-09-04T01:18:47.954Z",
+  "integrity": "custody-trusted",
+  "harness": "claude-code",
+  "model": "unknown"
+}

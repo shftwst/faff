@@ -1,5 +1,5 @@
-// FAFF-1181 — the committed Fly deployment config under operations/fly/governor/, the runbook section in
-// docs/guide/unattended.md, and the ADR 0135 amendment note. Static checks only; the image itself is built
+// FAFF-1181 — the committed Fly deployment config under operations/fly/governor/, the operator guide in
+// docs/guide/governor-on-fly.md, and the ADR 0135 amendment note. Static checks only; the image itself is built
 // and run by test/governor-fly-container.test.mjs.
 
 import { test } from "node:test";
@@ -64,21 +64,16 @@ test("entrypoint.sh is executable, parses as POSIX sh, and drops to the commissa
   assert.match(sh, /\[!A-Za-z0-9\.:_-\]/);
 });
 
-test("the directory holds exactly the documented files, and the README points at the runbook section", () => {
+test("the directory holds exactly the documented files, and the README points at the deployment guide", () => {
   assert.deepEqual(readdirSync(DIR).sort(), ["Dockerfile", "Dockerfile.dockerignore", "README.md", "entrypoint.sh", "fly.toml", "governor-config.json"]);
-  assert.match(read("operations", "fly", "governor", "README.md"), /unattended\.md#run-the-governor-as-its-own-fly-app/);
+  assert.match(read("operations", "fly", "governor", "README.md"), /docs\/guide\/governor-on-fly\.md/);
 });
 
-const SECTION = (() => {
-  const doc = read("docs", "guide", "unattended.md");
-  const start = doc.indexOf("## Run the governor as its own Fly app");
-  const end = doc.indexOf("\n## ", start + 1);
-  return doc.slice(start, end);
-})();
+const SECTION = read("docs", "guide", "governor-on-fly.md");
 
 test("the runbook covers every operator step in the spec's human-tasks table", () => {
   for (const needle of [
-    "### Never on the default organisation network",
+    "## Never on the default organisation network",
     "fly apps create commissaire-governor --network",
     "fly apps list --json",
     "fly volumes create commissaire_data",
@@ -141,7 +136,7 @@ test("the checklist in the runbook is the same five items the pin PR body prints
 });
 
 test("the runbook uses the product names and no em dashes", () => {
-  assert.match(SECTION, /SuperDomestique/);
+  assert.match(SECTION, /\bfaff\b/);
   assert.match(SECTION, /Commissaire/);
   assert.ok(!SECTION.includes("—"));
 });

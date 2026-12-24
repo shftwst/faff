@@ -1,7 +1,7 @@
 // === region:governance — redact — FAFF-107: exact known-secret redaction at code-owned durable-write boundaries ===
 //
 // A single shared, pure primitive that replaces exact occurrences of secret
-// values SuperDomestique already tracks with a fixed placeholder, wired into
+// values faff already tracks with a fixed placeholder, wired into
 // the CLI's two code-owned durable-write cores — `appendEventRecord`
 // (events.js, nested `data` string leaves only) and `atomicWriteLedger`
 // (heartbeat.js, before serialization + hashing). By-construction: every

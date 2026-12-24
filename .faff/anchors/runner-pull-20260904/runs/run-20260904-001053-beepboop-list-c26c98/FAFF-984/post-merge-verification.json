@@ -1,0 +1,8 @@
+{
+  "issue": "FAFF-984",
+  "pr": 849,
+  "merge_sha": "e56c7cfc7e84e9402ed131c05eaa24280986903e",
+  "verdict": "unverified",
+  "command": "node --import ./test/hermetic-env.mjs --test",
+  "reason": "Whole-suite UNIT rung is not trustworthy in this sandbox: the `jq` binary is absent (no root to install), so test/impure/setup-worktree-*.test.mjs fail environmentally, plus one commit-reachability test fails identically on unmodified main HEAD in this clone. Both failure classes were proven pre-existing/environmental during the build (identical failures against unmodified main). Real CI's `validate` job passed green on the PR head. Verdict unobtainable here, not a defect — same unprovable-on-large-suite pattern this ticket's own provenance records for FAFF-977."
+}

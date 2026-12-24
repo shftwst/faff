@@ -1,6 +1,6 @@
-# Faff gateway reference — review & delivery
+# faff gateway reference for review & delivery
 
-> Part of the faff gateway. Read on demand by the skills whose lane consumes it (see each skill's load-line). Cross-references of the form `gateway → **Section**` resolve against the kernel and all references pooled.
+> Part of the faff gateway. Resolve cross-references across the kernel and the lane references.
 
 ### Review-findings comment identity (the idempotency key)
 

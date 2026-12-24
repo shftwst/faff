@@ -282,13 +282,13 @@ function dialCoherence(dial) {
   if (!isAdversarial(slots.review, ADVERSARIAL_REVIEW_OCCUPANTS)) {
     refusals.push({
       gate: "dial-coherence:adversarial-review",
-      detail: `L4 lights-out requires an adversarial review occupant; '${slots.review == null ? "" : slots.review}' is not one — the second-opinion gate would be a single-model pass`,
+      detail: `Lights-out needs independent code review. Replace '${slots.review ?? ""}' in slots.review with faffter-dark-adversarial-review.`,
     });
   }
   if (!isAdversarial(slots.spec_review, ADVERSARIAL_SPEC_REVIEW_OCCUPANTS)) {
     refusals.push({
       gate: "dial-coherence:adversarial-spec-review",
-      detail: `L4 lights-out requires an adversarial spec_review occupant; '${slots.spec_review == null ? "" : slots.spec_review}' is the single-pass default — the approach-challenge would not be adversarial — fix slots.spec_review in ${CANONICAL_OVERLAY_CONFIG} (set: faffter-dark-spec-review)`,
+      detail: `Lights-out needs adversarial spec review. Replace '${slots.spec_review ?? ""}' in slots.spec_review with faffter-dark-spec-review in ${CANONICAL_OVERLAY_CONFIG}.`,
     });
   }
   // Rule (B) — the engineering gate ladder must fail closed under lights-out; advisory
@@ -445,7 +445,7 @@ function lightsOutPreflight(probes) {
   if (!probes.specReviewSlot)
     refusals.push({ gate: "spec_review-slot", detail: "spec_review slot not configured + reachable — spec admission gating would be skipped" });
   if (!probes.budgetCeilingSet)
-    refusals.push({ gate: "budget-ceiling", detail: "count-cap only (or no ceiling) — a count is not an L4 governor; set a spend ceiling: budget.cost (dollars — priced per-model x per-class from the ADR-0048 map by default, the recommended L4 governor), or budget.tokens / budget.until. max_attempts may stay as an extra backstop." });
+    refusals.push({ gate: "budget-ceiling", detail: "Lights-out requires a spend ceiling (budget.cost in dollars or budget.tokens) or a time limit (budget.until). max_attempts can also limit the build count." });
   // FAFF-577 — a lights-out run must never start with governance-read leniency
   // armed: FAFF_CONFIG_BASE_LENIENT downgrades a malformed base (budget/sentry
   // ceilings included) to warn-and-proceed-on-defaults, which is exactly the silent
@@ -496,7 +496,7 @@ function lightsOutPreflight(probes) {
   // absent/undefined probe result, for callers of this pure function that predate FAFF-325) never
   // fires here; when FAFF-517 lands, the mount-asserted basis remains the strongest and admits as today.
   if (probes.correctiveIntegrityBasis === "no-declaration") {
-    degrades.push({ gate: "corrective-integrity", detail: "no FAFF_INTEGRITY_BOUNDARY declaration in pid-1 environ — proceeding on the FAFF-518 digest custody floor (unconditional per L4 run, FAFF-520 obligation 5). For the stronger mount-asserted basis, compose the value with `faff integrity-boundary` once the cage read-only-mounts the integrity dirs (FAFF-517)" });
+    degrades.push({ gate: "corrective-integrity", detail: "PID 1 has no FAFF_INTEGRITY_BOUNDARY declaration. Only the digest check applies. For a mount check, mount the integrity directories read-only and generate the declaration with faff integrity-boundary." });
   } else if (probes.correctiveIntegrityBasis && probes.correctiveIntegrityBasis !== "asserted") {
     refusals.push({ gate: "corrective-integrity", detail: `corrective-artifact integrity attestation failed verification (basis: ${probes.correctiveIntegrityBasis}) — the FAFF_INTEGRITY_BOUNDARY declaration is present but invalid` });
   }
@@ -566,16 +566,8 @@ function renderLightsOutBanner(armed, floor, proceed, probes, enforced, degrades
   // the count reads 0/8 — the documented failure mode, never a throw.
   const rec = rechecked || {};
   const lines = [];
-  // FAFF-351 — L4 is shipped-and-reachable but not yet proven on a real end-to-end
-  // holdout run, so the banner carries a "(preview)" caveat on the runtime surface an
-  // operator actually confirms an L4 run against (mirrors the gateway levels table's L4
-  // row + guarantee table). Dropped when FAFF-435's frontier holdout run passes.
-  lines.push(`faff lights-out — L4 (preview) run banner`);
-  // FAFF-624: convergence is level-forced at L4 — a constant of the L4 surface (like the level
-  // token itself), rendered unconditionally on every banner, derived from no probe. It never
-  // reads the convergence config knob; the mint-time dial_profile.convergence stamp carries
-  // the same constant into the ledger (see assembleLightsOutPreflight below).
-  lines.push(`  level: L4 (preview)   container: ${probes && probes.container === "contained" ? "contained" : "refused"}   convergence: forced`);
+  lines.push("faff lights-out (preview)");
+  lines.push(`  mode: automated (lights-out preview)   container: ${probes && probes.container === "contained" ? "contained" : "refused"}   convergence: forced`);
   lines.push(`  guardrails (${LIGHTS_OUT_GUARDRAILS.length}):`);
   for (const g of LIGHTS_OUT_GUARDRAILS) {
     const st = armed[g.id];
@@ -1258,7 +1250,7 @@ function mintLightsOut({ root, cfg, json, get, pf, envelope, metering, correctiv
     process.stdout.write(JSON.stringify({ proceed: true, level: "L4", run_id: runId, run_dir: runDir, container: "contained", corrective_authority: correctiveAuthority, armed: pf.armed, enforced: pf.enforced, dial_profile, banner: pf.banner, degrades: pf.degrades, ledger_sha256_before: mintWriteRes.before_sha256, ledger_sha256_after: mintWriteRes.after_sha256 }) + "\n");
   } else {
     console.log(pf.banner);
-    console.log(`\nPreflight PASS — L4 run minted: ${runDir}`);
+    console.log(`\nPreflight PASS. Created automated lights-out run (preview) at ${runDir}`);
     // FAFF-308: export FAFF_APPETITE=full on the handoff so downstream shells fast-path the
     // level-scoped `full` without a ledger read (belt; the FAFF_RUN_DIR ledger is the brace).
     console.log(`Launch the unattended drain with this run armed:  FAFF_APPETITE=full FAFF_RUN_DIR=${runDir} /faff-beep-boop`);
@@ -1307,7 +1299,7 @@ function resumeLightsOut({ root, cfg, binPath, json, checkOnly, get, unreachable
   // worktree-contention + merge-race reconstruction is out of scope; see the spec).
   const concurrency = resolveSlotOccupant(cfg, "concurrency");
   if (concurrency && /parallel/i.test(concurrency)) {
-    return emitRefuse(2, `lights-out --resume: the configured concurrency slot '${concurrency}' is parallel; v1 resume is sequential-executor only (unset slots.concurrency or select the sequential default to resume)`, { state: priorState });
+    return emitRefuse(2, `lights-out --resume: resuming requires sequential builds. Current slot '${concurrency}' runs in parallel. Run 'faff config set slots.concurrency faffter-noon-concurrency-sequential --local' before retrying.`, { state: priorState });
   }
 
   // STEP 2: RE-FIRE the full mint preflight against CURRENT config/environment. Any
@@ -1326,7 +1318,7 @@ function resumeLightsOut({ root, cfg, binPath, json, checkOnly, get, unreachable
   if (priorState === "escalated" && typeof ledger.stop_reason === "string" && ledger.stop_reason.startsWith("budget-escalated")) {
     const stillOver = resumeBudgetStillOverCeiling(binPath, runDir, A.envelope);
     if (stillOver.over) {
-      return emitRefuse(1, `lights-out --resume: accumulated spend still at/over the budget ceiling (${stillOver.breached.join(", ") || "budget"}) — raise budget.* in .faffrc and re-run --resume (the human's fix is the config edit; resume never auto-inherits headroom it cannot prove)`, { state: priorState });
+      return emitRefuse(1, `lights-out --resume: accumulated spend still at/over the budget ceiling (${stillOver.breached.join(", ") || "budget"}) — review the budget in .faff/config.yaml or .faff/config.local.yaml before retrying --resume`, { state: priorState });
     }
   }
 
@@ -1451,7 +1443,7 @@ function resumeLightsOut({ root, cfg, binPath, json, checkOnly, get, unreachable
     process.stdout.write(JSON.stringify({ proceed: true, level: "L4", resume: resumeId, run_id: resumeId, run_dir: runDir, epoch, state: priorState, plan, banner, ledger_sha256_before: writeRes.before_sha256, ledger_sha256_after: writeRes.after_sha256 }) + "\n");
   } else {
     console.log(banner);
-    console.log(`\nRe-entered L4 run (epoch ${epoch}): ${runDir}`);
+    console.log(`\nResumed automated lights-out run (preview, epoch ${epoch}) at ${runDir}`);
     console.log(`Continue the unattended drain:  FAFF_APPETITE=full FAFF_RUN_DIR=${runDir} /faff-beep-boop`);
   }
   return 0;
@@ -1757,9 +1749,6 @@ function lightsOutSelftest() {
   // Banner is derivable 1:1 from armed: every guardrail id + state appears.
   for (const id of LIGHTS_OUT_GUARDRAIL_IDS) check(`banner names ${id}`, happy.banner.includes(id));
   check("banner reports ARMED on proceed", /ARMED/.test(happy.banner));
-  // FAFF-351 — the L4 preview caveat rides the banner headline + level line.
-  check("banner headline carries the L4 (preview) caveat", happy.banner.includes("L4 (preview) run banner"));
-  check("banner level line carries the L4 (preview) caveat", happy.banner.includes("level: L4 (preview)"));
   // FAFF-624 — convergence is level-forced at L4, rendered unconditionally on the same level
   // line as a constant of the L4 surface (never derived from a probe, never gated on any dial).
   check("banner level line carries convergence: forced", happy.banner.includes("convergence: forced"));
@@ -2003,9 +1992,6 @@ function lightsOutSelftest() {
   check("no-declaration degrades to an advisory corrective-integrity entry",
     noDecl.degrades.some((d) => d.gate === "corrective-integrity"));
   check("no-declaration keeps proceed true (absent other refusals)", noDecl.proceed === true);
-  check("no-declaration advisory names the digest floor and points at the future mount basis (FAFF-518/517)",
-    /digest custody floor/.test(noDecl.degrades.find((d) => d.gate === "corrective-integrity").detail)
-    && /faff integrity-boundary/.test(noDecl.degrades.find((d) => d.gate === "corrective-integrity").detail));
   for (const basis of ["env-injection", "malformed", "dir-mismatch"]) {
     const viol = lightsOutPreflight(armedProbes({ correctiveIntegrityBasis: basis }));
     check(`violation basis '${basis}' refuses admission, naming the fault`,

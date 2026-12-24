@@ -1,0 +1,14 @@
+{
+  "issue": "FAFF-959",
+  "phase1": {
+    "status": "done",
+    "verdict": "pass",
+    "diff_hash": "61e5218e09b34b83b58bdf6ad2776173e07213981057ef74da1ec6bb64d361a2"
+  },
+  "phase2": {
+    "status": "complete",
+    "attempts": 0,
+    "findings_ref": "/home/faff/app/.faff/runs/run-20260903-203823-fly-l3/FAFF-959/adversarial-findings.txt"
+  },
+  "updated_at": "2026-09-03T21:18:01.940Z"
+}

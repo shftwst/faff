@@ -46,7 +46,9 @@ function formatReadmeNumber(n) {
 function checkFactsInSection(sectionText, facts) {
   const missing = [];
   for (const [name, value] of Object.entries(facts)) {
-    if (!sectionText.includes(formatReadmeNumber(value))) missing.push(name);
+    const number = formatReadmeNumber(value);
+    const expected = name === "baseline_kinds" ? `baseline covers **${number} of ${facts.kind_count} kinds**` : number;
+    if (!sectionText.includes(expected)) missing.push(name);
   }
   return { ok: missing.length === 0, missing };
 }
@@ -72,15 +74,16 @@ function checkModel(readme, resolvedModel) {
 function deriveFacts() {
   const cases = loadCases();
   const caseCount = cases.length;
-  const kindCount = new Set(cases.map((c) => c.kind)).size;
+  const kinds = [...new Set(cases.map((c) => c.kind))];
+  const kindCount = kinds.length;
   const baseline = JSON.parse(readFileSync(BASELINE_PATH, "utf8"));
-  const baselineKinds = Object.keys(baseline.per_kind).length;
+  const missingKinds = kinds.filter((kind) => !Object.hasOwn(baseline.per_kind, kind));
   return {
     case_count: caseCount,
     kind_count: kindCount,
     base_total: caseCount * BASE_REPS,
     worst_total: caseCount * MAX_REPS,
-    gate_gap: kindCount - baselineKinds,
+    baseline_kinds: kindCount - missingKinds.length,
   };
 }
 
@@ -100,9 +103,7 @@ test("eval-readme-freshness: derived corpus/rep/gate numbers appear in the runbo
     `eval/README.md's Re-baseline runbook section is missing derived fact(s) [${missing.join(", ")}] ` +
       `(loadCases()/BASE_REPS/MAX_REPS/eval/baselines/frontier.json say ` +
       `${missing.map((n) => `${n}=${formatReadmeNumber(facts[n])}`).join(", ")}). ` +
-      `Update the runbook's numbered points (case/rep counts live in point 4, the gate gap lives in ` +
-      `the section's opening paragraph) to match, or — if a fact moved because a ticket changed the ` +
-      `corpus or baseline on purpose — that is this test doing its job.`,
+      `Update the runbook numbers to match the cases, repetition counts and baseline.`,
   );
 });
 
@@ -145,7 +146,7 @@ test("eval-readme-freshness: the runbook's named-current model matches eval.mode
     ok,
     `eval/README.md's runbook names the current eval model as ${named === null ? "«no `currently returns \\`…\\`` token found»" : `\`${named}\``}, ` +
       `but config resolves eval.model to \`${resolved}\`. Update the "currently returns \`…\`" line ` +
-      `to \`${resolved}\` (or fix eval.model in .faffrc.yaml), whichever is wrong.`,
+      `to \`${resolved}\` (or fix eval.model in .faff/config.yaml), whichever is wrong.`,
   );
 });
 
@@ -163,6 +164,10 @@ test("eval-readme-freshness: the assert helpers report failure on deliberately-s
     ["base_total", "worst_total"],
     "checkFactsInSection should name every absent fact",
   );
+
+  const staleGap = "The frontier baseline covers **16 of 32 kinds**.";
+  const coverage = checkFactsInSection(staleGap, { kind_count: 32, baseline_kinds: 32 });
+  assert.deepEqual(coverage.missing, ["baseline_kinds"]);
 
   // (b) A README whose named-current token differs from the resolved model is reported, naming the
   // stale token.

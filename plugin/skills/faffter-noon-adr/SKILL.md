@@ -1,6 +1,6 @@
 ---
 name: faffter-noon-adr
-description: "Default `adr` producer — authors the body of an architecture decision record at graft time (Nygard's Context/Decision/Consequences by default, or a repo's own committed `adr.md` template shape when one exists), from a settled decision plus the spec rationale and the configured ADR log. The single ADR-authoring producer. Runs as a configured slot, not the user `/` menu."
+description: "Default adr skill. Record the context, decision and consequences of an agreed architecture choice."
 user-invocable: false
 judgement_seam: adr-gloss
 ---

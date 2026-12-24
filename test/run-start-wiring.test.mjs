@@ -176,7 +176,7 @@ test("static: the §0a call-site carries no ad-hoc --autonomous/--plan flag or e
   assert.doesNotMatch(stripped, /--autonomous\b/);
   assert.doesNotMatch(stripped, /--plan\b/);
   assert.doesNotMatch(section, /process\.env|\$[A-Z_]+_AUTONOMOUS/);
-  assert.match(section, /L4 lights-out only/);
+  assert.match(section, /^### 0a\. Run-start trigger \(lights-out only\)/);
   assert.match(section, /faff run trigger --run-dir "\$FAFF_RUN_DIR"/);
   assert.match(section, /classifies the inherited handoff/);
 });
@@ -195,14 +195,14 @@ test("static: the §0a coverage read consumes boolean .covered and computes no f
   assert.doesNotMatch(section, /ratio|fraction|percent|[0-9]+\s*%/i);
 });
 
-test("static: the §0a heading + prose sit under the L4-lights-out-only guard, and §0a itself never mints (FAFF-858: it classifies + reuses the operator's cage-1 mint)", () => {
+test("static: the §0a heading + prose guard the lights-out path, and §0a itself never mints (FAFF-858: it classifies + reuses the operator's cage-1 mint)", () => {
   const text = fs.readFileSync(skillPath, "utf8");
   const start = text.indexOf("### 0a. Run-start trigger");
   assert.notEqual(start, -1);
   const end = text.indexOf("### 1. Tidy pass", start);
   const section = text.slice(start, end);
   const guardLine = text.slice(start, start + 900);
-  assert.match(guardLine, /L4 lights-out only/);
+  assert.match(guardLine, /\(lights-out only\)/);
   assert.match(guardLine, /§0a never mints/);
   // No `faff lights-out` (mint) call anywhere in §0a — only the classify + reuse verbs.
   assert.doesNotMatch(section, /faff lights-out --prd-creative-licence/);
@@ -231,7 +231,7 @@ test("static: a plan verdict invokes /faff-plot --autonomous (nested reuse, no m
   assert.match(planRow, /on `record-failed`[^.]*fail loud and build nothing/);
   // Kept from the replaced prose (rule row T32): the fall-through is unconditional, and the wave loop's
   // stop condition is run-done or a backstop, never a still-thin coverage.
-  assert.match(planRow, /Unconditional at L4 — no config flag gates this fall-through/);
+  assert.match(planRow, /In lights-out, no config flag gates this fall-through/);
   assert.match(planRow, /until `faff run-done` reports the PRD fulfilled or a budget\/convergence backstop fires/);
 });
 

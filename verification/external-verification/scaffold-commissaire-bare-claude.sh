@@ -10,7 +10,7 @@ set -euo pipefail
 # local filesystem path, kept off any shareable artefact by the no-remote rule (preflight refuses a
 # configured remote).
 #
-# Requires COMMISSAIRE_ROOT in the environment: a full SuperDomestique checkout at exactly the
+# Requires COMMISSAIRE_ROOT in the environment: a full faff checkout at exactly the
 # pinned revision below, from which the FAFF_BIN constant is filled at scaffold time.
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -80,14 +80,14 @@ EOF
 cat > RUNBOOK.md <<'EOF'
 # Bare Claude Code Commissaire consumer — runbook
 
-This repository has no SuperDomestique skills, config, or plugins. It integrates with the
+This repository has no faff skills, config, or plugins. It integrates with the
 governance layer only through a hand-written Stop hook and one verifier script under `scripts/`,
 driving a separately supplied CLI checkout.
 
 ## Prerequisites
 
 - Node 20 or newer, and git.
-- COMMISSAIRE_ROOT: a full SuperDomestique checkout at the pinned revision.
+- COMMISSAIRE_ROOT: a full faff checkout at the pinned revision.
 - COMMISSAIRE_REVISION: that checkout's HEAD SHA.
 
 ## Human reproduction

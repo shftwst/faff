@@ -1,122 +1,80 @@
----
-sidebar_position: 3
----
+# Who can approve a change?
 
-# Commissaire: the governance system
+Suppose the factory disables CSV export when a filter matches no rows.
+The pull request passes CI. Who decided that behaviour was right, and who
+allowed that revision to merge?
 
-Commissaire governs the delivery loop. It records evidence, checks objective
-rules, and controls whether work may move through a boundary. It does not write
-the feature or turn an engineering judgement into a fact.
+Those are separate decisions. A person owns the requirement. A reviewer
+checks the change. **Commissaire**, the governance subsystem in faff, records
+what the runner requested and signs decisions about specific actions.
+For protected actions, the command that performs the action checks the decision.
 
-In the current `faff` distribution, Commissaire is a logical code region. It is
-not yet a separate package, process, service, or security boundary.
+## Who answers for what
 
-## Who decides what
-
-| Responsibility | Owner | Examples |
+| Question | Accountable party | Where to look |
 |---|---|---|
-| Reasoning and execution | AI agents | planning, specification, implementation, review |
-| Objective checks | Deterministic code and forge controls | schemas, budgets, liveness, allowed outcomes, required checks |
-| Engineering judgement | AI reviewers and people | design quality, review findings, interpretive acceptance criteria |
-| Authority | People | objectives, eligibility, credentials, risk acceptance, parked decisions |
+| Should the factory work on this issue? | The person who sets scope and eligibility | Tracker history, automation label and agreed specification |
+| Does the change meet the requirement? | The reviewer and the person accepting the result | Acceptance checklist, tests, review findings and any separate evaluation |
+| Which actions may this runner take? | The operator who grants credentials and sets policy | Repository settings, run admission and signed decisions |
+| What actually happened? | The operator who checks the result | Run ledger, pull request history, merge record and target branch |
+| Can a blocked change proceed? | The person resolving the open question | Recorded decision on the issue and evidence from the next attempt |
 
-A typical boundary works like this:
+In **interactive** work you answer questions during the build. In
+**automated** work you set the scope in advance and deal with exceptions.
+A person still owns the decision to widen that scope.
 
-```text
-agent or person makes a judgement
-              |
-              v
-structured result is recorded
-              |
-              v
-deterministic code checks its shape and allowed outcome
-              |
-              v
-delivery proceeds, stops, or returns to a person
-```
+## From permission to action
 
-The checker can reject a malformed review verdict or prevent an unknown value
-from becoming a pass. It cannot prove that the reviewer's assessment was good.
-
-## What Commissaire checks
-
-The current governance region contains reusable mechanics for:
-
-- run events, heartbeats, and progress records;
-- budgets, declared effects, and intervention signals;
-- run completion, reconciliation, and audit;
-- validation of structured contracts and their failure direction.
-
-The delivery system supplies the software-specific policy. It decides what
-makes a ticket eligible, which verdicts a build needs, how worktrees and test
-environments are used, and what must be true before a change may merge.
-
-This distinction is why `governance-check` and `merge-gate` still belong to the
-delivery side today. They apply SuperDomestique's specific review, holdout, and
-merge policy using evidence produced by the underlying governance mechanics.
-
-## The code boundary
-
-The source dependency rule is one-way:
+A governed run admits a producer, usually the factory runner, under a named
+contract revision. For example, the runner needs permission to merge into
+`main`. Permission to open the pull request covers a different action.
 
 ```text
-dispatch -> delivery policy -> governance mechanics -> shared infrastructure
+Runner        declares the action and target, then asks for a decision
+Commissaire   signs a grant or denial and records the reason
+faff          checks the grant and other conditions before acting
+Runner        records what happened
+Operator      compares the record with the repository
 ```
 
-`faff regions check` verifies that governance code does not import delivery
-policy. CI runs that check. This makes future extraction possible, but does not
-provide process isolation or an independent security boundary.
+| Action | What enforces the decision in a governed run |
+|---|---|
+| Open a pull request | `faff pr-create` checks the grant for the base branch. |
+| Merge | `faff merge-gate` checks a merge grant for the target branch, acceptance and review evidence, and the applicable test and integrity checks. |
+| Delete the source branch during merge | The gate also checks a separate `branch-delete` grant for that branch. |
 
-## The merge boundary
+The runner can record other actions, including pushes and tracker updates.
+Recording them does not prevent them. Credentials that allow a direct write
+outside faff can bypass its commands. Repository administrators decide who
+can bypass branch rules and which [checks GitHub requires](../guide/governance-check.md).
 
-The strongest governance point is outside the agent's own process. A pull
-request can carry run records, and `governance-check` can re-evaluate them in
-CI. When that check is required by branch protection, a cooperating agent
-cannot omit the check and still merge through the normal path.
+## What the evidence establishes
 
-The check validates the records it receives. It does not yet prove that every
-record was authored honestly. The [evidence page](./evidence.md) and
-[governance-check guide](/guide/governance-check) describe the current status
-and the remaining external-verification work.
+- **A passing review** means the reviewer reported a pass. Code can reject
+  a missing or invalid verdict. Check the test for a non-empty export to
+  see whether the reviewer overlooked a missing CSV header.
+- **A verified signature** ties a decision to a key. By default the runner
+  holds that key and could sign its own account of events. A separate governor
+  can hold it instead. [Check the signer](../guide/verify-run-evidence.md#check-the-signer)
+  against the repository's approved keys before relying on that separation.
+- **A matching log** shows that the recorded history agrees with the saved
+  hashes. Compare the log with Git history to find unrecorded merges.
+- **A signed `conformed_to_contract` conclusion** covers the recorded actions
+  for that work unit. An issue can conform to its contract and still need a
+  human decision.
 
-## The runner's own merges
+A pull request carries a snapshot taken before the merge. To establish which
+revision shipped, [verify the run and compare it with the forge](../guide/verify-run-evidence.md).
 
-SuperDomestique's own runner is now a governed producer for the merge effect at
-every level. At run start it admits itself to the Commissaire facade; at the
-merge locus it declares the merge effect, obtains a level-scaled signed decision,
-and observes the merge; and the merge chokepoint (`merge-gate`) permits the merge
-only against a verified covering grant. A governed merge with no covering grant is
-refused before it lands, rather than passed silently.
+## Where the code draws the line
 
-This is an in-process governor: the runner mints and holds the Commissaire
-signing key, so the guarantees it earns are exactly these, and no more:
+The governance code provides [contract validation](https://github.com/shftwst/faff/blob/main/plugin/skills/faff/bin/lib/contract-engine.js)
+and checks budgets, events and decisions. The factory supplies [delivery
+rules](https://github.com/shftwst/faff/blob/main/plugin/skills/faff/bin/lib/contract-defs.js),
+including what makes a review acceptable.
+[`faff regions check`](https://github.com/shftwst/faff/blob/main/plugin/skills/faff/bin/lib/regions.js)
+rejects imports from the governance code back into the factory.
+Process isolation depends on how the governor is deployed.
 
-- **Authenticated and author-bound.** Every record carries a producer HMAC or a
-  Commissaire Ed25519 signature, so who wrote each record is verifiable.
-- **Hash-chained.** The records chain by hash, so a record cannot be inserted,
-  removed, or reordered without detection.
-- **Externally verifiable.** `faff commissaire audit verify` replays the whole
-  trail from public material alone and reports a pass or fail.
-- **Mechanically mediated at the chokepoint.** The merge is permitted by a tool
-  that verifies the signed grant, not by narration, and it fails closed on a
-  governed run without a covering grant.
-
-This does **not** make a governed merge independent of, or unforgeable against,
-the orchestrator. The runner is the orchestrator, and it holds the signing key,
-so a runner that chose to lie could sign its own grant. The signing key also
-lives in the same run directory as the effect ledger it protects, so this
-tamper-resistance holds only against a tamperer who can reach the effect records
-but is walled off from the co-located key; a party with the run directory has
-both. Genuine independence needs an out-of-process signer, which is future work
-behind the existing `--governor-dir` seam.
-
-## Implementation references
-
-- [`regions.js`](https://github.com/shftwst/faff/blob/main/plugin/skills/faff/bin/lib/regions.js)
-  owns the current region map and dependency check.
-- [`contract-engine.js`](https://github.com/shftwst/faff/blob/main/plugin/skills/faff/bin/lib/contract-engine.js)
-  validates generic contract shapes and failure directions.
-- [`contract-defs.js`](https://github.com/shftwst/faff/blob/main/plugin/skills/faff/bin/lib/contract-defs.js)
-  defines delivery-specific verdicts.
-- [ADR 0042](https://github.com/shftwst/faff/blob/main/records/adr/0042-three-tier-region-model-shared-infra-governance-factory-with-a-one-way-direction.md)
-  records the current architecture decision.
+See the [evidence index](evidence.md) for recorded runs and the
+[standalone integration](../guide/commissaire-reuse.md) for an example outside faff.

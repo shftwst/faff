@@ -5,7 +5,7 @@
 // no-remote repository (the SUT) through the shipped Commissaire governance workflow using two
 // binaries from one pinned driver checkout: `commissaire` issues every governance decision and
 // mints the run anchor, `faff` supplies the flight-recorder legs (run ledger, chain validators,
-// runcheck, bundle verify). No SuperDomestique skills, config, or plugins live in the SUT.
+// runcheck, bundle verify). No faff skills, config, or plugins live in the SUT.
 //
 // This file is copied verbatim into a scaffolded SUT's scripts/ directory. The scaffolder fills
 // EXPECTED_COMMISSAIRE_REVISION here and FAFF_BIN in the sibling stop-hook. Every count is a

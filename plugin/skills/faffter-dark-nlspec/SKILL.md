@@ -1,17 +1,17 @@
 ---
 name: faffter-dark-nlspec
-description: "Full nlspec-format spec producer for the `spec` slot — the heavy, formal counterpart to the lite default. Runs via faff-prep, not the user `/` menu."
+description: "Default spec producer. Turn issue context and repository findings into a full nlspec for faff-prep."
 user-invocable: false
 judgement_seam: confidence, marker, specqual
 ---
 
 # faffter-dark-nlspec
 
-Full nlspec-format spec generation, usable as a delegated `spec` skill in faff-prep.
+Write the full nlspec and return it to faff-prep.
 
 The nlspec format is inspired by [NLSpec-Spec](https://github.com/TG-Techie/NLSpec-Spec) by TG-Techie. No code from that project is used.
 
-Configure in `.faff/config.yaml`:
+To pin this producer in `.faff/config.yaml`, use
 
 ```yaml
 slots:

@@ -1,6 +1,6 @@
 ---
 name: faffter-noon-env-code-interface
-description: "Default `env-code-interface` slot occupant — the code-interface reachability provisioner, composed under `env`. Given a code component and its Tier-1 binding manifest, it builds the component and stands up the Node reflection bridge (faff-bridge-node.mjs) as a health-checked compose service, returning the bridge socket the env occupant folds into its env-handle. Runs as a configured slot, not the user `/` menu."
+description: "Default `env-code-interface` slot. Provide access to a code component through the Node bridge for separate evaluation."
 user-invocable: false
 judgement_seam: none
 ---
@@ -9,7 +9,7 @@ judgement_seam: none
 
 The default occupant of the **`env-code-interface`** slot, composed **inline** under `env` exactly as `transport` is: given a code component that the code-blind evaluator must reach over the wire, it builds the component, starts the Node reflection bridge (`faff-bridge-node.mjs`) beside it in the SUT cage, health-checks the bridge socket, and returns a plain reachability result the `env` occupant folds into the one `env-handle` it still emits. The bridge *is a service on the wire* (it reflects a Tier-1 manifest and answers session-RPC over HTTP), so the frozen `env-handle` / `transport` / wire / holdout contracts are untouched — this occupant adds a reachability mechanism, not a contract.
 
-> When standalone, Read the sibling `faff/references/kernel.md` (the shared kernel) first, then `faff/references/l4.md` (the L4 concurrency & evaluator lane it consumes). This recap is non-normative; the gateway kernel wins.
+> When standalone, Read the sibling `faff/references/kernel.md` (the shared kernel) first, then `faff/references/l4.md` (concurrency and evaluation). This recap is non-normative; the gateway kernel wins.
 
 ## What it does
 

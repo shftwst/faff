@@ -1,29 +1,34 @@
-# faff contract schemas
+# Factory contract reference
 
-Machine-readable **shape** schemas for faff's fixed internal contracts — the
-conformance-by-construction substrate from FAFF-21 (contract-as-code).
+A skill returns a structured result that the next stage can check. For
+example, a code reviewer returns a `review-verdict`. A valid result can
+still contain a blocking finding. Read its verdict before proceeding.
 
-- **What lives here:** one `*.schema.json` per fixed contract (`spec-readiness`,
-  and — added by later roll-out tickets — `review-verdict`, `delivery-outcome`,
-  `automation-routing`). Schemas are **normative for shape only**; the *semantics*
-  of each value live in the gateway prose. See `records/adr/0001-contract-as-code-foundations.md`.
-- **`validate-schema.mjs`:** a minimal, dependency-free JSON Schema (Draft 2020-12
-  **subset**) validator — the FAFF-76 spike's proof that the chosen language works
-  with zero installed dependencies (`JSON.parse` + Node builtins only). It is the
-  spike's proof harness, **not** the production validator; porting it into the faff
-  CLI is FAFF-77.
-- **`examples/`:** known-good / known-bad contract-data examples used by the proof.
-
-## Run the proof
+From the repository root, give the CLI a decision with a marker and a
+record of its source. The result should include `"classification":"closed"`
+and `"markers_valid":true`.
 
 ```sh
-node skills/faff/contracts/validate-schema.mjs --selftest
-# good example -> PASS, bad example (confidence: "maybe") -> FAIL
-
-# or validate an arbitrary file:
-node skills/faff/contracts/validate-schema.mjs <data.json> skills/faff/contracts/spec-readiness.schema.json
+node plugin/skills/faff/bin/faff contract spec-readiness --describe
+echo '{"confidence":"high","decisions":[{"marker":"chosen","provenance_present":true}]}' |
+  node plugin/skills/faff/bin/faff contract spec-readiness
 ```
 
-Scope (FAFF-76, the spike): the **decisions** (ADR 0001) + the **spec-readiness**
-reference schema + this proof harness. Contract scripts, the thin-shell adaptor
-rewrite, and the `validate-adapters` wiring-check are FAFF-77 and the roll-out.
+The output schema checks the **result**. Feed the saved result to the
+standalone validator. Expect `PASS` for this example.
+
+```sh
+dir=plugin/skills/faff/contracts
+node "$dir/validate-schema.mjs" "$dir/examples/spec-readiness.good.json" "$dir/spec-readiness.schema.json"
+```
+
+| Path | Contents |
+|---|---|
+| `NAME.schema.json` | Fields and allowed values of one contract. |
+| [examples](examples/) | Valid and invalid examples for checking a validator. |
+| [validate-schema.mjs](validate-schema.mjs) | Standalone validator for the supported subset of JSON Schema. |
+| [evidence-v0.3](evidence-v0.3/README.md) | Bundled schemas for files saved with a pull request. |
+
+The [CLI reference](../../../../docs/guide/cli.md) lists the checks for
+a run. [Change a skill](../../../../docs/guide/change-a-skill.md) shows
+how to supply a different reviewer while keeping the same contract.

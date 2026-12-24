@@ -1,28 +1,17 @@
-# faff — contributor guidance
+# faff contributor guidance
 
-This file is auto-loaded into every coding agent session in this repo, so the project's authoring standards are in context by construction.
-
-> **Not faff config.** This is contributor guidance for *people and agents working on faff*. The faff CLI reads its own configuration only via `faff config` (from `.faffrc.yaml`) — `CLAUDE.md` is never a config source (FAFF-50).
-
-Unfamiliar with faff's coined vocabulary (gate, contract, lane, slot, rung, …)? See the **[Glossary](docs/reference/GLOSSARY.md)** — one sentence and the artifact each term names.
+Use `faff config` to read the repository's settings in `.faff/config.yaml` and the
+optional `.faff/config.local.yaml` overlay. Contributor instructions do not set
+runtime defaults.
 
 ## Product names
 
-The public product name is **SuperDomestique (formerly known as `faff`)**.
-**Commissaire** is the governance system within SuperDomestique. The repository,
-plugin, CLI, commands, configuration, source paths, and many existing tickets
-still use the technical name `faff`.
-
-When writing or editing public documentation:
-
-- use SuperDomestique for the product and Commissaire for its governance system;
-- use `faff` literally for current technical identifiers;
-- keep historical records and ticket wording under the names used when they were written;
-- explain the former name at the public front door, then avoid repeating the transition on every page; and
-- read [Names and language](docs/concept/positioning-and-language.md) before changing product copy.
-
-Do not treat an older ticket that says faff as a conflicting product decision. Do
-not reintroduce faff as the public product name in new documentation.
+- Use **faff** for the product, plugin and CLI. **Commissaire** is its governance subsystem.
+- faff works across agent harnesses. Use shared skill names for common tasks. Label harness-specific commands, hooks and automation examples.
+- Write for the operator running the factory. Explain who selected the work, which checks ran, where to find the evidence and who handles a stop.
+- Call the two ways of working **interactive** and **automated**. Describe lights-out as an automated preview with extra requirements. Keep exact level codes where a command, schema or run record needs them.
+- Preserve the original names in historical records, ticket wording and captured output.
+- Read [Names and language](docs/concept/positioning-and-language.md) before changing product copy. Use the [glossary](docs/reference/GLOSSARY.md) for technical terms.
 
 ## Skill-authoring standard
 

@@ -1,6 +1,6 @@
 ---
 name: faffter-noon-architecture
-description: "Default `architecture` slot occupant — the generative architecture/infra PROPOSER. Reads the team's infra profile + the brief/spec and proposes one best-fit, build-biased, production-grade architecture, emitting a founded `faff-contract:architecture-proposal` block + ADR promotion intent. Runs as a configured slot, not the user `/` menu."
+description: "Default architecture skill. Propose how to build and run a component from its brief and the infrastructure available to the team."
 user-invocable: false
 judgement_seam: architecture
 ---

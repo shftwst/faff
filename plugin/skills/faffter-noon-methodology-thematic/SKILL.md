@@ -1,21 +1,21 @@
 ---
 name: faffter-noon-methodology-thematic
-description: "Default `methodology` lens (`thematic`) — opinion-free analysis that reflects the tracker topology: ordering by unlock value, gating on decision closure, composing the shared structural/topology floor (cycle + ghost-project detection). The zero-config baseline every pass uses. Runs as a configured slot, not the user `/` menu."
+description: "Optional thematic methodology. Use the tracker graph to order work by priority and dependencies."
 user-invocable: false
 judgement_seam: ordering
 ---
 
 # faffter-noon-methodology-thematic
 
-The default methodology, the **thematic** lens — opinion-free: it reflects what the tracker topology already says, with no outcome opinion. Ordering by unlock value, gating on decision closure, surfacing graph-level problems, and floating the highest-leverage work first. No opinionated delivery philosophy, no principle-based diagnosis. Just: what does the graph say?
+Follow the existing tracker structure. Order by priority and work unlocked, check for open decisions, and report problems with dependencies. Leave value and risk judgements to the operator.
 
-The cycle + ghost-project graph floor is **not** owned here — it is the methodology-agnostic **structural (topology) floor** (gateway → **The `methodology` slot** → the structural/topology floor), which this lens *composes* exactly as the agile lens does. "structural" names the tracker topology / dependency graph, never this lens.
+Apply the same structural checks for cycles and ghost projects as the agile skill. The gateway owns the topology rules (see **The `methodology` slot**).
 
-This is what runs when no other methodology is configured. It's extracted here so it can be referenced, tested, and eventually swapped.
+Select the thematic skill in `.faff/config.yaml`.
 
 ```yaml
 slots:
-  methodology: faffter-noon-methodology-thematic   # the default — explicit for clarity
+  methodology: faffter-noon-methodology-thematic
 ```
 
 ## Core ordering rule
@@ -28,13 +28,13 @@ When two issues have equal priority, the one that unlocks more downstream work g
 
 Each output is a named capability a caller requests by name. This skill does not know or describe its callers — it answers the request from the graph. The answer is always graph-derived, never opinion-derived. The canonical set of named outputs (which are required, which caller requests each, the standard envelope) is fixed in the gateway → **The `methodology` slot**; the sections below are this skill's implementation of that contract.
 
-It does **not** answer the optional `issue-critique` output — per-issue right-sizing/workstream/risk critique is an opinionated lens, and this default is pure structure. Unanswered is contract-valid: `/faff-prep` simply omits the `## Methodology critique` block (the agile lens is the one that fills it).
+Leave `issue-critique` unanswered. Prep then omits `## Methodology critique`.
 
 ### `pick-ordering`
 
 Order a set of issues by the core ordering rule. Issues gating the longest chains rise to the top. Unlock value counts live blocker edges only (gateway → **Satisfied blockers — edges to terminal work**) — a satisfied edge adds no downstream count.
 
-**Optional `prd-distance` composition.** When the caller supplies the `prd-distance` map (an L4 drain under a resolved target PRD — gateway → **Standard envelope → Optional input `prd-distance`**), compose it as a **within-band** tiebreaker on top of the core ordering rule, never a replacement:
+**Optional `prd-distance` composition.** When the caller supplies the `prd-distance` map (a lights-out drain under a resolved target PRD — gateway → **Standard envelope → Optional input `prd-distance`**), compose it as a **within-band** tiebreaker on top of the core ordering rule, never a replacement:
 
 1. Partition the ordered set into contiguous **human-priority bands** (the existing priority tier — floor rule (a): distance never crosses a band).
 2. **Within each band**, stable-sort by the issue's PRD-completion distance: `rank = min class_rank` of `prd-distance` entries whose `container` slug-matches the issue's container. **No match, or `rank == 0` (met) → neutral** — keep the issue's existing relative position (the core-rule order). Lower rank (nearer the parent PRD) orders sooner.
@@ -211,7 +211,7 @@ Sequence within each horizon by `pick-ordering`. Surface structural diagnostics 
 ```
 
 - **Floor is not ours.** The fixed safety floor (`budget-escalate`, `undispatched-ledger` at drain, `product-incomplete`) is the CLI's, applied **before** this ladder and **never** overridable — this output only orders the rungs **above** it. Reordering or softening a non-floor rung is the lens's prerogative; weakening the floor is impossible by construction.
-- **Unanswered ⇒ no change.** When this output is not requested/answered, `faff run-done` applies the same ladder as its built-in default — so zero-config runs behave identically.
+- When this output is unanswered, `faff run-done` applies its built-in order.
 
 **Output:** an ordered ladder of `{test, verdict}` rungs over the closed test vocabulary above, passed by the orchestrator to `faff run-done --policy`. Read-only — the methodology authors the ladder; it never decides the run-end (that is `faff run-done`, purely) and never writes the tracker.
 
@@ -243,12 +243,12 @@ Sequence within each horizon by `pick-ordering`. Surface structural diagnostics 
    - `definition_of_done` — **thin-MVP** target ⇒ the first-slice children + the outcome's minimal criterion; **finished** target ⇒ all children delivered + the outcome's full stated criteria. Structural, child-derived — no value judgement about *which* children matter.
    - `decision` + `scope` — the delegated end this container commits to, named from the outcome prose; scope = the container's child set.
    - `prd_goals` — **cite every declared PRD goal the DoD covers** (the full comma-separated set, from the container's PRD link / ancestor), not just a single ancestor goal. Under-citing a functional MVP that discharges several declared goals is what the YAGNI gate mis-reads as over-scope.
-4. **Confidence + fail-safe.** Thin outcome prose / no child specs ⇒ low confidence ⇒ emit a **thin DoD flagged needs-human**, never a vacuous one (the L4 caller must never self-define a vacuous DoD).
+4. **Confidence + fail-safe.** Thin outcome prose / no child specs ⇒ low confidence ⇒ emit a **thin DoD flagged needs-human**, never a vacuous one (the lights-out caller must never self-define a vacuous DoD).
 5. **Emit** the `AuthoredPrdr` and write it via `faff prdr new --provenance loop --status Proposed --container <c> --prd-goal <g1,g2,…>` (the comma-separated cited set → the record's `PRD-goals:` field). The methodology **authors but never admits** — it does **not** call `faff prdr admit`, and **never writes the tracker**; the caller routes per its level (gateway → **Authored-PRDR level-scaling**).
 
 **Output:** `AuthoredPrdr {decision, definition_of_done, container, prd_goal, provenance: "loop", status: "Proposed"}` + a confidence note. Unanswered-equivalent (no container, or `--no-prdr`) ⇒ the caller proposes no PRDR and the human authors the DoD directly.
 
-**Appetite** tunes only ambition framing, never whether to admit (admission is the caller's level): lower appetite favours the thinner end of the target band, higher the fuller — it never self-Accepts (that is the L4 runner's gated act, or the human's L3 ratification).
+**Appetite** tunes only ambition framing, never whether to admit (admission is the caller's level): lower appetite favours the thinner end of the target band, higher the fuller — it never self-Accepts (that is the lights-out runner's gated act, or the human's ordinary automation ratification).
 
 ### `yagni-judge`
 
@@ -264,7 +264,7 @@ Sequence within each horizon by `pick-ordering`. Surface structural diagnostics 
 
 ### `rehome-set`
 
-**Optional** (gateway → **The `methodology` slot**). Proposing outcome-led project homes for loose Backlog work requires an **outcome** judgement — which shippable outcome a set of loose tickets converges on — and this lens is opinion-free by design: it groups by where work *sits* in the graph, never by the value-outcome it delivers. So the thematic default's legitimate answer is an **empty rehome-set**: no proposed containers, no membership map, no coherence edges, no leave-loose reasoning. This is an answer, not a gap — outcome-led formation is exactly the opinion an opinionated lens (`faffter-dark-methodology-agile-delivery`) adds on top.
+**Optional** (gateway → **The `methodology` slot**). Proposing outcome-led project homes for loose Backlog work requires an **outcome** judgement — which shippable outcome a set of loose tickets converges on — and this lens is opinion-free by design: it groups by where work *sits* in the graph, never by the value-outcome it delivers. So the thematic skill's legitimate answer is an **empty rehome-set**: no proposed containers, no membership map, no coherence edges, no leave-loose reasoning. This is an answer, not a gap — outcome-led formation is exactly the opinion an opinionated lens (`faffter-dark-methodology-agile-delivery`) adds on top.
 
 **Empty/unanswered ⇒ the caller reports no grouping opinion and writes nothing** (zero-config unchanged).
 

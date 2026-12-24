@@ -1,0 +1,29 @@
+[
+  {
+    "title": "Pre-existing red: governance/budget region selftest fails on main",
+    "description": "node plugin/skills/faff/bin/faff regions selftest --region governance fails on the budget member on plain main (c9e92d25); unrelated to FAFF-959 (diff touches no budget/governance/region files).",
+    "relationship": "none",
+    "source": "ci-triage",
+    "source_ref": "gate-ladder STATIC_ANALYSIS rung",
+    "confidence": "concrete",
+    "containment": null
+  },
+  {
+    "title": "Pre-existing red: test/impure/setup-worktree-* and oracle-triage suite failures on main",
+    "description": "6 whole-suite tests fail identically on plain main (FAFF-708 x2, FAFF-532, FAFF-186, FAFF-595 parity, FAFF-670) — environment-dependent impure worktree-setup + extension-record tests; unrelated to FAFF-959.",
+    "relationship": "none",
+    "source": "ci-triage",
+    "source_ref": "gate-ladder UNIT rung (full suite)",
+    "confidence": "concrete",
+    "containment": null
+  },
+  {
+    "title": "spec-judge ledger writes are non-atomic (assemble + restamp): crash mid-write can truncate the sole un-blinding key",
+    "description": "Adversarial review (major) noted cmdRestamp (and its sibling --assemble) write ledger.json with plain fs.writeFileSync, no temp-file+rename. A crash mid-write leaves ledger.json truncated, making a subsequent --admit fail-loud and the judge pass unrecoverable without re-assembly. FAFF-959 deliberately matched the sibling assemble write for consistency (spec-reviewed), so this introduces no new hazard beyond the existing lifecycle. Retrofitting atomic temp-file+rename should cover ALL spec-judge ledger writers uniformly — a separate cross-cutting follow-up.",
+    "relationship": "blocked-by",
+    "source": "review",
+    "source_ref": "adversarial-findings.txt major finding",
+    "confidence": "concrete",
+    "containment": null
+  }
+]

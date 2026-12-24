@@ -1,0 +1,10 @@
+{
+  "issue": "FAFF-981",
+  "build": {
+    "status": "complete",
+    "diff_hash": "733ff73588931c77d1d471c0913b9cc995071c3a5b54f48da8de51f5e0e4d47c",
+    "branch": "faff-981-faff-gates-run-rung-stdout-over-1-mb-overflows-spawnsync",
+    "pushed_at": "2026-09-03T23:21:47.776Z"
+  },
+  "updated_at": "2026-09-03T23:21:47.776Z"
+}

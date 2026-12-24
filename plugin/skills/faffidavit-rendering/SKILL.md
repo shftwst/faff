@@ -1,6 +1,6 @@
 ---
 name: faffidavit-rendering
-description: "Default `rendering_adaptor` — the house output style and prose voice (visual-vs-prose, canonical visual forms, table-vs-list, density caps, house voice) plus validation of draft output. The one slot with no internal contract. Runs as a configured slot, not the user `/` menu."
+description: "Default `rendering_adaptor` slot. Format reports around outcomes, evidence and open decisions."
 user-invocable: false
 judgement_seam: gloss, explanatory-order
 ---
@@ -22,7 +22,7 @@ The surviving sibling adaptor slot (`routing_adaptor`) sits in front of a **fixe
 
 ## Why an adaptor, not a producer
 
-Unlike `spec` — which is produced by `faffter-noon-spec` (issue → new spec, self-declaring its `faff-contract:spec-readiness` block the consumer parses) — rendering has no separable generative act. There's no "render from nothing": every render is a transform of data some other skill already holds, and choosing the right form (cycle bracket vs cycle box) needs the domain understanding of what that structure *means*. So a standalone rendering *producer* would have no natural caller. What rendering genuinely is, is a standard **referenced by many skills** (every sub-skill renders "according to" it) plus a standalone normalise act — exactly the adaptor shape. The "produce" the producer-framing reaches for is already the validate/normalise face below. Don't re-split this into a `faffter-noon-rendering`.
+Unlike `spec` — produced by the resolved spec skill (issue → new spec, self-declaring its `faff-contract:spec-readiness` block the consumer parses) — rendering has no separable generative act. There's no "render from nothing": every render is a transform of data some other skill already holds, and choosing the right form (cycle bracket vs cycle box) needs the domain understanding of what that structure *means*. So a standalone rendering *producer* would have no natural caller. What rendering genuinely is, is a standard **referenced by many skills** (every sub-skill renders "according to" it) plus a standalone normalise act — exactly the adaptor shape. The "produce" the producer-framing reaches for is already the validate/normalise face below. Don't re-split this into a `faffter-noon-rendering`.
 
 ## Two faces
 

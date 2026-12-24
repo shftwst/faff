@@ -499,7 +499,9 @@ test("lights-out: real CLI — every pre-existing guardrail is live; no-declarat
   assert.equal(Object.keys(out.armed).length, 8);
   assert.ok(Object.values(out.armed).every((s) => s === "live"), "every pre-existing guardrail is live");
   assert.deepEqual((out.refusals || []).map((r) => r.gate), [], "no refusals on this host — no-declaration is advisory now");
-  assert.ok(out.degrades.some((d) => d.gate === "corrective-integrity"), "no-declaration surfaces as an advisory degrade");
+  const advisory = out.degrades.find((d) => d.gate === "corrective-integrity");
+  assert.match(advisory.detail, /digest check/);
+  assert.match(advisory.detail, /faff integrity-boundary/);
   assert.ok(fs.existsSync(path.join(root, ".faff")), "a run is minted on the proceed path");
   fs.rmSync(root, { recursive: true, force: true });
 });
@@ -641,17 +643,14 @@ test("lights-out: proceed reports enforced map (8/8) + ledger carries it", () =>
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-// FAFF-351 — L4 is shipped-and-reachable but not yet proven on a real end-to-end holdout
-// run, so the banner carries a "(preview)" caveat on the runtime surface an operator
-// confirms an L4 run against (mirrors the gateway levels table + guarantee table). The
-// caveat rides both the headline and the level line, and survives into the persisted ledger.
-test("lights-out: banner carries the L4 (preview) caveat, persisted to the ledger", () => {
+test("lights-out names the automated preview in the banner and preserves the ledger level", () => {
   const root = tmpRoot();
   const { runDir, ledger: minted } = mintFixtureLedger(root, { maxAttempts: 5 });
-  assert.match(minted.banner, /faff lights-out — L4 \(preview\) run banner/);
-  assert.match(minted.banner, /level: L4 \(preview\)/);
+  assert.match(minted.banner, /^faff lights-out \(preview\)/);
+  assert.match(minted.banner, /mode: automated \(lights-out preview\)/);
   const ledger = JSON.parse(fs.readFileSync(path.join(runDir, "run-ledger.json"), "utf8"));
-  assert.match(ledger.banner, /L4 \(preview\)/);
+  assert.equal(ledger.banner, minted.banner);
+  assert.equal(ledger.level, "L4");
   fs.rmSync(root, { recursive: true, force: true });
 });
 

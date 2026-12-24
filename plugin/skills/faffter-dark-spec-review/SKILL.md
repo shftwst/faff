@@ -1,26 +1,21 @@
 ---
 name: faffter-dark-spec-review
-description: "L4 adversarial occupant of the `spec_review` slot — runs each enabled review lens (architectural / infosec / methodology / QA) as an INDEPENDENT refuter prompted to break the spec, then aggregates the refutations onto the fixed `faff-contract:spec-review-verdict` by majority/severity. Swap-in for the single-pass default; runs as a configured slot, not the user `/` menu."
+description: "Default spec review for faff-prep. Run independent challenges for the selected lenses when configured and return one spec-review verdict."
 judgement_seam: refutation-spec, spec-judge-discrimination
 user-invocable: false
 ---
 
 # faffter-dark-spec-review
 
-The **L4 (lights-out)** occupant of the **`spec_review`** slot. Where the default single-pass reviewer walks four lenses as one checklist, this runs **each enabled lens as its own independent adversarial pass** — a separate model invocation prompted to *refute* the spec from that lens's angle — then maps the set of refutations onto one founded verdict by a deterministic majority/severity rule. It challenges the *approach itself*, while the work is still just a spec, before any code exists.
+Challenge the approach after the spec receives a confidence rating and before promotion. In `adversarial` mode, run one independent pass per selected lens and combine the results by majority and severity.
 
-It is the spec-stage twin of the code-stage adversarial reviewer: same independent-model transport, one altitude up. At L4 there is no human in the room, so a single pass run by one model — even a four-lens one — inherits that model's correlated blind spots; running the lenses as **independent** passes is what decorrelates them.
+In `single-pass` mode outside lights-out, use `faffter-noon-spec-review/SKILL.md` for the selected checklist and record that mode. Do not run the adversarial steps below. A malformed chain, a failed backend or a lights-out refusal never authorises this substitution.
 
 > When standalone, Read the sibling `faff/references/kernel.md` (the shared kernel) first, then `faff/references/methodology.md` (the methodology lane it consumes) — together they hold the shared rules and the fixed contracts. This recap is non-normative; the gateway kernel wins.
 
 ## When it runs
 
-Invoked at the same spec→build-admission seam the default `spec_review` occupant wires: after the spec is produced and confidence-rated, before promote-to-build. The consumer (faff-prep) locates this producer's `faff-contract:spec-review-verdict` block, `JSON.parse`s it, pipes it to `faff contract spec-review-verdict`, and routes on the verdict. Select it in the L4 recipe:
-
-```yaml
-slots:
-  spec_review: faffter-dark-spec-review
-```
+faff-prep passes the lens selection and consumes exactly one `faff-contract:spec-review-verdict` block with `faff contract spec-review-verdict`. For adversarial review, follow the steps below.
 
 ## Inputs
 
@@ -44,7 +39,7 @@ Each enabled lens is a single isolated pass with its own "break this spec" syste
 
 **Methodology lens — consume, never recompute.** Append the attached critique to the methodology refuter's prompt and let it translate that upstream judgement into objections. If no critique is present, the lens emits no objection and notes the gap — it never falls back to re-deriving value or scope.
 
-**Independence is the mechanism.** Run one pass *per* enabled lens — never a single pass enumerating all lenses to save tokens. Collapsing them re-correlates the blind spots through one context and reduces this to the single-pass default.
+**Run one independent request per enabled lens.** Never combine adversarial requests into one checklist.
 
 **Challenge an unwarranted `(non-blocking)` tag.** Each **design** lens (architectural, infosec, QA) must test whether every `**Punt:**` tagged `(non-blocking)` and cross-referenced under OUT OF SCOPE is genuinely deferrable for this increment. A Punt the increment actually depends on, tagged non-blocking, is an unwarranted tag: raise it as a gating objection. The producer cannot self-certify its own tag past this out-of-band check, and it runs before promote-to-build, so an unwarranted tag is caught before routing ever treats the Punt as non-blocking.
 
@@ -263,7 +258,7 @@ Any human-facing summary this skill emits (e.g. the run log line naming the verd
 
 ## Rules
 
-- **Never collapse the lenses into one pass.** Independence (decorrelation) is the only thing this buys over the single-pass default.
+- In adversarial mode, keep each lens in its own context.
 - **Never treat a provider outage as `approve`.** A down or misconfigured refuter surfaces `needs-human` — silently skipping the gate is the exact regression the exit-code discipline exists to prevent.
 - **Reuse, never fork, `review-call.mjs` or `fan-out.mjs`.** Any need to change the transport or the dispatch mechanism is a separate change with its own review.
 - **Dispatch lenses via `fan-out.mjs`'s resolved strategy, never a hand-rolled per-lens bash loop.** A hand-rolled loop is exactly the harness-shaped stall the fan-out exists to remove; the default `prime-then-parallel` strategy primes the shared-prefix cache before fanning the rest out, and `serial`/`parallel` remain configurable per deployment inside `fan-out.mjs` itself.

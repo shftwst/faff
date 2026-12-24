@@ -1,19 +1,19 @@
 ---
 name: faffter-noon-spec-review
-description: "Default `spec_review` slot occupant — the L1–L3 single-pass spec reviewer. Runs four lenses (architectural / infosec / methodology / QA) as one checklist pass over a freshly-rated spec and emits a founded `faff-contract:spec-review-verdict` block. Runs as a configured slot, not the user `/` menu."
+description: "Single-pass spec review. Check the selected lenses together and return a spec-review verdict to faff-prep."
 judgement_seam: spec-verdict
 user-invocable: false
 ---
 
 # faffter-noon-spec-review
 
-The default occupant of the **`spec_review`** slot — the L1–L3 single-pass approach reviewer. It is the judgement layer of the spec stage: it challenges *the approach itself* (sound? safe? right-sized? verifiable?) while the work is still just a spec, before any code exists. faff-prep invokes it once after the spec is confidence-rated and before promote-to-Todo, then pipes its verdict through `faff contract spec-review-verdict` and routes on the result.
+Check whether the proposed approach is sound, safe, appropriately sized and verifiable. faff-prep invokes this review after confidence rating and before promotion, then checks the result with `faff contract spec-review-verdict`.
 
 > When standalone, Read the sibling `faff/references/kernel.md` (the shared kernel) first, then `faff/references/autonomous.md` and `faff/references/methodology.md` (the lanes it consumes) — together they hold the shared rules and the fixed contracts. This recap is non-normative; the gateway kernel wins.
 
 ## What it does
 
-One LLM pass walks the **selected lenses** as a checklist over the spec, gathers `{lens, severity, claim, evidence, predicted_consequence}` objections, maps them to a single verdict, and emits one contract block. It is **not** an adversarial review — that costlier per-lens refuter form is a separate occupant. The consumer's lens-selection step (the change-surface cost-gate) chooses which of the four lenses fire; this pass runs exactly that set. **With no lens-set passed, all four fire** (the back-compatible default) — selection only ever *removes* a lens on a confidently-safe surface, and `infosec` + `QA` always fire at L1–L3.
+Check the selected lenses in one pass. Collect `{lens, severity, claim, evidence, predicted_consequence}` objections, choose one verdict and emit one contract block. With no selection, check all four. Always include `infosec` and `QA`.
 
 The contract (`faff contract spec-review-verdict`) validates the verdict's **shape** only. This producer owns the **reasoning** — the lenses and the severity→verdict roll-up below. Do not re-validate shape here; emit a conformant block and let the consumer pipe it.
 
@@ -22,7 +22,7 @@ The contract (`faff contract spec-review-verdict`) validates the verdict's **sha
 The consumer passes:
 
 - The spec body (the freshly-produced, confidence-rated spec).
-- The **selected lens-set + mode** from the consumer's change-surface lens-selection step. Fire exactly the named lenses; absent a set, fire all four. `mode` is `single-pass` here (the `adversarial` mode routes to the L4 occupant).
+- The selected lenses in `single-pass` mode. Use all four if omitted.
 - The attached `## Methodology critique` block, when prep wrote one (the methodology slot's already-computed value/scope signal).
 - Repo architecture context, including the configured ADR directory for cross-slice decisions.
 
@@ -57,7 +57,7 @@ PROCEDURE map_verdict(objections):
   IF any objection is a blocker:
      IF the blocking lens is architectural         → reject-approach   # design wrong, right scope → prep re-specs
      IF the blocking lens is methodology (scope)   → reject-approach   # wrong increment → plot re-slices
-     IF the blocking lens is infosec               → needs-human       # threat calls need a human at L1–L3
+     IF the blocking lens is infosec               → needs-human       # threat calls need a human
      IF the blocking lens is QA                     → revise            # unverifiable → add scenarios/DoD in place
   ELSE (only major/minor objections, no blocker)   → revise            # fixable in place
 ```
@@ -86,12 +86,6 @@ Examples of a founded non-approve verdict:
 
 The fixed verdict shape and its validation (canonical semantics: `faff contract spec-review-verdict --describe`) live in the gateway's contract-as-code surface. A swapped-in reviewer (e.g. an adversarial per-lens occupant) conforms by emitting the same block.
 
-## Level gradient (the cost-stable boundary)
+## Review depth
 
-Review depth scales by level, all mapping onto the one `spec-review-verdict` contract:
-
-- **L1–L3** — this skill: one single-pass 4-lens checklist, one founded verdict.
-- **L4** — independent per-lens adversarial refuters, each prompted to refute the spec from its angle, gated on majority/severity (a separate occupant in the same slot).
-- Depth/cost scales with **level + appetite + change-surface**; selective per-lens firing by change-surface is the consumer's cost-gate (it passes the lens-set this pass fires). v1 is additive-only: only the low-risk lenses are skippable, `infosec` + `QA` always fire at L1–L3, and an uncertain surface fires all four.
-
-This skill ships the L1–L3 form and leaves the L4 hook.
+This skill uses one checklist. The factory reviewer uses independent passes with a configured backend. Lights-out requires those passes. An unclear change surface always calls for all four lenses.

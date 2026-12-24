@@ -1,7 +1,7 @@
 // FAFF-360 — the CI-provable harness for the bare Claude Code Commissaire consumer.
 //
 // Real git / real filesystem / real subprocess: scaffolds a fresh no-remote SUT with no
-// SuperDomestique skills installed, provisions a driver checkout at the pinned revision, and drives
+// faff skills installed, provisions a driver checkout at the pinned revision, and drives
 // the shipped commissaire + faff binaries through the whole governed workflow. Runs on both the
 // Linux `validate` lane and the macOS `validate-macos` lane by location alone (test/impure/*), no
 // workflow edit. Every governance classification is asserted from the CLI's own output; the harness

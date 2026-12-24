@@ -54,16 +54,16 @@ test("rule (a) negative: .example lines are exempt", () => {
 // --- Rule (b): a dispatch site naming a bundled slot default ---
 
 test("rule (b): flags a bundled default named on a Skill-tool dispatch line", () => {
-  const r = runOnFixture("Invoke the `review` slot via the Skill tool (the default `faffter-noon-review` is a canonical name).\n");
+  const r = runOnFixture("Invoke the `review` slot via the Skill tool (the default `faffter-dark-adversarial-review` is a canonical name).\n");
   assert.ok(flagged(r));
-  assert.match(r.stdout, /"faffter-noon-review"/);
+  assert.match(r.stdout, /"faffter-dark-adversarial-review"/);
   assert.notEqual(r.status, 0);
 });
 
 test("rule (b): flags a bundled default named on a producer-subagent dispatch line", () => {
-  const r = runOnFixture("Dispatch the `spec` slot (default `faffter-noon-spec`) as a producer subagent.\n");
+  const r = runOnFixture("Dispatch the `spec` slot (default `faffter-dark-nlspec`) as a producer subagent.\n");
   assert.ok(flagged(r));
-  assert.match(r.stdout, /"faffter-noon-spec"/);
+  assert.match(r.stdout, /"faffter-dark-nlspec"/);
   assert.notEqual(r.status, 0);
 });
 
@@ -80,12 +80,12 @@ test("rule (b) negative: a compliant dispatch site naming no default passes clea
 });
 
 test("doc-mention negative: a Slots-table-style row is not a dispatch site", () => {
-  const r = runOnFixture("| `review` | `faffter-noon-review` | Pre-PR review inside faff-graft. |\n");
+  const r = runOnFixture("| `review` | `faffter-dark-adversarial-review` | Pre-PR review inside faff-graft. |\n");
   assert.equal(flagged(r), false, "a documentation table row must never flag");
 });
 
 test("doc-mention negative: plain narrative naming a default is not a dispatch site", () => {
-  const r = runOnFixture("The slot's default is `faffter-noon-review`; the review's own passes are that skill's concern.\n");
+  const r = runOnFixture("The slot's default is `faffter-dark-adversarial-review`; the review's own passes are that skill's concern.\n");
   assert.equal(flagged(r), false, "narrative prose must never flag");
 });
 
@@ -100,7 +100,7 @@ test("negative: an anchored line naming a non-default skill passes clean", () =>
 });
 
 test("negative: a backticked path token embedding a default name passes clean (exact-match only)", () => {
-  const r = runOnFixture("See its own self-review step (`faffter-noon-spec/SKILL.md`) via the Skill tool.\n");
+  const r = runOnFixture("See its own self-review step (`faffter-dark-nlspec/SKILL.md`) via the Skill tool.\n");
   assert.equal(flagged(r), false, "the token is a path, not an exact match to the bundled default literal");
 });
 

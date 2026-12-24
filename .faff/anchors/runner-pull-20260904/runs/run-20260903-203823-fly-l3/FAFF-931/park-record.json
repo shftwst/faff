@@ -1,0 +1,1 @@
+[{"issue_id":"FAFF-931","root_cause_class":"spec-quality-gap","timestamp":"2026-09-03T21:20:39Z","cause":"spec-review needs-human — QA critical born-verifiability gap (grade branch/fail-open fix untested) + architectural scope majors; QA lens parse-fault (config-fault) rolled the round to needs-human"}]

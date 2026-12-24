@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "run_id": "run-20260904-001053-beepboop-list-c26c98",
+  "issue": "FAFF-984",
+  "verified_at": "2026-09-04T01:17:29.485Z",
+  "merge_state_at_verification": "pre-merge",
+  "classification": "clean",
+  "paths": [],
+  "detail": "digest-verified — no diffs against the held manifest"
+}

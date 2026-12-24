@@ -1,6 +1,6 @@
-# Faff gateway reference — tracker
+# faff gateway reference for tracker
 
-> Part of the faff gateway. Read on demand by the skills whose lane consumes it (see each skill's load-line). Cross-references of the form `gateway → **Section**` resolve against the kernel and all references pooled.
+> Part of the faff gateway. Resolve cross-references across the kernel and the lane references.
 
 ### Tracker availability resolution
 
@@ -27,7 +27,7 @@ When `/faff-graft` starts a build it commits the spec into the repo so it ships 
 
 Every faff sub-skill that reads or writes the committed spec resolves the directory from this key, falling back to the default-resolution rule above when it's absent. The `faff config spec-docs-path [--create]` resolver applies this exact rule — sub-skills call it rather than re-deriving the path. References below to a default of `docs/specs/` are shorthand for that rule (i.e. `doc/specs/` when only `doc/` exists). Spec discovery globs `<spec-docs-path>/*-<issue-id>-*.md`.
 
-PRDs, PRDRs, ADRs, and spikes follow the same rule through `tracking.prd_docs_path`, `tracking.prdr_docs_path`, `tracking.adr_docs_path`, and `tracking.spike_docs_path`. Their resolver commands are `faff config prd-docs-path`, `prdr-docs-path`, `adr-docs-path`, and `spike-docs-path`. The default locations remain `docs/prd/`, `docs/prdr/`, `docs/adr/`, and `docs/spikes/`; a repository can opt into another structure without changing SuperDomestique's defaults for everyone else. A sixth key, `tracking.adr_superseded_docs_path` (resolver `faff config adr-superseded-docs-path`), sets where a superseded ADR lands; unset it defaults to the ADR directory itself (nothing relocates), and setting it to another directory is what moves a superseded ADR there.
+PRDs, PRDRs, ADRs, and spikes follow the same rule through `tracking.prd_docs_path`, `tracking.prdr_docs_path`, `tracking.adr_docs_path`, and `tracking.spike_docs_path`. Their resolver commands are `faff config prd-docs-path`, `prdr-docs-path`, `adr-docs-path`, and `spike-docs-path`. The default locations remain `docs/prd/`, `docs/prdr/`, `docs/adr/`, and `docs/spikes/`; a repository can opt into another structure without changing the defaults for other repositories. A sixth key, `tracking.adr_superseded_docs_path` (resolver `faff config adr-superseded-docs-path`), sets where a superseded ADR lands; unset it defaults to the ADR directory itself (nothing relocates), and setting it to another directory is what moves a superseded ADR there.
 
 
 ### Ignore cancelled and archived
@@ -128,4 +128,3 @@ Any faff sub-skill that asks "does this issue have a spec?" must check **all** o
 Never assume "no spec attached" without checking all three. Finding a spec in any location is a positive. When multiple sources exist, prefer the most recently modified one and note the discrepancy in the log.
 
 **A description is never a spec — no exceptions.** However clear, detailed, or well-defined a ticket's description is, it does not satisfy the spec gate and must be formalised into a spec via `/faff-prep` before any build. No faff sub-skill may offer to build straight from a description, skip prep because "the description is already clear," or treat well-defined requirements as a substitute for the spec. Well-defined is a reason prep will be *fast*, not a reason to skip it. The spec is the durable, reviewable artefact the build is gated on; the description is not.
-

@@ -1,10 +1,10 @@
 ---
 name: faff-tidy
-description: "Groom the backlog in both directions — find problems (dupes, vague tickets, stale blockers, dead weight), surface structural diagnostics (cycles, ghost-project pointers, repeat-parks, splittable specs), and promote ready issues to Todo. Trigger for: 'tidy' / 'clean up' / 'backlog' / 'groom' / 'mess'."
+description: "Tidy the backlog. Find duplicate, stale, blocked or unclear tickets, propose dependency fixes and identify work ready to start. Use for backlog review and clean-up."
 judgement_seam: dupe, vague, stale, superseded, splittable, chain-gap, resolved-elsewhere
 ---
 
-# Faff — Tidy
+# faff-tidy
 
 > **Next step:** `/faff-prep ISSUE-XX` to prep an issue · `/faff-graft ISSUE-XX` to start building an issue that's prepped
 
@@ -29,7 +29,7 @@ Tidy the backlog. Looks both ways in one pass:
 
 **Comments are mandatory in spec discovery.** Per the shared rule (gateway → **Spec discovery**, "Comments are not optional"), you **must** fetch each issue's comments via the configured tracker MCP before bucketing it for spec health or readiness. Descriptions-only classification is a **broken run** that mis-classifies the common case as "needs prep". If there are too many issues to comment-fetch individually, batch-fetch or scope the run smaller; never substitute description-only sampling, and never hedge with "comments not checked": complete the discovery and re-classify before reporting.
 
-**Methodology lens.** When a `methodology` slot is configured, tidy adds **bucket 7 (Methodology findings)** — surface-only, no auto-actions (display convention: gateway → **The `methodology` slot**).
+**Methodology lens.** For the resolved methodology, tidy adds **bucket 7 (Methodology findings)** — surface-only, no auto-actions (display convention: gateway → **The `methodology` slot**).
 
 ## Always pull fresh
 
@@ -86,7 +86,7 @@ An issue is ready when:
 
 **Methodology transport.** Every `methodology` named-output this pass requests — `pick-ordering`, `backlog-diagnostics`, `promotion-readiness`, `prdr-author` — is a **producer dispatch** (gateway → **Sibling-skill invocation → Producer dispatch**), resolving the `methodology` dispatch lane. Grain follows gateway → **The `methodology` slot → Transport**: tidy's read outputs ride **one batched dispatch per pass**, `prdr-author` dispatches per project; when tidy itself runs inside a subagent (a beep-boop pass), the invocation falls back **in-context** (single-level nesting).
 
-**Order ready issues via the configured methodology's `pick-ordering`** (gateway → **Ordering & judgement delegation**) — tidy states no ordering of its own; it renders the order the methodology returns (the thematic default supplies priority + chainable unlock value when no methodology is set). Present ready issues in that order so the human (or `/faff-beep-boop`) picks up the right thing first.
+**Order ready issues via the resolved methodology's `pick-ordering`** (gateway → **Ordering & judgement delegation**). Render that order for the operator or `/faff-beep-boop`.
 
 ### 3. Almost ready (flag)
 
@@ -102,7 +102,7 @@ For each, read the park reason from the tracker comment or `.faff/runs/<run-id>/
 
 ### 5. Structural diagnostics
 
-A separate pass that examines the **shape of the backlog itself**, not individual issues. This consumes the pass's single `backlog-diagnostics` result — requested **once** via the batched methodology dispatch (**Methodology transport** above; default `faffter-noon-methodology-thematic`), and shared with the surface-only pass (2a) below (one request, two consumers) — it detects the categories of structural problem and applies the mechanical fixes where the resolution is unambiguous. See that output for the full definitions and fix rules, and gateway → **Automation-routing verdict (fixed)** (the root-cause class enum) for the shared park-classification taxonomy it uses.
+A separate pass that examines the **shape of the backlog itself**, not individual issues. This consumes the pass's single `backlog-diagnostics` result — requested **once** via the batched methodology dispatch (**Methodology transport** above), and shared with the surface-only pass (2a) below (one request, two consumers) — it detects the categories of structural problem and applies the mechanical fixes where the resolution is unambiguous. See that output for the full definitions and fix rules, and gateway → **Automation-routing verdict (fixed)** (the root-cause class enum) for the shared park-classification taxonomy it uses.
 
 Categories detected:
 
@@ -189,7 +189,7 @@ Consume the **same** pass `backlog-diagnostics` result — the single batched re
 
 Each finding renders its full diagnosis (what's there / why it's a problem / what to do) as the methodology returns it. The 2b spec adds mechanical fixes (auto-rename, auto-split, auto-regroup, file gap issues).
 
-Output rendered in the new `### Methodology findings` section of tidy's output (see Output format below). Skip the entire bucket 7 if no `methodology` skill is configured.
+Output rendered in the new `### Methodology findings` section of tidy's output (see Output format below). Skip the entire bucket 7 if the methodology returns no findings.
 
 ### 8. State coherence (container status follows its children)
 
@@ -197,7 +197,7 @@ tidy is the **write counterpart to read-only `/faff-map`**: it owns the orchestr
 
 Decide each transition with the pure **`faff project-next`** predicate (gateway → resolving the `faff` executable; **no tracker access** — tidy supplies the rollup, the CLI returns the move). Per active **container** — a project, or a **parent issue** with sub-issues:
 
-**Capture (Tier-2 mint-and-silence, `FAFF_RUN_DIR`-guarded, issue `__run__`).** When a run dir is present (an L3 self-drain or an L4 run, never a standalone interactive tidy), run each container's consult as `eval "$(faff decision-capture decide --run <run> --issue __run__ --kernel project-next --export)" && faff project-next …` (each tool call is a fresh shell, so an export in a separate call never reaches the consult), so each container's in-kernel base carries a non-empty correlation_id and stops logging the empty-id note. This rollup has no single downstream action, so it emits **no** `decision-capture action` marker (it lands `action_uncaptured` by design). Follows the core-loop driver pattern; best-effort, never gates.
+**Capture (Tier-2 mint-and-silence, `FAFF_RUN_DIR`-guarded, issue `__run__`).** When a run dir is present (an ordinary automated self-drain or a lights-out run, never a standalone interactive tidy), run each container's consult as `eval "$(faff decision-capture decide --run <run> --issue __run__ --kernel project-next --export)" && faff project-next …` (each tool call is a fresh shell, so an export in a separate call never reaches the consult), so each container's in-kernel base carries a non-empty correlation_id and stops logging the empty-id note. This rollup has no single downstream action, so it emits **no** `decision-capture action` marker (it lands `action_uncaptured` by design). Follows the core-loop driver pattern; best-effort, never gates.
 
 1. **Build the child rollup** over the container's children (`containerParent` membership; **exclude cancelled/archived** per the shared rule): `total` = remaining children · `active` = In Progress + In Review · `done` = Done/Completed.
 2. **Map the container's native status → category**: `planned` (Backlog/Planned/Todo) · `started` (In Progress) · `completed` (Done) · `cancelled`.
@@ -215,7 +215,7 @@ v1.1 transitions (all the predicate ever emits): project → **In Progress** whe
 
 **Name-drift observability.** While building the rollup, also list any **live PRDR** whose `container` field matches no active project by name — log it (`container slug, live PRDR id`) for human review. A renamed project silently drops its has-dod signal and would otherwise flip Done via the no-DoD rule despite carrying a live, unevaluated DoD; this sweep makes that hazard observable, not auto-reconciled.
 
-**On-demand `prdr-author` (L3 propose-for-approval, interactive only).** A project with **no DoD/PRDR** (`--has-dod` would be absent — no PRDR record under it) is the grooming-time home for the **on-demand** authoring call-site (gateway → **The `methodology` slot**, `prdr-author`). When a `methodology` slot is configured, tidy **offers** to propose one: request the methodology's **`prdr-author`** with the project's `{outcome, child_specs, target}` (`target` resolves `explicit > inherited > methodology-default`), which writes the `AuthoredPrdr` via `faff prdr new --provenance loop --status Proposed`, then surface the proposed `## Definition of done` and gate — "Project <p> has no DoD. Propose one (target: <t>)? (propose / skip)". This is **advisory + human-gated**: on `propose`, tidy authors the `Proposed` PRDR and tells the human to ratify by running **`faff prdr accept <n>`** — the sole writer of `Status: Accepted`, which commits the record to a `prdr/…` landing branch for a small PR (tidy never self-Accepts and never a hand-edit — that is the human's gesture). A **pre-existing human-set DoD is never clobbered** (re-read first — gateway → **Manual changes are authoritative (`prdr-author`)**). **Autonomous tidy only lists DoD-less projects — it never proposes or admits** (admission is human-gated at L3; the L4 lights-out runner self-admits via `faff prdr admit`, not tidy). Skip the offer entirely when no methodology is configured **or** the configured methodology does not answer `prdr-author` (the Optional output's graceful degradation — gateway → **The `methodology` slot**): no proposal is made and the human authors the DoD directly.
+**On-demand `prdr-author` (proposal for approval, interactive only).** A project with **no DoD/PRDR** (`--has-dod` would be absent — no PRDR record under it) is the grooming-time home for the **on-demand** authoring call-site (gateway → **The `methodology` slot**, `prdr-author`). When a `methodology` slot is configured, tidy **offers** to propose one: request the methodology's **`prdr-author`** with the project's `{outcome, child_specs, target}` (`target` resolves `explicit > inherited > methodology-default`), which writes the `AuthoredPrdr` via `faff prdr new --provenance loop --status Proposed`, then surface the proposed `## Definition of done` and gate — "Project <p> has no DoD. Propose one (target: <t>)? (propose / skip)". This is **advisory + human-gated**: on `propose`, tidy authors the `Proposed` PRDR and tells the human to ratify by running **`faff prdr accept <n>`** — the sole writer of `Status: Accepted`, which commits the record to a `prdr/…` landing branch for a small PR (tidy never self-Accepts and never a hand-edit — that is the human's gesture). A **pre-existing human-set DoD is never clobbered** (re-read first — gateway → **Manual changes are authoritative (`prdr-author`)**). **Autonomous tidy only lists DoD-less projects — it never proposes or admits** (admission is human-gated in ordinary automation; the lights-out runner self-admits via `faff prdr admit`, not tidy). Skip the offer entirely when no methodology is configured **or** the configured methodology does not answer `prdr-author` (the Optional output's graceful degradation — gateway → **The `methodology` slot**): no proposal is made and the human authors the DoD directly.
 
 ## Output and chaining
 
@@ -325,6 +325,6 @@ Record each finding in `.faff/logs/YYYY-MM-DD/HHMMSS-tidy.md` with the issue id,
 - **Comments are mandatory** in spec discovery (gateway → **Spec discovery**): fetch them before classifying; descriptions-only is invalid output.
 - Spec health is **not just** does-a-spec-exist; it includes scanning post-spec comments for challenges, resolutions, and context. Challenges/resolutions → "Challenged" → re-prep, not ready. Context-only → "Context-pending" → low-priority annotate-into-spec, doesn't block build.
 - Labels are `/faff-prep`'s job. Tidy never proposes them.
-- Promotion order = readiness gate → the configured methodology's `pick-ordering` (the thematic default orders by priority → chainable unlock value; gateway → **Ordering & judgement delegation**)
+- Promotion order = readiness gate → the configured methodology's `pick-ordering` (gateway → **Ordering & judgement delegation**)
 - The same methodology `pick-ordering` orders the "Stuck in prep — needs human decision" bucket — surface the highest-leverage parks first
-- When a `methodology` slot is configured, tidy adds bucket 7 (Methodology findings) — surface-only in 2a (no mechanical fixes); 2b adds them.
+- For the resolved methodology, tidy adds bucket 7 (Methodology findings) — surface-only in 2a (no mechanical fixes); 2b adds them.

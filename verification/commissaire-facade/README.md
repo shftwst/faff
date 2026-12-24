@@ -1,114 +1,74 @@
-# Commissaire facade schema reference
+# Commissaire record reference
 
-A versioned, in-repo description of the `schema:3` records **Commissaire's facade** writes
-into a run's `declared-effects.jsonl` — the split-key transparency-log records a reuser builds
-against when they embed Commissaire as a standalone governance layer, without reading its
-source.
+Use this reference to read `schema:3` entries in `declared-effects.jsonl`.
+For a working example, [try a denial and a grant](../../docs/guide/commissaire-tutorial.md).
+For an existing script, [connect a protected action](../../docs/guide/commissaire-reuse.md).
 
-Commissaire is the governance system within **SuperDomestique (formerly known as `faff`)**;
-`commissaire` / `faff` are the literal CLI and path identifiers a builder types. The standalone
-model — a producer that HMACs its own claims, a governor that Ed25519-signs decisions, one
-append-only hash-chained ledger — is framed in
-[positioning-and-language.md](../../docs/concept/positioning-and-language.md); this directory is
-the **citable schema** for the object grammar that framing describes.
+## What can be verified
 
-The **code stays the enforcement**
-([`bin/lib/commissaire.js`](../../plugin/skills/faff/bin/lib/commissaire.js),
-[`bin/lib/decision-policy.js`](../../plugin/skills/faff/bin/lib/decision-policy.js),
-[`bin/lib/effects.js`](../../plugin/skills/faff/bin/lib/effects.js), the `commissaire` CLI); this
-directory is the citable description of what that code already produces and reads. A divergence
-between a schema here and a validator is a **spec bug**, caught by the CI harness
-([`test/commissaire-facade-spec.test.mjs`](../../test/commissaire-facade-spec.test.mjs)), never a
-licence to relax the code.
+Commissaire is the governance subsystem of faff. A producer authenticates
+its claims with an HMAC. A governor signs decisions with Ed25519. The log
+links records with hashes.
 
-## Sibling to the evidence spec
+| Question | Reference |
+|---|---|
+| What does each entry contain? | [Record kinds and examples](v0.3/records.md) |
+| Which files are secret? | [Producer and governor keys](v0.3/keypair.md) |
+| What can a reader verify offline? | [Verification rules](v0.3/conformance.md) |
+| How do I check who signed? | [Verify run evidence](../../docs/guide/verify-run-evidence.md) |
+| Where are the JSON schemas? | [Current schemas](v0.3/schema/) |
 
-This spec is a **sibling** of [`verification/evidence/`](../evidence/), not a version of it.
-They serve different readers and hold **opposite** trust postures:
+`commissaire audit verify` can check public signatures without the
+governor's secret. Producer authentication needs the corresponding secret.
+A signature by itself cannot establish who controlled the key, whether
+an action bypassed the caller or whether the change worked.
 
-- **evidence spec** — documents faff's own flight-recorder artifacts for an auditor of faff
-  runs; artifacts are **emitter-authored** and signing is explicitly out of scope.
-- **facade spec** (here) — documents the `schema:3` records for a reuser embedding Commissaire;
-  records are **signature/HMAC-verified and forgery-resistant**, replayable secret-free via
-  `audit verify`.
-
-Folding the facade records into the evidence spec would invert that spec's own conformance
-statement, so they stay siblings and cross-link. See [`v0.3/conformance.md`](v0.3/conformance.md).
+The [factory evidence reference](../evidence/README.md) describes the
+other files a run can leave, including the ledger and checklist. Their
+shape alone establishes no authorship.
 
 ## Versions
 
-| Version | Status | What it covers |
+| Version | Status | How to recognize a record |
 |---|---|---|
-| [`v0.3/`](v0.3/) | current | The same records with the conclusion kind renamed `accepted_under_contract` → `conformed_to_contract` (FAFF-1221), and the rule for reading a ledger that holds v0.1, v0.2 and v0.3 records. |
-| [`v0.2/`](v0.2/) | frozen | The same records with the envelope's work-unit key renamed `issue` → `unit_id` (FAFF-1167), the `invalid-unit-key` deny reason, the `rejected-unit-key` reconcile escape, and the rule for reading a ledger that holds both versions. The read shape for `unit_id`-keyed conclusions written before FAFF-1221, which carry `accepted_under_contract`. |
-| [`v0.1/`](v0.1/) | frozen | The `schema:3` facade records — the common envelope, `admission`, the `EffectDescriptor`, the declare/observe claim, `effect-decision-request`, `effect-decision-verdict`, the `reconcile` detection output, and `accepted_under_contract` — plus the on-disk governor/producer keypair model. The read shape for records written before the rename, which carry `issue`. |
+| [v0.3](v0.3/records.md) | Current | Uses `unit_id`. The conclusion is `conformed_to_contract`. |
+| [v0.2](v0.2/records.md) | Frozen | A `unit_id` conclusion named `accepted_under_contract` uses this schema. |
+| [v0.1](v0.1/records.md) | Frozen | Uses `issue` for the unit of work. |
 
-## Layout
-
-```
-v0.3/                (v0.2/ has the same layout; v0.1/ too, without the source ledger)
-  records.md        — every record kind (Purpose / Location / Producer / Consumer / Schema / Integrity / Example),
-                      plus "Reading v0.1, v0.2 and v0.3 records"
-  keypair.md        — the on-disk governor/producer custody files
-  conformance.md    — the facade's posture; the audit verify contract; drift note; version binding
-  schema/*.schema.json           — Draft 2020-12, $id: faff/commissaire-facade/v0.3/<name>
-  schema/examples/*.example.json — carried from a real run (see the example-sourcing note)
-  schema/examples/source-run.declared-effects.jsonl — that run's whole ledger
-```
+For a mixed log, use the [reading rules](v0.3/records.md). Preserve the
+original bytes when verifying an earlier record. The version of this
+reference is independent of the faff release and the record's `schema` field.
 
 ## Schema authoring rules
 
-- Draft 2020-12, `$id: faff/commissaire-facade/<version>/<name>`.
-- **One source per fact.** Enums (`kind_of_entry`, the deny reasons, `EFFECT_KINDS`) **mirror**
-  the closed vocabularies in `bin/lib/commissaire.js` (`KIND_AUTHOR`, `DECISION_VERDICTS`),
-  `bin/lib/decision-policy.js` (`evaluateDecisionRequest`) and `bin/lib/effects.js`
-  (`EFFECT_KINDS`, `computeEscapes`) — never redefined. Record shapes and split-key prose are **cited** from
-  [`docs/guide/cli.md`](../../docs/guide/cli.md) and
-  [ADR-0123](../../records/adr/0123-commissaire-cli-is-a-noun-verb-object-grammar-grammar-first.md),
-  never copied.
-- Schemas are validated by the shared subset checker
-  [`validate-schema.mjs`](../../plugin/skills/faff/contracts/validate-schema.mjs) — it supports
-  `type`, `required`, `properties`, `enum`, `additionalProperties`, `items`. Conditional rules
-  (the author-keyed authenticator) are stated in prose and guarded by the CI test.
+- Use JSON Schema Draft 2020-12. Use `faff/commissaire-facade/<version>/<name>`
+  for `$id`.
+- Match the record kinds and decisions in [Commissaire](../../plugin/skills/faff/bin/lib/commissaire.js),
+  the reasons in [decision policy](../../plugin/skills/faff/bin/lib/decision-policy.js)
+  and the actions in [effects](../../plugin/skills/faff/bin/lib/effects.js).
+- The [schema validator](../../plugin/skills/faff/contracts/validate-schema.mjs)
+  checks the supported keywords. The [reference tests](../../test/commissaire-facade-spec.test.mjs)
+  also check rules such as which authenticator the author must use. Update
+  the reference if it disagrees with the enforcing code.
 
-## Example-sourcing
+## Example sources
 
-**v0.3** examples come from one governed run of the FAFF-360 harness against a driver checkout at
-`ec676cfc` (the FAFF-1221 merge), `run-20261014-130122-graft-DEMO-1`, whose unit and producer are
-the demonstration identifiers `DEMO-1` and `bare-claude`. The run's whole ledger ships beside the
-examples, and the CI test checks each record example against it. The keypair examples redact `sk`,
-`master_secret` and `key_hex`, and both `reconcile` examples are generated in scratch runs at
-`ec676cfc`: one from a forced escape, one from a planted dual-key record. `ec676cfc` predates
-FAFF-1225; the conclusion record's shape did not change there, and the example meets FAFF-1225's
-rule. Details: [`v0.3/records.md`](v0.3/records.md#example-sourcing).
+| Version | Source and limits |
+|---|---|
+| [v0.3](v0.3/records.md#example-sourcing) | Demonstration run at `ec676cfc`. The source ledger is included. The two reconciliation examples use separate runs with an escape or a record containing both keys. |
+| [v0.2](v0.2/records.md#example-sourcing) | Demonstration run at `475c0362`. Includes the source ledger and separately generated reconciliation results. |
+| [v0.1](v0.1/records.md) | Earlier factory run. Reconciliation output comes from a separate example with an undeclared action. |
 
-**v0.2** examples come from one governed run of the FAFF-360 harness against a driver checkout at
-`475c0362` (the FAFF-1167 merge), `run-20261005-063237-graft-DEMO-1`. The run's whole ledger ships
-beside the examples, and the CI test checks each record example against it. The keypair examples
-redact `sk`, `master_secret` and `key_hex`, and both `reconcile` examples are generated: one from a
-forced escape, one from a planted dual-key record. Details:
-[`v0.2/records.md`](v0.2/records.md#example-sourcing).
-
-**v0.1** examples are **byte-sourced from a real governed run**
-(`.faff/runs/run-20260927-182054-graft-FAFF-1138`) for every kind a normal governed run emits:
-`admission`, `declare`/`observe`, `effect-decision-request`, `effect-decision-verdict`,
-`accepted_under_contract` (and the derived `EffectDescriptor` / envelope). Two exceptions,
-labelled where they appear:
-
-- **`reconcile`** is escape-only — a normal run emits none. Its example was **generated under a
-  forced escape** (observe an undeclared effect, then `effect reconcile`), not captured from a
-  normal run. And note: `effect reconcile` prints to stdout; it does **not** append a ledger
-  record (see [`v0.1/records.md`](v0.1/records.md)).
-- **Keypair secrets** (`sk`, `master_secret`, `key_hex`) are **redacted** for publication; the
-  public fields are real. See [`v0.1/keypair.md`](v0.1/keypair.md).
+Published key examples redact `sk`, `master_secret` and `key_hex`.
+`effect reconcile` prints its result to standard output without appending
+a log entry.
 
 ## Versioning policy
 
-The spec version is independent of faff's release version and of the per-record `schema:`
-field. Pre-1.0: every change to a documented shape bumps the minor (`v0.2`, …) with a dated
-changelog entry; published version directories are immutable once landed. The CI test validates
-point-in-time examples, not future live output — a later shape change is not auto-re-flagged, so
-it must bump the version and re-carry the examples.
+Before 1.0, a change to a documented shape requires a new minor version,
+fresh examples and a dated changelog entry. Keep published version
+directories immutable. The tests validate the saved examples at each
+revision. They cannot detect every future change to a writer.
 
 ## Changelog
 

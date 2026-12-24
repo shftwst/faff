@@ -48,7 +48,7 @@ The agile-delivery lens checks sizing (split independent concerns or merge insep
 
 ## Spec contract
 
-Every fresh or refreshed spec must satisfy gateway **Spec readiness (fixed)**: decision markers (`**Chosen:**` / `**Punt:**` / `**Assumes:**`) and their rules, skimmable-not-coded style, confidence and provenance. Pass that contract and its JSON example to the producer; stage before attach. "Spec contract" below means this producer-emitted, consumer-parsed contract.
+Every fresh or refreshed spec must satisfy gateway **Spec readiness (fixed)**: decision markers (`**Chosen:**` / `**Punt:**` / `**Assumes:**`) and their rules, skimmable-not-coded style, confidence and provenance. Pass that contract and its JSON example to the producer; stage before attach.
 
 **Validation.** `faff prep attach` folds the producer's single `faff-contract:spec-readiness` block with stamped `provenance_present`. On `needs-judgement:no-readiness-block`, extract `{ confidence, decisions }` from the spec to JSON and restage with `--extraction <file>`. Autonomous `invalid` parks; interactive prep fixes the violations and restages.
 
@@ -66,7 +66,7 @@ Every fresh or refreshed spec must satisfy gateway **Spec readiness (fixed)**: d
 | Token | Action |
 |---|---|
 | `ready-to-post` | Post exact `post_body`, including its final newline (read `body_path` if clipped or absent). Confirm the comment ID |
-| `attached` | Continue (git-only: `.faff/specs/<ISSUE>.md` is written and the marker closed) |
+| `attached` | For `output_files` remove both scratch files and their empty directory now. Review the retained copy in `.faff/`: `specs/<ISSUE>.md` (git-only) or `prep/<ISSUE>.confirmed.md` (tracker) |
 | `invalid` | Interactive: add the missing markers named in `violations` and stage again. Autonomous: park, then the park protocol |
 | `needs-judgement:no-readiness-block` | The absent-block fallback above, then stage again with `--extraction` |
 | `needs-judgement:git-only-marker-parked` | Run the git-only Unpark contract first; never strip the park by hand |
@@ -252,21 +252,21 @@ After finalising the spec and before its next-step offer, reconcile intent at Sc
 
 ## Prep Gate
 
-`/faff-graft` requires a spec to exist on the issue before implementation can start. That's the only gate — one artifact.
+Graft requires an attached spec before implementation.
 
 ## Artifact lifecycle
 
-Attach each spec as soon as it is produced or revised. In tracker mode its comment is the source of truth until build. In git-only mode use the gitignored spec store below. Prep commits nothing.
-
-Graft's first feature-branch commit places the spec at `<spec-docs-path>/YYYY-MM-DD-<issue>-<name>-design.md` (default directory `docs/specs/`, gateway → **Spec docs location**). It ships with the PR and remains on main as the design record.
+Attach drafts and revisions immediately. The tracker comment or gitignored store is authoritative until build. Prep commits nothing. Graft first commits the spec to `<spec-docs-path>/YYYY-MM-DD-<issue>-<name>-design.md` (default `docs/specs/`, gateway → **Spec docs location**). It lands with the PR as the design record on main.
 
 ### Delegated skill output handling
 
-Gateway → **Producer dispatch**: pass issue, findings and spec contract. When ready: `faff dispatch prepare-producer spec --open-marker <ISSUE>`. Add `--shared-spec-files` for writable shared Agents. Close `open_marker` on return, never reopen it. In-context: only `--in-context`.
+Gateway → **Producer dispatch** with issue, findings and spec contract. If nested, run `faff dispatch prepare-producer spec --in-context`. For ready Agents run `faff dispatch prepare-producer spec --open-marker <ISSUE> --shared-spec-files`. Omit `--shared-spec-files` for isolated or read-only Agents.
 
-With `output_files`, the worker writes the complete spec to `spec` and findings with resolutions, clean review or authorised exemption to `review`. Return only `{"status":"written"}` or `{"status":"blocked","reason":"..."}`. On new `written` run `test -s "$spec" && test -s "$review" && (test -z "$prep_log" || cat -- "$review" >> "$prep_log")` before staging. Stop on failure. Read review only to resolve findings. Remove both files and directory after use.
+With `output_files` require the Agent to invoke `occupant`, write the full spec to `spec` and findings + resolutions, clean review or authorised exemption to `review`. Return only `{"status":"written"}` or `{"status":"blocked","reason":"..."}`.
 
-Else log findings if `prep_log` is set and stage the occupant's file or body.
+On every return first run `faff inflightcheck --close --key "$open_marker"` if set. Never reopen. On new `written` chain `test -s "$spec" && test -s "$review" && (test -z "$prep_log" || cat -- "$review" >> "$prep_log")` with staging `--spec "$spec"`. Stop on failure. Print neither file. Read review only for findings.
+
+Without `output_files` log findings to `prep_log` if set. Stage file or body.
 
 ## Scenarios
 

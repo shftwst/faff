@@ -1018,7 +1018,7 @@ function authorDiagnosticsForDraft(specText) {
   }
   const filingCandidates = [];
   for (const [index, text] of doneTexts.entries()) {
-    if (/\b(?:follow[- ]?up|separate|child) (?:tickets?|issues?)\b/i.test(text) &&
+    if (/\b(?:follow[- ]?(?:up|on)(?: [\w-]+)?|separate|child) (?:tickets?|issues?)\b/i.test(text) &&
         /\b(?:file[ds]?|filing|create[ds]?|creation|exists?|record(?:s|ed)?)\b/i.test(text)) {
       filingCandidates.push(index + 1);
     }

@@ -616,3 +616,22 @@ test("author feedback ignores follow-up prose outside DONE and unrelated checks"
     "\n## Follow-up tickets\n- [ ] File a child issue for batch support.\n";
   assert.deepEqual(verdict(run(["--author-diagnostics"], draft)), { major: [], notes: [] });
 });
+
+test("filing feedback reads follow-on wording and one word between the qualifier and the noun", () => {
+  const draft = s0Plus(
+    "A follow-on ticket is filed for the batch path.",
+    "The reader MUST parse nested records.",
+    "A follow-up tracker issue exists for the writer work.",
+  );
+  const result = verdict(run(["--author-diagnostics"], draft));
+  assert.deepEqual(result.filing_candidates, [3, 5]);
+  assert.deepEqual(result.major, []);
+});
+
+test("filing feedback needs both a ticket noun and a filing verb", () => {
+  const draft = s0Plus(
+    "The follow-up ticket link is shown in the footer.",
+    "The child process issues one request and the file is created.",
+  );
+  assert.deepEqual(verdict(run(["--author-diagnostics"], draft)), { major: [], notes: [] });
+});

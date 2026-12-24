@@ -118,7 +118,10 @@ SHF-40 → {SHF-41, SHF-42}           (2 downstream; both unblock immediately)
 
 **Build queue (verdicts admitted: `fire-and-forget` + `likely-fire`).** Renders as the queue partition grid (`rendering_adaptor` slot, default `faffidavit-rendering` — form (c)). Independents are ordered per the configured methodology's `pick-ordering` (gateway → **Ordering & judgement delegation**). Collision groups are serialised within themselves and placed by their lead issue's position in that same `pick-ordering`.
 
-**Needs your call before automation can pick up.** Renders the four non-admitted verdicts in this order: `needs-decision-first`, `gap-blocked`, `circular-blocked`, `repeat-parked`. Each issue carries the synthesis gloss + a one-line diagnosis (the Punt being asked, the named gap, the cycle visualised, or the repeat-park count and root-cause class). `needs-decision-first` has **two causes** — name which one in the diagnosis: a spec `**Punt:**` (show the decision being asked), or a retained `confidence: medium` rating (prep attached the spec for review rather than auto-building — show the rating explicitly and the area the spec was thin on). A medium-confidence spec with no open punt would otherwise render with an empty diagnosis; surfacing the rating is the whole point — it tells the human "give this a once-over" even when there's no single decision to make. **Group `needs-decision-first` by the punt's `(decides: <owner>)` tag** (gateway → Spec readiness → Punt ownership) so each reader sees their own decision queue: closed-vocab tokens (`architecture`, `product`, `qa`, `security`) alphabetically, then free-form handles alphabetically, then `(unowned)` last; within each group preserve the methodology `pick-ordering`. Untagged punts, `any`-tagged punts, and retained `confidence: medium` items fall into `(unowned)`; an issue carrying multiple punts that span different owners repeats under each relevant group, showing the specific punt for that group. `repeat-parked` ⚠ is rendered prominently — pattern parks are the strongest signal the human needs to act.
+**Needs your call before automation can pick up.** Render non-admitted verdicts in order. Give each issue its synthesis gloss and one-line diagnosis:
+
+- `needs-decision-first`: show the specific spec Punt, or the retained `confidence: medium` rating and thin area even when there is no Punt. Group by `(decides: <owner>)`: closed owners alphabetically (architecture, product, qa, security), then free-form handles alphabetically, then `(unowned)` for untagged, `any` or medium-confidence items. Preserve methodology order within a group. Repeat a multi-owner issue under each owner with that owner's specific Punt.
+- `gap-blocked`: name the missing work. `circular-blocked`: visualise the cycle. `repeat-parked` ⚠: prominently show the park count and root-cause class.
 
 **Prep queue (drained by default `/faff-beep-boop` full pipeline).** Backlog/pre-Todo issues unblocked (or blocked only by in-queue work), with no discoverable spec or a stale/superseded spec flagged by tidy. List as flat bullets — no conflict analysis needed at prep stage. Apply the synthesis contract for the gloss.
 
@@ -225,21 +228,12 @@ Ordered by the configured methodology's `pick-ordering`. Items freshly unblocked
 
 ### Methodology findings (rendered only when a methodology skill is configured)
 
-WIP at 2 (cap 3). Below cap — recommending one new start.
-
-Sequencing: current order would ship value at week 6. Value-aware ordering (ISSUE-A → ISSUE-B first) would ship at week 3. ISSUE-X (currently first) creates no standalone value; ISSUE-A unlocks the same downstream and ships value itself.
-
-Workstream "Bugs Q2" is activity-named — sequencing inside it has no shared outcome. Consider regrouping by user-facing change.
-
-(more in /faff-tidy)
+[WIP/cap, optional sequencing diagnosis, up to two severity-ordered structural findings. If more, “(more in /faff-tidy)”.]
 
 ### Heads up
-- Repeat-park ⚠: ISSUE-VV  [gloss] — parked 4 runs same root cause; demoted to Backlog (decide via /faff-prep --refresh)
-- Orphaned + repeat-parked ⚠: ISSUE-ZZ  [gloss] — parent project cancelled; parked 3 times; is this still wanted?
-- Chain gap ⚠ (sub-ticket): ISSUE-AA  [gloss] — umbrella In Progress; spec enumerates 8 deliverables, 3 covered (2 PRs direct + 1 carved sub-ticket), 5 un-ticketed. No actionable next-step sub-ticket — /faff-graft can't advance it. (auto-carves the missing sub-tickets at default appetite; low appetite surfaces them to file.)
-- Chain gap ⚠ (upstream): ISSUE-CC  [gloss] — spec assumes "auth refresh has shipped" prereq, but no ticket exists for that work. (auto-files the prereq + blocker link at default appetite; low appetite offers "file gap issue".)
-- Chain gap ⚠ (peer): ISSUE-EE  [gloss] — spec references "consumer-side changes in billing-events service", no peer ticket in workstream. (auto-files the peer at default appetite; low appetite offers "file gap issue".)
-- [Any risks, approaching deadlines, or flags]
+- Repeat-park ⚠: ISSUE-VV [gloss] — count, cause and action (e.g. demoted; refresh spec). Flag orphaned issues and ask whether still wanted.
+- Chain gap ⚠ (sub-ticket/upstream/downstream/peer): ISSUE-AA [gloss] — missing deliverable and impact. Default appetite auto-carves missing sub-tickets or files prerequisites/peers and their links; low appetite offers filing.
+- [Other risks, deadlines or flags.]
 
 ### Automation preview — fire `/faff-beep-boop`?
 
@@ -259,22 +253,11 @@ Workstream "Bugs Q2" is activity-named — sequencing inside it has no shared ou
 **Needs your call before automation can pick up:**
 
   needs-decision-first
-    (architecture)
-      ISSUE-ZZ  [synthesis gloss] — Punt in spec: [decision asked] (decide in N min)
-    (product)
-      ISSUE-PP  [synthesis gloss] — Punt in spec: cron vs queue-driven send
-    (unowned)
-      ISSUE-YY  [synthesis gloss] — Punt in spec: pino vs winston (no decides: tag)
-      ISSUE-QQ  [synthesis gloss] — confidence: medium (spec thin on [area]); prep attached for review
-
-  gap-blocked
-    ISSUE-WW  [synthesis gloss] — spec assumes [named gap]; [recommended fix]
-
-  circular-blocked
-    ISSUE-AA  [synthesis gloss] — sits in cycle [AA → BB → CC → AA]; recommend [break-edge]
-
-  repeat-parked ⚠
-    ISSUE-VV  [synthesis gloss] (parked N runs with same root cause: [class]). Decide.
+    (architecture) ISSUE-ZZ [gloss] — Punt: [decision]
+    (unowned)      ISSUE-QQ [gloss] — confidence: medium; thin on [area]
+  gap-blocked      ISSUE-WW [gloss] — [missing work; fix]
+  circular-blocked ISSUE-AA [gloss] — AA → BB → CC → AA; [edge to break]
+  repeat-parked ⚠  ISSUE-VV [gloss] — [N parks; same cause]
 
 **Prep queue** (N candidates, drained by default `/faff-beep-boop`)
 - ISSUE-ZZ  [synthesis gloss] — [no spec | stale spec | superseded spec]

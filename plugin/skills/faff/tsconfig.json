@@ -106,6 +106,7 @@
     "bin/lib/ac-tool-evidence.ts",
     "bin/lib/ac-verification-policy.ts",
     "bin/lib/pr-narrative-evidence.ts",
-    "bin/lib/verification-assessment.ts"
+    "bin/lib/verification-assessment.ts",
+    "bin/lib/spec-review-admission.ts"
   ]
 }

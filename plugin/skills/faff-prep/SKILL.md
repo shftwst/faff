@@ -262,11 +262,11 @@ Graft's first feature-branch commit places the spec at `<spec-docs-path>/YYYY-MM
 
 ### Delegated skill output handling
 
-Run `faff dispatch prepare-producer spec`, adding `--shared-spec-files` when a writable Agent shares prep's filesystem. Pass the issue, explore findings and spec contract through gateway → **Producer dispatch**.
+Gateway → **Producer dispatch**: pass issue, findings and spec contract. When ready: `faff dispatch prepare-producer spec --open-marker <ISSUE>`. Add `--shared-spec-files` for writable shared Agents. Close `open_marker` on return, never reopen it. In-context: only `--in-context`.
 
-With `output_files`, have the worker write the complete spec to `spec` and its findings with resolutions, clean review or authorised exemption to `review`. It returns only `{"status":"written"}` or `{"status":"blocked","reason":"..."}`. On each new `written` receipt run `test -s "$spec" && test -s "$review" && (test -z "$prep_log" || cat -- "$review" >> "$prep_log")` before staging. Consult the review only to resolve a finding. Stop on any failure. Remove both files and their directory after use.
+With `output_files`, the worker writes the complete spec to `spec` and findings with resolutions, clean review or authorised exemption to `review`. Return only `{"status":"written"}` or `{"status":"blocked","reason":"..."}`. On new `written` run `test -s "$spec" && test -s "$review" && (test -z "$prep_log" || cat -- "$review" >> "$prep_log")` before staging. Stop on failure. Read review only to resolve findings. Remove both files and directory after use.
 
-Without shared files, log the returned findings when `prep_log` is set and stage the occupant's file or body.
+Else log findings if `prep_log` is set and stage the occupant's file or body.
 
 ## Scenarios
 

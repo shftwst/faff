@@ -145,6 +145,16 @@ function runIsHeld(ledger, nowMs, env) {
   return true;                                       // running + fresh heartbeat → held (pid not consulted)
 }
 
+// A scheduler reserves the ID before run open mints the ledger. Only these
+// completion checks may use it as a directory before the run is inherited.
+// Match init-self-drain's ID rules and keep explicit pointers authoritative.
+function reservedCheckDir(env, root) {
+  const id = env.FAFF_SELF_DRAIN_ID;
+  if (env.FAFF_RUN_DIR || !id || id !== env.FAFF_SESSION_ID ||
+      !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) || id.includes("..")) return null;
+  return path.resolve(root || findRoot(), ".faff", "runs", id);
+}
+
 function resolveRunDir(arg) {
   if (arg) return fs.existsSync(path.join(arg, "run-ledger.json")) ? arg : null;
   return latestRunDir(findRoot());
@@ -216,9 +226,11 @@ function cmdRuncheck(args) {
   // never crash on filesystem churn. Hook mode: silent, as if no run exists
   // (parity with the parse-error → silent rule below). CLI mode: loud fault
   // (parity with the missing/malformed-ledger handling below).
-  let runDir;
+  let runDir, env = process.env;
   try {
-    runDir = resolveRunDir(positional[0]);
+    const reserved = hook && reservedCheckDir(env);
+    if (reserved) env = { ...env, FAFF_RUN_DIR: reserved };
+    runDir = resolveRunDir(positional[0] || reserved);
   } catch (e) {
     if (hook) return 0;
     process.stderr.write(`runcheck: run-dir resolution failed: ${e.message}\n`);
@@ -235,7 +247,7 @@ function cmdRuncheck(args) {
       // by the content-independent FAFF_RUN_DIR env pointer. An OWNED corrupt ledger hard-blocks (the
       // block PAYLOAD on stdout + exit 0 is the Stop-hook block mechanism, parity with the block path
       // below); a foreign/unprovable one stays silent, byte-identical to before.
-      if (ownedByEnvPointer(runDir, process.env)) {
+      if (ownedByEnvPointer(runDir, env)) {
         console.log(JSON.stringify({ decision: "block", reason: malformedOwnedReason(runDir) }));
         return 0;
       }
@@ -246,7 +258,7 @@ function cmdRuncheck(args) {
     // stays filesystem-free; this is the one read of the file for this seam.
     overlayHeartbeat(ledger, readHeartbeatFile(runDir));
     const recover = !!parsed.values["--recover"];
-    const decision = runcheckHookDecision(ledger, runDir, Date.now(), process.env, { recover });
+    const decision = runcheckHookDecision(ledger, runDir, Date.now(), env, { recover });
     if (decision.block) console.log(JSON.stringify({ decision: "block", reason: decision.reason }));
     // FAFF-235: foreign + not-held → a one-line, NON-BLOCKING notice on stderr (never the
     // block payload), so a genuinely-abandoned foreign run is still surfaced without making
@@ -390,4 +402,4 @@ function runcheckSelftest() {
 }
 
 
-module.exports = { RUNCHECK_NOW, RUNCHECK_RUN_DIR, RUNCHECK_SELFTEST_CASES, RUN_HEARTBEAT_STALE_SECS_DEFAULT, TERMINAL_STATES, auditLedger, auditRun, cmdRuncheck, hbAgo, heartbeatStaleSecs, malformedOwnedReason, ownedByEnvPointer, resolveRunDir, runIsHeld, runIsOwned, runcheckHookDecision, runcheckReason, runcheckSelftest };
+module.exports = { RUNCHECK_NOW, RUNCHECK_RUN_DIR, RUNCHECK_SELFTEST_CASES, RUN_HEARTBEAT_STALE_SECS_DEFAULT, TERMINAL_STATES, auditLedger, auditRun, cmdRuncheck, hbAgo, heartbeatStaleSecs, malformedOwnedReason, ownedByEnvPointer, reservedCheckDir, resolveRunDir, runIsHeld, runIsOwned, runcheckHookDecision, runcheckReason, runcheckSelftest };

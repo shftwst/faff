@@ -28,7 +28,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { overlayHeartbeat, readHeartbeatFile } = require("./heartbeat");
-const { runIsHeld } = require("./runcheck");
+const { reservedCheckDir, runIsHeld } = require("./runcheck");
 const { findRoot, readLedger, RUN_HEARTBEAT_STALE_SECS_DEFAULT } = require("./shared-infra");
 
 // The dispatch key is used verbatim as the marker's file basename, so it is
@@ -256,6 +256,8 @@ function cmdInflightcheck(args, env = process.env) {
   if (errors.length) return usageError(errors, "usage: faff inflightcheck (--open --key K [--describe T] | --close --key K | --hook | --list | --json) [--recover] [--root DIR]");
   const get = (f) => (values[f] === undefined ? null : values[f]);
   const root = get("--root") || findRoot();
+  const reserved = reservedCheckDir(env, root);
+  if (reserved) env = { ...env, FAFF_RUN_DIR: reserved };
   const key = get("--key");
 
   // --open: write the per-dispatch marker under this session's owner-scope.
@@ -289,7 +291,7 @@ function cmdInflightcheck(args, env = process.env) {
 
   if (values["--hook"]) {
     const recover = !!values["--recover"];
-    const d = inflightHookDecision(markers, Date.now(), process.env, { recover });
+    const d = inflightHookDecision(markers, Date.now(), env, { recover });
     // Sweep first — remove each corpse and surface a non-blocking notice, so an
     // orphaned owned marker can never wedge turn-end indefinitely.
     for (const s of d.sweep) {
@@ -308,7 +310,7 @@ function cmdInflightcheck(args, env = process.env) {
 
   // Plain / --json report (owned-marker scan; not a hook payload). Reports every
   // marker THIS session owns that is still open, mirroring runcheck/prepcheck's CLI mode.
-  const thisScope = resolveOwnerScope(process.env);
+  const thisScope = resolveOwnerScope(env);
   const openOwned = [...new Set(markers.filter((m) => m.scope === thisScope).map((m) => m.key))].sort();
   if (values["--json"] || values["--list"]) {
     console.log(JSON.stringify({ scope: thisScope, open: openOwned, scanned: markers.length }, null, 2));

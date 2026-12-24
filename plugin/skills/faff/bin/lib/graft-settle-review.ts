@@ -1,0 +1,82 @@
+// === region:factory — graft-settle-review — validate a settled return before recording evidence ===
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+const { withFileLock } = require("./fs-lock");
+const { parseArgs, usageError } = require("./argv");
+const { reviewVerdictInput } = require("./review-vocab");
+const { contractReviewVerdict } = require("./contract-defs-review");
+const { runWriter, recordReviewRound, writeCollatedReviewVerdict, WriterFault, SchemaUnavailable } = require("./evidence");
+
+const label = "faff graft settle-review";
+export const SETTLE_REVIEW_USAGE = "usage: faff graft settle-review --run-dir DIR --issue ID --round N < verdict.json";
+
+// Only settled review outside dialogue comes here. Dialogue and judge receipts have their own
+// recorders. Never let a malformed input become the contract's fallback signal.
+function outsideDialogue(input: unknown, secrets: string[]): input is Record<string, unknown> {
+  if (input === null || typeof input !== "object" || Array.isArray(input)) return false;
+  if ("receipt" in input || "author_replies" in input || "admitted_by" in input) return false;
+  if (!("escalated_criticals" in input)) return true;
+  if (!Array.isArray(input.escalated_criticals)) return false;
+  if (!input.escalated_criticals.length) return true;
+  return require("./build-review-round").canParkWithoutDialogue(input, secrets);
+}
+
+export function cmdGraftSettleReview(args: string[]): number {
+  if (args.length === 1 && args[0] === "--help") {
+    console.log(SETTLE_REVIEW_USAGE + "\nOutside dialogue, supply one review-verdict fence or JSON. Start at round 1. Retry the same round unchanged.");
+    return 0;
+  }
+  const { values, errors } = parseArgs(args, { flags: {
+    "--run-dir": { arity: 1 }, "--issue": { arity: 1 }, "--round": { arity: 1 },
+  }, positionals: { max: 0 } });
+  if (errors.length) return usageError(errors, SETTLE_REVIEW_USAGE);
+  const dir = values["--run-dir"], issue = values["--issue"], number = values["--round"];
+  const round = Number(number);
+  if (!dir || !issue || !/^[1-9]\d*$/.test(number) || !Number.isSafeInteger(round)) {
+    console.error(SETTLE_REVIEW_USAGE);
+    return 2;
+  }
+
+  let recorded = false;
+  const status = runWriter(label, values, (secrets: string[]) => {
+    let text: string;
+    try { text = reviewVerdictInput(readFileSync(0, "utf8")); }
+    catch { throw new WriterFault("could not read the reviewer input"); }
+    let input: unknown;
+    try { input = JSON.parse(text); }
+    catch { return { refused: ["expected one review-verdict fence or JSON object"] }; }
+    if (!outsideDialogue(input, secrets)) return { refused: ["expected an ordinary review verdict outside dialogue"] };
+    const verdict = contractReviewVerdict(input).contractData;
+    if (!verdict?.conformant || verdict.signal !== input.signal) {
+      return { refused: ["invalid review-verdict contract"] };
+    }
+    const signal = verdict.signal;
+    if (signal === "unavailable") {
+      return { written: JSON.stringify({ signal, recorded_round: null, terminal: false }) };
+    }
+
+    // runWriter has checked both path arguments. Serialise the two writes
+    // per issue, and pin the round across retries after a lost response.
+    try {
+      return withFileLock(join(dir, `settle-review-${issue}.lock`), () => {
+        const result = recordReviewRound(dir, issue, text, secrets, undefined, { round, latest: true });
+        if (result.refused) return result;
+        recorded = true;
+        const terminal = signal === "pass" || signal === "needs-human";
+        if (terminal) {
+          const final = writeCollatedReviewVerdict(dir, issue, secrets, { recordedRound: round });
+          if (final.refused) return { ...final, warnings: result.warnings };
+        }
+        return { written: JSON.stringify({ signal, recorded_round: round, terminal }), warnings: result.warnings };
+      }, { code: "SETTLEMENT_BUSY", label: "review settlement" });
+    } catch (error) {
+      if (error instanceof WriterFault || error instanceof SchemaUnavailable) throw error;
+      throw new WriterFault("could not lock or inspect the review evidence");
+    }
+  });
+  if (status && recorded) {
+    console.error(`${label}: round ${round} recorded, verdict incomplete. Retry the same input and round.`);
+    return 3;
+  }
+  return status;
+}

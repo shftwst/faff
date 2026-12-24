@@ -1,6 +1,7 @@
 "use strict";
 // === region:factory — build-review-round — record the review return and choose its next action ===
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.canParkWithoutDialogue = canParkWithoutDialogue;
 exports.cmdBuildReviewRound = cmdBuildReviewRound;
 const fs = require("node:fs");
 const path = require("node:path");
@@ -132,6 +133,23 @@ function prepareReturn(input, secrets) {
             escalated_criticals: escalated,
         },
     };
+}
+// With the judge explicitly off, a genuine escalation still parks with
+// its evidence. Use exactly the dialogue recorder's checks on both arrays.
+function canParkWithoutDialogue(input, secrets) {
+    const [config] = loadConfig(findRoot());
+    const judge = dig(config, "graft.build_review_judge");
+    if (judge !== false && judge !== "false")
+        return false;
+    try {
+        const { signal, findings } = prepareReturn(input, secrets);
+        return signal === "needs-human" && findings.length > 0;
+    }
+    catch (error) {
+        if (error instanceof Refused)
+            return false;
+        throw error;
+    }
 }
 function tally(counts, replies) {
     return {

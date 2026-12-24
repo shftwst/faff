@@ -42,6 +42,7 @@
     "bin/lib/graft-admit.ts",
     "bin/lib/graft-verify-build.ts",
     "bin/lib/graft-return-fields.ts",
+    "bin/lib/graft-settle-review.ts",
     "bin/lib/gates-progress.ts",
     "bin/lib/gates-failure-detail.ts",
     "bin/lib/land.ts",

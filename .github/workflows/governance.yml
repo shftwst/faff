@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Full history so the Action's `git diff <base>...<head>` discovery (never
           # "newest dir in the checkout") can actually resolve both endpoints.

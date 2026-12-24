@@ -984,6 +984,15 @@ function authorDiagnosticsForDraft(specText) {
   const testFile = units.filter(scenarioTestFile).map((c) => c.id);
   const refused = parseScenarios(specText) < 1;
   const notes = refused && units.length === 0 ? ["R1.scenarios: no Scenarios units"] : [];
+  if (specText.includes("**Punt:**")) {
+    const { punts } = require("./punt-scan").puntScan(specText);
+    if (punts.some(p => !p.eligible && (p.non_blocking || /\(\s*non[- ]blocking\b/i.test(p.topic)))) {
+      notes.push("A **Punt:** marked non-blocking still blocks. What choice remains? " +
+        "If settled, including assigned follow-up work, keep **Chosen:** and remove the redundant Punt. " +
+        "Keep current choices blocking. Only for open future choices, list - **Name** under ## OUT OF SCOPE, " +
+        "repeat that name in the Punt and use (non-blocking) alone.");
+    }
+  }
   const major = [];
   const proseIds = new Set(prose);
   if (refused && units.length > 0) {

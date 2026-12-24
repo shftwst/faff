@@ -486,6 +486,29 @@ test("author distinguishes R1 with a Scenarios unit from a legitimately absent s
   assert.equal(ambiguous.stdout, "");
 });
 
+test("draft notes flag a tagged question with no matching exclusion without changing admission", () => {
+  const decision = "**Punt:** Choose a delimiter for Acorn export. (non-blocking)";
+  const draft = name => GOOD + "\n## OUT OF SCOPE\n- " + name + " belongs to a future change.\n\n## Open Questions\n" + decision + "\n";
+  const original = draft("Acorn export");
+  const mismatched = draft("**Birch export**");
+  const matched = draft("**Acorn export**");
+  const read = text => verdict(run(["--author-diagnostics"], text));
+  const badTag = matched.replace("(non-blocking)", "(non-blocking, for later)");
+  for (const text of [original, mismatched, badTag, original.replace(decision, decision + "\n" + decision)]) {
+    const d = read(text);
+    assert.deepEqual(d.major, []);
+    assert.equal(d.notes.length, 1);
+    assert.match(d.notes[0], /still blocks/);
+    assert.match(d.notes[0], /remove the redundant Punt/);
+    assert.match(d.notes[0], /- \*\*Name\*\*/);
+    assert.doesNotMatch(d.notes[0], /Acorn|Birch|delimiter/);
+    assert.deepEqual(verdict(run(["--lights-out"], text)), verdict(run(["--lights-out"], matched)));
+  }
+  for (const text of [matched, original.replace("(non-blocking)", ""), GOOD]) {
+    assert.deepEqual(read(text), { major: [], notes: [] });
+  }
+});
+
 test("author diagnostics retain disjoint findings and leave a clean draft clear", () => {
   const spec = [
     "## Scenarios",

@@ -495,7 +495,7 @@ the structure and the evidence recorded for each criterion.
 | `dod classify --spec <path\|-> [--issue <id>] [--json]` | Identify scenarios, assertions and prose criteria. Supply the issue to associate each `ac_id` with its ticket. |
 | `dod split --spec FILE --view builder` | Print the builder's view, withholding holdout scenarios. `--view full` includes them for evaluation. |
 | `tier FILE [--gate-history N] [--json]` | Estimate build complexity from the spec. The result is `mechanical`, `standard` or `complex`. |
-| `punt-scan FILE` | Separate unresolved decisions that block this change from decisions explicitly deferred. |
+| `punt-scan FILE` | Separate current blockers from deferred questions. `punt-scan --help` shows both formats. Draft diagnostics flag unmatched deferrals without changing admission. |
 | `prep source --issue ID --description FILE [--root DIR] --json` | Before writing or refreshing a spec, capture the exact issue description locally. Carry its digest and human criteria to attachment. A changed capture invalidates the old binding. |
 | `prep attach --issue ID --spec FILE --mode MODE [--source-sha SHA256] [--reviewed]` | Stage the attachment. Use `--git-only` for a Git-only queue. `--reviewed` checks approval, owner and content. Resolve any `reconcile-tracker-post` before another post. A missing or changed bound source stops staging and confirmation. |
 | `prep attach --issue ID --confirm --comment-id ID [--reviewed-spec FILE --review-comment-id ID]` | Confirm the receipt against the prepared bytes. A reviewed post also needs the reviewed file and evidence comment ID. Use `--park` instead of confirmation when the spec is parked. |

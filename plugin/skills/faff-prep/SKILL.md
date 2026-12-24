@@ -319,23 +319,21 @@ This offer-and-confirm step is separate from L4 require-before-admit.
 
 **Step 3: Chain to build**
 
-The next step offered here aligns with `faff next` (gateway → **Next-step transition**) on the freshly-attached spec's state — a `high` spec on a Todo issue returns `graft` (offer build), a retained `medium` returns `needs-human` (flag, don't offer auto-build). Consult it rather than re-deriving the mapping; the gate below stays the human decision (`faff next` reports, it never gates).
+Consult `faff next` on the attached spec (gateway → **Next-step transition**). It reports the route. Ask separately for the human decision (gateway → **Interactive next-step offer**).
 
-Then the build gate — a separate yes/no, confidence-aware. This is a surviving OFFER gate at the prep→graft boundary (gateway → **Interactive next-step offer**) — a real decision, kept as-is:
+| Confidence | Offer | Action |
+|---|---|---|
+| High, Todo (`graft`) | Start building now via `/faff-graft`? | Yes builds, no stops. |
+| Medium (`needs-human`) | Show open punt count and thin rationale. Flag Todo for review. Resolve, build anyway or leave? | Leave retains medium for `/faff-wtf` as `needs-decision-first`, without parking. |
+| Low | Name the unresolved question. Resolve together or park? | Park via **Park / Unpark**: `faff label add` with the resolved parked name, `faff prep attach --issue <ISSUE> --park` and log the cause for `/faff-wtf`. |
 
-> **`confidence: high`:** "Prepped and moved to Todo. Start building now via `/faff-graft`? (y/n)"
-> **`confidence: medium`:** "Prepped at medium confidence (N open punt(s) / thin rationale: …). Moved to Todo but flagged for review. Resolve the open items now, or build anyway? (resolve/build/leave)"
-> **`confidence: low`:** "Prepped at low confidence — explore couldn't resolve [the core question]. Resolve it together now, or park for later? (resolve/park)"
+Build only on a standalone high yes or medium build. Invoke `faff-graft` for this issue via the Skill tool in this conversation.
 
-On `high` confirm (or `medium` → `build`), invoke the `faff-graft` skill via the Skill tool (resolve per gateway → **Sibling-skill invocation**) on `ISSUE-XX` in the same conversation — **only on this standalone affirmative; the build decision is never bundled into the spec-resolution choice** (gateway → **Chaining pattern**). On `medium` → `resolve` (or `low` → `resolve`), walk the open punts/unknowns with the user and re-attach, run the **Decisions-register capture step** (above) on each closed punt, then run the **Decisions-register reconcile step** (above) against the just-re-attached spec, then **re-present this standalone build gate** — resolving a punt is not itself build consent. On `medium` → `leave`, stop — the spec stays on the tracker at its retained `medium` rating, which `/faff-wtf` surfaces as `needs-decision-first` (no park label needed; it's attached-pending-review, not parked). On `low` → `park`, **apply the shared Park / Unpark protocol** (gateway): use `faff label add` with the resolved `parked` name, run `faff prep attach --issue <ISSUE> --park`, and log the cause, so `/faff-wtf`'s _Parked work_ section resurfaces it for the manual user. Interactive parks must carry the label just like autonomous ones — otherwise a hand-parked spec silently disappears.
-
-**When the open item is an architecture / scope / taste call rather than a fact,** "walk the open punts/unknowns with the user" above is where the gateway's **Interactive park resolution (surface, don't settle)** rule applies: surface the punt and a recommendation, let the human author the `**Chosen:**`; the correctness carve-out lets prep close a fact-not-taste punt directly.
+**Resolve** open punts with the user. Prep may settle facts. For architecture, scope or taste, recommend and let the human author `**Chosen:**`. Re-attach, capture each closed punt in the decisions register, reconcile against the new spec, then ask again. Resolving never authorises build.
 
 ### Scenario B: Resume (existing spec found)
 
-The ticket already has a spec from a previous prep session. Apply the shared **Spec discovery** rule (the sibling `faff/references/tracker.md`) — check tracker comments, the main description, and committed `docs/` paths. Any hit counts.
-
-**Step 1: Restore working state** — pull the spec from whichever source had it. If multiple sources exist, use the most recently modified one and note the others in the log. **Note the spec comment's timestamp** — you'll use it in the next step.
+**Step 1: Restore working state.** Apply **Spec discovery** in `faff/references/tracker.md`. Restore the most recently modified spec, log other sources and retain the spec comment timestamp for Step 2a.
 
 **Step 2a: Scan comments since the spec for substantive thread changes.** Reuse comments from this issue's immediately preceding spec discovery. Fetch any missing pages to cover every comment after the spec (gateway → **Lean tracker reads**). Categorise each:
 - **Challenge** — questions, pushback, or new constraints that contradict or undermine a decision in the spec ("this won't work because…", "we now need to support X", "Y was deprecated since you wrote this").

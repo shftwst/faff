@@ -50,16 +50,14 @@ Prep refreshes a still-valid design or delegates a fresh spec to the configured/
 
 ### Appetite for destruction
 
-The suite-wide dial (`appetite: low | medium | high | full` in `.faff/config.yaml`, default `high`) governs agency in build decisions, methodology actions, backlog management, and every accepting pluggable skill. More agency accepts some "wrong call, revert it" decisions. Project direction lives in the **spec** (front-loaded architecture); past that gate, appetite governs execution without checking back. Every faff sub-skill reads the current level:
+Read `appetite: low | medium | high | full` (default `high`) for build, methodology and backlog decisions. The spec sets project direction. Each accepting skill documents its per-level response; this gateway defines the shared build and tracker rules.
 
 | Level | Intent |
 |---|---|
-| `low` | Conservative — park on anything non-obvious; minimal autonomous agency. |
-| `medium` | Cautious — proceed only when the call is clear; otherwise park. |
-| `high` (default) | Confident — proceed on defensible calls with an audit trail; park architectural/irreversible only. |
-| `full` | Maximum agency — resolve everything resolvable, document, proceed; only the hard floor below ever stops it. |
-
-Each accepting skill **documents its per-level response** in its `SKILL.md`. The gateway owns the vocabulary, hard floor, and shared-contract modulation tables: resolve-attempt, automation-routing (the `routing_adaptor` slot), and methodology tracker-topology writes (below). Per-skill behaviour stays in the skill.
+| `low` | Park on non-obvious decisions. |
+| `medium` | Proceed on clear decisions. |
+| `high` (default) | Proceed on defensible decisions with an audit trail. Escalate architectural or irreversible choices. |
+| `full` | Resolve and document every defensible choice within the hard floor. |
 
 #### Build pipeline (modulation of the resolve-attempt + automation-routing contracts)
 
@@ -75,7 +73,7 @@ Each accepting skill **documents its per-level response** in its `SKILL.md`. The
 
 Graft records execution-discovered work. The orchestrator surfaces vague items at every appetite and deduplicates concrete proposals against open tickets before filing. Apply the outward floor below first.
 
-The methodology slot's per-level response lives in the configured methodology skill. The review slot's per-level response lives in the configured review skill — note that review quality never loosens at any level (see the hard floor below).
+The configured methodology and review skills own their per-level responses.
 
 #### Topology-write authority (modulation of the methodology's tracker-topology writes)
 
@@ -94,20 +92,19 @@ At L4 (`full`), validate the `faff-contract:l4-topology-envelope` block against 
 
 #### What appetite NEVER changes (hard floor — applies at ALL levels including `full`)
 
-- **Destructive / irreversible operations still park.** Anything that can't be undone with `git revert` and a redeploy still escalates — production data, secrets, external messaging, irreversible cloud-resource changes.
-- **User-explicit "ask first" rules** in the `slots` config, in CLAUDE.md, or in spec comments override appetite. The dial doesn't punch through explicit instructions.
-- **Cancellation / deletion** of issues or workstreams. No appetite level autonomously cancels or deletes. `full` adds scope (splits, merges, new tickets) but never removes it.
+- **Destructive / irreversible operations still park.** Escalate changes a git revert and redeploy cannot undo, including production data, secrets, external messaging and irreversible cloud-resource changes.
+- **User-explicit "ask first" rules** in slot config, CLAUDE.md or spec comments override appetite.
+- **Cancellation / deletion.** Never autonomously cancel or delete an issue or workstream. Even `full` can only add scope through splits, merges or new tickets.
 - **ADR supersession.** Only `faff adr admit` returning `admit` permits automatic supersession of a loop-authored ADR. Graft Step 3b applies the drift challenge, thrash limit, self-supersede and loop-over-human guards. Human and legacy ADRs (missing provenance) are propose-only. Record the proposal for `/faff-wtf` and run `faff adr supersede` on human confirmation. Appetite only grades how prominently the digest shows a refusal.
 - **Outward / new-root creation.** Beep-boop and autonomous tidy use `faff discovered-scope-plan` with fresh tracker ancestry for the mandate (beep-boop, **Containment at the filing chokepoint**). Pass `--record <run-id>` in a run so both checks can be replayed. Surface `outward-new-root` for human creation, including fast-track requests. Only an `outward-self-intake` filing proposal permits same-team/repo Backlog self-intake under committed `containment.self_hosting_intake: true` (default off). Cross-team/repo work goes to the human. Audit replays the supplied ancestry. Its accuracy depends on the caller.
-- **Review runs and gates.** `full` does not skip or weaken the review. If it fails, the pipeline iterates or parks — never overrides.
-- **Spec quality.** Front-loaded prep still aims for `confidence: high`. `full` resolves more aggressively past the spec gate but doesn't lower the bar for what constitutes a good spec.
+- **Review runs and gates.** At every level, run the full review. On failure iterate or park.
+- **Spec quality.** Prep aims for `confidence: high` at every appetite.
 
-**Audit trail.** Every appetite-influenced decision writes a tracker comment in the standard resolve-attempt shape (see **Resolve-attempt before park** → Audit trail), tagged `(appetite: high)` — e.g. a `confidence: medium` storage choice resolved to Postgres because every other persistence site uses it.
+**Audit trail.** For every appetite-influenced decision, post the **Resolve-attempt before park** audit comment with the `(appetite: high)` tag.
 
-**Calibration.** Record high-appetite decisions in `.faff/calibration/appetite-decisions/<issue-id>.md`, using the existing calibration-log shape. If `appetite: high` raises wrong-inference or post-merge-revert rates, the next `/faff-tidy` calibration-signal pass surfaces the pattern and recommends `medium` for affected work areas. Humans review run-wide decisions rather than approve each inline.
+**Calibration.** Record high-appetite decisions in `.faff/calibration/appetite-decisions/<issue-id>.md` per the calibration log. If wrong inferences or post-merge reverts rise, tidy surfaces the pattern and recommends `medium` for the affected area.
 
-**Switching appetite.** Read the effective level with `faff config get appetite`. A valid `FAFF_APPETITE` takes precedence. Otherwise a live L4 run supplies `full`, then project config or its default applies. Project changes take effect next invocation with no per-issue override. For a single decision, use an explicit Punt to flag escalation. The hard floor applies at every level.
-
+**Switching appetite.** `faff config get appetite` resolves valid `FAFF_APPETITE`, then live L4 (`full`), then project config or default. Project changes apply next invocation. There is no per-issue override; flag a single escalation with an explicit Punt.
 
 ### Resolve-attempt before park
 

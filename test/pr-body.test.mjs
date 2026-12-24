@@ -184,3 +184,17 @@ test("faff-graft SKILL.md Step 9b: the git-only no-op guard precedes the faff pr
   assert.match(section, /--body-file/);
   assert.doesNotMatch(section, /pr-body sanitize --target/, "Step 9b no longer runs the sanitizer itself");
 });
+
+test('partial delivery reference is opt-in, idempotent and keeps exactly one related target', () => {
+  const options={closing:false};
+  const raw='Work for FAFF-900 and sibling FAFF-19.\n\nCloses FAFF-900\n';
+  const body=sanitizePrBody(raw,'FAFF-900',options);
+  assert.equal(body,'Work for FAFF‑900 and sibling FAFF‑19.\n\nRelated to FAFF-900\n');
+  assert.equal(sanitizePrBody(body,'FAFF-900',options),body);
+  assert.equal(checkPrBody(body,'FAFF-900',options).ok,true);
+  assert.equal(checkPrBody(body,'FAFF-900').ok,false,'legacy checker still requires closing reference');
+  assert.equal(checkPrBody(sanitizePrBody(raw,'FAFF-900'),'FAFF-900',options).ok,false);
+  assert.equal(checkPrBody(body.replace('FAFF‑19','FAFF-19'),'FAFF-900',options).ok,false);
+  assert.equal(checkPrBody(body+'\nCloses FAFF-900\n','FAFF-900',options).ok,false);
+  assert.equal(sanitizePrBody(body,'FAFF-900'),'Work for FAFF‑900 and sibling FAFF‑19.\n\nCloses FAFF-900\n');
+});

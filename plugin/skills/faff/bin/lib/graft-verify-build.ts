@@ -9,9 +9,9 @@ const { defaultDeps, ISSUE_RE, runSpecVerify }: {
 
 type GateReport = { receipt: { signal: "pass" | "fail" | "needs-human" }; discovery: string };
 
-export const VERIFY_BUILD_USAGE = "usage: faff graft verify-build --worktree DIR --issue ID --spec FILE [--run-dir DIR]";
+export const VERIFY_BUILD_USAGE = "usage: faff graft verify-build --worktree DIR --issue ID --spec FILE [--run-dir DIR] [--delivery ID]";
 const SPEC = { flags: {
-  "--worktree": { arity: 1 }, "--issue": { arity: 1 }, "--spec": { arity: 1 }, "--run-dir": { arity: 1 },
+  "--worktree": { arity: 1 }, "--issue": { arity: 1 }, "--spec": { arity: 1 }, "--run-dir": { arity: 1 }, "--delivery": { arity: 1 },
 }, positionals: { max: 0 } };
 
 export async function cmdGraftVerifyBuild(args: string[]): Promise<number> {
@@ -39,7 +39,7 @@ export async function cmdGraftVerifyBuild(args: string[]): Promise<number> {
     const hasRunner = gate.discovery !== "none";
     let spec: SpecResult;
     try {
-      spec = runSpecVerify({ worktree, issue, specPath, runDir, includeCriteria: hasRunner }, defaultDeps());
+      spec = runSpecVerify({ worktree, issue, specPath, runDir, deliveryId:values["--delivery"], includeCriteria: hasRunner }, defaultDeps());
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       spec = { issue, token: "errored", reason: "unexpected: " + reason };
@@ -50,7 +50,7 @@ export async function cmdGraftVerifyBuild(args: string[]): Promise<number> {
   });
 }
 
-export const RECORD_CRITERIA_USAGE = "usage: faff graft record-criteria --worktree DIR --issue ID --spec FILE --run-dir DIR --builder-sha SHA256 [--pr-body FILE] < JSON array of {ac_id, verified: string (observation), passed: boolean, verifications: [method, ...]}";
+export const RECORD_CRITERIA_USAGE = "usage: faff graft record-criteria --worktree DIR --issue ID --spec FILE --run-dir DIR --builder-sha SHA256 [--pr-body FILE] [--delivery ID] < JSON array of {ac_id, verified: string (observation), passed: boolean, verifications: [method, ...]}";
 const RECORD_SPEC = { ...SPEC, flags: { ...SPEC.flags, "--builder-sha": { arity: 1 }, "--pr-body": { arity: 1 } } };
 
 export function cmdRecordCriteria(args: string[]): number {
@@ -84,7 +84,7 @@ export function cmdRecordCriteria(args: string[]): number {
     let verified: SpecResult;
     try {
       verified = runSpecVerify({ worktree: path.resolve(values["--worktree"]), issue,
-        specPath: values["--spec"], runDir: values["--run-dir"], includeCriteria: true }, defaultDeps());
+        specPath: values["--spec"], runDir: values["--run-dir"], deliveryId:values["--delivery"], includeCriteria: true }, defaultDeps());
     } catch {
       return { refused: ["could not verify builder spec"] };
     }
@@ -164,12 +164,13 @@ export function cmdRecordCriteria(args: string[]): number {
       criteria.push({ ac_id, human_only, ac: text, ...(assessment ? {assessment} : {}), verified: (row.outcome === "unverified" || (assessment && assessmentApi.decideAssessment(assessment).status === "unverified")) ? "Unverified: " + row.verified : row.verified, passed: row.passed, verifications: methods.length ? methods : null });
     }
     const input = criteria.length ? { all_verified: criteria.every(row => row.passed), criteria } : { all_verified: true };
+    if (verified.delivery_id) Object.assign(input, {delivery_id:verified.delivery_id,delivery_scope_sha256:verified.delivery_scope_sha256});
     if (toolEntries.length) {
       writeEvidenceFile(issueDir, "ac-tool-evidence.json", { schema_version: 1, issue, builder_sha256: verified.builder_sha256, entries: toolEntries });
     } else {
       try { fs.unlinkSync(path.join(issueDir, "ac-tool-evidence.json")); }
       catch (error) { if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) throw error; }
     }
-    return writeAcChecklist(values["--run-dir"], issue, JSON.stringify(input), secrets);
+    return writeAcChecklist(values["--run-dir"], issue, JSON.stringify(input), secrets, {cwd:path.resolve(values["--worktree"]),headSha:"HEAD"});
   });
 }

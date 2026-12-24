@@ -107,6 +107,8 @@
     "bin/lib/ac-verification-policy.ts",
     "bin/lib/pr-narrative-evidence.ts",
     "bin/lib/verification-assessment.ts",
-    "bin/lib/spec-review-admission.ts"
+    "bin/lib/spec-review-admission.ts",
+    "bin/lib/delivery-scope.ts",
+    "bin/lib/delivery-scope-reader.ts"
   ]
 }

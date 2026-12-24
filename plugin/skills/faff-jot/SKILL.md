@@ -55,6 +55,7 @@ Show the proposed structure (containers + tickets + relationships) and gate befo
 
 - **Interactive (default):** present the shaped tickets as a short tree and ask "Create these N tickets [under new project '<name>']? (yes / edit / no)". On `edit`, take the human's adjustments and re-shape or tweak directly. On `yes`, create them in the tracker via the configured MCP. On `no`, stop — the brief is logged so nothing is lost.
 - After shaping and before rendering, fill each description via gateway → **Ticket templates**.
+- A created ticket's description is never a spec; `/faff-prep` writes the spec.
 - **Resolve the create-target team.** After type determination, before `save_issue`, read `faff config get --json tracking.team_routing` keyed by the determined type. A match wins; otherwise use `faff config get tracking.default_team`. Unknown-taxonomy routing keys never match. With `tracking.teams` unset, use the one resolved legacy team unconditionally, with no routing branch. `/faff-plot` references this same procedure.
 - Create containers first (initiative/project), then `Backlog` tickets — each into its resolved create-target team — then the blocker/blocked-by links the methodology proposed. (Each ticket's open questions land in its template's `Open questions` field.)
 - Apply **Idempotent create + link authoring** below.

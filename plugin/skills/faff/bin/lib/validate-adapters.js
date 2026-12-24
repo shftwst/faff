@@ -7,7 +7,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { HERE } = require("./shared-infra");
 const { parseArgs, usageError } = require("./argv");
-const VALIDATE_ADAPTERS_SPEC = { flags: { "--configured": { arity: 0 }, "--root": { arity: 1 }, "--skills-dir": { arity: 1 }, "--is-bundled": { arity: 1 }, "--slot": { arity: 1 } } };
+const VALIDATE_ADAPTERS_SPEC = { flags: { "--configured": { arity: 0 }, "--root": { arity: 1 }, "--skills-dir": { arity: 1 }, "--is-bundled": { arity: 1 }, "--slot": { arity: 1 }, "--prose-base": { arity: 1 }, "--allow-prose-growth": { arity: 0 } } };
 const { loadConfig, DEFAULTS } = require("./config");
 const { CANONICAL_CONFIG, findRoot } = require("./shared-infra");
 const { CONTRACT_DESCRIBES } = require("./contract-defs");
@@ -39,30 +39,7 @@ const SKIP = new Set(["faffter-dark-authoring-adaptors"]);
 const REQUIRED_METHODOLOGY_OUTPUTS = ["backlog-diagnostics", "pick-ordering", "promotion-readiness", "build-queue"];
 
 // FAFF-120: the machine-checkable subset of the skill-authoring charter (docs/reference/skill-authoring.md).
-// SKILL_LINE_CAP is a lenient CEILING for every SKILL.md not named in SKILL_LINE_BASELINE below.
-const SKILL_LINE_CAP = 600;                       // per-file SKILL.md line cap (shared default ceiling)
-// FAFF-584: downward ratchet for the two hub files whose size is load-bearing enough to track by
-// their own committed line count — the gateway (`faff`) and the beep-boop orchestration hub. Scope
-// is deliberately the two hub files, not every SKILL.md (human decision, 2026-08-10): the ~28 other
-// skills stay on the shared SKILL_LINE_CAP default above. Each value here MUST equal the file's
-// current `wc -l` — zero headroom. Lower it only when the file is leaned; NEVER raise it to fit
-// growth (growth instead FAILs "(line cap)"; the per-file loop below also prints a non-failing
-// RATCHET advisory when a file has shrunk below its recorded baseline, nudging the value down).
-// Honest limit: this is a STATELESS linter — it reads the working tree, never git history — so it
-// cannot mechanically stop a contributor hand-raising a baseline to fit growth instead of leaning;
-// the real gate is that such a raise is a conspicuous, reviewable diff line, not a silent pass. A
-// git-history monotonic-nonincreasing check, and extending the ratchet to every SKILL.md, are both
-// deferred follow-ups (FAFF-584 §7) — the stateless linter can't do the former without new machinery.
-// `faff-graft` carries an unrelated, pre-existing override (FAFF-708 et al.) with headroom, not a
-// zero-headroom ratchet; it predates and is out of this ticket's two-hub-file scope, so its value is
-// carried forward unchanged rather than folded into the ratchet invariant above.
-// FAFF-607: path-keyed downward line-cap ratchet for the gateway split's lean target,
-// faff/references/kernel.md (the dir-keyed SKILL_LINE_BASELINE loop below only iterates dirs that
-// contain a SKILL.md, so a references file is never line-capped by it). Growth FAILs; a shrink below
-// baseline prints a non-failing RATCHET advisory — lower it to lock the reduction, exactly like
-// SKILL_LINE_BASELINE. The bare-/faff faff/SKILL.md baseline drops from 1170 to its post-split size.
-const KERNEL_LINE_BASELINE = 331;
-const SKILL_LINE_BASELINE = { faff: 62, "faff-beep-boop": 566, "faff-graft": 526, "faff-prep": 457 };
+const SKILL_LINE_CAP = 600;                       // line cap for every SKILL.md
 // FAFF-884: the turn-survival anchor-phrase lint, generalised from the hard-coded
 // `name === "faff-graft"` branch to a data-driven PER-SKILL map. Each skill anchors
 // on the literal phrases its OWN prose genuinely carries (the three faff-graft phrases
@@ -1138,7 +1115,12 @@ function cmdValidateAdapters(args) {
   }
   if (args.includes("--is-bundled")) return cmdIsBundled(args);
   const { values, errors } = parseArgs(args, VALIDATE_ADAPTERS_SPEC);
-  if (errors.length) return usageError(errors, "usage: faff validate-adapters [--configured] [--skills-dir DIR] [--root DIR] | --is-bundled <occupant> --slot <slot>");
+  const usage = "usage: faff validate-adapters [--skills-dir DIR] [--root DIR] [--prose-base REF [--allow-prose-growth]] | --configured [--skills-dir DIR] [--root DIR] | --is-bundled <occupant> --slot <slot>";
+  if (errors.length) return usageError(errors, usage);
+  if (values["--configured"] === true && (values["--prose-base"] !== undefined || values["--allow-prose-growth"] === true)) {
+    process.stderr.write(`faff validate-adapters: --prose-base and --allow-prose-growth cannot be used with --configured, which does not compare prose\n${usage}\n`);
+    return 2;
+  }
   // FAFF-616: the shared root every seam-block fs read (registry, cases, frontier) resolves against —
   // `--root` if supplied, else the HERE-relative default. Resolved once here, threaded through
   // loadSeamRegistryForLint below, and reused verbatim for the C2 casesDir + C3 frontier reads.
@@ -1157,7 +1139,7 @@ function cmdValidateAdapters(args) {
     .sort();
 
   const failures = [];
-  const inputs = { args, skillsDir, root, requireBaseline: values["--skills-dir"] === undefined };
+  const inputs = { args, skillsDir, root, proseBase: values["--prose-base"], allowProseGrowth: values["--allow-prose-growth"] === true };
   let status;
   try {
     status = lintBundledSkills(present, inputs, (line) => failures.push(line));
@@ -1172,7 +1154,7 @@ function cmdValidateAdapters(args) {
   return status;
 }
 
-function lintBundledSkills(present, { args, skillsDir, root, requireBaseline }, reportFailure) {
+function lintBundledSkills(present, { args, skillsDir, root, proseBase, allowProseGrowth }, reportFailure) {
   let failed = false;
   const uncovered = [];
   for (const name of present) {
@@ -1409,16 +1391,11 @@ function lintBundledSkills(present, { args, skillsDir, root, requireBaseline }, 
     const lines = text.split("\n");
     linesByFile.set(name, lines);
 
-    // line cap — FAFF-584: a downward ratchet for the two SKILL_LINE_BASELINE hub files (zero
-    // headroom; growth FAILs, a shrink below baseline prints a non-failing RATCHET advisory), the
-    // shared lenient SKILL_LINE_CAP ceiling for everything else.
-    const cap = SKILL_LINE_BASELINE[name] || SKILL_LINE_CAP;
-    if (lines.length > cap) {
+    // line cap: the same SKILL_LINE_CAP for every SKILL.md.
+    if (lines.length > SKILL_LINE_CAP) {
       failed = true;
       reportFailure(`FAIL  ${name} (line cap)`);
-      reportFailure(`        ✗ SKILL.md is ${lines.length} lines (cap ${cap}) — split or lean it (FAFF-120 charter)`);
-    } else if (Object.prototype.hasOwnProperty.call(SKILL_LINE_BASELINE, name) && lines.length < cap) {
-      console.log(`RATCHET  ${name} — now ${lines.length} lines, below baseline ${cap}; lower the baseline to lock the reduction (FAFF-120)`);
+      reportFailure(`        ✗ SKILL.md is ${lines.length} lines (cap ${SKILL_LINE_CAP}) — split or lean it (FAFF-120 charter)`);
     }
 
     // FAFF-1416: the Step 9b PR-open lint (faff-graft only). See checkStep9bPrOpen. FAFF-1004:
@@ -1491,15 +1468,18 @@ function lintBundledSkills(present, { args, skillsDir, root, requireBaseline }, 
       dupWindows.get(key).add(name);
     }
   }
-  // FAFF-1442: per-file byte ratchet over every SKILL.md and references/*.md, on top of the line caps
-  // above (which stay unchanged). A missing baseline fails on the bundled tree (no --skills-dir) and
-  // only skips with an INFO line for an explicit skills dir.
-  const prose = require("./prose-size").proseRatchet(skillsDir, requireBaseline);
-  for (const line of prose.lines) {
-    if (line.startsWith("FAIL  ") || line.startsWith("        ✗")) reportFailure(line);
-    else console.log(line);
+  // FAFF-1442: every SKILL.md and references/*.md compared in bytes with the same file at --prose-base,
+  // on top of the line cap above. A ref that cannot be read fails.
+  if (proseBase === undefined) {
+    console.log("INFO  prose bytes: not compared with a base; pass --prose-base REF (for example origin/main) to compare");
+  } else {
+    const prose = require("./prose-size").proseGrowthLint(skillsDir, proseBase, allowProseGrowth);
+    for (const line of prose.lines) {
+      if (line.startsWith("FAIL  ") || line.startsWith("        ✗")) reportFailure(line);
+      else console.log(line);
+    }
+    if (prose.failed) failed = true;
   }
-  if (prose.failed) failed = true;
   // cross-file duplicated-block report (single-source it per FAFF-115)
   const reportedDup = new Set();
   for (const [key, names] of dupWindows) {
@@ -1557,26 +1537,14 @@ function lintBundledSkills(present, { args, skillsDir, root, requireBaseline }, 
   for (const name of allSkills) anchorScan(name, linesByFile.get(name));
   for (const rf of refFiles) anchorScan(`faff/references/${rf}`, refLinesByFile.get(rf));
 
-  // FAFF-607: gateway kernel/reference split lints — kernel line-cap ratchet, orphan-reference (FAIL),
+  // FAFF-607: the gateway kernel/reference split lints are orphan-reference (FAIL)
   // and matrix-driven under-read completeness (FAIL). Only fires once the split has landed
   // (faff/references/ exists); a byte-for-byte no-op on a repo without it.
   if (refFiles.length) {
-    // (a) kernel line-cap ratchet — the kernel is the split's lean target; cap it by path.
-    const kernelPath = path.join(faffRefDir, "kernel.md");
-    if (fs.existsSync(kernelPath)) {
-      const klen = fs.readFileSync(kernelPath, "utf8").split("\n").length;
-      if (klen > KERNEL_LINE_BASELINE) {
-        failed = true;
-        reportFailure(`FAIL  faff/references/kernel.md (kernel line cap)`);
-        reportFailure(`        ✗ kernel is ${klen} lines (cap ${KERNEL_LINE_BASELINE}) — the kernel is the split's lean target; move prose to a lane reference, never grow the cap (FAFF-607)`);
-      } else if (klen < KERNEL_LINE_BASELINE) {
-        console.log(`RATCHET  faff/references/kernel.md — now ${klen} lines, below baseline ${KERNEL_LINE_BASELINE}; lower KERNEL_LINE_BASELINE to lock the reduction (FAFF-607)`);
-      }
-    }
     const skillText = new Map();
     for (const name of allSkills) skillText.set(name, fs.readFileSync(path.join(skillsDir, name, "SKILL.md"), "utf8"));
     const namedRefs = (text) => new Set([...text.matchAll(/faff\/references\/([A-Za-z0-9_-]+\.md)/g)].map((m) => m[1]));
-    // (b) orphan-reference lint (FAIL): a reference Read by no skill; a load-line naming a missing
+    // (a) orphan-reference lint (FAIL): a reference Read by no skill; a load-line naming a missing
     //     reference. kernel.md is exempt (universally Read).
     for (const rf of refFiles) {
       if (rf === "kernel.md") continue;
@@ -1596,7 +1564,7 @@ function lintBundledSkills(present, { args, skillsDir, root, requireBaseline }, 
         }
       }
     }
-    // (c) under-read completeness lint (FAIL): a load-line carrier that consumes a gateway block (per
+    // (b) under-read completeness lint (FAIL): a load-line carrier that consumes a gateway block (per
     //     the authoritative matrix eval/baselines/gateway-usage.json) placed in a reference, but omits
     //     that reference from its load-line. Placement = which reference holds the block's heading. An
     //     `unknown`-consumer reference-placed block degrades to WARN (its consumer set is uncomputable).
@@ -1811,4 +1779,4 @@ function lintBundledSkills(present, { args, skillsDir, root, requireBaseline }, 
 }
 
 
-module.exports = { ANCHOR_PHRASES, CAPTURE_WIRING_WINDOW, COMMISSAIRE_ISSUE_RE, DUP_BLOCK_WINDOW, DUP_SIG_MINLEN, HANDREAD, NON_NORMATIVE, PARA_WORD_CAP, REFER_BACK, REGISTRY, RENDERING_REF, REQUIRED_METHODOLOGY_OUTPUTS, SKILL_LINE_CAP, SKILL_LINE_BASELINE, KERNEL_LINE_BASELINE, SKIP, SLOT_TYPES, STRAY_RETRO, STRAY_TRANSCRIPT, balancedCallArg, c3CalibrationFloor, captureSameCommandUnwired, captureWiringUnwired, checkCalibrated, checkStep9bPrOpen, checksFor, bundledSlotStatus, cmdIsBundled, cmdValidateAdapters, deriveCaptureKernels, deriveInProcessCapture, inProcessWiredKernels, inProcessDriven, codeCommands, isInProcessInvocation, inProcessRoutes, maskSubstitutions, IN_PROCESS_CAPTURE, stripJsComments, extractVoicePathToken, hasUserInvocableFalse, inlineEnumLintSets, isProseLine, isParagraphLine, anchorResolves, normalizeHeading, lintCommissaireUnitId, lintGatewayManifest, lintInlineEnumRestatement, lintVoicePointer, loadSeamRegistryForLint, locateSkill, readJudgementSeam, reconcileSeam, resolveSkillsDir, validateConfigured };
+module.exports = { ANCHOR_PHRASES, CAPTURE_WIRING_WINDOW, COMMISSAIRE_ISSUE_RE, DUP_BLOCK_WINDOW, DUP_SIG_MINLEN, HANDREAD, NON_NORMATIVE, PARA_WORD_CAP, REFER_BACK, REGISTRY, RENDERING_REF, REQUIRED_METHODOLOGY_OUTPUTS, SKILL_LINE_CAP, SKIP, SLOT_TYPES, STRAY_RETRO, STRAY_TRANSCRIPT, balancedCallArg, c3CalibrationFloor, captureSameCommandUnwired, captureWiringUnwired, checkCalibrated, checkStep9bPrOpen, checksFor, bundledSlotStatus, cmdIsBundled, cmdValidateAdapters, deriveCaptureKernels, deriveInProcessCapture, inProcessWiredKernels, inProcessDriven, codeCommands, isInProcessInvocation, inProcessRoutes, maskSubstitutions, IN_PROCESS_CAPTURE, stripJsComments, extractVoicePathToken, hasUserInvocableFalse, inlineEnumLintSets, isProseLine, isParagraphLine, anchorResolves, normalizeHeading, lintCommissaireUnitId, lintGatewayManifest, lintInlineEnumRestatement, lintVoicePointer, loadSeamRegistryForLint, locateSkill, readJudgementSeam, reconcileSeam, resolveSkillsDir, validateConfigured };

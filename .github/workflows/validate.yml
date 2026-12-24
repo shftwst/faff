@@ -2,6 +2,8 @@ name: validate
 
 on:
   pull_request:
+    # labeled and unlabeled re-run the checks, so setting or removing the prose-growth label takes effect.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches:
       - main
@@ -35,13 +37,42 @@ jobs:
           echo "all unit test shards passed"
 
       - uses: actions/checkout@v4
+        with:
+          # Depth 2 fetches both parents of a pull request's merge commit, for the prose comparison below.
+          fetch-depth: 2
 
       - uses: actions/setup-node@v4
         with:
           node-version: 20
 
+      # On a pull request, skill prose is compared with HEAD^1, the base branch commit GitHub built the
+      # checked-out merge commit on, so a base that moves later or a re-run does not change the result.
+      # A covered file that grows fails unless the pull request carries the prose-growth label. Push and
+      # every other event run without a base. Event values and the label reach the script only through
+      # env. The no-base command line stays literal and first, so gate discovery keeps taking it as the
+      # local rung; the --prose-base lines read the ref from a variable, so they never become local rungs.
       - name: Validate slot-skill contracts
-        run: node plugin/skills/faff/bin/faff validate-adapters
+        env:
+          EVENT: ${{ github.event_name }}
+          PROSE_GROWTH: ${{ contains(github.event.pull_request.labels.*.name, 'prose-growth') }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" != "pull_request" ]]; then
+            echo "Skill prose is compared on pull requests only, so this $EVENT run does not compare it."
+            node plugin/skills/faff/bin/faff validate-adapters
+          else
+            if ! git rev-parse --verify --quiet 'HEAD^2' > /dev/null; then
+              echo "::error::HEAD^2 does not resolve, so the checkout is not the pull request's merge commit or was fetched without its parents (fetch-depth 2); skill prose cannot be compared with HEAD^1"
+              exit 1
+            fi
+            base='HEAD^1'
+            echo "Comparing skill prose with $base, the base branch commit this merge commit was built on: a file that grows fails unless the pull request carries the prose-growth label."
+            if [[ "$PROSE_GROWTH" == "true" ]]; then
+              node plugin/skills/faff/bin/faff validate-adapters --prose-base "$base" --allow-prose-growth
+            else
+              node plugin/skills/faff/bin/faff validate-adapters --prose-base "$base"
+            fi
+          fi
 
       - name: Validate self-contained prose (no external-artifact refs in docs/guide/ + plugin/skills/*/SKILL.md)
         run: node plugin/skills/faff/bin/faff lint-refs

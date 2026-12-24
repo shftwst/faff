@@ -86,6 +86,72 @@ test("append: seq is the current line count, gap-free across appends", () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("append: reuse the same contained filing across intervening events, never other facts", () => {
+  const dir = tmp(), id = "run-X";
+  mkRun(dir, id);
+  try {
+    const file = logPath(dir, id);
+    const append = (issue, source = "contained", extra = []) =>
+      run(dir, ["events", "append", "--run", id, ...extra],
+        JSON.stringify({ phase: "run", type: "discovered-scope-filed", issue, data: { source } }));
+    const initial = append("EX-1");
+    assert.equal(initial.code, 0, initial.err);
+    assert.deepEqual(append("EX-1"), initial);
+    assert.equal(append("EX-2").code, 0);
+    assert.equal(append("EX-3", "outward-self-intake").code, 0);
+    const before = readFileSync(file);
+    assert.deepEqual(append("EX-1"), initial);
+    assert.deepEqual(readFileSync(file), before);
+    assert.equal(append("EX-1", "contained", ["--ts", "2026-11-25T00:00:00Z"]).code, 0);
+    assert.equal(append("EX-1", "contained", ["--tokens"]).code, 0);
+    assert.deepEqual(lines(dir, id).map(e => e.issue), ["EX-1", "EX-2", "EX-3", "EX-1", "EX-1"]);
+    assert.equal(lines(dir, id)[4].data.tokens_source, "estimate");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("append: a contained filing preserves a legacy log and a retry never returns an invalid envelope", () => {
+  const dir = tmp(), id = "run-X";
+  mkRun(dir, id);
+  try {
+    const file = logPath(dir, id);
+    const append = () => run(dir, ["events", "append", "--run", id],
+      JSON.stringify({ phase: "run", type: "discovered-scope-filed", issue: "EX-1", data: { source: "contained" } }));
+    const legacy = { schema: 1, run_id: id, seq: 0, ts: "t", phase: "run", type: "run-start" };
+    writeFileSync(file, JSON.stringify(legacy) + "\n");
+    const first = append();
+    assert.equal(first.code, 0, first.err);
+    assert.deepEqual(lines(dir, id)[0], legacy);
+    assert.equal(lines(dir, id)[1].seq, 1);
+    rmSync(file);
+    const forged = { ...JSON.parse(append().out), unexpected: "discard me" };
+    writeFileSync(file, JSON.stringify(forged) + "\n");
+    const retry = append();
+    assert.equal(retry.code, 1);
+    assert.equal(retry.out, "");
+    assert.deepEqual(lines(dir, id), [forged]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("append: a broken chain cannot confirm a contained filing", () => {
+  const dir = tmp(), id = "run-X";
+  mkRun(dir, id);
+  try {
+    const file = logPath(dir, id);
+    const append = () => run(dir, ["events", "append", "--run", id],
+      JSON.stringify({ phase: "run", type: "discovered-scope-filed", issue: "EX-1", data: { source: "contained" } }));
+    assert.equal(append().code, 0);
+    const [first] = lines(dir, id);
+    first.prev = "0".repeat(64);
+    writeFileSync(file, JSON.stringify(first) + "\n");
+    const damaged = readFileSync(file);
+    const retry = append();
+    assert.equal(retry.code, 1);
+    assert.match(retry.err, /filing.*history/i);
+    assert.equal(retry.out, "");
+    assert.deepEqual(readFileSync(file), damaged);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("append: issue-scoped issue-outcome carries issue + data.outcome", () => {
   const dir = tmp(); mkRun(dir, "run-X");
   try {

@@ -663,6 +663,32 @@ function seqFinding(prevSeq, seq) {
   return null;
 }
 
+function isPlainContainedFiling(event) {
+  return event?.phase === "run" && event.type === "discovered-scope-filed" &&
+    typeof event.issue === "string" && event.issue.length > 0 &&
+    event.data?.source === "contained" && Object.keys(event.data).length === 1;
+}
+
+// Intake can already have emitted this receipt. Check under the append lock
+// so an intervening event or a concurrent retry cannot mint a second one.
+function containedFiling(dir, run, issue, head) {
+  let receipt;
+  const checked = verifyLedgerChain(dir, {
+    ledgerFile: "events.jsonl", witnessFile: "chain-head.json",
+    ledgerFold(folder, records, base) {
+      receipt = records.find(r => isPlainContainedFiling(r) && r.run_id === run && r.schema === 2 && r.issue === issue);
+      return eventsLedgerFold(folder, records, base);
+    },
+  });
+  if (!receipt && ["legacy-unverifiable", "mixed"].includes(checked.status)) return;
+  const schema = receipt && require("./evidence").logRecordChecker("events.jsonl")(receipt);
+  if (checked.status !== "verified" || checked.torn_tail || checked.head_sha256 !== head ||
+      (receipt && (eventViolations(receipt, true).length || schema.unavailable || schema.violations.length))) {
+    throw eventSchemaError({ type: "discovered-scope-filed" }, ["Cannot confirm a contained filing from unverified run history."], ["filing-history"]);
+  }
+  return receipt;
+}
+
 // The shared envelope-append core (FAFF-354): builds the CLI-owned envelope
 // (schema/run_id/seq/ts) around a caller-supplied payload and appends it to
 // `<dir>/events.jsonl`. One home for the seq/envelope logic — both `events append`
@@ -691,12 +717,18 @@ function appendEventRecord(dir, run, payload, ts, opts) {
   const redactedData = payload.data !== undefined
     ? redactKnownSecrets(payload.data, resolveKnownSecretValues())
     : undefined;
-  return appendRecordUnderLock(dir, (seq, _prevRecord, prevHash) => {
+  let receipt;
+  const appended = appendRecordUnderLock(dir, (seq, previous, prevHash, profile) => {
+    if (profile === DELIVERY_PROFILE && previous && ts == null && isPlainContainedFiling(payload)) {
+      receipt = containedFiling(dir, run, payload.issue, prevHash);
+      if (receipt) return null;
+    }
     const record = { schema: 2, run_id: run, seq, ts: ts || new Date().toISOString(), prev: prevHash, phase: payload.phase, type: payload.type };
     if (payload.issue !== undefined) record.issue = payload.issue;
     if (redactedData !== undefined) record.data = redactedData;
     return record;
   }, opts);
+  return receipt ?? appended;
 }
 
 // FAFF-966 — the shared genesis-emit helper: the ONE home for the `run-start` emit every

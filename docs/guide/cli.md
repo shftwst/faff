@@ -269,7 +269,7 @@ Use `--require-evidence-schema` to enforce it. See
 | `events read --run RUN [--type TYPE] [--issue ID] [--json]` | Filter `events.jsonl`. Use the sequence number to order events. |
 | `events validate [--file FILE]` | Validate an event stream from a file or standard input, one JSON object per line. |
 | `events verify --run-dir DIR [--json]` | Check the hash chain and its relationship to the ledger. Read the legacy status on older runs. |
-| `events append --run RUN [--tokens]` | Append one JSON event from standard input. faff supplies the sequence number and timestamp. `--tokens` adds usage since the last checkpoint. |
+| `events append --run RUN [--tokens]` | Append one JSON event from standard input. faff supplies the sequence number and timestamp. `--tokens` adds usage since the last checkpoint. Retrying a plain `run` / `discovered-scope-filed` event for the same issue with only `source: contained` returns the existing verified receipt. Explicit timestamps and token measurements still append. |
 | `events anchor --run-dir DIR --issue ID --dest DIR [--check]` | Prepare the PR snapshot. Preview with `--check` before writing. A missing checklist or review can return 3. A schema refusal returns 4. |
 | `events anchor-run --run-dir DIR [--dest DIR]` | Create and verify a snapshot for each admitted ticket at the end of a Git-only run. |
 | `judge-trail mint --run-dir DIR` | Save judge records in Git under `refs/faff/judge-trail` for `judge-history`, including decisions made before a PR existed. |

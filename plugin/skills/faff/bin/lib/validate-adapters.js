@@ -1115,7 +1115,12 @@ function cmdValidateAdapters(args) {
   }
   if (args.includes("--is-bundled")) return cmdIsBundled(args);
   const { values, errors } = parseArgs(args, VALIDATE_ADAPTERS_SPEC);
-  if (errors.length) return usageError(errors, "usage: faff validate-adapters [--configured] [--skills-dir DIR] [--root DIR] [--prose-base REF [--allow-prose-growth]] | --is-bundled <occupant> --slot <slot>");
+  const usage = "usage: faff validate-adapters [--skills-dir DIR] [--root DIR] [--prose-base REF [--allow-prose-growth]] | --configured [--skills-dir DIR] [--root DIR] | --is-bundled <occupant> --slot <slot>";
+  if (errors.length) return usageError(errors, usage);
+  if (values["--configured"] === true && (values["--prose-base"] !== undefined || values["--allow-prose-growth"] === true)) {
+    process.stderr.write(`faff validate-adapters: --prose-base and --allow-prose-growth cannot be used with --configured, which does not compare prose\n${usage}\n`);
+    return 2;
+  }
   // FAFF-616: the shared root every seam-block fs read (registry, cases, frontier) resolves against —
   // `--root` if supplied, else the HERE-relative default. Resolved once here, threaded through
   // loadSeamRegistryForLint below, and reused verbatim for the C2 casesDir + C3 frontier reads.

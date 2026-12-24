@@ -51,8 +51,12 @@ the main writing checks in [the validator](../../plugin/skills/faff/bin/lib/vali
 No prose size is committed. The limit for a file is its size on the base
 branch.
 
-- On a pull request, CI passes the base branch as `--prose-base`. A merged
-  reduction becomes the limit for the next change.
+- On a pull request, CI checks out the merge commit GitHub builds and
+  passes its first parent, `HEAD^1`, as `--prose-base`. That parent is the
+  base branch commit the merge commit was built on, so only what the pull
+  request adds counts, and a re-run gives the same result after the base
+  branch moves. A merged reduction becomes the limit for the next change.
+  A push or any other event runs without a base.
 - To accept growth, label the pull request `prose-growth`. CI then passes
   `--allow-prose-growth` and reports the growth as warnings.
 - To compare locally, update the branch and run

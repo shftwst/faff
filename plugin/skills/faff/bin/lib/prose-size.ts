@@ -222,6 +222,7 @@ function growthDetail(g: Growth, ref: string): string {
 function proseGrowthLint(skillsDir: string, ref: string, allowGrowth: boolean): { failed: boolean; lines: string[] } {
   const outcome = growthAgainstRef(skillsDir, ref);
   if (!outcome.ok) return { failed: true, lines: [`FAIL  --prose-base ${ref} (prose bytes)`, `        ✗ ${outcome.reason}`] };
+  if (outcome.growths.length === 0) return { failed: false, lines: [`INFO  prose bytes: compared with ${ref}; no covered file grew`] };
   const lines: string[] = [];
   for (const g of outcome.growths) {
     if (allowGrowth) lines.push(`WARN  ${g.path} (prose bytes): ${growthDetail(g, ref)}`);

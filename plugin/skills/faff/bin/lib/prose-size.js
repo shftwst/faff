@@ -225,6 +225,8 @@ function proseGrowthLint(skillsDir, ref, allowGrowth) {
     const outcome = growthAgainstRef(skillsDir, ref);
     if (!outcome.ok)
         return { failed: true, lines: [`FAIL  --prose-base ${ref} (prose bytes)`, `        ✗ ${outcome.reason}`] };
+    if (outcome.growths.length === 0)
+        return { failed: false, lines: [`INFO  prose bytes: compared with ${ref}; no covered file grew`] };
     const lines = [];
     for (const g of outcome.growths) {
         if (allowGrowth)

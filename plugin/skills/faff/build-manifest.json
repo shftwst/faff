@@ -64,7 +64,7 @@
     "bin/lib/prep-attach.ts": "ce410c7747a13624c0b8144f8fb7194807e4528aebd35a33dfa416c1c5a37458",
     "bin/lib/prep-context.ts": "d35d81a624aded78aef00178ca0d45fc787d628868a0940f89e83f1d97d5b88a",
     "bin/lib/producer-auth.ts": "fcaed615b47929a0db1d307553291ac8d15aca206003cdedd5e6807fc3914272",
-    "bin/lib/prose-size.ts": "b552de7c87a5f738ea9579e0f035aa0f88fbc826ec40131ff19093795b182cc9",
+    "bin/lib/prose-size.ts": "55007ea0f89f4c1d0fe1542ef1e01a00514af854df15731667daeb0bd8870518",
     "bin/lib/result.ts": "9faed77603fd2095150b6b405444d9fe4c6783a0da9339e8dc6121cb1921c4a3",
     "bin/lib/review-hold.ts": "abc8c91ca27cbd3206fffae3ea1daace0047e231b6f29761b0894bec051319f4",
     "bin/lib/review-progress-resume.ts": "8d18dc02c284ed100257a60de893d2a24d706ce4e6689f8ff59ffca21651b4e9",
@@ -155,7 +155,7 @@
     "bin/lib/prep-attach.js": "96c30062b3afeedab44428528b08445bc54eb0cfcb5428214569e682b9d6cafb",
     "bin/lib/prep-context.js": "ef676b281de3d40a193e448b3fd9acd1844ed9e8761f4657650036f0444e5eec",
     "bin/lib/producer-auth.js": "6ef8d8a93c885992b0f58c3156f1e2df96518cbedd4df95cd7e2b72fa9009baf",
-    "bin/lib/prose-size.js": "88aabe000aea848150d07e9f95899bfb41e35df3377c27cfc19f008ee54c8da3",
+    "bin/lib/prose-size.js": "52f802e2cc17fdfcfdaca93e7ad57734d948c74e7940f42c624a194349f2dcc1",
     "bin/lib/result.js": "09f1ec919a2ff84a38e1fe1e8ac5ed983ddabb90f75bfa8647cfccce561ff03e",
     "bin/lib/review-hold.js": "6600cdba79cc804dc94e52cf00a438a1732d72c03a996c3ccc0918a2eb6c2979",
     "bin/lib/review-progress-resume.js": "e731d8670cb7a3fdfbaffa96b01c8fde7aa6967bb32239a3157439aabfde6315",
@@ -194,5 +194,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "af908246b27c4a17cb8cb0358e57573388d84b6cde06358b5bfdf0cd04bdefbd"
+  "output_digest": "9e04f92c32a3219e132bebf6765f32f87f3b2d147e6e76f879b9c9434fdb325a"
 }

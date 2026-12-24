@@ -670,7 +670,7 @@ These commands operate on a faff source checkout.
 
 | Command | Purpose |
 |---|---|
-| `validate-adapters [--skills-dir DIR] [--prose-base REF] [--allow-prose-growth]` | Check skill structure, contracts and authoring rules across the plugin. With `--prose-base REF`, a skill prose file that is larger than at `REF`, or new, fails. `--allow-prose-growth` reports that growth as warnings. |
+| `validate-adapters [--skills-dir DIR] [--prose-base REF] [--allow-prose-growth]` | Check skill structure, contracts and authoring rules across the plugin. With `--prose-base REF`, a skill prose file that is larger than at `REF`, or new, fails. `--allow-prose-growth` reports that growth as warnings. On a pull request, CI passes `HEAD^1`, the base branch commit its merge commit was built on. `--configured` takes neither flag. |
 | `eval affected [--surfaces CSV] [--diff REF] [--json]` | Suggest evaluations for changed skill behaviour. |
 | `scenario-matrix record` | Convert a scenario result on standard input to one JSON record. `scenario-matrix render --in FILE` renders a collection. |
 | `decision-capture record --run RUN --issue ID --kernel NAME [--action JSON]` | Record a decision for replay. `decide` and `action` can capture the question and action separately. A suppressed capture can exit 0. Read the diagnostic for the affected event and rule. |

@@ -16,9 +16,18 @@ const SKILLS = join(REPO, "plugin", "skills");
 const CLI = join(SKILLS, "faff", "bin", "faff");
 const require = createRequire(import.meta.url);
 const prose = require("../plugin/skills/faff/bin/lib/prose-size.js");
-const { extractRunCommandsWithContext } = require("../plugin/skills/faff/bin/lib/gates.js");
+const { extractRunCommandsWithContext, readGatesConfig, selectRunnableRungs } = require("../plugin/skills/faff/bin/lib/gates.js");
 
 const run = (args, opts = {}) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", ...opts });
+
+function gitIn(repo, ...args) {
+  const r = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+}
+function commitAll(repo, message) {
+  gitIn(repo, "add", "-A");
+  gitIn(repo, "-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false", "commit", "-q", "-m", message);
+}
 
 // A git repo with no remote whose skills dir is plugin/skills: demo/SKILL.md, demo/references/notes.md and
 // any extra files, all committed. The larger demo/SKILL.md at the repo root is a decoy that only a
@@ -33,11 +42,8 @@ function fixture(extra = {}) {
   }
   mkdirSync(join(repo, "demo"));
   writeFileSync(join(repo, "demo", "SKILL.md"), "d".repeat(500));
-  const config = ["-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false"];
-  for (const args of [["init", "-q"], ["add", "-A"], [...config, "commit", "-q", "-m", "base"]]) {
-    const r = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8" });
-    assert.equal(r.status, 0, r.stderr);
-  }
+  gitIn(repo, "init", "-q");
+  commitAll(repo, "base");
   return { repo, dir };
 }
 const size = (p) => statSync(p).size;
@@ -86,6 +92,27 @@ test("a covered file that grows fails, naming it, its size at the ref, its size 
   assert.ok(lint.stdout.includes(`FAIL  demo/SKILL.md (prose bytes)\n        ✗ ${detail}`), lint.stdout);
 });
 
+// CI compares a clean checkout with another commit, so the size at the ref must come from that commit.
+test("a committed growth fails against the commit before it and passes against the commit that holds it", () => {
+  const { repo, dir } = fixture();
+  const p = join(dir, "demo", "SKILL.md");
+  const before = size(p);
+  appendFileSync(p, "0123456789");
+  commitAll(repo, "grow");
+  const detail = `${before} bytes at HEAD~1, ${before + 10} bytes now (+10)`;
+  const older = { text: check(dir, "--base", "HEAD~1"), lint: validate(dir, "--prose-base", "HEAD~1") };
+  const same = { text: check(dir, "--base", "HEAD"), lint: validate(dir, "--prose-base", "HEAD") };
+  drop(repo);
+  assert.equal(older.text.status, 1, older.text.stdout + older.text.stderr);
+  assert.ok(older.text.stdout.includes(`FAIL  demo/SKILL.md: ${detail}`), older.text.stdout);
+  assert.equal(older.lint.status, 1, older.lint.stdout);
+  assert.ok(older.lint.stdout.includes(`FAIL  demo/SKILL.md (prose bytes)\n        ✗ ${detail}`), older.lint.stdout);
+  assert.equal(same.text.status, 0, same.text.stdout + same.text.stderr);
+  assert.match(same.text.stdout, /^prose-size check: 0 covered files grew against HEAD$/m);
+  assert.equal(same.lint.status, 0, same.lint.stdout);
+  assert.match(same.lint.stdout, /^INFO {2}prose bytes: compared with HEAD; no covered file grew$/m);
+});
+
 test("a covered file that shrinks passes", () => {
   const { repo, dir } = fixture();
   const p = join(dir, "demo", "references", "notes.md");
@@ -96,7 +123,8 @@ test("a covered file that shrinks passes", () => {
   assert.equal(text.status, 0, text.stdout + text.stderr);
   assert.match(text.stdout, /^prose-size check: 0 covered files grew against HEAD$/m);
   assert.equal(lint.status, 0, lint.stdout);
-  assert.doesNotMatch(lint.stdout, /prose bytes/);
+  assert.doesNotMatch(lint.stdout, /\(prose bytes\)/);
+  assert.match(lint.stdout, /^INFO {2}prose bytes: compared with HEAD; no covered file grew$/m);
 });
 
 test("a new covered file fails as absent at the ref", () => {
@@ -119,7 +147,8 @@ test("a deleted covered file passes", () => {
   drop(repo);
   assert.equal(text.status, 0, text.stdout + text.stderr);
   assert.equal(lint.status, 0, lint.stdout);
-  assert.doesNotMatch(lint.stdout, /prose bytes/);
+  assert.doesNotMatch(lint.stdout, /\(prose bytes\)/);
+  assert.match(lint.stdout, /^INFO {2}prose bytes: compared with HEAD; no covered file grew$/m);
 });
 
 test("--allow-growth and --allow-prose-growth pass and still print the growth", () => {
@@ -183,6 +212,15 @@ test("validate-adapters without --prose-base says prose size was not compared an
   assert.doesNotMatch(lint.stdout, /\(prose bytes\)/);
 });
 
+test("validate-adapters --configured rejects --prose-base and --allow-prose-growth as a usage error", () => {
+  for (const flags of [["--configured", "--prose-base", "no-such-ref"], ["--prose-base", "HEAD", "--configured"], ["--configured", "--allow-prose-growth"]]) {
+    const r = run(["validate-adapters", ...flags]);
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.match(r.stderr, /--prose-base and --allow-prose-growth cannot be used with --configured/);
+    assert.equal(r.stdout, "");
+  }
+});
+
 test("a 601-line SKILL.md still fails the line cap when no covered file grew", () => {
   const { repo, dir } = fixture({ "zz-long/SKILL.md": Array.from({ length: 601 }, (_, i) => `line ${i}`).join("\n") });
   const lint = validate(dir, "--prose-base", "HEAD");
@@ -209,58 +247,78 @@ const WORKFLOW = readFileSync(join(REPO, ".github", "workflows", "validate.yml")
 const stepScript = () => extractRunCommandsWithContext(WORKFLOW)
   .filter((r) => r.step_name === "Validate slot-skill contracts").map((r) => r.command).join("\n");
 
+// The workflow lines from the first line matching `start` up to the next line indented no deeper.
+function workflowBlock(start) {
+  const lines = WORKFLOW.split("\n");
+  const at = lines.findIndex((l) => start.test(l));
+  assert.ok(at >= 0, `the workflow has a line matching ${start}`);
+  const indent = lines[at].search(/\S/);
+  let end = at + 1;
+  while (end < lines.length && !(lines[end].trim() !== "" && lines[end].search(/\S/) <= indent)) end++;
+  return lines.slice(at, end).join("\n");
+}
+
 // Run the step's script under bash with stub `git` and `node` first on PATH. The stubs log the git and
-// bin/faff calls, and pass every other node call (the script's JSON quoting) to real node.
+// bin/faff calls and pass every other node call to real node. STUB_GIT_FAIL makes every git call fail.
 function runStep(env) {
   const d = mkdtempSync(join(tmpdir(), "faff-prose-wf-"));
   try {
     const log = join(d, "calls.log");
-    writeFileSync(join(d, "git"), `#!/bin/sh\nprintf 'git %s\\n' "$*" >> "${log}"\nif [ -n "$STUB_FETCH_FAIL" ]; then exit 1; fi\n`);
+    writeFileSync(join(d, "git"), `#!/bin/sh\nprintf 'git %s\\n' "$*" >> "${log}"\nif [ -n "$STUB_GIT_FAIL" ]; then exit 1; fi\n`);
     writeFileSync(join(d, "node"), `#!/bin/sh\ncase "$1" in\n  */bin/faff) shift; printf 'faff %s\\n' "$*" >> "${log}"; exit 0 ;;\nesac\nexec "${process.execPath}" "$@"\n`);
     chmodSync(join(d, "git"), 0o755);
     chmodSync(join(d, "node"), 0o755);
     writeFileSync(join(d, "step.sh"), stepScript());
     const r = spawnSync("bash", [join(d, "step.sh")], {
-      encoding: "utf8", cwd: d, env: { PATH: `${d}:${process.env.PATH}`, EVENT: "", BASE_REF: "", PROSE_GROWTH: "", ...env },
+      encoding: "utf8", cwd: d, env: { PATH: `${d}:${process.env.PATH}`, EVENT: "", PROSE_GROWTH: "", ...env },
     });
     let calls = [];
     try { calls = readFileSync(log, "utf8").trim().split("\n"); } catch { calls = []; }
-    return { status: r.status, calls };
+    return { status: r.status, calls, stdout: r.stdout };
   } finally { drop(d); }
 }
 
-test("workflow, static: label changes re-run the checks, and the label reaches the step only through env", () => {
+test("workflow, static: label changes re-run the checks, the event and label reach the step only through env, and the checkout holds HEAD^1", () => {
   assert.match(WORKFLOW, /\n  pull_request:\n(?: *#.*\n)* {4}types: \[opened, synchronize, reopened, labeled, unlabeled\]\n/);
-  assert.match(WORKFLOW, /PROSE_GROWTH: \$\{\{ contains\(github\.event\.pull_request\.labels\.\*\.name, 'prose-growth'\) \}\}/);
+  assert.match(workflowBlock(/^ {2}validate:$/), /\n {6}- uses: actions\/checkout@v4\n {8}with:\n(?: *#.*\n)* {10}fetch-depth: 2\n/);
+  const step = workflowBlock(/^ {6}- name: Validate slot-skill contracts$/);
+  assert.match(step, /\n {10}EVENT: \$\{\{ github\.event_name \}\}\n/);
+  assert.match(step, /\n {10}PROSE_GROWTH: \$\{\{ contains\(github\.event\.pull_request\.labels\.\*\.name, 'prose-growth'\) \}\}\n/);
   const script = stepScript();
-  assert.ok(script.includes("validate-adapters"), "the step runs validate-adapters");
+  assert.match(script, /^if \[\[ "\$EVENT" != "pull_request" \]\]; then$/m, "the script takes the event name from EVENT");
   assert.ok(!script.includes("${{"), "no ${{ expression inside the run: script");
+  assert.doesNotMatch(script, /git fetch/);
+  assert.equal(script.split("\n").find((l) => l.includes("validate-adapters")), "node plugin/skills/faff/bin/faff validate-adapters",
+    "the bare command comes first, so gate discovery takes it as the local rung");
+  const { rungs } = selectRunnableRungs(REPO, readGatesConfig(REPO), "linux");
+  assert.ok(!rungs.some((r) => r.command.includes("--prose-base")), "no --prose-base line becomes a local gate rung");
 });
 
-test("workflow, behavioural: a pull request compares prose with its fetched base, and only the label allows growth", () => {
-  const fetch = "git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main";
+test("workflow, behavioural: a pull request compares prose with HEAD^1, and only the label allows growth", () => {
+  const parents = "git rev-parse --verify --quiet HEAD^2";
   for (const unlabelled of ["false", ""]) {
-    const plain = runStep({ EVENT: "pull_request", BASE_REF: "main", PROSE_GROWTH: unlabelled });
+    const plain = runStep({ EVENT: "pull_request", PROSE_GROWTH: unlabelled });
     assert.equal(plain.status, 0);
-    assert.deepEqual(plain.calls, [fetch, "faff validate-adapters --prose-base origin/main"]);
+    assert.deepEqual(plain.calls, [parents, "faff validate-adapters --prose-base HEAD^1"]);
   }
-  const labelled = runStep({ EVENT: "pull_request", BASE_REF: "main", PROSE_GROWTH: "true" });
-  assert.deepEqual(labelled.calls, [fetch, "faff validate-adapters --prose-base origin/main --allow-prose-growth"]);
+  const labelled = runStep({ EVENT: "pull_request", PROSE_GROWTH: "true" });
+  assert.equal(labelled.status, 0);
+  assert.deepEqual(labelled.calls, [parents, "faff validate-adapters --prose-base HEAD^1 --allow-prose-growth"]);
 });
 
-test("workflow, behavioural: a failed fetch or a shell-shaped base_ref fails the step with no faff call", () => {
-  const unfetched = runStep({ EVENT: "pull_request", BASE_REF: "main", STUB_FETCH_FAIL: "1" });
-  assert.notEqual(unfetched.status, 0);
-  assert.deepEqual(unfetched.calls, ["git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main"]);
-  const hostile = runStep({ EVENT: "pull_request", BASE_REF: "x$(id)" });
-  assert.notEqual(hostile.status, 0);
-  assert.deepEqual(hostile.calls, []);
+test("workflow, behavioural: a pull request checkout whose HEAD^2 does not resolve fails the step with no faff call", () => {
+  const r = runStep({ EVENT: "pull_request", STUB_GIT_FAIL: "1" });
+  assert.equal(r.status, 1);
+  assert.deepEqual(r.calls, ["git rev-parse --verify --quiet HEAD^2"]);
+  assert.match(r.stdout, /^::error::HEAD\^2 does not resolve/m);
 });
 
-test("workflow, behavioural: a push runs validate-adapters without a base", () => {
-  const r = runStep({ EVENT: "push" });
-  assert.equal(r.status, 0);
-  assert.deepEqual(r.calls, ["faff validate-adapters"]);
+test("workflow, behavioural: push and every other event run validate-adapters without a base", () => {
+  for (const EVENT of ["push", "workflow_dispatch"]) {
+    const r = runStep({ EVENT, PROSE_GROWTH: "true" });
+    assert.equal(r.status, 0);
+    assert.deepEqual(r.calls, ["faff validate-adapters"]);
+  }
 });
 
 // A synthetic repo: A adds x/SKILL.md (100 bytes); B grows it to 160 (FAFF-1); C shrinks it to 130 and adds

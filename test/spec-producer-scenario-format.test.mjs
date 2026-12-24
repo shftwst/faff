@@ -71,6 +71,22 @@ for (const { skill, heading } of PRODUCERS) {
     assert.equal(admissibleVerdict(spec, true).admissible, true);
   });
 
+  test(`${skill}: small autonomous work retains a real outcome and a constraint alone can clear R1`, () => {
+    const section = scenariosSection(text, heading).join("\n");
+    assert.match(section, /Interactive.*skips.*obvious results/);
+    assert.match(section, /Autonomous.*at least one required outcome/);
+    assert.match(section, /flag the gap without inventing/);
+
+    const example = section.match(/`(- [^`\n]*MUST [^`\n]+)`/);
+    assert.ok(example, "show an assertion that the scenario parser counts");
+    const constraint = minimalSpec([example[1]]);
+    assert.deepEqual(dodClassify(constraint).criteria
+      .filter(c => c.source === "scenarios").map(c => c.class), ["assertion"]);
+    assert.equal(parseScenarios(constraint), 1);
+    assert.equal(admissibleVerdict(constraint, true).admissible, true);
+    assert.equal(admissibleVerdict(minimalSpec([]), true).admissible, false);
+  });
+
   test(`${skill}: states the one-format rule and names the forms the counters do not read`, () => {
     const section = scenariosSection(text, heading).join("\n");
     assert.match(section, /own fenced block/);

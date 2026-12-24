@@ -54,11 +54,11 @@ At each eligibility, routing or claim gate, take the current status and labels f
 
 ### Lean tracker reads (ask for only what the step consumes)
 
-Use the declared lookup argument for a known issue ID. Select advertised fields only; count identity returned by default. Use a full read when projection or required gate facts are missing. Where supported, limit lists to the step, newest first for recent rows. Page until all required rows are read. Expand relations, releases or customer needs only when required.
+Use the declared lookup argument for a known issue ID. Select declared fields; count default identity. Use a full read when projection or required gate facts are missing. Where supported, limit lists to the step, newest first for recent rows. Page through all required rows. Expand relations, releases or customer needs only when required.
 
-Reuse only the immediately preceding discovery read for the same issue. After intervening work or at a gate requiring a fresh read, fetch again.
+Reuse only the immediately preceding same-issue discovery read. Refetch after intervening work and at fresh-read gates.
 
-Replies persist across turns. Isolate reads in a subagent or out-of-context CLI; return only needed values.
+Isolate bulky reads; return needed values. For delegated Claude post-spec scans use `faff:check-corrections`. Keep inline reads inline.
 
 ### Tracker as the lights-out control plane
 

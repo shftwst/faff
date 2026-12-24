@@ -1057,6 +1057,17 @@ test('approved split delivery grades only its original assigned IDs and preserve
   const marker=join(prep,'EX-3.json');
   writeFileSync(marker,JSON.stringify({attached:true,confirmed_source:true,spec_sha256:sha(source),comment_id:'split-approved'}));
   writeFileSync(join(prep,'EX-3.confirmed.md'),source);
+  // A decline adds an ordinary scenario AC that neither delivery owns.
+  const declinedRun = join(f.main, '.faff', 'runs', 'declined-layout');
+  mkdirSync(join(declinedRun, 'EX-3'), {recursive:true});
+  writeFileSync(join(declinedRun, 'EX-3', 'holdout-offer.json'), JSON.stringify({
+    issue: 'EX-3', source_sha256: sha(source), decision: 'decline', attended: true
+  }));
+  const before = git(f.wt, 'rev-parse', 'HEAD');
+  const unassigned = commit({...f, rd: declinedRun}, {extra:['--delivery','layout']});
+  assert.equal(unassigned.status, 2, unassigned.stdout);
+  assert.match(unassigned.stdout, /declined holdouts/);
+  assert.equal(git(f.wt, 'rev-parse', 'HEAD'), before);
   const committed=commit(f,{extra:['--delivery','layout']});
   assert.equal(committed.status,0,committed.stdout+committed.stderr);
   const info=cli(['spec','verify','--issue','EX-3','--worktree',f.wt,'--spec',f.specFile,'--run-dir',f.rd,'--criteria','--delivery','layout']).json();

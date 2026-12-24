@@ -92,6 +92,9 @@ function holdoutDisposition(source, issue, runDir, deps) {
         throw new Error("declined holdout offer does not match this spec and issue");
     return "declined";
 }
+// A split plan partitions only DONE rows. Declining a holdout adds an
+// ordinary scenario criterion that the approved plan cannot assign.
+const unassignedHoldouts = "add declined holdouts to DONE and update the approved delivery plan";
 function holdoutsWithheld(sourceBuf) {
     try {
         return dodClassify(sourceBuf.toString("utf8")).holdout_counts.holdout;
@@ -245,6 +248,8 @@ function runSpecCommit(opts, deps) {
             throw new Error("split delivery requires --delivery");
         if (!opts.deliveryId)
             return null;
+        if (declined && holdoutsWithheld(source))
+            throw new Error(unassignedHoldouts);
         const branch = deps.git(worktree, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
         if (branch.status !== 0 || !branch.stdout.toString("utf8").trim().endsWith(`-delivery-${opts.deliveryId}`))
             throw new Error("split delivery requires an isolated branch ending -delivery-" + opts.deliveryId);
@@ -411,6 +416,8 @@ function runSpecVerify(opts, deps) {
     if (require("./delivery-scope").hasDeliveryPlan(expected.toString("utf8")) && !deliveryId)
         return errored(issue, "split delivery requires --delivery and a scoped spec commit");
     if (deliveryId) {
+        if (declined && holdoutsWithheld(expected))
+            return errored(issue, unassignedHoldouts);
         if (!runDir || !rec || rec.delivery_id !== deliveryId)
             return errored(issue, "missing delivery spec custody");
         try {

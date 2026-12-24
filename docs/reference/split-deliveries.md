@@ -4,6 +4,11 @@ A ticket can have multiple PRs without making every PR claim the whole ticket's
 acceptance criteria. The approved source spec retains all criteria and their
 original IDs. A delivery plan assigns each criterion to exactly one delivery.
 
+If you decline holdouts during an interactive split delivery, move each
+declined scenario into DONE as a normal testable criterion. Assign each new
+ID to a delivery and get the updated plan approved before building. This
+prevents the delivery filter from dropping unassigned criteria.
+
 ```text
 Approved full spec
        |

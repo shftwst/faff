@@ -68,7 +68,7 @@ Mark every non-trivial decision with `**Chosen:**`, `**Punt:**` or `**Assumes:**
 
 ## Self-review before returning (mandatory, all sizes)
 
-**Draft check.** Pipe the draft to `faff admissible --spec - --author-diagnostics`. Check `filing_candidates` (DONE positions from 1). Keep product behaviour and move process filing to Follow-up tickets. Count each `major` entry once. Restore Then, MUST or comparator, split `test_file` into its own DONE item, supply missing checkboxes and fix human markers. Keep one or more runnable untagged items. Recheck once. Unresolved findings cap the rating. Log `notes` and command failures without blocking.
+**Draft check.** Pipe the draft to `faff admissible --spec - --author-diagnostics`. Check `filing_candidates` (DONE positions from 1). Keep product behaviour and move process filing to Follow-up tickets. Count each `major` entry once. Restore Then, MUST or comparator, split `test_file` into its own DONE item, supply missing checkboxes and fix human markers. Keep one or more runnable untagged items. Recheck once. Unresolved `major` findings cap the rating. Log `notes` and command failures without blocking.
 
 **Dispatch.** For every fresh spec, even a one-line change in either mode, dispatch a clean-context, read-only Explore Agent. If this producer is already a subagent, perform the same check in-context in a fresh-reasoning pass. Skip only on the caller's explicit narrowing-only refresh of an already-vetted spec.
 

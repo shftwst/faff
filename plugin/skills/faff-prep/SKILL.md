@@ -286,12 +286,7 @@ Resolve tracker availability first **per gateway → Tracker availability resolu
 
 **Step 1: Explore (subagent)**
 
-The explore subagent's dispatch resolves the `prep_explore` dispatch lane (gateway → **Sibling-skill invocation → Producer dispatch**); so does the clean-context verify subagent.
-
-- Read the issue (title, description, ACs, dependencies, labels). Skip if cancelled or archived.
-- Explore the codebase: what exists, current architecture, files/modules involved
-- Check blocked-by issues: are they done? What did they produce?
-- Surface ambiguities in the current issue description
+Explore and clean-context verify use `prep_explore` (gateway → **Producer dispatch**). Explore checks issue/ACs, labels and dependencies; skip cancelled/archived. Return one bullet per distinct fact with file/symbol or issue ID: architecture, affected modules, blockers and outputs, conflicts, open questions. Omit source dumps and search logs. Steps 1b–2 use the handoff and original issue/ACs; reopen a source only for missing or disputed evidence.
 
 **Step 1b: Architecture proposal (conditional).** Run the shared **Architecture proposal step** (above) on the issue + explore findings. On most issues the trigger does not fire and prep proceeds exactly as today; when it fires, the validated proposal block becomes spec-producer input carried verbatim into the spec.
 

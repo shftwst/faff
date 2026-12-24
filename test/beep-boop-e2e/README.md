@@ -24,7 +24,18 @@ python3 -m unittest discover -s test/beep-boop-e2e
 python3 test/beep-boop-e2e/wave_outcome.py parallel /path/to/run
 ```
 
-Each live run saves a compact `responses.jsonl` timeline. Timestamps are observations at the stream reader. One response may have multiple content records. The analyzer deduplicates by model message ID, links workers by dispatch ID, and keeps unknown or mixed ticket attribution explicit. The terminal session receipt is the authoritative run-level usage total.
+Each live run saves a compact `responses.jsonl` timeline. Timestamps are observations at the stream reader. One response may have multiple content records. The analyzer deduplicates by model message ID, links workers by dispatch ID, and keeps unknown or mixed ticket attribution explicit. Use `--run-metrics` to let faff read transcripts in the disposable Claude home during the run. The runner removes that home on exit. Without this flag the harness disables session persistence and the run may report an unreadable transcript.
+
+Read the analyser's `usage_coverage` before comparing costs. These measurements overlap.
+
+| Field | Meaning |
+|---|---|
+| `model_total` | Sum of the terminal per-model counters, including any worker usage the provider reports there. Missing or incomplete counters give `null`. |
+| `model_minus_timeline` | Per-model sum less the deduplicated stream. Output can differ because streamed assistant messages can precede final usage. |
+| `session_input_matches` | Which observed input and cache counts equal the terminal session receipt. Values are `parent`, `timeline` (including workers), `both`, `neither` or `null` when unknown. |
+| `total` and `groups` at the top level | Observed stream counts for the run and for each role or phase. Use these to locate expensive steps. |
+
+An older session can have a parent-only receipt and no per-model breakdown. Keep the worker response counts, and leave the full output total unknown.
 
 ```sh
 python3 test/beep-boop-e2e/analyze_responses.py /path/to/release /path/to/candidate

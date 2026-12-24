@@ -5,10 +5,10 @@ from datetime import datetime
 import json
 from pathlib import Path
 import re
-from response_timeline import markers
+from response_timeline import MODEL_COUNTERS, complete_counts, markers, model_receipt
 from request_metrics import request_metrics
 
-CLASSES = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
+CLASSES = tuple(MODEL_COUNTERS.values())
 SHARED = {f"KIT-{i}" for i in range(14, 19)}
 
 
@@ -34,6 +34,30 @@ def load_responses(path, saved_tools=None):
 
 def aggregate(rows):
     return dict(responses=len(rows), **{k:sum(r["usage"].get(k,0) for r in rows) for k in CLASSES})
+
+
+def usage_coverage(rows, session):
+    """Compare independent counters without adding overlapping receipts."""
+    model_usage = model_receipt(session.get("model_usage"))
+    reported = delta = match = None
+    if model_usage:
+        reported = {field: sum(v[key] for v in model_usage.values()) for key, field in MODEL_COUNTERS.items()}
+        if rows and all(complete_counts(r["usage"], CLASSES) for r in rows):
+            observed = aggregate(rows)
+            delta = {k: reported[k] - observed[k] for k in CLASSES}
+
+    inputs = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    receipt = session.get("usage")
+    if rows and complete_counts(receipt, inputs) and all(complete_counts(r["usage"], inputs) for r in rows):
+        parent = aggregate([r for r in rows if not r["parent"]])
+        timeline = aggregate(rows)
+        same_parent = all(parent[k] == receipt[k] for k in inputs)
+        same_timeline = all(timeline[k] == receipt[k] for k in inputs)
+        if same_parent:
+            match = "both" if same_timeline else "parent"
+        else:
+            match = "timeline" if same_timeline else "neither"
+    return dict(session_input_matches=match, model_total=reported, model_minus_timeline=delta)
 
 
 def analyze(arm):
@@ -106,13 +130,14 @@ def analyze(arm):
         if kind and prior == (kind,phase):
             opportunities[kind].append(r)
         previous[r["parent"]] = (kind,phase)
-    result = dict(total=aggregate(rows),groups={k:aggregate(v) for k,v in grouped.items()},
+    result = dict(usage_coverage=usage_coverage(rows, saved),
+                  total=aggregate(rows),groups={k:aggregate(v) for k,v in grouped.items()},
                   adjacent={k:aggregate(v) for k,v in opportunities.items()})
     for file in ("workflow","session","invocation"):
         f=arm/(file+".json")
         if f.exists():
             obj=json.loads(f.read_text())
-            result[file] = {k:obj[k] for k in ("pass","checks","turns","usage","revision","terminal","returncode") if k in obj}
+            result[file] = {k:obj[k] for k in ("pass","checks","turns","usage","model_usage","revision","terminal","returncode","run_metrics") if k in obj}
     result["merges"]=sum(pr["state"]=="MERGED" for pr in json.loads((arm/"forge.json").read_text())["prs"])
     recorded = sorted(int(p.name[5:]) for p in ledger.parent.glob("wave-*")
                       if p.is_dir() and re.fullmatch(r"wave-[1-9][0-9]*", p.name)) if ledger else []

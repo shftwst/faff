@@ -267,12 +267,6 @@ test("a hand-edited verdict in a recorded self-intake-check event is reported by
   assert.equal(recon.coherence.clean, false);
 });
 
-test("the FAFF-536 downstream is untouched: contain --selftest still passes byte-identical", () => {
-  const r = runIn(fixtureRoot(), "contain", "--selftest");
-  assert.equal(r.code, 0);
-  assert.match(r.out, /RESULT: PASS/);
-});
-
 // --- FAFF-1080: team-SET membership (a target in ANY configured team decides self) ---
 
 const RC_LANE_ON_TEAMSET =

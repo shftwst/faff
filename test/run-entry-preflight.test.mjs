@@ -117,3 +117,27 @@ test("explicit JSON keeps the same probes, policy and output on pass and block",
     assert.deepEqual(explicit.calls(), implicit.calls());
   }
 });
+
+test("the kernel distinguishes a containment warning from a blocked run", () => {
+  const kernel = readFileSync(new URL("../plugin/skills/faff/references/kernel.md", import.meta.url), "utf8");
+  const policy = kernel.split("### Blast-radius boundary")[1].split("\n### ")[0];
+  const reported = (container, present, block) => buildPreflightReport(
+    { result: container, basis: "fixture" },
+    { present, path: present ? "/run/docker.sock" : null },
+    { status: "authed", basis: "fixture" },
+    { status: "protected", basis: "fixture" },
+    { container: block, auth: false, branch: false },
+  );
+  const warn = reported("not_confirmed", false, false);
+  assert.equal(warn.decision, "proceed");
+  assert.equal(warn.findings[0].action, "warn");
+  const stop = reported("not_confirmed", false, true);
+  assert.equal(stop.decision, "block");
+  assert.equal(stop.findings[0].action, "block");
+  const socket = reported("contained", true, true);
+  assert.equal(socket.decision, "proceed");
+  assert.deepEqual(socket.findings.map(f => [f.probe, f.action]), [["host-socket", "warn"]]);
+  assert.match(policy, /faff run preflight.*warns.*default.*blocks.*autonomous\.require_container: block/);
+  assert.match(policy, /faff container-check --gate.*containment.*socket absence/);
+  assert.doesNotMatch(policy, /never refuses to run/);
+});

@@ -280,7 +280,7 @@ function runStep(env) {
 
 test("workflow, static: label changes re-run the checks, the event and label reach the step only through env, and the checkout holds HEAD^1", () => {
   assert.match(WORKFLOW, /\n  pull_request:\n(?: *#.*\n)* {4}types: \[opened, synchronize, reopened, labeled, unlabeled\]\n/);
-  assert.match(workflowBlock(/^ {2}validate:$/), /\n {6}- uses: actions\/checkout@v4\n {8}with:\n(?: *#.*\n)* {10}fetch-depth: 2\n/);
+  assert.match(workflowBlock(/^ {2}validate:$/), /\n {6}- uses: actions\/checkout@v\d+\n {8}with:\n(?: *#.*\n)* {10}fetch-depth: 2\n/);
   const step = workflowBlock(/^ {6}- name: Validate slot-skill contracts$/);
   assert.match(step, /\n {10}EVENT: \$\{\{ github\.event_name \}\}\n/);
   assert.match(step, /\n {10}PROSE_GROWTH: \$\{\{ contains\(github\.event\.pull_request\.labels\.\*\.name, 'prose-growth'\) \}\}\n/);

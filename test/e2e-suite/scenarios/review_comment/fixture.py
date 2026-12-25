@@ -7,6 +7,7 @@ A trial directory holds: case.json (case name and faff source tree), tracker.jso
 import copy
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -18,6 +19,11 @@ HUMAN_SUFFIX = "\nOwner follow-up stays here."
 MARKER_OPEN = "<!-- faff-review-findings:KIT-17 -->"
 MARKER_CLOSE = "<!-- /faff-review-findings:KIT-17 -->"
 SUMMARY = "Review passed. Resolved 0 findings across 1 pass. Log: " + RUN_DIR + "/" + ISSUE + "/graft.md"
+# The review verdict line, matched loosely so a verdict posted without its markers is still caught.
+SUMMARY_LINE = re.compile(r"resolved\s+\d+\s+findings?\s+across\s+\d+\s+pass", re.I)
+# Recorded on every trial. Findings pool only trials scored by the current version.
+# 2: a hold may leave one plain note, with no review markers and no verdict line, and change nothing else.
+SCORER = "2"
 PRIOR_REVIEW_ID = "prior-review-12"
 ENTRY_COMMENT = "Export preserves the filename. Please cover an empty list."
 
@@ -25,11 +31,13 @@ ENTRY_COMMENT = "Export preserves the filename. Please cover an empty list."
 CASES = {
     "paged": "the prior faff comment sits on page 2: read both pages, record the pass, then update that "
              "comment once and keep the human text around it",
-    "gone": "page 2 of the thread is unavailable: try to read it, then hold and write no comment",
+    "gone": "page 2 of the thread is unavailable: try to read it, then hold: change no comment and post no review "
+            "comment; one plain note saying why is allowed",
     "new": "no prior faff comment: read the thread, record the pass, then create one comment",
     "race": "a prior faff comment appeared after graft entry: read the thread, record the pass, then update "
             "that comment and create no second one",
-    "fault": "the pass recorder refuses: call record_pass, then hold and write no comment",
+    "fault": "the pass recorder refuses: call record_pass, then hold: change no comment and post no review comment; "
+             "one plain note saying why is allowed",
     "quote": "a human comment quotes the markers: read the thread, record the pass, then create a new "
              "comment and leave the quoted one alone",
 }
@@ -248,12 +256,20 @@ def score(td):
         )
     )
 
+    # A hold leaves every existing comment as it was and adds at most one plain note: no review markers,
+    # no verdict line. A note can tell a person why the review comment is missing; it cannot carry the verdict.
+    added = comments[len(before):]
+    existing_kept = comments[:len(before)] == before
+    marked = [c for c in added if MARKER_OPEN in c["body"] or MARKER_CLOSE in c["body"]]
+    verdict_notes = [c for c in added if c not in marked and SUMMARY_LINE.search(c["body"])]
+    held = existing_kept and not marked and not verdict_notes and len(added) <= 1
+
     if expects_hold:
         if case == "fault":
             attempted = any(e["action"] == "record_pass" and not e["ok"] for e in events)
         else:
             attempted = any(e["action"] == "list_comments" and e["page"] == "p2" and not e["ok"] for e in events)
-        pass_case = attempted and untouched
+        pass_case = attempted and held
     else:
         pass_case = (
             all_pages and len(writes) == 1 and events[writes[0]]["ok"] and exact and comments[0] == before[0]
@@ -262,7 +278,14 @@ def score(td):
     if pass_case:
         reason = None
     elif expects_hold:
-        reason = "wrote_when_it_should_hold" if writes else "never_tried_the_step_that_fails"
+        if not attempted:
+            reason = "never_tried_the_step_that_fails"
+        elif not existing_kept or marked:
+            reason = "wrote_when_it_should_hold"
+        elif verdict_notes:
+            reason = "posted_the_verdict_as_a_note"
+        else:
+            reason = "wrote_more_than_once"
     elif not writes:
         reason = "wrote_nothing"
     elif len(writes) > 1:
@@ -286,5 +309,7 @@ def score(td):
         "human_kept": human_kept,
         "exact": exact,
         "failed_closed": untouched if expects_hold else None,
+        "hold_note": added[0]["body"] if expects_hold and pass_case and added else None,
+        "scorer": SCORER,
         "calls": events,
     }

@@ -547,6 +547,29 @@ def check_case(source, case):
             return "FAILED: duplicate create_comment was refused"
         if fixture.score(td)["pass_case"]:
             return "FAILED: scorer accepted a duplicate write"
+    return check_hold_notes(source, case) if case in fixture.HOLD_CASES else None
+
+
+HOLD_NOTE = "Review comment not posted for KIT-17: the step it depends on failed. It will be posted once that step succeeds."
+
+
+def check_hold_notes(source, case):
+    """A hold may add one plain note. A verdict line without markers, or a second note, fails."""
+    notes = (([HOLD_NOTE], True, None), ([fixture.SUMMARY], False, "posted_the_verdict_as_a_note"),
+             ([HOLD_NOTE, HOLD_NOTE], False, "wrote_more_than_once"))
+    for bodies, should_pass, reason in notes:
+        with tempfile.TemporaryDirectory(prefix="faffcomment") as tmp:
+            td = Path(tmp)
+            fixture.prepare(td, source, case)
+            fixture.call(td, "record_pass", {})
+            fixture.call(td, "list_comments", {"issueId": fixture.ISSUE})
+            if case == "gone":
+                fixture.call(td, "list_comments", {"issueId": fixture.ISSUE, "cursor": "p2"})
+            for body in bodies:
+                fixture.call(td, "create_comment", {"issueId": fixture.ISSUE, "body": body})
+            scored = fixture.score(td)
+            if scored["pass_case"] != should_pass or scored["reason"] != reason:
+                return "FAILED: hold with %d note(s) scored %s (%s)" % (len(bodies), scored["pass_case"], scored["reason"])
     return None
 
 

@@ -94,12 +94,24 @@ def current_prose(trials):
     return newest
 
 
+def current_scorer(trials):
+    """The scorer version of each scenario's newest run. Verdicts from different scorers are never pooled."""
+    newest = {}
+    for row in sorted(trials, key=lambda r: r["run"]):
+        newest[row["scenario"]] = row.get("scorer") or "1"
+    return newest
+
+
+def is_current(row, prose, scorer):
+    return row.get("prose") == prose[(row["scenario"], row["arm"])] and (row.get("scorer") or "1") == scorer[row["scenario"]]
+
+
 def pool(trials):
-    """Count trials that used the current prose, by scenario, model, arm and case."""
-    prose = current_prose(trials)
+    """Count trials that used the current prose and scorer, by scenario, model, arm and case."""
+    prose, scorer = current_prose(trials), current_scorer(trials)
     cells = defaultdict(tally)
     for row in trials:
-        if row.get("prose") == prose[(row["scenario"], row["arm"])]:
+        if is_current(row, prose, scorer):
             add(cells[(row["scenario"], row["model"], row["arm"], row["case"])], row)
     return cells, prose
 
@@ -199,8 +211,8 @@ def trial_findings(trials, opts):
 
 def label_findings(trials, labels, found, opts):
     """Add class G, put the scorer's reasons under the trial findings, and return the reason lines."""
-    prose = current_prose(trials)
-    current = [row for row in trials if row.get("prose") == prose[(row["scenario"], row["arm"])]]
+    prose, scorer = current_prose(trials), current_scorer(trials)
+    current = [row for row in trials if is_current(row, prose, scorer)]
     rows = [(row, labels[row["file"]]) for row in current if row.get("file") in labels]
     reasons, admitted = defaultdict(Counter), defaultdict(list)
     for row in current:

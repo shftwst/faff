@@ -36,6 +36,8 @@ def trial_rows(run: Path, base: dict, step: str):
             "status": trial.get("status"), "reason": trial.get("reason"), "pass": bool(trial.get("pass_case")), "strict": bool(trial.get("ok")),
             "requests": trial.get("requests"), "input": trial.get("input"), "output": trial.get("output"),
             "seconds": trial.get("seconds"), "prose": trial.get("excerpt") or arm.get("excerpt"),
+            # Trials from before scorers carried a version were scored by version 1.
+            "scorer": trial.get("scorer") or "1",
             "ref": arm.get("commit"), "file": str(path.relative_to(run.parent.parent)),
         }
 

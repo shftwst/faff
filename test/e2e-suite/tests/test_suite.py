@@ -57,6 +57,16 @@ class Findings(unittest.TestCase):
         rows += trials("haiku", "candidate", "a", 12, 0, "fixed", run="20260102T000000Z")
         self.assertEqual(self.classes(rows), [])
 
+    def test_trials_from_an_older_scorer_are_left_out(self):
+        old = trials("haiku", "control", "a", 12, 0, "old", run="20260101T000000Z")
+        old += trials("haiku", "candidate", "a", 0, 12, "new", run="20260101T000000Z")
+        new = trials("haiku", "control", "a", 12, 0, "old", run="20260102T000000Z")
+        new += trials("haiku", "candidate", "a", 12, 0, "new", run="20260102T000000Z")
+        for row in new:
+            row["scorer"] = "2"
+        self.assertEqual(self.classes(old), ["C"])
+        self.assertEqual(self.classes(old + new), [])
+
     def test_same_prose_in_both_arms_reports_a_noise_floor(self):
         rows = trials("haiku", "control", "a", 12, 0, "same") + trials("haiku", "candidate", "a", 8, 4, "same")
         report = classify.classify(rows, [], [])

@@ -54,7 +54,7 @@ Forward the single fenced block from dispatch or the retry aggregate unchanged, 
 
 ## Rendering
 
-Normalise human-facing summaries through the configured `rendering_adaptor` before printing: enumerable sets are lists, never `·`/comma run-ons (gateway → Rendering, Universal-routing rule). Machine contract blocks and `.faff/` logs are exempt.
+For prep return the unchanged block, served counts, diagnostics, advisory and retained paths. Do not repeat findings in prose. Normalise human-facing summaries through the configured `rendering_adaptor` before printing: enumerable sets are lists, never `·`/comma run-ons (gateway → Rendering, Universal-routing rule). Machine contract blocks and `.faff/` logs are exempt.
 
 ## Rules
 

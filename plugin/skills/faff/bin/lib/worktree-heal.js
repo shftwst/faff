@@ -153,12 +153,11 @@ function healClobberedWorktree(root, issue) {
 }
 
 const WORKTREE_HEAL_SPEC = { flags: {
-  "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--issue": { arity: 1 }, "--root": { arity: 1 },
+  "--json": { arity: 0 }, "--issue": { arity: 1 }, "--root": { arity: 1 },
 } };
 const HEAL_USAGE = "usage: faff worktree-heal --issue ID [--root DIR] [--json]";
 
 function cmdWorktreeHeal(args) {
-  if (args.includes("--selftest")) return worktreeHealSelftest();
   const { values, errors } = parseArgs(args, WORKTREE_HEAL_SPEC);
   if (errors.length) return usageError(errors, HEAL_USAGE);
   const get = (f) => (values[f] === undefined ? null : values[f]);
@@ -185,46 +184,4 @@ function cmdWorktreeHeal(args) {
   return 1;
 }
 
-// Pure-core table — no git, no fs. Drives bindClobberFinding across the load-bearing
-// symmetric-guard cases (the two-issue-token-branch trap, slash-flattening, the fail-safe
-// 0/>1 counts on either end). The fs/ref probe itself is exercised end-to-end by
-// test/worktree-heal.test.mjs against a real simulated clobber.
-const WTHEAL_SELFTEST_CASES = [
-  ["exactly one clobbered dir + exactly one mapping ref → finding",
-    [{ worktree_path: "/wt/faff-1114-thread", admin_id: "faff-1114-thread", basename: "faff-1114-thread" }],
-    ["faff-1114-thread", "main"],
-    { worktree_path: "/wt/faff-1114-thread", branch: "faff-1114-thread", admin_id: "faff-1114-thread" }],
-  ["slash-flattening: basename faff-foo binds branch faff/foo",
-    [{ worktree_path: "/wt/faff-foo", admin_id: "faff-foo", basename: "faff-foo" }],
-    ["faff/foo", "main"],
-    { worktree_path: "/wt/faff-foo", branch: "faff/foo", admin_id: "faff-foo" }],
-  ["two issue-token branches, one checkout → binds the checkout's OWN branch, not the stale one",
-    [{ worktree_path: "/wt/faff-1114-thread", admin_id: "faff-1114-thread", basename: "faff-1114-thread" }],
-    ["faff-1114-thread", "faff-1114-old", "main"],
-    { worktree_path: "/wt/faff-1114-thread", branch: "faff-1114-thread", admin_id: "faff-1114-thread" }],
-  ["zero clobbered dirs → null (fail-safe)", [], ["faff-1114", "main"], null],
-  ["two clobbered dirs (directory ambiguity) → null (fail-safe)",
-    [{ worktree_path: "/wt/faff-1114-a", admin_id: "faff-1114-a", basename: "faff-1114-a" },
-     { worktree_path: "/wt/faff-1114-b", admin_id: "faff-1114-b", basename: "faff-1114-b" }],
-    ["faff-1114-a", "faff-1114-b"], null],
-  ["one clobbered dir, ZERO mapping refs (branch gone) → null (fail-safe)",
-    [{ worktree_path: "/wt/faff-1114", admin_id: "faff-1114", basename: "faff-1114" }],
-    ["main"], null],
-  ["one clobbered dir, TWO refs flattening to the basename (branch ambiguous) → null (fail-safe)",
-    [{ worktree_path: "/wt/feat-x", admin_id: "feat-x", basename: "feat-x" }],
-    ["feat/x", "feat-x", "main"], null],
-];
-
-function worktreeHealSelftest() {
-  let fail = 0;
-  for (const [name, clobbered, refs, want] of WTHEAL_SELFTEST_CASES) {
-    const got = bindClobberFinding(clobbered, refs);
-    const ok = JSON.stringify(got) === JSON.stringify(want);
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` → ${JSON.stringify(got)} (want ${JSON.stringify(want)})`}`);
-  }
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${WTHEAL_SELFTEST_CASES.length} cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-module.exports = { WTHEAL_SELFTEST_CASES, bindClobberFinding, cmdWorktreeHeal, detectClobber, healClobberedWorktree, worktreeHealSelftest };
+module.exports = { bindClobberFinding, cmdWorktreeHeal, detectClobber, healClobberedWorktree };

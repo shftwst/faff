@@ -762,11 +762,18 @@ function parseConfigMapStrict(filePath, errorName, noun = "the file") {
     err.detail = `unreadable (${e.code || e.message})`;
     throw err;
   }
+  return parseConfigTextStrict(text, errorName, noun, filePath);
+}
+
+// The check parseConfigMapStrict makes once it holds the text, for a caller that already has the
+// text (the merge gate's read of the config committed on the base branch) and must not park it in a
+// file between the read and the parse. `file` only labels the thrown error.
+function parseConfigTextStrict(text, errorName, noun = "the file", file = null) {
   const parsed = parseYamlSubset(text);
   const emptyMap = isPlainConfigMap(parsed) && Object.keys(parsed).length === 0;
   if (!isPlainConfigMap(parsed) || (emptyMap && hasMeaningfulYamlContent(text))) {
     const err = new Error(errorName);
-    err.file = filePath;
+    err.file = file;
     err.detail = `does not parse to a mapping (malformed YAML — ${noun} must be a key:value mapping)`;
     throw err;
   }
@@ -883,4 +890,4 @@ function writeOwnerOnlyJson(target, value) {
   }
 }
 
-module.exports = { CANONICAL_CONFIG, CANONICAL_EXAMPLE_CONFIG, CANONICAL_OVERLAY_CONFIG, CONTAIN_ENTRY_TYPES, CONTAIN_ROOT, DEPRECATED_CONFIG, DEPRECATED_OVERLAY_CONFIG, LEGACY_CONFIG, LEGACY_OVERLAY_CONFIG, MainWorktreeProbeError, RUN_HEARTBEAT_STALE_SECS_DEFAULT, SELF_INTAKE_REASONS, cliPosixGuard, containerParent, decideSelfIntake, deepMergeConfig, dig, ensureOwnerOnlyDir, findConfig, findConfigIn, findConfigLocation, findNamedIn, findOverlay, findOverlayIn, findOverlayLocation, findRoot, hasEnclosingGitEntry, homeDir, isInsideRoot, isPlainConfigMap, isSafeAnchorRelPath, latestRunDir, mainWorktreeRoot, normalizeSelfIntakeSelf, normalizeSelfIntakeTarget, parseAncestry, parseConfigMapStrict, parseOverlayStrict, parseYamlSubset, probeMainWorktree, readBaseConfigStrict, readLedger, requiresSelfConsistencyStamp, resolveInfoExcludeFile, resolveLedgerOrFault, resolveRunDir, runGovernedDispatch, selectNamed, scalar, sortRunDirsByMtimeDesc, stripInlineComment, subtreeContains, writeOwnerOnlyJson, HERE, ENTRYPOINT };
+module.exports = { CANONICAL_CONFIG, CANONICAL_EXAMPLE_CONFIG, CANONICAL_OVERLAY_CONFIG, CONTAIN_ENTRY_TYPES, CONTAIN_ROOT, DEPRECATED_CONFIG, DEPRECATED_OVERLAY_CONFIG, LEGACY_CONFIG, LEGACY_OVERLAY_CONFIG, MainWorktreeProbeError, RUN_HEARTBEAT_STALE_SECS_DEFAULT, SELF_INTAKE_REASONS, cliPosixGuard, containerParent, decideSelfIntake, deepMergeConfig, dig, ensureOwnerOnlyDir, findConfig, findConfigIn, findConfigLocation, findNamedIn, findOverlay, findOverlayIn, findOverlayLocation, findRoot, hasEnclosingGitEntry, homeDir, isInsideRoot, isPlainConfigMap, isSafeAnchorRelPath, latestRunDir, mainWorktreeRoot, normalizeSelfIntakeSelf, normalizeSelfIntakeTarget, parseAncestry, parseConfigMapStrict, parseConfigTextStrict, parseOverlayStrict, parseYamlSubset, probeMainWorktree, readBaseConfigStrict, readLedger, requiresSelfConsistencyStamp, resolveInfoExcludeFile, resolveLedgerOrFault, resolveRunDir, runGovernedDispatch, selectNamed, scalar, sortRunDirsByMtimeDesc, stripInlineComment, subtreeContains, writeOwnerOnlyJson, HERE, ENTRYPOINT };

@@ -165,7 +165,7 @@ function normalizeSelfIntakeTarget(raw) {
 // key on team-set MEMBERSHIP rather than single-team equality. `teams` wins when present (a
 // non-empty array of non-empty strings); otherwise a legacy singular `team` field — the shape
 // every self-intake-check event recorded before FAFF-1080 carries, and the shape every existing
-// hand-built self object in this file's own selftest table still uses — normalizes to a
+// hand-built self object in the decision table of test/self-intake.test.mjs still uses — normalizes to a
 // one-element set. This is what lets `faff audit` recompute a pre-FAFF-1080 recorded event
 // unchanged, and what keeps a legacy single-team config's membership test exactly the old `===`
 // (membership over a one-element set).

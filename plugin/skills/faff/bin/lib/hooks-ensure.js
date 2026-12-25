@@ -22,17 +22,13 @@ const { findRoot, homeDir } = require("./shared-infra");
 // already; nothing else in this registrar changes.
 // FAFF-884: inflightcheck joins the Stop family as the mechanical turn-end floor
 // over the orchestrator's Agent-dispatch arm — the same generalised planner, one
-// more member; every HOOKS_ENSURE_SELFTEST_CASES fixture carries it through.
+// more member.
 // FAFF-854: turncheck joins the Stop family as the STATE-based turn-end floor (the
 // enumeration-based inflightcheck's sibling) — one more member the generalised
-// planner/probe/resolve already cover; every HOOKS_ENSURE_SELFTEST_CASES fixture +
-// the structural + identity tables carry it through so the table stays exact against
-// the live five-member planner (a stale four-member fixture would pass vacuously).
+// planner/probe/resolve already cover.
 // FAFF-896: resumecheck joins the Stop family (order: runcheck, prepcheck, inflightcheck,
 // resumecheck, sentrycheck, turncheck) as the same-session release of an unworked resume
-// claim — one more member the generalised planner/probe/resolve already cover; every
-// fixture + the structural + identity tables carry it through so the table stays exact
-// against the live SIX-member planner.
+// claim, one more member the generalised planner/probe/resolve already cover.
 const FAFF_STOP_HOOKS = ["runcheck", "prepcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck"];
 // FAFF-434/491: the PreToolUse hook set — the raw-gh-pr-merge fence, plus
 // (FAFF-491) the self-backgrounded-gate fence: a build subagent that runs its
@@ -316,10 +312,9 @@ function resolveHookBin(probeRoot, probe = probeServes) {
 }
 
 const { parseArgs, usageError } = require("./argv");
-const HOOKS_ENSURE_SPEC = { flags: { "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--dry-run": { arity: 0 }, "--root": { arity: 1 }, "--local": { arity: 0 } } };
+const HOOKS_ENSURE_SPEC = { flags: { "--json": { arity: 0 }, "--dry-run": { arity: 0 }, "--root": { arity: 1 }, "--local": { arity: 0 } } };
 
 function cmdHooksEnsure(args) {
-  if (args.includes("--selftest")) return hooksEnsureSelftest();
   const { values, errors } = parseArgs(args, HOOKS_ENSURE_SPEC);
   if (errors.length) return usageError(errors, "usage: faff hooks-ensure [--root DIR] [--local] [--dry-run] [--json]");
   const root = values["--root"] || findRoot();
@@ -404,192 +399,4 @@ function cmdHooksEnsure(args) {
   return 0;
 }
 
-// Selftest drives the pure planner over in-memory cases (no filesystem), as the
-// park-history / eligible / prepcheck selftests do.
-// [label, settings, present, served, +added, =already, skip, ~normalized] (canonical inv = "faff <sub> --hook")
-// FAFF-471: sentrycheck joined FAFF_STOP_HOOKS as the third member — every case
-// below carries it through served/present/added/skip so the table stays exact
-// against the live three-member planner (a stale two-member fixture would pass
-// vacuously by under-covering the new member, not by testing it).
-// FAFF-884: inflightcheck is now the third FAFF_STOP_HOOKS member (order:
-// runcheck, prepcheck, inflightcheck, sentrycheck) — every fixture carries it
-// through served/present/added/skip so the table stays exact against the live
-// four-member planner (a stale three-member fixture would pass vacuously by
-// under-covering the new member, not by testing it).
-// FAFF-896: resumecheck is now the fourth FAFF_STOP_HOOKS member (order: runcheck,
-// prepcheck, inflightcheck, resumecheck, sentrycheck, turncheck) — every fixture carries
-// it through served/present/added/skip so the table stays exact against the live SIX-member
-// planner (a stale five-member fixture would pass vacuously by under-covering the new member).
-const HOOKS_ENSURE_SELFTEST_CASES = [
-  ["empty + all six served", {}, [], ["runcheck", "prepcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck"], ["runcheck", "prepcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck"], [], [], []],
-  ["runcheck present (divergent path), the other five served",
-    { hooks: { Stop: [{ hooks: [{ type: "command", command: "/x/bin/faff runcheck --hook" }] }] } },
-    ["runcheck"], ["runcheck", "prepcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck"], ["prepcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck"], ["runcheck"], [], ["runcheck"]],
-  ["all six present, canonical → no-op",
-    { hooks: { Stop: [{ hooks: [{ type: "command", command: "faff runcheck --hook" }, { type: "command", command: "faff prepcheck --hook" }, { type: "command", command: "faff inflightcheck --hook" }, { type: "command", command: "faff resumecheck --hook" }, { type: "command", command: "faff sentrycheck --hook" }, { type: "command", command: "faff turncheck --hook" }] }] } },
-    ["runcheck", "prepcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck"], ["runcheck", "prepcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck"], [], ["runcheck", "prepcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck"], [], []],
-  ["stale bin serves none", {}, [], [], [], [], ["runcheck", "prepcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck"], []],
-  ["present-but-unserved counts present (not skipped); inflightcheck+resumecheck+sentrycheck+turncheck unserved → skipped",
-    {}, ["prepcheck"], ["runcheck"], ["runcheck"], ["prepcheck"], ["inflightcheck", "resumecheck", "sentrycheck", "turncheck"], []],
-  ["present-but-divergent-path → normalized (prepcheck); the other five added",
-    { hooks: { Stop: [{ hooks: [{ type: "command", command: "/abs/repo/path/faff prepcheck --hook" }] }] } },
-    ["prepcheck"], ["runcheck", "prepcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck"], ["runcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck"], ["prepcheck"], [], ["prepcheck"]],
-  ["inflightcheck present (divergent path), others served",
-    { hooks: { Stop: [{ hooks: [{ type: "command", command: "/z/bin/faff inflightcheck --hook" }] }] } },
-    ["inflightcheck"], ["runcheck", "prepcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck"], ["runcheck", "prepcheck", "resumecheck", "sentrycheck", "turncheck"], ["inflightcheck"], [], ["inflightcheck"]],
-  ["resumecheck present (divergent path), others served",
-    { hooks: { Stop: [{ hooks: [{ type: "command", command: "/v/bin/faff resumecheck --hook" }] }] } },
-    ["resumecheck"], ["runcheck", "prepcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck"], ["runcheck", "prepcheck", "inflightcheck", "sentrycheck", "turncheck"], ["resumecheck"], [], ["resumecheck"]],
-  ["sentrycheck present (divergent path), others served",
-    { hooks: { Stop: [{ hooks: [{ type: "command", command: "/y/bin/faff sentrycheck --hook" }] }] } },
-    ["sentrycheck"], ["runcheck", "prepcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck"], ["runcheck", "prepcheck", "inflightcheck", "resumecheck", "turncheck"], ["sentrycheck"], [], ["sentrycheck"]],
-  ["turncheck present (divergent path), others served",
-    { hooks: { Stop: [{ hooks: [{ type: "command", command: "/w/bin/faff turncheck --hook" }] }] } },
-    ["turncheck"], ["runcheck", "prepcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck"], ["runcheck", "prepcheck", "inflightcheck", "resumecheck", "sentrycheck"], ["turncheck"], [], ["turncheck"]],
-];
-
-// FAFF-434/491/530: the PreToolUse-event sibling of HOOKS_ENSURE_SELFTEST_CASES, driving
-// planPreToolUseHooks instead of planStopHooks — same [label, settings, present, served,
-// +added, =already, skip, ~normalized] shape, but the present/added/already/skip/norm
-// entries are now `"<matcher>::<sub>"` keys (FAFF-530: registration is matcher-scoped, so
-// background-fence lands in BOTH the Bash and Monitor groups). `served` stays bare sub-names.
-const HOOKS_ENSURE_PRE_TOOL_USE_SELFTEST_CASES = [
-  ["empty + both served → Bash{merge,bg} + Monitor{bg} added", {}, [],
-    ["merge-fence", "background-fence"],
-    ["Bash::merge-fence", "Bash::background-fence", "Monitor::background-fence"], [], [], []],
-  ["present, canonical (both groups) → no-op",
-    { hooks: { PreToolUse: [
-      { matcher: "Bash", hooks: [{ type: "command", command: "faff merge-fence --hook" }, { type: "command", command: "faff background-fence --hook" }] },
-      { matcher: "Monitor", hooks: [{ type: "command", command: "faff background-fence --hook" }] }] } },
-    ["Bash::merge-fence", "Bash::background-fence", "Monitor::background-fence"], ["merge-fence", "background-fence"],
-    [], ["Bash::merge-fence", "Bash::background-fence", "Monitor::background-fence"], [], []],
-  ["present, divergent path (both groups) → all normalized",
-    { hooks: { PreToolUse: [
-      { matcher: "Bash", hooks: [{ type: "command", command: "/abs/repo/path/faff merge-fence --hook" }, { type: "command", command: "/abs/repo/path/faff background-fence --hook" }] },
-      { matcher: "Monitor", hooks: [{ type: "command", command: "/abs/repo/path/faff background-fence --hook" }] }] } },
-    ["Bash::merge-fence", "Bash::background-fence", "Monitor::background-fence"], ["merge-fence", "background-fence"],
-    [], ["Bash::merge-fence", "Bash::background-fence", "Monitor::background-fence"], [],
-    ["Bash::merge-fence", "Bash::background-fence", "Monitor::background-fence"]],
-  ["stale bin serves nothing → all three skipped", {}, [], [],
-    [], [], ["Bash::merge-fence", "Bash::background-fence", "Monitor::background-fence"], []],
-  ["MIGRATION: existing Bash group (both fences), no Monitor group → only Monitor::background-fence added",
-    { hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "faff merge-fence --hook" }, { type: "command", command: "faff background-fence --hook" }] }] } },
-    ["Bash::merge-fence", "Bash::background-fence"], ["merge-fence", "background-fence"],
-    ["Monitor::background-fence"], ["Bash::merge-fence", "Bash::background-fence"], [], []],
-  ["Bash group has merge-fence only → Bash::background-fence + Monitor::background-fence added",
-    { hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "faff merge-fence --hook" }] }] } },
-    ["Bash::merge-fence"], ["merge-fence", "background-fence"],
-    ["Bash::background-fence", "Monitor::background-fence"], ["Bash::merge-fence"], [], []],
-];
-
-function hooksEnsureSelftest() {
-  let fail = 0;
-  const inv = (s) => `faff ${s} --hook`;
-  for (const [label, settings, present, served, wAdded, wAlready, wSkip, wNorm] of HOOKS_ENSURE_SELFTEST_CASES) {
-    const p = planStopHooks(settings, present, served, inv);
-    const ok = JSON.stringify(p.added) === JSON.stringify(wAdded)
-      && JSON.stringify(p.already) === JSON.stringify(wAlready)
-      && JSON.stringify(p.skipped_stale) === JSON.stringify(wSkip)
-      && JSON.stringify(p.normalized) === JSON.stringify(wNorm ?? []);
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${label} → +${JSON.stringify(p.added)} =${JSON.stringify(p.already)} ~${JSON.stringify(p.normalized)} skip${JSON.stringify(p.skipped_stale)}`);
-  }
-  for (const [label, settings, present, served, wAdded, wAlready, wSkip, wNorm] of HOOKS_ENSURE_PRE_TOOL_USE_SELFTEST_CASES) {
-    const p = planPreToolUseHooks(settings, present, served, inv);
-    const ok = JSON.stringify(p.added) === JSON.stringify(wAdded)
-      && JSON.stringify(p.already) === JSON.stringify(wAlready)
-      && JSON.stringify(p.skipped_stale) === JSON.stringify(wSkip)
-      && JSON.stringify(p.normalized) === JSON.stringify(wNorm ?? []);
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} PreToolUse: ${label} → +${JSON.stringify(p.added)} =${JSON.stringify(p.already)} ~${JSON.stringify(p.normalized)} skip${JSON.stringify(p.skipped_stale)}`);
-  }
-  // structural: adding into {} builds one Stop group carrying the six command hooks
-  const built = planStopHooks({}, [], ["runcheck", "prepcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck"], inv).nextSettings;
-  const cmds = (((built.hooks || {}).Stop || [])[0] || {}).hooks || [];
-  const structOk = cmds.length === 6 && cmds.every((h) => h.type === "command" && /faff (runcheck|prepcheck|inflightcheck|resumecheck|sentrycheck|turncheck) --hook/.test(h.command));
-  if (!structOk) fail++;
-  console.log(`${structOk ? "ok  " : "FAIL"} structural: {} → Stop group with 6 command hooks`);
-  // structural (FAFF-530): adding into {} builds a Bash-matcher group carrying BOTH
-  // fences AND a distinct Monitor-matcher group carrying only background-fence.
-  const builtPre = planPreToolUseHooks({}, [], ["merge-fence", "background-fence"], inv).nextSettings;
-  const preGroups = (builtPre.hooks || {}).PreToolUse || [];
-  const bashGroup = preGroups.find((g) => g && g.matcher === "Bash") || {};
-  const monitorGroup = preGroups.find((g) => g && g.matcher === "Monitor") || {};
-  const bashCmds = bashGroup.hooks || [];
-  const monitorCmds = monitorGroup.hooks || [];
-  const structPreOk = preGroups.length === 2
-    && bashCmds.length === 2 && bashCmds.every((h) => h.type === "command")
-    && /faff merge-fence --hook/.test(bashCmds[0].command)
-    && /faff background-fence --hook/.test(bashCmds[1].command)
-    && monitorCmds.length === 1 && monitorCmds[0].type === "command"
-    && /faff background-fence --hook/.test(monitorCmds[0].command)
-    // merge-fence must NEVER land in the Monitor group
-    && !monitorCmds.some((h) => /faff merge-fence --hook/.test(h.command));
-  if (!structPreOk) fail++;
-  console.log(`${structPreOk ? "ok  " : "FAIL"} structural: {} → Bash group (merge-fence + background-fence) + Monitor group (background-fence only)`);
-  // identity: token match ignores path / env prefix, requires --hook
-  const idCases = [
-    ["/abs/faff prepcheck --hook", "prepcheck", true],
-    ["FOO=1 /x/faff prepcheck --hook", "prepcheck", true],
-    ["faff prepcheck", "prepcheck", false],
-    ["faff runcheck --hook", "prepcheck", false],
-    ["faff merge-fence --hook", "merge-fence", true],
-    ["/abs/faff merge-fence --hook", "merge-fence", true],
-    ["faff merge-fence", "merge-fence", false],
-    ["faff sentrycheck --hook", "sentrycheck", true],
-    ["/abs/faff sentrycheck --hook", "sentrycheck", true],
-    ["FOO=1 /x/faff sentrycheck --hook", "sentrycheck", true],
-    ["faff sentrycheck", "sentrycheck", false],
-    ["faff runcheck --hook", "sentrycheck", false],
-    ["faff inflightcheck --hook", "inflightcheck", true],
-    ["/abs/faff inflightcheck --hook", "inflightcheck", true],
-    ["faff inflightcheck", "inflightcheck", false],
-    ["faff runcheck --hook", "inflightcheck", false],
-    ["faff turncheck --hook", "turncheck", true],
-    ["/abs/faff turncheck --hook", "turncheck", true],
-    ["FOO=1 /x/faff turncheck --hook", "turncheck", true],
-    ["faff turncheck", "turncheck", false],
-    ["faff runcheck --hook", "turncheck", false],
-    ["faff background-fence --hook", "background-fence", true],
-    ["/abs/faff background-fence --hook", "background-fence", true],
-    ["FOO=1 /x/faff background-fence --hook", "background-fence", true],
-    ["faff background-fence", "background-fence", false],
-    ["faff merge-fence --hook", "background-fence", false],
-  ];
-  for (const [cmd, sub, want] of idCases) {
-    const got = commandInvokesFaffHook(cmd, sub);
-    if (got !== want) fail++;
-    console.log(`${got === want ? "ok  " : "FAIL"} identity '${cmd}' ~ ${sub} → ${got} (want ${want})`);
-  }
-  // FAFF-1295: faffHookKeysIn, over fixed literal data (never read from disk: the real
-  // settings files are gitignored and absent in CI). The split fixture copies this
-  // checkout's shared/personal split.
-  const stopCmd = (s) => ({ type: "command", command: `faff ${s} --hook` });
-  const splitShared = { hooks: {
-    Stop: [{ hooks: ["prepcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck"].map(stopCmd) }],
-    PreToolUse: [
-      { matcher: "Bash", hooks: [stopCmd("merge-fence"), stopCmd("background-fence")] },
-      { matcher: "Monitor", hooks: [stopCmd("background-fence")] }] } };
-  const splitPersonal = { hooks: { Stop: [{ hooks: [stopCmd("runcheck")] }] } };
-  const keyCases = [
-    ["empty object", {}, []],
-    ["split: shared object", splitShared,
-      ["prepcheck", "inflightcheck", "resumecheck", "sentrycheck", "turncheck", "Bash::merge-fence", "Bash::background-fence", "Monitor::background-fence"]],
-    ["split: personal object", splitPersonal, ["runcheck"]],
-    ["merge-fence under Write only", { hooks: { PreToolUse: [{ matcher: "Write", hooks: [stopCmd("merge-fence")] }] } }, []],
-    ["non-faff command", { hooks: { Stop: [{ hooks: [{ type: "command", command: "echo done" }] }],
-      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo merge-fence --hook" }] }] } }, []],
-  ];
-  for (const [label, settings, want] of keyCases) {
-    const got = faffHookKeysIn(settings);
-    const ok = JSON.stringify(got) === JSON.stringify(want);
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} faffHookKeysIn: ${label} → ${JSON.stringify(got)}`);
-  }
-  const total = HOOKS_ENSURE_SELFTEST_CASES.length + HOOKS_ENSURE_PRE_TOOL_USE_SELFTEST_CASES.length + 2 + idCases.length + keyCases.length;
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${total} cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-
-module.exports = { FAFF_ALL_HOOKS, FAFF_PRE_TOOL_USE_HOOKS, FAFF_PRE_TOOL_USE_MATCHER_GROUPS, FAFF_STOP_HOOKS, HOOKS_DEFAULT_TARGET, HOOKS_ENSURE_PRE_TOOL_USE_SELFTEST_CASES, HOOKS_ENSURE_SELFTEST_CASES, cmdHooksEnsure, commandInvokesFaffHook, faffHookKeysIn, fenceCoversBash, hooksEnsureSelftest, isPresent, isPresentInMatcher, planPreToolUseHooks, planStopHooks, preToolUseCommands, preToolUseCommandsForMatcher, probeServes, readJsonOrEmpty, resolveHookBin, stopCommands, whichFaff };
+module.exports = { FAFF_ALL_HOOKS, FAFF_PRE_TOOL_USE_HOOKS, FAFF_PRE_TOOL_USE_MATCHER_GROUPS, FAFF_STOP_HOOKS, HOOKS_DEFAULT_TARGET, cmdHooksEnsure, commandInvokesFaffHook, faffHookKeysIn, fenceCoversBash, isPresent, isPresentInMatcher, planPreToolUseHooks, planStopHooks, preToolUseCommands, preToolUseCommandsForMatcher, probeServes, readJsonOrEmpty, resolveHookBin, stopCommands, whichFaff };

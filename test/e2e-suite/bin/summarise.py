@@ -41,7 +41,12 @@ def step_detail(run: Path, name: str) -> str:
         verdict = read_json(run / name / "workflow.json") or {}
         checks = verdict.get("checks") or {}
         failed = [check for check, passed in checks.items() if passed is False]
-        return f"{len(checks) - len(failed)}/{len(checks)} checks pass; failed: {', '.join(failed)}" if checks else ""
+        # The scorer's own notes on why a run failed, present once the wave scorer writes them.
+        notes = [f"{label}: {', '.join(verdict[key])}" for key, label in (
+            ("held_on_human_only_check", "held on a human-only check"),
+            ("repeated_build_start", "build resumed"), ("could_not_score", "could not score")) if verdict.get(key)]
+        detail = f"{len(checks) - len(failed)}/{len(checks)} checks pass; failed: {', '.join(failed)}" if checks else ""
+        return "; ".join([detail] + notes) if detail else ""
     lines = [line for line in text.strip().splitlines() if line.strip()]
     return lines[-1][:200] if lines else ""
 

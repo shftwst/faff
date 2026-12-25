@@ -50,7 +50,7 @@ Each event type accepts every phase. Keys marked * are required. The telemetry t
 | `discovered-scope-filed` | optional | `source` | yes |
 | `budget-checkpoint` | optional | the `faff budget check` BudgetState: `spent`, `breached`, `outcome`, `resume_at`, `warnings`, `indeterminate`, `reason`, `spend_sources`, `unmetered_engines`; also `at`, `note` | yes |
 | `park` | optional | `cause`, `reason`, `evidence`, `resolve_attempt`, `outcome`, `verdict`, `root_cause`, `note`, `category`, `leg`, `root_cause_class`, `reconsider`, `iterations`, `resumable`, `fingerprint` | yes |
-| `sentry-checkpoint` | optional | the `faff sentry check` payload: `run_dir`, `verdicts`, `intervention`, `tripped`, `thresholds`, `authority`, `detection_trust`, `reconcile_check`, `config_malformed`, `stall_window_env_ignored`, `indeterminate`, `reason`; older relays also carry `advisory_L3`, `advisory`, `signal`, `member`, `run_elapsed_secs`, `ceiling`, `note` | yes |
+| `sentry-checkpoint` | optional | the `faff sentry check` payload: `run_dir`, `verdicts`, `intervention`, `tripped`, `thresholds`, `authority`, `detection_trust`, `reconcile_check`, `config_malformed`, `stall_window_env_ignored`, `indeterminate`, `reason`, `effects_warning`; older relays also carry `advisory_L3`, `advisory`, `signal`, `member`, `run_elapsed_secs`, `ceiling`, `note` | yes |
 | `sentry-trip` | optional | `verdicts`, `intervention`; the downgrade guard's `guard`, `live_level`, `attempted_issue`; also `remediation`, `note`, `orchestrator_disposition`, `basis` | yes |
 | `corrective-authored` | required | the CorrectiveInput record (`schema`, `run_id`, `issue`, `op`, `payload`, `cites`, `authored_at`, `authored_by`) plus `artifact` | yes |
 | `corrective-consumed` | required | `disposition`, `basis`, `mandate`, `constraints`, `applied`, `rejected`, `parks` | yes |
@@ -70,6 +70,13 @@ Each event type accepts every phase. Keys marked * are required. The telemetry t
 
 Nested objects are closed too. `sentry-checkpoint.data.verdicts[]` and `sentry-trip.data.verdicts[]`
 discriminate on `signal`, with one closed `evidence` shape per sentry signal.
+
+For `forbidden-side-effect-attempt`, the optional `evidence.effects` array identifies the
+source issue, step and sequence numbers in `declared-effects.jsonl`. An unresolved issue is
+`null`. A confirmed post-open receipt can identify a missing `declare` or `observe` in
+`missing_audit` even when `effects_seq` is empty. Each checkpoint can also carry
+`data.effects_warning.effects` for the identified issues, with just `issue`, `step` and
+`effects_seq`. Neither array carries effect targets.
 
 ### Effect kinds
 

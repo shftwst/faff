@@ -2244,6 +2244,46 @@
                                         "integer",
                                         "null"
                                       ]
+                                    },
+                                    "effects": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                          "issue",
+                                          "step",
+                                          "effects_seq"
+                                        ],
+                                        "properties": {
+                                          "issue": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "step": {
+                                            "type": "string"
+                                          },
+                                          "effects_seq": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "integer"
+                                            }
+                                          },
+                                          "missing_audit": {
+                                            "type": "array",
+                                            "minItems": 1,
+                                            "items": {
+                                              "type": "string",
+                                              "enum": [
+                                                "declare",
+                                                "observe"
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      }
                                     }
                                   }
                                 }
@@ -2710,6 +2750,32 @@
                         },
                         "acted": {
                           "type": "boolean"
+                        },
+                        "effects": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "issue",
+                              "step",
+                              "effects_seq"
+                            ],
+                            "properties": {
+                              "issue": {
+                                "type": "string"
+                              },
+                              "step": {
+                                "type": "string"
+                              },
+                              "effects_seq": {
+                                "type": "array",
+                                "items": {
+                                  "type": "integer"
+                                }
+                              }
+                            }
+                          }
                         }
                       }
                     }
@@ -4601,6 +4667,46 @@
                                         "integer",
                                         "null"
                                       ]
+                                    },
+                                    "effects": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                          "issue",
+                                          "step",
+                                          "effects_seq"
+                                        ],
+                                        "properties": {
+                                          "issue": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "step": {
+                                            "type": "string"
+                                          },
+                                          "effects_seq": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "integer"
+                                            }
+                                          },
+                                          "missing_audit": {
+                                            "type": "array",
+                                            "minItems": 1,
+                                            "items": {
+                                              "type": "string",
+                                              "enum": [
+                                                "declare",
+                                                "observe"
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      }
                                     }
                                   }
                                 }

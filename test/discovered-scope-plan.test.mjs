@@ -38,11 +38,24 @@ test("plans a contained Backlog item, keeping placement and link target separate
     action: "may-file", containment: "contained", reason: "appetite-allows",
     proposal: {
       mandate: "ISS-1", parent: "ISS-2", relationship: "blocked-by", relationship_target: "ISS-1",
-      status: "Backlog", intake: { via: "jot", initiated: "autonomous" },
+      status: "Backlog", omit_automation_label: true, intake: { via: "jot", initiated: "autonomous" },
     },
   });
   for (const relationship of ["blocker", "peer", "parent"]) {
     assert.equal(result(root, { ...base, relationship }).proposal.relationship, relationship);
+  }
+});
+
+test("contained creates never inherit approval from a parent or a proposed label", t => {
+  const root = repo(t);
+  for (const relationship of ["blocked-by", "blocker", "peer", "parent"]) {
+    const { proposal } = result(root, {
+      ...base, relationship, parent: base.mandate, ancestry: [],
+      labels: ["faff-automate"], omit_automation_label: false,
+    });
+    assert.equal(proposal.parent, base.mandate);
+    assert.equal(proposal.omit_automation_label, true);
+    assert.ok(!("labels" in proposal));
   }
 });
 

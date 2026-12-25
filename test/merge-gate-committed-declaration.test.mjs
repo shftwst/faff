@@ -958,6 +958,23 @@ test("a base branch named release+1 whose tree declares the run unattended refus
   assert.equal(gh.merged(), false);
 });
 
+test("a base branch name holding C1 control characters is looked up encoded and never echoed raw", () => {
+  const fx = prRepo();
+  const gh = stubGh({ prView: prView(fx, { baseRefName: "rel\u009bease" }), committed: committedConfig({ text: DECLARING_CONFIG }) });
+
+  const r = runPr(fx, gh);
+
+  assert.equal(r.code, 1, r.stdout + r.stderr);
+  assert.equal(r.out.verdict, "refuse");
+  assert.equal(r.out.committed_declaration.state, "declared");
+  assert.equal(r.out.committed_declaration.base_ref, "release");
+  assert.deepEqual(gh.committedReads()[0], refLookup("rel%C2%9Bease"));
+  const line = lineAfterIntegrity(r.out.blockers);
+  assert.match(line, /release/);
+  assert.doesNotMatch(line, /[\u0000-\u001f\u007f-\u009f]/);
+  assert.equal(gh.merged(), false);
+});
+
 const REJECTED_NAMES = ["release 1.0", "main~1", "a..b", "../x", "a/./b", "a?b", "a\\b", "a\u0000b", "a\ud800b"];
 
 for (const name of REJECTED_NAMES) {
@@ -1206,6 +1223,13 @@ test("base_ref is the name as received with control characters removed", () => {
   const r = declaration.readCommittedDeclaration({ transport: "local", cwd: mkTmp("fc-cwd-"), base: "ma\u001bin\n" });
   assert.equal(r.base_ref, "main");
   assert.equal(r.state, "unreadable");
+
+  const c1 = declaration.readCommittedDeclaration({ transport: "local", cwd: mkTmp("fc-cwd-"), base: "ma\u0085in\u009b" });
+  assert.equal(c1.base_ref, "main");
+
+  const onlyC1 = declaration.readCommittedDeclaration({ transport: "local", cwd: mkTmp("fc-cwd-"), base: "\u0085\u009b" });
+  assert.equal(onlyC1.base_ref, "");
+  assert.equal(onlyC1.state, "unreadable");
 });
 
 test("withCommittedDeclaration reads only for an L3 run the integrity leg let through", () => {

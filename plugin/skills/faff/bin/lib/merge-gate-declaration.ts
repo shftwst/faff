@@ -66,7 +66,7 @@ const DIR_CONFIG_NAME = CANONICAL_CONFIG.slice(FAFF_DIR.length + 1);
 const TREE_MODE = "040000";
 const PLAIN_FILE_MODES = ["100644", "100755"];
 const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
-const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g;
 const GIT_TIMEOUT_MS = 15000;
 const GH_TIMEOUT_MS = 60000;
 const MAX_BUFFER = 16 * 1024 * 1024;
@@ -90,9 +90,8 @@ function oneLine(text: string): string {
 }
 
 function displayName(base: unknown): string | null {
-  if (typeof base !== "string") return null;
-  const cleaned = base.replace(CONTROL_CHARS, "");
-  return cleaned === "" ? null : cleaned;
+  if (typeof base !== "string" || base === "") return null;
+  return base.replace(CONTROL_CHARS, "");
 }
 
 // --- Branch name -------------------------------------------------------------------------------------

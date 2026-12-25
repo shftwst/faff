@@ -18,6 +18,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
 const { loadConfig } = require("./config");
 const { discoverRungs, runRung } = require("./gates");
 const { dig, findRoot } = require("./shared-infra");
@@ -46,11 +47,11 @@ function readMergeSha(runDir, issue) {
 
 // Write the per-issue artifact. Best-effort like writeMergeRecord — a write failure is surfaced
 // but never crashes the check (the observation itself is the load-bearing event).
-function writePostMergeVerification(runDir, issue, record) {
+function writePostMergeVerification(runDir, issue, record, serialized) {
   try {
     const dir = path.join(runDir, issue);
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(postMergeVerificationPath(runDir, issue), JSON.stringify(record, null, 2) + "\n");
+    fs.writeFileSync(postMergeVerificationPath(runDir, issue), serialized === undefined ? JSON.stringify(record, null, 2) + "\n" : serialized);
     return true;
   } catch (e) {
     process.stderr.write(`faff post-merge-check: warning — could not write post-merge-verification.json: ${e.message}\n`);
@@ -70,6 +71,11 @@ function postMergeCheckEnabled(root) {
     if (e && e.message === "git-probe-failed") throw e; // FAFF-1463: a failed main-checkout probe is never a default
     return true; // fail-safe default: on
   }
+}
+
+function tickPostMergeOwner(runDir, issue) {
+  if (!fs.existsSync(path.join(runDir, "run-ledger.json"))) return;
+  try { require("./heartbeat").cmdHeartbeat([runDir, "--unit", issue]); } catch { /* best effort */ }
 }
 
 // The impure shell: resolve sha → discover the UNIT rung → run it in an ephemeral DETACHED
@@ -96,6 +102,7 @@ async function verifyPostMerge({ issue, pr, runDir, shaOverride, root }) {
   } else {
     command = unitRung.command;
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-post-merge-"));
+    tickPostMergeOwner(runDir, issue);
     try {
       // Best-effort: the sha may not yet be locally resolvable (a fresh merge on a shallow/stale
       // fetch) — never fail the check on a network hiccup here; `worktree add` itself is the
@@ -114,8 +121,10 @@ async function verifyPostMerge({ issue, pr, runDir, shaOverride, root }) {
     } finally {
       // ALWAYS remove — success, fail, or an exception mid-run-ladder. A stray `git worktree`
       // entry surviving this step is the one failure mode the FINALLY exists to prevent.
-      spawnSync("git", ["worktree", "remove", "--force", tmp], { cwd: repoRoot, encoding: "utf8" });
-      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* best effort */ }
+      try {
+        spawnSync("git", ["worktree", "remove", "--force", tmp], { cwd: repoRoot, encoding: "utf8" });
+        try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* best effort */ }
+      } finally { tickPostMergeOwner(runDir, issue); }
     }
   }
 
@@ -132,22 +141,24 @@ async function verifyPostMerge({ issue, pr, runDir, shaOverride, root }) {
     discovered_scope_ref: null,
     checked_at: new Date().toISOString(),
   };
-  writePostMergeVerification(runDir, issue, record);
+  const serialized = JSON.stringify(record, null, 2) + "\n";
+  const persisted = writePostMergeVerification(runDir, issue, record, serialized);
+  const verification_receipt_sha256 = persisted ? createHash("sha256").update(serialized).digest("hex") : null;
 
   const exit = verdict === "verified-ok" ? 0 : verdict === "verified-fail" ? 1 : 3;
-  return { record, exit };
+  return { record, exit, persisted, verification_receipt_sha256 };
 }
 
 const { parseArgs, usageError } = require("./argv");
 const POST_MERGE_SPEC = { flags: {
-  "--selftest": { arity: 0 }, "--json": { arity: 0 },
+  "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--receipt": { arity: 0 },
   "--issue": { arity: 1 }, "--pr": { arity: 1 }, "--run-dir": { arity: 1 }, "--sha": { arity: 1 }, "--root": { arity: 1 },
 } };
 
 async function cmdPostMergeCheck(args) {
   if (args.includes("--selftest")) return postMergeSelftest();
   const { values, errors } = parseArgs(args, POST_MERGE_SPEC);
-  if (errors.length) return usageError(errors, "faff post-merge-check: usage: --issue ID --pr N --run-dir DIR [--sha SHA] [--json]");
+  if (errors.length) return usageError(errors, "faff post-merge-check: usage: --issue ID --pr N --run-dir DIR [--sha SHA] [--json] [--receipt]");
   const get = (f) => (values[f] === undefined ? null : values[f]);
   const issue = get("--issue");
   const pr = get("--pr");
@@ -157,17 +168,19 @@ async function cmdPostMergeCheck(args) {
   const json = !!values["--json"];
 
   if (!issue || !pr || !runDir) {
-    process.stderr.write("faff post-merge-check: usage: --issue ID --pr N --run-dir DIR [--sha SHA] [--json]\n");
+    process.stderr.write("faff post-merge-check: usage: --issue ID --pr N --run-dir DIR [--sha SHA] [--json] [--receipt]\n");
     return 2;
   }
 
-  const { record, exit, failLoud } = await verifyPostMerge({ issue, pr, runDir, shaOverride, root });
+  const { record, exit, failLoud, persisted, verification_receipt_sha256 } = await verifyPostMerge({ issue, pr, runDir, shaOverride, root });
   if (failLoud) {
     process.stderr.write(`faff post-merge-check: fail-loud: ${failLoud}\n`);
     return 2;
   }
 
-  if (json) {
+  if (values["--receipt"]) {
+    console.log(JSON.stringify({ verification: record, persisted, verification_receipt_sha256 }, null, 2));
+  } else if (json) {
     console.log(JSON.stringify(record, null, 2));
   } else {
     console.log(`post-merge-check ${record.issue}: verdict=${record.verdict} sha=${record.merge_sha.slice(0, 12)} basis="${record.basis}"`);

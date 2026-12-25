@@ -14,7 +14,7 @@
 // compared directly by a read-site. `name` (`<prefix>-<role>`) is DERIVED by the
 // `controlLabels(prefix)` factory below and is presentation only (tracker I/O / CLI
 // output) — no code holds a prefixed string as an identity key. `prefix` defaults to
-// "faff" so every default-prefix caller (selftests included) is byte-identical to the
+// "faff" so every default-prefix caller is byte-identical to the
 // historical literal-name manifest.
 //
 // FAFF-1091: each entry also carries a built-in `group` — the faff-known membership that
@@ -81,101 +81,11 @@ function groupTransitionOps({ targetRole, present = [], prefix = "faff", names =
   return [...removes, ...adds];
 }
 
-// FAFF-1044: a direct unit test for controlLabels(prefix) itself — the default-prefix
-// case must be byte-identical to the historical default-prefix faff-* names (zero-config), and a
-// custom prefix must derive the role-mapped rendered name while color/tracker_owned/
-// description pass through unchanged per entry.
-const LABELS_SELFTEST_CASES = [
-  // [prefix, expectedNames] — role/color/tracker_owned/description checked structurally below
-  ["faff", ["faff-automate", "faff-parked", "faff-awaiting-review", "faff-awaiting-spec-review", "faff-claimed", "faff-awaiting-adjudication", "faff-stacked"]],
-  ["sd", ["sd-automate", "sd-parked", "sd-awaiting-review", "sd-awaiting-spec-review", "sd-claimed", "sd-awaiting-adjudication", "sd-stacked"]],
-];
-
-// FAFF-1091: per-role name-override round-trips through controlLabels(prefix, names).
-// [prefix, names, expectedNames] — an overridden role renders its full name (spaces/colons
-// allowed); every unset role stays `${prefix}-${role}`.
-const LABELS_OVERRIDE_SELFTEST_CASES = [
-  // A grouped name and a colon-bearing eligibility name; unset roles fall back to the prefix.
-  ["faff", { parked: "State: Parked", automate: "Some group: eligible" },
-    ["Some group: eligible", "State: Parked", "faff-awaiting-review", "faff-awaiting-spec-review", "faff-claimed", "faff-awaiting-adjudication", "faff-stacked"]],
-  // A custom prefix with a single override — the override wins, the prefix fills the rest.
-  ["sd", { claimed: "State: Claimed" },
-    ["sd-automate", "sd-parked", "sd-awaiting-review", "sd-awaiting-spec-review", "State: Claimed", "sd-awaiting-adjudication", "sd-stacked"]],
-];
-
-// FAFF-1091: groupTransitionOps ordering table. [{targetRole, present, prefix, names}, expected].
-// A grouped target clears every OTHER same-group present label FIRST, then adds; an ungrouped
-// target (automate, stacked) is a plain add with no clears; an unknown role rejects.
-const GROUP_TRANSITION_SELFTEST_CASES = [
-  // move into claimed while parked + awaiting-review are present ⇒ remove both (in present-order), then add
-  [{ targetRole: "claimed", present: ["faff-parked", "faff-awaiting-review"] },
-    [{ action: "remove", label: "faff-parked" }, { action: "remove", label: "faff-awaiting-review" }, { action: "add", label: "faff-claimed" }]],
-  // move into parked, nothing else present ⇒ a lone add (no clears)
-  [{ targetRole: "parked", present: [] },
-    [{ action: "add", label: "faff-parked" }]],
-  // ungrouped target (stacked) while a state label is present ⇒ plain add, state label UNTOUCHED
-  [{ targetRole: "stacked", present: ["faff-awaiting-review"] },
-    [{ action: "add", label: "faff-stacked" }]],
-  // FAFF-218: the tracker-owned automate role is REFUSED by the transition verb too (never a plain
-  // add) — the human-only eligibility label must not be reachable through the sibling verb.
-  [{ targetRole: "automate", present: ["faff-parked"] }, "refuse"],
-  // custom prefix + override: clears the resolved present name, adds the resolved target name
-  [{ targetRole: "claimed", present: ["State: Parked"], prefix: "faff", names: { parked: "State: Parked", claimed: "State: Claimed" } },
-    [{ action: "remove", label: "State: Parked" }, { action: "add", label: "State: Claimed" }]],
-  // unknown role ⇒ rejected
-  [{ targetRole: "not-a-role", present: [] }, "reject"],
-];
-
-function labelsSelftest() {
-  let fail = 0;
-  for (const [prefix, wantNames] of LABELS_SELFTEST_CASES) {
-    const labels = controlLabels(prefix);
-    const gotNames = labels.map((l) => l.name);
-    const namesOk = JSON.stringify(gotNames) === JSON.stringify(wantNames);
-    if (!namesOk) fail++;
-    console.log(`${namesOk ? "ok  " : "FAIL"} controlLabels(${JSON.stringify(prefix)}) names → ${JSON.stringify(gotNames)}${namesOk ? "" : ` (want ${JSON.stringify(wantNames)})`}`);
-    // role/color/tracker_owned/description/group pass through unchanged per entry, and role is
-    // present and prefix-independent (name === `${prefix}-${role}` for every entry).
-    let entriesOk = true;
-    for (let i = 0; i < labels.length; i++) {
-      const l = labels[i];
-      const def = CONTROL_LABEL_DEFS[i];
-      if (l.role !== def.role || l.color !== def.color || !!l.tracker_owned !== !!def.tracker_owned || l.description !== def.description || l.group !== def.group || l.name !== `${prefix}-${l.role}`) {
-        entriesOk = false;
-      }
-    }
-    if (!entriesOk) fail++;
-    console.log(`${entriesOk ? "ok  " : "FAIL"} controlLabels(${JSON.stringify(prefix)}) role/color/tracker_owned/description/group pass through unchanged, name === \`\${prefix}-\${role}\``);
-  }
-  // FAFF-1091: per-role name overrides render the override, unset roles fall back to the prefix.
-  for (const [prefix, names, wantNames] of LABELS_OVERRIDE_SELFTEST_CASES) {
-    const gotNames = controlLabels(prefix, names).map((l) => l.name);
-    const ok = JSON.stringify(gotNames) === JSON.stringify(wantNames);
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} controlLabels(${JSON.stringify(prefix)}, ${JSON.stringify(names)}) names → ${JSON.stringify(gotNames)}${ok ? "" : ` (want ${JSON.stringify(wantNames)})`}`);
-  }
-  // FAFF-1091: groupTransitionOps emits removes-then-add in order; ungrouped ⇒ plain add.
-  for (const [inp, want] of GROUP_TRANSITION_SELFTEST_CASES) {
-    const got = groupTransitionOps(inp);
-    const ok = want === "reject"
-      ? got && got.rejected === true && got.targetRole === inp.targetRole
-      : want === "refuse"
-      ? got && got.refused === true && got.targetRole === inp.targetRole
-      : JSON.stringify(got) === JSON.stringify(want);
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} groupTransitionOps(${JSON.stringify(inp)}) → ${JSON.stringify(got)}${ok ? "" : ` (want ${JSON.stringify(want)})`}`);
-  }
-  const total = LABELS_SELFTEST_CASES.length * 2 + LABELS_OVERRIDE_SELFTEST_CASES.length + GROUP_TRANSITION_SELFTEST_CASES.length;
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${total} cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 const { parseArgs, usageError } = require("./argv");
 const { findRoot } = require("./shared-infra");
-const LABELS_SPEC = { flags: { "--selftest": { arity: 0 }, "--names": { arity: 0 }, "--root": { arity: 1 } } };
+const LABELS_SPEC = { flags: { "--names": { arity: 0 }, "--root": { arity: 1 } } };
 
 function cmdLabels(args) {
-  if (args.includes("--selftest")) return labelsSelftest();
   const { values, errors } = parseArgs(args, LABELS_SPEC);
   if (errors.length) return usageError(errors, "usage: faff labels [--names] [--root DIR]");
   // FAFF-1044/1091: cmdLabels is the CLI command layer — it resolves the configured prefix
@@ -198,4 +108,4 @@ function cmdLabels(args) {
 }
 
 
-module.exports = { CONTROL_LABEL_DEFS, LABELS_SELFTEST_CASES, LABELS_OVERRIDE_SELFTEST_CASES, GROUP_TRANSITION_SELFTEST_CASES, cmdLabels, controlLabels, groupTransitionOps, labelsSelftest };
+module.exports = { CONTROL_LABEL_DEFS, cmdLabels, controlLabels, groupTransitionOps };

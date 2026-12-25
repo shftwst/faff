@@ -1,0 +1,15 @@
+{
+  "issue": "FAFF-1490",
+  "owner": {
+    "status": "running",
+    "epoch": 1,
+    "session_id": "run-20261225-054334-graft-FAFF-1490",
+    "pid": 18055,
+    "started_at": "2026-12-25T05:47:04.222Z",
+    "last_heartbeat": "2026-12-25T05:47:04.222Z"
+  },
+  "machine_id": "89de7f21-e1be-40eb-8bbe-d7762bcc76dc",
+  "heartbeating": true,
+  "claim_epoch": 0,
+  "claimed_at": "2026-12-25T05:47:04.917Z"
+}

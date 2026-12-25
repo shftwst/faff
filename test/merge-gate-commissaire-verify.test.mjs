@@ -453,7 +453,7 @@ test("CLI merge-gate: a merge grant for another branch than the PR base is refus
   assert.ok(out.blockers.includes("Commissaire merge grant refused: grant-does-not-cover-effect"));
 });
 
-test("CLI merge-gate: a base branch outside the ref pattern refuses base-ref-invalid with no trust read; ungoverned behaves as today", () => {
+test("CLI merge-gate: a base branch outside the ref pattern refuses base-ref-invalid with no trust read; ungoverned, the committed declaration is unreadable and the merge refuses", () => {
   const run = governed();
   const prView = { headRefOid: "deadbeefcafe1234567890abcdef1234567890ab", headRefName: "feature", baseRefName: "release 1.0", state: "OPEN", url: "https://github.com/owner/repo/pull/1" };
   const gh = stubGh({ trust: GOVERNED_PIN(run), prView });
@@ -496,7 +496,7 @@ test("CLI merge-gate: an ungoverned run makes no trust-file or rules call and om
   assert.ok(gh.calls().some((a) => a[0] === "pr" && a[1] === "view" && a.join(" ").includes("baseRefName")), "gh pr view requests baseRefName");
 });
 
-test("CLI merge-gate: a PR response missing baseRefName (or headRefName under --delete-branch) exits 2 when governed, behaves as today when ungoverned", () => {
+test("CLI merge-gate: a PR response missing baseRefName (or headRefName under --delete-branch) exits 2 when governed; ungoverned, a missing baseRefName leaves the committed declaration unreadable and the merge refuses", () => {
   const sha = "deadbeefcafe1234567890abcdef1234567890ab";
   const noBase = { headRefOid: sha, headRefName: "feature", state: "OPEN", url: "https://github.com/owner/repo/pull/1" };
   const noHead = { headRefOid: sha, baseRefName: "main", state: "OPEN", url: "https://github.com/owner/repo/pull/1" };

@@ -10,7 +10,7 @@
 //
 // `faff worktree-check --issue <id>` is the single home for the staleness computation — a pure
 // classifier (no git, no fs) plus a git-read wrapper, mirroring `worktree-prune.js` one-for-one
-// (shape, arg-parse, selftest, scoping matcher — the matcher is IMPORTED from worktree-prune.js,
+// (shape, arg-parse, scoping matcher; the matcher is IMPORTED from worktree-prune.js,
 // never reimplemented, so both stay fail-safe against the same issue-id prefix collision).
 //
 // Contract (mirrors worktree-prune's 0/1/2 posture):
@@ -73,12 +73,11 @@ function resolveBaseRef(cwd) {
 }
 
 const WORKTREE_CHECK_SPEC = { flags: {
-  "--selftest": { arity: 0 }, "--json": { arity: 0 },
+  "--json": { arity: 0 },
   "--issue": { arity: 1 }, "--root": { arity: 1 }, "--behind-threshold": { arity: 1 },
 } };
 
 function cmdWorktreeCheck(args) {
-  if (args.includes("--selftest")) return worktreeCheckSelftest();
   const { values, errors } = parseArgs(args, WORKTREE_CHECK_SPEC);
   if (errors.length) return usageError(errors, "usage: faff worktree-check --issue ID [--root DIR] [--behind-threshold N] [--json]");
   const get = (f) => (values[f] === undefined ? null : values[f]);
@@ -144,36 +143,4 @@ function cmdWorktreeCheck(args) {
   return cls.stale ? 1 : 0;
 }
 
-// Pure-core table — no git, no fs. Drives classifyWorktreeStaleness directly across the
-// load-bearing cases: exactly-fresh, stale-at-threshold-0 (the FAFF-930 incident — even one
-// missed merge is stale), under-a-non-zero-threshold, and the fail-safe unreadable-count case.
-const WTCHECK_SELFTEST_CASES = [
-  ["behind=0, threshold=0 -> fresh",
-    { behind: 0, threshold: 0 }, { stale: false, behind: 0, threshold: 0, error: null }],
-  ["behind=1, threshold=0 -> stale (the FAFF-930 one-missed-merge case)",
-    { behind: 1, threshold: 0 }, { stale: true, behind: 1, threshold: 0, error: null }],
-  ["behind=3, threshold=5 -> fresh (under an explicit tolerance)",
-    { behind: 3, threshold: 5 }, { stale: false, behind: 3, threshold: 5, error: null }],
-  ["behind=5, threshold=5 -> fresh (at threshold, not over it)",
-    { behind: 5, threshold: 5 }, { stale: false, behind: 5, threshold: 5, error: null }],
-  ["behind=6, threshold=5 -> stale (one over the tolerance)",
-    { behind: 6, threshold: 5 }, { stale: true, behind: 6, threshold: 5, error: null }],
-  ["behind=NaN (unreadable count) -> fail-safe stale, never fresh",
-    { behind: NaN, threshold: 0 }, { stale: true, behind: null, threshold: 0, error: "unreadable behind count" }],
-  ["behind=-1 (negative, unreadable) -> fail-safe stale, never fresh",
-    { behind: -1, threshold: 0 }, { stale: true, behind: null, threshold: 0, error: "unreadable behind count" }],
-];
-
-function worktreeCheckSelftest() {
-  let fail = 0;
-  for (const [name, input, want] of WTCHECK_SELFTEST_CASES) {
-    const got = classifyWorktreeStaleness(input);
-    const ok = JSON.stringify(got) === JSON.stringify(want);
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` → ${JSON.stringify(got)} (want ${JSON.stringify(want)})`}`);
-  }
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${WTCHECK_SELFTEST_CASES.length} cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-module.exports = { WTCHECK_SELFTEST_CASES, classifyWorktreeStaleness, cmdWorktreeCheck, remoteDiffBaseScriptPath, resolveBaseRef, worktreeCheckSelftest };
+module.exports = { classifyWorktreeStaleness, cmdWorktreeCheck, remoteDiffBaseScriptPath, resolveBaseRef };

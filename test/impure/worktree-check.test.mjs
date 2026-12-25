@@ -159,11 +159,3 @@ test("worktree-check respects --behind-threshold — under the tolerance still r
     rmSync(root, { recursive: true, force: true, maxRetries: 3 });
   }
 });
-
-// Pure-core coverage direct from the CLI's own --selftest entry (the classifyWorktreeStaleness
-// table) — the same one `faff regions --selftest` sweeps.
-test("worktree-check --selftest passes its pure-core classification table", () => {
-  const { stdout, code } = runCli(["worktree-check", "--selftest"]);
-  assert.equal(code, 0, stdout);
-  assert.match(stdout, /RESULT: PASS/);
-});

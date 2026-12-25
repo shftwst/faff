@@ -1,14 +1,4 @@
-// FAFF-341 — single-owner the review fail→fix→review loop bound. Two places used to state
-// how many review→fix→review cycles the pipeline attempts before escalating to `needs-human`
-// (faff-graft/SKILL.md hardcoded "cap at 3 iterations"; the `review` slot's Appetite integration
-// table said 1/3/5/10 by appetite), and at the shipped `appetite: high` they disagreed (3 vs 5).
-// This resolver (`faff review-iteration-cap`) is now the SINGLE authoritative literal source;
-// graft defers to it instead of restating a per-appetite integer.
-//
-// Covers: the resolver itself (all four appetites + case-insensitivity), the CLI subcommand
-// (stdout/exit-code contract, --selftest), and the drift guard — a `node --test` case that
-// fails loud if faff-graft/SKILL.md reintroduces a bare per-appetite review-loop integer, or
-// if the reviewer's Appetite integration table disagrees with this resolver's own map.
+// FAFF-341. Graft resolves the review loop bound once. The reviewer judges the current diff.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -16,7 +6,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCli } from "./helpers/run-cli.mjs";
 import {
-  APPETITE_CAP,
   resolveReviewIterationCap,
   reviewIterationCapSelftest,
 } from "../plugin/skills/faff/bin/lib/review-iteration-cap.js";
@@ -105,20 +94,11 @@ test("drift guard: faff-graft/SKILL.md carries no bare per-appetite review-loop 
   );
 });
 
-test("drift guard: the reviewer's Appetite integration table (1/3/5/10) agrees with the resolver's own map", () => {
+test("the reviewer leaves the iteration limit to graft at every appetite", () => {
   const body = readFileSync(REVIEW_SKILL, "utf8");
-  const row = body.split("\n").find((line) => /Review.*fix.*review iterations before escalation/i.test(line));
-  assert.ok(row, "faffter-noon-review/SKILL.md must carry the 'Review→fix→review iterations before escalation' row");
-  // Row shape: | label | low | medium | high (default) | full |
-  const cells = row.split("|").map((c) => c.trim()).filter((c) => c.length > 0);
-  // cells[0] is the label; the last four cells are the low/medium/high/full values.
-  const values = cells.slice(-4).map((c) => parseInt(c, 10));
-  assert.deepEqual(
-    values,
-    [APPETITE_CAP.low, APPETITE_CAP.medium, APPETITE_CAP.high, APPETITE_CAP.full],
-    "the reviewer's table and the `faff review-iteration-cap` resolver must never disagree (FAFF-341 drift guard)",
-  );
-  // The row must point at the resolver as the materializing mechanism — a reader must never
-  // have to trust that the two stay in sync by accident.
-  assert.match(row, /faff review-iteration-cap/, "the row must be annotated as materialized by the resolver");
+  const appetite = body.split("\n## Appetite integration\n")[1]?.split("\n## ")[0];
+  assert.ok(appetite, "the review rubric needs the appetite guidance");
+  assert.match(appetite, /Graft .*`faff review-iteration-cap --appetite <appetite>`/);
+  assert.doesNotMatch(appetite, /\b\d+\b/, "only the resolver supplies the limits");
+  assert.doesNotMatch(body, /\b\d+\s+(?:iterations?|fix[- ]cycles?|retries)\b|iterations? before escalation/i);
 });

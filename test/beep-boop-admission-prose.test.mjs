@@ -81,3 +81,14 @@ test("wave re-entry uses a fresh dependency plan and reserves dispatch for live 
   assert.match(wave, /--phases build.*Surfaced \(prep deferred to primary\)/);
   assert.match(wave, /Repeat step 4.*Re-read every admission live/);
 });
+
+test("independent reads share a turn, never an admission decision or decline timestamp", () => {
+  const gates = STEP4.slice(STEP4.indexOf("**Admission ("), STEP4.indexOf("| `disposition` |"));
+  assert.match(gates, /independent reads.*timestamp loop immediately before parallel `get_issue`/);
+  assert.match(gates, /Initial gate.*observed_at=.*get_issue.*live response/);
+  assert.match(gates, /Only after.*initial `proceed`.*re-scan all comment pages.*route/);
+  assert.match(gates, /Final gate.*every one with `--record-admitted`.*changed labels.*missing spec.*every routed ID/);
+  assert.match(STEP4, /On-hold only.*No decline or outcome/);
+  assert.match(STEP4, /record-declined.*--observed-at.*that ID’s literal timestamp.*declining read.*Never run `date` again/);
+  assert.match(STEP4, /Never write an outcome for an unadmitted issue/);
+});

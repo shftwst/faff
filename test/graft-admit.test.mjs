@@ -825,3 +825,35 @@ test("same-run intake refuses an edited event prefix even when the ledger still 
   assert.equal(existsSync(join(root,".faff","provenance","FAFF-291.json")),false);
   assert.equal(readFileSync(path,"utf8"),changed);
 });
+
+test("a grouped final read rechecks both label and spec, and a decline suppresses only unchanged work", () => {
+  const { root, runDir } = scratch();
+  const path = join(runDir, "run-ledger.json");
+  writeFileSync(path, JSON.stringify({ run_id: RUN_ID, level: "L3", admitted: [], outcomes: {}, owner: { status: "running" } }));
+  const [ready, withdrawn, edited] = ["FAFF-901", "FAFF-902", "FAFF-903"].map(issue => facts({ issue }));
+  for (const f of [ready, withdrawn, edited]) assert.equal(admit(root, "autonomous", f).json.disposition, "proceed");
+  const final = { extra: ["--record-admitted"] };
+  assert.equal(admit(root, "autonomous", ready, final).json.disposition, "proceed");
+  assert.equal(admit(root, "autonomous", { ...withdrawn, labels: [] }, final).json.disposition, "ineligible");
+  const result = admit(root, "autonomous", { ...edited, spec: { ...edited.spec, text: NO_SCENARIO_SPEC } },
+    { ...final, specFile: null }).json;
+  assert.equal(result.disposition, "inadmissible");
+  const before = "2026-01-01T00:01:00.000Z";
+  const decline = cli(root, ["run-ledger", "record-declined", "--run-dir", runDir, "--issue", edited.issue,
+    "--reason", result.disposition, "--observed-at", before]);
+  assert.equal(decline.code, 0, decline.err);
+  const ledger = JSON.parse(readFileSync(path));
+  assert.deepEqual(ledger.admitted, [ready.issue]);
+  assert.deepEqual(ledger.outcomes, {});
+  assert.deepEqual(Object.keys(ledger.declined), [edited.issue]);
+  assert.equal(ledger.declined[edited.issue].at, before);
+  assert.deepEqual(events(runDir).filter(e => e.type === "issue-admitted").map(e => e.issue), [ready.issue]);
+  const filter = changed_at => {
+    const r = cli(root, ["drain-filter", "--runs-dir", dirname(runDir), "--now", "2026-01-01T00:02:00Z", "--json"],
+      {}, JSON.stringify([{ issue: edited.issue, changed_at }]));
+    assert.equal(r.code, 0, r.err);
+    return JSON.parse(r.out).kept;
+  };
+  assert.deepEqual(filter(before), []);
+  assert.deepEqual(filter("2026-01-01T00:01:01.000Z"), [edited.issue]);
+});

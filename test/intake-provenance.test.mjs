@@ -2,9 +2,9 @@
 // filesystem, one test per table row. intakeVerdict and intakeExit decide whether a ticket came
 // through the front door: a recorded marker first, then a human-set faff-automate label (FAFF-223),
 // under the configured prefix (FAFF-1044) or a renamed automate label (FAFF-1091).
-// validateIntakeRecord checks the arguments of `faff intake-record` (FAFF-220 added --initiated),
-// and initiatedOf reads that audit field back. The commands themselves run against fixture roots
-// in intakecheck.test.mjs.
+// validateIntakeRecord holds a copy of the argument checks that `faff intake-record` makes inline
+// (FAFF-220 added --initiated), so its rows test that copy and not the command. initiatedOf reads
+// the audit field back. The commands themselves run against fixture roots in intakecheck.test.mjs.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

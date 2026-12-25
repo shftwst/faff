@@ -104,7 +104,7 @@ const KERNEL_REGISTRY = {
   // of scope (a record-mint entry and the instrumentation itself).
   // derived from claim-verdict.js claimVerdict(claimedAtISO, nowISO, ttlHours) —
   // the three positional argument names, in order (the eligible/regions positional
-  // precedent), validated against claimVerdictSelftest/CLAIM_VERDICT_CASES.
+  // precedent), validated against test/claim-verdict.test.mjs.
   "claim-verdict": {
     version: "claim-verdict@1",
     required_inputs: ["claimedAtISO", "nowISO", "ttlHours"],

@@ -9,7 +9,6 @@
 
 "use strict";
 
-const path = require("node:path");
 const { parseArgs, usageError } = require("./argv");
 const { readRoundRecord } = require("./spec-review-churn");
 const { roundFilesInDir } = require("./spec-review-convergence");
@@ -45,7 +44,7 @@ function renderPriorFindingsBlock(list) {
   return `${PRIOR_BLOCK_HEADING}\n${PRIOR_BLOCK_DATA_LINE}\n\`\`\`json\n${JSON.stringify(list, null, 2)}\n\`\`\`\n`;
 }
 
-const REVIEW_PRIOR_SPEC = { flags: { "--dir": { arity: 1 }, "--block": { arity: 0 }, "--selftest": { arity: 0 } } };
+const REVIEW_PRIOR_SPEC = { flags: { "--dir": { arity: 1 }, "--block": { arity: 0 } } };
 const REVIEW_PRIOR_USAGE = "usage: faff review-prior --dir <round-dir> [--block]";
 
 // readPrior(dir) -> { round, findings } | { error } — every round file must parse; the highest
@@ -66,7 +65,6 @@ function readPrior(dir) {
 }
 
 function cmdReviewPrior(args) {
-  if (args.includes("--selftest")) return reviewPriorSelftest();
   const { values, errors } = parseArgs(args, REVIEW_PRIOR_SPEC);
   if (errors.length) return usageError(errors, REVIEW_PRIOR_USAGE);
   if (values["--dir"] == null) return usageError([{ code: "missing-value", detail: "--dir is required" }], REVIEW_PRIOR_USAGE);
@@ -83,36 +81,12 @@ function cmdReviewPrior(args) {
   return 0;
 }
 
-function reviewPriorSelftest() {
-  const fs = require("node:fs");
-  const os = require("node:os");
-  let fail = 0;
-  const ok = (name, cond) => { console.log(`${cond ? "ok  " : "FAIL"} ${name}`); if (!cond) fail++; };
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-review-prior-"));
-  try {
-    ok("missing directory is round 0 with no findings", JSON.stringify(readPrior(path.join(tmp, "absent"))) === '{"round":0,"findings":[]}');
-    fs.writeFileSync(path.join(tmp, "round-1.json"), JSON.stringify({ findings: [{ title: "old", location: "a.js:1", severity: "critical" }] }));
-    fs.writeFileSync(path.join(tmp, "round-2.json"), JSON.stringify({ findings: [{ title: "fd `never` closed", location: "a.js:30", severity: "critical" }, { title: "x", severity: "weird" }] }));
-    const got = readPrior(tmp);
-    ok("highest round listed with handles", got.round === 2 && got.findings.map((f) => f.handle).join() === "P1,P2");
-    ok("backticks removed", got.findings[0].title === "fd never closed");
-    ok("unknown severity prints null", got.findings[1].severity === null && got.findings[1].location === null);
-    fs.writeFileSync(path.join(tmp, "round-3.json"), "not json");
-    ok("malformed round file is an error", !!readPrior(tmp).error);
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-  ok("block renders heading, data line and one fenced json block", renderPriorFindingsBlock([]).startsWith(`${PRIOR_BLOCK_HEADING}\n${PRIOR_BLOCK_DATA_LINE}\n\`\`\`json\n`));
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (review-prior, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 module.exports = {
   PRIOR_BLOCK_DATA_LINE,
   PRIOR_BLOCK_HEADING,
   PRIOR_FIELD_MAX,
   cmdReviewPrior,
   priorFindingsList,
+  readPrior,
   renderPriorFindingsBlock,
-  reviewPriorSelftest,
 };

@@ -90,7 +90,49 @@ test("faff review-prior: a malformed round file exits 2 naming it, with nothing 
   });
 });
 
-test("faff review-prior: --dir is required, and the selftest passes", () => {
+test("faff review-prior: --dir is required", () => {
   assert.equal(runCli(["review-prior"]).code, 2);
-  assert.equal(runCli(["review-prior", "--selftest"]).code, 0);
+});
+
+const TWO_ROUNDS = {
+  "round-1.json": { findings: [{ title: "old", location: "a.js:1", severity: "critical" }] },
+  "round-2.json": { findings: [{ title: "fd `never` closed", location: "a.js:30", severity: "critical" }, { title: "x", severity: "weird" }] },
+};
+
+test("missing directory is round 0 with no findings", () => {
+  withDir({}, (dir) => {
+    assert.equal(JSON.stringify(rp.readPrior(join(dir, "absent"))), '{"round":0,"findings":[]}');
+  });
+});
+
+test("highest round listed with handles", () => {
+  withDir(TWO_ROUNDS, (dir) => {
+    const got = rp.readPrior(dir);
+    assert.equal(got.round, 2);
+    assert.equal(got.findings.map((f) => f.handle).join(), "P1,P2");
+  });
+});
+
+test("backticks removed", () => {
+  withDir(TWO_ROUNDS, (dir) => {
+    assert.equal(rp.readPrior(dir).findings[0].title, "fd never closed");
+  });
+});
+
+test("unknown severity prints null", () => {
+  withDir(TWO_ROUNDS, (dir) => {
+    const got = rp.readPrior(dir);
+    assert.equal(got.findings[1].severity, null);
+    assert.equal(got.findings[1].location, null);
+  });
+});
+
+test("malformed round file is an error", () => {
+  withDir({ ...TWO_ROUNDS, "round-3.json": "not json" }, (dir) => {
+    assert.ok(rp.readPrior(dir).error);
+  });
+});
+
+test("block renders heading, data line and one fenced json block", () => {
+  assert.ok(rp.renderPriorFindingsBlock([]).startsWith(`${rp.PRIOR_BLOCK_HEADING}\n${rp.PRIOR_BLOCK_DATA_LINE}\n\`\`\`json\n`));
 });

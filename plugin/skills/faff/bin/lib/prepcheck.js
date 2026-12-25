@@ -32,8 +32,8 @@ function isPrepMarkerOpen(m) {
     (m.attached !== true || (Object.hasOwn(m, "review_evidence") && !reviewEvidenceConfirmed(m.review_evidence)));
 }
 
-// Pure audit over a marker array (mirrors computeParkHistory's pure shape so the
-// selftest drives it without touching the filesystem).
+// Pure audit over a marker array, with no filesystem access (mirrors
+// computeParkHistory's pure shape).
 function auditPrepMarkers(markers) {
   const open = [...new Set(markers.filter(isPrepMarkerOpen).map((m) => m.issue))].sort();
   return { open, scanned: markers.length };
@@ -158,7 +158,7 @@ function prepIsHeld(marker, markerMtimeMs, nowMs, env) {
 // held → silent; foreign + not-held → warn, unless --recover forces the block for
 // deliberate human recovery. Returns { block: [issues], warn: [issues] } — block
 // takes precedence when the hook emits. Reads each marker's runtime-attached
-// mtimeMs (readPrepMarkers stamps it; the selftest sets it directly).
+// mtimeMs (readPrepMarkers stamps it; the tests set it directly).
 function prepcheckHookDecision(openMarkers, nowMs, env, opts) {
   const recover = !!(opts && opts.recover);
   const block = [];
@@ -186,7 +186,7 @@ function prepcheckHookDecision(openMarkers, nowMs, env, opts) {
 
 // Attempt to read+parse `.faff/prep/<issue>.json`. Returns a filesystem read
 // result `{ exists, parseOk, marker }` — the classifier below is pure over
-// this shape, so PREPCHECK_ISSUE_SELFTEST_CASES drives it without touching disk.
+// this shape, so tests can drive it without touching disk.
 function readPrepIssueFile(root, issueId) {
   const p = path.join(root, ".faff", "prep", `${issueId}.json`);
   if (!fs.existsSync(p)) return { exists: false };
@@ -275,73 +275,13 @@ function specReviewHoldPresent(root, issueId) {
   catch { return false; }
 }
 
-// [name, read, runDir, wantState, wantExitCode, wantOwnerMatchesRun?] — filesystem-free,
-// drives classifyPrepIssue directly. wantOwnerMatchesRun is checked only when present
-// (some cases care only about state/exit).
-const PREPCHECK_ISSUE_SELFTEST_CASES = [
-  ["attached marker → attached, exit 0",
-    { exists: true, parseOk: true, marker: { issue: "FAFF-1", spec_produced: true, attached: true, ts: "2026-07-10T00:00:00Z" } },
-    null, "attached", 0],
-  ["parked marker (attach not expected, by-design non-attach) → parked, exit 0",
-    { exists: true, parseOk: true, marker: { issue: "FAFF-2", spec_produced: true, attached: false, disposition: "parked" } },
-    null, "parked", 0],
-  ["FAFF-992: a park-bearing parked marker (new `park` sub-object) still classifies parked, exit 0",
-    { exists: true, parseOk: true, marker: { issue: "FAFF-92", spec_produced: true, attached: false, disposition: "parked",
-      park: { reconsider: "machine", cause_class: "spec-ambiguous-external", parked_at: "2026-09-05T00:00:00Z", cited_input: { kind: "config-file", ref: ".faffrc.yaml", keys: ["adversarial.spec_review.max_tokens"], fingerprint: "sha256:abc" } } } },
-    null, "parked", 0],
-  ["produced-but-unattached, no park disposition → open, exit 1 (the FAFF-258 drop)",
-    { exists: true, parseOk: true, marker: { issue: "FAFF-3", spec_produced: true, attached: false } },
-    null, "open", 1],
-  ["no marker file for the issue → missing, exit 2",
-    { exists: false },
-    null, "missing", 2],
-  ["marker present but unparseable JSON → malformed, exit 2",
-    { exists: true, parseOk: false },
-    null, "malformed", 2],
-  ["marker present but missing the required spec_produced key → malformed, exit 2",
-    { exists: true, parseOk: true, marker: { issue: "FAFF-4", attached: false } },
-    null, "malformed", 2],
-  ["marker parses to a non-object (e.g. an array) → malformed, exit 2",
-    { exists: true, parseOk: true, marker: ["not", "an", "object"] },
-    null, "malformed", 2],
-  ["spec_produced explicitly false (nothing produced yet) → missing, exit 2",
-    { exists: true, parseOk: true, marker: { issue: "FAFF-5", spec_produced: false } },
-    null, "missing", 2],
-  ["owner_matches_run: true when --run-dir matches the marker's owner.run_dir",
-    { exists: true, parseOk: true, marker: { issue: "FAFF-6", spec_produced: true, attached: true, owner: { run_dir: "/runs/MINE" } } },
-    "/runs/MINE", "attached", 0, true],
-  ["owner_matches_run: false when --run-dir differs from the marker's owner.run_dir",
-    { exists: true, parseOk: true, marker: { issue: "FAFF-7", spec_produced: true, attached: true, owner: { run_dir: "/runs/OTHER" } } },
-    "/runs/MINE", "attached", 0, false],
-  ["owner_matches_run: null when --run-dir is omitted",
-    { exists: true, parseOk: true, marker: { issue: "FAFF-8", spec_produced: true, attached: true, owner: { run_dir: "/runs/OTHER" } } },
-    null, "attached", 0, null],
-  ["owner_matches_run: null when the marker carries no owner.run_dir at all",
-    { exists: true, parseOk: true, marker: { issue: "FAFF-9", spec_produced: true, attached: true, owner: { session_id: "S1" } } },
-    "/runs/MINE", "attached", 0, null],
-];
-
-function prepcheckIssueSelftest() {
-  let fail = 0;
-  for (const [name, read, runDir, wantState, wantExitCode, wantOwnerMatchesRun] of PREPCHECK_ISSUE_SELFTEST_CASES) {
-    const { payload, exitCode } = classifyPrepIssue("TEST-ISSUE", read, runDir);
-    let ok = payload.state === wantState && exitCode === wantExitCode;
-    if (wantOwnerMatchesRun !== undefined) ok = ok && payload.owner_matches_run === wantOwnerMatchesRun;
-    if (!ok) fail++;
-    const wantOwnerNote = wantOwnerMatchesRun !== undefined ? ` owner_matches_run=${wantOwnerMatchesRun}` : "";
-    console.log(`${ok ? "ok  " : "FAIL"} ${name} → state=${payload.state} exit=${exitCode} owner_matches_run=${payload.owner_matches_run} (want state=${wantState} exit=${wantExitCode}${wantOwnerNote})`);
-  }
-  return fail;
-}
-
 const { parseArgs, usageError } = require("./argv");
 const PREPCHECK_SPEC = { flags: {
-  "--selftest": { arity: 0 }, "--hook": { arity: 0 }, "--json": { arity: 0 }, "--recover": { arity: 0 },
+  "--hook": { arity: 0 }, "--json": { arity: 0 }, "--recover": { arity: 0 },
   "--root": { arity: 1 }, "--issue": { arity: 1 }, "--run-dir": { arity: 1 },
 } };
 
 function cmdPrepcheck(args) {
-  if (args.includes("--selftest")) return prepcheckSelftest();
   const { values, errors } = parseArgs(args, PREPCHECK_SPEC);
   if (errors.length) return usageError(errors, "usage: faff prepcheck [--issue ID [--run-dir DIR]] [--hook] [--recover] [--root DIR] [--json]");
   const hook = !!values["--hook"];
@@ -394,83 +334,5 @@ function cmdPrepcheck(args) {
   return result.open.length ? 3 : 0;
 }
 
-// Selftest cases drive the pure auditor directly (no filesystem), mirroring the
-// park-history / eligible selftest shape. [markers, wantOpen]
-const PREPCHECK_SELFTEST_CASES = [
-  [[{ issue: "FAFF-1", spec_produced: true, attached: true }], []],                            // attached → clean
-  [[{ issue: "FAFF-2", spec_produced: true, attached: false }], ["FAFF-2"]],                   // produced-not-attached → open
-  [[{ issue: "FAFF-3", spec_produced: true, attached: false, disposition: "parked" }], []],    // parked by design → clean
-  [[{ issue: "FAFF-4", spec_produced: false, attached: false }], []],                          // no spec produced → clean
-  [[{ issue: "FAFF-5", spec_produced: true, attached: false, mode: "git-only" }], ["FAFF-5"]], // git-only drop → open
-  [[
-    { issue: "FAFF-6", spec_produced: true, attached: true },
-    { issue: "FAFF-7", spec_produced: true, attached: false },
-  ], ["FAFF-7"]],                                                                              // multi-issue: blocks on the open one
-  [[], []],                                                                                    // no markers → clean
-];
 
-// FAFF-250 — the ownership/liveness hook gate, driven as a pure function over
-// (marker, env, opts) tuples with a fixed NOW anchoring the mtime ages. Tier-(a)
-// ledger-delegation reads from disk, so a synthetic owner.run_dir here resolves to
-// null (no ledger on disk) and the mtime floor decides — the live ledger-delegated
-// case is covered with real fixtures in test/prepcheck.test.mjs. [name, marker, env,
-// wantBlock, wantWarn, opts?]
-const PREPCHECK_NOW = Date.parse("2026-06-28T16:00:00Z");
-const PREP_OWN_RUN_DIR = "/runs/PREP-MINE";
-const prepMtAgo = (secs) => PREPCHECK_NOW - secs * 1000;
-const openM = (extra) => ({ issue: "X", spec_produced: true, attached: false, ...extra });
-const PREPCHECK_HOOK_SELFTEST_CASES = [
-  ["owned via run_dir + open → block (FAFF-178 backstop preserved)",
-    openM({ owner: { run_dir: PREP_OWN_RUN_DIR }, mtimeMs: prepMtAgo(10) }), { FAFF_RUN_DIR: PREP_OWN_RUN_DIR }, true, false],
-  ["owned via session_id fallback + open → block (env-pointer absent)",
-    openM({ owner: { session_id: "S1" }, mtimeMs: prepMtAgo(10) }), { FAFF_SESSION_ID: "S1" }, true, false],
-  ["owned + abandoned mtime → still block (owned blocks regardless of liveness)",
-    openM({ owner: { session_id: "S1" }, mtimeMs: prepMtAgo(1000) }), { FAFF_SESSION_ID: "S1" }, true, false],
-  ["foreign + fresh mtime → silent (the observed confound: stale/absent ledger, fresh file)",
-    openM({ owner: { run_dir: "/runs/OTHER" }, mtimeMs: prepMtAgo(10) }), {}, false, false],
-  ["foreign + abandoned (stale mtime, no live ledger) → WARN, not block (FAFF-235)",
-    openM({ owner: { run_dir: "/runs/OTHER" }, mtimeMs: prepMtAgo(1000) }), {}, false, true],
-  ["legacy ownerless + fresh mtime → silent (mtime floor judges it live)",
-    openM({ mtimeMs: prepMtAgo(10) }), {}, false, false],
-  ["legacy ownerless + stale mtime → WARN, not block (no foreign hard-block)",
-    openM({ mtimeMs: prepMtAgo(1000) }), {}, false, true],
-  ["FAFF-233: foreign + fresh mtime + DEAD recorded pid → silent (pid not consulted)",
-    openM({ owner: { run_dir: "/runs/OTHER", pid: 2147483646 }, mtimeMs: prepMtAgo(10) }), {}, false, false],
-  ["custom FAFF_PREP_MARKER_STALE_SECS shrinks the window (foreign) → WARN",
-    openM({ owner: { run_dir: "/runs/OTHER" }, mtimeMs: prepMtAgo(120) }), { FAFF_PREP_MARKER_STALE_SECS: "60" }, false, true],
-  ["--recover on a foreign abandoned marker → block (deliberate human recovery)",
-    openM({ owner: { run_dir: "/runs/OTHER" }, mtimeMs: prepMtAgo(1000) }), {}, true, false, { recover: true }],
-  ["--recover + foreign fresh marker → silent (nothing to recover)",
-    openM({ owner: { run_dir: "/runs/OTHER" }, mtimeMs: prepMtAgo(10) }), {}, false, false, { recover: true }],
-];
-
-function prepcheckHookSelftest() {
-  let fail = 0;
-  for (const [name, marker, env, wantBlock, wantWarn, opts] of PREPCHECK_HOOK_SELFTEST_CASES) {
-    const d = prepcheckHookDecision([marker], PREPCHECK_NOW, env, opts);
-    const gotBlock = d.block.length > 0;
-    const gotWarn = d.warn.length > 0;
-    const ok = gotBlock === wantBlock && gotWarn === (wantWarn || false);
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${name} → block=${gotBlock} warn=${gotWarn} (want block=${wantBlock} warn=${wantWarn || false})`);
-  }
-  return fail;
-}
-
-function prepcheckSelftest() {
-  let fail = 0;
-  for (const [markers, want] of PREPCHECK_SELFTEST_CASES) {
-    const got = auditPrepMarkers(markers).open;
-    const ok = JSON.stringify(got) === JSON.stringify(want);
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} markers=${markers.length} → open=${JSON.stringify(got)} (want ${JSON.stringify(want)})`);
-  }
-  fail += prepcheckHookSelftest(); // FAFF-250: the ownership + liveness hook gate
-  fail += prepcheckIssueSelftest(); // FAFF-258: the single-issue five-state verdict
-  const total = PREPCHECK_SELFTEST_CASES.length + PREPCHECK_HOOK_SELFTEST_CASES.length + PREPCHECK_ISSUE_SELFTEST_CASES.length;
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${total} cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-
-module.exports = { PREPCHECK_HOOK_SELFTEST_CASES, PREPCHECK_ISSUE_SELFTEST_CASES, PREPCHECK_NOW, PREPCHECK_SELFTEST_CASES, PREP_MARKER_STALE_SECS_DEFAULT, PREP_OWN_RUN_DIR, auditPrepMarkers, classifyPrepIssue, cmdPrepcheck, isPrepMarkerOpen, openM, prepIsHeld, prepIsOwned, prepMarkerStaleSecs, prepMtAgo, prepReason, prepcheckHookDecision, prepcheckHookSelftest, prepcheckIssue, prepcheckIssueSelftest, prepcheckSelftest, readParkCause, readPrepIssueFile, readPrepMarkers, specReviewHoldPresent, tryReadLedger };
+module.exports = { PREP_MARKER_STALE_SECS_DEFAULT, auditPrepMarkers, classifyPrepIssue, cmdPrepcheck, isPrepMarkerOpen, prepIsHeld, prepIsOwned, prepMarkerStaleSecs, prepReason, prepcheckHookDecision, prepcheckIssue, readParkCause, readPrepIssueFile, readPrepMarkers, specReviewHoldPresent, tryReadLedger };

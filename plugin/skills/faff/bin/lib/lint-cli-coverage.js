@@ -106,17 +106,28 @@ const TEST_FILE_COVERAGE = {
   // code adds none); its window, decline and fail-open rules are exercised through the real CLI here.
   "drain-filter": "test/drain-filter.test.mjs",
   // FAFF-1419: selftest cases moved into test/; each named file runs its command through the CLI.
+  "background-fence": "test/background-fence.test.mjs",
   "claim-verdict": "test/claim-verdict.test.mjs",
+  "contain": "test/contain.test.mjs",
   "decisions": ["test/decisions.test.mjs", "test/impure/decisions-intent-status.test.mjs"],
   "discovered-scope-priority": "test/discovered-scope-priority.test.mjs",
   "eligible": "test/eligible.test.mjs",
+  "gitignore-ensure": "test/impure/gitignore-ensure-set.test.mjs",
+  "hooks-ensure": "test/hooks-ensure.test.mjs",
+  "intake-record": "test/intakecheck.test.mjs",
+  "intakecheck": "test/intakecheck.test.mjs",
   "label": "test/label.test.mjs",
+  "lane-boundary": "test/lane-boundary.test.mjs",
+  "machine-id": "test/machine-id.test.mjs",
   "park-history": "test/faff-tidy-repeat-park.test.mjs",
+  "prepcheck": "test/prepcheck.test.mjs",
   "punt-scan": "test/punt-scan.test.mjs",
+  "self-intake": "test/self-intake.test.mjs",
   "stage-guard": "test/stage.test.mjs",
   "tracker": "test/tracker-probe.test.mjs",
   "worktree-check": "test/impure/worktree-check.test.mjs",
   "worktree-heal": "test/worktree-heal.test.mjs",
+  "worktree-prune": ["test/impure/worktree-prune.test.mjs", "test/worktree-prune.test.mjs"],
 };
 
 // A command is selftest-covered iff its allowlist entry is a runnable argv array

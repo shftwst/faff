@@ -681,8 +681,6 @@ const REGION_MAP = {
 // fall-through: a future flag-tolerant command must never be blind-spawned
 // with --selftest and execute its real op — e.g. `sync` re-links ~/.claude; a
 // selftest runner must never mutate the host, so such a command stays null.
-// (`gitignore-ensure` gained a host-safe --selftest in FAFF-548 — it runs only
-// against throwaway temp roots, never the host .gitignore — so it is now wired.)
 // A stale null (the handler gained a "--selftest" branch nobody wired) is also
 // exit 2 — see regionsStaleNulls.
 const REGION_SELFTEST_ARGV = {
@@ -709,30 +707,30 @@ const REGION_SELFTEST_ARGV = {
   // factory — argv per member; null = deliberately no standalone selftest
   "config": ["config", "init", "--selftest"],
   "sync": null,
-  "prepcheck": ["prepcheck", "--selftest"],
-  "intakecheck": ["intakecheck", "--selftest"],
-  "intake-record": ["intake-record", "--selftest"],
-  "contain": ["contain", "--selftest"],
+  "prepcheck": null,
+  "intakecheck": null,
+  "intake-record": null,
+  "contain": null,
   "commissaire": ["commissaire", "--selftest"],
-  "self-intake": ["self-intake", "--selftest"],
+  "self-intake": null,
   "economics": ["economics", "--selftest"],
   "disposition": ["disposition", "--selftest"],
   "reconcile-recover": ["reconcile-recover", "--selftest"],
-  "machine-id": ["machine-id", "--selftest"],
+  "machine-id": null,
   "quality": ["quality", "--selftest"],
   "run-done": ["run-done", "--selftest"],
   "run-ledger": ["run-ledger", "--selftest"],
   "run-outward": ["run-outward", "--selftest"],
   "run-record-prd": ["run-record-prd", "--selftest"],
   "run-start": ["run-start", "--selftest"],
-  "hooks-ensure": ["hooks-ensure", "--selftest"],
+  "hooks-ensure": null,
   "judge-trail": ["judge-trail", "--selftest"],
   // judge-history's reader-core logic is exercised transitively by judge-trail's own
   // --selftest fixtures (collectObjections) plus test/judge-trail.test.mjs's full mint ->
   // read git round trip; no separate standalone selftest (non-fatal for factory).
   "judge-history": null,
   "merge-fence": ["merge-fence", "--selftest"],
-  "background-fence": ["background-fence", "--selftest"],
+  "background-fence": null,
   "validate-adapters": null,
   "labels": null,
   "label": null,
@@ -751,7 +749,7 @@ const REGION_SELFTEST_ARGV = {
   "verification": ["verification", "--selftest"],
   "container-check": ["container-check", "--selftest"],
   "evaluator-preflight": ["evaluator-preflight", "--selftest"],
-  "lane-boundary": ["lane-boundary", "--selftest"],
+  "lane-boundary": null,
   "corrective-integrity": ["corrective-integrity", "--selftest"],
   "integrity-boundary": ["integrity-boundary", "--selftest"],
   "integrity-digest": ["integrity-digest", "--selftest"],
@@ -770,7 +768,7 @@ const REGION_SELFTEST_ARGV = {
   park: null,
   "park-history": null,
   "park-reconsider": ["park-reconsider", "--selftest"], // FAFF-993: reason-table + confine fixtures (no operator unpark side effect)
-  "gitignore-ensure": ["gitignore-ensure", "--selftest"], // FAFF-548: host-safe selftest (temp roots only)
+  "gitignore-ensure": null,
   "harness": ["harness", "--selftest"],
   "adr": ["adr", "--selftest"],
   "andon": ["andon", "--selftest"],
@@ -797,7 +795,7 @@ const REGION_SELFTEST_ARGV = {
   "doctor": null,
   "worktree-check": null,
   "worktree-heal": null,
-  "worktree-prune": ["worktree-prune", "--selftest"],
+  "worktree-prune": null,
   "worktree-root": ["worktree-root", "--selftest"],
   "review-target": ["review-target", "--selftest"],
   "stage-guard": null,

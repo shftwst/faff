@@ -50,6 +50,49 @@ test("buildLaneBoundaryIntent: own → repo absent (cage-shaped); shared → rep
   assert.deepEqual(buildLaneBoundaryIntent("evaluator", "shared", "local").accesses, { repo: "present", host_socket: "present" });
 });
 
+const captureWrite = () => {
+  const calls = [];
+  return { calls, deps: { writeFileSync: (p, d) => calls.push({ p, d }), mkdirSync: () => {} } };
+};
+
+// [lane, container, host, want-ok, want-write-count, want-host-in-file, label]
+const CASES = [
+  ["evaluator", "shared", "local", true, 1, "local", "default declaration (shared/local) → writes, host local"],
+  ["evaluator", "own", "remote", true, 1, "remote", "own/remote → writes clean, host remote is a top-level sibling"],
+  ["evaluator", "own", "local", true, 1, "local", "own/local → writes clean"],
+  ["evaluator", "vm", "local", false, 0, null, "off-vocabulary container → refuse, no write (never a broken promise)"],
+  ["evaluator", "own", "moon", false, 0, null, "off-vocabulary host → refuse, no write (never a broken promise)"],
+];
+
+for (const [lane, container, host, wantOk, wantWrites, wantHost, label] of CASES) {
+  test(label, () => {
+    const { calls, deps } = captureWrite();
+    const res = emitLaneBoundary(lane, "/tmp/run-xyz", { container, host }, deps);
+    assert.equal(res.ok, wantOk);
+    assert.equal(calls.length, wantWrites);
+    if (wantOk) {
+      const parsed = JSON.parse(calls[0].d);
+      assert.ok(parsed);
+      assert.equal(parsed.host, wantHost);
+      assert.equal(parsed.container, container);
+      assert.equal(parsed.violations.length, 0);
+      assert.equal(calls[0].p, "/tmp/run-xyz/lane-boundary.json");
+    }
+  });
+}
+
+// The emitter's own gate is computeLaneBoundary, so this asserts the round-trip through the real validator.
+test("written own/remote intent re-validates clean via computeLaneBoundary", () => {
+  const { calls, deps } = captureWrite();
+  emitLaneBoundary("evaluator", "/tmp/run-xyz", { container: "own", host: "remote" }, deps);
+  const intent = JSON.parse(calls[0].d);
+  const { contractData, failLoud } = computeLaneBoundary(intent);
+  assert.ok(!failLoud);
+  assert.ok(contractData);
+  assert.equal(contractData.violations.length, 0);
+  assert.equal(contractData.host, "remote");
+});
+
 // --- CLI seam (the real entrypoint, real config resolution) ---
 
 test("lane-boundary emit: reads a declared own/remote config and writes a valid file (the spec smoke test)", () => {
@@ -88,12 +131,6 @@ test("lane-boundary emit: missing --run-dir → usage exit 2", () => {
 test("lane-boundary: unknown/missing subcommand → usage exit 2", () => {
   assert.equal(runCli(["lane-boundary"]).code, 2);
   assert.equal(runCli(["lane-boundary", "wobble"]).code, 2);
-});
-
-test("lane-boundary --selftest: the fixture table passes (exit 0)", () => {
-  const { stdout, code } = runCli(["lane-boundary", "--selftest"]);
-  assert.equal(code, 0, stdout);
-  assert.match(stdout, /RESULT: PASS/);
 });
 
 // --- config axes (fail-loud closed vocabulary, both read and write) ---

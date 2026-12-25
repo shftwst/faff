@@ -632,6 +632,26 @@ test("stack admission requires a pinned committed handoff for an earlier-run ope
   const candidate=admit(root,"autonomous",input);
   assert.equal(candidate.code,0,candidate.err);
   assert.equal(candidate.json.disposition,"excluded");
+  assert.equal(candidate.json.reason, "blocked");
+  assert.equal(candidate.json.stack_handoff.ready, false);
+  assert.equal(candidate.json.stack_handoff.anchor.dependent, "FAFF-901");
+  for (const [change, disposition, reason] of [
+    [{ status: "done" }, "excluded", "done"],
+    [{ status: "cancelled" }, "excluded", "none"],
+    [{ status: "duplicate" }, "excluded", "none"],
+    [{ labels: [] }, "ineligible"],
+    [{ status: "in-review" }, "claimed-by-peer"],
+    [{ labels: ["faff-automate", "faff-parked"] }, "needs-human"],
+  ]) {
+    const check = admit(root, "autonomous", { ...input, ...change });
+    assert.equal(check.code, 0, check.err);
+    assert.equal(check.json.disposition, disposition);
+    if (reason) assert.equal(check.json.reason, reason);
+    assert.equal(check.json.stack_handoff, undefined, JSON.stringify(change));
+    assert.equal(check.json.stack_base, undefined);
+    assert.equal(check.json.stack_parents, undefined);
+    assert.doesNotMatch(check.json.warnings.join(" "), /handoff/);
+  }
   assert.deepEqual(candidate.json.stack_base,parent);
   assert.match(candidate.json.warnings.join(" "),/handoff/);
   const dir=join(root,".faff","anchors",RUN_ID,"FAFF-901"); mkdirSync(dir,{recursive:true});
@@ -645,7 +665,9 @@ test("stack admission requires a pinned committed handoff for an earlier-run ope
   assert.equal(result.json.stack_handoff.ready,true);
   assert.notEqual(admit(root,"autonomous",{...input,labels:[]},{env}).json.disposition,"proceed");
   assert.notEqual(admit(root,"autonomous",{...input,labels:["faff-automate","faff-parked"]},{env}).json.disposition,"proceed");
-  assert.notEqual(admit(root,"autonomous",{...input,status:"done"},{env}).json.disposition,"proceed");
+  const terminal = admit(root, "autonomous", { ...input, status: "done" }, { env });
+  assert.equal(terminal.json.disposition, "excluded");
+  assert.equal(terminal.json.stack_handoff, undefined);
   assert.notEqual(admit(root,"autonomous",{...input,tracker:{...input.tracker,mode:"git-only"}},{env}).json.disposition,"proceed");
   for (const invalid of [{...parent,state:"CLOSED"},{...parent,draft:true},{...parent,head_sha:"a".repeat(40)}]) {
     assert.equal(admit(root,"autonomous",{...input,dependency_prs:[invalid]},{env}).json.disposition,"excluded");

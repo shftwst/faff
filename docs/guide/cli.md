@@ -194,7 +194,8 @@ missing review can still stop the build.
 | `intakecheck ID [--labels CSV] [--interactive]` | Check how the ticket entered the queue and report any missing intake evidence. |
 | `intake-record ID --via METHOD [--reason TEXT]` | Write the intake record. The methods are `jot`, `backfill` and `fast-track`. |
 | `next --status STATUS --spec CONFIDENCE` | Determine the legal next step. Supply `none`, `low`, `medium` or `high` and known facts such as `--blocked`, `--parked` or `--not-eligible`. |
-| `next routes [--root DIR] [--run-dir DIR]` | Resolve eligibility and next actions for a complete issue batch on standard input. |
+| `next routes [--wave] [--root DIR] [--run-dir DIR]` | Resolve eligibility and next actions for a complete issue batch on standard input. |
+| `next routes --wave` | Plan re-entry from the same batch with each issue's `open_blockers` and top-level `dependency_prs` as for prep. Return ordered `prep` and `graft` IDs, `held` by reason and optional `stack_on` mapping dependents to their selected parent issue. Unknown routing facts exit 2. Blocked work needs stack mode and a fetched open, non-draft PR for every direct blocker with one tip containing all the others. Repeat live graft admission before dispatch. |
 | `next prep-queue [--root DIR]` | Return the IDs selected for preparation from a complete, ordered batch. |
 | `graft admit --mode MODE --facts FILE [--spec-file PATH] [--run-dir DIR] [--json]` | Run the admission checks on a fresh issue snapshot, including eligibility, claim and spec checks. Use `interactive` or `autonomous`. No tracker update occurs. |
 | `build-queue-partition --facts FILE\|-` | Group the admitted queue for dispatch using the issues, dependencies, touched paths and inferred overlaps in the supplied JSON. |

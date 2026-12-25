@@ -38,7 +38,7 @@
     "bin/lib/governor-admin.ts": "e8acab0a5166c8138265c9cd514f86269ca932a80be746e963588e863946bc02",
     "bin/lib/governor-install.ts": "964bcf08fbe828afbe96da644db691aebfaa8c31c9b2d4ccde36ecce1be7e7d7",
     "bin/lib/governor.ts": "bb31286dd65cd94f7a0d551f570edffe90c102b83418fe7012cfc5a0800cc153",
-    "bin/lib/graft-admit.ts": "2ea5bdc1acf2a44985097113df6cf896a3f7ff01adf9e076931e3a6bb4411132",
+    "bin/lib/graft-admit.ts": "0b20d83634e8da20db339e703b81930b44d43ebf9e04487c03e33b357f206d11",
     "bin/lib/graft-return-fields.ts": "6ddd0c9635acac9ec2aca852a578973f200432071f18deb4bb81f99dcd337f4d",
     "bin/lib/graft-settle-review.ts": "e6666e6519a3526c107d18b29901e87b41ab112d63173e15e32e1a4260126c33",
     "bin/lib/graft-verify-build.ts": "4c7307a079ae45eed484024e0c8b1808712bb0205f286bbe13c24b53a0f1a7da",
@@ -53,7 +53,7 @@
     "bin/lib/land.ts": "b4c79d62812ac0013ba6c774b720fa4448451b712b8828a66c154616e71f5fa5",
     "bin/lib/merge-authorize.ts": "497daa007ee3e59498bb0cdc348774dd6004e0627337ea0862e0c9b2a33f0702",
     "bin/lib/merge-delivery-receipt.ts": "44212d861e6d495c0b6167079880d1bfb666e1acb5ac759849df95ccf629fd7b",
-    "bin/lib/next-prep-queue.ts": "1737f05fb2b8b00a037995efd4354f3865a4cc4b47e69f3f123b3e26e51a3a5e",
+    "bin/lib/next-prep-queue.ts": "ef0a6e013664f5f492a2ff03e5baa8c8f921ed9515fd30eaa272710b5c7b3dfa",
     "bin/lib/park-finalize.ts": "72a906237ad66ae2f5661c1308f8a015408f409912603bbc741cedd6f073bfd3",
     "bin/lib/peer-cred.ts": "cae4373dd609abe1198786cbb4099792e128d9e1cded88b69d0ebfbee534ab95",
     "bin/lib/planning-graph.ts": "c61d8a17ea216b76206f44546c40be20c057b094fb9ae76febb71478ed98eef1",
@@ -130,7 +130,7 @@
     "bin/lib/governor-admin.js": "fc92a97038713648e89fba10f9a33545c218c85353cc571905bc472c346160ee",
     "bin/lib/governor-install.js": "3798f447ba92c5660b89a7e90c2cfff0043257159b2a5023bb5b002328a8a12c",
     "bin/lib/governor.js": "d542bac2eda6dc17ec66d586a96b6e7a957d93d5a1f53f4b3e1bcd171599d78c",
-    "bin/lib/graft-admit.js": "cebecb6489e4105eb969023feef87607ddd3d078c14d2e138ca1abe5195bdc8e",
+    "bin/lib/graft-admit.js": "670787329e35e3edfa4ef35227df1f2d9c5d0cd247e36c487d0906964daee36f",
     "bin/lib/graft-return-fields.js": "3f81c6867406e5540ce95c0122de9db6ac7d09b7b135cc3b41750e48ebf6868f",
     "bin/lib/graft-settle-review.js": "fdcf4437cc0a91521c3e1372acbcda655c89f16c64fadb45b84b882d279bd5ea",
     "bin/lib/graft-verify-build.js": "27303d12b3cc79a306521ea46e4ba1d6f8de304606eeb7450851203a03187bfe",
@@ -145,7 +145,7 @@
     "bin/lib/land.js": "6722f3b6b1cc15cccdd58ca3555c59846604c950351ab96944cc7f340868226c",
     "bin/lib/merge-authorize.js": "7120635edddd4814f6a9045fb30bc1bc01902681d26c6220ca880dc9d1d988c5",
     "bin/lib/merge-delivery-receipt.js": "a7946efb13f1b4a5b1b9a162dad94becc948b741c61b002ac15d269c2a4eaefd",
-    "bin/lib/next-prep-queue.js": "7cfbc22702b55ebb9fc55b45ea671146a03b27154bf6860a3c8ad99081b662d4",
+    "bin/lib/next-prep-queue.js": "56303903bbac09c499dec5810dc69a2e99e9fb3f839c6c8c823e6af69d21937b",
     "bin/lib/park-finalize.js": "8f0b5524416dc7ff7461effbf42d86643354b2d58e4d6255ff6e1938bc955bf0",
     "bin/lib/peer-cred.js": "ff6a21e82bfa839e2aa234687e37b7267fa164d49a58ff41ea6986b50ea536de",
     "bin/lib/planning-graph.js": "4e487a45f7e579b4fd8168f937f21a043a6209dde53290003ab043586f5e6c30",
@@ -196,5 +196,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "c4dac9bf3d766dc16a2f87fdb27e6d64a588f582ec882fa717414d96344548ec"
+  "output_digest": "b591d466946a5d3f249132ce857ec1c43b5674ee8113297af5e524f371349e89"
 }

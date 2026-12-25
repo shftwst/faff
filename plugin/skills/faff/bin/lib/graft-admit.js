@@ -407,6 +407,51 @@ function readText(file) {
         return null;
     }
 }
+// A later live edit can legitimately remove approval. Flag exactly one missing
+// line, wherever it sat in the confirmed source. Never supply or attach it.
+function missingApprovalLine(root, issue, text) {
+    if (text.includes("\ufffd") || /^spec-review:/m.test(text))
+        return false;
+    try {
+        const { join } = require("node:path");
+        const { realpathSync } = require("node:fs");
+        const { readLeafNoFollow } = require("./leaf-read");
+        const dir = join(realpathSync(root), ".faff", "prep");
+        if (realpathSync(dir) !== dir)
+            return false;
+        const leaf = readLeafNoFollow(join(dir, issue + ".json"));
+        if (leaf.kind !== "regular")
+            return false;
+        const marker = JSON.parse(leaf.bytes.toString("utf8"));
+        if (!isRecord(marker) || marker.issue !== issue || marker.mode !== "tracker" || marker.disposition ||
+            marker.spec_produced !== true || marker.attached !== true || marker.confirmed_source !== true ||
+            typeof marker.comment_id !== "string" || !marker.comment_id.trim())
+            return false;
+        if (marker.reviewed_attachment !== undefined && (!isRecord(marker.reviewed_attachment) ||
+            marker.reviewed_attachment.staged_sha256 !== marker.spec_sha256))
+            return false;
+        const saved = readLeafNoFollow(join(dir, issue + ".confirmed.md"));
+        if (saved.kind !== "regular")
+            return false;
+        const { createHash } = require("node:crypto");
+        if (createHash("sha256").update(saved.bytes).digest("hex") !== marker.spec_sha256)
+            return false;
+        const approved = saved.bytes.toString("utf8");
+        const line = /^spec-review: approve(?:\r?\n|$)/m.exec(approved);
+        if (!line)
+            return false;
+        const before = approved.slice(0, line.index);
+        const after = approved.slice(line.index + line[0].length);
+        if (before + after === text)
+            return true;
+        // Appending a final line to an unterminated draft also adds its separator.
+        return !after && line[0] === "spec-review: approve" && before.replace(/\r?\n$/, "") === text;
+    }
+    catch {
+        // Incomplete local evidence says nothing about the selected live spec.
+        return false;
+    }
+}
 function cmdGraftAdmit(args) {
     const { values, errors } = argvApi.parseArgs(args, ADMIT_SPEC);
     if (errors.length)
@@ -469,6 +514,11 @@ function cmdGraftAdmit(args) {
     let out;
     try {
         out = admit({ mode, facts, specText, sessionId, run, runDir: runArg, wave: str(values["--wave"]), now, root, env: process.env });
+        if (!record && mode === "autonomous" && facts.tracker.mode === "tracker" && out.disposition === "proceed" &&
+            values["--spec-file"] && specText !== null && missingApprovalLine(root, facts.issue, specText)) {
+            out.capture_check = "approval-line-absent";
+            out.warnings.push("The capture differs from confirmed prep only by a missing approval line. Check the selected live spec before claiming. If the capture matches, keep it. Otherwise recopy that live spec verbatim, including any approval it contains, then repeat admission. Never infer approval.");
+        }
         if (record && runArg && run && out.disposition === "proceed" && facts.status !== "in-review") {
             recordAdmission(runArg, run, facts.issue);
         }

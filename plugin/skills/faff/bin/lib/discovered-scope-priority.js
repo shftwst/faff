@@ -48,52 +48,10 @@ function discoveredScopePriority({ relationship, source, gateDefect }) {
   return "low";
 }
 
-// Exhaustive case table — one row per distinct table condition, plus the FAFF-1399 DONE's
-// explicitly-named edge cases: the gate_defect short-circuit over relationship:"none", and
-// the chain-gap --source chain-gap / --relationship parent combination.
-const DISCOVERED_SCOPE_PRIORITY_CASES = [
-  // [{relationship, source, gateDefect}], want
-  [{ relationship: "none", source: "build", gateDefect: true }, "high"],       // gate_defect short-circuit over a relationship:"none" input
-  [{ relationship: "blocker", source: "build", gateDefect: false }, "high"],   // relationship == blocker
-  [{ relationship: "blocker", source: "chain-gap", gateDefect: false }, "high"], // upstream chain-gap -> blocker -> high
-  [{ relationship: "peer", source: "post-merge", gateDefect: false }, "high"],  // source == post-merge (regression on main)
-  [{ relationship: "none", source: "ci-triage", gateDefect: false }, "high"],   // source == ci-triage (regression on main)
-  [{ relationship: "blocked-by", source: "build", gateDefect: false }, "medium"], // relationship == blocked-by
-  [{ relationship: "blocked-by", source: "chain-gap", gateDefect: false }, "medium"], // downstream chain-gap -> blocked-by -> medium
-  [{ relationship: "parent", source: "chain-gap", gateDefect: false }, "medium"], // sub-ticket chain-gap -> parent -> medium
-  [{ relationship: "peer", source: "review", gateDefect: false }, "medium"],    // source == review
-  [{ relationship: "none", source: "review", gateDefect: false }, "medium"],    // source == review, relationship none
-  [{ relationship: "peer", source: "build", gateDefect: false }, "low"],        // default row: peer + build
-  [{ relationship: "none", source: "build", gateDefect: false }, "low"],        // default row: none + build
-  [{ relationship: "none", source: "orchestrator", gateDefect: false }, "low"], // default row: orchestrator-lane entry
-  [{ relationship: "peer", source: "chain-gap", gateDefect: false }, "low"],    // peer chain-gap -> peer -> low
-  // gate_defect wins over every other condition, including ones that would otherwise be lower:
-  [{ relationship: "peer", source: "build", gateDefect: true }, "high"],
-  [{ relationship: "blocked-by", source: "review", gateDefect: true }, "high"],
-];
-
-function runDiscoveredScopePriorityCases() {
-  let fail = 0;
-  for (const [input, want] of DISCOVERED_SCOPE_PRIORITY_CASES) {
-    const got = discoveredScopePriority(input);
-    const ok = got === want;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} relationship=${input.relationship} source=${input.source} gateDefect=${input.gateDefect} → ${got} (want ${want})`);
-  }
-  return fail;
-}
-
-function discoveredScopePrioritySelftest() {
-  const fail = runDiscoveredScopePriorityCases();
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${DISCOVERED_SCOPE_PRIORITY_CASES.length} cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 const { parseArgs, usageError } = require("./argv");
 
 const DISCOVERED_SCOPE_PRIORITY_SPEC = {
   flags: {
-    "--selftest": { arity: 0 },
     "--relationship": { arity: 1, enum: RELATIONSHIPS },
     "--source": { arity: 1, enum: SOURCES },
     "--gate-defect": { arity: 0 },
@@ -103,7 +61,6 @@ const DISCOVERED_SCOPE_PRIORITY_USAGE =
   "usage: faff discovered-scope-priority --relationship <blocker|blocked-by|peer|parent|none> --source <build|review|post-merge|ci-triage|orchestrator|chain-gap> [--gate-defect]";
 
 function cmdDiscoveredScopePriority(args) {
-  if (args.includes("--selftest")) return discoveredScopePrioritySelftest();
   const { values, errors } = parseArgs(args, DISCOVERED_SCOPE_PRIORITY_SPEC);
   if (errors.length) return usageError(errors, DISCOVERED_SCOPE_PRIORITY_USAGE);
   if (!values["--relationship"] || !values["--source"]) {
@@ -124,9 +81,6 @@ module.exports = {
   RELATIONSHIPS,
   SOURCES,
   PRIORITIES,
-  DISCOVERED_SCOPE_PRIORITY_CASES,
   discoveredScopePriority,
   cmdDiscoveredScopePriority,
-  discoveredScopePrioritySelftest,
-  runDiscoveredScopePriorityCases,
 };

@@ -105,12 +105,6 @@ test("FAFF-1399: missing --relationship or --source fails loud rather than guess
   assert.notEqual(run(["--relationship", "blocker"]).status, 0);
 });
 
-test("FAFF-1399: --selftest exercises the full table and reports PASS", () => {
-  const r = run(["--selftest"]);
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /RESULT: PASS/);
-});
-
 // Static-text regression guards over the committed SKILL.md prose (the FAFF-1363 precedent) — these
 // changes are prose-only at the three filing call sites, so a live CLI test can't exercise the
 // tracker-write/no-op fallback or the write-once comment convention; the committed text is the

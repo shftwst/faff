@@ -41,41 +41,8 @@ function classifyTracker(data) {
   return { pin: trimmed, resolution: "pinned" };
 }
 
-const TRACKER_CASES = [
-  [{ tracking: { tracker: "linear" } }, { pin: "linear", resolution: "pinned" }],
-  [{ tracking: { tracker: "github" } }, { pin: "github", resolution: "pinned" }],
-  [{ tracking: { tracker: "  jira  " } }, { pin: "jira", resolution: "pinned" }], // trimmed
-  [{ tracking: { tracker: "" } }, { pin: null, resolution: "unpinned" }],         // blank ⇒ unpinned
-  [{ tracking: { tracker: "   " } }, { pin: null, resolution: "unpinned" }],       // whitespace ⇒ unpinned
-  [{ tracking: {} }, { pin: null, resolution: "unpinned" }],                       // key absent
-  [{}, { pin: null, resolution: "unpinned" }],                                     // no tracking block
-  [{ tracking: { tracker: "none" } }, { pin: null, resolution: "git-only" }],       // FAFF-808: canonical sentinel
-  [{ tracking: { tracker: "git-only" } }, { pin: null, resolution: "git-only" }],   // FAFF-808: alias sentinel
-  [{ tracking: { tracker: "NONE" } }, { pin: null, resolution: "git-only" }],       // FAFF-808: case-insensitive
-  [{ tracking: { tracker: "  none  " } }, { pin: null, resolution: "git-only" }],   // FAFF-808: trimmed
-  [{ tracking: { tracker: "Git-Only" } }, { pin: null, resolution: "git-only" }],   // FAFF-808: mixed-case alias
-];
-
-function runTrackerCases() {
-  let fail = 0;
-  for (const [data, want] of TRACKER_CASES) {
-    const got = classifyTracker(data);
-    const ok = got.pin === want.pin && got.resolution === want.resolution;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${JSON.stringify(data.tracking ?? null)} → ${got.resolution} (pin=${got.pin}) (want ${want.resolution}/${want.pin})`);
-  }
-  return fail;
-}
-
-function trackerSelftest() {
-  const fail = runTrackerCases();
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${TRACKER_CASES.length} cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 const TRACKER_SPEC = {
   flags: {
-    "--selftest": { arity: 0 },
     "--json": { arity: 0 },
     "--root": { arity: 1 },
   },
@@ -84,7 +51,6 @@ const TRACKER_USAGE = "usage: faff tracker probe [--json] [--root DIR]\n       f
 
 function cmdTracker(args) {
   if (args[0] === "facts") return require("./issue-facts").cmdIssueFacts(args.slice(1));
-  if (args.includes("--selftest")) return trackerSelftest();
   const [verb, ...rest] = args;
   if (verb !== "probe") return usageError([`unknown tracker verb: ${verb ?? "(none)"}`], TRACKER_USAGE);
   const { values, errors } = parseArgs(rest, TRACKER_SPEC);
@@ -97,4 +63,4 @@ function cmdTracker(args) {
   return 0; // pure classifier — always exit 0 (like `faff eligible`); the resolution is on stdout
 }
 
-module.exports = { TRACKER_CASES, classifyTracker, cmdTracker, runTrackerCases, trackerSelftest };
+module.exports = { classifyTracker, cmdTracker };

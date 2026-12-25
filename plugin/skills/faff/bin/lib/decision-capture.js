@@ -57,7 +57,7 @@ const KERNEL_REGISTRY = {
     required_inputs: ["status", "spec", "eligible", "parked", "blocked", "ifEligible", "awaitingSpecReview"],
   },
   // derived from eligible.js automationEligible(labels, automationDefault, trackerPresent) —
-  // the three positional-arg names, validated against runEligibleCases/ELIGIBLE_CASES.
+  // the three positional-arg names, validated against test/eligible.test.mjs.
   eligible: {
     version: "eligible@1",
     required_inputs: ["labels", "automationDefault", "trackerPresent"],
@@ -104,7 +104,7 @@ const KERNEL_REGISTRY = {
   // of scope (a record-mint entry and the instrumentation itself).
   // derived from claim-verdict.js claimVerdict(claimedAtISO, nowISO, ttlHours) —
   // the three positional argument names, in order (the eligible/regions positional
-  // precedent), validated against claimVerdictSelftest/CLAIM_VERDICT_CASES.
+  // precedent), validated against test/claim-verdict.test.mjs.
   "claim-verdict": {
     version: "claim-verdict@1",
     required_inputs: ["claimedAtISO", "nowISO", "ttlHours"],

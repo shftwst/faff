@@ -1,7 +1,7 @@
 // FAFF-1078 — the pure blocking-vs-deferred Punt reporter (bin/lib/punt-scan.js) + its CLI.
 // Exercises the two-fact eligibility rule, order-independent suffix parsing, the OUT OF SCOPE
 // crossref key extraction (including the reserved sub-label skip), the fail-safe direction,
-// the PuntScanResult shape/invariant, and the CLI's selftest + missing-file exit.
+// the PuntScanResult shape/invariant, and the CLI's missing-file exit.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,13 +18,419 @@ const mod = require(path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..", "plugin", "skills", "faff", "bin", "lib", "punt-scan.js",
 ));
-const { puntScan, puntScanSelftest, runPuntScanCases, extractOutOfScopeItemKeys, slugTokenRunContains, matchPuntStart } = mod;
+const { puntScan, extractOutOfScopeItemKeys, slugTokenRunContains, matchPuntStart } = mod;
 
-// --- the baked selftest table runs green (no tracker, no network, no clock) ---
-test("punt-scan selftest table: every case passes", () => {
-  assert.equal(runPuntScanCases(), 0);
-  assert.equal(puntScanSelftest(), 0);
-});
+// --- the case table: one test per row, named by the row's label ---
+// Cases: [name, spec_text, checks(result, extractedKeys)]. The table exercises every branch
+// the spec's HOW names, keyed to the DoD boundary rows.
+// The ticket's repro Punt (FAFF-1340) and the OUT OF SCOPE section it crossrefs.
+const WRAP_OOS = "## OUT OF SCOPE\n\n- **Scrub asymmetry** — deferred to its own ticket.\n\n## Open Questions\n\n";
+const WRAP_TEXT = "scrub asymmetry in the window comparison, left to its own ticket (decides: architecture) (non-blocking)";
+const WRAP_SINGLE = WRAP_OOS + "**Punt:** " + WRAP_TEXT + "\n";
+const assertSameReading = (specA, specB) => assert.equal(JSON.stringify(puntScan(specA)), JSON.stringify(puntScan(specB)));
+
+// One row per terminator kind: an untagged Punt directly followed (no blank line) by a line of
+// that kind carrying `(non-blocking)`. The Punt must stay blocking and never absorb the tag.
+const TERMINATOR_LINES = [
+  ["heading", "## Next section (non-blocking)"],
+  ["next Punt", "**Punt:** another decision (non-blocking)"],
+  ["Chosen marker", "**Chosen:** pino (non-blocking)"],
+  ["Decision marker", "**Decision:** pino (non-blocking)"],
+  ["Assumes marker", "**Assumes:** the store is local (non-blocking)"],
+  ["indented Chosen marker", "   **Chosen:** pino (non-blocking)"],
+  ["bold-led label", "**Rationale:** a label (non-blocking)"],
+  ["backtick fence", "```js (non-blocking)"],
+  ["tilde fence", "~~~ (non-blocking)"],
+  ["dash list item", "- a neighbour (non-blocking)"],
+  ["ordered list item", "3. a neighbour (non-blocking)"],
+  ["block quote", "> a quote (non-blocking)"],
+  ["table row", "| a | b (non-blocking) |"],
+  ["thematic break", "---\n(non-blocking)"],
+  ["thematic break carrying the tag on its own line", "--- (non-blocking)"],
+  ["asterisk break carrying the tag on its own line", "*** see below (non-blocking)"],
+  ["spaced thematic break", "* * *\n(non-blocking)"],
+  ["blank line then paragraph", "\n(non-blocking) a separate paragraph"],
+  ["whitespace-only line then paragraph", "   \n(non-blocking) a separate paragraph"],
+];
+const TERMINATOR_CASES = TERMINATOR_LINES.map(([kind, line]) => [
+  `terminator: ${kind} is not absorbed`,
+  `**Punt:** cron vs queue — needs human\n${line}\n`,
+  (r) => {
+    assert.equal(r.punts[0].non_blocking, false);
+    assert.equal(r.punts[0].eligible, false);
+    assert.equal(r.punts[0].topic, "cron vs queue — needs human");
+    assert.ok(r.blocking_open_count >= 1);
+  },
+]);
+
+const PUNT_SCAN_CASES = [
+  ["bare tag + crossref → eligible", `## OUT OF SCOPE
+
+- **Repeat-park collapse** — deferred to a future ticket.
+
+## Open Questions
+
+**Punt:** repeat-park collapse — needs human (non-blocking)
+`, (r) => {
+    assert.equal(r.punts[0].eligible, true);
+    assert.equal(r.eligible_count, 1);
+    assert.equal(r.blocking_open_count, 0);
+  }],
+
+  ["order-independent suffixes → identical markers", `**Punt:** cron vs queue — needs human (decides: architecture) (non-blocking)
+**Punt:** cron vs queue — needs human (non-blocking) (decides: architecture)
+`, (r) => {
+    assert.equal(JSON.stringify(r.punts[0]), JSON.stringify(r.punts[1]));
+    assert.equal(r.punts[0].decides, "architecture");
+    assert.equal(r.punts[0].non_blocking, true);
+    assert.equal(r.punts[0].topic, "cron vs queue — needs human");
+  }],
+
+  ["tag without crossref → eligible false", `## OUT OF SCOPE
+
+- **Something else** — unrelated.
+
+**Punt:** totally unrelated thing (non-blocking)
+`, (r) => {
+    assert.equal(r.punts[0].non_blocking, true);
+    assert.equal(r.punts[0].out_of_scope_crossref, false);
+    assert.equal(r.punts[0].eligible, false);
+    assert.equal(r.blocking_open_count, 1);
+  }],
+
+  ["crossref without tag → eligible false", `## OUT OF SCOPE
+
+- **Repeat-park collapse** — deferred.
+
+**Punt:** repeat-park collapse — needs human
+`, (r) => {
+    assert.equal(r.punts[0].non_blocking, false);
+    assert.equal(r.punts[0].out_of_scope_crossref, true);
+    assert.equal(r.punts[0].eligible, false);
+    assert.equal(r.blocking_open_count, 1);
+  }],
+
+  ["no OUT OF SCOPE section → all blocking", `**Punt:** anything at all (non-blocking)
+`, (r) => {
+    assert.equal(r.punts[0].out_of_scope_crossref, false);
+    assert.equal(r.punts[0].eligible, false);
+    assert.equal(r.blocking_open_count, 1);
+  }],
+
+  ["degenerate empty-slug topic never false-matches", `## OUT OF SCOPE
+
+- **Repeat-park collapse** — deferred.
+
+**Punt:** — (non-blocking)
+`, (r) => {
+    assert.equal(r.punts[0].topic, "");
+    assert.equal(r.punts[0].non_blocking, true);
+    assert.equal(r.punts[0].out_of_scope_crossref, false);
+    assert.equal(r.punts[0].eligible, false);
+  }],
+
+  ["multiple mixed Punts", `## OUT OF SCOPE
+
+- **Repeat-park collapse** — deferred.
+- **Schema versioning** — out of scope.
+
+**Punt:** repeat-park collapse handling — needs human (non-blocking)
+**Punt:** cron vs queue — needs human
+**Punt:** schema versioning approach (decides: architecture)
+`, (r) => {
+    assert.equal(r.punts.length, 3);
+    assert.equal(r.punts[0].eligible, true);
+    assert.equal(r.punts[1].eligible, false);
+    assert.equal(r.punts[2].eligible, false);
+    assert.equal(r.punts[2].decides, "architecture");
+    assert.equal(r.eligible_count, 1);
+    assert.equal(r.blocking_open_count, 2);
+  }],
+
+  ["canonical three-bullet item → sub-labels not emitted", `## OUT OF SCOPE
+
+- **Repeat-park collapse** — the per-reason mechanism.
+- **Why excluded** — root cause (b) is dropped.
+- **Extension point** — a future ticket.
+
+**Punt:** why excluded consideration (non-blocking)
+`, (r, keys) => {
+    assert.ok(keys.has("repeat-park-collapse"));
+    assert.ok(!keys.has("why-excluded"));
+    assert.ok(!keys.has("extension-point"));
+    assert.equal(keys.size, 1);
+    assert.equal(r.punts[0].eligible, false);
+  }],
+
+  ["flat trailing-period item → one name key", `## OUT OF SCOPE
+
+- **Standing-park collapse.** What's excluded: any per-reason mechanism. Why excluded: dropped. Extension point: a future ticket.
+
+**Punt:** standing-park collapse — needs human (non-blocking)
+`, (r, keys) => {
+    assert.ok(keys.has("standing-park-collapse"));
+    assert.equal(keys.size, 1);
+    assert.equal(r.punts[0].eligible, true);
+    assert.equal(r.eligible_count, 1);
+  }],
+
+  // --- a Punt written as a list item (FAFF-1351): the prefix is presentation, the Punt is content ---
+  ["dash bullet → one blocking Punt", `- **Punt:** cron vs queue — needs human
+`, (r) => {
+    assert.equal(r.punts.length, 1);
+    assert.equal(r.blocking_open_count, 1);
+    assert.equal(r.punts[0].topic, "cron vs queue — needs human");
+  }],
+
+  ["star bullet → identical marker", `* **Punt:** cron vs queue — needs human
+`, (r) => {
+    assert.equal(r.punts.length, 1);
+    assert.equal(r.punts[0].topic, "cron vs queue — needs human");
+    assert.equal(r.punts[0].eligible, false);
+  }],
+
+  ["plus bullet → identical marker", `+ **Punt:** cron vs queue — needs human
+`, (r) => {
+    assert.equal(r.punts.length, 1);
+    assert.equal(r.punts[0].topic, "cron vs queue — needs human");
+    assert.equal(r.punts[0].eligible, false);
+  }],
+
+  ["ordered dot → identical marker", `1. **Punt:** cron vs queue — needs human
+`, (r) => {
+    assert.equal(r.punts.length, 1);
+    assert.equal(r.punts[0].topic, "cron vs queue — needs human");
+    assert.equal(r.punts[0].eligible, false);
+  }],
+
+  ["ordered paren → identical marker", `2) **Punt:** cron vs queue — needs human
+`, (r) => {
+    assert.equal(r.punts.length, 1);
+    assert.equal(r.punts[0].topic, "cron vs queue — needs human");
+    assert.equal(r.punts[0].eligible, false);
+  }],
+
+  ["nested dash → identical marker", `    - **Punt:** cron vs queue — needs human
+`, (r) => {
+    assert.equal(r.punts.length, 1);
+    assert.equal(r.punts[0].topic, "cron vs queue — needs human");
+    assert.equal(r.punts[0].eligible, false);
+  }],
+
+  ["nested ordered → identical marker", `  1. **Punt:** cron vs queue — needs human
+`, (r) => {
+    assert.equal(r.punts.length, 1);
+    assert.equal(r.punts[0].topic, "cron vs queue — needs human");
+    assert.equal(r.punts[0].eligible, false);
+  }],
+
+  ["ten-digit ordered marker → no Punt", `1234567890. **Punt:** cron vs queue — needs human
+`, (r) => {
+    assert.equal(r.punts.length, 0);
+    assert.equal(r.blocking_open_count, 0);
+  }],
+
+  ["listed and eligible → non-blocking with crossref", `## OUT OF SCOPE
+
+- **Repeat-park collapse** — deferred.
+
+## Open Questions
+
+- **Punt:** repeat-park collapse — needs human (non-blocking)
+`, (r) => {
+    assert.equal(r.punts.length, 1);
+    assert.equal(r.punts[0].eligible, true);
+    assert.equal(r.eligible_count, 1);
+    assert.equal(r.blocking_open_count, 0);
+  }],
+
+  ["listed, tag order → identical markers", `- **Punt:** cron vs queue — needs human (decides: architecture) (non-blocking)
+- **Punt:** cron vs queue — needs human (non-blocking) (decides: architecture)
+`, (r) => {
+    assert.equal(r.punts.length, 2);
+    assert.equal(JSON.stringify(r.punts[0]), JSON.stringify(r.punts[1]));
+    assert.equal(r.punts[0].decides, "architecture");
+    assert.equal(r.punts[0].non_blocking, true);
+  }],
+
+  ["the ticket repro → two listed untagged Punts block", `- **Punt:** first open decision
+- **Punt:** second open decision
+`, (r) => {
+    assert.equal(r.punts.length, 2);
+    assert.equal(r.blocking_open_count, 2);
+    assert.equal(r.eligible_count, 0);
+  }],
+
+  ["inline mention on a listed Chosen line → no Punt", `- **Chosen:** pino — the earlier **Punt:** is closed
+`, (r) => {
+    assert.equal(r.punts.length, 0);
+  }],
+
+  ["backticked token → no Punt", `- \`**Punt:**\` marks an open decision
+`, (r) => {
+    assert.equal(r.punts.length, 0);
+  }],
+
+  ["listed Chosen marker → no Punt", `- **Chosen:** pino
+`, (r) => {
+    assert.equal(r.punts.length, 0);
+  }],
+
+  // --- a wrapped Punt reads as its logical line (FAFF-1340): the line break is presentation ---
+  ["wrapped tags (the ticket repro) → identical to single-line",
+    WRAP_OOS + "**Punt:** scrub asymmetry in the window comparison, left to its own ticket\n(decides: architecture) (non-blocking)\n",
+    (r) => {
+      assertSameReading(WRAP_SINGLE, WRAP_OOS + "**Punt:** scrub asymmetry in the window comparison, left to its own ticket\n(decides: architecture) (non-blocking)\n");
+      assert.equal(r.punts[0].decides, "architecture");
+      assert.equal(r.punts[0].non_blocking, true);
+      assert.equal(r.punts[0].out_of_scope_crossref, true);
+      assert.equal(r.punts[0].eligible, true);
+      assert.equal(r.punts[0].topic, "scrub asymmetry in the window comparison, left to its own ticket");
+      assert.equal(r.eligible_count, 1);
+      assert.equal(r.blocking_open_count, 0);
+    }],
+
+  ["wrapped topic: OUT OF SCOPE name split across the wrap → crossref and eligible",
+    WRAP_OOS + "**Punt:** the scrub\nasymmetry in the window comparison (non-blocking)\n",
+    (r) => {
+      assert.equal(r.punts.length, 1);
+      assert.equal(r.punts[0].out_of_scope_crossref, true);
+      assert.equal(r.punts[0].eligible, true);
+      assertSameReading(WRAP_OOS + "**Punt:** the scrub asymmetry in the window comparison (non-blocking)\n", WRAP_OOS + "**Punt:** the scrub\nasymmetry in the window comparison (non-blocking)\n");
+    }],
+
+  ["three-line span → identical to single-line",
+    WRAP_OOS + "**Punt:** scrub asymmetry in the window\ncomparison, left to its own ticket\n(decides: architecture) (non-blocking)\n",
+    (r) => {
+      assertSameReading(WRAP_SINGLE, WRAP_OOS + "**Punt:** scrub asymmetry in the window\ncomparison, left to its own ticket\n(decides: architecture) (non-blocking)\n");
+      assert.equal(r.punts.length, 1);
+      assert.equal(r.punts[0].eligible, true);
+    }],
+
+  ["wrapped untagged Punt → still blocking",
+    WRAP_OOS + "**Punt:** scrub asymmetry in the window\ncomparison, left to its own ticket\n",
+    (r) => {
+      assert.equal(r.punts[0].out_of_scope_crossref, true);
+      assert.equal(r.punts[0].non_blocking, false);
+      assert.equal(r.punts[0].eligible, false);
+      assert.equal(r.blocking_open_count, 1);
+    }],
+
+  ["wrapped tag without crossref → still blocking",
+    "## OUT OF SCOPE\n\n- **Something else** — unrelated.\n\n**Punt:** an unrelated\ndecision (non-blocking)\n",
+    (r) => {
+      assert.equal(r.punts[0].non_blocking, true);
+      assert.equal(r.punts[0].out_of_scope_crossref, false);
+      assert.equal(r.punts[0].eligible, false);
+      assert.equal(r.blocking_open_count, 1);
+    }],
+
+  ["wrapped decides value: split `(decides:` still parses",
+    "**Punt:** cron vs queue (decides:\narchitecture)\n",
+    (r) => {
+      assert.equal(r.punts[0].decides, "architecture");
+      assert.equal(r.punts[0].topic, "cron vs queue");
+    }],
+
+  ["following paragraph after a blank line is not absorbed",
+    "**Punt:** cron vs queue — needs human\n\nA separate paragraph (non-blocking) about something else.\n",
+    (r) => {
+      assert.equal(r.punts[0].non_blocking, false);
+      assert.equal(r.blocking_open_count, 1);
+      assert.equal(r.punts[0].topic, "cron vs queue — needs human");
+    }],
+
+  ["Chosen marker carrying the tag, no blank line → not absorbed",
+    "**Punt:** cron vs queue — needs human\n**Chosen:** pino (non-blocking)\n",
+    (r) => {
+      assert.equal(r.punts[0].non_blocking, false);
+      assert.equal(r.blocking_open_count, 1);
+    }],
+
+  ["two adjacent Punts, no blank line → two markers",
+    WRAP_OOS + "**Punt:** scrub asymmetry in the window\ncomparison (non-blocking)\n**Punt:** cron vs queue — needs human\n",
+    (r) => {
+      assert.equal(r.punts.length, 2);
+      assert.equal(r.punts[0].eligible, true);
+      assert.equal(r.punts[1].eligible, false);
+      assert.equal(r.punts[1].topic, "cron vs queue — needs human");
+      assert.equal(r.eligible_count, 1);
+      assert.equal(r.blocking_open_count, 1);
+    }],
+
+  ["bare tag, topic and tag on the next line → one marker",
+    WRAP_OOS + "**Punt:**\nscrub asymmetry in the window comparison (non-blocking)\n",
+    (r) => {
+      assert.equal(r.punts.length, 1);
+      assert.equal(r.punts[0].topic, "scrub asymmetry in the window comparison");
+      assert.equal(r.punts[0].eligible, true);
+    }],
+
+  ["bare tag with nothing after → one blocking empty-topic marker",
+    WRAP_OOS + "**Punt:**\n\nA paragraph (non-blocking).\n",
+    (r) => {
+      assert.equal(r.punts.length, 1);
+      assert.equal(r.punts[0].topic, "");
+      assert.equal(r.punts[0].eligible, false);
+      assert.equal(r.blocking_open_count, 1);
+    }],
+
+  ["CRLF wrapped Punt → identical to the LF form",
+    WRAP_OOS.replace(/\n/g, "\r\n") + "**Punt:** scrub asymmetry in the window comparison, left to its own ticket\r\n(decides: architecture) (non-blocking)\r\n",
+    (r) => {
+      assertSameReading(WRAP_SINGLE, WRAP_OOS.replace(/\n/g, "\r\n") + "**Punt:** scrub asymmetry in the window comparison, left to its own ticket\r\n(decides: architecture) (non-blocking)\r\n");
+      assert.equal(r.punts[0].eligible, true);
+    }],
+
+  ["continuation starting with a hyphen-dash ends the logical line (known safe price)",
+    WRAP_OOS + "**Punt:** scrub asymmetry in the window comparison, left to its own ticket\n- (non-blocking)\n",
+    (r) => {
+      assert.equal(r.punts[0].non_blocking, false);
+      assert.equal(r.punts[0].eligible, false);
+      assert.equal(r.blocking_open_count, 1);
+    }],
+
+  // --- the terminator table: an untagged Punt followed by each kind of line carrying the tag ---
+  ...TERMINATOR_CASES,
+
+  // --- composed with the list-item half (FAFF-1351): listed and wrapped ---
+  ["listed Punt wrapped, tags on line two → identical to the single-line form",
+    WRAP_OOS + "- **Punt:** scrub asymmetry in the window comparison, left to its own ticket\n  (decides: architecture) (non-blocking)\n",
+    (r) => {
+      assert.equal(r.punts.length, 1);
+      assert.equal(r.punts[0].eligible, true);
+      assert.equal(r.punts[0].decides, "architecture");
+      assert.equal(JSON.stringify(r), JSON.stringify(puntScan(WRAP_SINGLE)));
+    }],
+
+  ["listed Punt followed by a listed Chosen carrying the tag → not absorbed",
+    "- **Punt:** cron vs queue — needs human\n- **Chosen:** pino (non-blocking)\n",
+    (r) => {
+      assert.equal(r.punts.length, 1);
+      assert.equal(r.punts[0].non_blocking, false);
+      assert.equal(r.blocking_open_count, 1);
+    }],
+
+  ["two adjacent listed Punts → two markers",
+    "- **Punt:** first open decision\n- **Punt:** second open decision (non-blocking)\n",
+    (r) => {
+      assert.equal(r.punts.length, 2);
+      assert.equal(r.punts[0].non_blocking, false);
+      assert.equal(r.punts[1].non_blocking, true);
+      assert.equal(r.punts[0].topic, "first open decision");
+      assert.equal(r.punts[1].topic, "second open decision");
+    }],
+];
+
+for (const [name, spec, checks] of PUNT_SCAN_CASES) {
+  test(name, () => {
+    const result = puntScan(spec);
+    const keys = extractOutOfScopeItemKeys(spec);
+    // Structural invariant every row must hold.
+    assert.equal(result.eligible_count + result.blocking_open_count, result.punts.length);
+    checks(result, keys);
+  });
+}
 
 // --- eligibility is two deterministic facts ---
 test("bare tag AND out-of-scope crossref → eligible", () => {
@@ -119,10 +525,6 @@ test("same spec bytes always produce the same PuntScanResult", () => {
 });
 
 // --- the CLI seam ---
-test("CLI --selftest exits 0", () => {
-  assert.equal(runCli(["punt-scan", "--selftest"]).code, 0);
-});
-
 test("CLI emits PuntScanResult JSON on stdout for a spec file", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "punt-scan-"));
   const specFile = path.join(dir, "spec.md");
@@ -259,8 +661,7 @@ test("punt-scan.js holds exactly one rule for what opens a list item", () => {
 
 test("exports are unchanged in shape", () => {
   assert.deepEqual(Object.keys(mod).sort(), [
-    "PUNT_SCAN_CASES", "cmdPuntScan", "extractOutOfScopeItemKeys", "matchPuntStart",
-    "puntScan", "puntScanSelftest", "runPuntScanCases", "slugTokenRunContains",
+    "cmdPuntScan", "extractOutOfScopeItemKeys", "matchPuntStart", "puntScan", "slugTokenRunContains",
   ]);
 });
 

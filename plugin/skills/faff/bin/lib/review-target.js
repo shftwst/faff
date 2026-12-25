@@ -168,7 +168,7 @@ function cmdReviewTarget(args) {
 
 // In-memory selftest — the pure `formatTarget` core only (matchWorktreeForIssue / resolvePrNumber /
 // resolveBaseRef are impure git/gh wrappers already covered, via their own primitives, by
-// worktree-check's and worktree-prune's own selftests; the CLI routing is exercised through the
+// worktree-check's and worktree-prune's own tests; the CLI routing is exercised through the
 // real entrypoint in test/review-target.test.mjs, per lint-cli-coverage's belt-and-braces allowance).
 function reviewTargetSelftest() {
   let fail = 0;

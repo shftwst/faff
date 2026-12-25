@@ -4,7 +4,7 @@
 // from three explicit inputs — the timestamp of the latest transition INTO the
 // claim state (`claimed-at`), an injected clock (`now`), and the TTL in hours —
 // and NOTHING else. It reads no tracker and no system clock, so it is fully
-// selftestable, mirroring the `faff eligible` / `faff next` split: the CLI decides,
+// testable, mirroring the `faff eligible` / `faff next` split: the CLI decides,
 // the agent reads the tracker. The agent supplies `claimed-at` from the connector's
 // own history surface (Linear: the latest `In Progress` stateHistory `startedAt`),
 // resolves `ttl-hours` from `faff config get claim_ttl_hours`, and separately checks
@@ -36,52 +36,19 @@ function claimVerdict(claimedAtISO, nowISO, ttlHours) {
 
 class ClaimVerdictError extends Error {}
 
-// Cases: [[claimed_at, now, ttl_hours], want_verdict]. The boundary table exercises
-// age just-under / at / just-over the TTL, plus a clearly-stale and a clock-skew case.
-const CLAIM_VERDICT_CASES = [
-  [["2026-01-01T00:00:00Z", "2026-01-01T05:59:59Z", 6], "live"],   // 1s under TTL ⇒ live
-  [["2026-01-01T00:00:00Z", "2026-01-01T06:00:00Z", 6], "live"],   // exactly at TTL ⇒ live (not strictly older)
-  [["2026-01-01T00:00:00Z", "2026-01-01T06:00:01Z", 6], "stale"],  // 1s over TTL ⇒ stale
-  [["2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", 6], "stale"],  // a full day past a 6h TTL ⇒ stale
-  [["2026-01-01T00:00:00Z", "2026-01-01T00:05:00Z", 6], "live"],   // fresh claim ⇒ live
-  [["2026-01-01T06:00:00Z", "2026-01-01T00:00:00Z", 6], "live"],   // now BEFORE claimed (clock skew) ⇒ live (fail-safe)
-  [["2026-01-01T00:00:00Z", "2026-01-01T00:00:01Z", 0], "stale"],  // ttl 0 ⇒ any positive age is stale
-];
-
-function runClaimVerdictCases() {
-  let fail = 0;
-  for (const [[claimedAt, now, ttl], want] of CLAIM_VERDICT_CASES) {
-    let got;
-    try { got = claimVerdict(claimedAt, now, ttl).verdict; }
-    catch (e) { got = `ERROR(${e.message})`; }
-    const ok = got === want;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} claimed=${claimedAt} now=${now} ttl=${ttl}h → ${got} (want ${want})`);
-  }
-  return fail;
-}
-
-function claimVerdictSelftest() {
-  const fail = runClaimVerdictCases();
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${CLAIM_VERDICT_CASES.length} cases, ${fail} failed) — no tracker, no system clock consulted`);
-  return fail ? 1 : 0;
-}
-
 const { parseArgs, usageError } = require("./argv");
 const { captureDecision } = require("./decision-capture");
 
 const CLAIM_VERDICT_SPEC = {
   flags: {
-    "--selftest": { arity: 0 },
     "--claimed-at": { arity: 1 },
     "--now": { arity: 1 },
     "--ttl-hours": { arity: 1 },
   },
 };
-const CLAIM_VERDICT_USAGE = "usage: faff claim-verdict --claimed-at <ISO8601> --now <ISO8601> --ttl-hours <N> [--selftest]";
+const CLAIM_VERDICT_USAGE = "usage: faff claim-verdict --claimed-at <ISO8601> --now <ISO8601> --ttl-hours <N>";
 
 function cmdClaimVerdict(args) {
-  if (args.includes("--selftest")) return claimVerdictSelftest();
   const { values, errors } = parseArgs(args, CLAIM_VERDICT_SPEC);
   if (errors.length) return usageError(errors, CLAIM_VERDICT_USAGE);
   const missing = ["--claimed-at", "--now", "--ttl-hours"].filter((f) => values[f] === undefined);
@@ -105,4 +72,4 @@ function cmdClaimVerdict(args) {
 }
 
 
-module.exports = { CLAIM_VERDICT_CASES, ClaimVerdictError, claimVerdict, cmdClaimVerdict, claimVerdictSelftest, runClaimVerdictCases };
+module.exports = { ClaimVerdictError, claimVerdict, cmdClaimVerdict };

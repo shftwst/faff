@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { runCli } from "./helpers/run-cli.mjs";
+import { bindClobberFinding } from "../plugin/skills/faff/bin/lib/worktree-heal.js";
 
 function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -193,3 +194,39 @@ test("no worktree at all for the issue → plain no-worktree (unchanged existing
     assert.equal(JSON.parse(c.stdout).reason, "no-worktree");
   } finally { rmSync(parent, { recursive: true, force: true }); }
 });
+
+// bindClobberFinding is the pure core of detectClobber (no git, no fs). Rows are [name, clobbered
+// directories, local branch names, expected finding]; a finding is compared as JSON text, so key
+// order counts.
+const WTHEAL_SELFTEST_CASES = [
+  ["exactly one clobbered dir + exactly one mapping ref → finding",
+    [{ worktree_path: "/wt/faff-1114-thread", admin_id: "faff-1114-thread", basename: "faff-1114-thread" }],
+    ["faff-1114-thread", "main"],
+    { worktree_path: "/wt/faff-1114-thread", branch: "faff-1114-thread", admin_id: "faff-1114-thread" }],
+  ["slash-flattening: basename faff-foo binds branch faff/foo",
+    [{ worktree_path: "/wt/faff-foo", admin_id: "faff-foo", basename: "faff-foo" }],
+    ["faff/foo", "main"],
+    { worktree_path: "/wt/faff-foo", branch: "faff/foo", admin_id: "faff-foo" }],
+  ["two issue-token branches, one checkout → binds the checkout's OWN branch, not the stale one",
+    [{ worktree_path: "/wt/faff-1114-thread", admin_id: "faff-1114-thread", basename: "faff-1114-thread" }],
+    ["faff-1114-thread", "faff-1114-old", "main"],
+    { worktree_path: "/wt/faff-1114-thread", branch: "faff-1114-thread", admin_id: "faff-1114-thread" }],
+  ["zero clobbered dirs → null (fail-safe)", [], ["faff-1114", "main"], null],
+  ["two clobbered dirs (directory ambiguity) → null (fail-safe)",
+    [{ worktree_path: "/wt/faff-1114-a", admin_id: "faff-1114-a", basename: "faff-1114-a" },
+     { worktree_path: "/wt/faff-1114-b", admin_id: "faff-1114-b", basename: "faff-1114-b" }],
+    ["faff-1114-a", "faff-1114-b"], null],
+  ["one clobbered dir, ZERO mapping refs (branch gone) → null (fail-safe)",
+    [{ worktree_path: "/wt/faff-1114", admin_id: "faff-1114", basename: "faff-1114" }],
+    ["main"], null],
+  ["one clobbered dir, TWO refs flattening to the basename (branch ambiguous) → null (fail-safe)",
+    [{ worktree_path: "/wt/feat-x", admin_id: "feat-x", basename: "feat-x" }],
+    ["feat/x", "feat-x", "main"], null],
+];
+
+for (const [name, clobbered, refs, want] of WTHEAL_SELFTEST_CASES) {
+  test(name, () => {
+    const got = bindClobberFinding(clobbered, refs);
+    assert.equal(JSON.stringify(got), JSON.stringify(want));
+  });
+}

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.48.1",
+  "issue": "FAFF-1490",
+  "build": {
+    "status": "complete",
+    "diff_hash": "0c98cf0929a7cb5e88e2f712bcc9a7411b3edfaf6666ae864678ce1626145066",
+    "branch": "FAFF-1490-a-git-ignored-local-config-overlay-can-turn-off-the-merge-gates-custody-stamp-requirement",
+    "pushed_at": "2026-12-25T10:07:51.095Z"
+  },
+  "updated_at": "2026-12-25T10:07:51.095Z"
+}

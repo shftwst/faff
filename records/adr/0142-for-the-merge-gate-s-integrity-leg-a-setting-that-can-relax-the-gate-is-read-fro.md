@@ -1,6 +1,6 @@
 # ADR 0142 — For the merge gate's integrity leg, a setting that can relax the gate is read from the base branch, and local config can only tighten it
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Provenance:** human
 - **Date:** 2026-12-25
 - **Issue:** FAFF-1490

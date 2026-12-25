@@ -34,7 +34,7 @@
     "bin/lib/dispatch-prepare.ts": "6c3f8dd59c2f9441279d52b2d335ac8ec31ae4dea40dd071fc98cf3f02d9e639",
     "bin/lib/dispatch-producer.ts": "9bce2b04b40a6aafa8846813cf4d3a9919d66d0aade4d6a45f61a4f1e3d8f5fd",
     "bin/lib/dispatch-record.ts": "46e2f38a4df9427887b5f2d51d1d75afdb692fff54c45c035418f8dcc50fa572",
-    "bin/lib/dispatch-verify.ts": "f03319c245127992e6cedf381914b9363dc20f7ef82a6f5baa775362647d1b70",
+    "bin/lib/dispatch-verify.ts": "e1261358e85f122fa41953c6a7781cf351974f0aa4925ef479b81b797520f87e",
     "bin/lib/gates-failure-detail.ts": "7ba5e1c9fe55812a88c435decc399f3c373ec7ed93ba483bfeb570e387a61009",
     "bin/lib/gates-progress.ts": "1b6a6a24ee5c19de679f18d85defef0871e8dcaef0a140f854e19a2001fc8394",
     "bin/lib/governor-admin.ts": "e8acab0a5166c8138265c9cd514f86269ca932a80be746e963588e863946bc02",
@@ -61,7 +61,7 @@
     "bin/lib/planning-graph.ts": "c61d8a17ea216b76206f44546c40be20c057b094fb9ae76febb71478ed98eef1",
     "bin/lib/post-merge-rollup.ts": "2158f9c0f9a6ea3ebf6f01971929b9850f78692cb8979c130404fd23740f1ac5",
     "bin/lib/pr-narrative-evidence.ts": "e12e30387d612298c68312ff92aaeaa11e0fd0469423affe558f1a5142fc2154",
-    "bin/lib/pr-open.ts": "f7983e8720b7e921ae5a3c21678aedf61581e5daee0f23cfb5827e29de556bae",
+    "bin/lib/pr-open.ts": "c02644a2574dd5f6ff8b2ee9a0ce43e3d9530a5289f76dddfb4d98d069c1dba9",
     "bin/lib/pr-preflight.ts": "e9719d94a3ac04f53c9578aeca8f8a2c23604c1e5f99cfde784cb1c7cfa1e39c",
     "bin/lib/prd-select.ts": "99ce451442e2f701828a17a4d882c70a75c8df15a0982f9fe8823d149a0a8c3b",
     "bin/lib/prep-attach.ts": "617a5e7d401e83ef57563821200dd2be59f52225961f5aa2fac0c8d64d89dd1b",
@@ -129,7 +129,7 @@
     "bin/lib/dispatch-prepare.js": "ad8caa91fd48be72bc529d68135e7f0fa9e92e761559447014ff401d3668e98d",
     "bin/lib/dispatch-producer.js": "02a7383aa7b5e54c419a39a245dc73add195b295028ccbe94cb5d4897e6a10b9",
     "bin/lib/dispatch-record.js": "27194fb284373ff9ea9f3ce2cc0c3f1c7b0f894d9cb0409a747bf5f85e4d2a5d",
-    "bin/lib/dispatch-verify.js": "cbaae84563de00915d9c6ff0ace4895c66527a910c18c6319341c3e7ee11f9d2",
+    "bin/lib/dispatch-verify.js": "7c118bfe5d8f7398c44e57ebba52ecf80da55b58d4b2dbbdc00165bca4e76bba",
     "bin/lib/gates-failure-detail.js": "310d34dbce80c713fbd393c518cbf80b1ff6a96ae997c2e7405b49f828d2bb91",
     "bin/lib/gates-progress.js": "403f7af8db98e136131c60f71d9321156ab240e08556e1961d51bd52d34a3ba9",
     "bin/lib/governor-admin.js": "fc92a97038713648e89fba10f9a33545c218c85353cc571905bc472c346160ee",
@@ -156,7 +156,7 @@
     "bin/lib/planning-graph.js": "4e487a45f7e579b4fd8168f937f21a043a6209dde53290003ab043586f5e6c30",
     "bin/lib/post-merge-rollup.js": "7cc114caa8fe22595aef12ea4cdad9c291fd8ab99d219c2ec70f50f411c5ee54",
     "bin/lib/pr-narrative-evidence.js": "af8378acf0a0ab8e897327fd02cdfa3597d7d056d38c7b49df2519dec5cdece6",
-    "bin/lib/pr-open.js": "c806598b4b208b038dc48ddb0eb9e0d62cbe52f2f2647182dd0e87f9d5b50583",
+    "bin/lib/pr-open.js": "34f941ddc9d6c7946393549326b915b290233aa6655c91aa5106a07a245c3142",
     "bin/lib/pr-preflight.js": "52723d82309fde242397e1cbec766c01c62035740bcc4c61d79eb49277d5c22e",
     "bin/lib/prd-select.js": "37514692786f35a4b87c5b603b6332b882c293414714b587494a4e2f9aa451d5",
     "bin/lib/prep-attach.js": "fcaadd8ff3f366d7a2480f300f18780440ae30aa9457d2222d6ef349bb8b20a4",
@@ -202,5 +202,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "fb5496cbbf586f321468a3d77d2372bf84ed15c044ce5cedab16c10a74c19b3c"
+  "output_digest": "f3f143af158229e2c15e4604cd65e281c17cbdf5ca61084a4425fe77087345bb"
 }

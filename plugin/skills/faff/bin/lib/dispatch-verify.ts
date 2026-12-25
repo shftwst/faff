@@ -113,6 +113,16 @@ function tampered(issue: string, paths: string[]): number {
   return 1;
 }
 
+// A matching evidence return alone cannot settle an unfinished tracker step.
+// Older runs and paths without a PR may have no checkpoint.
+function checkPostOpen(issueDir: string, issue: string): void {
+  const leaf = readLeafNoFollow(join(issueDir, "post-open.json"));
+  if (leaf.kind === "absent") return;
+  if (leaf.kind !== "regular") throw new Error("post-open checkpoint is not a regular file");
+  const { phase } = require("./pr-open").parsePostOpen(leaf.bytes.toString("utf8"), issue);
+  if (phase !== "complete") throw new Error("post-open tracker transition is " + phase);
+}
+
 export function cmdVerifyMember(args: string[]): number {
   const { values, errors } = parseArgs(args, spec);
   const dir = values["--run-dir"], issue = values["--issue"];
@@ -151,6 +161,7 @@ export function cmdVerifyMember(args: string[]): number {
       ? claimFromLedgerDocument(ledger, issue)
       : claimFromStdin(values["--return"], issue);
     const { verdict, park_cause, tampered_paths, evidence_persisted } = verifyReturn(issueDir, issue, claim);
+    if (againstLedger && verdict === "agree") checkPostOpen(issueDir, issue);
     if (retry && (verdict !== "agree" || !evidence_persisted)) return unavailable("run", issue, "unconfirmed ledger change");
     let baseline;
     if (values["--record"] && verdict === "agree") {

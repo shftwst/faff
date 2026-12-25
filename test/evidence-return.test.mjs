@@ -550,6 +550,95 @@ function recheck(f, args = [], manifest = JSON.stringify(f.baseline)) {
     { cwd: f.root, input: manifest, env: { ...process.env, FAFF_WORKER_TIMING: "1" } });
 }
 
+function openedMember(t) {
+  const f = dispatchFixture(t, { ledger: { evidence_persisted: [priorEvidence()] } });
+  const { savePostOpen } = require("../plugin/skills/faff/bin/lib/pr-open.js");
+  const head = "a".repeat(40);
+  const pr = "https://example.invalid/pull/17";
+  const tracker_transition = {
+    to: "In Review", governed: true,
+    effect: { kind: "tracker-write", target: ISSUE + ":In Progress->In Review", reversible: true },
+  };
+  savePostOpen(f.runDir, ISSUE, { pr_url: pr, head_sha: head, tracker_transition });
+  const file = join(f.issueDir, "post-open.json");
+  const checkpoint = () => JSON.parse(readFileSync(file, "utf8"));
+  const plan = (input, ack = false) => runCli([
+    "pr", "plan-in-review", "--checkpoint", "--issue", ISSUE, "--run-dir", f.runDir, ...(ack ? ["--ack"] : []),
+  ], { cwd: f.root, input: JSON.stringify(input) });
+  const facts = { head, pr, tracker_transition, live_status: "In Progress", review_state: "review-state-id" };
+  return { ...f, file, checkpoint, facts, plan };
+}
+
+test("merge recheck refuses an unconfirmed post-open write even with matching evidence", (t) => {
+  const f = openedMember(t);
+  const planned = f.plan(f.facts);
+  assert.equal(planned.code, 0, planned.stderr);
+  assert.equal(line(planned).action, "write");
+  const { state, operation } = f.checkpoint();
+  const receipt = { issue: ISSUE, pr: f.facts.pr, head: f.facts.head, state, operation };
+  const stale = f.plan({ ...receipt, operation: "other" }, true);
+  assert.equal(stale.code, 2, stale.stderr);
+  assert.equal(f.checkpoint().phase, "pending");
+  const fields = runCli(["graft", "return-fields", "--run-dir", f.runDir, "--issue", ISSUE], { cwd: f.root });
+  assert.equal(fields.code, 0, fields.stderr);
+  assert.equal(f.verifyMember(JSON.stringify(line(fields).EvidenceReturn)).code, 0);
+  const before = snapshot(f.runDir);
+  const result = recheck(f);
+  assert.equal(result.code, 2, result.stdout + result.stderr);
+  assert.equal(line(result).scope, "member");
+  assert.equal(line(result).verdict, "unavailable");
+  assert.match(line(result).park_cause, /post-open.*pending/);
+  assert.deepEqual(snapshot(f.runDir), before);
+  const confirmed = f.plan(receipt, true);
+  assert.equal(confirmed.code, 0, confirmed.stderr);
+  assert.equal(f.checkpoint().phase, "complete");
+  assert.equal(recheck(f).code, 0);
+});
+
+test("merge recheck distinguishes a skipped post-open step from a confirmed no-op", (t) => {
+  const f = openedMember(t);
+  assert.match(line(recheck(f)).park_cause, /post-open.*ready/);
+  const noop = f.plan({ ...f.facts, live_status: "In Review" });
+  assert.equal(noop.code, 0, noop.stderr);
+  assert.equal(line(noop).action, "noop");
+  assert.equal(f.checkpoint().phase, "complete");
+  assert.equal(recheck(f).code, 0);
+});
+
+test("merge recheck refuses interrupted audit, malformed, foreign and symlinked post-open checkpoints", (t) => {
+  const f = openedMember(t);
+  const complete = { ...f.checkpoint(), phase: "complete" };
+  const cases = [
+    [JSON.stringify({ ...complete, phase: "acknowledged", state: "review-state-id" }), /post-open.*acknowledged/],
+    [JSON.stringify({ ...complete, issue: "ISSUE-2" }), /invalid post-open/],
+    [JSON.stringify({ ...complete, transition: { ...complete.transition, effect: {} } }), /invalid post-open/],
+    [JSON.stringify({ ...complete, phase: "unknown" }), /invalid post-open/],
+    ["private-non-json", /invalid post-open/],
+  ];
+  for (const [text, cause] of cases) {
+    writeFileSync(f.file, text);
+    const result = recheck(f);
+    assert.equal(result.code, 2);
+    assert.match(line(result).park_cause, cause);
+    assert.doesNotMatch(result.stdout + result.stderr, /private-non-json/);
+  }
+  const other = join(f.root, "elsewhere");
+  writeFileSync(other, JSON.stringify(complete));
+  unlinkSync(f.file);
+  symlinkSync(other, f.file);
+  assert.match(line(recheck(f)).park_cause, /post-open.*regular file/);
+});
+
+test("run and evidence mismatches take precedence over an unfinished post-open step", (t) => {
+  const f = openedMember(t);
+  appendFileSync(join(f.issueDir, AC), " ");
+  assert.equal(line(recheck(f)).verdict, "mismatch");
+  appendFileSync(join(f.runDir, "run-ledger.json"), " ");
+  const result = line(recheck(f));
+  assert.equal(result.scope, "run");
+  assert.deepEqual(result.tampered_paths, ["run-ledger.json"]);
+});
+
 test("merge recheck reads the last persisted member claim without recording or repeating timing", (t) => {
   const entry = priorEvidence();
   const f = dispatchFixture(t, { ledger: { evidence_persisted: [

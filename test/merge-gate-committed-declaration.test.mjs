@@ -322,6 +322,26 @@ test("a --base that git does not accept as a branch name reads as unreadable and
   assert.match(lineAfterIntegrity(r.out.blockers), /could not be read/);
 });
 
+test("a --base that names no local branch, or only a tag, reads as unreadable and refuses", () => {
+  const repo = declaredRepo({ older: true });
+  writeOverlay(repo.dir, false);
+  mustGit(repo.dir, "tag", "release-1", repo.olderSha);
+  const before = branchTip(repo.dir, "main");
+
+  for (const base of ["no-such-branch", "release-1"]) {
+    const r = runGate(repo, { extra: ["--base", base] });
+
+    assert.equal(r.code, 1, `${base}: ${r.stdout}${r.stderr}`);
+    assert.equal(r.out.verdict, "refuse", base);
+    assert.equal(r.out.merged, false, base);
+    assert.equal(r.out.committed_declaration.state, "unreadable", base);
+    assert.equal(r.out.committed_declaration.base_ref, base);
+    assert.match(r.out.committed_declaration.detail, /does not resolve to a commit/);
+    assert.equal(branchTip(repo.dir, "main"), before, `${base}: the base branch does not move`);
+    assert.equal(existsSync(join(repo.runDir, ISSUE, "merge-record.json")), false, base);
+  }
+});
+
 test("a local tag with the same name as the base branch cannot stand in for it", () => {
   const repo = declaredRepo({ older: true });
   writeOverlay(repo.dir, false);
@@ -473,12 +493,17 @@ test("a base config that is a YAML sequence reads as unreadable with and without
 
 // --- the reader's state rules, on both paths -----------------------------------------------------------
 
+// A child of DOT is a string (a plain file), LINK(target) (a symlink) or EXEC(text) (a file with mode 100755).
 const DOT = (children) => ({ kind: "dir", path: ".faff", children });
-const FILE = (path, text) => ({ kind: "file", path, text });
+const FILE = (path, text, mode = "100644") => ({ kind: "file", path, text, mode });
 const SYMLINK = (path, target, also = {}) => ({ kind: "symlink", path, target, also });
 const SUBMODULE = (path) => ({ kind: "submodule", path });
+const LINK = (target) => ({ symlink: target });
+const EXEC = (text) => ({ text, mode: "100755" });
+const asChild = (child) => (typeof child === "string" ? { text: child } : child);
 const QUOTED = 'autonomous:\n  unattended: "true"\n';
 const ALIAS = "autonomous:\n  sentry_acting: true\n";
+const NOT_PLAIN = /the base config entry is not a plain file/;
 
 const STATE_ROWS = [
   { name: "no .faff directory and no root config file", entries: [], expect: "not-declared", forgeCalls: 2 },
@@ -496,20 +521,34 @@ const STATE_ROWS = [
   { name: ".faff committed as a plain file and nothing else", entries: [FILE(".faff", "not a directory\n")], expect: "not-declared" },
   { name: ".faff committed as a symlink to a directory whose config.yaml declares", entries: [SYMLINK(".faff", "elsewhere", { "elsewhere/config.yaml": DECLARING_CONFIG })], expect: "unreadable", forgeCalls: 2 },
   { name: ".faff committed as a submodule", entries: [SUBMODULE(".faff")], expect: "unreadable", forgeCalls: 2 },
+  { name: ".faff/config.yaml committed as a symlink to a file that declares", entries: [DOT({ "declaring.yaml": DECLARING_CONFIG, "config.yaml": LINK("declaring.yaml") })], expect: "unreadable", detail: NOT_PLAIN, forgeCalls: 3 },
+  { name: "root .faffrc.yaml committed as a symlink to a file that declares", entries: [SYMLINK(".faffrc.yaml", "declaring.yaml", { "declaring.yaml": DECLARING_CONFIG })], expect: "unreadable", detail: NOT_PLAIN, forgeCalls: 2 },
+  { name: ".faff/config.yaml committed as a symlink beside a silent root .faffrc.yaml", entries: [DOT({ "declaring.yaml": DECLARING_CONFIG, "config.yaml": LINK("declaring.yaml") }), FILE(".faffrc.yaml", SILENT_CONFIG)], expect: "unreadable", detail: NOT_PLAIN, forgeCalls: 3 },
+  { name: ".faff/config.yaml committed with mode 100755", entries: [DOT({ "config.yaml": EXEC(DECLARING_CONFIG) })], expect: "declared", forgeCalls: 4 },
+  { name: "root .faffrc.yaml committed with mode 100755", entries: [FILE(".faffrc.yaml", DECLARING_CONFIG, "100755")], expect: "declared", forgeCalls: 3 },
   { name: "a root .faffrc.yml", entries: [FILE(".faffrc.yml", DECLARING_CONFIG)], expect: "unreadable" },
   { name: "a root .faffrc", entries: [FILE(".faffrc", DECLARING_CONFIG)], expect: "unreadable" },
   { name: "a root .faffrc.yml beside a silent .faff/config.yaml", entries: [DOT({ "config.yaml": SILENT_CONFIG }), FILE(".faffrc.yml", SILENT_CONFIG)], expect: "unreadable" },
   { name: "a .faff/config.yaml that is a YAML sequence", entries: [DOT({ "config.yaml": "- one\n- two\n" })], expect: "unreadable" },
 ];
 
-// Writes the entries into a working tree and stages them.
+// Writes the entries into a working tree and stages them. Mode 100755 is set in the index, so it is
+// recorded whatever the file system does with execute bits.
 function stageEntries(dir, entries) {
+  const executable = [];
   for (const e of entries) {
     if (e.kind === "dir") {
       mkdirSync(join(dir, e.path));
-      for (const [name, text] of Object.entries(e.children)) writeFileSync(join(dir, e.path, name), text);
+      for (const [name, value] of Object.entries(e.children)) {
+        const child = asChild(value);
+        const path = `${e.path}/${name}`;
+        if (child.symlink !== undefined) symlinkSync(child.symlink, join(dir, path));
+        else writeFileSync(join(dir, path), child.text);
+        if (child.mode === "100755") executable.push(path);
+      }
     } else if (e.kind === "file") {
       writeFileSync(join(dir, e.path), e.text);
+      if (e.mode === "100755") executable.push(e.path);
     } else if (e.kind === "symlink") {
       for (const [path, text] of Object.entries(e.also)) {
         mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -519,6 +558,10 @@ function stageEntries(dir, entries) {
     }
   }
   git(dir, "add", "-A");
+  for (const path of executable) {
+    mustGit(dir, "update-index", "--chmod=+x", "--", path);
+    assert.match(gitOut(dir, "ls-files", "-s", "--", path), /^100755 /, `${path} is staged with mode 100755`);
+  }
   for (const e of entries) if (e.kind === "submodule") git(dir, "update-index", "--add", "--cacheinfo", `160000,${"5".repeat(40)},${e.path}`);
 }
 
@@ -556,6 +599,8 @@ const SYMLINKED_FAFF = SYMLINK(".faff", "elsewhere", { "elsewhere/config.yaml": 
 
 for (const [name, entries, cause] of [
   [".faff committed as a symlink", [SYMLINKED_FAFF], /neither a directory nor a plain file/],
+  [".faff/config.yaml committed as a symlink", [DOT({ "declaring.yaml": DECLARING_CONFIG, "config.yaml": LINK("declaring.yaml") })], NOT_PLAIN],
+  ["root .faffrc.yaml committed as a symlink", [SYMLINK(".faffrc.yaml", "declaring.yaml", { "declaring.yaml": DECLARING_CONFIG })], NOT_PLAIN],
   ["a legacy .faffrc.yml", [FILE(".faffrc.yml", DECLARING_CONFIG)], /legacy config file name/],
   ["a legacy .faffrc", [FILE(".faffrc", DECLARING_CONFIG)], /legacy config file name/],
 ]) {
@@ -598,10 +643,13 @@ function forgeFor(entries) {
   const blob = (text) => { const id = nextId(); blobs[id] = blobBody(text); return id; };
   for (const e of entries) {
     if (e.kind === "dir") {
-      dot = treeBody(FORGE_IDS.dot, Object.entries(e.children).map(([name, text]) => treeEntry(name, "100644", "blob", blob(text))));
+      dot = treeBody(FORGE_IDS.dot, Object.entries(e.children).map(([name, value]) => {
+        const child = asChild(value);
+        return child.symlink !== undefined ? treeEntry(name, "120000", "blob", nextId()) : treeEntry(name, child.mode ?? "100644", "blob", blob(child.text));
+      }));
       root.push(treeEntry(e.path, "040000", "tree", FORGE_IDS.dot));
     } else if (e.kind === "file") {
-      root.push(treeEntry(e.path, "100644", "blob", blob(e.text)));
+      root.push(treeEntry(e.path, e.mode, "blob", blob(e.text)));
     } else if (e.kind === "symlink") {
       root.push(treeEntry(e.path, "120000", "blob", nextId()));
     } else {
@@ -633,6 +681,7 @@ for (const row of STATE_ROWS) {
     assert.equal(r.source, "local-ref");
     assert.equal(r.base_ref, "main");
     assert.equal("detail" in r, row.expect === "unreadable");
+    if (row.detail) assert.match(r.detail, row.detail);
   });
 
   test(`pull-request read: ${row.name} gives ${row.expect}`, () => {
@@ -641,6 +690,7 @@ for (const row of STATE_ROWS) {
     assert.equal(result.source, "remote-base");
     assert.equal(result.base_ref, "main");
     assert.equal("detail" in result, row.expect === "unreadable");
+    if (row.detail) assert.match(result.detail, row.detail);
     assert.ok(calls.length <= 4, "at most four forge calls");
     if (row.forgeCalls !== undefined) assert.equal(calls.length, row.forgeCalls);
   });
@@ -1052,30 +1102,94 @@ test("an already-merged pull request whose base branch declares nothing still wr
   assert.equal(existsSync(join(fx.runDir, ISSUE, "merge-record.json")), true);
 });
 
+test("an already-merged pull request whose base branch no longer exists reads as unreadable, refuses and writes no merge record", () => {
+  const fx = prRepo();
+  const gh = stubGh({ prView: prView(fx, { state: "MERGED" }), committed: { ref: { fail: { status: 1, stderr: "gh: Not Found (HTTP 404)" } } } });
+
+  const r = runPr(fx, gh);
+
+  assert.equal(r.code, 1, r.stdout + r.stderr);
+  assert.equal(r.out.verdict, "refuse");
+  assert.equal(r.out.merged, true);
+  assert.equal(r.out.committed_declaration.state, "unreadable");
+  assert.match(r.out.committed_declaration.detail, /the branch lookup failed \(exit 1\)/);
+  assert.match(lineAfterIntegrity(r.out.blockers), /committed config on base branch main could not be read/);
+  assert.equal(lineAfterIntegrity(r.out.blockers), r.out.blockers.at(-1), "the line follows the integrity reason directly");
+  assert.equal(gh.committedReads().length, 1, "no tree or blob call follows the failed lookup");
+  assert.equal(existsSync(join(fx.runDir, ISSUE, "merge-record.json")), false);
+  assert.equal(gh.merged(), false);
+});
+
 // --- the reader's own rules ----------------------------------------------------------------------------
 
-test("git-only: a --base that git does not accept is unreadable and nothing in the object store is read", () => {
-  const repo = declaredRepo({ older: true });
+// Runs `fn` with a `git` first on PATH that logs each call's arguments. `body` is a shell fragment run
+// before the real git; it can end a call. Returns the logged calls, one line of arguments each.
+function withGitWrapper(body, fn) {
   const realGit = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
   const wrapperDir = mkTmp("fc-gitwrap-");
   const log = join(wrapperDir, "git-calls.log");
-  writeFileSync(join(wrapperDir, "git"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\nexec "${realGit}" "$@"\n`);
+  writeFileSync(join(wrapperDir, "git"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\n${body}\nexec "${realGit}" "$@"\n`);
   chmodSync(join(wrapperDir, "git"), 0o755);
 
   const path = process.env.PATH;
-  const results = [];
   try {
     process.env.PATH = `${wrapperDir}:${path}`;
-    for (const base of ["main@{1}", "main~1"]) results.push(declaration.readCommittedDeclaration({ transport: "local", cwd: repo.dir, base }));
+    fn();
   } finally {
     process.env.PATH = path;
   }
+  return existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
+}
+
+const failGitCall = (subcommand) => `case " $* " in *" ${subcommand} "*) echo "fatal: injected failure" >&2; exit 128;; esac`;
+
+test("git-only: a --base that git does not accept is unreadable and nothing in the object store is read", () => {
+  const repo = declaredRepo({ older: true });
+  const results = [];
+  const calls = withGitWrapper("", () => {
+    for (const base of ["main@{1}", "main~1"]) results.push(declaration.readCommittedDeclaration({ transport: "local", cwd: repo.dir, base }));
+  });
 
   assert.deepEqual(results.map((r) => r.state), ["unreadable", "unreadable"]);
-  const calls = readFileSync(log, "utf8").split("\n").filter(Boolean);
   assert.equal(calls.length, 2, calls.join("\n"));
   for (const call of calls) assert.match(call, /^check-ref-format refs\/heads\//);
 });
+
+test("git-only read: a base that names no local branch is unreadable, even when a tag has that name", () => {
+  const repo = declaredRepo({ older: true });
+  mustGit(repo.dir, "tag", "release-1", repo.olderSha);
+  assert.equal(gitOut(repo.dir, "rev-parse", "--verify", "--quiet", "release-1^{commit}"), repo.olderSha, "the bare name resolves through the tag");
+
+  for (const base of ["no-such-branch", "release-1"]) {
+    const r = declaration.readCommittedDeclaration({ transport: "local", cwd: repo.dir, base });
+
+    assert.equal(r.state, "unreadable", `${base}: ${JSON.stringify(r)}`);
+    assert.equal(r.base_ref, base);
+    assert.equal(r.source, "local-ref");
+    assert.match(r.detail, /does not resolve to a commit/);
+  }
+});
+
+for (const [title, subcommand, detail, blobReads] of [
+  ["a failed tree listing is unreadable and no blob is read", "ls-tree", /the tree listing failed \(exit 128\)/, 0],
+  ["a failed config blob read is unreadable and the next config name is not tried", "cat-file", /the base config could not be read \(exit 128\)/, 1],
+]) {
+  test(`git-only read: ${title}`, () => {
+    const dir = repoFor([DOT({ "config.yaml": SILENT_CONFIG }), FILE(".faffrc.yaml", DECLARING_CONFIG)]);
+    const read = () => declaration.readCommittedDeclaration({ transport: "local", cwd: dir, base: "main" });
+    assert.equal(read().state, "not-declared", "without the failure the same repository reads cleanly");
+
+    let result;
+    const calls = withGitWrapper(failGitCall(subcommand), () => { result = read(); });
+
+    assert.equal(result.state, "unreadable", JSON.stringify(result));
+    assert.equal(result.base_ref, "main");
+    assert.equal(result.source, "local-ref");
+    assert.match(result.detail, detail);
+    assert.doesNotMatch(result.detail, /injected failure/, "detail carries the exit status and none of the command output");
+    assert.equal(calls.filter((call) => call.includes(" cat-file ")).length, blobReads, calls.join("\n"));
+  });
+}
 
 test("a missing base branch name reads as unreadable on both paths", () => {
   for (const base of [undefined, null, "", 3]) {

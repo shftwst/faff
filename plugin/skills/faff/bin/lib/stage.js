@@ -127,12 +127,11 @@ function wipStage(worktree) {
 //           directly (the ADR-0042 governance→factory direction rule). exit 0.
 const { parseArgs, usageError } = require("./argv");
 const STAGE_GUARD_SPEC = { flags: {
-  "--selftest": { arity: 0 }, "--json": { arity: 0 },
+  "--json": { arity: 0 },
   "--worktree": { arity: 1 }, "--mode": { arity: 1 },
 } };
 
 function cmdStageGuard(args) {
-  if (args.includes("--selftest")) return stageSelftest();
   const { values, errors } = parseArgs(args, STAGE_GUARD_SPEC);
   if (errors.length) return usageError(errors, "usage: faff stage-guard --mode assert|filter|wip [--worktree DIR] [--json]");
   const get = (f) => (values[f] === undefined ? null : values[f]);
@@ -177,39 +176,8 @@ function cmdStageGuard(args) {
   return mode === "assert" && !res.ok ? 1 : 0;
 }
 
-// Pure selftest — drives the isSecretClass classification table (no git, no fs).
-const STAGE_SELFTEST_CASES = [
-  // [ basename-or-path, expected isSecretClass ]
-  [".env", true], [".env.local", true], [".env.production", true],
-  [".env.example", false], [".env.production.example", false], [".env.sample", false],
-  ["server.pem", true], ["private.key", true], ["cert.p12", true], ["cert.pfx", true],
-  ["store.keystore", true], ["store.jks", true],
-  ["id_rsa", true], ["id_ed25519", true], ["id_ecdsa", true], ["id_dsa", true],
-  ["id_rsa.pub", false], ["id_ed25519.pub", false],
-  // .pub is exempt ONLY for the SSH key family — never a global exemption:
-  [".env.local.pub", true], ["server.key", true], ["notes.pub", false],
-  [".netrc", true], [".pgpass", true], ["team.pgpass", true],
-  ["credentials", true], ["credentials.json", true], [".npmrc", true], [".pypirc", true],
-  // ordinary source is never secret-class (incl. "key"/"env" substrings)
-  ["index.js", false], ["README.md", false], ["config.yaml", false],
-  ["key-handler.ts", false], ["monkey.js", false], ["environment.ts", false],
-  // full paths are evaluated on the basename
-  ["deep/nested/.env", true], ["src/id_rsa.pub", false], ["docs/config.pem", true],
-];
-
-function stageSelftest() {
-  let fail = 0;
-  for (const [name, want] of STAGE_SELFTEST_CASES) {
-    const got = isSecretClass(name);
-    if (got !== want) { fail++; console.log(`FAIL isSecretClass(${JSON.stringify(name)}) = ${got}, want ${want}`); }
-    else console.log(`ok   isSecretClass(${JSON.stringify(name)}) = ${got}`);
-  }
-  console.log(fail ? `stage selftest: ${fail} FAILED` : `stage selftest: all ${STAGE_SELFTEST_CASES.length} passed`);
-  return fail ? 1 : 0;
-}
-
 module.exports = {
-  SECRET_CLASS_PATTERNS, SECRET_CLASS_ALLOW, STAGE_SELFTEST_CASES,
+  SECRET_CLASS_PATTERNS, SECRET_CLASS_ALLOW,
   isSecretClass, stagedPaths, guardStaged, wipStage,
-  cmdStageGuard, stageSelftest,
+  cmdStageGuard,
 };

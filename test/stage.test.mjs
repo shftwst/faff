@@ -5,6 +5,7 @@
 // born-verifiable scenarios: the selective build commit never carries the secret, and the
 // sentry-abort WIP commit is still resumable while omitting it. Per ADR 0002 — assert the
 // deterministic seam (stdout / exit / parsed JSON / the real git tree), never prose.
+// The filename-class table calls isSecretClass directly, one test per row.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { runCli } from "./helpers/run-cli.mjs";
+import { isSecretClass } from "../plugin/skills/faff/bin/lib/stage.js";
 
 const GENV = {
   ...process.env,
@@ -42,10 +44,30 @@ function tmpRepo() {
 }
 const write = (dir, rel, body) => fs.writeFileSync(path.join(dir, rel), body);
 
-// ---------------------------------------------------------------- selftest ---
-test("stage-guard --selftest passes (classification table)", () => {
-  assert.equal(runCli(["stage-guard", "--selftest"]).code, 0);
-});
+// ------------------------------------------------------- filename-class table ---
+const STAGE_SELFTEST_CASES = [
+  // [ basename-or-path, expected isSecretClass ]
+  [".env", true], [".env.local", true], [".env.production", true],
+  [".env.example", false], [".env.production.example", false], [".env.sample", false],
+  ["server.pem", true], ["private.key", true], ["cert.p12", true], ["cert.pfx", true],
+  ["store.keystore", true], ["store.jks", true],
+  ["id_rsa", true], ["id_ed25519", true], ["id_ecdsa", true], ["id_dsa", true],
+  ["id_rsa.pub", false], ["id_ed25519.pub", false],
+  // .pub is exempt ONLY for the SSH key family; never a global exemption:
+  [".env.local.pub", true], ["server.key", true], ["notes.pub", false],
+  [".netrc", true], [".pgpass", true], ["team.pgpass", true],
+  ["credentials", true], ["credentials.json", true], [".npmrc", true], [".pypirc", true],
+  // ordinary source is never secret-class (incl. "key"/"env" substrings)
+  ["index.js", false], ["README.md", false], ["config.yaml", false],
+  ["key-handler.ts", false], ["monkey.js", false], ["environment.ts", false],
+  // full paths are evaluated on the basename
+  ["deep/nested/.env", true], ["src/id_rsa.pub", false], ["docs/config.pem", true],
+];
+for (const [name, want] of STAGE_SELFTEST_CASES) {
+  test(`isSecretClass(${JSON.stringify(name)}) = ${want}`, () => {
+    assert.equal(isSecretClass(name), want);
+  });
+}
 
 // -------------------------------------------------------------- assert mode ---
 test("assert: clean index exits 0", () => {

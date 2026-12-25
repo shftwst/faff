@@ -25,33 +25,33 @@ Use the supplied issue ID. With no arguments, extract it from the current branch
 
 ## Process
 
-**Step 0: Create step-by-step todos (mandatory — interactive and autonomous)**
+**Step 0: Track each step (mandatory in both modes)**
 
-Create one visible, ordered todo per numbered step with the harness's todo-tracking tool. Batch creation with Step 1's independent issue read when supported. Wait for both before proceeding. Mark each step `in_progress` on entry and `completed` after its result. Batch status updates with independent reads when available.
+Create one visible todo per title below, in order. Use only required fields. Repeat the action for a required description. Batch creation with Step 1's independent read where supported. Wait for both.
 
-Minimum todo set:
+For every step mark `in_progress` on entry and `completed` after its result. Batch updates with independent reads.
 
-- Step 1: Get issue details
+- Step 1: Read issue
 - Step 2: Check prep gate
-- Step 3: Check for existing worktree
+- Step 3: Check existing worktree
 - Step 4: Commit spec to feature branch
 - Step 5: Move to In Progress
-- Step 6: Present spec and choose path (interactive) / proceed to build (autonomous)
+- Step 6: Present spec and choose path, or proceed in automation
 - Step 7: Build
-- Step 7.5: Engineering gate ladder
-- Step 8: AC verification
-- Step 8b: Push branch at build-complete + write the build-progress checkpoint
-- Step 8c: Run the code-blind holdout (post-checkpoint; top-level/sequential in-lane, dispatcher-side under a cut)
-- Step 9: Review phase (pre-PR — no PR exists yet)
-- Step 9b: Open the PR (only after review returns `pass`; identical interactive + autonomous)
-- Step 10: Merge-confidence gate
-- Step 11: Post-PR checks (interactive) / auto-merge on green (autonomous)
+- Step 7.5: Run engineering gates
+- Step 8: Verify acceptance criteria
+- Step 8b: Push branch and checkpoint build progress
+- Step 8c: Run code-blind holdout
+- Step 9: Review before PR
+- Step 9b: Open PR only after review `pass`
+- Step 10: Check merge confidence
+- Step 11: Check PR, or auto-merge on green in automated mode
 
-Keep separate todos through AC verification, holdout, review, PR and merge. Account for each step on its applicable path.
+Keep separate todos through verification, holdout, review, PR and merge. Account for each applicable step. Run holdout after checkpoint, dispatcher-side under a cut and otherwise in-lane.
 
 **Step 1: Get Issue Details**
 
-Use a live tracker `get_issue`. Stop on missing, cancelled or archived issues. Take ID, title, status, optional suggested branch and all labels from this same response.
+Use one live `get_issue` and both todo updates for Step 1, including on refusal. If missing, cancelled or archived, refuse and stop. Otherwise take ID, title, status, suggested branch if any and all labels from that response.
 
 **Step 2: Check prep gate**
 

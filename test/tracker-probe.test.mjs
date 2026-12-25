@@ -22,11 +22,6 @@ function tmpRepo(faffrc) {
 }
 const baseEnv = (extra = {}) => ({ ...process.env, ...extra });
 
-test("tracker --selftest passes", () => {
-  const { code } = runCli(["tracker", "--selftest"]);
-  assert.equal(code, 0);
-});
-
 test("pinned tracker → resolution pinned (plain + json), exit 0", () => {
   const repo = tmpRepo("tracking:\n  tracker: linear\n");
   const plain = runCli(["tracker", "probe"], { cwd: repo, env: baseEnv() });

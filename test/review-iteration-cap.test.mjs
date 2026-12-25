@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import { runCli } from "./helpers/run-cli.mjs";
 import {
   resolveReviewIterationCap,
-  reviewIterationCapSelftest,
 } from "../plugin/skills/faff/bin/lib/review-iteration-cap.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -35,8 +34,39 @@ test("resolveReviewIterationCap: unrecognised/absent appetite fails loud, names 
   assert.ok(empty.error, "empty-string appetite must error");
 });
 
-test("in-process selftest passes", () => {
-  assert.equal(reviewIterationCapSelftest(), 0);
+const REVIEW_ITERATION_CAP_CASES = [
+  ["low", 1],
+  ["medium", 3],
+  ["high", 5],
+  ["full", 10],
+  ["HIGH", 5], // case-insensitive
+];
+
+for (const [appetite, want] of REVIEW_ITERATION_CAP_CASES) {
+  test(`appetite=${appetite} → cap ${want}`, () => {
+    const res = resolveReviewIterationCap(appetite);
+    assert.equal(res.cap, want);
+  });
+}
+
+test("unrecognised appetite fails loud", () => {
+  const bad = resolveReviewIterationCap("bogus");
+  assert.ok(bad.error);
+});
+
+test("unrecognised appetite names the legal set", () => {
+  const bad = resolveReviewIterationCap("bogus");
+  assert.ok(bad.error.includes("low | medium | high | full"));
+});
+
+test("absent appetite fails loud", () => {
+  const absent = resolveReviewIterationCap(undefined);
+  assert.ok(absent.error);
+});
+
+test("absent appetite names the legal set", () => {
+  const absent = resolveReviewIterationCap(undefined);
+  assert.ok(absent.error.includes("low | medium | high | full"));
 });
 
 test("faff review-iteration-cap --appetite <x> prints the cap on stdout, exit 0", () => {
@@ -65,12 +95,6 @@ test("faff review-iteration-cap: absent --appetite exits 2, names the legal set,
   assert.equal(r.code, 2);
   assert.equal(r.stdout.trim(), "");
   assert.match(r.stderr, /low \| medium \| high \| full/);
-});
-
-test("faff review-iteration-cap --selftest exits 0 and reports PASS", () => {
-  const r = runCli(["review-iteration-cap", "--selftest"]);
-  assert.equal(r.code, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /RESULT: PASS/);
 });
 
 // --- Drift guard (DoD "From HOW (drift guard)") -----------------------------------------

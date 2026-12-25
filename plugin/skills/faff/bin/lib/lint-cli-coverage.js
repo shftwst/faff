@@ -17,6 +17,7 @@
 // RUN; this asserts every command is COVERED by something. And distinct from
 // scripts/verify-split-parity.mjs's `coverageCheck`, which is a spent one-time
 // `--help`↔MATRIX migration-parity check, not a test-coverage gate (FAFF-581 §3).
+// For a governance command registered null, `regions selftest` runs and judges the files declared here (rules in AGENTS.md).
 // ===========================================================================
 
 const fs = require("node:fs");

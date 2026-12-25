@@ -32,7 +32,26 @@ New code adds no `--selftest` block. Its tests go in `test/` and run under `node
 
 When a change touches a module that still has a selftest, move the cases it touches into `test/` rather than adding to the block. Retiring the remaining blocks is FAFF-1419.
 
-There is one exception until FAFF-1419 lands: a command in the `governance` region keeps a runnable selftest, because `regions selftest` fails a governance member registered as `null` (the provable-boundary claim). Place new commands in the `factory` region unless they belong in governance.
+Place new commands in the `factory` region unless they belong in governance. A governance command follows the same rule: it is registered `null`, and its `TEST_FILE_COVERAGE` entry names `test/governance/<command>.test.mjs`, which holds its cases and loads only governance and shared-infra modules. `regions selftest --region governance` runs each named file as its own `node --test` process from the checkout root, with `test/hermetic-env.mjs` and the sweep's probe `test/helpers/regions-selftest-probe.cjs` preloaded, and with `NODE_OPTIONS` and `NODE_TEST_CONTEXT` removed from its environment. The checkout's entrypoints are `plugin/skills/faff/bin/faff`, which starts the command named by its first argument, and `plugin/skills/faff/bin/commissaire`, which starts the `commissaire` command. A file's side is its own process, with its worker threads, and every process it starts other than an entrypoint, such as `sh`, a helper script or a copy of the CLI. What an entrypoint process starts belongs to that command. The sweep fails the command unless all of these hold:
+
+- The entry names `test/governance/<command>.test.mjs`, and every file it names is under `test/governance/`.
+- Every named file exists, as do the preload and the probe.
+- Each file's run exits 0 within 600 seconds.
+- The probe recorded each file's own process, and that process ran with the hermetic preload.
+- Each file passed at least one test it defines. The runner's entry for a file that defined no test, or exited before its tests ran, does not count.
+- Each file's side started `bin/faff` with the command as its first argument, and at least one of those starts exited 0.
+- No file's side started a command whose region in `REGION_MAP` is `factory`, through either entrypoint. The governance command may still start one itself.
+- No process on a file's side, worker threads included, loaded a module from any `bin/lib` folder, this checkout's or a copy's, whose own banner, or that of this checkout's `bin/lib` module with the same file name, says `region:factory`, or for which neither can be read.
+
+The sweep does not check what the tests assert. It cannot see:
+
+- a start or a module load in a process whose environment a non-Node program wipes, such as `env -i`;
+- code run without a module load, such as through `vm`, or an ES module (`.mjs`) under `bin/lib`;
+- a module whose path has no `bin/lib` folder in it, such as a copy of the CLI laid out without one;
+- factory code in a module that neither its own banner nor this checkout's module of the same name marks as factory, such as a governance module edited in a copy;
+- a process the file starts and does not wait for.
+
+It trusts any record that a file writes into the probe's directory itself. A `process.exit(0)` that a timer calls after one test passed ends the run with exit 0, and the tests still pending are not reported.
 
 ## Commit sign-off
 

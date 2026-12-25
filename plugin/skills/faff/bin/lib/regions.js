@@ -26,6 +26,7 @@ const path = require("node:path");
 const os = require("node:os");
 const { parseArgs, usageError } = require("./argv");
 const { spawnSync } = require("node:child_process");
+const { pathToFileURL } = require("node:url");
 const { ENTRYPOINT } = require("./shared-infra");
 
 // FAFF-441: the source set the direction lint + stale-null scan read now that the
@@ -676,7 +677,9 @@ const REGION_MAP = {
 // Selftest invocation per member, where it differs from `<cmd> --selftest`:
 // a FULL allowlist over REGION_MAP: every command has an explicit entry — an
 // argv array to spawn, or null = deliberately no standalone selftest (reported
-// `no-selftest`: non-fatal for factory, FATAL for a governance member). A
+// `no-selftest` for factory; a governance member is proved instead by the test
+// files its lint-cli-coverage TEST_FILE_COVERAGE entry names, under the rules in
+// regionsMemberProof and regionsJudgeTestFile, and fails without one). A
 // REGION_MAP command MISSING here is exit 2 at `regions selftest` (no
 // fall-through: a future flag-tolerant command must never be blind-spawned
 // with --selftest and execute its real op — e.g. `sync` re-links ~/.claude; a
@@ -686,7 +689,7 @@ const REGION_MAP = {
 // A stale null (the handler gained a "--selftest" branch nobody wired) is also
 // exit 2 — see regionsStaleNulls.
 const REGION_SELFTEST_ARGV = {
-  // governance — every member MUST carry a runnable selftest
+  // governance: a runnable selftest, or null with a declared test file (regionsMemberProof)
   "runcheck": ["runcheck", "--selftest"],
   "heartbeat": ["heartbeat", "--selftest"],
   "version": ["version", "--selftest"],
@@ -706,6 +709,7 @@ const REGION_SELFTEST_ARGV = {
   "audit": ["audit", "--selftest"],
   "reconcile": ["reconcile", "--selftest"],
   "profiles": ["profiles", "--selftest"],
+  "scenario-matrix": ["scenario-matrix", "--selftest"],
   // factory — argv per member; null = deliberately no standalone selftest
   "config": ["config", "init", "--selftest"],
   "sync": null,
@@ -788,7 +792,6 @@ const REGION_SELFTEST_ARGV = {
   "github-templates": ["github-templates", "--selftest"],
   "fixtures": ["fixtures", "--selftest"],
   "env": ["env", "--selftest"],
-  "scenario-matrix": ["scenario-matrix", "--selftest"],
   "eval": ["eval", "affected", "--selftest"],
   "engine": ["engine", "--selftest"],
   "lights-out": ["lights-out", "--selftest"],
@@ -1262,10 +1265,6 @@ function regionsSelftest(COMMANDS) {
   const argvKeys = Object.keys(REGION_SELFTEST_ARGV).sort().join(",");
   report("REGION_SELFTEST_ARGV covers REGION_MAP exactly", argvKeys === mapKeys,
     argvKeys === mapKeys ? "" : "allowlist/map drift");
-  // Every governance member declares a runnable selftest (the provable-boundary claim).
-  const govNoSelftest = Object.keys(REGION_MAP)
-    .filter((c) => REGION_MAP[c] === "governance" && REGION_SELFTEST_ARGV[c] === null);
-  report("every governance member has a selftest", govNoSelftest.length === 0, govNoSelftest.join(", "));
   // Stale-null detector fires on a handler that mentions the quoted "--selftest"
   // literal, and only on that (helper-driven fixture, no file round-trip).
   const staleFixture = [
@@ -1298,7 +1297,7 @@ function regionsSelftest(COMMANDS) {
   const detailTimeoutOk = detailTimeout.includes("spawn ETIMEDOUT") && detailTimeout.includes("SIGTERM");
   report("regionsFailDetail surfaces error message + signal on a timeout/spawn-error result",
     detailTimeoutOk, detailTimeout);
-  console.log(`\nRESULT: ${failed ? "FAIL" : "PASS"} (${Object.keys(fixtures).length + 7} cases, ${failed} failed)`);
+  console.log(`\nRESULT: ${failed ? "FAIL" : "PASS"} (${Object.keys(fixtures).length + 6} cases, ${failed} failed)`);
   return failed ? 1 : 0;
 }
 
@@ -1331,17 +1330,190 @@ function regionsStaleNulls(rawLines, argvMap, fnNameOf) {
   return stale;
 }
 
-// Spawn each member's own selftest as a child process (the lights-out probe
-// pattern) and report a per-command table. Exit 0 iff every spawned selftest
-// passed AND (for governance) every member has one — a governance member
-// without a selftest breaks the standalone-boundary proof. Exit 2 (before any
-// spawn) on allowlist drift: a REGION_MAP command missing from
-// REGION_SELFTEST_ARGV, or a stale null.
+// A governance null's declared test files, the suite's hermetic preload and the sweep's probe
+// live in the checkout whose entrypoint the selftests spawn.
+const REGIONS_CHECKOUT_ROOT = path.resolve(__dirname, "..", "..", "..", "..", "..");
+const REGIONS_TEST_FILE_TIMEOUT_MS = 600000;
+const REGIONS_HERMETIC_PRELOAD = "test/hermetic-env.mjs";
+const REGIONS_PROBE = "test/helpers/regions-selftest-probe.cjs";
+const REGIONS_PROBE_DIR_ENV = "REGIONS_SELFTEST_PROBE";
+const REGIONS_PROBE_LAUNCHER_ENV = "REGIONS_SELFTEST_PROBE_LAUNCHER";
+const REGIONS_GOVERNANCE_TESTS = "test/governance/";
+const REGIONS_LIB_SEGMENT = "/bin/lib/";
+const REGIONS_NAMED_MODULES = 5;
+
+// The sweep's inputs. lint-cli-coverage.js requires this module, so it is required lazily here.
+function regionsSweepContext() {
+  const { TEST_FILE_COVERAGE } = require("./lint-cli-coverage");
+  return { regionMap: REGION_MAP, argvMap: REGION_SELFTEST_ARGV, coverage: TEST_FILE_COVERAGE, root: REGIONS_CHECKOUT_ROOT, entrypoint: ENTRYPOINT, sources: regionSources(), testFileTimeoutMs: REGIONS_TEST_FILE_TIMEOUT_MS };
+}
+
+const regionsIsFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
+// A timed-out child can still exit with a code of its own, so a spawn error always counts.
+const regionsExitLabel = (r) => (r.error || r.status === null ? "timeout/error" : (r.status === 0 ? null : String(r.status)));
+const regionsRealpath = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+
+// How a member proves itself, decided before anything runs: { kind, argv | files | reason }. A governance
+// null's entry names test/governance/<cmd>.test.mjs, and only files under test/governance/.
+function regionsMemberProof(cmd, ctx) {
+  const argv = ctx.argvMap[cmd];
+  if (Array.isArray(argv)) return { kind: "selftest", argv };
+  if (ctx.regionMap[cmd] !== "governance") return { kind: "none" };
+  const files = [].concat(ctx.coverage[cmd] ?? []);
+  if (!files.length) return { kind: "fail", reason: "governance member without a selftest or a declared test file" };
+  const own = `${REGIONS_GOVERNANCE_TESTS}${cmd}.test.mjs`;
+  const problems = files.some((rel) => path.posix.normalize(rel) === own) ? [] : [`entry does not name ${own}`];
+  for (const rel of files) {
+    if (!path.posix.normalize(rel).startsWith(REGIONS_GOVERNANCE_TESTS)) problems.push(`declared test file ${rel} is not under ${REGIONS_GOVERNANCE_TESTS}`);
+  }
+  problems.push(...files.filter((rel) => !regionsIsFile(path.join(ctx.root, rel))).map((rel) => `declared test file ${rel} not found`));
+  if (!regionsIsFile(path.join(ctx.root, REGIONS_HERMETIC_PRELOAD))) problems.push(`hermetic preload ${REGIONS_HERMETIC_PRELOAD} not found`);
+  if (!regionsIsFile(path.join(ctx.root, REGIONS_PROBE))) problems.push(`sweep probe ${REGIONS_PROBE} not found`);
+  return problems.length ? { kind: "fail", reason: problems.join("; ") } : { kind: "test-files", files };
+}
+
+// The runner's own summary, less its entry for the file itself: the runner reports a file that
+// defined no test, or exited before its tests, as one passing test named by the file's path.
+function regionsOwnPasses(tap, abs) {
+  const pass = [...String(tap).matchAll(/^# pass (\d+)$/gm)].pop();
+  const names = new Set([path.resolve(abs), regionsRealpath(abs)]);
+  const fileEntries = [...String(tap).matchAll(/^ok \d+ - (.*)$/gm)].filter((m) => names.has(m[1].replace(/\\([\\#])/g, "$1"))).length;
+  return (pass ? Number(pass[1]) : 0) - fileEntries;
+}
+
+const regionsIsProbeRecord = (x) => Boolean(x) && typeof x.role === "string" && Array.isArray(x.argv) && typeof x.id === "string"
+  && (x.role === "child" || x.role === "child-exit" || (Array.isArray(x.execArgv) && Array.isArray(x.modules)));
+const regionsBannerRegions = (file) => new Set(fs.readFileSync(file, "utf8").split("\n").map((l) => l.match(REGION_TAG_RE)).filter(Boolean).map((m) => m[1]));
+const regionsNameSome = (names) => names.slice(0, REGIONS_NAMED_MODULES).join(", ") + (names.length > REGIONS_NAMED_MODULES ? ` and ${names.length - REGIONS_NAMED_MODULES} more` : "");
+
+// Every start of the checkout's entrypoints the probe saw, as { cmd, byFile, exitCode }, and the ids
+// of the file's side. bin/faff starts the command in its first argument; bin/commissaire is the
+// commissaire command's second entrypoint. A start is the file's when its launcher is the file's own
+// process, or a process the file's side started that is not an entrypoint. What an entrypoint
+// process starts belongs to that command, not to the file.
+function regionsEntrypointStarts(records, fileId, entrypoint) {
+  const doors = new Map([
+    [regionsRealpath(entrypoint), (argv) => argv[2]],
+    [regionsRealpath(path.join(path.dirname(entrypoint), "commissaire")), () => "commissaire"],
+  ]);
+  const children = records.filter((x) => x.role === "child");
+  const starts = new Map(children.flatMap((x) => {
+    const door = doors.get(regionsRealpath(String(x.argv[1])));
+    return door ? [[x, door(x.argv)]] : [];
+  }));
+  const fileSide = new Set([fileId]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const x of children) {
+      if (starts.has(x) || fileSide.has(x.id) || !fileSide.has(x.launcher)) continue;
+      fileSide.add(x.id);
+      grew = true;
+    }
+  }
+  const exitCodes = new Map(records.filter((x) => x.role === "child-exit").map((x) => [x.id, x.code]));
+  return { fileSide, starts: [...starts].map(([x, cmd]) => ({ cmd, byFile: fileSide.has(x.launcher), exitCode: exitCodes.get(x.id) })) };
+}
+
+// The modules in `loaded` from any bin/lib folder whose own banner, or that of this checkout's bin/lib
+// module of the same name, says factory, and those for which neither can be read.
+function regionsLibBanners(loaded) {
+  const factory = new Set();
+  const unreadable = new Set();
+  for (const m of new Set(loaded)) {
+    if (!m.split(path.sep).join("/").includes(REGIONS_LIB_SEGMENT)) continue;
+    const banners = [...new Set([path.join(__dirname, path.basename(m)), m])].flatMap((file) => {
+      try { return [regionsBannerRegions(file)]; } catch { return []; }
+    });
+    if (!banners.length) unreadable.add(path.basename(m));
+    else if (banners.some((regions) => regions.has("factory"))) factory.add(path.basename(m));
+  }
+  return { factory: [...factory].sort(), unreadable: [...unreadable].sort() };
+}
+
+// What one declared file's finished run showed against the sweep's rules: { problems, detail }.
+// `records` are the probe's: the file process's own ("file", plus "file-worker" for its threads)
+// and, for each Node process started below it, its start ("child"), its loads ("child-loads") and
+// its exit ("child-exit").
+function regionsJudgeTestFile(cmd, rel, run, records, ctx) {
+  const exit = regionsExitLabel(run);
+  if (exit !== null) return { problems: [`${rel} exit ${exit}`], detail: regionsFailDetail(run) };
+  const abs = path.join(ctx.root, rel);
+  const problems = [];
+  const own = records.filter((x) => x.role === "file" && x.ppid === run.pid && regionsRealpath(String(x.argv[1])) === regionsRealpath(abs));
+  if (own.length !== 1) return { problems: [`${rel} left no record from its own process`], detail: regionsFailDetail(run) };
+  const hermetic = pathToFileURL(path.join(ctx.root, REGIONS_HERMETIC_PRELOAD)).href;
+  const { execArgv } = own[0];
+  if (!execArgv.some((a, i) => a === `--import=${hermetic}` || (a === "--import" && execArgv[i + 1] === hermetic))) problems.push(`${rel} ran without the hermetic preload`);
+  if (regionsOwnPasses(run.stdout, abs) < 1) problems.push(`${rel} passed no test of its own`);
+  const { starts, fileSide } = regionsEntrypointStarts(records, own[0].id, ctx.entrypoint);
+  const ofCmd = starts.filter((s) => s.cmd === cmd);
+  const fromFile = ofCmd.filter((s) => s.byFile);
+  if (!fromFile.length) problems.push(`${rel} never started \`bin/faff ${cmd}\`${ofCmd.length ? " itself: only another bin/faff process did" : ""}`);
+  else if (!fromFile.some((s) => s.exitCode === 0)) problems.push(`${rel} started \`bin/faff ${cmd}\`, but no start exited 0`);
+  const factoryStarts = [...new Set(starts.filter((s) => s.byFile && ctx.regionMap[s.cmd] === "factory").map((s) => s.cmd))].sort();
+  if (factoryStarts.length) problems.push(`${rel} started factory commands itself: ${regionsNameSome(factoryStarts)}`);
+  const ownLoads = regionsLibBanners(records.filter((x) => (x.role === "file" || x.role === "file-worker") && x.pid === own[0].pid).flatMap((x) => x.modules));
+  const startedLoads = regionsLibBanners(records.filter((x) => x.role === "child-loads" && fileSide.has(x.id)).flatMap((x) => x.modules));
+  if (ownLoads.factory.length) problems.push(`${rel} loaded factory modules in its own process: ${regionsNameSome(ownLoads.factory)}`);
+  if (startedLoads.factory.length) problems.push(`${rel} started processes that loaded factory modules: ${regionsNameSome(startedLoads.factory)}`);
+  const unreadable = [...new Set([...ownLoads.unreadable, ...startedLoads.unreadable])].sort();
+  if (unreadable.length) problems.push(`${rel} loaded modules whose banner cannot be read: ${regionsNameSome(unreadable)}`);
+  return { problems, detail: "" };
+}
+
+// One declared test file as its own `node --test` process, run as the unit suite runs it (from the
+// checkout root, with the hermetic preload) plus the probe, then judged: { problems, detail }.
+function regionsRunTestFile(cmd, rel, ctx) {
+  const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), "faff-regions-probe-"));
+  try {
+    const env = { ...process.env, [REGIONS_PROBE_DIR_ENV]: probeDir };
+    delete env.NODE_TEST_CONTEXT; // inherited from an outer `node --test`, it makes this run skip the file and exit 0
+    delete env.NODE_OPTIONS; // the caller's runner flags, such as --test-only, would hide failing tests
+    delete env[REGIONS_PROBE_LAUNCHER_ENV];
+    const argv = ["--import", pathToFileURL(path.join(ctx.root, REGIONS_HERMETIC_PRELOAD)).href, "--require", path.join(ctx.root, REGIONS_PROBE),
+      "--test", "--test-reporter=tap", path.join(ctx.root, rel)];
+    const run = spawnSync(process.execPath, argv, { cwd: ctx.root, encoding: "utf8", env, timeout: ctx.testFileTimeoutMs, maxBuffer: 64 * 1024 * 1024 });
+    const records = fs.readdirSync(probeDir).flatMap((name) => {
+      try { return [JSON.parse(fs.readFileSync(path.join(probeDir, name), "utf8"))]; } catch { return []; }
+    }).filter(regionsIsProbeRecord);
+    return regionsJudgeTestFile(cmd, rel, run, records, ctx);
+  } finally {
+    fs.rmSync(probeDir, { recursive: true, force: true });
+  }
+}
+
+// Run one member's proof, each selftest or test file in its own process: { failed, status, detail }.
+function regionsRunMember(cmd, ctx) {
+  const proof = regionsMemberProof(cmd, ctx);
+  if (proof.kind === "none") return { failed: false, status: "no-selftest", detail: "" };
+  if (proof.kind === "fail") return { failed: true, status: `FAIL (${proof.reason})`, detail: "" };
+  if (proof.kind === "selftest") {
+    const r = spawnSync(process.execPath, [ctx.entrypoint, ...proof.argv], { encoding: "utf8", timeout: 120000 });
+    const exit = regionsExitLabel(r);
+    if (exit === null) return { failed: false, status: "PASS", detail: "" };
+    return { failed: true, status: `FAIL (exit ${exit})`, detail: regionsFailDetail(r) };
+  }
+  const problems = [];
+  const details = [];
+  for (const rel of proof.files) {
+    const judged = regionsRunTestFile(cmd, rel, ctx);
+    problems.push(...judged.problems);
+    if (judged.detail) details.push(judged.detail);
+  }
+  if (problems.length) return { failed: true, status: `FAIL (${problems.join("; ")})`, detail: details.join("\n") };
+  return { failed: false, status: `PASS (${proof.files.join(", ")})`, detail: "" };
+}
+
+// Run every member's proof (regionsRunMember: its selftest as a child process, the
+// lights-out probe pattern, or a governance null's declared test files) and report a
+// per-command table. Exit 0 iff every run passed AND every governance member has a
+// selftest or a declared test file: without one the standalone-boundary proof
+// breaks. Exit 2 (before any spawn) on allowlist drift: a REGION_MAP command
+// missing from REGION_SELFTEST_ARGV, or a stale null.
 //
-// Wall-clock: each member gets a 120s timeout; worst case for `--region all`
-// is ~43 × 120s ≈ 86 min, but the selftests are in-memory tables that finish
-// in seconds — a full sweep is typically well under a minute.
-function regionsSelftestRun(regionArg, COMMANDS) {
+// Wall-clock: each selftest gets a 120s timeout and each declared test file 600s;
+// the selftests are in-memory tables that finish in seconds.
+function regionsSelftestRun(regionArg, COMMANDS, ctx = regionsSweepContext()) {
   const want = regionArg || "all";
   if (!["governance", "factory", "all"].includes(want)) {
     process.stderr.write("usage: faff regions selftest [--region governance|factory|all]\n");
@@ -1349,7 +1521,7 @@ function regionsSelftestRun(regionArg, COMMANDS) {
   }
   // Allowlist completeness — checked over the WHOLE map (not just the selected
   // region): a gap anywhere is config drift, fail loud before spawning anything.
-  const unlisted = Object.keys(REGION_MAP).filter((c) => !(c in REGION_SELFTEST_ARGV));
+  const unlisted = Object.keys(ctx.regionMap).filter((c) => !(c in ctx.argvMap));
   if (unlisted.length) {
     process.stderr.write(`faff regions selftest: MALFORMED — REGION_MAP command(s) missing from the REGION_SELFTEST_ARGV allowlist: ${unlisted.join(", ")}\n`);
     return 2;
@@ -1357,30 +1529,19 @@ function regionsSelftestRun(regionArg, COMMANDS) {
   // Stale-null drift — a null entry whose handler now carries a "--selftest" branch.
   // Read across the whole module set (entrypoint + bin/lib) so a handler that moved
   // into a sibling module is still found (FAFF-441).
-  const rawLines = regionSources().flatMap((fp) => fs.readFileSync(fp, "utf8").split("\n"));
-  const stale = regionsStaleNulls(rawLines, REGION_SELFTEST_ARGV, (c) => COMMANDS[c] && COMMANDS[c].name);
+  const rawLines = ctx.sources.flatMap((fp) => fs.readFileSync(fp, "utf8").split("\n"));
+  const stale = regionsStaleNulls(rawLines, ctx.argvMap, (c) => COMMANDS[c] && COMMANDS[c].name);
   if (stale.length) {
     process.stderr.write(`faff regions selftest: MALFORMED — stale null(s) in REGION_SELFTEST_ARGV (the handler mentions "--selftest" but the map says no-selftest): ${stale.join(", ")}\n`);
     return 2;
   }
-  const members = Object.keys(REGION_MAP).filter((c) => want === "all" || REGION_MAP[c] === want);
+  const members = Object.keys(ctx.regionMap).filter((c) => want === "all" || ctx.regionMap[c] === want);
   let failed = 0;
   const width = Math.max(...members.map((c) => c.length));
   for (const cmd of members) {
-    const argv = REGION_SELFTEST_ARGV[cmd];
-    let status;
-    let detail = "";
-    if (argv === null) {
-      const fatal = REGION_MAP[cmd] === "governance";
-      if (fatal) failed++;
-      status = fatal ? "FAIL (governance member without a selftest)" : "no-selftest";
-    } else {
-      const r = spawnSync(process.execPath, [ENTRYPOINT, ...argv], { encoding: "utf8", timeout: 120000 });
-      if (r.status !== 0) failed++;
-      status = r.status === 0 ? "PASS" : `FAIL (exit ${r.status === null ? "timeout/error" : r.status})`;
-      if (r.status !== 0) detail = regionsFailDetail(r);
-    }
-    console.log(`${cmd.padEnd(width)}  ${REGION_MAP[cmd].padEnd(10)}  ${status}`);
+    const { failed: memberFailed, status, detail } = regionsRunMember(cmd, ctx);
+    if (memberFailed) failed++;
+    console.log(`${cmd.padEnd(width)}  ${ctx.regionMap[cmd].padEnd(10)}  ${status}`);
     if (detail) console.log(detail);
   }
   console.log(`\nRESULT: ${failed ? "FAIL" : "PASS"} (${members.length} members, ${failed} failed)`);
@@ -1402,10 +1563,10 @@ function regionsFailDetail(r) {
     lines.push(`  ${label}:`);
     for (const line of trimmed.split("\n")) lines.push(`    ${line}`);
   };
-  // status === null means spawnSync itself didn't get a normal exit (timeout or
-  // spawn error) — the summary line already says "FAIL (exit timeout/error)",
-  // so name the cause here rather than leaving it opaque.
-  if (r.status === null) {
+  // A null status or a spawn error (a timeout, even when the child then exits with a
+  // code of its own) is summarised as "FAIL (exit timeout/error)", so name the cause
+  // here rather than leaving it opaque.
+  if (r.status === null || r.error) {
     const bits = [];
     if (r.error && r.error.message) bits.push(r.error.message);
     if (r.signal) bits.push(`signal ${r.signal}`);
@@ -1511,4 +1672,4 @@ function cmdRegions(args, COMMANDS) {
 }
 
 
-module.exports = { REGEX_PRECEDING_KEYWORDS, REGION_MAP, REGION_NAMES, REGION_SELFTEST_ARGV, REGION_TAG_RE, cmdRegions, regionsCheck, regionsEmitCoverage, regionTsSources, regionsJsModules, regionsReadBaseAllowlist, regionsTsFirst, regionsValidateAllowlist, regionsWalk, regionsExitFor, regionsFailDetail, regionsFileMap, regionsFnRange, regionsRequireEdges, regionsResolveRelative, regionsSelftest, regionsSelftestRun, regionsStaleNulls, regionsStripSource };
+module.exports = { REGEX_PRECEDING_KEYWORDS, REGION_MAP, REGION_NAMES, REGION_SELFTEST_ARGV, REGION_TAG_RE, cmdRegions, regionsCheck, regionsEmitCoverage, regionTsSources, regionsJsModules, regionsReadBaseAllowlist, regionsTsFirst, regionsValidateAllowlist, regionsWalk, regionsExitFor, regionsFailDetail, regionsFileMap, regionsFnRange, regionsJudgeTestFile, regionsMemberProof, regionsRequireEdges, regionsResolveRelative, regionsRunMember, regionsSelftest, regionsSelftestRun, regionsStaleNulls, regionsStripSource, regionsSweepContext };

@@ -17,24 +17,23 @@ export function cmdPromotionSource(args: string[], extract: (body: string) => st
     return 2;
   }
   const root = values["--root"] || findRoot();
-  const [config] = loadConfig(root);
-  if (dig(config, "adr.mode") === "off") {
-    console.log('{"source":"off"}');
-    return 0;
-  }
-  const adr_docs_path = resolveAdrDocsPath(root, config, false);
-  if (values["--tracker-intent"]) {
-    console.log(JSON.stringify({source: "tracker", adr_docs_path}));
-    return 0;
-  }
-  let section: string | null;
-  try {
-    section = extract(readFileSync(resolve(root, values["--file"]), "utf8"));
-  } catch (error) {
-    process.stderr.write("faff adr promotion-source: could not read the committed spec: " +
-      (error instanceof Error ? error.message : String(error)) + "\n");
-    section = null;
-  }
-  console.log(JSON.stringify(section === null ? {source: "absent"} : {source: "spec", adr_docs_path, section}));
+  const selected = selectPromotionSource(root, Boolean(values["--tracker-intent"]), () => {
+    try { return extract(readFileSync(resolve(root, values["--file"]), "utf8")); }
+    catch (error) {
+      process.stderr.write("faff adr promotion-source: could not read the committed spec: " +
+        (error instanceof Error ? error.message : String(error)) + "\n");
+      return null;
+    }
+  });
+  console.log(JSON.stringify(selected));
   return 0;
+}
+
+export function selectPromotionSource(root: string, trackerIntent: boolean, readSection: () => string | null) {
+  const [config] = loadConfig(root);
+  if (dig(config, "adr.mode") === "off") return {source: "off"};
+  const adr_docs_path = resolveAdrDocsPath(root, config, false);
+  if (trackerIntent) return {source: "tracker", adr_docs_path};
+  const section = readSection();
+  return section === null ? {source: "absent"} : {source: "spec", adr_docs_path, section};
 }

@@ -36,7 +36,7 @@ jobs:
           fi
           echo "all unit test shards passed"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Depth 2 fetches both parents of a pull request's merge commit, for the prose comparison below.
           fetch-depth: 2
@@ -264,7 +264,7 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]     # N = 4 (matches the 4-vCPU ubuntu-latest standard runner)
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -303,7 +303,7 @@ jobs:
     if: always()
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -342,7 +342,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # FAFF-1117: full history so the driver commits the impure commissaire-bare-claude test
           # needs are already local — its in-test `git fetch --unshallow origin` never fires on the
@@ -460,7 +460,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -524,7 +524,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:

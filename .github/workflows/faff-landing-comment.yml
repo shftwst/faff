@@ -44,7 +44,7 @@ jobs:
 
       # Check out at the PR head sha with full history so the committed anchor and the
       # CLI's `git show <head>:…/run-ledger.json` level read are present.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.pr.outputs.found == 'true'
         with:
           fetch-depth: 0

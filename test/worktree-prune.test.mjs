@@ -1,7 +1,7 @@
 // classifyWorktreePrune in bin/lib/worktree-prune.js sorts worktree entries into own, foreign and
 // unknown, and names the only ones the command may remove: own entries whose checkout is gone. A live
-// peer is protected, a dangling entry that cannot be shown to be ours is skipped, and an issue id
-// matches on a whole token, so owning faff-12 never claims a peer's faff-126 (the 2026-06-12 clobber).
+// peer is protected (the 2026-06-12 clobber), a dangling entry that cannot be shown to be ours is
+// skipped, and an issue id matches on a whole token, so owning faff-12 never claims a peer's faff-126.
 // The command itself runs against real git worktrees in test/impure/worktree-prune.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";

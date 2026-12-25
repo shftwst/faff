@@ -19,7 +19,7 @@
     "bin/lib/adr-promotion.ts": "419048bb3b61b9d3b6af0d2dc543bb09c66102076a640354df840b595fc4f0d1",
     "bin/lib/build-queue-partition.ts": "90d0d46ca6183ce3ceedac2807a89529a025625936f38fa27ca0e6c0698416bc",
     "bin/lib/build-review-round.ts": "d3241972e090f9c124aa37eebb729b6ff63b7f64f579d5302e38d7992f7ab656",
-    "bin/lib/builtin-landing.ts": "52613a371f8f9c70eb69bc7483a077989389af734cf8e9a0ce4af2b54b94c324",
+    "bin/lib/builtin-landing.ts": "acbf6a13180071a47a51d0c90ea2f52ce2fb996af8b7949d916ddb8a632efe84",
     "bin/lib/commissaire-governor-client.ts": "90e01905816c4e12ea1a24eab1ed9b6d6e6106c29bb322e3988ca50b6604604b",
     "bin/lib/commissaire-trust.ts": "c2d4bffa2f153db70746395cf708195cc11ba0aa51b5ccc25e9f181c08555a65",
     "bin/lib/commissaire-verify.ts": "acd14993082da3d214eda5fc69b604e0bdb5ce654de2733d0e25876e64756114",
@@ -54,7 +54,7 @@
     "bin/lib/land-watch.ts": "28847c32635a3b58b8a91f0fc50282606ca19a389cf9f17b0e64804cdc5172b8",
     "bin/lib/land.ts": "b4c79d62812ac0013ba6c774b720fa4448451b712b8828a66c154616e71f5fa5",
     "bin/lib/merge-authorize.ts": "497daa007ee3e59498bb0cdc348774dd6004e0627337ea0862e0c9b2a33f0702",
-    "bin/lib/merge-delivery-receipt.ts": "44212d861e6d495c0b6167079880d1bfb666e1acb5ac759849df95ccf629fd7b",
+    "bin/lib/merge-delivery-receipt.ts": "b6b985076a709806c68801082dcf204524adde97e91fb62749b5859c756fc4da",
     "bin/lib/next-prep-queue.ts": "ef0a6e013664f5f492a2ff03e5baa8c8f921ed9515fd30eaa272710b5c7b3dfa",
     "bin/lib/park-finalize.ts": "72a906237ad66ae2f5661c1308f8a015408f409912603bbc741cedd6f073bfd3",
     "bin/lib/peer-cred.ts": "cae4373dd609abe1198786cbb4099792e128d9e1cded88b69d0ebfbee534ab95",
@@ -114,7 +114,7 @@
     "bin/lib/adr-promotion.js": "a5838508a9b16963b4835c8019d4edd014125d10b58b42803db0fe5a0d98576d",
     "bin/lib/build-queue-partition.js": "ad4128e8032bb6642ca6765a750e82825521ea8d8e22ca8e9895b088774c2e9e",
     "bin/lib/build-review-round.js": "d0a6dbce0297e06e9c33b2d3148027b761e17abb217e7ca652df14af4851cd76",
-    "bin/lib/builtin-landing.js": "4b5989048122446dcda48856f8c509df5b048ec024c00e75d45298f07ebfb560",
+    "bin/lib/builtin-landing.js": "817e55d59946f0ffa9593672fa69461730c0a4f70f44e8261c73754ba7a3dffe",
     "bin/lib/commissaire-governor-client.js": "9e14c9ebe762d860b0249f853dd308a4abc3ef9d3e92a416d1ad8decd44d0885",
     "bin/lib/commissaire-trust.js": "c69b5fb8ffb57c7195bc795b1aeb6a77c90e3145457a5b6b78da94589c197572",
     "bin/lib/commissaire-verify.js": "18fb7d91fdf58433053a543580bb0d6225d133255a7ee53c90f1f97c512292d7",
@@ -149,7 +149,7 @@
     "bin/lib/land-watch.js": "2d48e934e77a719a29a1807c8a52e679771cace75b80735364fb02bdb3a88ca5",
     "bin/lib/land.js": "6722f3b6b1cc15cccdd58ca3555c59846604c950351ab96944cc7f340868226c",
     "bin/lib/merge-authorize.js": "7120635edddd4814f6a9045fb30bc1bc01902681d26c6220ca880dc9d1d988c5",
-    "bin/lib/merge-delivery-receipt.js": "a7946efb13f1b4a5b1b9a162dad94becc948b741c61b002ac15d269c2a4eaefd",
+    "bin/lib/merge-delivery-receipt.js": "425b15c1cf49b359cb9f312a8d516cb20cee8ea772b7ff1f63a9a9918916018a",
     "bin/lib/next-prep-queue.js": "56303903bbac09c499dec5810dc69a2e99e9fb3f839c6c8c823e6af69d21937b",
     "bin/lib/park-finalize.js": "8f0b5524416dc7ff7461effbf42d86643354b2d58e4d6255ff6e1938bc955bf0",
     "bin/lib/peer-cred.js": "ff6a21e82bfa839e2aa234687e37b7267fa164d49a58ff41ea6986b50ea536de",
@@ -202,5 +202,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "fb5496cbbf586f321468a3d77d2372bf84ed15c044ce5cedab16c10a74c19b3c"
+  "output_digest": "641d8e7ed0c2afc01ccfa9daaaaf15e886cee3f61538fa64ca483015ebb8aa18"
 }

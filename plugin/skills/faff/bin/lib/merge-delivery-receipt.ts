@@ -19,11 +19,10 @@ function isReceipt(value: unknown): value is Receipt {
     "blockers" in value && Array.isArray(value.blockers) && value.blockers.every((b) => typeof b === "string");
 }
 
-function readReceipt(): Receipt | null {
+function parseReceipt(text: string): Receipt | null {
   try {
-    const raw = readStdinCapped(VALIDATE_MAX_BYTES);
-    if (raw.over) return null;
-    const body: unknown = JSON.parse(raw.text);
+    if (Buffer.byteLength(text) > VALIDATE_MAX_BYTES) return null;
+    const body: unknown = JSON.parse(text);
     return isReceipt(body) ? body : null;
   } catch {
     return null;
@@ -44,6 +43,17 @@ function delivery(receipt: Receipt | null, exit: number, precondition: string | 
   return { outcome: "failed", reason, corroborated: false };
 }
 
+// The landing caller must be able to compare an entire receipt to the
+// observed gate without maintaining a second parser for this wire format.
+export function deliveryReceipt(text: string, exit: number, precondition?: string) {
+  const receipt = parseReceipt(text);
+  const outcome = delivery(receipt, exit, precondition);
+  const body = receipt ? JSON.stringify(receipt) + "\n" : "";
+  const stdout = `merge-gate exit: ${exit}\n` + body +
+    "```faff-contract:delivery-outcome\n" + JSON.stringify(outcome) + "\n```\n";
+  return { stdout, outcome };
+}
+
 export function cmdDeliveryReceipt(args: string[]): number {
   const { values, errors } = argv.parseArgs(args, spec);
   if (errors.length) return argv.usageError(errors, usage);
@@ -55,10 +65,11 @@ export function cmdDeliveryReceipt(args: string[]): number {
     return 2;
   }
 
-  const receipt = readReceipt();
-  const outcome = delivery(receipt, Number(code), reason);
-  process.stdout.write(`merge-gate exit: ${Number(code)}\n`);
-  if (receipt) process.stdout.write(JSON.stringify(receipt) + "\n");
-  process.stdout.write("```faff-contract:delivery-outcome\n" + JSON.stringify(outcome) + "\n```\n");
+  let text = "";
+  try {
+    const raw = readStdinCapped(VALIDATE_MAX_BYTES);
+    if (!raw.over) text = raw.text;
+  } catch { /* Unreadable input produces the unavailable receipt. */ }
+  process.stdout.write(deliveryReceipt(text, Number(code), reason).stdout);
   return 0;
 }

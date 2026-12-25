@@ -98,130 +98,15 @@ function computeChurn(prev, curr, prevRoundNumber, currRoundNumber, earlier = []
   return { churn, prev_critical_ids: prevIds, curr_critical_ids: currSet.ids, new_critical_ids: newIds, carried_critical_ids: currSet.carried, refused_carries: refusedCarries(resolved[resolved.length - 1]), reason };
 }
 
-// ---------------------------------------------------------------------------
-// Fixture cases for the pure comparator — exercised both by --selftest and by
-// test/build-review-churn.test.mjs directly.
-// [name, prev, curr, prevRoundNumber, wantChurn, wantNewIds]
-// ---------------------------------------------------------------------------
-const BUILD_REVIEW_CHURN_CASES = [
-  [
-    "identical standing-critical set (line shift, same finding_id) — no churn",
-    { signal: "needs-human", findings: [{ finding_id: "foo.js::t", severity: "critical", location: "foo.js:120", title: "T" }] },
-    { signal: "needs-human", findings: [{ finding_id: "foo.js::t", severity: "critical", location: "foo.js:121", title: "T" }] },
-    1,
-    false,
-    [],
-  ],
-  [
-    "strict-subset shrink (a critical resolved) — no churn",
-    { signal: "needs-human", findings: [{ finding_id: "a.js::x", severity: "critical" }, { finding_id: "b.js::y", severity: "critical" }] },
-    { signal: "needs-human", findings: [{ finding_id: "a.js::x", severity: "critical" }] },
-    1,
-    false,
-    [],
-  ],
-  [
-    "a genuinely new finding_id appears alongside the old — churn",
-    { signal: "needs-human", findings: [{ finding_id: "a.js::x", severity: "critical" }] },
-    { signal: "needs-human", findings: [{ finding_id: "a.js::x", severity: "critical" }, { finding_id: "u.js::u", severity: "critical" }] },
-    1,
-    true,
-    ["u.js::u"],
-  ],
-  [
-    "a fully disjoint finding_id swap — churn",
-    { signal: "needs-human", findings: [{ finding_id: "a.js::x", severity: "critical" }] },
-    { signal: "needs-human", findings: [{ finding_id: "b.js::y", severity: "critical" }] },
-    2,
-    true,
-    ["b.js::y"],
-  ],
-  [
-    "missing prior round — degrades to no-churn, never crashes",
-    null,
-    { signal: "needs-human", findings: [{ finding_id: "a.js::x", severity: "critical" }] },
-    null,
-    false,
-    [],
-  ],
-  [
-    "empty findings both rounds — no churn",
-    { signal: "pass", findings: [] },
-    { signal: "pass", findings: [] },
-    1,
-    false,
-    [],
-  ],
-  [
-    "non-critical findings never enter the standing-critical set — no churn",
-    { signal: "fail", findings: [{ finding_id: "a.js::x", severity: "major" }] },
-    { signal: "fail", findings: [{ finding_id: "a.js::x", severity: "major" }, { finding_id: "b.js::y", severity: "minor" }] },
-    1,
-    false,
-    [],
-  ],
-];
-
-function buildReviewChurnSelftest() {
-  let fail = 0;
-  const ok = (name, cond) => { if (!cond) { console.log(`FAIL ${name}`); fail++; } else console.log(`ok   ${name}`); };
-
-  for (const [name, prev, curr, prevRoundNumber, wantChurn, wantNewIds] of BUILD_REVIEW_CHURN_CASES) {
-    const res = computeChurn(prev, curr, prevRoundNumber);
-    ok(`${name} (churn)`, res.churn === wantChurn);
-    ok(`${name} (new_critical_ids)`, JSON.stringify(res.new_critical_ids) === JSON.stringify(wantNewIds));
-  }
-
-  ok("standingCriticalIds tolerates non-array findings", JSON.stringify(standingCriticalIds(undefined)) === "[]");
-  ok("standingCriticalIds tolerates a garbage entry", JSON.stringify(standingCriticalIds([{ notFinding: 1 }, { finding_id: "a.js::x", severity: "critical" }])) === '["a.js::x"]');
-  ok("standingCriticalIds dedupes + sorts", JSON.stringify(standingCriticalIds([{ finding_id: "b.js::y", severity: "critical" }, { finding_id: "a.js::x", severity: "critical" }, { finding_id: "b.js::y", severity: "critical" }])) === '["a.js::x","b.js::y"]');
-
-  const fs = require("node:fs");
-  const path = require("node:path");
-  const os = require("node:os");
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-build-review-churn-"));
-  try {
-    const currPath = path.join(tmp, "round-2.json");
-    fs.writeFileSync(currPath, JSON.stringify({ signal: "needs-human", findings: [{ finding_id: "a.js::x", severity: "critical" }] }));
-
-    const missingPrevPath = path.join(tmp, "round-1.json");
-    const cliMissing = runBuildReviewChurnForSelftest(["--prev", missingPrevPath, "--curr", currPath]);
-    ok("CLI: missing --prev exits 0, degrades to churn:false", cliMissing.code === 0 && JSON.parse(cliMissing.stdout).churn === false);
-
-    const badCurrPath = path.join(tmp, "round-2-bad.json");
-    fs.writeFileSync(badCurrPath, "not json at all");
-    const cliBadCurr = runBuildReviewChurnForSelftest(["--prev", missingPrevPath, "--curr", badCurrPath]);
-    ok("CLI: malformed --curr exits 2 (fail-loud)", cliBadCurr.code === 2);
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (build-review-churn resolver, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-function runBuildReviewChurnForSelftest(args) {
-  const origLog = console.log;
-  let stdout = "";
-  console.log = (s) => { stdout += String(s) + "\n"; };
-  try {
-    const code = cmdBuildReviewChurn(args);
-    return { code, stdout };
-  } finally {
-    console.log = origLog;
-  }
-}
-
 // `faff build-review-churn --prev <path> --curr <path>` — reads the two DialogueRoundRecord
 // JSON files, prints a BuildReviewChurnResult as JSON to stdout, exit 0. `--prev`/`--curr` are
 // both required; a missing/malformed `--curr` is always fail-loud (exit 2). A missing/unreadable
 // `--prev` degrades to `churn:false`; a malformed `--prev` (present but corrupt JSON) is
 // fail-loud (exit 2) — plumbing breakage, not a legitimate degrade case.
-const BUILD_REVIEW_CHURN_SPEC = { flags: { "--selftest": { arity: 0 }, "--prev": { arity: 1 }, "--curr": { arity: 1 } } };
+const BUILD_REVIEW_CHURN_SPEC = { flags: { "--prev": { arity: 1 }, "--curr": { arity: 1 } } };
 const BUILD_REVIEW_CHURN_USAGE = "usage: faff build-review-churn --prev <path> --curr <path>";
 
 function cmdBuildReviewChurn(args) {
-  if (args.includes("--selftest")) return buildReviewChurnSelftest();
   const { values, errors } = parseArgs(args, BUILD_REVIEW_CHURN_SPEC);
   if (errors.length) return usageError(errors, BUILD_REVIEW_CHURN_USAGE);
   if (values["--prev"] == null || values["--curr"] == null) {
@@ -272,9 +157,7 @@ function cmdBuildReviewChurn(args) {
 }
 
 module.exports = {
-  BUILD_REVIEW_CHURN_CASES,
   cmdBuildReviewChurn,
   computeChurn,
   standingCriticalIds,
-  buildReviewChurnSelftest,
 };

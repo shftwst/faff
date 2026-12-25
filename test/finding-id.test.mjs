@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { BUILD_REVIEW_CHURN_CASES } from "./helpers/build-review-churn-cases.mjs";
 
 const require = createRequire(import.meta.url);
 const fid = require("../plugin/skills/faff/bin/lib/finding-id.js");
@@ -98,7 +99,6 @@ test("--selftest style fixture list passes", () => {
 });
 
 // FAFF-1276 — carried ids: resolveCarriedIds and resolveRoundChain.
-const churn = require("../plugin/skills/faff/bin/lib/build-review-churn.js");
 const conv = require("../plugin/skills/faff/bin/lib/build-review-convergence.js");
 
 const r1 = (findings) => ({ round: 1, findings });
@@ -109,7 +109,7 @@ const last = (rounds) => fid.resolveRoundChain(rounds).at(-1);
 test("resolveCarriedIds: with no carried_id every id equals readerFindingIds (property over the existing fixtures)", () => {
   const lists = [
     ...fid.FINDING_ID_CASES.map(([, findings, round]) => [findings, round]),
-    ...churn.BUILD_REVIEW_CHURN_CASES.flatMap(([, prev, curr]) => [prev, curr].filter(Boolean).map((r) => [r.findings, 2])),
+    ...BUILD_REVIEW_CHURN_CASES.flatMap(([, prev, curr]) => [prev, curr].filter(Boolean).map((r) => [r.findings, 2])),
     ...conv.BUILD_REVIEW_CONVERGENCE_CASES.flatMap(([, rounds]) => rounds.map((r, i) => [r.findings, i + 1])),
     [[{ finding_id: "hand-derived", severity: "critical", location: "a.js:1", title: "Leaks fd" }, { severity: "critical" }, { finding_id: "x" }, { finding_id: "x" }], 3],
   ];

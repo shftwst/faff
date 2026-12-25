@@ -11,6 +11,7 @@ const { parseWorktreeEntries } = require("./worktree-prune");
 const { parseMergeArgs, fenceHumanFlags, nonGraftFloorSignature, narrowReviewUnavailableExcusable, NON_GRAFT_REMEDY_STRING } = require("./merge-gate-classify");
 const { gitRun, resolveAnchorLevel, anchorRefusal, writeMergeRecord, resolveIntegrity, buildMergeFloorDigestVerify, readAcFloor, readAnchoredHumanOnly, readReviewVerdict, evaluateCustody, resolveHoldoutLeg } = require("./merge-gate-floor");
 const { makeTrustContext, resolveCommissaireDecisionGrantDetail, legReport } = require("./merge-gate-effects");
+const { withCommittedDeclaration, committedDeclarationBlockers, committedDeclarationField } = require("./merge-gate-declaration"); // FAFF-1490
 
 // ===========================================================================
 // === FAFF-526: the git-only `--local` branch of the SAME merge locus. ====================
@@ -216,18 +217,19 @@ async function cmdMergeGateLocal({ issue, runDir, branchFlag, baseFlag, flagLeve
 
   const mfDigestVerify = buildMergeFloorDigestVerify(runDir, issue, custodyPathArg, custodyShaArg);
   const cfg = require("./config").loadConfig(cwd)[0]; // FAFF-1072: for branch-6's unattended fact — the repo being merged, lazy require (file convention)
-  const integrity = resolveIntegrity(runDir, issue, level, mfDigestVerify, cfg);
+  // FAFF-1490: an unstamped L3 run is also unattended when the config committed on the base branch says so.
+  const integrity = withCommittedDeclaration(resolveIntegrity(runDir, issue, level, mfDigestVerify, cfg), level, { transport: "local", cwd, base });
 
   // Idempotent: a peer/earlier invocation that already landed this branch is a no-op, never a
   // double-merge (gateway → status monotonicity; mirrors the PR path's already-MERGED short-circuit).
   if (gitRun(cwd, ["merge-base", "--is-ancestor", branch, base]).ok) {
     writeMergeRecord(runDir, issue, null, headShaBefore, integrity.display);
-    return emit({ verdict: "merge-ok", merged: true, blockers: [], ci_state: "n/a", head_sha: headShaBefore, integrity: integrity.display, warnings: [], note: "already merged" }, 0);
+    return emit({ verdict: "merge-ok", merged: true, blockers: [], ci_state: "n/a", head_sha: headShaBefore, integrity: integrity.display, warnings: [], note: "already merged", ...committedDeclarationField(integrity) }, 0);
   }
 
   // ff-only (spec §5 decision — rebase-first if the base moved; non-ff is out of scope).
   if (!gitRun(cwd, ["merge-base", "--is-ancestor", base, branch]).ok) {
-    return emit({ verdict: "refuse", blockers: [`base branch '${base}' moved; rebase '${branch}' onto '${base}' first (ff-only local merge)`], merged: false, ci_state: "n/a", head_sha: headShaBefore, integrity: integrity.display, warnings: [] }, 1);
+    return emit({ verdict: "refuse", blockers: [`base branch '${base}' moved; rebase '${branch}' onto '${base}' first (ff-only local merge)`], merged: false, ci_state: "n/a", head_sha: headShaBefore, integrity: integrity.display, warnings: [], ...committedDeclarationField(integrity) }, 1);
   }
 
   // Fresh CI-equivalent (spec: NEVER reuse graft's earlier Step-7.5 result — the gate observes
@@ -255,8 +257,8 @@ async function cmdMergeGateLocal({ issue, runDir, branchFlag, baseFlag, flagLeve
     decision_grant: mergeLeg.state,
   };
   const { verdict, blockers: floorBlockers } = decideFloor(floor); // UNCHANGED pure core
-  const blockers = [...floorBlockers, ...grantReport.blockers];
-  const result = { verdict, blockers, merged: false, ci_state, head_sha: headShaBefore, integrity: integrity.display, ac_called_out: acFloor.called_out, warnings: [], holdout_posture: holdoutLeg.holdout_posture, holdout_missing: holdoutLeg.holdout_missing, holdout_fault: holdoutLeg.holdout_fault, ...(grantReport.details.length ? { commissaire_grants: grantReport.details } : {}) };
+  const blockers = [...floorBlockers, ...committedDeclarationBlockers(integrity), ...grantReport.blockers];
+  const result = { verdict, blockers, merged: false, ci_state, head_sha: headShaBefore, integrity: integrity.display, ac_called_out: acFloor.called_out, warnings: [], holdout_posture: holdoutLeg.holdout_posture, holdout_missing: holdoutLeg.holdout_missing, holdout_fault: holdoutLeg.holdout_fault, ...(grantReport.details.length ? { commissaire_grants: grantReport.details } : {}), ...committedDeclarationField(integrity) };
 
   if (verdict === "refuse") {
     if (interactive && acceptReviewUnavailable) {

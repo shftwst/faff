@@ -336,12 +336,14 @@ case "$1" in
   repo) [ "$2" = "view" ] && { printf '{"nameWithOwner":"owner/repo"}'; exit 0; } ;;
   pr)
     case "$2" in
-      view)   printf '{"headRefOid":"%s","headRefName":"feature","state":"OPEN","url":"https://example.test/pr/1","baseRefName":"main"}' "$STUB_SHA"; exit 0 ;;
+      view)   printf '{"headRefOid":"%s","headRefName":"feature","state":"OPEN","url":"https://example.test/owner/repo/pull/1","baseRefName":"main"}' "$STUB_SHA"; exit 0 ;;
       checks) printf '[]'; exit 0 ;;
       merge)  printf '%s' "$*" > "$STUB_MERGE_SENTINEL"; exit 0 ;;
     esac ;;
   api)
     case "$*" in
+      */git/ref/heads/*) printf '{"ref":"refs/heads/main","object":{"type":"commit","sha":"1111111111111111111111111111111111111111"}}'; exit 0 ;;
+      */git/trees/*)     printf '{"sha":"2222222222222222222222222222222222222222","tree":[],"truncated":false}'; exit 0 ;;
       *check-runs*) printf '[{"status":"completed","conclusion":"success"}]'; exit 0 ;;
       *status*)     printf '{"state":"success","count":1}'; exit 0 ;;
     esac ;;

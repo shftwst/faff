@@ -6,7 +6,7 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "727d92597fb0bef4af3cc3e16b540374b1644678fff01fa6906a7c1c46712ca0"
+    "tsconfig.json": "1ca4430eb5db84875c4a16edefe65dc11abf725a508dc969b289f3fdc5062bfe"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
@@ -53,6 +53,7 @@
     "bin/lib/land.ts": "b4c79d62812ac0013ba6c774b720fa4448451b712b8828a66c154616e71f5fa5",
     "bin/lib/merge-authorize.ts": "497daa007ee3e59498bb0cdc348774dd6004e0627337ea0862e0c9b2a33f0702",
     "bin/lib/merge-delivery-receipt.ts": "44212d861e6d495c0b6167079880d1bfb666e1acb5ac759849df95ccf629fd7b",
+    "bin/lib/merge-gate-declaration.ts": "d430e7689ce236703d80ba116106fcfc60a1b542446a07090a2bfe4453c57233",
     "bin/lib/next-prep-queue.ts": "ef0a6e013664f5f492a2ff03e5baa8c8f921ed9515fd30eaa272710b5c7b3dfa",
     "bin/lib/park-finalize.ts": "72a906237ad66ae2f5661c1308f8a015408f409912603bbc741cedd6f073bfd3",
     "bin/lib/peer-cred.ts": "cae4373dd609abe1198786cbb4099792e128d9e1cded88b69d0ebfbee534ab95",
@@ -145,6 +146,7 @@
     "bin/lib/land.js": "6722f3b6b1cc15cccdd58ca3555c59846604c950351ab96944cc7f340868226c",
     "bin/lib/merge-authorize.js": "7120635edddd4814f6a9045fb30bc1bc01902681d26c6220ca880dc9d1d988c5",
     "bin/lib/merge-delivery-receipt.js": "a7946efb13f1b4a5b1b9a162dad94becc948b741c61b002ac15d269c2a4eaefd",
+    "bin/lib/merge-gate-declaration.js": "fae39f9b7e65f010a06d412b10612ece468fcae0b7499fc9451f410875dd8665",
     "bin/lib/next-prep-queue.js": "56303903bbac09c499dec5810dc69a2e99e9fb3f839c6c8c823e6af69d21937b",
     "bin/lib/park-finalize.js": "8f0b5524416dc7ff7461effbf42d86643354b2d58e4d6255ff6e1938bc955bf0",
     "bin/lib/peer-cred.js": "ff6a21e82bfa839e2aa234687e37b7267fa164d49a58ff41ea6986b50ea536de",
@@ -196,5 +198,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "253fad5d2957996d7c95b8ab1eaab0fdd8657a9174b7b19f41d600d8edcb2005"
+  "output_digest": "e4be122110a45242c3cce27fc00497b0b354127569054cef35db8d33f2448b80"
 }

@@ -112,6 +112,7 @@
     "bin/lib/verification-assessment.ts",
     "bin/lib/spec-review-admission.ts",
     "bin/lib/delivery-scope.ts",
-    "bin/lib/delivery-scope-reader.ts"
+    "bin/lib/delivery-scope-reader.ts",
+    "bin/lib/merge-gate-declaration.ts"
   ]
 }

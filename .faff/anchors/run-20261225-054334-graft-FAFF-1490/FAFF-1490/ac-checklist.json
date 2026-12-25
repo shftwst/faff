@@ -1,0 +1,1197 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.48.1",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "The reported case refuses: in the declared repository, with a git-ignored overlay setting the key to `false`, hand-written passing records, no stamp and an L3 anchor, `faff merge-gate --local` exits 1 with `refuse`, `committed_declaration.state` is `declared`, the new blocker line follows the integrity blocker, and the base branch does not move.",
+      "verified": "In the declared repository with a git-ignored overlay setting autonomous.unattended to false, hand-written passing records, no stamp and an L3 anchor, faff merge-gate --local exited 1 with refuse; committed_declaration was {state: declared, base_ref: main, source: local-ref}; the blocker after the integrity blocker names main as declaring; main did not move and no merge record was written. Local config alone did not declare and resolveIntegrity alone gave unasserted-ok, so the committed read caused the refusal.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::reported case: a git-ignored overlay that sets the key to false no longer lets an unstamped L3 merge through"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the integration smoke test: refuse, refuse with the committed cause, then merge on a clean custody stamp"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "In a linked worktree of the declared repository, added with `git worktree add` and checked out on the feature branch, with no overlay of its own while the main checkout, which has main checked out, holds a git-ignored `.faff/config.local.yaml` that sets the key to `false`: `faff merge-gate --local` run in the linked worktree at L3 with no stamp exits 1 with `refuse`, `committed_declaration.state` is `declared`, and the base branch does not move.",
+      "verified": "In a linked worktree added with git worktree add on the feature branch, with no overlay of its own, while the main checkout (main checked out) holds a git-ignored overlay setting the key to false and local config read in the linked worktree does not declare, faff merge-gate --local at L3 with no stamp exited 1 with refuse, state declared, and main did not move.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a linked worktree with no overlay of its own refuses when the main checkout's overlay says false"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On the pull-request path, an unstamped L3 merge with no local declaration refuses with `committed_declaration.state` `unreadable` when the pull request's base branch name is one git does not accept as a branch name, such as `release 1.0`, and when the response has no `baseRefName`.",
+      "verified": "On the pull-request path an unstamped L3 merge with no local declaration refused with exit 1 and state unreadable for base branch release 1.0, with no committed-read forge call and no merge, and for a response with no baseRefName (base_ref null, blocker names no base branch, no committed-read call). The two changed assertions in merge-gate-commissaire-verify (base release 1.0, and no baseRefName) expect exit 1, refuse and unreadable, and pass; since bada49e9 their test titles say so.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a base branch name of \"release 1.0\" reads as unreadable with no forge call for the committed read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a response with no baseRefName refuses with unreadable, and the blocker says the pull request named none"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-commissaire-verify.test.mjs::CLI merge-gate: a base branch outside the ref pattern refuses base-ref-invalid with no trust read; ungoverned, the committed declaration is unreadable and the merge refuses"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-commissaire-verify.test.mjs::CLI merge-gate: a PR response missing baseRefName (or headRefName under --delete-branch) exits 2 when governed; ungoverned, a missing baseRefName leaves the committed declaration unreadable and the merge refuses"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The committed read returns the state the table gives for each row that applies to the path, on the git-only path and on the pull-request path. An empty `.faff/config.yaml` committed at the base branch gives `not-declared` on both paths.",
+      "verified": "Each state-table row was observed on each path it applies to: 24 state rows through both the git-only and the pull-request reader (48 tests), 18 forge-fault cases (lookup, tree shape and truncation, .faff tree, blob content and size), rejected names on both paths, a missing name on both paths, slug and encoding checks, a git-only base that is not a local branch, and failed git-only tree and blob reads; all pass. An empty .faff/config.yaml gives not-declared on both paths.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:4",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/merge-gate-committed-declaration.test.mjs"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: an empty .faff/config.yaml gives not-declared"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: an empty .faff/config.yaml gives not-declared"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: .faff/config.yaml committed as a symlink to a file that declares gives unreadable"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: .faff/config.yaml committed as a symlink to a file that declares gives unreadable"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: .faff/config.yaml committed with mode 100755 gives declared"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: .faff/config.yaml committed with mode 100755 gives declared"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: a base that names no local branch is unreadable, even when a tag has that name"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: a failed tree listing is unreadable and no blob is read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: a failed config blob read is unreadable and the next config name is not tried"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: the root tree is marked truncated gives unreadable and stops there"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: the blob response has empty content and a size of 12 gives unreadable and stops there"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a missing base branch name reads as unreadable on both paths"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a repository slug that is missing or malformed reads as unreadable with no forge call"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The committed read uses `.faff/config.yaml` and falls back to root `.faffrc.yaml` only when the first is absent at the ref. With the declaration committed only in root `.faffrc.yaml`, the reported case still refuses with state `declared`.",
+      "verified": "A declaring .faff/config.yaml beside a silent root .faffrc.yaml gave declared; a silent .faff/config.yaml beside a declaring root .faffrc.yaml gave not-declared on both paths; a declaration only in root .faffrc.yaml gave declared on both paths; and the reported case with the declaration committed only in root .faffrc.yaml exited 1 with state declared.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the committed read uses .faff/config.yaml first and falls back to root .faffrc.yaml only when the first is absent"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a declaration committed only in root .faffrc.yaml still refuses the reported case"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: a silent .faff/config.yaml beside a declaring root .faffrc.yaml gives not-declared"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: a silent .faff/config.yaml beside a declaring root .faffrc.yaml gives not-declared"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: a declaration only in root .faffrc.yaml gives declared"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: a declaration only in root .faffrc.yaml gives declared"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A `.faffrc.yml` or a `.faffrc` committed at the base branch gives `unreadable` and a refusal, on the git-only path and on the pull-request path.",
+      "verified": "A .faffrc.yml or a .faffrc committed at the base branch gave unreadable and a refusal: on the git-only gate exit 1, refuse, detail naming the legacy file name and main unmoved; on the pull-request gate exit 1, unreadable and no merge. The reader rows give unreadable for both names on both paths.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only gate: a base branch with a legacy .faffrc.yml refuses even though local config says false"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request gate: a base branch with a legacy .faffrc.yml refuses even though local config says false"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only gate: a base branch with a legacy .faffrc refuses even though local config says false"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request gate: a base branch with a legacy .faffrc refuses even though local config says false"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: a root .faffrc.yml gives unreadable"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: a root .faffrc.yml gives unreadable"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: a root .faffrc gives unreadable"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: a root .faffrc gives unreadable"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On both paths, a base branch that commits `.faff` as a symlink to a directory whose `config.yaml` declares the run unattended gives `unreadable`, and an unstamped L3 merge whose local config sets the key to `false` refuses. A `.faff` committed as a submodule also gives `unreadable`, a `.faff` committed as a plain file beside a root `.faffrc.yaml` that declares gives `declared`, and a `.faff` directory that holds no `config.yaml` gives `not-declared`.",
+      "verified": "On both paths: .faff committed as a symlink to a directory whose config.yaml declares gave unreadable, and the gate refused an unstamped L3 merge whose local config sets the key to false; .faff as a submodule gave unreadable; .faff as a plain file beside a declaring root .faffrc.yaml gave declared; a .faff directory with no config.yaml gave not-declared.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: .faff committed as a symlink to a directory whose config.yaml declares gives unreadable"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: .faff committed as a symlink to a directory whose config.yaml declares gives unreadable"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only gate: a base branch with .faff committed as a symlink refuses even though local config says false"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request gate: a base branch with .faff committed as a symlink refuses even though local config says false"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: .faff committed as a submodule gives unreadable"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: .faff committed as a submodule gives unreadable"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: .faff committed as a plain file beside a declaring root .faffrc.yaml gives declared"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: .faff committed as a plain file beside a declaring root .faffrc.yaml gives declared"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: a .faff directory that holds no config.yaml gives not-declared"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: a .faff directory that holds no config.yaml gives not-declared"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The committed read ignores an overlay committed at the ref and treats `autonomous.sentry_acting: true` as a declaration.",
+      "verified": "A committed .faff/config.local.yaml that declares, with no config.yaml beside it, gave not-declared on both paths, so a committed overlay is ignored; a base config with autonomous.sentry_acting: true gave declared on both paths.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: a committed overlay that declares, beside no config.yaml gives not-declared"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: a committed overlay that declares, beside no config.yaml gives not-declared"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: the legacy sentry_acting alias gives declared"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: the legacy sentry_acting alias gives declared"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On the pull-request path, a branch lookup that fails or returns another ref or an object that is not a commit, a tree in the wrong shape or marked truncated, a failed `.faff` tree read, and a blobs response with no `content` string or with an empty `content` and a `size` other than 0, such as 12, each give `unreadable`.",
+      "verified": "On the pull-request path each listed response gave unreadable and the read stopped there: a failed branch lookup, a lookup returning another ref, an object that is not a commit, a root tree that is not a list, has no truncated flag or has an entry with no mode, a truncated root or .faff tree, a failed .faff tree read, and a blobs response with no content, with empty content and size 12, and with empty content and no size.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: the branch lookup fails gives unreadable and stops there"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: the branch lookup returns another ref gives unreadable and stops there"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: the branch lookup returns an object that is not a commit gives unreadable and stops there"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: the root tree is not a list gives unreadable and stops there"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: the root tree is marked truncated gives unreadable and stops there"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: the root tree has no truncated flag gives unreadable and stops there"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: a root tree entry has no mode gives unreadable and stops there"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: the .faff tree read fails gives unreadable and stops there"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: the .faff tree is marked truncated gives unreadable and stops there"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: the blob response has no content gives unreadable and stops there"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: the blob response has empty content and a size of 12 gives unreadable and stops there"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::pull-request read: the blob response has empty content and no size gives unreadable and stops there"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On the pull-request path with a stubbed `gh`, base branch names `release+1`, `fix/#1`, `50%`, `x&y` and `x{branch}` reach the stub's log as exactly `repos/owner/repo/git/ref/heads/` followed by `release%2B1`, `fix/%231`, `50%25`, `x%26y` and `x%7Bbranch%7D`. For each, with a stubbed tree that holds no config file, an ungoverned unstamped L3 merge with no local declaration returns `merge-ok`, with `committed_declaration.state` `not-declared` and `base_ref` the name as served.",
+      "verified": "With a stubbed gh, base names release+1, fix/#1, 50%, x&y and x{branch} reached the stub's log as exactly repos/owner/repo/git/ref/heads/ followed by release%2B1, fix/%231, 50%25, x%26y and x%7Bbranch%7D, one lookup each; for each, with a stubbed tree holding no config file, an ungoverned unstamped L3 merge with no local declaration exited 0 and merged, with committed_declaration {state: not-declared, base_ref: the name as served, source: remote-base}.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the branch lookup for release+1 reaches the forge as release%2B1, and an ungoverned merge into it goes ahead"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the branch lookup for fix/#1 reaches the forge as fix/%231, and an ungoverned merge into it goes ahead"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the branch lookup for 50% reaches the forge as 50%25, and an ungoverned merge into it goes ahead"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the branch lookup for x&y reaches the forge as x%26y, and an ungoverned merge into it goes ahead"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the branch lookup for x{branch} reaches the forge as x%7Bbranch%7D, and an ungoverned merge into it goes ahead"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On the pull-request path, a base branch named `release+1` whose stubbed tree commits `.faff/config.yaml` with `autonomous.unattended: true` gives `declared`: an unstamped L3 merge with no local declaration refuses, the new blocker line follows the integrity blocker and names `release+1`, and the stub records no `pr merge` call.",
+      "verified": "Base branch release+1 whose stubbed tree commits .faff/config.yaml with autonomous.unattended: true: exit 1, state declared, base_ref release+1, the line after the integrity blocker names release+1, and the stub recorded no pr merge call.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a base branch named release+1 whose tree declares the run unattended refuses and names the branch"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On the pull-request path, base branch names git does not accept, `release 1.0`, `main~1`, `a..b`, `../x`, `a/./b`, `a?b` and `a\\b`, each give `unreadable`, and the stub's log holds no `git/ref`, `git/trees` or `git/blobs` call. A name holding a NUL character or an unpaired surrogate, which only a malformed response can carry, gives `unreadable` the same way, with no uncaught error. A name git accepts that spells encoded dots, `%2e%2e/heads/main`, reaches the stub as exactly one branch lookup, `repos/owner/repo/git/ref/heads/%252e%252e/heads/main`. The reader's encoding step, called directly with `../x`, `a/./b`, `a//b` and `/a`, returns `unreadable` without encoding them, whatever `git check-ref-format` would answer.",
+      "verified": "Base names release 1.0, main~1, a..b, ../x, a/./b, a?b and a\\b each gave unreadable with no git/ref, git/trees or git/blobs call and no merge; names with a NUL and with an unpaired surrogate did the same with no TypeError, URIError or ERR_INVALID_ARG on stderr; %2e%2e/heads/main reached the stub as exactly one lookup, repos/owner/repo/git/ref/heads/%252e%252e/heads/main; the encoding step called directly refused ../x, a/./b, a//b and /a without encoding them.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a base branch name of \"release 1.0\" reads as unreadable with no forge call for the committed read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a base branch name of \"main~1\" reads as unreadable with no forge call for the committed read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a base branch name of \"a..b\" reads as unreadable with no forge call for the committed read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a base branch name of \"../x\" reads as unreadable with no forge call for the committed read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a base branch name of \"a/./b\" reads as unreadable with no forge call for the committed read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a base branch name of \"a?b\" reads as unreadable with no forge call for the committed read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a base branch name of \"a\\\\b\" reads as unreadable with no forge call for the committed read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a base branch name of \"a\\u0000b\" reads as unreadable with no forge call for the committed read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a base branch name of \"a\\ud800b\" reads as unreadable with no forge call for the committed read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the branch lookup for %2e%2e/heads/main reaches the forge as %252e%252e/heads/main, and an ungoverned merge into it goes ahead"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the encoding step refuses empty, dot and dot-dot parts without encoding them"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On the pull-request path, a governed, unstamped L3 run with no local declaration into a base branch named `release+1` refuses with `Commissaire merge grant refused: base-ref-invalid`, makes no trust file call, and carries `committed_declaration` with the state its stubbed tree calls for.",
+      "verified": "A governed, unstamped L3 run with no local declaration into release+1 exited 1 with the blocker Commissaire merge grant refused: base-ref-invalid, made no trust file call, did not merge, and carried committed_declaration with base_ref release+1 and state declared for a declaring stubbed tree and not-declared for an empty one.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a governed unstamped L3 run into release+1 refuses on the grant, reads no trust file, and still reports the committed read"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On the git-only path, a local branch named `release+1` whose committed config declares the run unattended gives `declared`, and a `--base` that `git check-ref-format` rejects as `refs/heads/<base>`, such as `main@{1}` or `main~1`, gives `unreadable` with no read of the object store.",
+      "verified": "On the git-only path a local branch release+1 whose committed config declares gave declared (gate exit 1, the line after the integrity blocker names release+1). --base main@{1} and main~1 gave unreadable, and a git wrapper on PATH logged only the two check-ref-format calls, so nothing in the object store was read; the gate with --base main~1 refused with state unreadable.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a local branch named release+1 whose committed config declares the run unattended reads as declared"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only: a --base that git does not accept is unreadable and nothing in the object store is read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a --base that git does not accept as a branch name reads as unreadable and refuses"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On the git-only path, with `refs/heads/main` committing the declaration and a local tag named `main` on an older commit that has no config file, the reported case still refuses with state `declared`.",
+      "verified": "With refs/heads/main committing the declaration and a local tag main on an older commit with no config file (the bare name main reads the tag), the reported case exited 1 with state declared.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a local tag with the same name as the base branch cannot stand in for it"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On the git-only path, with a replace ref (`git replace`) that swaps main's committed config blob for one that sets the key to `false`, and separately with one over main's root tree and one over main's commit, the reported case still refuses with state `declared`.",
+      "verified": "With replace refs over main's config blob, over main's root tree and over main's commit, each swapping in a config that sets the key to false (git show without --no-replace-objects reads false), the reported case exited 1 with state declared each time and main did not move.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a replace ref over the base branch's blob cannot hide the declaration"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a replace ref over the base branch's tree cannot hide the declaration"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a replace ref over the base branch's commit cannot hide the declaration"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Called with `cwd` set to a subdirectory of the declared repository, the git-only read returns `declared`.",
+      "verified": "readCommittedDeclaration on the git-only path with cwd set to nested/deeper inside the declared repository returned {state: declared, base_ref: main, source: local-ref}.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:17",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::called from a subdirectory of the repository, the git-only read still finds the committed config"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "After a committed read, the result `--json` prints carries `committed_declaration` with `state`, `base_ref` and `source`. A `declared` or `unreadable` state adds one blocker line to each blocker list that holds the integrity blocker, holding the state and `base_ref` as the result gives them, or `no base branch` when `base_ref` is null; run without `--json`, the gate prints that line among its blockers. On the floor decision the line follows the last blocker `decideFloor` returns, including when the AC and review legs also fail; in `alreadyMergedReconcile` it follows the integrity reason; it never comes before the integrity blocker. On the git-only path a human override of such a refusal, run in-process with `process.stdin.isTTY` set as `merge-gate-selftest.js` line 626 does, writes that list, the line included, to `merge-gate-override.json`. The git-only already-merged shortcut (`merge-gate-local.js` lines 223 to 226) and base-moved refusal (line 230) hold no integrity blocker: their results gain `committed_declaration` and no blocker line.",
+      "verified": "--json results carry committed_declaration with state, base_ref and source. A declared or unreadable read added one blocker line directly after the integrity blocker, holding the state (committed_declaration: declared or unreadable) and base_ref, or no base branch when base_ref is null. Without --json the gate printed the line among its blockers. With the AC and review records removed the line was last, after the integrity blocker. In alreadyMergedReconcile it came directly after the integrity reason. A git-only human override run in process with process.stdin.isTTY set wrote merge-gate-override.json with the line after the integrity blocker. The git-only already-merged shortcut kept blockers [] and the base-moved refusal kept only its own blocker, both with committed_declaration. A base branch name holding C1 control characters was looked up encoded, and base_ref and the line carried the name with those characters removed.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:18",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::reported case: a git-ignored overlay that sets the key to false no longer lets an unstamped L3 merge through"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::human output prints the committed-declaration blocker among the other blockers"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the blocker line follows the last blocker the floor decision returns, even when other legs also fail"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a human override of the refusal records the whole blocker list, the committed-declaration line included"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the already-merged shortcut keeps its verdict and record, and reports the committed read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the base-moved refusal lists only its own blocker, and reports the committed read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::an already-merged pull request whose base branch declares refuses, writes no merge record, and says why"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a response with no baseRefName refuses with unreadable, and the blocker says the pull request named none"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a base branch name holding C1 control characters is looked up encoded and never echoed raw"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`committed_declaration` has a `detail` field only when the state is `unreadable`. It is one line of at most 200 characters that names the step that failed and copies no command output: with a stubbed `gh` that writes a marker string to stderr on a failed call, `detail` does not contain the marker.",
+      "verified": "With a stubbed gh writing a marker string to stderr on the failed branch lookup, detail was one line of at most 200 characters naming the branch lookup, did not contain the marker, and the marker was not in stdout; a declared read had no detail; every state row checks that detail is present only for unreadable; git-only failed reads carry only the exit status, none of the command's stderr.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:19",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the reader copies no command output into detail, which is one short line and only there when unreadable"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: a failed tree listing is unreadable and no blob is read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a caller that throws reads as unreadable instead of escaping"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A failed read of `.faff/config.yaml` at a base branch that also holds root `.faffrc.yaml` gives `unreadable`.",
+      "verified": "On the pull-request path a failed blob read of .faff/config.yaml beside a declaring root .faffrc.yaml gave unreadable after four calls, with no fall-through; on the git-only path a failed cat-file of .faff/config.yaml beside a declaring root .faffrc.yaml gave unreadable with exactly one cat-file call.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:20",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a failed read of .faff/config.yaml gives unreadable even when root .faffrc.yaml is present"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::git-only read: a failed config blob read is unreadable and the next config name is not tried"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`resolveUnattended(level, cfg)` and `resolveIntegrity(runDir, issue, level, digestVerify, cfg)` keep their signatures, and `loadConfig` is unchanged.",
+      "verified": "resolveUnattended.length is 2 and resolveIntegrity.length is 5; the build leaves config.js unchanged (empty diff from bebff549), and its merge-gate-floor.js diff touches only a require and alreadyMergedReconcile, so neither function changes; loadConfig still merges the overlay over the base file.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:21",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::resolveUnattended, resolveIntegrity and loadConfig keep their signatures"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff --stat bebff549 93706dbd -- plugin/skills/faff/bin/lib/config.js"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff bebff549 93706dbd -- plugin/skills/faff/bin/lib/merge-gate-floor.js"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "In the declared repository with no overlay, `faff merge-gate --local` at L3 with no stamp refuses with state `declared` after an uncommitted edit of the tracked file to `false`, and after a feature-branch commit that sets `false`.",
+      "verified": "In the declared repository with no overlay, faff merge-gate --local at L3 with no stamp exited 1 with refuse and state declared after an uncommitted edit of .faff/config.yaml to false, and after a feature-branch commit setting false; main did not move.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:22",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::an uncommitted edit of the tracked config file that sets the key to false refuses the same way"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a commit on the branch being merged that sets the key to false refuses the same way"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "With the declaration committed on the base branch and a clean custody stamp supplied, the merge returns `merge-ok` with integrity `custody-trusted` whatever the overlay says.",
+      "verified": "With the declaration committed on main and a clean custody verdict passed with --custody-verdict and --custody-verdict-sha256, the gate exited 0 with merge-ok, integrity custody-trusted and no committed_declaration, and main reached the feature tip, with the overlay set to false (committed tests) and to true (graft check).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:23",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a clean custody stamp still merges whatever the overlay says, and no committed read happens"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the integration smoke test: refuse, refuse with the committed cause, then merge on a clean custody stamp"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check, kept with the run's work files; compares with the base commit's CLI)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "In a repository like the declared one whose main commits no declaration, with `autonomous.unattended: true` in local config only, `faff merge-gate --local` at L3 with no stamp refuses with the integrity blocker and the result has no `committed_declaration` field.",
+      "verified": "In a declared-style repository whose main commits no declaration, with autonomous.unattended: true in the overlay only, faff merge-gate --local at L3 with no stamp exited 1 with refuse, the integrity blocker was present, and the result had no committed_declaration field.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:24",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a declaration that exists only in local config still refuses, with no committed read in the result"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "With the declaration committed on the base branch and no stamp, an anchor that says L2 or L4 causes no committed read and no `committed_declaration` field, and the result is the one the same command gives on the commit the build starts from.",
+      "verified": "With the declaration committed on main and no stamp: git-only, an L2 anchor merged and an L4 anchor refused with the integrity blocker at L4, neither result carrying committed_declaration; pull-request, no committed-read call at L2 or L4. The same L2 and L4 fixtures run through the base commit's CLI (7c61d7d1, whose merge-gate modules are byte-identical to bebff549) gave the same exit code, result and merge record.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:25",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::an anchor at L2 or L4 causes no committed read, and the result carries no committed_declaration"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::no committed read happens when local config already declares, the level is not L3, or a custody stamp covers the run"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check, kept with the run's work files; compares with the base commit's CLI)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "With no declaration in local config or at the base branch, an L3 merge with passing records and no stamp returns `merge-ok` and `committed_declaration.state` is `not-declared`.",
+      "verified": "With no declaration in local config or at the base branch: git-only exit 0, merge-ok, merged, committed_declaration {not-declared, main, local-ref}; pull-request exit 0, merge-ok, {not-declared, main, remote-base}, two forge calls. The git-only result and merge record match the base commit's CLI apart from the added committed_declaration.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:26",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a base branch that declares nothing leaves an unstamped L3 merge as it was and reports not-declared"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a base branch with no config file leaves the merge as it was, and says not-declared"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check, kept with the run's work files; compares with the base commit's CLI)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On the pull-request path with a stubbed `gh`: a base branch that declares gives `refuse` and the stub records no `pr merge` call. A base branch with no config file gives the verdict the suite expects today. A failed branch lookup gives `refuse` with state `unreadable`.",
+      "verified": "Pull-request path with a stubbed gh: a declaring base branch gave refuse and no pr merge call; a base branch with no config file gave merge-ok and merged, the same exit code, verdict, blockers and merge as the base commit's CLI with the same stub; a failed branch lookup gave exit 1, refuse, state unreadable and nothing merged.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:27",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a base branch that declares refuses the merge, names the base branch and calls no merge"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a base branch with no config file leaves the merge as it was, and says not-declared"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a failed branch lookup refuses with unreadable and merges nothing"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check, kept with the run's work files; compares with the base commit's CLI)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On the pull-request path, an unstamped L3 merge with no local declaration into a base branch that declares refuses with the integrity blocker and no `pr merge` call when the stubbed `gh` writes a valid `lane-boundary.json` (as `seedLaneBoundary` in `test/merge-gate-controlflow.test.mjs` does) into the run directory on the branch lookup, and when it writes a malformed one there.",
+      "verified": "With the stubbed gh writing a valid lane-boundary.json, and then a malformed one, into the run directory when the branch lookup arrives, an unstamped L3 merge with no local declaration into a declaring base exited 1 both times with the integrity blocker, state declared and no pr merge call; the file existed afterwards.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:28",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a lane-boundary.json written while the branch lookup runs does not relax a declared read"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On the pull-request path, with a base branch whose tree holds `.faff/config.yaml`, the stub's call log shows exactly four committed-read calls, in this order: the lookup of `git/ref/heads/` and the encoded base branch name, the root tree, the `.faff` tree and the blob. It shows no committed-read call when the local config already declares the run unattended or the anchor level is not L3.",
+      "verified": "For a base whose tree holds .faff/config.yaml the stub's log showed exactly four committed-read calls in order: git/ref/heads/main, git/trees/ at the commit id, git/trees/ at the .faff tree id, git/blobs/ at the blob id. No committed-read call happened when local config already declared or at L2 or L4.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:29",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the committed read makes exactly four forge calls, in order"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::no committed read happens when local config already declares, the level is not L3, or a custody stamp covers the run"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "With `autonomous.runner_github_token_env` configured, that variable set and a base branch whose tree holds `.faff/config.yaml`, the stub logs the four committed-read calls, and each of them receives that token as `GH_TOKEN`: the digest the stub logs for each call is the token's SHA-256 digest, and the log holds no token value.",
+      "verified": "With autonomous.runner_github_token_env naming RUNNER_TOKEN_FOR_THE_TEST and that variable set, the four committed-read calls each received the token as GH_TOKEN: the stub logged the token's SHA-256 digest for each, and neither calls.log nor tokens.log contains the token.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:30",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::every committed-read call uses the configured runner credential, and the stub logs only its digest"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On the pull-request path, a stubbed root tree response of 2 MiB, larger than Node's default buffer, is read and gives the state its entries call for, not `unreadable`.",
+      "verified": "A stubbed root tree response of more than 2 MiB was read, directly and through the gate, and gave declared from its entries, not unreadable.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:31",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a stubbed root tree larger than Node's default buffer is read and gives the state its entries call for"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`parseConfigTextStrict` returns and throws as `parseConfigMapStrict` does for a file holding the same text, for a mapping, an empty or comment-only text and a YAML sequence, and the new module's source names none of `writeFileSync`, `mkdtempSync` and `tmpdir`, calls `declaredUnattendedFromConfig`, and names neither `sentry_acting` nor `autonomous.unattended`.",
+      "verified": "For a mapping, empty text, comment-only text, a YAML sequence and a scalar, parseConfigTextStrict returned or threw exactly as parseConfigMapStrict did on a file holding the same text; the .ts and .js sources of the new module name none of writeFileSync, mkdtempSync, tmpdir, sentry_acting or autonomous.unattended, and call declaredUnattendedFromConfig.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:32",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::parseConfigTextStrict returns and throws as parseConfigMapStrict does for the same text"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the reader's source parses in process, uses the shared declaration test and names no config key"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Each reader forge call passes `runGh` the options `timeout: 60000` and `maxBuffer: 16777216` (16 MiB): the `runGh` double records both on all four calls of a resolution that reads `.faff/config.yaml`. A call that comes back with no exit status, as a timed-out call does, gives `unreadable`: with a stubbed `gh` that is ended by `SIGTERM` during the branch lookup, the state is `unreadable` and the stub's log holds no `git/trees` or `git/blobs` call.",
+      "verified": "A gh caller double recorded {timeout: 60000, maxBuffer: 16777216} on all four calls of a resolution that reads .faff/config.yaml; a result with no exit status and ETIMEDOUT gave unreadable (detail: timed out); a stub ended by SIGTERM during the branch lookup gave unreadable with one forge call and no tree or blob call, directly and through the gate.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:33",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the reader gives every forge call a 60 second timeout and a 16 MiB buffer"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a call that comes back with no exit status reads as unreadable, whether it timed out or was ended by a signal"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a call ended by SIGTERM during the branch lookup refuses with unreadable and makes no tree or blob call"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On the git-only path an already-merged branch gets the verdict and merge record it gets on the commit the build starts from, whatever the committed declaration says, and its result carries `committed_declaration` whenever the committed read ran.",
+      "verified": "With main already at the feature tip and the base declaring, the git-only gate exited 0 with merge-ok, merged true, note already merged, blockers [] and committed_declaration declared, and wrote its merge record; the base commit's CLI on the same fixture gave the same result and the same merge record apart from committed_declaration and times.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:34",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the already-merged shortcut keeps its verdict and record, and reports the committed read"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check, kept with the run's work files; compares with the base commit's CLI)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On the pull-request path, an already-merged pull request with no stamp and no local declaration, whose base branch declares the run unattended, returns `refuse` with `merged: true` and writes no `merge-record.json`. Its blockers hold the new line directly after the integrity reason, and its result carries `committed_declaration`.",
+      "verified": "An already-merged pull request with no stamp and no local declaration whose base declares exited 1 with refuse, merged true, the new line directly after the integrity reason and last, committed_declaration declared, no merge-record.json and no merge call; with the base branch gone the same held with state unreadable.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:35",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::an already-merged pull request whose base branch declares refuses, writes no merge record, and says why"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::an already-merged pull request whose base branch no longer exists reads as unreadable, refuses and writes no merge record"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "When main commits a base config that is a YAML sequence and the feature branch replaces it with a valid mapping that declares nothing, `faff merge-gate --local` at L3 with no stamp refuses with state `unreadable`, with and without `FAFF_CONFIG_BASE_LENIENT=1`.",
+      "verified": "Main commits a base config that is a YAML sequence and the feature branch replaces it with a valid mapping that declares nothing: faff merge-gate --local at L3 with no stamp exited 1 with state unreadable and detail does not parse to a mapping, with and without FAFF_CONFIG_BASE_LENIENT=1; main did not move.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:36",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::a base config that is a YAML sequence reads as unreadable with and without the lenient base switch"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff regions check` passes with `bin/lib/merge-gate-declaration.ts` in the `include` array of `plugin/skills/faff/tsconfig.json`, `test/build-manifest.test.mjs` passes against the regenerated `plugin/skills/faff/build-manifest.json`, and `readMergeGateSources` in `test/helpers/merge-gate-modules.mjs` returns the new module's source, so the guards in `test/faff-1213-runner-gh-identity.test.mjs`, `test/injection-probes.test.mjs` and `test/merge-gate-commissaire-verify.test.mjs` read it.",
+      "verified": "faff regions check passed (ladder rung and test) with bin/lib/merge-gate-declaration.ts in the tsconfig include array; test/build-manifest.test.mjs passed against the committed manifest; readMergeGateSources returns merge-gate-declaration.js, and the three guards that read it (faff-1213-runner-gh-identity, injection-probes, merge-gate-commissaire-verify) passed.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:37",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the new module is on the roster, in the TypeScript build lists, and faff regions check passes"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions check"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-manifest.test.mjs::the committed manifest equals the one computed from the tree, byte for byte"
+        },
+        {
+          "kind": "test",
+          "locator": "test/check-no-boundary-cast.test.mjs::S3: realSources() lists the tsconfig include entries"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1213-runner-gh-identity.test.mjs::conformance: no bare spawnSync(\"gh\" remains outside runGh across the 9-site surface; ghJson delegates to runGh"
+        },
+        {
+          "kind": "test",
+          "locator": "test/injection-probes.test.mjs::P-S1-b [S1/blocked-by-construction]: merge-gate reads no spec content — the carve-out's sandbox grant has no merge-decision path"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-commissaire-verify.test.mjs::the merge-gate modules no longer require ./commissaire and read nothing under commissaire/producer or governor"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`docs/guide/configuration.md` (\"Which value wins\") and `docs/guide/unattended.md` (\"When nobody is watching\") each say that the merge gate keeps `autonomous.unattended: true` against local config only when the declaration is committed on the base branch, that a declaration added locally or at job time can still be undone by a local file, and that a local `true` still counts.",
+      "verified": "docs/guide/configuration.md under Which value wins and docs/guide/unattended.md under When nobody is watching each say that the merge gate keeps the declaration against local config only when it is committed on the base branch, that a declaration added in a local file or at job time can still be undone by a local file, and that a local true still counts.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:38",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::both guides say the merge gate keeps a declaration committed on the base branch against local config"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff bebff549 93706dbd -- docs/guide/configuration.md docs/guide/unattended.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/merge-gate-committed-declaration.test.mjs` exists, covers the items above and the edge cases that name a state, uses hermetic fixtures (no network, no real forge) and passes under `node --test`.",
+      "verified": "test/merge-gate-committed-declaration.test.mjs exists and passes under node --test in the container: 153 tests, 153 pass. It covers the items above and the HOW edge cases that name a state, including the four cases grading found missing, added in 69721222, and base branch names holding C1 control characters, added in 93706dbd. Its fixtures are temporary git repositories and the stub gh on PATH, with no network and no real forge.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:39",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/merge-gate-committed-declaration.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The existing suites under `test/` pass under `node --test`. Edits to existing test files are limited to the `gh` stubs in `test/helpers/stub-gh.mjs`, `test/merge-gate-controlflow.test.mjs` and `test/faff-1475-ac-floor.test.mjs`, the new module's entry in `test/helpers/merge-gate-modules.mjs`, the new module's name in the `realSources()` list that `test/check-no-boundary-cast.test.mjs` asserts at line 74, and two intended changes in `test/merge-gate-commissaire-verify.test.mjs`: the assertions on `r2.code` (line 470, base branch `release 1.0`) and `r3.code` (line 514, no `baseRefName`) expect exit 1, verdict `refuse` and state `unreadable` instead of exit 0.",
+      "verified": "The full unit command passed in the gate ladder on 93706dbd (all 495 files). Edits to existing test files are limited to test/helpers/stub-gh.mjs, test/merge-gate-controlflow.test.mjs and test/faff-1475-ac-floor.test.mjs (stub arms, and a parseable pull request URL), one entry in test/helpers/merge-gate-modules.mjs, the new name in the realSources list of test/check-no-boundary-cast.test.mjs, and the r2 and r3 assertions in test/merge-gate-commissaire-verify.test.mjs, which now expect exit 1, refuse and unreadable; review round 1 also changed the titles of those two tests to say so (bada49e9), with no other edit.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1490#done:40",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff --stat bebff549 93706dbd -- test/"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

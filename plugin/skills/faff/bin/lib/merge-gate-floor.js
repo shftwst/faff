@@ -15,6 +15,7 @@ const { buildProgressPath } = require("./effects");
 const { sha256: custodyHashBytes } = require("./integrity-digest");
 const { classifyCiObservation } = require("./merge-gate-classify");
 const { runGh, resolveRunnerIdentityMemoised, ghJson, headCheckRuns } = require("./merge-gate-gh");
+const { committedDeclarationBlockers, committedDeclarationField } = require("./merge-gate-declaration"); // FAFF-1490
 
 // Impure git helper mirroring ghJson's shape: run `git <args>` in cwd.
 function gitRun(cwd, args, timeout = 15000) {
@@ -143,11 +144,12 @@ function alreadyMergedReconcile(emit, runDir, issue, pr, headSha, level, integri
   if (holdoutLeg.holdout_posture === "strict" && holdoutLeg.holdout !== "meets-spec") reasons.push(`holdout guarantee (strict): ${holdoutLeg.holdout}`);
   if (integrity.state === "violated") reasons.push("corrective-artifact integrity violated");
   if (integrity.state === "unasserted-refuse") reasons.push(`corrective-artifact integrity unasserted at ${level}`);
+  reasons.push(...committedDeclarationBlockers(integrity)); // FAFF-1490: the line that follows the integrity reason
   if (reasons.length === 0) {
     writeMergeRecord(runDir, issue, pr, headSha, integrity.display, undefined, undefined, undefined, acFloor.called_out, landing);
-    return emit({ verdict: "merge-ok", merged: true, blockers: [], ci_state: "not-observed-already-merged", head_sha: headSha, integrity: integrity.display, ac_called_out: acFloor.called_out, note: "already merged" }, 0);
+    return emit({ verdict: "merge-ok", merged: true, blockers: [], ci_state: "not-observed-already-merged", head_sha: headSha, integrity: integrity.display, ac_called_out: acFloor.called_out, note: "already merged", ...committedDeclarationField(integrity) }, 0);
   }
-  return emit({ verdict: "refuse", merged: true, blockers: reasons, ci_state: "not-observed-already-merged", head_sha: headSha, integrity: integrity.display, ac_called_out: [], note: "already merged but merge-floor not satisfied — no success evidence written" }, 1);
+  return emit({ verdict: "refuse", merged: true, blockers: reasons, ci_state: "not-observed-already-merged", head_sha: headSha, integrity: integrity.display, ac_called_out: [], note: "already merged but merge-floor not satisfied — no success evidence written", ...committedDeclarationField(integrity) }, 1);
 }
 
 // Observe CI for the head sha authoritatively (head-sha check-runs + legacy status). A zero head-sha

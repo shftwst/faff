@@ -68,6 +68,11 @@ case "$1" in
         exit 0 ;;
     esac ;;
   api)
+    # FAFF-1490: the committed read of the base branch's config: the branch resolves and holds no config file.
+    case "$2" in
+      */git/ref/heads/*) printf '{"ref":"refs/heads/main","object":{"type":"commit","sha":"1111111111111111111111111111111111111111"}}'; exit 0 ;;
+      */git/trees/*)     printf '{"sha":"2222222222222222222222222222222222222222","tree":[],"truncated":false}'; exit 0 ;;
+    esac
     if [ "$2" = "-I" ]; then
       case "$*" in
         *contents*)

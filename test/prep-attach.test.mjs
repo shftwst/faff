@@ -182,6 +182,34 @@ test("both bundled producers stage the same capped rating in every retained copy
   }
 });
 
+test("CRLF examples cannot supply or override a fresh readiness block", t => {
+  const block = reviewedBlock("high", ["major", "major", "major"]);
+  const example = ["~~~~markdown", "confidence: low", "build-tier: example", block, "~~~~"].join("\n");
+  for (const live of [true, false]) {
+    const text = spec({ block: live ? block : null, body: [example] }).replaceAll("\n", "\r\n");
+    const f = fixture({ text });
+    t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+    const out = stage(f, ["--fresh"]).json();
+    if (!live) {
+      assert.equal(out.token, "errored");
+      assert.match(out.reason, /requires self_review/);
+      assert.equal(readFileSync(f.specFile, "utf8"), text);
+      continue;
+    }
+    assert.deepEqual([out.token, out.confidence], ["ready-to-post", "medium"]);
+    const staged = readFileSync(f.specFile, "utf8");
+    assert.ok(staged.includes(example.replaceAll("\n", "\r\n")));
+    assert.equal(prepAttach.readinessBlocks(staged).length, 1);
+    assert.equal(sha(staged), out.spec_sha256);
+    assert.equal(stage(f, ["--fresh"]).json().spec_sha256, out.spec_sha256);
+  }
+});
+
+test("mixed endings keep an example fenced until its matching delimiter", () => {
+  const lines = ["````markdown\r", "```", "confidence: low\r", "~~~~\r", "```` \r", "confidence: high"];
+  assert.deepEqual(prepAttach.fenceMask(lines), [true, true, true, true, true, false]);
+});
+
 test("fresh bundled review requires evidence, while older, narrowed and custom specs retain their rating", () => {
   for (const producer of ["faffter-noon-spec", "faffter-dark-nlspec"]) {
     const f = fixture({ producer });

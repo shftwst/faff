@@ -309,11 +309,11 @@ function cmdMerge(args) {
 }
 // Confirm a replay against the live target and its signed authorization before
 // recording an observation. A local merge record alone cannot identify the base.
-function checkLandingReplay(runDir, issue, pr, base, branch, recordSha) {
+function resolveLanding(runDir, issue, pr, base, branch, recordSha) {
     const cwd = process.cwd();
     const target = pr === null ? resolveLocalTarget(base, branch, cwd) : resolvePrTarget(pr, true, cwd);
     if (!target.merged && recordSha === null)
-        return false;
+        return { replay: false, head: target.head };
     if (!target.merged || target.headSha !== recordSha) {
         throw new Error("merge record and live target disagree or receipt missing; reconcile before continuing");
     }
@@ -326,6 +326,6 @@ function checkLandingReplay(runDir, issue, pr, base, branch, recordSha) {
             }
         }
     }
-    return true;
+    return { replay: true, head: target.head };
 }
-module.exports = { checkLandingReplay, cmdMerge, deriveGrantInputs, grantRecordsInputs, producerRecordCovers };
+module.exports = { resolveLanding, cmdMerge, deriveGrantInputs, grantRecordsInputs, producerRecordCovers };

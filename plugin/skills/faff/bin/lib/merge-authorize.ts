@@ -323,10 +323,10 @@ function cmdMerge(args: string[]): number {
 
 // Confirm a replay against the live target and its signed authorization before
 // recording an observation. A local merge record alone cannot identify the base.
-function checkLandingReplay(runDir: string, issue: string, pr: string | null, base: string | null, branch: string | null, recordSha: string | null): boolean {
+function resolveLanding(runDir: string, issue: string, pr: string | null, base: string | null, branch: string | null, recordSha: string | null): { replay: boolean; head: string | null } {
   const cwd = process.cwd();
   const target = pr === null ? resolveLocalTarget(base, branch, cwd) : resolvePrTarget(pr, true, cwd);
-  if (!target.merged && recordSha === null) return false;
+  if (!target.merged && recordSha === null) return { replay: false, head: target.head };
   if (!target.merged || target.headSha !== recordSha) {
     throw new Error("merge record and live target disagree or receipt missing; reconcile before continuing");
   }
@@ -339,7 +339,7 @@ function checkLandingReplay(runDir: string, issue: string, pr: string | null, ba
       }
     }
   }
-  return true;
+  return { replay: true, head: target.head };
 }
 
-module.exports = { checkLandingReplay, cmdMerge, deriveGrantInputs, grantRecordsInputs, producerRecordCovers };
+module.exports = { resolveLanding, cmdMerge, deriveGrantInputs, grantRecordsInputs, producerRecordCovers };

@@ -20,13 +20,14 @@ function fixture(t, target = ["--pr", "17"]) {
   return { args: ["--execute", "--issue", issue, "--run-dir", dir, "--level", "L3", ...target], unit };
 }
 
-function simulate(fix, overrides = {}) {
+function simulate(fix, overrides = {}, live = { replay: false, head: "feature/KIT-17" }) {
   const calls = [];
   function run(args, input) {
     const verb = args[0] === "merge" || args[1] === "delivery-receipt" ? args.slice(0, 2).join(" ") : args[0];
     calls.push({ verb, args });
     if (overrides[verb]) return overrides[verb];
     switch (verb) {
+      case "pr": return ok({ status: "clear", branch: live.head });
       case "merge authorize": return ok({ governed: true, written: true, effects: [] });
       case "merge-gate":
         writeFileSync(path.join(fix.unit, "merge-record.json"), JSON.stringify({
@@ -42,7 +43,7 @@ function simulate(fix, overrides = {}) {
       default: assert.fail("Unexpected landing subprocess " + args.join(" "));
     }
   }
-  const result = runBuiltinLanding(fix.args, run, () => false);
+  const result = runBuiltinLanding(fix.args, run, () => live);
   return { calls, result };
 }
 
@@ -64,7 +65,10 @@ for (const [name, target] of [
     const { calls, result } = simulate(fix);
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /"outcome":"shipped"/);
-    const entry = calls.filter(c => c.verb !== "merge-gate delivery-receipt");
+    const probes = calls.filter(c => c.verb === "pr");
+    assert.equal(probes.length, name === "PR" ? 1 : 0);
+    if (name === "PR") assert.deepEqual(calls[0].args, ["pr", "preflight", "--branch", "feature/KIT-17"]);
+    const entry = calls.filter(c => c.verb !== "merge-gate delivery-receipt" && c.verb !== "pr");
     assert.deepEqual(entry.map(c => c.verb), ["merge authorize", "merge-gate", "merge observe"]);
     for (const { args } of entry) {
       assert.equal(value(args, "--issue"), issue);
@@ -95,7 +99,7 @@ for (const status of [1, 2]) {
       "merge authorize": { status, stdout: "", stderr: "grant unavailable" },
     });
     assert.equal(result.status, status);
-    assert.deepEqual(calls.map(c => c.verb), ["merge authorize"]);
+    assert.deepEqual(calls.map(c => c.verb), ["pr", "merge authorize"]);
     assert.doesNotMatch(result.stdout, /"outcome":"shipped"/);
   });
 }
@@ -127,4 +131,43 @@ test("requires explicit execution before invoking any command", t => {
   const { result, calls } = simulate(fix);
   assert.equal(result.status, 2);
   assert.deepEqual(calls, []);
+});
+
+test("a confirmed preflight block returns the remedy without authorization, merge or observation", t => {
+  const cause = "not-ready:precondition:push — denied; remedy: grant branch access";
+  const { calls, result } = simulate(fixture(t), { pr: { ...ok({ status: "blocked", cause }), status: 1 } });
+  assert.deepEqual(calls.map(c => c.verb), ["pr"]);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /^pr preflight exit: 1/);
+  assert.deepEqual(JSON.parse(result.stdout.split("\n")[3]), { outcome: "not-ready", reason: cause, corroborated: false });
+});
+
+test("indeterminate push access leaves the merge decision to the normal interlock", t => {
+  const { result, calls } = simulate(fixture(t), { pr: ok({ status: "indeterminate" }) });
+  assert.equal(result.status, 0);
+  assert.deepEqual(calls.map(c => c.verb),
+    ["pr", "merge authorize", "merge-gate", "merge observe", "merge-gate delivery-receipt"]);
+});
+
+test("a PR preflight error or inconsistent answer cannot authorize a merge", t => {
+  for (const pr of [{ status: 2, stdout: "", stderr: "bad branch" }, { status: 0, stdout: "{", stderr: "" },
+    ok(null), ok({ status: "clear" }), ok({ status: "clear", branch: "other" }),
+    ok({ status: "indeterminate", branch: "other" }), ok({ status: "git-only" }), ok({ status: "blocked" }), { ...ok({ status: "clear" }), status: 1 }]) {
+    const { result, calls } = simulate(fixture(t), { pr });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /preflight/);
+    assert.deepEqual(calls.map(c => c.verb), ["pr"]);
+    assert.equal(result.stdout, "");
+  }
+  const missing = simulate(fixture(t), {}, { replay: false, head: null });
+  assert.equal(missing.result.status, 2);
+  assert.deepEqual(missing.calls, []);
+});
+
+test("a verified previous merge needs only observation and its receipt", t => {
+  const f = fixture(t);
+  writeFileSync(path.join(f.unit, "merge-record.json"), JSON.stringify({ pr: 17, merged: true, head_sha: sha }));
+  const { calls, result } = simulate(f, {}, { replay: true, head: "deleted" });
+  assert.equal(result.status, 0);
+  assert.deepEqual(calls.map(c => c.verb), ["merge observe", "merge-gate delivery-receipt"]);
 });

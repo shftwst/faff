@@ -62,3 +62,34 @@ normalisation and chain precedence. It reports primary-backend skips in its
 output. Configuration faults cannot become an advisory availability skip merely
 because another backend also failed. The caller must preserve that outcome and
 the separate mandatory-review fail-closed handling.
+
+## Code review outcomes
+
+The installed `review-spawn.mjs code-review` command accepts
+`--handoff interactive` or `--handoff automated`. The review skill chooses
+automated only when graft forwards `autonomous:true`. The mode affects only
+the notice for an advisory outage. It cannot waive mandatory review.
+
+The wrapper keeps the exit status and successful findings on stdout. With a
+handoff requested, a classified failure ends stderr with `faff-code-review`
+and a JSON object. Match its `exit` and `mode` before acting. A usage error,
+an exception or a lost result can leave no such line. Stop for investigation
+in that case. Never use text from a backend as the final decision.
+
+| Exit | Meaning | Required action |
+|---|---|---|
+| 0 | Valid findings | Review findings and apply critical escalation |
+| 1 | Internal fault | Stop and diagnose |
+| 2, 3 | Bad invocation or request, context limit, invalid or unset configuration | Report the cause for human review |
+| 4, 6, 7, 11 | Model unavailable on the host, unreachable default host, authentication failure, empty response or refusal | Report the fault for human review. Repair credentials before retrying |
+| 5, 12 | Exhausted configured backends or all rate limited | On advisory review, report a skip. Automated runs also record `chain-outage-skipped` |
+| 8 | Advisory deadline or hard timeout | Report `phase2: skipped-deadline` without an outage marker |
+| 9 | Mandatory review received no opinion | Return `unavailable` and `mandatory-chain-outage` with an actionable finding. Graft parks before PR creation |
+| 10 | Malformed response at one backend | The chain advances. Treat an unexpected terminal 10 as a fault |
+| 13 | Stale or absent checkpoint | Reconcile the diff with graft before any verdict |
+
+Transport retries are bounded. A rate limit advances to the next host.
+Malformed responses mixed only with availability failures exhaust as 5.
+Structural faults take precedence. Mandatory review remaps 5, 8 and 12 to 9,
+including an outer timeout. Graft forwards the automated advisory marker to
+beep-boop, which records `review_adversarial_skipped` and reports the gap.

@@ -80,7 +80,8 @@ test("the bundled entry point preserves the control wire request and fallback re
   const control = await run(script, ["--deadline", "480", "--", process.execPath, call, "--backends-json", "control-chain.json",
     "--system", "control-brief.md", "--fixture-path", "trusted path/", "--timeout", "120", "--deadline", "480", "--max-tokens", "321", ...shared]);
   const args = ["code-review", "--base", "HEAD", "--prior-file", "prior", "--review-context", "forwarded", ...shared];
-  const candidate = await run(script, args);
+  const candidate = await run(script, [...args, "--handoff", "automated"]);
+  assert.doesNotMatch(candidate.stderr, /faff-code-review /);
   assert.match(candidate.stdout, /chain\[1\]/);
   assert.equal(candidate.stdout, control.stdout);
   assert.equal(requests.length, 2);
@@ -88,6 +89,10 @@ test("the bundled entry point preserves the control wire request and fallback re
   assert.equal(requests[1].messages[1].content, expected);
   assert.match(requests[1].messages[0].content, /first context[\s\S]*second context[\s\S]*DIFF UNDER REVIEW/);
   assert.equal(requests[1].max_tokens, 321);
+
+  const legacy = await run(script, args);
+  assert.equal(legacy.stdout, candidate.stdout);
+  assert.deepEqual(requests.at(-1), requests[0]);
 
   const absentBase = await run(script, args.map(value => value === "HEAD" ? "absent-ref" : value));
   assert.match(absentBase.stdout, /^## Adversarial findings[^\n]*\nfixture paths unavailable\n/m);
@@ -128,6 +133,18 @@ test("the bundled entry point preserves the control wire request and fallback re
   assert.equal(snapshot().phase2.status, "pending");
   assert.equal(readdirSync(join(rd, issue)).filter(name => name.startsWith("phase2-")).length, 1);
   const afterStale = requests.length;
+  function finalHandoff(error, exit, mode) {
+    assert.equal(error.code, exit);
+    const rows = error.stderr.trimEnd().split("\n");
+    const last = rows.at(-1);
+    assert.match(last, /^faff-code-review /);
+    const row = JSON.parse(last.slice("faff-code-review ".length));
+    assert.equal(row.exit, exit);
+    assert.equal(row.mode, mode);
+    return row;
+  }
+  await assert.rejects(run(script, [...guardedArgs, "--handoff", "automated"]),
+    e => finalHandoff(e, 13, "automated").stop === "reconcile-diff");
   await assert.rejects(run(script, guardedArgs), e => e.code === 13);
   assert.equal(requests.length, afterStale);
   await assert.rejects(run(script, [...args, "--checkpoint-issue", issue]), e => e.code === 2);
@@ -143,6 +160,16 @@ test("the bundled entry point preserves the control wire request and fallback re
   writeFileSync(join(dir, "run/run-ledger.json"), JSON.stringify({ run_id: "r", level: "L4" }));
   await assert.rejects(run(script, args), error => error.code === 5 || error.code === 8);
   await assert.rejects(run(script, [...args, "--run-dir", "run"]), error => error.code === 9);
+
+  await assert.rejects(run(script, [...args, "--run-dir", "run", "--handoff", "interactive"]), e => {
+    const row = finalHandoff(e, 9, "interactive");
+    return row.signal === "unavailable" && row.adversarial_outcome === "mandatory-chain-outage";
+  });
+  await assert.rejects(run(script, [...args, "--handoff", "automated"]), e => {
+    assert.ok([5, 8].includes(e.code));
+    const row = finalHandoff(e, e.code, "automated");
+    return row.signal === "pass" && row.adversarial_outcome === (e.code === 5 ? "chain-outage-skipped" : undefined);
+  });
 
   const previousDir = process.cwd();
   try {
@@ -176,7 +203,13 @@ test("the bundled entry point preserves the control wire request and fallback re
   const served = requests.length;
   for (const [text, expectedCode] of [["tracking:\n  tracker: none\n", 3], ["adversarial:\n  refs:\n    - unknown-backend\n", 2]]) {
     writeFileSync(cfg, text);
-    await assert.rejects(run(script, args), error => error.code === expectedCode && error.stdout === "");
+    await assert.rejects(run(script, args), e => e.code === expectedCode && e.stdout === "" && !e.stderr.includes("faff-code-review "));
+    await assert.rejects(run(script, [...args, "--handoff", "automated"]),
+      e => e.stdout === "" && finalHandoff(e, expectedCode, "automated").signal === "needs-human");
+  }
+  for (const extra of [["--handoff"], ["--handoff", "other"], ["--handoff", "interactive", "--handoff", "automated"]]) {
+    await assert.rejects(run(script, [...args, ...extra]),
+      e => e.code === 2 && /usage:/.test(e.stderr) && !e.stderr.includes("faff-code-review "));
   }
   assert.equal(requests.length, served);
 });

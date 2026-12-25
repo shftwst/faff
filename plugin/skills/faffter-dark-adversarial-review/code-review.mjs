@@ -5,7 +5,7 @@ import { closeSync, createReadStream, lstatSync, mkdtempSync, openSync, readFile
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ledgerMandatory, mandatoryRemap } from "./review-call.mjs";
+import { CHAIN_NEEDS_HUMAN, EXIT, ledgerMandatory, mandatoryRemap } from "./review-call.mjs";
 import heartbeat from "../faff/bin/lib/heartbeat.js";
 import argv from "../faff/bin/lib/argv.js";
 import config from "../faff/bin/lib/config.js";
@@ -14,11 +14,13 @@ import infra from "../faff/bin/lib/shared-infra.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const skills = dirname(here);
+const modes = ["interactive", "automated"];
 const flags = {
+  "--handoff": { arity: 1, enum: modes },
   "--diff": { arity: 1 }, "--base": { arity: 1 }, "--context": { arity: 1, repeatable: true },
   "--checkpoint-issue": { arity: 1 }, "--run-dir": { arity: 1 }, "--prior-file": { arity: 1 }, "--review-context": { arity: 1 },
 };
-const usage = "usage: review-spawn.mjs code-review --diff FILE --base REF [--context FILE]... [--review-context FILE] [--prior-file FILE] [--run-dir DIR [--checkpoint-issue ID]]";
+const usage = "usage: review-spawn.mjs code-review --diff FILE --base REF [--handoff interactive|automated] [--context FILE]... [--review-context FILE] [--prior-file FILE] [--run-dir DIR [--checkpoint-issue ID]]";
 
 const REFUTATION_CODE_PROSE_START = "\n## Review lens\n";
 const REFUTATION_CODE_PROSE_END = "\n## ";
@@ -52,6 +54,29 @@ export function codeReviewOptions(cfg) {
   };
 }
 
+// This adapter consumes the final wrapper exit, after fallback and mandatory
+// remapping. The presentation mode cannot change the ledger's review floor.
+export function codeReviewHandoff(exit, mode) {
+  if (exit === EXIT.OK || !modes.includes(mode)) return null;
+  const result = { exit, mode };
+  if (exit === 13) return { ...result, stop: "reconcile-diff" };
+  if (exit === EXIT.MANDATORY_OUTAGE) {
+    return { ...result, signal: "unavailable", adversarial_outcome: "mandatory-chain-outage",
+      require: "Outage finding with location and recovery action. Graft parks before PR creation." };
+  }
+  if (exit === EXIT.DEADLINE) return { ...result, signal: "pass", note: "phase2: skipped-deadline" };
+  if (exit === EXIT.UNREACHABLE || exit === EXIT.RATE_LIMITED) {
+    if (mode === "interactive") return { ...result, signal: "pass", note: "Adversarial review skipped after backend exhaustion." };
+    return { ...result, signal: "pass", adversarial_outcome: "chain-outage-skipped",
+      note: "## Adversarial findings \u2014 SKIPPED (all backends unreachable)\nEvery configured backend was unreachable. The build shipped without adversarial review." };
+  }
+  if (exit === 3 || CHAIN_NEEDS_HUMAN.has(exit)) {
+    return { ...result, signal: "needs-human",
+      require: "Name the reported configuration or review fault in a finding. Do not retry broken credentials." };
+  }
+  return { ...result, stop: "fault" };
+}
+
 export async function runCodeReview(args, runBounded) {
   const { values, errors } = argv.parseArgs(args, { flags, positionals: { max: 0 } });
   if (errors.length) return argv.usageError(errors, usage);
@@ -60,6 +85,13 @@ export async function runCodeReview(args, runBounded) {
     return 2;
   }
 
+  const exit = await performReview(values, runBounded);
+  const handoff = codeReviewHandoff(exit, values["--handoff"]);
+  if (handoff) process.stderr.write("\nfaff-code-review " + JSON.stringify(handoff) + "\n");
+  return exit;
+}
+
+async function performReview(values, runBounded) {
   const issue = values["--checkpoint-issue"];
   if (issue === undefined) return dispatchCodeReview(values, runBounded);
   if (!values["--run-dir"] || !heartbeat.isValidIssueId(issue)) return argv.usageError(["invalid checkpoint issue or absent run directory"], usage);

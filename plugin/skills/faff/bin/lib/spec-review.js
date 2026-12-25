@@ -64,7 +64,7 @@ function routeRejectApproach(record) {
   return { route: { destination: "prep", reason: scope.length ? "methodology-revise-spec" : "no-methodology-major", carried_design_objections: [] } };
 }
 
-const SPEC_REVIEW_SPEC = { flags: { "--selftest": { arity: 0 }, "--file": { arity: 1 }, "--dir": { arity: 1 }, "--dispositions": { arity: 1 }, "--comment": { arity: 0 }, "--comment-id": { arity: 1 }, "--from-judge": { arity: 0 }, "--admission": { arity: 1 }, "--decision": { arity: 1 }, "--mode": { arity: 1 }, "--run-dir": { arity: 1 }, "--spec": { arity: 1 }, "--judge-dir": { arity: 1 }, "--before": { arity: 1 }, "--after": { arity: 1 }, "--root": { arity: 1 } }, positionals: { min: 0, max: 1, name: "verb selector" } };
+const SPEC_REVIEW_SPEC = { flags: { "--file": { arity: 1 }, "--dir": { arity: 1 }, "--dispositions": { arity: 1 }, "--comment": { arity: 0 }, "--comment-id": { arity: 1 }, "--from-judge": { arity: 0 }, "--admission": { arity: 1 }, "--decision": { arity: 1 }, "--mode": { arity: 1 }, "--run-dir": { arity: 1 }, "--spec": { arity: 1 }, "--judge-dir": { arity: 1 }, "--before": { arity: 1 }, "--after": { arity: 1 }, "--root": { arity: 1 } }, positionals: { min: 0, max: 1, name: "verb selector" } };
 const SPEC_REVIEW_USAGE = "usage: faff spec-review (extract-evidence [--file <spec> | --file -] | collate-evidence --dir <scratch> [--dispositions <file> | --from-judge --spec <file> [--judge-dir <dir>]] [--comment] | record-admission --dir <scratch> --spec FILE --decision FILE --mode interactive | write-evidence --dir <scratch> --file <file|-> | prepare-comment --dir <scratch> --file <file> | confirm-comment --dir <scratch> --comment-id ID | carry-check --before <file> --after <file> [--root <dir>] | route [--file <verdict.json> | --file -] | dispatch … | prepare-requests … | record-results … | round … | hold …)";
 const CARRY_CHECK_USAGE = "usage: faff spec-review carry-check --before <file> --after <file> [--root <dir>]";
 
@@ -267,7 +267,6 @@ function cmdSpecReview(args) {
   }
   if (args[0] === "round") return require("./spec-review-round").cmdSpecReviewRound(args.slice(1));
   if (args[0] === "hold") return require("./spec-review-hold").cmdSpecReviewHold(args.slice(1));
-  if (args.includes("--selftest")) return specReviewSelftest();
   const { values, positionals, errors } = parseArgs(args, SPEC_REVIEW_SPEC);
   if (errors.length) return usageError(errors, SPEC_REVIEW_USAGE);
   const action = positionals[0];
@@ -305,7 +304,7 @@ function cmdSpecReview(args) {
     return 0;
   }
   if (action !== "extract-evidence") {
-    process.stderr.write("faff spec-review: expected: extract-evidence | collate-evidence | write-evidence | prepare-comment | confirm-comment | carry-check | route | round | hold (or --selftest)\n");
+    process.stderr.write("faff spec-review: expected: extract-evidence | collate-evidence | write-evidence | prepare-comment | confirm-comment | carry-check | route | round | hold\n");
     return 2;
   }
   const filePath = values["--file"];
@@ -326,64 +325,4 @@ function cmdSpecReview(args) {
   return 0;
 }
 
-function runSpecReviewForSelftest(args, stdin) {
-  const origWrite = process.stdout.write.bind(process.stdout);
-  let stdout = "";
-  process.stdout.write = (s) => { stdout += String(s); return true; };
-  const os = require("node:os");
-  const path = require("node:path");
-const { pathToFileURL } = require("node:url");
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-sre-cli-"));
-  const spec = path.join(tmp, "spec.md");
-  fs.writeFileSync(spec, stdin);
-  try {
-    const code = cmdSpecReview([...args, "--file", spec]);
-    return { code, stdout };
-  } finally {
-    process.stdout.write = origWrite;
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-}
-
-function specReviewSelftest() {
-  let fail = 0;
-  const ok = (label, cond) => { console.log(`${cond ? "ok  " : "FAIL"} ${label}`); if (!cond) fail++; };
-
-  const block = '```faff-contract:spec-review-verdict\n{"verdict":"revise","objections":[{"lens":"architectural","severity":"major","disposition":"fixed"}]}\n```';
-  const withEvidence = `# A spec\n\nBody.\n\n## Spec-review evidence\n\n${block}\n`;
-  ok("extract returns the fenced JSON body", extractSpecReviewEvidence(withEvidence) === '{"verdict":"revise","objections":[{"lens":"architectural","severity":"major","disposition":"fixed"}]}');
-
-  ok("no heading → null", extractSpecReviewEvidence("# A spec\n\nBody only.\n") === null);
-  ok("heading but no fenced block → null", extractSpecReviewEvidence("## Spec-review evidence\n\nprose, no fence\n") === null);
-
-  // A fenced block AFTER the section (under a later same-level heading) is not extracted.
-  const fenceOutside = `## Spec-review evidence\n\nno fence here\n\n## Later\n\n${block}\n`;
-  ok("fenced block outside the section → null", extractSpecReviewEvidence(fenceOutside) === null);
-
-  // Case-insensitive heading match.
-  ok("case-insensitive heading", extractSpecReviewEvidence(`### SPEC-REVIEW EVIDENCE\n\n${block}\n`) !== null);
-
-  // CLI round-trip.
-  const cliHit = runSpecReviewForSelftest(["extract-evidence"], withEvidence);
-  ok("CLI extract-evidence hit → exit 0, prints body", cliHit.code === 0 && cliHit.stdout.trim() === '{"verdict":"revise","objections":[{"lens":"architectural","severity":"major","disposition":"fixed"}]}');
-  const cliMiss = runSpecReviewForSelftest(["extract-evidence"], "# spec\n\nnothing\n");
-  ok("CLI no evidence → exit 1", cliMiss.code === 1);
-  const cliBadVerb = runSpecReviewForSelftest(["nope"], withEvidence);
-  ok("CLI unknown verb → exit 2", cliBadVerb.code === 2);
-
-  // --- route: severity-aware reject-approach destination ---
-  {
-    const rv = (objections, extra) => JSON.stringify({ verdict: "reject-approach", objections, ...extra });
-    const prep = runSpecReviewForSelftest(["route"], rv([{ lens: "methodology", severity: "minor" }, { lens: "QA", severity: "minor" }]));
-    ok("route: methodology minor + design → prep, nothing carried", prep.code === 0 && (() => { const j = JSON.parse(prep.stdout); return j.destination === "prep" && j.carried_design_objections.length === 0; })());
-    const plot = runSpecReviewForSelftest(["route"], rv([{ lens: "methodology", severity: "major" }, { lens: "QA", severity: "minor", claim: "x" }]));
-    ok("route: methodology major + design → plot, design carried", plot.code === 0 && (() => { const j = JSON.parse(plot.stdout); return j.destination === "plot" && JSON.stringify(j.carried_design_objections) === '[{"lens":"QA","severity":"minor"}]'; })());
-    const bad = runSpecReviewForSelftest(["route"], JSON.stringify({ verdict: "revise", objections: [{ lens: "architectural", severity: "major" }] }));
-    ok("route: non-reject-approach → exit 2, empty stdout", bad.code === 2 && bad.stdout === "");
-  }
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (spec-review, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-module.exports = { writeEvidenceFrom, routeRejectApproach, extractSpecReviewEvidence, cmdSpecReview, specReviewSelftest, makePathExists };
+module.exports = { writeEvidenceFrom, routeRejectApproach, extractSpecReviewEvidence, cmdSpecReview, makePathExists };

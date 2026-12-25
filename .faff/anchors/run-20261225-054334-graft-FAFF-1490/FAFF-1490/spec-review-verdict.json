@@ -1,0 +1,876 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.48.1",
+  "verdict": "revise",
+  "final_verdict": "approve",
+  "rounds_total": 20,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec fixes the committed read's file-name tier as `.faff/config.yaml`, falling back to root `.faffrc.yaml`, with `.faffrc.yml`/`.faffrc` declared \"never config\" and silently invisible (the state table yields `not-declared` when \"neither file name exists\" at a readable ref). But the spec's own reference context — `review-fixture-paths.js` `readConfigAtRef` — resolves the base config through a three-tier `selectNamed(CANONICAL, DEPRECATED, LEGACY)` and treats a legacy-named file at a ref as a **loud error**, not as absence. If the loader's actual base-file resolution honours any name outside the spec's two-name prose (a deprecated tier), a base branch declaring `autonomous.unattended: true` in that name escapes the committed read while the same file in a working tree is honoured by `loadConfig` — the gate under-reads relative to the loader it is meant to backstop, in exactly the direction the ticket exists to close.",
+      "evidence": "Spec edge case \"A legacy-named file (`.faffrc.yml`, `.faffrc`) at the base ref is not read. Those names are never config.\" and state-table row \"Neither file name exists, and the read showed that the ref itself is readable → `not-declared`\"; contrast `review-fixture-paths.js` `readConfigAtRef` (legacy name → `legacy-config-name` error) and the `DEPRECATED_CONFIG` tier it resolves, both cited in the spec's reference table.",
+      "predicted_consequence": "A repository whose base branch carries the declaration under a config filename the loader accepts but the spec's two-name prose omits gets `committed_declaration.state: not-declared`, and an unstamped L3 merge that the committed posture was supposed to block proceeds — the fix silently does not cover that repo shape, and nobody is told.",
+      "spec_anchor": "what",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revision 1 made a legacy name at the base branch unreadable, following selectNamed in shared-infra.js; no lens raised it again in rounds 2 to 4.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The spec fixes the committed read's file-name tier as `.faff/config.yaml`, falling back to root `.faffrc.yaml`, with `.faffrc.yml`/`.faffrc` declared \"never config\" and silently invisible (the state table yields `not-declared` when \"neither file name exists\" at a readable ref). But the spec's own reference context — `review-fixture-paths.js` `readConfigAtRef` — resolves the base config through a three-tier `selectNamed(CANONICAL, DEPRECATED, LEGACY)` and treats a legacy-named file at a ref as a **loud error**, not as absence. If the loader's actual base-file resolution honours any name outside the spec's two-name prose (a deprecated tier), a base branch declaring `autonomous.unattended: true` in that name escapes the committed read while the same file in a working tree is honoured by `loadConfig` — the gate under-reads relative to the loader it is meant to backstop, in exactly the direction the ticket exists to close.",
+          "spec_anchor": "what"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec fixes the committed read to exactly two names (`.faff/config.yaml`, then root `.faffrc.yaml`) and asserts \"A legacy-named file (`.faffrc.yml`, `.faffrc`) at the base ref is not read. Those names are never config.\" But the spec's own reference context (`review-fixture-paths.js`) shows the loader resolves three tiers — `CANONICAL_CONFIG`, `DEPRECATED_CONFIG`, `LEGACY_CONFIG` — and the spec never states which concrete names the deprecated tier holds or whether the committed read must honour it. If the loader reads a deprecated-named file that the committed read skips, a repository declaring `autonomous.unattended: true` only in that file gets `not-declared` at the base ref while `loadConfig` honours it locally — the gate passes an unstamped L3 merge the spec's intent says should refuse.",
+      "evidence": "WHAT table row \"The base ref or repository slug is missing…\"; edge case \"A legacy-named file (`.faffrc.yml`, `.faffrc`) at the base ref is not read.\"; DONE item \"The committed read uses `.faff/config.yaml`, falls back to root `.faffrc.yaml` only when the first is absent at the ref…\".",
+      "predicted_consequence": "A build can satisfy every named AC while a declaration committed under a deprecated-tier file name is silently invisible to the committed read, so an L3 unstamped merge that the local loader would have refused returns `merge-ok`. No named AC or scenario distinguishes the two builds, because no test fixture places the declaration in a deprecated-named file.",
+      "spec_anchor": "what",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revision 1 named root .faffrc.yaml as the only deprecated name and added DONE items for the deprecated and legacy names; not raised again.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The spec fixes the committed read to exactly two names (`.faff/config.yaml`, then root `.faffrc.yaml`) and asserts \"A legacy-named file (`.faffrc.yml`, `.faffrc`) at the base ref is not read. Those names are never config.\" But the spec's own reference context (`review-fixture-paths.js`) shows the loader resolves three tiers — `CANONICAL_CONFIG`, `DEPRECATED_CONFIG`, `LEGACY_CONFIG` — and the spec never states which concrete names the deprecated tier holds or whether the committed read must honour it. If the loader reads a deprecated-named file that the committed read skips, a repository declaring `autonomous.unattended: true` only in that file gets `not-declared` at the base ref while `loadConfig` honours it locally — the gate passes an unstamped L3 merge the spec's intent says should refuse.",
+          "spec_anchor": "what"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The HOW procedure asserts that on both gate paths every step after the integrity resolution consumes the returned value, \"including the already-merged branches.\" On the git-only path this is false in the code the spec itself cites as unchanged: `cmdMergeGateLocal` calls `resolveIntegrity` *before* the `merge-base --is-ancestor` short-circuit, and that short-circuit then builds a fresh result (`blockers: []`, no `committed_declaration`) and writes the merge record unconditionally, ignoring the integrity verdict — exactly what the spec's own edge-case entry says (\"writes the record for an already-merged branch without consulting the integrity leg, as it does today\"). The two clauses cannot both be implemented. A builder who follows the HOW sentence literally must make the git-only already-merged branch consult integrity — which would turn today's unconditional `merge-ok`+record into a refuse whenever the base declares and no stamp exists, a regression the edge case and the \"no existing refusal changes\" principle both forbid, and one no listed DONE item would catch. A builder who follows the edge case instead silently violates the HOW sentence and also drops the mandated `committed_declaration` field from a result that *did* perform a committed read (violating \"Every result printed after a committed read carries `committed_declaration`\").",
+      "evidence": "HOW procedure step commentary (\"every later step uses the returned value, including the already-merged branches\") vs. the edge-case bullet \"An already-merged pull request or branch…\"; `merge-gate-local.js`'s already-merged branch (fresh result object, unconditional `writeMergeRecord`) vs. `merge-gate.js`'s `alreadyMergedReconcile`, which does consult integrity — the sentence is true for one path only.",
+      "predicted_consequence": "the git-only already-merged behaviour regresses (already-merged branches start refusing on a declared base, or the result drops the mandated `committed_declaration` field), and the discrepancy is invisible to the listed test files.",
+      "spec_anchor": "how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "HOW now says the git-only already-merged shortcut does not act on the integrity verdict and keeps its verdict and record; DONE items pin both already-merged paths. Round 4 raised nothing.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The HOW procedure asserts that on both gate paths every step after the integrity resolution consumes the returned value, \"including the already-merged branches.\" On the git-only path this is false in the code the spec itself cites as unchanged: `cmdMergeGateLocal` calls `resolveIntegrity` *before* the `merge-base --is-ancestor` short-circuit, and that short-circuit then builds a fresh result (`blockers: []`, no `committed_declaration`) and writes the merge record unconditionally, ignoring the integrity verdict — exactly what the spec's own edge-case entry says (\"writes the record for an already-merged branch without consulting the integrity leg, as it does today\"). The two clauses cannot both be implemented. A builder who follows the HOW sentence literally must make the git-only already-merged branch consult integrity — which would turn today's unconditional `merge-ok`+record into a refuse whenever the base declares and no stamp exists, a regression the edge case and the \"no existing refusal changes\" principle both forbid, and one no listed DONE item would catch. A builder who follows the edge case instead silently violates the HOW sentence and also drops the mandated `committed_declaration` field from a result that *did* perform a committed read (violating \"Every result printed after a committed read carries `committed_declaration`\").",
+          "spec_anchor": "how"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec pins the PR-path absence proof as \"the forge answers not-found for the file **and** a read of the repository root at the same ref succeeds\" — per config file name. Dispositioning four names (two legacy, canonical, deprecated) therefore costs up to four file probes plus the root read, and the stub constraint hard-codes the two-answer shape (\"not-found for the file and success for the root read\") into every PR-path `gh` stub the spec says must be touched. A single root listing at the ref (`contents?ref=BASE` returns the root entries) proves ref-readability and the absence of all three root-level names in one call, leaving at most one further probe for `.faff/config.yaml` — same DONE items, one stub answer instead of two, and fewer forge calls per unstamped L3 merge. The root read itself is load-bearing (a contents-scoped credential 404s on both file and root; without the root read the gate would read `not-declared` and fail open), so the objection is only to the per-name repetition the spec makes normative, not to the root read.",
+      "evidence": "WHAT state-table footnote (\"On the pull-request path it is shown when the forge answers not-found for the file and a read of the repository root at the same ref succeeds\") and the build constraint \"That default takes two stub answers: not-found for the file and success for the root read at the same ref,\" read against the DONE bound \"at most one read of each config file name.\"",
+      "predicted_consequence": "every unstamped L3 PR merge pays up to five forge calls where one or two suffice, and every PR-path stub in `test/` must encode two answers per absent name — the exact stub surface the spec itself flags as the flip-a-verdict hazard.",
+      "spec_anchor": "what",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Absence is now read from the trees at the resolved commit, so no per-name not-found probe is made; the pull-request read takes at most four calls.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The spec pins the PR-path absence proof as \"the forge answers not-found for the file **and** a read of the repository root at the same ref succeeds\" — per config file name. Dispositioning four names (two legacy, canonical, deprecated) therefore costs up to four file probes plus the root read, and the stub constraint hard-codes the two-answer shape (\"not-found for the file and success for the root read\") into every PR-path `gh` stub the spec says must be touched. A single root listing at the ref (`contents?ref=BASE` returns the root entries) proves ref-readability and the absence of all three root-level names in one call, leaving at most one further probe for `.faff/config.yaml` — same DONE items, one stub answer instead of two, and fewer forge calls per unstamped L3 merge. The root read itself is load-bearing (a contents-scoped credential 404s on both file and root; without the root read the gate would read `not-declared` and fail open), so the objection is only to the per-name repetition the spec makes normative, not to the root read.",
+          "spec_anchor": "what"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The problem statement, scenarios 1 and 4, and the smoke test all name the git-ignored overlay `.faff/config.local.yaml` (matching the cited `loadConfig` base-plus-overlay model). The holdout scenario instead uses \"a git-ignored `.faffrc.local.yaml` that sets autonomous.sentry_acting to false.\" If `.faffrc.local.yaml` is not a name the loader reads as overlay, that line is inert: the local declaration is simply absent, the committed read still fires and refuses, and the scenario passes while no longer exercising the thing the ticket is about — a local `false` contradicting a committed `true` on the legacy root-config path. The scenario's distinctive coverage silently evaporates.",
+      "evidence": "holdout scenario line \"And a git-ignored .faffrc.local.yaml that sets autonomous.sentry_acting to false\" vs. the problem statement's \"merges the git-ignored `.faff/config.local.yaml` over the committed `.faff/config.yaml`\" and smoke-test step 3.",
+      "predicted_consequence": "the shipped test asserts a refusal that no longer depends on the local-override contradiction, so the legacy-name + local-false combination the DONE item claims to cover is untested.",
+      "spec_anchor": "scenarios",
+      "disposition": "refuted",
+      "refutation": "The loader reads .faffrc.local.yaml as the deprecated overlay name: DEPRECATED_OVERLAY_CONFIG is [\".faffrc.local.yaml\"] in shared-infra.js line 500.",
+      "disposition_rationale": "Checked against shared-infra.js; the vocabulary table names both overlay file names.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The problem statement, scenarios 1 and 4, and the smoke test all name the git-ignored overlay `.faff/config.local.yaml` (matching the cited `loadConfig` base-plus-overlay model). The holdout scenario instead uses \"a git-ignored `.faffrc.local.yaml` that sets autonomous.sentry_acting to false.\" If `.faffrc.local.yaml` is not a name the loader reads as overlay, that line is inert: the local declaration is simply absent, the committed read still fires and refuses, and the scenario passes while no longer exercising the thing the ticket is about — a local `false` contradicting a committed `true` on the legacy root-config path. The scenario's distinctive coverage silently evaporates.",
+          "spec_anchor": "scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "major",
+      "remediation": "revise-spec",
+      "claim": "FAFF-1488, FAFF-1489 and this ticket share one outcome (\"the merge gate decides on evidence and settings the building session cannot change\") but are loose, unordered tickets; the critique explicitly flags that loose tickets are not ordered against each other, so the cluster can land in a sequence that leaves the gate half-migrated (e.g. this ticket lands before FAFF-1488 and the two builds collide on `cmdMergeGateLocal`).",
+      "evidence": "issue-critique, Workstream bullet: \"FAFF-1488 … FAFF-1489 … and this ticket share one outcome … Loose tickets are not ordered against each other, so the three would be easier to sequence in one outcome-named project.\" Dependencies bullet: \"FAFF-1488 edits the same function, so whichever lands second rebases.\" Spec OUT OF SCOPE: \"The order in which the git-only gate reads its records. That is FAFF-1488 … Its build edits the same function, `cmdMergeGateLocal`.\"",
+      "predicted_consequence": "whichever of the two tickets lands second rebases over the other's edits to `cmdMergeGateLocal`, and neither ticket's tracker record carries the ordering, so the rebase cost and the shared-outcome intent are invisible to the pipeline.",
+      "spec_anchor": "out-of-scope",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "FAFF-1488, FAFF-1489, this ticket and the six follow-ups filed on 2026-12-24 are now in the outcome-named project Graft evidence is tamper-evident end-to-end, and the spec states the order with FAFF-1488 conditionally and words the affected DONE items against the commit the build starts from. The methodology lens raised nothing in rounds 3 and 4.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "major",
+          "remediation": "revise-spec",
+          "claim": "FAFF-1488, FAFF-1489 and this ticket share one outcome (\"the merge gate decides on evidence and settings the building session cannot change\") but are loose, unordered tickets; the critique explicitly flags that loose tickets are not ordered against each other, so the cluster can land in a sequence that leaves the gate half-migrated (e.g. this ticket lands before FAFF-1488 and the two builds collide on `cmdMergeGateLocal`).",
+          "spec_anchor": "out-of-scope"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "minor",
+      "remediation": "revise-spec",
+      "claim": "the critique names the forge read as the uncertain part and says \"Building the pull-request half first shows any surprise early\", but the spec's HOW presents the two gate paths as one undifferentiated procedure with no build order, so the credential-scope surprise the critique wants surfaced early can instead surface last, after the git-only half is built.",
+      "evidence": "issue-critique, Risk bullet: \"the forge read is the uncertain part, through credential scope and stub changes across the pull-request suites … Building the pull-request half first shows any surprise early.\" Spec HOW: \"Both gate paths run this procedure where they call `resolveIntegrity` today\" — no ordering stated.",
+      "predicted_consequence": "not separately stated",
+      "spec_anchor": "how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The build constraints put the pull-request read first.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "remediation": "revise-spec",
+          "claim": "the critique names the forge read as the uncertain part and says \"Building the pull-request half first shows any surprise early\", but the spec's HOW presents the two gate paths as one undifferentiated procedure with no build order, so the credential-scope surprise the critique wants surfaced early can instead surface last, after the git-only half is built.",
+          "spec_anchor": "how"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "minor",
+      "remediation": "revise-spec",
+      "claim": "the critique warns \"work with no ticket tends to be lost\"; the spec's Follow-up tickets section lists three items (other readers of the declaration, `gates.*` overlay keys, the l3-watcher workflow) and states \"None is filed yet\", leaving the outcome's remaining scope untracked.",
+      "evidence": "issue-critique, Dependencies bullet: \"The three items under Follow-up tickets have no ticket yet, and work with no ticket tends to be lost.\" Spec: \"## Follow-up tickets — None is filed yet. Each is described under OUT OF SCOPE.\"",
+      "predicted_consequence": "the three follow-ups exist only as prose in a merged spec; no tracker record carries them, so the gate's remaining local-config reads (`faff verification resolve`, `faff pr open`, `faff merge authorize`) are never migrated and the outcome stays half-delivered after this slice ships.",
+      "spec_anchor": "follow-up-tickets",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The follow-ups are filed as FAFF-1493 to FAFF-1498 and cited in the spec.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "remediation": "revise-spec",
+          "claim": "the critique warns \"work with no ticket tends to be lost\"; the spec's Follow-up tickets section lists three items (other readers of the declaration, `gates.*` overlay keys, the l3-watcher workflow) and states \"None is filed yet\", leaving the outcome's remaining scope untracked.",
+          "spec_anchor": "follow-up-tickets"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The PR-path resolution treats a root listing of ≥1,000 entries as `unreadable`, and `unreadable` counts as declared. For a repository whose root directory exceeds the Contents API's single-directory limit, every unstamped L3 merge on the pull-request path refuses forever, and the spec's own failure-mode guidance for `unreadable` (\"proceed and fix the credential or the outage\") names no fix that exists — the repo is structurally over the limit, not transiently unreachable. The design had a cheaper escape available inside its own model: once the root listing has succeeded (proving repo reachability and credential scope, exactly the disambiguation the spec says the listing exists to establish), a subsequent not-found on one of the four names is safely readable as absence — the same pattern the spec cites in `commissaire-trust.js`'s root-probe-then-404 rule. The spec forecloses that only to protect its self-imposed three-call budget, and pays with a permanent refusal class.",
+      "evidence": "State table row \"A listing … holds 1,000 or more entries, the forge's limit for one directory → `unreadable`\"; `unreadable` counts as declared (ratified); failure modes: \"Signal: refusals with `committed_declaration.state` `unreadable` … Meaning: proceed and fix the credential or the outage.\"",
+      "predicted_consequence": "A large-root repository permanently refuses all unstamped L3 PR merges with `committed_declaration.state: unreadable`; operators following the spec's own remedy text look for a credential or outage that does not exist, and the refusal never clears without a spec change.",
+      "spec_anchor": "what",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The pull-request read now resolves the branch with the exact ref lookup and reads trees and blobs by SHA, so the contents endpoint's 1,000-entry directory limit no longer applies; a tree the forge marks truncated is unreadable, and the failure mode names the remedies.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The PR-path resolution treats a root listing of ≥1,000 entries as `unreadable`, and `unreadable` counts as declared. For a repository whose root directory exceeds the Contents API's single-directory limit, every unstamped L3 merge on the pull-request path refuses forever, and the spec's own failure-mode guidance for `unreadable` (\"proceed and fix the credential or the outage\") names no fix that exists — the repo is structurally over the limit, not transiently unreachable. The design had a cheaper escape available inside its own model: once the root listing has succeeded (proving repo reachability and credential scope, exactly the disambiguation the spec says the listing exists to establish), a subsequent not-found on one of the four names is safely readable as absence — the same pattern the spec cites in `commissaire-trust.js`'s root-probe-then-404 rule. The spec forecloses that only to protect its self-imposed three-call budget, and pays with a permanent refusal class.",
+          "spec_anchor": "what"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The pull-request procedure composes the forge URL as `repos/<repo_slug>/contents?ref=refs/heads/<base>` with no encoding step. `#` is a legal git refname character, and an unencoded `#` in the query is read as a fragment delimiter, so the request resolves `refs/heads/<prefix>` — a different ref than the one the gate intends to judge. A runner credential that can create branches (which the feature-branch push already implies) can create a non-declaring branch whose name is the prefix of a metachar-named protected base (e.g. protected base `release#1` declaring unattended, attacker-created branch `release` declaring nothing), open the PR against that base, and the committed read returns `not-declared` from the wrong ref — a fail-open that lets an unstamped L3 merge into the real protected base. The same composition risk applies to `&` (duplicate/injected query params) and `%`/`+` (mis-decoding), though those mostly fail toward `unreadable`.",
+      "evidence": "PROCEDURE `read_committed_declaration`, step 4a/4c/9 — `GET repos/<repo_slug>/contents?ref=<ref>` and `GET repos/<repo_slug>/contents/<pick>?ref=<ref>`; the spec nowhere instructs percent-encoding `base_ref` before composition. Git refname rules permit `#`, `&`, `%`, `+`.",
+      "predicted_consequence": "On a repository whose protected base branch name contains `#`, an unstamped L3 merge is admitted because the declaration check read a different branch's config; `committed_declaration.state` is `not-declared` while the true base declares.",
+      "spec_anchor": "chosen-the-git-only-path-reads-the-local-object-store-at-refs-heads-base-the-pull-request-path-reads",
+      "disposition": "refuted",
+      "refutation": "validBaseRef (merge-gate-effects.js lines 134 to 136) admits only letters, digits, _, ., / and - with no '..', so a base branch name containing #, &, % or + gives unreadable before any call; calling validBaseRef on release#1, a&b, 50% and x+y returns false.",
+      "disposition_rationale": "The revision states this rule, adds a DONE item for it, and the read now puts the name in a path rather than a query.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The pull-request procedure composes the forge URL as `repos/<repo_slug>/contents?ref=refs/heads/<base>` with no encoding step. `#` is a legal git refname character, and an unencoded `#` in the query is read as a fragment delimiter, so the request resolves `refs/heads/<prefix>` — a different ref than the one the gate intends to judge. A runner credential that can create branches (which the feature-branch push already implies) can create a non-declaring branch whose name is the prefix of a metachar-named protected base (e.g. protected base `release#1` declaring unattended, attacker-created branch `release` declaring nothing), open the PR against that base, and the committed read returns `not-declared` from the wrong ref — a fail-open that lets an unstamped L3 merge into the real protected base. The same composition risk applies to `&` (duplicate/injected query params) and `%`/`+` (mis-decoding), though those mostly fail toward `unreadable`.",
+          "spec_anchor": "chosen-the-git-only-path-reads-the-local-object-store-at-refs-heads-base-the-pull-request-path-reads"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "HOW requires two things on the already-merged paths that appear in no DONE criterion and no scenario: (a) on the pull-request path's `alreadyMergedReconcile`, the new blocker line \"directly after the existing integrity blocker\"; (b) on the git-only already-merged shortcut, the result \"gains only `committed_declaration`\". A build that performs the committed read but drops the field from the shortcut's result object, or never emits the new line on the retrospective PR path, passes every DONE item — the git-only DONE only says the branch \"gets the verdict and merge record it gets on the commit the build starts from\", which an extra-or-missing field does not decide.",
+      "evidence": "HOW paragraph \"Every blocker list that holds the integrity blocker gets the new line directly after it: … and the pull-request path's `alreadyMergedReconcile`. The git-only already-merged shortcut … its result gains only `committed_declaration`.\" vs DONE items \"On the git-only path an already-merged branch gets the verdict and merge record it gets on the commit the build starts from, whatever the committed declaration says.\" and the `committed_declaration` field DONE, which is scoped to \"a result printed after a committed read\" without naming the shortcut.",
+      "predicted_consequence": "a done-ness dispute at acceptance: the builder points at the passing DONE items, the reviewer points at HOW, and there is no named test that decides either way — the two already-merged paths' new behaviour ships unverified.",
+      "spec_anchor": "how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Two DONE items now cover the already-merged paths: the git-only result carries committed_declaration, and the pull-request reconcile refuses with merged true, writes no record and places the new blocker line directly after the integrity reason.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "HOW requires two things on the already-merged paths that appear in no DONE criterion and no scenario: (a) on the pull-request path's `alreadyMergedReconcile`, the new blocker line \"directly after the existing integrity blocker\"; (b) on the git-only already-merged shortcut, the result \"gains only `committed_declaration`\". A build that performs the committed read but drops the field from the shortcut's result object, or never emits the new line on the retrospective PR path, passes every DONE item — the git-only DONE only says the branch \"gets the verdict and merge record it gets on the commit the build starts from\", which an extra-or-missing field does not decide.",
+          "spec_anchor": "how"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The new blocker line must sit \"directly after the existing integrity blocker\" in every blocker list that holds it, but on the floor path that list is `decideFloor`'s output — the pure, provenance-blind contract core — and the spec never says how the shell identifies the integrity blocker inside `floorBlockers` in order to splice next to it. The two mechanisms available are (a) string-matching the contract-defined blocker text in the shell, or (b) extending the floor record with a committed-declaration input so `decideFloor` emits both lines itself; (b) is a schema change to the registered `CONTRACTS[\"integrity-floor\"]` contract the spec never sanctions, and (a) couples the shell to blocker prose. `alreadyMergedReconcile` needs a second, separate insertion site (its `reasons` array never passes through `decideFloor`), so the ordering rule is implemented twice by construction.",
+      "evidence": "HOW, \"Every blocker list that holds the integrity blocker gets the new line directly after it: on `23cde9f43` those are the floor decision on both paths and the pull-request path's `alreadyMergedReconcile`\"; the shell composition `const blockers = [...floorBlockers, ...grantReport.blockers, ...]` in `merge-gate.js`, where the integrity blocker arrives only as prose inside `floorBlockers` from the pure `decideFloor` (`contract-defs-floor.js` lines 110–130, which the spec cites but does not modify); the DONE item \"adds one blocker line … directly after the integrity blocker, in every blocker list that holds the integrity blocker\".",
+      "predicted_consequence": "The builder implements the splice by matching the integrity blocker's text in the shell and again (differently) in `alreadyMergedReconcile`; the next wording change to the contract blocker text in `contract-defs-floor.js` silently breaks the adjacency invariant and the DONE-pinned ordering, with no test failing at the contract layer because the coupling lives in the shell.",
+      "spec_anchor": "how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Round 5 asked how the shell places the new line beside the integrity blocker. The final revision appends it after the last blocker decideFloor returns, and alreadyMergedReconcile pushes it after its own integrity reason, so decideFloor and its integrity-floor contract do not change. Round 7 raised nothing.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The new blocker line must sit \"directly after the existing integrity blocker\" in every blocker list that holds it, but on the floor path that list is `decideFloor`'s output — the pure, provenance-blind contract core — and the spec never says how the shell identifies the integrity blocker inside `floorBlockers` in order to splice next to it. The two mechanisms available are (a) string-matching the contract-defined blocker text in the shell, or (b) extending the floor record with a committed-declaration input so `decideFloor` emits both lines itself; (b) is a schema change to the registered `CONTRACTS[\"integrity-floor\"]` contract the spec never sanctions, and (a) couples the shell to blocker prose. `alreadyMergedReconcile` needs a second, separate insertion site (its `reasons` array never passes through `decideFloor`), so the ordering rule is implemented twice by construction.",
+          "spec_anchor": "how"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The change introduces a new resolution rule — a setting that can relax the merge gate is read from the committed base branch, and local config may only tighten — and the spec itself says this rule \"is a candidate for a decision record\", yet no DONE item writes it. FAFF-1495 (three more readers of the same declaration) and FAFF-1496 (which `gates.*` settings an overlay may change) are named as consumers of exactly this rule, so the rule's durable home is deferred past the tickets that need it.",
+      "evidence": "\"Design decision rationale\": \"The rule is durable and applies to later gate settings, and it is a candidate for a decision record.\" DONE contains no item recording it; the ratified-scope block carries no ratified tradeoff settling it.",
+      "predicted_consequence": "FAFF-1495's prep re-litigates or partially re-derives the rule from this spec's prose rather than a recorded decision, and the three readers it moves can land with a slightly different rule (e.g. committed-only, dropping the local-adds half) without anything flagging the divergence.",
+      "spec_anchor": "design-decision-rationale",
+      "disposition": "refuted",
+      "refutation": "A DONE item cannot write the decision record: with adr.mode offer the operator confirms a promotion at prep, and graft writes the record from the ADR promotion intent comment (faff-prep SKILL.md, ADR promotion).",
+      "disposition_rationale": "The rationale now says so and names the spec committed under records/specs/ as the rule's record until a decision record exists; the promotion question is returned to the operator. Rounds 6 and 7 raised nothing.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The change introduces a new resolution rule — a setting that can relax the merge gate is read from the committed base branch, and local config may only tighten — and the spec itself says this rule \"is a candidate for a decision record\", yet no DONE item writes it. FAFF-1495 (three more readers of the same declaration) and FAFF-1496 (which `gates.*` settings an overlay may change) are named as consumers of exactly this rule, so the rule's durable home is deferred past the tickets that need it.",
+          "spec_anchor": "design-decision-rationale"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec requires that \"A `declared` or `unreadable` state adds one blocker line that names the base branch and the state\", but `CommittedDeclaration.base_ref` is explicitly `null` when the pull request named none — and one of the spec's own intended test changes (`r3.code`, no `baseRefName`) produces exactly that case with state `unreadable`. A tester cannot decide what the line must contain when there is no branch name to name: \"names the base branch\" is unsatisfiable, and no fallback wording (name the PR, omit the branch, say \"unknown base\") is specified.",
+      "evidence": "DONE item \"A result printed after a committed read carries `committed_declaration` … A `declared` or `unreadable` state adds one blocker line that names the base branch and the state\"; the RECORD definition (`base_ref: String | null … null when the pull request named none`); the Test-files item changing the `r3.code` assertion (line 514, no `baseRefName`) to exit 1 / refuse / `unreadable`.",
+      "predicted_consequence": "the builder must invent the null-base line wording; the DONE item's line-content requirement cannot be decided for the `r3` case, so two builds passing the same stated assertions can emit different lines and both claim compliance.",
+      "spec_anchor": "what",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The Chosen line and the DONE item now say the blocker line names the state and the base branch, or says that the pull request named none when base_ref is null. Rounds 6 and 7 raised nothing.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The spec requires that \"A `declared` or `unreadable` state adds one blocker line that names the base branch and the state\", but `CommittedDeclaration.base_ref` is explicitly `null` when the pull request named none — and one of the spec's own intended test changes (`r3.code`, no `baseRefName`) produces exactly that case with state `unreadable`. A tester cannot decide what the line must contain when there is no branch name to name: \"names the base branch\" is unsatisfiable, and no fallback wording (name the PR, omit the branch, say \"unknown base\") is specified.",
+          "spec_anchor": "what"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The shell is told to find the integrity blocker \"by comparing `decideFloor`'s blockers with the ones it returns for the same floor with `integrity` set to `unasserted-ok`: the two lists differ only at that blocker.\" That premise is a property of today's `decideFloor`, not of the contract the spec owns — the spec simultaneously says `decideFloor` \"does not change\" while making its internal blocker ordering load-bearing for line placement. The first future blocker that keys on integrity-adjacent state (or any reordering inside `contract-defs-floor.js`) silently breaks the \"differ only at that blocker\" invariant, and the insertion lands in the wrong place or not at all — with no DONE item covering the locator itself.",
+      "evidence": "HOW, \"Every blocker list that holds the integrity blocker gets the new line directly after it… the shell finds the integrity blocker by comparing…\"; contrast with the spec's own refusal to match blocker text (\"Neither site matches blocker text\") — the diff-by-reinvocation is a text-match avoidance that substitutes a structural assumption that is equally unowned.",
+      "predicted_consequence": "The first later change to `decideFloor`'s blocker set that correlates with the integrity state (e.g. FAFF-1493's rework of how the integrity value is consumed) makes the inserted line land after the wrong blocker or drop silently, and the DONE item \"the new blocker line follows the integrity blocker\" fails only on the rebased integration, not on this build's commit.",
+      "spec_anchor": "every-blocker-list-that-holds-the-integrity-blocker-gets-the-new-line-directly-after-it",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The comparison locator is gone: the line is appended after the last blocker decideFloor returns, so nothing depends on decideFloor's internal order, and the DONE item pins that placement. Round 7 raised nothing.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "The shell is told to find the integrity blocker \"by comparing `decideFloor`'s blockers with the ones it returns for the same floor with `integrity` set to `unasserted-ok`: the two lists differ only at that blocker.\" That premise is a property of today's `decideFloor`, not of the contract the spec owns — the spec simultaneously says `decideFloor` \"does not change\" while making its internal blocker ordering load-bearing for line placement. The first future blocker that keys on integrity-adjacent state (or any reordering inside `contract-defs-floor.js`) silently breaks the \"differ only at that blocker\" invariant, and the insertion lands in the wrong place or not at all — with no DONE item covering the locator itself.",
+          "spec_anchor": "every-blocker-list-that-holds-the-integrity-blocker-gets-the-new-line-directly-after-it"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The new committed read addresses `refs/heads/<base>` explicitly (tag-proof, replace-ref-proof), but the Commissaire merge-grant leg on the very same `--local` invocation still reads the trust file at the bare `base` name, where a local tag shadows the branch. After this ticket the gate can refuse on a `declared` read from the true branch while having evaluated the grant against a tag's trust file — or the reverse ordering of evidentiary strength within one decision. The spec lists this as a no-ticket gap, but the gap is not pre-existing residue this ticket happens to pass: this ticket is the one that introduces the two-resolution inconsistency on one code path, because it hardens exactly one of the two reads.",
+      "evidence": "OUT OF SCOPE, \"The git-only gate's other uses of the bare base branch name… including the trust file read… A local tag with the same name as the base branch shadows it there\"; HOW's chosen ref resolution (\"Both paths read the base branch by its full name, so a tag with the same name cannot stand in for it\") — which by its own wording the trust read does not get.",
+      "predicted_consequence": "A governed git-only merge passes its grant leg on tag-shadowed trust bytes and then refuses (or passes) on branch-resolved declaration bytes; the operator sees one invocation consulting two different commits for the same named branch, and the follow-up that eventually fixes the trust read must re-touch the reader this ticket just created to keep the resolutions uniform.",
+      "spec_anchor": "chosen-both-paths-read-the-base-branch-by-its-full-name-so-a-tag-with-the-same-name-cannot-stand-in-for-it",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised as a statement of scope, not a behaviour change: the trust read keeps its bare base name, and the bare-name bullet now says that with a same-named tag one invocation reads the declaration at the branch and the trust file at the tag, that neither read is weaker than today, and that fixing the trust read changes only the base_ref passed to makeTrustContext at merge-gate-local.js line 240. The gap is returned to the operator. Round 7 raised nothing.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "The new committed read addresses `refs/heads/<base>` explicitly (tag-proof, replace-ref-proof), but the Commissaire merge-grant leg on the very same `--local` invocation still reads the trust file at the bare `base` name, where a local tag shadows the branch. After this ticket the gate can refuse on a `declared` read from the true branch while having evaluated the grant against a tag's trust file — or the reverse ordering of evidentiary strength within one decision. The spec lists this as a no-ticket gap, but the gap is not pre-existing residue this ticket happens to pass: this ticket is the one that introduces the two-resolution inconsistency on one code path, because it hardens exactly one of the two reads.",
+          "spec_anchor": "chosen-both-paths-read-the-base-branch-by-its-full-name-so-a-tag-with-the-same-name-cannot-stand-in-for-it"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "On the git-only path, once the base branch contains the feature tip, the gate returns `merge-ok` and writes `merge-record.json` without acting on the integrity verdict at all. The spec's new protection (a committed declaration forces the stamp) is computed and then discarded on this path: the shortcut \"copies `integrity.display` into the record and returns `merge-ok`\", and `integrity.display` is `unasserted` for both `unasserted-ok` and `unasserted-refuse`. An actor who can fast-forward the local base branch (one `git update-ref`, no object forgery, no commit visible in history as a tamper) lands the change and then runs the gate to produce the merge record — the exact success artifact `faff reconcile` confronts `shipped` claims against — for an unstamped, declared-unattended run. The spec's headline claim (\"local config can add the declaration and cannot remove a committed one\") is void on this path, and the spec *requires* the builder to keep it (\"This ticket leaves its verdict and record as they are\"), so the builder cannot close it without changing the spec.",
+      "evidence": "OUT OF SCOPE bullet \"The git-only already-merged shortcut… FAFF-1493… This ticket leaves its verdict and record as they are\"; HOW paragraph \"The git-only already-merged shortcut does not act on the integrity verdict on `23cde9f43`… its result gains only `committed_declaration`\"; DONE item \"On the git-only path an already-merged branch gets the verdict and merge record it gets on the commit the build starts from, whatever the committed declaration says\".",
+      "predicted_consequence": "An unstamped merge of a run the base branch declares unattended obtains `merge-record.json` (merged:true, integrity \"unasserted\") via `faff merge-gate --local` exit 0, defeating the custody-stamp floor the ticket exists to enforce.",
+      "spec_anchor": "already-shipped-against-this-surface (the OUT OF SCOPE bullet sits in the out-of-scope list; the enforcing prose is in how)",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised as a statement of scope, not a behaviour change: the git-only already-merged shortcut still writes a merge record without acting on the integrity verdict, as it does today even with a local declaration, and FAFF-1493 owns it. The spec now records the case in the does-not-protect table and the failure modes with its signal, says the shortcut runs only after something other than the gate moved the base branch, and says FAFF-1493's fix inherits the committed declaration with no further change. Whether to take the shortcut's integrity check into this ticket is returned to the operator. Round 7 raised nothing.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "major",
+          "claim": "On the git-only path, once the base branch contains the feature tip, the gate returns `merge-ok` and writes `merge-record.json` without acting on the integrity verdict at all. The spec's new protection (a committed declaration forces the stamp) is computed and then discarded on this path: the shortcut \"copies `integrity.display` into the record and returns `merge-ok`\", and `integrity.display` is `unasserted` for both `unasserted-ok` and `unasserted-refuse`. An actor who can fast-forward the local base branch (one `git update-ref`, no object forgery, no commit visible in history as a tamper) lands the change and then runs the gate to produce the merge record — the exact success artifact `faff reconcile` confronts `shipped` claims against — for an unstamped, declared-unattended run. The spec's headline claim (\"local config can add the declaration and cannot remove a committed one\") is void on this path, and the spec *requires* the builder to keep it (\"This ticket leaves its verdict and record as they are\"), so the builder cannot close it without changing the spec.",
+          "spec_anchor": "already-shipped-against-this-surface (the OUT OF SCOPE bullet sits in the out-of-scope list; the enforcing prose is in how)"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The DONE item for a base branch name that `validBaseRef` rejects says it \"gives `unreadable` with no forge call\", but on the pull-request path the gate has already made `gh` calls (`pr view`, check-runs, status) before the integrity leg, and the stub log records every one of them. A test written literally against the log (\"no calls recorded\") fails spuriously; the intended assertion is \"no committed-read call (`git/ref`, `git/trees`, `git/blobs`)\". The neighbouring git-only item says \"no read of the object store\", which is unambiguous; this one is not.",
+      "evidence": "DONE item \"On the pull-request path, a base branch name that `validBaseRef` rejects, one with `#`, `&`, `%` or `+` included, gives `unreadable` with no forge call.\"",
+      "predicted_consequence": "the acceptance test for this item is written against the wrong oracle (empty log vs. no committed-read entries) and either fails on a correct build or is reinterpreted silently, so the item's pass/fail line is not the one the spec states.",
+      "spec_anchor": "done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The DONE item now says the stub's log holds no git/ref, git/trees or git/blobs call, instead of no forge call. Round 7 raised nothing.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "The DONE item for a base branch name that `validBaseRef` rejects says it \"gives `unreadable` with no forge call\", but on the pull-request path the gate has already made `gh` calls (`pr view`, check-runs, status) before the integrity leg, and the stub log records every one of them. A test written literally against the log (\"no calls recorded\") fails spuriously; the intended assertion is \"no committed-read call (`git/ref`, `git/trees`, `git/blobs`)\". The neighbouring git-only item says \"no read of the object store\", which is unambiguous; this one is not.",
+          "spec_anchor": "done"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The spec requires the `gh` stub to gain \"a log of the `GH_TOKEN` each call receives\". The stub writes that log to a file in its temp dir (`cfg.log` in `test/helpers/stub-gh.mjs`). In any environment where the test process carries a real credential (a developer's ambient `GH_TOKEN`, a CI job's token), the stub persists the live token value to disk; `cleanup()` removes it only on the happy path, so a failing or crashed test run leaves a real bearer token in a temp file. The credential-provenance check the spec wants (\"each of them receives that token as `GH_TOKEN`\") is fully served by logging a digest, a length, or a boolean — never the value.",
+      "evidence": "HOW, \"Constraints on the build\", stub-gh bullet: \"a log of the `GH_TOKEN` each call receives, which it does not record today\"; the stub's log mechanism in `test/helpers/stub-gh.mjs` (`fs.appendFileSync(cfg.log, …)`).",
+      "predicted_consequence": "a real GitHub token written to a temp file that survives a failed test run; the shipped code is unaffected, but the spec-mandated test fixture is the writer.",
+      "spec_anchor": "how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The stub plan logs the SHA-256 digest of the GH_TOKEN each call receives, never the token, and the DONE item checks each logged digest against the token's digest and that the log holds no token value (test/helpers/stub-gh.mjs appends every call to a log under mkdtempSync(tmpdir())). Rounds 9 and 10 raised nothing on it.",
+      "first_round": 8,
+      "last_round": 8,
+      "occurrences": [
+        {
+          "round": 8,
+          "severity": "minor",
+          "claim": "The spec requires the `gh` stub to gain \"a log of the `GH_TOKEN` each call receives\". The stub writes that log to a file in its temp dir (`cfg.log` in `test/helpers/stub-gh.mjs`). In any environment where the test process carries a real credential (a developer's ambient `GH_TOKEN`, a CI job's token), the stub persists the live token value to disk; `cleanup()` removes it only on the happy path, so a failing or crashed test run leaves a real bearer token in a temp file. The credential-provenance check the spec wants (\"each of them receives that token as `GH_TOKEN`\") is fully served by logging a digest, a length, or a boolean — never the value.",
+          "spec_anchor": "how"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The ratified decision is \"unreadable counts as declared: the gate refuses when the base branch cannot be read.\" But the procedure's step 1 makes the pull-request path return `unreadable` for any base branch name outside `validBaseRef`'s pattern (no `#`, `&`, `%`, `+`, space, …) *before any call* — names the forge can perfectly well serve if percent-encoded into the `git/ref/heads/<base>` path. The spec's own rationale (\"keeps `validBaseRef` because the name goes into a forge path\") does not hold: encoding the name keeps every character out of the path raw, exactly the property the rationale claims to protect, without creating a refusal class. The spec even hard-codes the regression as intended — the existing `r2` case (base branch `release 1.0`) flips from merge-ok to permanent refuse.",
+      "evidence": "PROCEDURE `read_committed_declaration` step 1; the \"Both paths read the base branch by its full name\" **Chosen:** paragraph; the Design decision rationale bullet \"The pull-request path keeps `validBaseRef` because the name goes into a forge path\"; the DONE item directing `r2.code` to expect `unreadable`.",
+      "predicted_consequence": "every repository whose base branch name carries a space or `+` (common release-branch naming) permanently loses autonomous unstamped L3 merges — not because the declaration is unknowable but because the gate's own regex is narrower than the forge's — and the remedy the spec offers (\"needs renaming\") is a repo-wide rename that the ratified rule never asked for.",
+      "spec_anchor": "chosen-both-paths-read-the-base-branch-by-its-full-name-so-a-tag-with-the-same-name-cannot-stand-in-for-it",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Operator decision of 24 December 2026, answering this objection: \"yes use percent encoding, then run the final review\". The pull-request path now percent-encodes the name, part by part, in the branch lookup, both paths take git's branch-name rule, and the Chosen line for the encoding carries (ratified: human). Round 10 raised no architectural objection.",
+      "first_round": 9,
+      "last_round": 9,
+      "occurrences": [
+        {
+          "round": 9,
+          "severity": "minor",
+          "claim": "The ratified decision is \"unreadable counts as declared: the gate refuses when the base branch cannot be read.\" But the procedure's step 1 makes the pull-request path return `unreadable` for any base branch name outside `validBaseRef`'s pattern (no `#`, `&`, `%`, `+`, space, …) *before any call* — names the forge can perfectly well serve if percent-encoded into the `git/ref/heads/<base>` path. The spec's own rationale (\"keeps `validBaseRef` because the name goes into a forge path\") does not hold: encoding the name keeps every character out of the path raw, exactly the property the rationale claims to protect, without creating a refusal class. The spec even hard-codes the regression as intended — the existing `r2` case (base branch `release 1.0`) flips from merge-ok to permanent refuse.",
+          "spec_anchor": "chosen-both-paths-read-the-base-branch-by-its-full-name-so-a-tag-with-the-same-name-cannot-stand-in-for-it"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec asserts a fifth local state changes behaviour after this change — \"Linked worktree with no overlay, overlay `false` in the main checkout | passes | refuses\" — but no scenario exercises it and no DONE criterion checks it. A build could satisfy every named AC while that row's claimed after-state is false (e.g. the committed read mis-resolves in a linked worktree, or the `loadConfig` main-checkout fallback interacts with the new read differently than the table claims), and nothing in the acceptance surface would catch it.",
+      "evidence": "The WHY table row \"Linked worktree with no overlay, overlay `false` in the main checkout\"; the Scenarios section covers only the plain overlay, the uncommitted edit, and the feature-branch commit; the DONE items cover the same three plus the pull-request and state-table cases, never the worktree case.",
+      "predicted_consequence": "The spec's own evidence table claims this row now refuses, but the claim is unverifiable — a regression here (the one local state whose config resolution goes through the FAFF-208 main-checkout fallback rather than the ordinary working-tree read) ships undetected, and the table's \"checked on a throwaway repository\" evidence is never re-established by the build.",
+      "spec_anchor": "why",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A DONE item and a scenario now cover the linked-worktree row: with no overlay of its own, a linked worktree reads the main checkout's overlay (shared-infra.js lines 669 to 702), and faff merge-gate --local there refuses with state declared. Round 10 raised nothing on it.",
+      "first_round": 9,
+      "last_round": 9,
+      "occurrences": [
+        {
+          "round": 9,
+          "severity": "minor",
+          "claim": "The spec asserts a fifth local state changes behaviour after this change — \"Linked worktree with no overlay, overlay `false` in the main checkout | passes | refuses\" — but no scenario exercises it and no DONE criterion checks it. A build could satisfy every named AC while that row's claimed after-state is false (e.g. the committed read mis-resolves in a linked worktree, or the `loadConfig` main-checkout fallback interacts with the new read differently than the table claims), and nothing in the acceptance surface would catch it.",
+          "spec_anchor": "why"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "`integrity_for_merge` calls `resolveIntegrity` twice (step 2 and step 7). Each call independently re-reads the dispatch fact from the build-lane-writable `lane-boundary.json` (`laneBoundaryDispatchState` inside `resolveIntegrity`'s unasserted branch). The spec's own safety argument — \"a dispatched run that did reach it would keep `unasserted-ok`\" — relies on `evaluateCustody` having already refused dispatched merges, i.e. on the dispatch state being stable across the whole span from `evaluateCustody` to step 7. It is not: a run that reads `dispatch: absent` at `evaluateCustody` (so no custody is required) and then has a valid `lane-boundary.json` written before step 7 gets `requiresSelfConsistencyStamp(unattended=true, \"dispatched\") = false` → `unasserted-ok` → the merge proceeds with **neither** a custody stamp nor a custody verdict — defeating exactly the control this spec adds. The adversary is the build lane itself, which is this control's stated threat model; a background watcher in the session can win the inter-call window. The same race exists between `evaluateCustody` and step 2 (pre-existing today), but the two-call structure adds a second instance aimed squarely at the new declaration check, and the spec never states or closes the stability assumption.",
+      "evidence": "HOW, `integrity_for_merge` procedure steps 2/6/7 and the paragraph \"Both paths run `evaluateCustody` before this point… a dispatched run that did reach it would keep `unasserted-ok`\"; `resolveIntegrity` in merge-gate-floor.js reads `laneBoundaryDispatchState(runDir)` fresh per call; the spec's own OUT OF SCOPE concedes the run dir is build-lane-writable (\"the live run-ledger.json the build lane it polices can rewrite\").",
+      "predicted_consequence": "an unstamped L3 merge lands on a base branch whose committed config declares unattended, with `committed_declaration.state` `declared` never reached (the committed read is skipped because step 3 sees `unasserted-ok` from the second call) and no custody verdict supplied — the exact outcome the ticket exists to prevent, reachable by a timed write to `<run-dir>/lane-boundary.json`.",
+      "spec_anchor": "how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Operator decision of 24 December 2026 after round 10: fix it and keep going. Step 7 now sets unasserted-refuse with no second resolveIntegrity call, so a lane-boundary.json written after evaluateCustody found none cannot relax a declared or unreadable read; the old step 7 re-read it (merge-gate-floor.js line 295). A DONE item writes the file during the branch lookup. The note that the committed read is skipped did not hold: the read runs and the second call then passed.",
+      "first_round": 10,
+      "last_round": 10,
+      "occurrences": [
+        {
+          "round": 10,
+          "severity": "major",
+          "claim": "`integrity_for_merge` calls `resolveIntegrity` twice (step 2 and step 7). Each call independently re-reads the dispatch fact from the build-lane-writable `lane-boundary.json` (`laneBoundaryDispatchState` inside `resolveIntegrity`'s unasserted branch). The spec's own safety argument — \"a dispatched run that did reach it would keep `unasserted-ok`\" — relies on `evaluateCustody` having already refused dispatched merges, i.e. on the dispatch state being stable across the whole span from `evaluateCustody` to step 7. It is not: a run that reads `dispatch: absent` at `evaluateCustody` (so no custody is required) and then has a valid `lane-boundary.json` written before step 7 gets `requiresSelfConsistencyStamp(unattended=true, \"dispatched\") = false` → `unasserted-ok` → the merge proceeds with **neither** a custody stamp nor a custody verdict — defeating exactly the control this spec adds. The adversary is the build lane itself, which is this control's stated threat model; a background watcher in the session can win the inter-call window. The same race exists between `evaluateCustody` and step 2 (pre-existing today), but the two-call structure adds a second instance aimed squarely at the new declaration check, and the spec never states or closes the stability assumption.",
+          "spec_anchor": "how"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The DONE item \"Every reader forge call passes `runGh` a `timeout` of 60 seconds as well as the 16 MiB `maxBuffer`\" asserts two exact option values that no named test can observe. A stub `gh` sees only argv, not spawn options; the 2 MiB tree test decides only \"maxBuffer > 1 MiB default\", not \"16 MiB\"; and the SIGTERM test (stub ended by SIGTERM during the branch lookup → `unreadable`) can be staged by the harness killing the stub itself, so it does not prove `runGh` passes any timeout at all, let alone 60 seconds. Distinguishing \"timeout: 60000\" from \"no timeout\" by behaviour requires a ≥60 s test the spec never calls for.",
+      "evidence": "DONE item under HOW: \"Every reader forge call passes `runGh` a `timeout` of 60 seconds as well as the 16 MiB `maxBuffer`. A call that comes back with no exit status, as a timed-out call does, gives `unreadable`: with a stubbed `gh` that is ended by `SIGTERM` during the branch lookup, the state is `unreadable`…\"",
+      "predicted_consequence": "the builder can satisfy every behavioural test in the suite (SIGTERM → `unreadable`, 2 MiB tree read) while passing `timeout: 5000` or no `maxBuffer`, and the DONE item cannot be marked done or failed by any test the spec names — only by reading the source, which the item does not authorise as its oracle.",
+      "spec_anchor": "done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The reader takes its gh caller as an argument, runGh by default, and a DONE item has a runGh double record timeout: 60000 and maxBuffer: 16777216 on all four calls; a stubbed gh sees only argv (merge-gate-gh.js line 98).",
+      "first_round": 10,
+      "last_round": 10,
+      "occurrences": [
+        {
+          "round": 10,
+          "severity": "minor",
+          "claim": "The DONE item \"Every reader forge call passes `runGh` a `timeout` of 60 seconds as well as the 16 MiB `maxBuffer`\" asserts two exact option values that no named test can observe. A stub `gh` sees only argv, not spawn options; the 2 MiB tree test decides only \"maxBuffer > 1 MiB default\", not \"16 MiB\"; and the SIGTERM test (stub ended by SIGTERM during the branch lookup → `unreadable`) can be staged by the harness killing the stub itself, so it does not prove `runGh` passes any timeout at all, let alone 60 seconds. Distinguishing \"timeout: 60000\" from \"no timeout\" by behaviour requires a ≥60 s test the spec never calls for.",
+          "spec_anchor": "done"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The procedure's step 3b/3c rests on a false claim about `git ls-tree`. `-t` is documented as having no effect unless `-r` is enabled, and a pathspec naming a directory lists that directory's *children*, not the directory entry itself — so the listing never contains a `.faff` entry with mode `040000` for a directory, and the spec's parenthetical \"-t: also lists the .faff entry itself when it is a directory\" cannot be true as written. The outcome happens to survive (a symlink/submodule/plain-file `.faff` is a blob/commit that *is* listed with its mode, and a directory is detectable by its children's full paths), but the spec's stated mechanism for obtaining the `.faff` entry's mode does not work, and a builder implementing step 3c literally — expecting the directory entry to be present — is reasoning from a false premise the spec asserts rather than leaves open.",
+      "evidence": "PROCEDURE step 3b: \"entries := git ls-tree -t --full-tree commit -- .faff …\" with the comment \"-t: also lists the .faff entry itself when it is a directory\"; step 3c: \"IF entries hold .faff and it is neither a tree with mode 040000 nor a blob with mode 100644 or 100755: RETURN unreadable\".",
+      "predicted_consequence": "The builder either ships a listing whose `.faff`-mode test never sees a directory entry (working by accident, untested against the spec's own stated mechanism) or adds `-d`/`-r -t` to make the claim true, changing what the listing contains and re-deriving step 3c's matching rule during the build — i.e. the spec's procedure and its justification diverge, and the DONE items for the symlink/submodule/plain-file cases become the only thing holding the behaviour in place.",
+      "spec_anchor": "what",
+      "disposition": "refuted",
+      "refutation": "With the spec's exact command, git 2.39.3 and 2.43.0 both list .faff as 040000 tree when -t is given, followed by its direct children; without -t the .faff line is missing. Checked in throwaway repositories.",
+      "disposition_rationale": "The step 3b comment now says each path is listed by its own name and -t adds the .faff entry itself.",
+      "first_round": 11,
+      "last_round": 11,
+      "occurrences": [
+        {
+          "round": 11,
+          "severity": "minor",
+          "claim": "The procedure's step 3b/3c rests on a false claim about `git ls-tree`. `-t` is documented as having no effect unless `-r` is enabled, and a pathspec naming a directory lists that directory's *children*, not the directory entry itself — so the listing never contains a `.faff` entry with mode `040000` for a directory, and the spec's parenthetical \"-t: also lists the .faff entry itself when it is a directory\" cannot be true as written. The outcome happens to survive (a symlink/submodule/plain-file `.faff` is a blob/commit that *is* listed with its mode, and a directory is detectable by its children's full paths), but the spec's stated mechanism for obtaining the `.faff` entry's mode does not work, and a builder implementing step 3c literally — expecting the directory entry to be present — is reasoning from a false premise the spec asserts rather than leaves open.",
+          "spec_anchor": "what"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec requires \"one blocker line … naming the state and the base branch, or saying that the pull request named none\", but never fixes the line's text, and no DONE item or scenario states what string a test matches against. \"Naming the state and the base branch\" is judgeable only by a human reading free-form output; two builders satisfy it with different lines and both pass or fail depending on the reviewer's taste, not on a stated pass condition.",
+      "evidence": "DONE item \"A result printed after a committed read carries `committed_declaration` … A `declared` or `unreadable` state adds one blocker line to each blocker list that holds the integrity blocker, naming the state and the base branch…\"; scenarios assert only \"the next blocker names main as the base branch whose committed config declares the run unattended\".",
+      "predicted_consequence": "The new-blocker-line DONE items and three scenarios cannot be decided by a test without the reviewer first inventing a matcher the spec never supplied; a build can be rejected or accepted on wording alone.",
+      "spec_anchor": "done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The DONE item names the matcher: the line holds the state and base_ref as the result gives them, or no base branch when base_ref is null.",
+      "first_round": 11,
+      "last_round": 11,
+      "occurrences": [
+        {
+          "round": 11,
+          "severity": "minor",
+          "claim": "The spec requires \"one blocker line … naming the state and the base branch, or saying that the pull request named none\", but never fixes the line's text, and no DONE item or scenario states what string a test matches against. \"Naming the state and the base branch\" is judgeable only by a human reading free-form output; two builders satisfy it with different lines and both pass or fail depending on the reviewer's taste, not on a stated pass condition.",
+          "spec_anchor": "done"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "\"The blocker line puts the cause in the gate result and in `merge-gate-override.json`, which stores the whole list\" is stated under Design decision rationale, but no DONE criterion or scenario checks that a human-override record written after a `declared`/`unreadable` refusal actually contains the new line. Whether the shell appends the line before or after the override write is exactly the kind of ordering choice the spec leaves to the builder, and nothing decides it.",
+      "evidence": "Design decision rationale bullet \"The blocker line puts the cause in the gate result and in `merge-gate-override.json`\"; the DONE list and the scenarios contain no override-record assertion.",
+      "predicted_consequence": "A build can append the line only after the override write (or not at all on the override path) and every named DONE item and scenario still passes, so the rationale's claim ships unverified.",
+      "spec_anchor": "design-decision-rationale",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A DONE item requires a git-only human override, run in-process with process.stdin.isTTY set as merge-gate-selftest.js line 626 does, to write the list with the line to merge-gate-override.json.",
+      "first_round": 11,
+      "last_round": 11,
+      "occurrences": [
+        {
+          "round": 11,
+          "severity": "minor",
+          "claim": "\"The blocker line puts the cause in the gate result and in `merge-gate-override.json`, which stores the whole list\" is stated under Design decision rationale, but no DONE criterion or scenario checks that a human-override record written after a `declared`/`unreadable` refusal actually contains the new line. Whether the shell appends the line before or after the override write is exactly the kind of ordering choice the spec leaves to the builder, and nothing decides it.",
+          "spec_anchor": "design-decision-rationale"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec states the read fires only when the answer can change the verdict, but its own DONE item shows a governed, unstamped L3 run into `release+1` paying the full committed read (up to four forge calls) whose outcome is irrelevant — the Commissaire leg refuses with `base-ref-invalid` before any trust read, so the verdict refuses whatever the committed read finds. The gate cannot know the grant outcome before the floor decision, so the read cannot be skipped by the stated rule — but the spec's principle (\"a merge whose verdict cannot depend on the declaration gains no new read\") is then false as written, and the wasted-read class is unbounded: any governed run whose grant refuses for an unrelated reason still pays the read.",
+      "evidence": "HOW constraint \"The gate reads the committed config only when the answer can change the verdict\"; the WHAT table row \"Governed … refuses with `base-ref-invalid` … whatever the committed read finds\"; DONE \"a governed, unstamped L3 run with no local declaration into a base branch named `release+1` refuses with `Commissaire merge grant refused: base-ref-invalid` … and carries `committed_declaration`\".",
+      "predicted_consequence": "Every governed unstamped L3 merge pays up to four forge calls for evidence the verdict never consults; the stated gating principle and the built behaviour disagree, so FAFF-1495's reuse of the rule inherits a false premise.",
+      "spec_anchor": "chosen-the-gate-reads-the-committed-config-only-when-the-answer-can-change-the-verdict-the-anchor-level-is-l3-and-resolveintegrity-given-the-local-config-returned-unasserted-ok-it-resolves-the-committed-declaration-at-most-once-per-invocation-l1-l2-and-l4-runs-merges-with-a-custody-stamp-or-a-mount-attestation-dispatched-runs-and-runs-that-resolveintegrity-already-refuses-such-as-one-that-declares-unattended-locally-trigger-no-read-loadconfig-resolveunattended-and-resolveintegrity-keep-their-signatures-and-behaviour-and-each-gate-path-still-calls-resolveintegrity-once",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The rule now says the read runs when the answer can change the integrity leg, not the verdict, and that it does not wait for the other legs, as with a governed run into release+1.",
+      "first_round": 12,
+      "last_round": 12,
+      "occurrences": [
+        {
+          "round": 12,
+          "severity": "minor",
+          "claim": "The spec states the read fires only when the answer can change the verdict, but its own DONE item shows a governed, unstamped L3 run into `release+1` paying the full committed read (up to four forge calls) whose outcome is irrelevant — the Commissaire leg refuses with `base-ref-invalid` before any trust read, so the verdict refuses whatever the committed read finds. The gate cannot know the grant outcome before the floor decision, so the read cannot be skipped by the stated rule — but the spec's principle (\"a merge whose verdict cannot depend on the declaration gains no new read\") is then false as written, and the wasted-read class is unbounded: any governed run whose grant refuses for an unrelated reason still pays the read.",
+          "spec_anchor": "chosen-the-gate-reads-the-committed-config-only-when-the-answer-can-change-the-verdict-the-anchor-level-is-l3-and-resolveintegrity-given-the-local-config-returned-unasserted-ok-it-resolves-the-committed-declaration-at-most-once-per-invocation-l1-l2-and-l4-runs-merges-with-a-custody-stamp-or-a-mount-attestation-dispatched-runs-and-runs-that-resolveintegrity-already-refuses-such-as-one-that-declares-unattended-locally-trigger-no-read-loadconfig-resolveunattended-and-resolveintegrity-keep-their-signatures-and-behaviour-and-each-gate-path-still-calls-resolveintegrity-once"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The committed declaration is the read the gate is supposed to trust over local tampering, but the spec routes its parse through a world-listable temp file: `parseConfigMapStrict` takes a path, so the reader must \"writ[e] the text to a temporary file and removing it afterwards.\" The gate's own threat model (FAFF-1072 lineage, restated in this spec's failure modes) treats the building session as a same-uid adversary that can rewrite run-dir artifacts; a same-uid poller can list the temp directory, watch for the fresh file, and swap the declaring YAML for a valid non-declaring mapping in the write→parse window. The parse then returns `not-declared`, the integrity leg stays `unasserted-ok`, and an unstamped merge passes — exactly the outcome this ticket exists to prevent, via a surface the ticket itself introduces. File mode 0600 or a fresh `mkdtemp` does not help: the adversary is the same uid. Closing it requires deviating from the pinned mechanism (an in-process parse, or exporting `hasMeaningfulYamlContent` so no file is needed), which the spec as written forbids.",
+      "evidence": "HOW, \"The reader may reuse `selectNamed`'s naming rule. It parses the blob with `parseConfigMapStrict`, which takes a file path, by writing the text to a temporary file and removing it afterwards, as `parseConfigText` does (`review-fixture-paths.js` lines 43 to 56); `hasMeaningfulYamlContent`, the check the strict parse relies on, is not exported.\" Failure modes: \"The stamp is the building session's own check of its run directory\" and the git-directory-write deferral to FAFF-1498 — the temp file is neither the run directory's protected content nor the git directory, and no control covers it.",
+      "predicted_consequence": "An unstamped L3 merge on a base branch whose committed config declares `autonomous.unattended: true` returns `merge-ok` with `committed_declaration.state: \"not-declared\"`; the merge record is written as success evidence for a run the declared posture should have refused.",
+      "spec_anchor": "chosen-the-gate-reads-the-committed-config-only-when-the-answer-can-change-the-verdict-the-anchor-level-is-l3-and-resolveintegrity-given-the-local-config-returned-unasserted-ok-it-resolves-the-committed-declaration-at-most-once-per-invocation-l1-l2-and-l4-runs-merges-with-a-custody-stamp-or-a-mount-attestation-dispatched-runs-and-runs-that-resolveintegrity-already-refuses-such-as-one-that-declares-unattended-locally-trigger-no-read-loadconfig-resolveunattended-and-resolveintegrity-keep-their-signatures-and-behaviour-and-each-gate-path-still-calls-resolveintegrity-once",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The reader parses the blob text in process through parseConfigTextStrict, a new text-taking export in shared-infra.js that parseConfigMapStrict calls, so no temporary file holds the text. A DONE item checks it against parseConfigMapStrict and that the module names no writeFileSync, mkdtempSync or tmpdir.",
+      "first_round": 12,
+      "last_round": 12,
+      "occurrences": [
+        {
+          "round": 12,
+          "severity": "major",
+          "claim": "The committed declaration is the read the gate is supposed to trust over local tampering, but the spec routes its parse through a world-listable temp file: `parseConfigMapStrict` takes a path, so the reader must \"writ[e] the text to a temporary file and removing it afterwards.\" The gate's own threat model (FAFF-1072 lineage, restated in this spec's failure modes) treats the building session as a same-uid adversary that can rewrite run-dir artifacts; a same-uid poller can list the temp directory, watch for the fresh file, and swap the declaring YAML for a valid non-declaring mapping in the write→parse window. The parse then returns `not-declared`, the integrity leg stays `unasserted-ok`, and an unstamped merge passes — exactly the outcome this ticket exists to prevent, via a surface the ticket itself introduces. File mode 0600 or a fresh `mkdtemp` does not help: the adversary is the same uid. Closing it requires deviating from the pinned mechanism (an in-process parse, or exporting `hasMeaningfulYamlContent` so no file is needed), which the spec as written forbids.",
+          "spec_anchor": "chosen-the-gate-reads-the-committed-config-only-when-the-answer-can-change-the-verdict-the-anchor-level-is-l3-and-resolveintegrity-given-the-local-config-returned-unasserted-ok-it-resolves-the-committed-declaration-at-most-once-per-invocation-l1-l2-and-l4-runs-merges-with-a-custody-stamp-or-a-mount-attestation-dispatched-runs-and-runs-that-resolveintegrity-already-refuses-such-as-one-that-declares-unattended-locally-trigger-no-read-loadconfig-resolveunattended-and-resolveintegrity-keep-their-signatures-and-behaviour-and-each-gate-path-still-calls-resolveintegrity-once"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "On the local transport, \"shown absent\" is decided by a single `git ls-tree -t --full-tree <commit> -- .faff .faff/config.yaml …` invocation, and the spec's own account of why `.faff/config.yaml` appears in that listing (\"`-t`: also lists the `.faff` entry itself … because the `.faff/config.yaml` path makes ls-tree descend into it\") leans on subtle, version-sensitive pathspec/`-t` behaviour — git's own documentation states `-t` \"has no effect if `-r` was not passed\". The spec already caught one variant of exactly this hazard (the missing `--full-tree` making a subdirectory cwd read as absence, exit 0, empty output). If any git build's pathspec handling differs, a base branch that *does* commit the declaration lists nothing, exits 0, and reads `not-declared` — the fail-open direction this ticket exists to close, reached with no error and no `unreadable`. The remote transport does not have this exposure: it reads the `.faff` tree explicitly and looks for `config.yaml` inside it. The design should not carry an asymmetry where the stronger-evidence path (`remote-base`) is the robust one and the weaker-evidence path (`local-ref`, already flagged as forgeable) is also the fragile one.",
+      "evidence": "PROCEDURE step 3b and the parenthetical about `-t` (\"checked with git 2.39.3\"); the remote step 4c reads the `.faff` tree explicitly; the spec's own edge-case note that a subdirectory cwd \"would take the listed paths as relative to that subdirectory, find none of them and exit 0, which reads as absence\".",
+      "predicted_consequence": "on a git whose `ls-tree` pathspec/`-t` behaviour differs from the checked 2.39.3, an unstamped L3 merge into a declaring base branch returns `merge-ok` with `committed_declaration.state` `not-declared` — the exact bypass the spec's WHY table closes everywhere else.",
+      "spec_anchor": "chosen-both-paths-test-the-base-branch-name-with-gits-branch-name-rule-before-any-read",
+      "disposition": "refuted",
+      "refutation": "Each path given to git ls-tree is listed by its own name with or without -t: on git 2.39.3 and 2.43.0 a declaring .faff/config.yaml is listed in both cases, and a symlink, submodule or plain-file .faff is listed with its mode, so no -t behaviour hides a declaring file.",
+      "disposition_rationale": "The step 3b comment states this.",
+      "first_round": 13,
+      "last_round": 13,
+      "occurrences": [
+        {
+          "round": 13,
+          "severity": "minor",
+          "claim": "On the local transport, \"shown absent\" is decided by a single `git ls-tree -t --full-tree <commit> -- .faff .faff/config.yaml …` invocation, and the spec's own account of why `.faff/config.yaml` appears in that listing (\"`-t`: also lists the `.faff` entry itself … because the `.faff/config.yaml` path makes ls-tree descend into it\") leans on subtle, version-sensitive pathspec/`-t` behaviour — git's own documentation states `-t` \"has no effect if `-r` was not passed\". The spec already caught one variant of exactly this hazard (the missing `--full-tree` making a subdirectory cwd read as absence, exit 0, empty output). If any git build's pathspec handling differs, a base branch that *does* commit the declaration lists nothing, exits 0, and reads `not-declared` — the fail-open direction this ticket exists to close, reached with no error and no `unreadable`. The remote transport does not have this exposure: it reads the `.faff` tree explicitly and looks for `config.yaml` inside it. The design should not carry an asymmetry where the stronger-evidence path (`remote-base`) is the robust one and the weaker-evidence path (`local-ref`, already flagged as forgeable) is also the fragile one.",
+          "spec_anchor": "chosen-both-paths-test-the-base-branch-name-with-gits-branch-name-rule-before-any-read"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "Every scenario in `## Scenarios` ends in `refuse` except the custody-stamp one — and the custody-stamp scenario asserts `the result has no committed_declaration field`, i.e. it exercises the no-read path, not the committed read. The outcome a real unstamped L3 merge into an undeclaring base branch produces — the committed read runs, returns `not-declared`, and the gate returns `merge-ok` with the new field present — appears only in DONE items, never as a Given/When/Then.",
+      "evidence": "`## Scenarios` (nine blocks + the holdout block); contrast DONE \"With no declaration in local config or at the base branch, an L3 merge with passing records and no stamp returns `merge-ok` and `committed_declaration.state` is `not-declared`\" and the PR-path DONE \"A base branch with no config file gives the verdict the suite expects today.\"",
+      "predicted_consequence": "The scenario set, read alone, describes a gate that only ever refuses; a builder or reviewer validating against the scenarios alone never sees the pass-through behaviour asserted end-to-end, and a regression that flips `not-declared` into a refusal (or drops the field on the happy path) is caught only by the DONE list, not by the spec's own behavioural scenarios.",
+      "spec_anchor": "scenarios",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A git-only scenario expects merge-ok and state not-declared when main's config declares nothing.",
+      "first_round": 13,
+      "last_round": 13,
+      "occurrences": [
+        {
+          "round": 13,
+          "severity": "minor",
+          "claim": "Every scenario in `## Scenarios` ends in `refuse` except the custody-stamp one — and the custody-stamp scenario asserts `the result has no committed_declaration field`, i.e. it exercises the no-read path, not the committed read. The outcome a real unstamped L3 merge into an undeclaring base branch produces — the committed read runs, returns `not-declared`, and the gate returns `merge-ok` with the new field present — appears only in DONE items, never as a Given/When/Then.",
+          "spec_anchor": "scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The committed read is wired where `resolveIntegrity` is called today — before the already-merged checks on both paths — and `unreadable` is folded to `unasserted-refuse` there. On the pull-request path, `alreadyMergedReconcile` acts on the integrity verdict, so an already-merged, unstamped L3 pull request whose base branch no longer resolves can never pass the retrospective floor, for any state of its records. Base-branch deletion after merge is the default GitHub flow (`--delete-branch` is a first-class flag in this very gate), so this is not an exotic edge: it is the normal post-merge shape of every squash-merged, branch-deleted PR.",
+      "evidence": "`integrity_for_merge` step 4/7 (\"unreadable → unasserted-refuse\") runs before the `state === \"MERGED\"` branch; the edge-case list states \"If the base branch no longer exists, the read is unreadable and no record is written\"; the operator's ratification (\"the gate requires the stamp and says why\") is a merge-time rule, but the spec extends it to a path that \"never merges and only decides whether to write the merge record\".",
+      "predicted_consequence": "Every already-merged unstamped L3 PR whose base branch was deleted at merge time is permanently flagged by `faff reconcile` at run-end (no `merge-record.json`), even when its acceptance, review and holdout records all pass — while the structurally identical PR whose base branch still exists (declaration merely removed by the merged change) gets its record with `not-declared`. Two runs identical in evidence diverge on whether a ref still exists, and the divergence is permanent (the branch cannot be resurrected meaningfully after squash).",
+      "spec_anchor": "what",
+      "disposition": "refuted",
+      "refutation": "--delete-branch deletes the pull request's head branch, not its base: merge-gate.js passes headRefName to the branch-delete leg (line 235), and the committed read names baseRefName, which stays after a merge. A deleted base branch is the rare case the edge case lists, and refusing there follows the ratified rule that unreadable counts as declared.",
+      "disposition_rationale": "The edge case now says --delete-branch deletes the head branch, not the base.",
+      "first_round": 14,
+      "last_round": 14,
+      "occurrences": [
+        {
+          "round": 14,
+          "severity": "minor",
+          "claim": "The committed read is wired where `resolveIntegrity` is called today — before the already-merged checks on both paths — and `unreadable` is folded to `unasserted-refuse` there. On the pull-request path, `alreadyMergedReconcile` acts on the integrity verdict, so an already-merged, unstamped L3 pull request whose base branch no longer resolves can never pass the retrospective floor, for any state of its records. Base-branch deletion after merge is the default GitHub flow (`--delete-branch` is a first-class flag in this very gate), so this is not an exotic edge: it is the normal post-merge shape of every squash-merged, branch-deleted PR.",
+          "spec_anchor": "what"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec forbids edits to any existing test file beyond five named ones, yet its due-diligence for the new read's blast radius covers only the pull-request `gh` stubs. It never states that it checked the git-only suites (which drive real git fixtures, not stubs) for an existing unstamped-L3 `merge-ok` case whose fixture repository commits `autonomous.unattended: true` (or `sentry_acting: true`) on its base branch. If any such fixture exists, the change turns that case into a refusal, the DONE item \"the existing suites under `test/` pass\" fails, and the builder is simultaneously required to fix it and forbidden from editing the file.",
+      "evidence": "HOW constraint \"Edits to existing test files are limited to the `gh` stubs in `test/helpers/stub-gh.mjs`, `test/merge-gate-controlflow.test.mjs` and `test/faff-1475-ac-floor.test.mjs`, the new module's entry in `test/helpers/merge-gate-modules.mjs`, … and two intended changes in `test/merge-gate-commissaire-verify.test.mjs`\"; DONE \"The existing suites under `test/` pass under `node --test`.\" The stub paragraph says \"Pull-request `gh` stubs that reach an unstamped L3 merge need answers for the new read, or their existing `merge-ok` cases turn into refusals\" — the git-only analogue is never addressed, and `test/merge-gate-local.test.mjs` (a file the spec itself says exists, since #1568 adds a test to it) is absent from the permitted-edit list.",
+      "predicted_consequence": "the build hits a contradiction between two DONE items — a suite fails and the edit that fixes it is out of scope — so done cannot be decided for the \"existing suites pass\" criterion without an unauthorised edit or a spec revision mid-build.",
+      "spec_anchor": "how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A probe of the committed read at each of the 61 unstamped L3 unasserted-ok points in the git-only suites and the merge-gate selftest gave not-declared, and the delivery receipt echoes the whole result (merge-delivery-receipt.ts line 61), so HOW says those suites need no edit.",
+      "first_round": 14,
+      "last_round": 14,
+      "occurrences": [
+        {
+          "round": 14,
+          "severity": "minor",
+          "claim": "The spec forbids edits to any existing test file beyond five named ones, yet its due-diligence for the new read's blast radius covers only the pull-request `gh` stubs. It never states that it checked the git-only suites (which drive real git fixtures, not stubs) for an existing unstamped-L3 `merge-ok` case whose fixture repository commits `autonomous.unattended: true` (or `sentry_acting: true`) on its base branch. If any such fixture exists, the change turns that case into a refusal, the DONE item \"the existing suites under `test/` pass\" fails, and the builder is simultaneously required to fix it and forbidden from editing the file.",
+          "spec_anchor": "how"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The spec's own gap list identifies a fail-open race in exactly the surface this ticket hardens — a same-user process writing `lane-boundary.json` into the run directory between `evaluateCustody` and `resolveIntegrity` flips `dispatchState` to `dispatched`, so `requiresSelfConsistencyStamp` returns false, `resolveIntegrity` returns `unasserted-ok`, and an unstamped unattended L3 merge proceeds (the committed read runs but returns `not-declared` when the declaration is local-only, so it does not rescue the leg). The writer is squarely inside the threat model the custody stamp exists for: the build lane can write run-dir artifacts, and a background writer racing the gate is a trivially available bypass. The spec leaves this \"for the operator to file or close\" — i.e. it ships with a known fail-open window and no owning ticket, on the leg whose entire purpose is to refuse unstamped merges.",
+      "evidence": "\"Gap with no ticket, for the operator to file or close: With the declaration in local config only, a `lane-boundary.json` written between `evaluateCustody` and `resolveIntegrity` lets an unstamped merge through the integrity leg, today and after this change.\" Contrast the spec's own treatment of the adjacent `.git`-write route, which is assigned to FAFF-1498.",
+      "predicted_consequence": "an unattended L3 run merges with no custody stamp, no mount attestation and no committed declaration, and the merge record records success — the exact outcome FAFF-1072 and this ticket exist to prevent, reachable by a concurrent one-file write.",
+      "spec_anchor": "follow-up-tickets",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Filed as FAFF-1509, related to FAFF-1490 and FAFF-1498, after confirming the race in process on 23cde9f43 and 06d95ff6b; the Follow-up list cites it in place of the gap bullet.",
+      "first_round": 15,
+      "last_round": 15,
+      "occurrences": [
+        {
+          "round": 15,
+          "severity": "minor",
+          "claim": "The spec's own gap list identifies a fail-open race in exactly the surface this ticket hardens — a same-user process writing `lane-boundary.json` into the run directory between `evaluateCustody` and `resolveIntegrity` flips `dispatchState` to `dispatched`, so `requiresSelfConsistencyStamp` returns false, `resolveIntegrity` returns `unasserted-ok`, and an unstamped unattended L3 merge proceeds (the committed read runs but returns `not-declared` when the declaration is local-only, so it does not rescue the leg). The writer is squarely inside the threat model the custody stamp exists for: the build lane can write run-dir artifacts, and a background writer racing the gate is a trivially available bypass. The spec leaves this \"for the operator to file or close\" — i.e. it ships with a known fail-open window and no owning ticket, on the leg whose entire purpose is to refuse unstamped merges.",
+          "spec_anchor": "follow-up-tickets"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The reporting requirement — \"Every result printed after a committed read carries `committed_declaration` (`state`, `base_ref`, `source`, and `detail` when unreadable)\" — cannot be decided for the human output path. The gate's emit function (cited in the spec's own reference table, `merge-gate.js`) renders only fixed fields (verdict, CI, head, integrity), blockers, warnings and remedy; it does not render arbitrary result fields. So in non-JSON mode a build that renders nothing satisfies one reading of the clause (the *result object* carries the field, surfaced to humans only via the blocker line) and fails another (the *printed result* must carry `state`, `base_ref`, `source`, `detail`). Two competent testers can reach opposite verdicts on the same build. Note the blocker line carries only state and base branch — never `source` and never `detail` — so under the object-reading, the `unreadable` diagnostic the spec promises (\"`detail` names the step that failed\") is invisible in exactly the human-facing mode an operator debugging a new refusal would use.",
+      "evidence": "The \"Chosen\" reporting decision under WHAT, and the DONE item \"A result printed after a committed read carries `committed_declaration` with `state`, `base_ref` and `source`.\" Every scenario exercises `--json`; no scenario or DONE item pins the human-mode rendering.",
+      "predicted_consequence": "done cannot be decided for the human-output half of the reporting requirement — a build that omits `committed_declaration` from human output passes every `--json` assertion and the blocker-line assertion, yet a strict reading of the DONE item fails it (and the promised `detail` diagnostics never reach the operator).",
+      "spec_anchor": "what",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The human output prints only the verdict line, blockers, warnings and remedy (merge-gate.js lines 135 to 147, merge-gate-local.js lines 151 to 163). The Chosen reporting line, the HOW sentence, the detail failure mode and the DONE item now give the field to the --json result and the blocker line to the human output.",
+      "first_round": 15,
+      "last_round": 15,
+      "occurrences": [
+        {
+          "round": 15,
+          "severity": "minor",
+          "claim": "The reporting requirement — \"Every result printed after a committed read carries `committed_declaration` (`state`, `base_ref`, `source`, and `detail` when unreadable)\" — cannot be decided for the human output path. The gate's emit function (cited in the spec's own reference table, `merge-gate.js`) renders only fixed fields (verdict, CI, head, integrity), blockers, warnings and remedy; it does not render arbitrary result fields. So in non-JSON mode a build that renders nothing satisfies one reading of the clause (the *result object* carries the field, surfaced to humans only via the blocker line) and fails another (the *printed result* must carry `state`, `base_ref`, `source`, `detail`). Two competent testers can reach opposite verdicts on the same build. Note the blocker line carries only state and base branch — never `source` and never `detail` — so under the object-reading, the `unreadable` diagnostic the spec promises (\"`detail` names the step that failed\") is invisible in exactly the human-facing mode an operator debugging a new refusal would use.",
+          "spec_anchor": "what"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": null,
+      "evidence": null,
+      "predicted_consequence": null,
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The lens was unreachable on both backends in round 15. Retried in round 16 on the same bytes, it served and raised no objection.",
+      "first_round": 15,
+      "last_round": 15,
+      "occurrences": [
+        {
+          "round": 15,
+          "severity": "major",
+          "claim": null,
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The spec's own gap list identifies a fail-open race in exactly the surface this ticket hardens — a same-user process writing `lane-boundary.json` into the run directory between `evaluateCustody` and `resolveIntegrity` flips `dispatchState` to `dispatched`, so `requiresSelfConsistencyStamp` returns false, `resolveIntegrity` returns `unasserted-ok`, and an unstamped unattended L3 merge proceeds (the committed read runs but returns `not-declared` when the declaration is local-only, so it does not rescue the leg). The writer is squarely inside the threat model the custody stamp exists for: the build lane can write run-dir artifacts, and a background writer racing the gate is a trivially available bypass. The spec leaves this \"for the operator to file or close\" — i.e. it ships with a known fail-open window and no owning ticket, on the leg whose entire purpose is to refuse unstamped merges.",
+      "evidence": "\"Gap with no ticket, for the operator to file or close: With the declaration in local config only, a `lane-boundary.json` written between `evaluateCustody` and `resolveIntegrity` lets an unstamped merge through the integrity leg, today and after this change.\" Contrast the spec's own treatment of the adjacent `.git`-write route, which is assigned to FAFF-1498.",
+      "predicted_consequence": "an unattended L3 run merges with no custody stamp, no mount attestation and no committed declaration, and the merge record records success — the exact outcome FAFF-1072 and this ticket exist to prevent, reachable by a concurrent one-file write.",
+      "spec_anchor": "follow-up-tickets",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Same objection as round 15: filed as FAFF-1509 and cited in the Follow-up list.",
+      "first_round": 16,
+      "last_round": 16,
+      "occurrences": [
+        {
+          "round": 16,
+          "severity": "minor",
+          "claim": "The spec's own gap list identifies a fail-open race in exactly the surface this ticket hardens — a same-user process writing `lane-boundary.json` into the run directory between `evaluateCustody` and `resolveIntegrity` flips `dispatchState` to `dispatched`, so `requiresSelfConsistencyStamp` returns false, `resolveIntegrity` returns `unasserted-ok`, and an unstamped unattended L3 merge proceeds (the committed read runs but returns `not-declared` when the declaration is local-only, so it does not rescue the leg). The writer is squarely inside the threat model the custody stamp exists for: the build lane can write run-dir artifacts, and a background writer racing the gate is a trivially available bypass. The spec leaves this \"for the operator to file or close\" — i.e. it ships with a known fail-open window and no owning ticket, on the leg whose entire purpose is to refuse unstamped merges.",
+          "spec_anchor": "follow-up-tickets"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The reporting requirement — \"Every result printed after a committed read carries `committed_declaration` (`state`, `base_ref`, `source`, and `detail` when unreadable)\" — cannot be decided for the human output path. The gate's emit function (cited in the spec's own reference table, `merge-gate.js`) renders only fixed fields (verdict, CI, head, integrity), blockers, warnings and remedy; it does not render arbitrary result fields. So in non-JSON mode a build that renders nothing satisfies one reading of the clause (the *result object* carries the field, surfaced to humans only via the blocker line) and fails another (the *printed result* must carry `state`, `base_ref`, `source`, `detail`). Two competent testers can reach opposite verdicts on the same build. Note the blocker line carries only state and base branch — never `source` and never `detail` — so under the object-reading, the `unreadable` diagnostic the spec promises (\"`detail` names the step that failed\") is invisible in exactly the human-facing mode an operator debugging a new refusal would use.",
+      "evidence": "The \"Chosen\" reporting decision under WHAT, and the DONE item \"A result printed after a committed read carries `committed_declaration` with `state`, `base_ref` and `source`.\" Every scenario exercises `--json`; no scenario or DONE item pins the human-mode rendering.",
+      "predicted_consequence": "done cannot be decided for the human-output half of the reporting requirement — a build that omits `committed_declaration` from human output passes every `--json` assertion and the blocker-line assertion, yet a strict reading of the DONE item fails it (and the promised `detail` diagnostics never reach the operator).",
+      "spec_anchor": "what",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Same objection as round 15: the field belongs to the --json result and the human output prints the blocker line.",
+      "first_round": 16,
+      "last_round": 16,
+      "occurrences": [
+        {
+          "round": 16,
+          "severity": "minor",
+          "claim": "The reporting requirement — \"Every result printed after a committed read carries `committed_declaration` (`state`, `base_ref`, `source`, and `detail` when unreadable)\" — cannot be decided for the human output path. The gate's emit function (cited in the spec's own reference table, `merge-gate.js`) renders only fixed fields (verdict, CI, head, integrity), blockers, warnings and remedy; it does not render arbitrary result fields. So in non-JSON mode a build that renders nothing satisfies one reading of the clause (the *result object* carries the field, surfaced to humans only via the blocker line) and fails another (the *printed result* must carry `state`, `base_ref`, `source`, `detail`). Two competent testers can reach opposite verdicts on the same build. Note the blocker line carries only state and base branch — never `source` and never `detail` — so under the object-reading, the `unreadable` diagnostic the spec promises (\"`detail` names the step that failed\") is invisible in exactly the human-facing mode an operator debugging a new refusal would use.",
+          "spec_anchor": "what"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The committed read must apply \"exactly as `declaredUnattendedFromConfig` tests it today\", and the reference table names `sentry.js` lines 226–253 as where that test lives — but the spec never says whether `merge-gate-declaration.ts` imports it or reimplements it, and `sentry.js` sits in a heavy orchestration import graph (runcheck/governance-profile) that a standalone reader module joining the merge-gate roster may not be able to require without a cycle or a lazy-require convention the spec doesn't state.",
+      "evidence": "Reference table row for `sentry.js` (\"`literalTrue` and `declaredUnattendedFromConfig`: the test for a declaration, reused as is\"); HOW constraint that the reader is \"a new TypeScript module … in the factory region\" whose only named shared-infra addition is `parseConfigTextStrict`; no constraint or DONE item addresses the declaration-test import.",
+      "predicted_consequence": "Two plausible builds diverge: one lazily requires `sentry.js` (importing the whole sentry graph into a module the roster guards treat as merge-gate-scoped), the other reimplements the two-key literal-true test inline — and the second is exactly the drift the spec's \"exactly as … tests it today\" wording forbids, with no DONE item that would catch a future change to `declaredUnattendedFromConfig` not being mirrored.",
+      "spec_anchor": "constraints-on-the-build",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A build constraint names the lazy require of sentry.js that resolveUnattended uses (merge-gate-floor.js line 246) and where validRepoSlug comes from, and a DONE item checks that the module calls declaredUnattendedFromConfig and names neither key. Round 18 raised nothing on it.",
+      "first_round": 17,
+      "last_round": 17,
+      "occurrences": [
+        {
+          "round": 17,
+          "severity": "minor",
+          "claim": "The committed read must apply \"exactly as `declaredUnattendedFromConfig` tests it today\", and the reference table names `sentry.js` lines 226–253 as where that test lives — but the spec never says whether `merge-gate-declaration.ts` imports it or reimplements it, and `sentry.js` sits in a heavy orchestration import graph (runcheck/governance-profile) that a standalone reader module joining the merge-gate roster may not be able to require without a cycle or a lazy-require convention the spec doesn't state.",
+          "spec_anchor": "constraints-on-the-build"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec asserts the set of readers of the unattended declaration outside the gate is exactly three (`faff verification resolve`, `faff pr open`, `faff merge authorize`) and scopes FAFF-1495 to \"all three\". But `resolveIntegrity` takes `cfg` precisely so its branch-6 can resolve the unattended fact (FAFF-1072), and the supplied `merge-gate-floor.js` comments establish that `governance-check.js` requires this module and re-derives merge-floor legs through it (\"governance-check's evaluateMergeFloorLeg inherits the redirect\", the no-cycle warning \"governance-check.js already requires this module\"). If that leg calls `resolveIntegrity` with the merged config — as the gate does — it is a fourth reader of the declaration that keeps reading local config after this change and is named in no ticket.",
+      "evidence": "spec OUT OF SCOPE bullet \"The other readers of the declaration … all three keep reading local config here\"; `merge-gate-floor.js` `resolveIntegrity` doc comment (cfg threaded for branch-6's unattended fact) and the `resolveCanRun`/`alreadyMergedReconcile` comments establishing governance-check's merge-floor leg.",
+      "predicted_consequence": "an L3 unstamped run whose committed base branch declares passes governance-check's integrity leg at CI time (local config says attended) and is then refused by the merge gate — a CI verdict computed under a rule the gate no longer uses, and a reader that survives this ticket and FAFF-1495 as scoped. Direction is safe (refusal at the gate), so this is a scope-enumeration defect, not a hole.",
+      "spec_anchor": "out-of-scope",
+      "disposition": "refuted",
+      "refutation": "evaluateMergeFloorLeg (governance-check.js lines 140 to 150) checks only the acceptance, review and holdout records; governance-check.js loads no config and calls neither resolveIntegrity nor resolveUnattended, and its human-only skip reads the anchored human-only-acs.json (lines 267 to 277). OUT OF SCOPE now says so.",
+      "disposition_rationale": null,
+      "first_round": 18,
+      "last_round": 18,
+      "occurrences": [
+        {
+          "round": 18,
+          "severity": "minor",
+          "claim": "The spec asserts the set of readers of the unattended declaration outside the gate is exactly three (`faff verification resolve`, `faff pr open`, `faff merge authorize`) and scopes FAFF-1495 to \"all three\". But `resolveIntegrity` takes `cfg` precisely so its branch-6 can resolve the unattended fact (FAFF-1072), and the supplied `merge-gate-floor.js` comments establish that `governance-check.js` requires this module and re-derives merge-floor legs through it (\"governance-check's evaluateMergeFloorLeg inherits the redirect\", the no-cycle warning \"governance-check.js already requires this module\"). If that leg calls `resolveIntegrity` with the merged config — as the gate does — it is a fourth reader of the declaration that keeps reading local config after this change and is named in no ticket.",
+          "spec_anchor": "out-of-scope"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The committed read runs at `resolveIntegrity`’s position, which on the pull-request path is *before* the already-MERGED branch, and the mutated `unasserted-refuse` state flows into `alreadyMergedReconcile`. In a repository that adopts the recommended posture — `autonomous.unattended: true` committed on the base branch — every retrospective reconciliation of an unstamped L3 merge now refuses. The most common such case is the sanctioned escape the spec itself names (“a custody stamp **or a human merge** lands the change”): a human merges at the forge, no custody stamp exists, the base branch declares, and `alreadyMergedReconcile` writes no `merge-record.json`, so `faff reconcile` flags the issue as unproven at run-end. The spec pins this as a DONE item but never confronts the consequence: the change makes the human-merge remedy produce no success evidence precisely in the repos that follow its own guidance to commit the declaration. The git-only analogue is deferred to FAFF-1493, but the pull-request side is this ticket’s own behaviour and no follow-up ticket owns it (FAFF-1493’s added section is cited only for the “base branch as it was” read gap, not for the declared-base refusal of human merges).",
+      "evidence": "`integrity_for_merge` step 7 sets `unasserted-refuse` before the already-MERGED branch; DONE item “On the pull-request path, an already-merged pull request with no stamp and no local declaration, whose base branch declares the run unattended, returns `refuse` with `merged: true` and writes no `merge-record.json`”; failure mode “Until the cause is fixed, a custody stamp or a human merge lands the change”; OUT OF SCOPE’s already-merged entry covers only the `not-declared` mis-read, not the declared-base refusal of a human merge.",
+      "predicted_consequence": "In every repo that commits the declaration, human forge-merges of L3 runs lose their merge record; run-end reconcile reports shipped issues as unproven, and operators must either stamp runs humans merged (impossible) or file yet another follow-up.",
+      "spec_anchor": "what-this-change-does-not-protect",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Partly right. faff's human merge, --human-override, needs a terminal, --interactive and a reason (merge-gate.js line 132), records the override and falls through to the merge, which writes merge-record.json (lines 284 to 292 and 360). A merge made at the forge outside the gate gets no record from the later check for an unstamped unattended run, as it does today with a local declaration (merge-gate-floor.js line 145). The failure-mode sentence now says which human merge lands the change, and round 20 raised nothing.",
+      "first_round": 19,
+      "last_round": 19,
+      "occurrences": [
+        {
+          "round": 19,
+          "severity": "minor",
+          "claim": "The committed read runs at `resolveIntegrity`’s position, which on the pull-request path is *before* the already-MERGED branch, and the mutated `unasserted-refuse` state flows into `alreadyMergedReconcile`. In a repository that adopts the recommended posture — `autonomous.unattended: true` committed on the base branch — every retrospective reconciliation of an unstamped L3 merge now refuses. The most common such case is the sanctioned escape the spec itself names (“a custody stamp **or a human merge** lands the change”): a human merges at the forge, no custody stamp exists, the base branch declares, and `alreadyMergedReconcile` writes no `merge-record.json`, so `faff reconcile` flags the issue as unproven at run-end. The spec pins this as a DONE item but never confronts the consequence: the change makes the human-merge remedy produce no success evidence precisely in the repos that follow its own guidance to commit the declaration. The git-only analogue is deferred to FAFF-1493, but the pull-request side is this ticket’s own behaviour and no follow-up ticket owns it (FAFF-1493’s added section is cited only for the “base branch as it was” read gap, not for the declared-base refusal of human merges).",
+          "spec_anchor": "what-this-change-does-not-protect"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Step 7 sets `integrity.state := \"unasserted-refuse\"` directly instead of re-calling `resolveIntegrity`, justified by the `lane-boundary.json` race (a second call could read a file written since and return `unasserted-ok`). But the same argument shows the *first* call’s `unasserted-ok` is itself time-sensitive: `resolveIntegrity`’s branch-6 reads `laneBoundaryDispatchState(runDir)` live, and the spec elsewhere (FAFF-1509) establishes that a boundary file appearing between `evaluateCustody` and `resolveIntegrity` is a live gap. The procedure therefore freezes one live read’s output and overrides it with a static constant, while the `basis`/`display` pair it ships alongside (`basis: \"none\"`, `display: \"unasserted\"`) no longer describes the returned state — the record annotation and the state can disagree for a state the fold never produced. This is workable, but the spec never states what `basis` and `display` carry after step 7, and the merge record writes `integrity.display` on every merge-ok path.",
+      "evidence": "`integrity_for_merge` steps 2, 6–7; `resolveIntegrity` returns `{ state, display, basis }` with `display` derived from the fold, not from `state` alone; DONE item “the `integrity` field … do[es] not change”.",
+      "predicted_consequence": "A merge that lands with a stamp after a `declared` read (the sanctioned escape) writes `integrity: \"unasserted\"` in the record — correct — but any future consumer keying on `basis` reads `none` for a refusal basis the fold never emitted; the mismatch is invisible until something reads `basis`.",
+      "spec_anchor": "how",
+      "disposition": "refuted",
+      "refutation": "After step 7 the result is state unasserted-refuse, display unasserted and basis none, the triple resolveIntegrity itself returns for an unattended run with no dispatch cut: checked in process on 23cde9f43 for L3 with a local declaration and for L4 (corrective-integrity.js line 185, merge-gate-floor.js lines 296 to 303).",
+      "disposition_rationale": null,
+      "first_round": 19,
+      "last_round": 19,
+      "occurrences": [
+        {
+          "round": 19,
+          "severity": "minor",
+          "claim": "Step 7 sets `integrity.state := \"unasserted-refuse\"` directly instead of re-calling `resolveIntegrity`, justified by the `lane-boundary.json` race (a second call could read a file written since and return `unasserted-ok`). But the same argument shows the *first* call’s `unasserted-ok` is itself time-sensitive: `resolveIntegrity`’s branch-6 reads `laneBoundaryDispatchState(runDir)` live, and the spec elsewhere (FAFF-1509) establishes that a boundary file appearing between `evaluateCustody` and `resolveIntegrity` is a live gap. The procedure therefore freezes one live read’s output and overrides it with a static constant, while the `basis`/`display` pair it ships alongside (`basis: \"none\"`, `display: \"unasserted\"`) no longer describes the returned state — the record annotation and the state can disagree for a state the fold never produced. This is workable, but the spec never states what `basis` and `display` carry after step 7, and the merge record writes `integrity.display` on every merge-ok path.",
+          "spec_anchor": "how"
+        }
+      ]
+    }
+  ]
+}

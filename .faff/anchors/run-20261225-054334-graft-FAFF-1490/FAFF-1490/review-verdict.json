@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.48.1",
+  "signal": "pass",
+  "rounds_total": 3,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "test/merge-gate-commissaire-verify.test.mjs::stale titles on the two changed commissaire-verify tests",
+      "title": "Stale titles on the two changed commissaire-verify tests",
+      "location": "test/merge-gate-commissaire-verify.test.mjs:456",
+      "action": "Retitle the tests at lines 456 and 499 so each says an ungoverned unstamped L3 run now refuses with the committed declaration unreadable, changing nothing else.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Stale titles on the two changed commissaire-verify tests",
+          "location": "test/merge-gate-commissaire-verify.test.mjs:456",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-declaration.ts::c1 control characters kept in base_ref by displayname",
+      "title": "C1 control characters kept in base_ref by displayName",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-declaration.ts:69",
+      "action": "Widen CONTROL_CHARS to the repository's usual class, /[\\u0000-\\u001f\\u007f-\\u009f]/g, so a forge-supplied base branch name cannot put a C1 control sequence into base_ref or the blocker line.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "C1 control characters kept in base_ref by displayName",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-declaration.ts:69",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-declaration.ts::unreachable no-base-branch fallback in the declared blocker line",
+      "title": "Unreachable no-base-branch fallback in the declared blocker line",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-declaration.ts:356",
+      "action": "No change: keep the fallback, which only keeps the line printable for the string-or-null type.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": null,
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "A declared state needs a non-empty base branch name, so the fallback is not reached today. Left as it is.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Unreachable no-base-branch fallback in the declared blocker line",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-declaration.ts:356",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-declaration.ts::source label set apart from the transport branch in readcommitteddeclaration",
+      "title": "Source label set apart from the transport branch in readCommittedDeclaration",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-declaration.ts:326",
+      "action": "No change: both call sites pass the literal transports, and the TypeScript type allows only local or remote.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": null,
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Checked: merge-gate.js line 205 passes \"remote\" and merge-gate-local.js line 221 passes \"local\", and ReadArgs types transport as \"local\" | \"remote\". Only a new caller passing another value could mislabel source. No live defect.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Source label set apart from the transport branch in readCommittedDeclaration",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-declaration.ts:326",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-declaration.ts::broad catch in readcommitteddeclaration reports internal errors as unreadable",
+      "title": "Broad catch in readCommittedDeclaration reports internal errors as unreadable",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-declaration.ts:332",
+      "action": "No change: the spec requires every failure of the read to end as unreadable with no uncaught error.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": null,
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The --json result does separate the cases: a caught exception gives the detail 'the committed read stopped on an unexpected error', while a forge failure names the failing call and its exit status, for example 'the branch lookup failed (exit 1)'. Failing closed is the spec's rule that not knowing counts as declared.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Broad catch in readCommittedDeclaration reports internal errors as unreadable",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-declaration.ts:332",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    }
+  ]
+}

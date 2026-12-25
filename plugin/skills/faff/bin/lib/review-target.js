@@ -103,11 +103,10 @@ function resolveReviewTarget(root, issue) {
 
 const REVIEW_TARGET_SPEC = { flags: {
   "--resolve": { arity: 0 }, "--guard": { arity: 0 }, "--issue": { arity: 1 },
-  "--run-dir": { arity: 1 }, "--root": { arity: 1 }, "--json": { arity: 0 }, "--selftest": { arity: 0 },
+  "--run-dir": { arity: 1 }, "--root": { arity: 1 }, "--json": { arity: 0 },
 } };
 
 function cmdReviewTarget(args) {
-  if (args.includes("--selftest")) return reviewTargetSelftest();
   const { values, errors } = parseArgs(args, REVIEW_TARGET_SPEC);
   const usage = "usage: faff review-target [--resolve|--guard] --issue ID [--run-dir DIR] [--root DIR] [--json]";
   if (errors.length) return usageError(errors, usage);
@@ -166,24 +165,4 @@ function cmdReviewTarget(args) {
   return 1;
 }
 
-// In-memory selftest — the pure `formatTarget` core only (matchWorktreeForIssue / resolvePrNumber /
-// resolveBaseRef are impure git/gh wrappers already covered, via their own primitives, by
-// worktree-check's and worktree-prune's own tests; the CLI routing is exercised through the
-// real entrypoint in test/review-target.test.mjs, per lint-cli-coverage's belt-and-braces allowance).
-function reviewTargetSelftest() {
-  let fail = 0;
-  const ok = (n, c) => { if (!c) { console.log(`FAIL ${n}`); fail++; } else console.log(`ok   ${n}`); };
-
-  ok("pr target formats as pr:<n>",
-    formatTarget({ kind: "pr", pr: 797 }) === "pr:797");
-  ok("worktree target formats as --path/--base/--branch",
-    formatTarget({ kind: "worktree", path: "/wt/faff-930", base: "origin/main", branch: "faff-930-x" })
-      === "--path /wt/faff-930 --base origin/main --branch faff-930-x");
-  ok("null result formats to null",
-    formatTarget(null) === null);
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (review-target formatTarget, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-module.exports = { cmdReviewTarget, formatTarget, matchWorktreeForIssue, resolvePrNumber, resolveReviewTarget, reviewTargetSelftest };
+module.exports = { cmdReviewTarget, formatTarget, matchWorktreeForIssue, resolvePrNumber, resolveReviewTarget };

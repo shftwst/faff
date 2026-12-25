@@ -184,6 +184,16 @@ Set `sentry.stall_window_secs` for the poller. The separate
 the Stop hooks. To inspect a running job, use
 `faff sentry check --run-dir "$run_dir" --json` with its actual run directory.
 
+The merge gate also reads this setting, from the base branch (the branch being
+merged into). For an automated (L3) run with no custody stamp, it refuses to
+merge when the config committed on the base branch declares
+`autonomous.unattended: true` or `autonomous.sentry_acting: true`, even if a
+local file sets the key to `false`. A local `true` still counts. The gate keeps
+the declaration against local config only when it is committed on the base
+branch. A declaration added in a local file or at job time can still be undone
+by a local file. When the gate cannot read the base branch's committed config,
+it refuses too, and `committed_declaration` in the `--json` result says why.
+
 For CI, [retain the exact run directory](self-hosted-rig.md#capture-the-run-directory)
 and propagate `faff disposition` after the agent exits. Require the
 [governance check](governance-check.md#what-the-check-can-prove) on the

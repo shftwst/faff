@@ -23,6 +23,14 @@ Some controls read the shared file directly. In particular,
 `autonomous.unattended` in a local overlay cannot grant Sentry permission
 to abort a job. See [automatic stops](unattended.md#when-nobody-is-watching).
 
+The merge gate reads `autonomous.unattended` from the base branch, the branch
+being merged into. For an automated (L3) run with no custody stamp, the gate
+refuses the merge when the base branch commits `autonomous.unattended: true`,
+whatever a local file says. A local `true` still counts. The gate keeps the
+setting against local config only when the declaration is committed on the base
+branch. A declaration added in a local file or at job time can still be undone
+by a local file.
+
 | Command | Result |
 |---|---|
 | `faff config path` | Path to the configuration faff found. |

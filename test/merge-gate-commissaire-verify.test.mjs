@@ -464,10 +464,14 @@ test("CLI merge-gate: a base branch outside the ref pattern refuses base-ref-inv
   assert.equal(e.trust_source, "not-read");
   assert.equal(gh.anyTrustCall().length, 0);
 
+  // FAFF-1490: a base branch git does not accept cannot be read for its committed declaration, so an
+  // ungoverned unstamped L3 merge into it refuses instead of merging.
   const ungov = mkGovernedRunDirUngoverned();
   const gh2 = stubGh({ prView });
   const r2 = mergeGate(ungov, gh2, ["--check-only"]);
-  assert.equal(r2.code, 0, r2.stdout + r2.stderr);
+  assert.equal(r2.code, 1, r2.stdout + r2.stderr);
+  assert.equal(parse(r2).verdict, "refuse");
+  assert.equal(parse(r2).committed_declaration.state, "unreadable");
   assert.equal("commissaire_grants" in parse(r2), false);
 });
 
@@ -509,9 +513,12 @@ test("CLI merge-gate: a PR response missing baseRefName (or headRefName under --
   const r2b = mergeGate(run, stubGh({ prView: noHead, trust: GOVERNED_PIN(run) }), ["--check-only"]);
   assert.equal(r2b.code, 0, "headRefName is only needed under --delete-branch");
 
+  // FAFF-1490: with no baseRefName there is no base branch to read the committed declaration from.
   const ungov = mkGovernedRunDirUngoverned();
   const r3 = mergeGate(ungov, stubGh({ prView: neither }), ["--check-only", ...withDelete]);
-  assert.equal(r3.code, 0, r3.stdout + r3.stderr);
+  assert.equal(r3.code, 1, r3.stdout + r3.stderr);
+  assert.equal(parse(r3).verdict, "refuse");
+  assert.equal(parse(r3).committed_declaration.state, "unreadable");
   assert.equal("commissaire_grants" in parse(r3), false);
 });
 

@@ -46,6 +46,7 @@ const { readRunnerGhConfig, resolveRunnerGhEnv, runGh, githubActorMatches, resol
 const { gitRun, resolveAnchorLevel, anchorRefusal, alreadyMergedReconcile, observeCi, mergeRecordPath, writeMergeRecord, resolveIntegrity, buildMergeFloorDigestVerify, readAcComplete, readAcFloor, readAnchoredHumanOnly, readReviewVerdict, holdoutIsFresh, laneBoundaryPromisesCage, laneBoundaryDispatchState, evaluateCustody, readHoldout, readCanRun, readCaged, readLedgerSutEnvStood, resolveCanRun, resolveHoldoutLeg } = require("./merge-gate-floor");
 const { mergeEffectsFor, warnUncoveredMergeObserves, observeMergeEffects, governanceRequiredSentinelPresent, repoSlugFromPrUrl, hasPullRequestRule, makeTrustContext, checkLeg, resolveCommissaireDecisionGrantDetail, resolvePrCreateGrantDetail, resolveBranchDeleteGrantDetail, resolveCommissaireDecisionGrant, resolvePrCreateGrant, resolveBranchDeleteGrant, legReport, runIsGoverned, andGrants, legCovered, mergeCoveredBySchema3Grant, prCreateCoveredBySchema3Grant } = require("./merge-gate-effects");
 const { baseCheckedOutWorktree, gitRemoteEmpty, resolveLocalBase, gatesSignalToCiState, landBaseFfOnly, cmdMergeGateLocal } = require("./merge-gate-local");
+const { withCommittedDeclaration, committedDeclarationBlockers, committedDeclarationField } = require("./merge-gate-declaration"); // FAFF-1490
 const { readStackAnchor, classifyDependencyGate, boundedRebaseOntoMain, dependencyInterlock } = require("./merge-gate-stack");
 const { cmdPrCreate } = require("./merge-gate-pr-create");
 const { mergeGateSelftest } = require("./merge-gate-selftest");
@@ -199,7 +200,9 @@ function cmdMergeGate(args) {
   // record + ledger banner ALWAYS annotate the integrity basis, on every decision path.
   const mfDigestVerify = buildMergeFloorDigestVerify(runDir, issue, get("--custody-verdict"), get("--custody-verdict-sha256"));
   const cfg = require("./config").loadConfig(cwd)[0]; // FAFF-1072: for branch-6's unattended fact — the repo being merged, lazy require (file convention)
-  const integrity = resolveIntegrity(runDir, issue, level, mfDigestVerify, cfg);
+  // FAFF-1490: an unstamped L3 run is also unattended when the config committed on the PR's base branch says so.
+  const integrity = withCommittedDeclaration(resolveIntegrity(runDir, issue, level, mfDigestVerify, cfg), level,
+    { transport: "remote", cwd, base: hv.data.baseRefName, repoSlug: repoSlugFromPrUrl(hv.data.url) });
   const anchorHeadSha = headSha;
   const humanOnly = readAnchoredHumanOnly(cwd, repo, runDir, issue, anchorHeadSha, ledgerLevel); // FAFF-1475: head-pinned, null means no skip
 
@@ -254,8 +257,8 @@ function cmdMergeGate(args) {
     dependency_gate: interlock.gate,
   };
   const { verdict, blockers: floorBlockers } = decideFloor(floor);
-  const blockers = [...floorBlockers, ...grantReport.blockers, ...(acFloor.reason ? [acFloor.reason] : [])];
-  const result = { verdict, blockers, merged: false, ci_state: ci.ci_state, head_sha: headSha, ci_detail: ci.detail, integrity: integrity.display, ac_called_out: acFloor.called_out, holdout_posture: holdoutLeg.holdout_posture, holdout_missing: holdoutLeg.holdout_missing, holdout_fault: holdoutLeg.holdout_fault, ...(grantReport.details.length ? { commissaire_grants: grantReport.details } : {}) };
+  const blockers = [...floorBlockers, ...committedDeclarationBlockers(integrity), ...grantReport.blockers, ...(acFloor.reason ? [acFloor.reason] : [])];
+  const result = { verdict, blockers, merged: false, ci_state: ci.ci_state, head_sha: headSha, ci_detail: ci.detail, integrity: integrity.display, ac_called_out: acFloor.called_out, holdout_posture: holdoutLeg.holdout_posture, holdout_missing: holdoutLeg.holdout_missing, holdout_fault: holdoutLeg.holdout_fault, ...(grantReport.details.length ? { commissaire_grants: grantReport.details } : {}), ...committedDeclarationField(integrity) };
   // FAFF-1077: surface the interlock's owner-park intent (never enacted here) and any transient
   // note so the owning layer can escalate a "leave pr-open" refuse to a park at the merge locus.
   if (interlock.park) { result.dependency_park = interlock.park; result.remedy = `park the dependent: ${interlock.park.cause}`; }

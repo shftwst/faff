@@ -119,17 +119,9 @@ export function loadSynthesisGlossProse(pluginDir = DEFAULT_PLUGIN_DIR) {
   return md.slice(start, end).trim();
 }
 
-// FAFF-147 — the eval prompt also carries faff-tidy's SPLITTABLE-SPEC criteria (verbatim from the
-// shipped skill). §5 bundles every structural diagnostic under one heading, so a verbatim read of the
-// whole section would pull in unrelated prose; a dedicated `#### Splittable specs` sub-heading lets the
-// loader read exactly the splittable criteria. Anchored on that sub-heading and the next `### ` heading
-// (`### 6. Calibration signals`); fail-loud if either moves (a refactor must consciously re-point this).
+// Each Tidy diagnostic uses the shipped criteria between two complete headings.
 const SPLITTABLE_START = "\n#### Splittable specs\n";
-// FAFF-153 — END now anchors on the sibling `#### Chain gaps` sub-heading (added directly after the
-// splittable sub-section), keeping the splittable read scoped to its own criteria. Was `### 6.
-// Calibration signals` (FAFF-147); the chain-gap sub-section now sits between, so the older anchor
-// would over-read. Fail-loud if either moves.
-const SPLITTABLE_END = "#### Chain gaps";
+const SPLITTABLE_END = "\n#### Chain gaps\n";
 export function loadTidySplittableSpecProse(pluginDir = DEFAULT_PLUGIN_DIR) {
   const skillPath = join(pluginDir, "skills", "faff-tidy", "SKILL.md");
   let md;
@@ -145,12 +137,8 @@ export function loadTidySplittableSpecProse(pluginDir = DEFAULT_PLUGIN_DIR) {
   return md.slice(start, end).trim();
 }
 
-// FAFF-153 — the eval prompt also carries faff-tidy's CHAIN-GAP criteria (verbatim from the shipped
-// skill), the sibling `#### Chain gaps` sub-section of §5. Read between that sub-heading and the next
-// `### ` heading (`### 6. Calibration signals`); fail-loud if either moves (a refactor must consciously
-// re-point this — the loadTidySplittableSpecProse contract).
 const CHAIN_GAP_START = "\n#### Chain gaps\n";
-const CHAIN_GAP_END = "### 6. Calibration signals";
+const CHAIN_GAP_END = "\n#### Resolved-elsewhere\n";
 export function loadTidyChainGapProse(pluginDir = DEFAULT_PLUGIN_DIR) {
   const skillPath = join(pluginDir, "skills", "faff-tidy", "SKILL.md");
   let md;
@@ -1109,12 +1097,8 @@ export function loadRefutationCodeProse(pluginDir = DEFAULT_PLUGIN_DIR) {
   return codeReviewBrief(join(pluginDir, "skills"), SAMPLE_FIXTURE_PATHS);
 }
 
-// FAFF-669 — the last four kinds' criteria loaders. Every anchor here is newline-delimited and was
-// counted against the working tree before being pinned: `#### Resolved-elsewhere` occurs THREE times in
-// faff-tidy/SKILL.md (an inline back-reference, the real heading, and a note about this very harness),
-// and extractSection takes the first match silently, so the raw form would have loaded sixty lines
-// starting mid-sentence in an unrelated section with nothing throwing. The newline form resolves to the
-// heading. All four are in the anchor registry the driver tests drive their uniqueness check from.
+// Inline references can repeat heading text. Match complete lines and keep the
+// start and end strings in the anchor registry under test.
 const PREP_ARCH_TRIGGER_PROSE_START = "\n## Architecture proposal step (shared subroutine — conditional)\n";
 const PREP_ARCH_TRIGGER_PROSE_END = "\n## Prep Gate\n";
 export function loadPrepArchitectureTriggerProse(pluginDir = DEFAULT_PLUGIN_DIR) {

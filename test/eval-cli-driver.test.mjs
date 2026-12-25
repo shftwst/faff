@@ -320,6 +320,8 @@ test("FAFF-153 loadTidyChainGapProse extracts the verbatim `#### Chain gaps` sub
   assert.ok(prose.startsWith("#### Chain gaps"), "starts at the chain-gap sub-heading");
   assert.ok(prose.includes("upstream"), "carries the sub-type vocabulary");
   assert.ok(prose.includes("Conservative skips"), "carries the conservative-skip criteria");
+  assert.doesNotMatch(prose, /#### Resolved-elsewhere|symptom-similarity/);
+  assert.deepEqual(prose.match(/^#### .+$/gm), ["#### Chain gaps"]);
   assert.ok(!prose.includes("### 6. Calibration signals"), "stops before the next `### ` heading");
 });
 test("FAFF-153 loadTidyChainGapProse fails loud on a missing skill file", () => {
@@ -905,12 +907,7 @@ const DRIVER_SRC = readFileSync(new URL("cli-driver.mjs", EVAL_DIR), "utf8") + "
 const ANCHOR_REGISTRY = {
   TIDY_RUBRIC_START: { skill: "faff-tidy", end: "TIDY_RUBRIC_END" },
   SYNTH_GLOSS_START: { skill: "faffidavit-rendering", end: "SYNTH_GLOSS_END" },
-  // SPLITTABLE_END ("#### Chain gaps") legitimately occurs twice in faff-tidy/SKILL.md after
-  // SPLITTABLE_START: the real heading at :166 (the correct boundary, taken by first-match) and a
-  // harmless prose cross-reference at :178 ("the `#### Chain gaps` heading") that sits AFTER the
-  // section's true end, so it never truncates it. endCount:2 keeps a live count guard on this anchor
-  // too — a third occurrence (a genuine future duplicate) still fires — rather than exempting it.
-  SPLITTABLE_START: { skill: "faff-tidy", end: "SPLITTABLE_END", endCount: 2 },
+  SPLITTABLE_START: { skill: "faff-tidy", end: "SPLITTABLE_END" },
   CHAIN_GAP_START: { skill: "faff-tidy", end: "CHAIN_GAP_END" },
   CONFIDENCE_RUBRIC_START: { skill: "faffter-dark-nlspec", end: "CONFIDENCE_RUBRIC_END" },
   // FAFF-607: the three fixed-contract sections moved from the monolith into the shared kernel

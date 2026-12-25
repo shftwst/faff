@@ -1,7 +1,7 @@
 // FAFF-874 — spec-review-convergence: let the Spec-review-gate loop cap yield to a strictly
 // converging reviewer. Covers the pure comparator (all fixture cases + the four spec
 // scenarios), the derived count/blocker helpers, the CLI subcommand (directory read, numeric
-// ordering, --selftest, unreadable-dir degrade vs malformed-record fail-loud), and the
+// ordering, unreadable-dir degrade vs malformed-record fail-loud), and the
 // faff-prep/SKILL.md Loop cap wiring (the convergence-yield clause) this resolver plugs into.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,13 +11,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCli } from "./helpers/run-cli.mjs";
 import {
-  SPEC_REVIEW_CONVERGENCE_CASES,
   detectSpecReviewConvergence,
   blockerCount,
   objectionCount,
   roundFilesInDir,
-  specReviewConvergenceSelftest,
 } from "../plugin/skills/faff/bin/lib/spec-review-convergence.js";
+import { SPEC_REVIEW_LENSES } from "../plugin/skills/faff/bin/lib/spec-review-churn.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..");
@@ -30,7 +29,91 @@ function mkObjs(total, lens, blockers = 0) {
   return arr;
 }
 
+function tmpDir(t) {
+  const dir = mkdtempSync(join(tmpdir(), "faff-spec-review-convergence-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+// Round records 14→13→8: blocker-free latest round, no new lens.
+function writeConvergingRounds(dir) {
+  writeFileSync(join(dir, "round-1.json"), JSON.stringify({ verdict: "reject-approach", objections: mkObjs(14, "architectural", 2) }));
+  writeFileSync(join(dir, "round-2.json"), JSON.stringify({ verdict: "reject-approach", objections: mkObjs(13, "architectural", 0) }));
+  writeFileSync(join(dir, "round-3.json"), JSON.stringify({ verdict: "reject-approach", objections: mkObjs(8, "architectural", 0) }));
+}
+
 // --- Pure comparator: every fixture case ------------------------------------------------
+
+// [name, rounds, wantConverging, wantStrictlyDecreasing, wantBlockerFreeLatest, wantNoChurn]
+const SPEC_REVIEW_CONVERGENCE_CASES = [
+  [
+    "strictly converging 14→13→8, blocker-free latest, no new lens — converging",
+    [
+      { verdict: "reject-approach", objections: mkObjs(14, "architectural", 2) },
+      { verdict: "reject-approach", objections: mkObjs(13, "architectural", 0) },
+      { verdict: "reject-approach", objections: mkObjs(8, "architectural", 0) },
+    ],
+    true,
+    true,
+    true,
+    true,
+  ],
+  [
+    "flat count 13→13→8 — not strictly decreasing, parks",
+    [
+      { verdict: "reject-approach", objections: mkObjs(13, "architectural", 0) },
+      { verdict: "reject-approach", objections: mkObjs(13, "architectural", 0) },
+      { verdict: "reject-approach", objections: mkObjs(8, "architectural", 0) },
+    ],
+    false,
+    false,
+    true,
+    true,
+  ],
+  [
+    "new lens at a step 14→10 (infosec appears) — churn, parks",
+    [
+      { verdict: "reject-approach", objections: mkObjs(14, "architectural", 0) },
+      { verdict: "reject-approach", objections: mkObjs(9, "architectural", 0).concat(mkObjs(1, "infosec", 0)) },
+    ],
+    false,
+    true,
+    true,
+    false,
+  ],
+  [
+    "strictly decreasing 14→11→8 but a blocker remains in the latest round — parks (holdout)",
+    [
+      { verdict: "reject-approach", objections: mkObjs(14, "architectural", 0) },
+      { verdict: "reject-approach", objections: mkObjs(11, "architectural", 0) },
+      { verdict: "reject-approach", objections: mkObjs(8, "architectural", 1) },
+    ],
+    false,
+    true,
+    false,
+    true,
+  ],
+  [
+    "single round (<2) — defensive converging:false",
+    [{ verdict: "reject-approach", objections: mkObjs(5, "architectural", 0) }],
+    false,
+    false,
+    true,
+    true,
+  ],
+  [
+    "verdict-agnostic: mixed revise/reject-approach, converging on objections alone",
+    [
+      { verdict: "revise", objections: mkObjs(6, "QA", 0) },
+      { verdict: "reject-approach", objections: mkObjs(4, "QA", 0) },
+      { verdict: "revise", objections: mkObjs(2, "QA", 0) },
+    ],
+    true,
+    true,
+    true,
+    true,
+  ],
+];
 
 test("detectSpecReviewConvergence: fixture cases (converging/flat/churn/blocker/<2/verdict-agnostic)", () => {
   for (const [name, rounds, wantConverging, wantSD, wantBFL, wantNC] of SPEC_REVIEW_CONVERGENCE_CASES) {
@@ -43,6 +126,28 @@ test("detectSpecReviewConvergence: fixture cases (converging/flat/churn/blocker/
     assert.equal(res.converging, res.strictly_decreasing && res.blocker_free_latest && res.no_churn, name);
   }
 });
+
+// Each row is five tests, one per field of the result and one for the conjunction. The em dash
+// in a row's name is written as "; " in the test name.
+for (const [name, rounds, wantConverging, wantSD, wantBFL, wantNC] of SPEC_REVIEW_CONVERGENCE_CASES) {
+  const label = name.replaceAll(" \u{2014} ", "; ");
+  test(`${label} (converging)`, () => {
+    assert.equal(detectSpecReviewConvergence(rounds).converging, wantConverging);
+  });
+  test(`${label} (strictly_decreasing)`, () => {
+    assert.equal(detectSpecReviewConvergence(rounds).strictly_decreasing, wantSD);
+  });
+  test(`${label} (blocker_free_latest)`, () => {
+    assert.equal(detectSpecReviewConvergence(rounds).blocker_free_latest, wantBFL);
+  });
+  test(`${label} (no_churn)`, () => {
+    assert.equal(detectSpecReviewConvergence(rounds).no_churn, wantNC);
+  });
+  test(`${label} (converging == SD && BFL && NC)`, () => {
+    const res = detectSpecReviewConvergence(rounds);
+    assert.equal(res.converging, res.strictly_decreasing && res.blocker_free_latest && res.no_churn);
+  });
+}
 
 // --- The four spec scenarios (WHAT §5) --------------------------------------------------
 
@@ -145,6 +250,37 @@ test("blockerCount / objectionCount are derived (no schema field), tolerate malf
   assert.equal(objectionCount(null), 0);
 });
 
+test("blockerCount counts only blocker-severity", () => {
+  assert.equal(blockerCount([{ severity: "blocker" }, { severity: "major" }, { severity: "blocker" }]), 2);
+});
+
+test("blockerCount tolerates non-array", () => {
+  assert.equal(blockerCount(undefined), 0);
+});
+
+test("objectionCount is the length", () => {
+  assert.equal(objectionCount([{ lens: "QA" }, { lens: "infosec" }]), 2);
+});
+
+test("SPEC_REVIEW_LENSES reused from spec-review-churn", () => {
+  assert.ok(Array.isArray(SPEC_REVIEW_LENSES));
+  assert.ok(SPEC_REVIEW_LENSES.includes("architectural"));
+});
+
+// --- reason names the first failing condition -------------------------------------------
+
+test("reason names not-strictly-decreasing", () => {
+  assert.match(detectSpecReviewConvergence(SPEC_REVIEW_CONVERGENCE_CASES[1][1]).reason, /not strictly decreasing at step 1/);
+});
+
+test("reason names a remaining blocker", () => {
+  assert.match(detectSpecReviewConvergence(SPEC_REVIEW_CONVERGENCE_CASES[3][1]).reason, /blocker\(s\) remain in the latest round/);
+});
+
+test("reason names a new lens", () => {
+  assert.match(detectSpecReviewConvergence(SPEC_REVIEW_CONVERGENCE_CASES[2][1]).reason, /new objecting lens\(es\) at step 1: infosec/);
+});
+
 // --- CLI wrapper: directory read + numeric ordering + degrade/fail-loud ------------------
 
 test("roundFilesInDir orders numerically (round-10 after round-2), ignores non-round files", () => {
@@ -156,6 +292,14 @@ test("roundFilesInDir orders numerically (round-10 after round-2), ignores non-r
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("roundFilesInDir sorts numerically", (t) => {
+  const dir = tmpDir(t);
+  for (const n of [1, 2, 10]) writeFileSync(join(dir, `round-${n}.json`), "{}");
+  writeFileSync(join(dir, "notes.txt"), "ignored");
+  const ns = roundFilesInDir(dir).map((f) => f.n);
+  assert.equal(JSON.stringify(ns), JSON.stringify([1, 2, 10]));
 });
 
 test("CLI: faff spec-review-convergence --dir reads+orders records, prints converging JSON, exit 0", () => {
@@ -198,23 +342,44 @@ test("CLI: --dir is required (usage error when absent)", () => {
   assert.notEqual(r.code, 0);
 });
 
-// --- --selftest ------------------------------------------------------------------------
-
-test("CLI: --selftest reports PASS", () => {
-  const r = runCli(["spec-review-convergence", "--selftest"]);
+test("CLI: reads+orders round-<n>.json, exit 0", (t) => {
+  const dir = tmpDir(t);
+  writeConvergingRounds(dir);
+  const r = runCli(["spec-review-convergence", "--dir", dir]);
   assert.equal(r.code, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /RESULT: PASS/);
 });
 
-test("specReviewConvergenceSelftest() returns 0 in-process", () => {
-  // Silence its console.log while asserting the return code.
-  const orig = console.log;
-  console.log = () => {};
-  try {
-    assert.equal(specReviewConvergenceSelftest(), 0);
-  } finally {
-    console.log = orig;
-  }
+test("CLI: converging true for 14→13→8 blocker-free no-churn", (t) => {
+  const dir = tmpDir(t);
+  writeConvergingRounds(dir);
+  const parsed = JSON.parse(runCli(["spec-review-convergence", "--dir", dir]).stdout);
+  assert.equal(parsed.converging, true);
+  assert.equal(parsed.strictly_decreasing, true);
+  assert.equal(parsed.blocker_free_latest, true);
+  assert.equal(parsed.no_churn, true);
+});
+
+test("CLI: totals in round order", (t) => {
+  const dir = tmpDir(t);
+  writeConvergingRounds(dir);
+  const parsed = JSON.parse(runCli(["spec-review-convergence", "--dir", dir]).stdout);
+  assert.equal(JSON.stringify(parsed.totals), JSON.stringify([14, 13, 8]));
+});
+
+test("CLI: unreadable --dir degrades to converging:false, exit 0", (t) => {
+  const dir = tmpDir(t);
+  writeConvergingRounds(dir);
+  const r = runCli(["spec-review-convergence", "--dir", join(dir, "does-not-exist")]);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.equal(JSON.parse(r.stdout).converging, false);
+});
+
+test("CLI: malformed round record exits 2 (fail-loud)", (t) => {
+  const dir = tmpDir(t);
+  writeConvergingRounds(dir);
+  writeFileSync(join(dir, "round-4.json"), "not json at all");
+  const r = runCli(["spec-review-convergence", "--dir", dir]);
+  assert.equal(r.code, 2);
 });
 
 // --- faff-prep/SKILL.md wiring ---------------------------------------------------------

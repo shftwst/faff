@@ -9,7 +9,7 @@
 // (no step 3; a hostname is never returned).
 //
 // `resolveMachineId(deps)` is the pure core — every source is injected, so the
-// selftest exercises the four negative-test rows FAFF-889 adopts (distinct-per-host,
+// tests exercise the four negative-test rows FAFF-889 adopts (distinct-per-host,
 // container hostname-collision, hostname-source-rejected, readable/idempotent)
 // without touching the real filesystem. `thisMachineId(env)` wires the real deps.
 
@@ -115,104 +115,16 @@ function thisMachineId(env = process.env) {
   return resolveMachineId(realDeps(env)).id;
 }
 
-const MACHINE_ID_USAGE = "usage: faff machine-id [--json] [--selftest]";
-const MACHINE_ID_SPEC = { flags: { "--json": { arity: 0 }, "--selftest": { arity: 0 } } };
+const MACHINE_ID_USAGE = "usage: faff machine-id [--json]";
+const MACHINE_ID_SPEC = { flags: { "--json": { arity: 0 } } };
 
 function cmdMachineId(args) {
-  if (args.includes("--selftest")) return machineIdSelftest();
   const { values, errors } = parseArgs(args, MACHINE_ID_SPEC);
   if (errors.length) return usageError(errors, MACHINE_ID_USAGE);
   const json = !!values["--json"];
   const { id, source } = resolveMachineId(realDeps(process.env));
   if (json) console.log(JSON.stringify({ id, source }));
   else console.log(id);
-  return 0;
-}
-
-// In-memory selftest of the pure core — the negative-test harness FAFF-889 adopts.
-// Every source is a fake, so no real filesystem is touched. Mirrors the
-// runcheck/heartbeat --selftest shape.
-function machineIdSelftest() {
-  let failed = 0;
-  const check = (label, cond) => {
-    if (!cond) { process.stderr.write(`machine-id --selftest FAIL: ${label}\n`); failed++; }
-  };
-
-  // A fake filesystem: an in-memory map of path -> value, with a controllable
-  // hostname that the resolver must NEVER read.
-  const makeDeps = (files, opts = {}) => {
-    const store = { ...files };
-    let uuidSeq = opts.uuidStart || 1;
-    return {
-      _store: store,
-      osIdPaths: OS_ID_PATHS,
-      readFile: (p) => (p in store ? store[p] : null),
-      writeFile: (p, s) => { store[p] = `${String(s).trim()}\n`; },
-      platformOsId: opts.platformOsId || null,
-      mintPath: () => opts.mintPath || "/home/fake/.faff/machine-id",
-      randomUUID: () => `uuid-${opts.host || "h"}-${uuidSeq++}`,
-      hash: hashOsId,
-    };
-  };
-
-  // Row 1 — distinct-per-host (OS-id path): two hosts, distinct /etc/machine-id → distinct ids.
-  const a = resolveMachineId(makeDeps({ "/etc/machine-id": "aaaa1111" }));
-  const b = resolveMachineId(makeDeps({ "/etc/machine-id": "bbbb2222" }));
-  check("distinct OS ids yield distinct machine ids", a.id !== b.id);
-  check("OS-id source is reported", a.source === "os-machine-id");
-  check("OS id is one-way hashed (64 hex, not the raw value)",
-    /^[0-9a-f]{64}$/.test(a.id) && a.id !== "aaaa1111");
-
-  // Row 1 — distinct-per-host (minted path): two hosts, no OS id, distinct mint files → distinct ids.
-  const m1 = resolveMachineId(makeDeps({}, { mintPath: "/h1/.faff/machine-id", host: "h1" }));
-  const m2 = resolveMachineId(makeDeps({}, { mintPath: "/h2/.faff/machine-id", host: "h2" }));
-  check("two hosts with no OS id mint distinct ids", m1.id !== m2.id);
-  check("a fresh mint is reported as minted-new", m1.source === "minted-new");
-
-  // Row 2 — container hostname-collision: same hostname, distinct OS ids → still distinct.
-  const c1 = resolveMachineId(makeDeps({ "/etc/machine-id": "cccc3333" }, { host: "shared-hostname" }));
-  const c2 = resolveMachineId(makeDeps({ "/etc/machine-id": "dddd4444" }, { host: "shared-hostname" }));
-  check("shared hostname cannot manufacture a collision (distinct OS ids stay distinct)", c1.id !== c2.id);
-
-  // Row 3 — hostname-source-rejected: no OS id, no prior mint, only a hostname available.
-  // The resolver has no hostname branch, so it MINTS; the hostname value never appears.
-  const hostname = "collidey-host";
-  const rej = resolveMachineId(makeDeps({}, { mintPath: "/hj/.faff/machine-id", host: "hj" }));
-  check("no-OS-id host mints rather than returning a hostname", rej.source === "minted-new");
-  check("a hostname value is never returned as the machine id", rej.id !== hostname);
-
-  // Placeholder guard: an all-zeros / 'uninitialized' /etc/machine-id is treated as ABSENT
-  // (it is shared across hosts) → mint instead of honouring the placeholder.
-  const ph = resolveMachineId(makeDeps({ "/etc/machine-id": "00000000000000000000000000000000" }, { mintPath: "/ph/.faff/machine-id" }));
-  check("placeholder OS id (all-zeros) is treated as absent → minted", ph.source === "minted-new");
-  const phu = resolveMachineId(makeDeps({ "/etc/machine-id": "uninitialized\n" }, { mintPath: "/phu/.faff/machine-id" }));
-  check("placeholder OS id ('uninitialized') is treated as absent → minted", phu.source === "minted-new");
-
-  // Row 4 — readable / idempotent (OS-id path): same host resolves the same id twice.
-  const depsStable = makeDeps({ "/etc/machine-id": "eeee5555" });
-  const s1 = resolveMachineId(depsStable);
-  const s2 = resolveMachineId(depsStable);
-  check("OS-id resolution is idempotent (stable across calls)", s1.id === s2.id);
-
-  // Row 4 — readable / idempotent (minted path): the first call persists, the second reuses it.
-  const depsMint = makeDeps({}, { mintPath: "/idem/.faff/machine-id", host: "idem" });
-  const i1 = resolveMachineId(depsMint);
-  const i2 = resolveMachineId(depsMint); // reads the file the first call wrote
-  check("minted id persists and is reused (idempotent)", i1.id === i2.id);
-  check("the reused mint is reported as minted-existing", i2.source === "minted-existing");
-
-  // platformOsId hook (macOS/Windows path): a platform id is honoured (hashed) when no file exists.
-  const plat = resolveMachineId(makeDeps({}, { platformOsId: () => "AABBCCDD-1122", mintPath: "/plat/.faff/machine-id" }));
-  check("a platform OS id (non-Linux hook) is honoured and hashed", plat.source === "os-machine-id" && /^[0-9a-f]{64}$/.test(plat.id));
-
-  // Real-host integration: thisMachineId() returns a non-empty, stable value across two calls.
-  const r1 = thisMachineId();
-  const r2 = thisMachineId();
-  check("thisMachineId() returns a non-empty value on this host", typeof r1 === "string" && r1.length > 0);
-  check("thisMachineId() is stable across two calls on this host", r1 === r2);
-
-  if (failed) { process.stderr.write(`machine-id --selftest: ${failed} FAILED\n`); return 1; }
-  console.log("machine-id --selftest: ok");
   return 0;
 }
 
@@ -224,7 +136,6 @@ module.exports = {
   defaultMintPath,
   hashOsId,
   isUsableOsId,
-  machineIdSelftest,
   resolveMachineId,
   thisMachineId,
 };

@@ -1016,7 +1016,14 @@ function authorDiagnosticsForDraft(specText) {
   if (misplaced.length) {
     major.push({ done_check: "human-marker-position", detail: "Place needs-human: <reason> immediately after the optional [ac-N] id on: " + misplaced.map(text => text.slice(0, 80)).join(" | ") });
   }
-  return { major, notes };
+  const filingCandidates = [];
+  for (const [index, text] of doneTexts.entries()) {
+    if (/\b(?:follow[- ]?(?:up|on)(?: [\w-]+)?|separate|child) (?:tickets?|issues?)\b/i.test(text) &&
+        /\b(?:file[ds]?|filing|create[ds]?|creation|exists?|record(?:s|ed)?)\b/i.test(text)) {
+      filingCandidates.push(index + 1);
+    }
+  }
+  return filingCandidates.length ? { major, notes, filing_candidates: filingCandidates } : { major, notes };
 }
 
 function cmdAdmissible(args) {

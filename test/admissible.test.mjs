@@ -575,3 +575,63 @@ test("author catches a misplaced human marker before the frozen human-only set d
     assert.ok(!corrected.some(f => f.done_check === "human-marker-position"));
   }
 });
+
+test("author feedback singles out possible workflow filing by DONE position without quoting the issue text", () => {
+  const draft = s0Plus(
+    "[ac-96] needs-human: tracker action outside the code change. A child issue for the reader repair is filed under TEST-14.",
+    "The reader MUST parse nested records.",
+    "[ac-6] File a follow-up ticket to check a separate component.",
+    "A separate issue for the writer work was created.",
+  );
+  const author = run(["--author-diagnostics"], draft);
+  assert.equal(author.status, 0, author.stderr);
+  const result = verdict(author);
+  assert.deepEqual(result.filing_candidates, [3, 5, 6]);
+  assert.deepEqual(result.major.map((finding) => finding.done_check), ["R2f.verification-boundary"]);
+  assert.doesNotMatch(author.stdout, /TEST-14|writer work/);
+  assert.equal(run(["--lights-out"], draft).status, 1);
+});
+
+test("the author sees the same possible filing after the human marker goes away", () => {
+  const draft = s0Plus("A child issue for a compatibility patch is filed under TEST-8.");
+  const result = verdict(run(["--author-diagnostics"], draft));
+  assert.deepEqual(result.filing_candidates, [3]);
+  assert.deepEqual(result.major, []);
+  assert.equal(run(["--lights-out"], draft).status, 0);
+  assert.equal(run([], draft).status, 0);
+});
+
+test("filing feedback cannot reject software that creates tickets or change admission", () => {
+  const draft = s0Plus("The support API creates a child ticket when the customer asks to escalate.");
+  const author = verdict(run(["--author-diagnostics"], draft));
+  assert.deepEqual(author.major, []);
+  const gate = run(["--lights-out"], draft);
+  assert.equal(gate.status, 0, gate.stdout);
+  assert.equal(verdict(gate).admissible, true);
+  assert.ok(!Object.hasOwn(verdict(gate), "filing_candidates"));
+});
+
+test("author feedback ignores follow-up prose outside DONE and unrelated checks", () => {
+  const draft = s0Plus("The parser reads the issue title.", "A child process exits 0.") +
+    "\n## Follow-up tickets\n- [ ] File a child issue for batch support.\n";
+  assert.deepEqual(verdict(run(["--author-diagnostics"], draft)), { major: [], notes: [] });
+});
+
+test("filing feedback reads follow-on wording and one word between the qualifier and the noun", () => {
+  const draft = s0Plus(
+    "A follow-on ticket is filed for the batch path.",
+    "The reader MUST parse nested records.",
+    "A follow-up tracker issue exists for the writer work.",
+  );
+  const result = verdict(run(["--author-diagnostics"], draft));
+  assert.deepEqual(result.filing_candidates, [3, 5]);
+  assert.deepEqual(result.major, []);
+});
+
+test("filing feedback needs both a ticket noun and a filing verb", () => {
+  const draft = s0Plus(
+    "The follow-up ticket link is shown in the footer.",
+    "The child process issues one request and the file is created.",
+  );
+  assert.deepEqual(verdict(run(["--author-diagnostics"], draft)), { major: [], notes: [] });
+});

@@ -105,6 +105,18 @@ const TEST_FILE_COVERAGE = {
   // drain-filter (FAFF-1412): read-only filter over run ledgers, no `--selftest` by design (new
   // code adds none); its window, decline and fail-open rules are exercised through the real CLI here.
   "drain-filter": "test/drain-filter.test.mjs",
+  // FAFF-1419: selftest cases moved into test/; each named file runs its command through the CLI.
+  "claim-verdict": "test/claim-verdict.test.mjs",
+  "decisions": ["test/decisions.test.mjs", "test/impure/decisions-intent-status.test.mjs"],
+  "discovered-scope-priority": "test/discovered-scope-priority.test.mjs",
+  "eligible": "test/eligible.test.mjs",
+  "label": "test/label.test.mjs",
+  "park-history": "test/faff-tidy-repeat-park.test.mjs",
+  "punt-scan": "test/punt-scan.test.mjs",
+  "stage-guard": "test/stage.test.mjs",
+  "tracker": "test/tracker-probe.test.mjs",
+  "worktree-check": "test/impure/worktree-check.test.mjs",
+  "worktree-heal": "test/worktree-heal.test.mjs",
 };
 
 // A command is selftest-covered iff its allowlist entry is a runnable argv array

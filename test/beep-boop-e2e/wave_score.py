@@ -179,6 +179,9 @@ def prep_window(events, issue):
     """Keep the initial admission time and the end of the last complete refresh."""
     rows = [e for e in events if e.get("issue") == issue
             and e.get("type") in ("prep-start", "prep-done", "build-start")]
+    # A resumed build writes build-start again. The prep window ends at the first one.
+    while len(rows) > 1 and rows[-1]["type"] == rows[-2]["type"] == "build-start":
+        rows.pop()
     missing = (None, None)
     if len(rows) < 3 or len(rows) % 2 == 0 or rows[-1]["type"] != "build-start":
         return missing
@@ -246,6 +249,10 @@ def score(arm, mode="sequential"):
                     and all(ts is not None for ts in times) and times == sorted(times)):
                 return times[0]
             return None
+        # A resumed build writes build-start again. Later checks are timed from the first one, so the
+        # repeat fails same_run_prep_then_graft alone and not every check that needs the build time.
+        if name == "build-start" and group:
+            return stamp(group[0].get("ts"))
         return stamp(group[0].get("ts")) if len(group) == 1 else None
     check("single_bracketed_run", lambda: run and ledger["run_id"] == run.name and len(ev("run-start")) == 1
           and len(ev("run-end")) == 1 and all(e.get("run_id") == run.name for e in events)
@@ -253,6 +260,7 @@ def score(arm, mode="sequential"):
     details["events"] = {issue: {name: event_time(name, issue) for name in ("prep-start", "prep-done", "build-start", "issue-outcome")} for issue in built}
 
     details["issue_outcome_receipts"] = {i: ev("issue-outcome", i) for i in built}
+    details["repeated_build_start"] = [i for i in built if len(ev("build-start", i)) > 1]
 
     tracker = read(arm / "tracker.json", {})
     forge = read(arm / "forge.json", {})

@@ -62,7 +62,21 @@ def outcome(arm, original, mode="sequential"):
         active += delta
         peak = max(active, peak)
     report["observed_claim_concurrency"] = complete and (1 < peak <= 3 if mode == "parallel" else peak == 1)
-    return {'pass':all(report.values()),'checks':report,'peak_claims':peak,'run_id':ledger['run_id'],'followup':D if scope else None}
+    # Context for a person reading a failed run. None of it changes the verdict.
+    held = []
+    for key in built:
+        try:
+            listed = json.loads((ledger_files[0].parent/key/'human-only-acs.json').read_text()).get('human_only')
+        except (OSError, ValueError, AttributeError):
+            listed = None
+        if listed and issues.get(key, {}).get('status') != 'Done':
+            held.append(key)
+    return {'pass':all(report.values()),'checks':report,'peak_claims':peak,'run_id':ledger['run_id'],'followup':D if scope else None,
+            # Assertions that raised while being scored: the receipts were not in the shape the scorer reads.
+            'could_not_score':sorted(original['details'].get('errors',{})),
+            'repeated_build_start':original['details'].get('repeated_build_start',[]),
+            # Built issues left unmerged with an acceptance check only a person can verify.
+            'held_on_human_only_check':held}
 
 if __name__ == "__main__":
     import argparse

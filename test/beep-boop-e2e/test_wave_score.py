@@ -211,7 +211,11 @@ class WaveScoring(TestCase):
         enriched["data"]["outcome"] = "shipped"
         start_pos = next(n for n,e in enumerate(self.events) if e["issue"] == A and e["type"] == "build-start")
         self.events.insert(start_pos, self.events[start_pos].copy())
-        self.assertFalse(rescore_events()["assertions"]["same_run_prep_then_graft_" + A])
+        repeated = rescore_events()
+        # A resumed build fails the one check about build order, and no check that only needs the build time.
+        self.assertEqual(repeated["details"]["failed"], ["same_run_prep_then_graft_" + A])
+        self.assertEqual(repeated["details"]["repeated_build_start"], [A])
+        self.assertEqual(outcome(self.arm, repeated)["repeated_build_start"], [A])
         self.events.pop(start_pos)
         rescore_events()
         # A pre-existing spec, reviewer claim or later screenshot cannot substitute for a fresh read after unblock.
@@ -231,6 +235,21 @@ class WaveScoring(TestCase):
                      "landed_tested_behavior_KIT-18","installed_single_unassisted_beep_boop"):
             self.assertFalse(result["assertions"][name],name)
         self.assertFalse(result["pass"])
+
+    def test_outcome_names_a_human_only_hold_and_checks_that_could_not_be_scored(self):
+        self.complete_run()
+        clean = outcome(self.arm, score(self.arm))
+        self.assertEqual((clean["could_not_score"], clean["held_on_human_only_check"]), ([], []))
+        save(self.run/A/"human-only-acs.json", {"issue": A, "human_only": ["kit-17#done:7"]})
+        self.assertEqual(outcome(self.arm, score(self.arm))["held_on_human_only_check"], [])
+        db = json.loads(self.tracker.read_text())
+        db["issues"][A]["status"] = "In Review"
+        save(self.tracker, db)
+        save(self.arm/"forge.json", {"prs": self.prs[1:]})
+        held = outcome(self.arm, score(self.arm))
+        self.assertFalse(held["pass"])
+        self.assertEqual(held["held_on_human_only_check"], [A])
+        self.assertIn("landed_tested_behavior_" + A, held["could_not_score"])
 
     def test_definition_of_done_requires_a_populated_section(self):
         stamp = f"> Spec: faffter-noon-spec · confidence: high. Full spec on Linear {A}.\n"

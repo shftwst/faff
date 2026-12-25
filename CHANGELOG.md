@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.48.1](https://github.com/shftwst/faff/compare/faff--v0.48.0...faff--v0.48.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **dispatch:** preserve gated tracker steps in a full graft ([#1551](https://github.com/shftwst/faff/issues/1551)) ([09998d8](https://github.com/shftwst/faff/commit/09998d85c018ae441c188854039d4aba17d59c55))
+* **graft:** bind review and resume to one finalised diff ([#1599](https://github.com/shftwst/faff/issues/1599)) ([1962e5d](https://github.com/shftwst/faff/commit/1962e5dbd7902a75ee72984e64b28564b47fb746))
+* **graft:** replay the exact write plan on confirmed tracker success ([#1553](https://github.com/shftwst/faff/issues/1553)) ([cda68c8](https://github.com/shftwst/faff/commit/cda68c800ed068449fe7d152397a90f0d71fc535))
+* **prep:** preserve the approved digest when restaging tracker specs ([#1647](https://github.com/shftwst/faff/issues/1647)) ([28c67b1](https://github.com/shftwst/faff/commit/28c67b100f3e5c523f0fc32a25d8de1a3ec0417e))
+* **prep:** recognise CRLF fences in readiness and approval checks ([#1644](https://github.com/shftwst/faff/issues/1644)) ([92dafb5](https://github.com/shftwst/faff/commit/92dafb5c87e2040613dea5f34ab3c2dadc09966c))
+* **run:** account for verified discoveries in the wave ledger write ([#1615](https://github.com/shftwst/faff/issues/1615)) ([cba1963](https://github.com/shftwst/faff/commit/cba19630790efdc16a4a0aa77679bee837424e82))
+* **run:** verify ledger and event history before granting same-run eligibility ([#1587](https://github.com/shftwst/faff/issues/1587)) ([933cfcb](https://github.com/shftwst/faff/commit/933cfcbbf787448a9d92f0763d18fc346479b269))
+* **spec:** flag follow-up filing in completion criteria ([#1655](https://github.com/shftwst/faff/issues/1655)) ([535b882](https://github.com/shftwst/faff/commit/535b8820138b3b0fd49fd422a8d27c93722038ee))
+* **spec:** keep open decisions and readiness fences parseable ([#1581](https://github.com/shftwst/faff/issues/1581)) ([bd99ee5](https://github.com/shftwst/faff/commit/bd99ee590bc0649aff48ac6d9057bc1d893cc7dd))
+* **spec:** retain a verifiable outcome for small automated changes ([#1566](https://github.com/shftwst/faff/issues/1566)) ([841a773](https://github.com/shftwst/faff/commit/841a773230557262f298cce28c292ccfdeaab5a2))
+
+
+### Performance Improvements
+
+* **dispatch:** record sequential worker evidence during verification ([#1538](https://github.com/shftwst/faff/issues/1538)) ([42a1760](https://github.com/shftwst/faff/commit/42a1760736d25960c10256e9d8a08a238bd3df60))
+* **graft:** return the verified post-open acknowledgement identity ([#1536](https://github.com/shftwst/faff/issues/1536)) ([09fc65c](https://github.com/shftwst/faff/commit/09fc65c9be6198384b94e08d6304d166bb3a8dec))
+* **kernel:** let prep attach own spec provenance ([#1611](https://github.com/shftwst/faff/issues/1611)) ([0deb2c8](https://github.com/shftwst/faff/commit/0deb2c87bab06157134e3a9cd4d44cb2dd997a39))
+* **methodology:** align compact diagnostics with the filing threshold ([#1619](https://github.com/shftwst/faff/issues/1619)) ([2214e16](https://github.com/shftwst/faff/commit/2214e16d94c020eef8995e6fb299709630ecced9))
+* **review:** keep the iteration limit with graft and review one full diff ([#1651](https://github.com/shftwst/faff/issues/1651)) ([84a2adb](https://github.com/shftwst/faff/commit/84a2adbc29010a66894034da6803fdd001548d96))
+* **review:** route adversarial review failures in the wrapper ([#1658](https://github.com/shftwst/faff/issues/1658)) ([81529f9](https://github.com/shftwst/faff/commit/81529f9d3f6fa0ea8a4bf171b6e6e4bcceb2acfc))
+* **ship:** check push and squash access inside the landing command ([#1648](https://github.com/shftwst/faff/issues/1648)) ([07fadd2](https://github.com/shftwst/faff/commit/07fadd2b64a9f98f55954d199618a47ac51b481d))
+* **tidy:** focus each diagnostic on its own criteria ([#1637](https://github.com/shftwst/faff/issues/1637)) ([16d9435](https://github.com/shftwst/faff/commit/16d9435496f739bab5d3db0f6da86e83fbc3e2f6))
+* **tidy:** refer to the existing chain-gap criteria in place ([#1523](https://github.com/shftwst/faff/issues/1523)) ([ff54d10](https://github.com/shftwst/faff/commit/ff54d10d83a5512a028f730cec76e47cd89d0872))
+
 ## [0.48.0](https://github.com/shftwst/faff/compare/faff--v0.47.1...faff--v0.48.0) (2026-12-24)
 
 

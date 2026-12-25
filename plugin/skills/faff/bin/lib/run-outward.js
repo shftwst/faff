@@ -125,7 +125,7 @@ function cmdRunOutward(args) {
 
 // Selftest — one row per OutwardReason plus the two explicit null-safety rows the
 // spec calls out, plus an ordering-precedence check (rung 1 pre-empts everything).
-// Mirrors the run-start/contain selftest shape: per-case ok/FAIL + a RESULT line.
+// Mirrors the run-start selftest shape: per-case ok/FAIL + a RESULT line.
 function runOutwardSelftest() {
   let fail = 0;
   const ok = (name, cond) => { if (!cond) { fail++; console.log(`FAIL ${name}`); } else console.log(`ok   ${name}`); };

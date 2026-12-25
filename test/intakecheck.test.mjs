@@ -32,18 +32,6 @@ function rootWith({ markers = {}, gate } = {}) {
   return dir;
 }
 
-test("intakecheck --selftest passes (the shipped four-bases table)", () => {
-  const r = run("intakecheck", "--selftest");
-  assert.equal(r.code, 0);
-  assert.match(r.out, /RESULT: PASS/);
-});
-
-test("intake-record --selftest passes (the fast-track-requires-reason table)", () => {
-  const r = run("intake-record", "--selftest");
-  assert.equal(r.code, 0);
-  assert.match(r.out, /RESULT: PASS/);
-});
-
 test("a recorded jot marker satisfies the guard (basis jot, no warn, exit 0)", () => {
   const root = rootWith({ markers: { "FAFF-1": { schema: 1, issue: "FAFF-1", intake: { via: "jot", ts: "2026-06-22T00:00:00Z" } } }, gate: "block" });
   try {

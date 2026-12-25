@@ -10,6 +10,7 @@
 // {id, type?, parentId?, projectId?, initiativeId?} walked across mixed-graph
 // containment edges. The FAFF-219 cases below use the untyped form and must keep
 // passing UNCHANGED (backward compat); the FAFF-222 block adds the typed cases.
+// The subtree-walk and run-id tables call subtreeContains and isSafeRunId directly, one test per row.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -17,6 +18,7 @@ import { mkdtempSync, mkdirSync, readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
+import { CONTAIN_ROOT, isSafeRunId, subtreeContains } from "../plugin/skills/faff/bin/lib/contain.js";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "skills", "faff", "bin", "faff");
 
@@ -42,11 +44,108 @@ const anc = (...pairs) => JSON.stringify(pairs.map(([id, parentId]) => ({ id, pa
 // FAFF-222 typed form: pass entry objects through verbatim → JSON array.
 const tanc = (...entries) => JSON.stringify(entries);
 
-test("contain --selftest passes (the contained/outward/fail-closed table)", () => {
-  const r = run("contain", "--selftest");
-  assert.equal(r.code, 0);
-  assert.match(r.out, /RESULT: PASS/);
-});
+// --- the pure subtree walk and the run-id guard, one test per table row ---
+
+// Rows: [mandate, parent, ancestry, want]. A parent of CONTAIN_ROOT (null) models --root. An
+// ancestry element is a legacy [id, parentId] pair (FAFF-219, an untyped issue edge) or a typed
+// {id, type, parentId?, projectId?, initiativeId?} entry (FAFF-222).
+const CONTAIN_SELFTEST_CASES = [
+  // ---- FAFF-219 cases: legacy [id, parentId] pairs, UNCHANGED (backward-compat proof) ----
+  // base case: mandate == parent (first child of the mandate) → contained
+  ["M", "M", [], "contained"],
+  // direct child: parent C, C.parentId = M → contained
+  ["M", "C", [["C", "M"]], "contained"],
+  // transitive descendant: G -> C -> M → contained
+  ["M", "G", [["G", "C"], ["C", "M"]], "contained"],
+  // out-of-subtree: parent under a different root → outward
+  ["M", "U", [["U", "OTHER"]], "outward"],
+  // ancestor of the mandate (expanding upward, sibling under same root) → outward
+  ["M", "P", [["M", "P"]], "outward"],
+  // intended new root (--root) → outward
+  ["M", CONTAIN_ROOT, [], "outward"],
+  // unknown/absent parentId (walk hits a link not in the chain) → outward (fail-closed)
+  ["M", "X", [], "outward"],
+  // parentId present but null (explicit root that isn't the mandate) → outward
+  ["M", "R", [["R", null]], "outward"],
+  // cycle in the supplied ancestry (A -> B -> A) → outward (visited guard, fail-closed)
+  ["M", "A", [["A", "B"], ["B", "A"]], "outward"],
+  // long contained chain terminating at the mandate → contained
+  ["M", "L3", [["L3", "L2"], ["L2", "L1"], ["L1", "M"]], "contained"],
+  // long chain that just misses (terminates at a non-mandate root) → outward
+  ["M", "L3", [["L3", "L2"], ["L2", "L1"], ["L1", "ROOT"]], "outward"],
+
+  // ---- FAFF-222 cases: typed mixed-graph edges (issue/project/initiative) ----
+  // issue created directly under its mandate-PROJECT (top-level issue → projectId=P) → contained
+  ["P", "I", [{ id: "I", type: "issue", projectId: "P" }], "contained"],
+  // project created under its mandate-INITIATIVE (project → initiativeId=N) → contained (walk only)
+  ["N", "Q", [{ id: "Q", type: "project", initiativeId: "N" }], "contained"],
+  // sub-issue S whose parent issue I is in a DIFFERENT project Q → outward (S→I→Q≠P)
+  ["P", "S", [{ id: "S", type: "issue", parentId: "I" }, { id: "I", type: "issue", projectId: "Q" }], "outward"],
+  // parentId-DOMINANT: sub-issue S's OWN projectId differs, but parent I is in mandate-project P → contained (S→I→P)
+  ["P", "S", [{ id: "S", type: "issue", parentId: "I", projectId: "OTHER" }, { id: "I", type: "issue", projectId: "P" }], "contained"],
+  // node with no container edge of its kind (project, null initiativeId) and id ≠ mandate → outward (fail-closed)
+  ["N", "Q", [{ id: "Q", type: "project", initiativeId: null }], "outward"],
+  // initiative node (top of hierarchy, no edge) that isn't the mandate → outward
+  ["N", "X", [{ id: "X", type: "initiative" }], "outward"],
+  // transitive container chain issue→project→initiative all the way up to an initiative mandate → contained
+  ["N", "I", [{ id: "I", type: "issue", projectId: "Q" }, { id: "Q", type: "project", initiativeId: "N" }], "contained"],
+  // cycle across TYPED edges (project Q → initiative N → ... → project Q) → outward (visited guard)
+  ["M", "Q", [{ id: "Q", type: "project", initiativeId: "N" }, { id: "N", type: "initiative" }], "outward"],
+  // mixed typed + untyped entries in one ancestry: untyped C defaults to issue, chains C→M → contained
+  ["M", "S", [{ id: "S", type: "issue", parentId: "C" }, ["C", "M"]], "contained"],
+  // project mandate, base case mandate == parent (create directly under the mandate) → contained
+  ["P", "P", [], "contained"],
+];
+
+// Turns an ancestry element into the entry the walk reads: a pair becomes an untyped issue
+// entry, a typed object keeps its fields. parseAncestry does the same for the CLI.
+function containSelftestEntries(ancestry) {
+  const m = new Map();
+  for (const e of ancestry) {
+    if (Array.isArray(e)) {
+      const [id, parentId] = e;
+      m.set(id, { id, type: "issue", parentId: typeof parentId === "string" ? parentId : null, projectId: null, initiativeId: null });
+    } else {
+      m.set(e.id, {
+        id: e.id,
+        type: e.type || "issue",
+        parentId: typeof e.parentId === "string" ? e.parentId : null,
+        projectId: typeof e.projectId === "string" ? e.projectId : null,
+        initiativeId: typeof e.initiativeId === "string" ? e.initiativeId : null,
+      });
+    }
+  }
+  return m;
+}
+
+for (const [mandate, parent, ancestry, want] of CONTAIN_SELFTEST_CASES) {
+  const p = parent === CONTAIN_ROOT ? "--root" : parent;
+  test(`mandate=${mandate} parent=${p} ancestry=${JSON.stringify(ancestry)} → ${want}`, () => {
+    assert.equal(subtreeContains(mandate, parent, containSelftestEntries(ancestry)), want);
+  });
+}
+
+// FAFF-354: isSafeRunId is the pure traversal-guard predicate behind --record's usage
+// check. Rows: [runId, want].
+const ISSAFE_RUNID_CASES = [
+  ["smoke", true],
+  ["run-20260712-171150-beepboop-full", true],
+  ["", false],
+  ["../evil", false],
+  ["a/../b", false],
+  ["nested/path", false],
+  ["nested\\path", false],
+  ["..", false],
+  [null, false],
+  [undefined, false],
+  [`run${String.fromCharCode(0)}trav`, false], // embedded NUL; control-char guard
+  [`run${String.fromCharCode(10)}trav`, false], // embedded newline; control-char guard
+];
+for (const [runId, want] of ISSAFE_RUNID_CASES) {
+  test(`isSafeRunId(${JSON.stringify(runId)}) → ${want}`, () => {
+    assert.equal(isSafeRunId(runId), want);
+  });
+}
 
 test("direct child is contained, exit 0 (C.parentId = M)", () => {
   const r = run("contain", "M", "--parent", "C", "--ancestry", anc(["C", "M"]));

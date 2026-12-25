@@ -35,7 +35,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const {
-  CANONICAL_CONFIG, SELF_INTAKE_REASONS, decideSelfIntake, dig, findRoot, normalizeSelfIntakeTarget,
+  CANONICAL_CONFIG, decideSelfIntake, dig, findRoot,
 } = require("./shared-infra");
 const { loadConfig, resolveTeams } = require("./config");
 const { isSafeRunId } = require("./contain");
@@ -86,12 +86,11 @@ function deriveSelfFromConfig(root) {
 // exit 0 self · 3 not-self (fail-closed) · 2 usage/malformed/config-failure.
 const { parseArgs, usageError } = require("./argv");
 const SELF_INTAKE_SPEC = {
-  flags: { "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--target": { arity: 1 }, "--record": { arity: 1 }, "--phase": { arity: 1 } },
+  flags: { "--json": { arity: 0 }, "--target": { arity: 1 }, "--record": { arity: 1 }, "--phase": { arity: 1 } },
   positionals: { min: 0, max: 1, name: "mandate" },
 };
 
 function cmdSelfIntake(args, printJson = console.log) {
-  if (args.includes("--selftest")) return selfIntakeSelftest();
   const usage = "faff self-intake: usage: faff self-intake <mandate> --target <json> [--record <run-id>] [--phase run|tidy|prep|build|plot] [--json]";
 
   if (args.includes("--self")) {
@@ -211,91 +210,4 @@ function cmdSelfIntake(args, printJson = console.log) {
   return exit;
 }
 
-// Selftest — drives the pure comparator over the decision table: one row per
-// reason, the null-never-matches-null rows, ladder-ordering precedence,
-// strict-equality (case-mismatch → not-self), and malformed-input coercion.
-// [target, self, wantVerdict, wantReason, label] — no filesystem, no config.
-const SELF_ON = { team: "FAFF", repo: "shftwst/faff", lane_on: true };
-const SELF_INTAKE_SELFTEST_CASES = [
-  // --- one row per SelfIntakeReason ---
-  [{ team: "FAFF", repo: "shftwst/faff" }, { team: "FAFF", repo: "shftwst/faff", lane_on: false }, "not-self", "lane-off",
-    "lane-off: dial not opted in → not-self, even on a perfect match"],
-  [{ team: null, repo: null }, SELF_ON, "not-self", "unresolved-target",
-    "unresolved-target: target.team and target.repo both null → not-self"],
-  [{ team: "FAFF", repo: "shftwst/faff" }, { team: null, repo: null, lane_on: true }, "not-self", "unresolved-self",
-    "unresolved-self: self.team and self.repo both null → not-self"],
-  [{ team: "FAFF", repo: "acme/app" }, SELF_ON, "self", "team-match",
-    "team-match: non-null strict equality on team → self"],
-  [{ team: null, repo: "shftwst/faff" }, SELF_ON, "self", "repo-match",
-    "repo-match: non-null strict equality on repo → self"],
-  [{ team: "OTHER", repo: "acme/app" }, SELF_ON, "not-self", "mismatch",
-    "mismatch: comparisons available, none matched → not-self"],
-  // --- null never matches null (the two-null-sides rows) ---
-  [{ team: null, repo: "acme/app" }, { team: null, repo: "shftwst/faff", lane_on: true }, "not-self", "mismatch",
-    "null-safety: two null teams do NOT team-match — repo comparison decides (mismatch)"],
-  [{ team: "OTHER", repo: null }, { team: "FAFF", repo: null, lane_on: true }, "not-self", "mismatch",
-    "null-safety: two null repos do NOT repo-match — team comparison decides (mismatch)"],
-  [{ team: "FAFF", repo: "shftwst/faff" }, { team: "", repo: "", lane_on: true }, "not-self", "unresolved-self",
-    "null-safety: empty-string self fields coerce to null → unresolved-self, never an empty-string match"],
-  [{ team: "", repo: "" }, SELF_ON, "not-self", "unresolved-target",
-    "null-safety: empty-string target fields coerce to null → unresolved-target"],
-  // --- ladder ordering (first-matching rung wins) ---
-  [{ team: null, repo: null }, { team: null, repo: null, lane_on: false }, "not-self", "lane-off",
-    "ordering: lane-off (rung 2) pre-empts unresolved-target/unresolved-self"],
-  [{ team: null, repo: null }, { team: null, repo: null, lane_on: true }, "not-self", "unresolved-target",
-    "ordering: unresolved-target (rung 3) pre-empts unresolved-self (rung 4)"],
-  [{ team: "FAFF", repo: "shftwst/faff" }, SELF_ON, "self", "team-match",
-    "ordering: team-match (rung 5) pre-empts a coincident repo-match (rung 6)"],
-  // --- strict equality (case-mismatch fails toward not-self) ---
-  [{ team: null, repo: "Shftwst/Faff" }, SELF_ON, "not-self", "mismatch",
-    "strict-equality: case-mismatched repo slug → not-self (the safe direction)"],
-  [{ team: "faff", repo: null }, SELF_ON, "not-self", "mismatch",
-    "strict-equality: case-mismatched team key → not-self"],
-  // --- malformed-input coercion (fail-closed by the ladder, never a throw) ---
-  ["not-an-object", SELF_ON, "not-self", "unresolved-target",
-    "coercion: non-object target coerces to all-null → unresolved-target"],
-  [{ team: 42, repo: ["shftwst/faff"] }, SELF_ON, "not-self", "unresolved-target",
-    "coercion: wrong-typed target fields coerce to null → unresolved-target"],
-  [{ team: "FAFF", repo: 42 }, SELF_ON, "self", "team-match",
-    "coercion: one wrong-typed field nulls only that field — the other still compares"],
-  [{ team: "FAFF", repo: "shftwst/faff" }, { team: "FAFF", repo: "shftwst/faff", lane_on: "true" }, "not-self", "lane-off",
-    "coercion: lane_on as a truthy non-boolean does NOT read as opted-in (strict === true)"],
-  [{ team: "FAFF", repo: "shftwst/faff" }, "not-an-object", "not-self", "lane-off",
-    "coercion: non-object self coerces to lane_on:false → lane-off"],
-  // --- FAFF-1080: team-SET membership (self.teams, a plural array) ---
-  [{ team: "RISKS", repo: "acme/app" }, { teams: ["IDEAS", "PRODUCT", "RISKS"], repo: "shftwst/faff", lane_on: true }, "self", "team-match",
-    "team-set: target.team is a member of a multi-element self.teams → self, team-match"],
-  [{ team: "OTHER", repo: "acme/app" }, { teams: ["IDEAS", "PRODUCT", "RISKS"], repo: "shftwst/faff", lane_on: true }, "not-self", "mismatch",
-    "team-set: target.team NOT a member of self.teams, and repo differs → not-self, mismatch"],
-  [{ team: "FAFF", repo: "shftwst/faff" }, { teams: [], repo: null, lane_on: true }, "not-self", "unresolved-self",
-    "team-set: an empty self.teams with no self.repo → unresolved-self (never a vacuous membership match)"],
-  [{ team: "FAFF", repo: "shftwst/faff" }, { teams: ["FAFF"], repo: "shftwst/faff", lane_on: true }, "self", "team-match",
-    "team-set: a one-element self.teams is EXACTLY the legacy strict === (byte-identical verdict/reason)"],
-];
-
-function selfIntakeSelftest() {
-  let fail = 0;
-  for (const [target, self, wantVerdict, wantReason, label] of SELF_INTAKE_SELFTEST_CASES) {
-    const got = decideSelfIntake(target, self);
-    const ok = got.verdict === wantVerdict && got.reason === wantReason;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${label} → ${got.verdict}/${got.reason}${ok ? "" : ` (want ${wantVerdict}/${wantReason})`}`);
-  }
-  // shape: every produced reason is in the closed enum, and every enum member is hit.
-  const produced = new Set(SELF_INTAKE_SELFTEST_CASES.map(([t, s]) => decideSelfIntake(t, s).reason));
-  const enumOk = [...produced].every((r) => SELF_INTAKE_REASONS.includes(r))
-    && SELF_INTAKE_REASONS.every((r) => produced.has(r));
-  if (!enumOk) fail++;
-  console.log(`${enumOk ? "ok  " : "FAIL"} shape: produced reasons ≡ the closed six-token enum`);
-  // normalize: the target normalizer is what the CLI/audit surface — pin its coercions.
-  const norm = normalizeSelfIntakeTarget({ team: "", repo: 7 });
-  const normOk = norm.team === null && norm.repo === null;
-  if (!normOk) fail++;
-  console.log(`${normOk ? "ok  " : "FAIL"} normalize: empty-string and non-string target fields → null`);
-  const total = SELF_INTAKE_SELFTEST_CASES.length + 2;
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${total} cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-
-module.exports = { SELF_INTAKE_SELFTEST_CASES, cmdSelfIntake, deriveSelfFromConfig, selfIntakeSelftest };
+module.exports = { cmdSelfIntake, deriveSelfFromConfig };

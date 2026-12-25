@@ -425,7 +425,7 @@ test("config check: a correct `--local` install (.git/info/exclude has `.faff/`,
 });
 
 // FAFF-1309 — the standing dead-carve-out finding, one real-run case (the pure predicate
-// rows live in gitignore-ensure.js's own selftest and config-check.js's faffIgnore
+// rows live in test/gitignore-ensure.test.mjs and config-check.js's faffIgnore
 // harness; this is the real-git proof that `faff config check` actually surfaces it).
 test("config check: a hand-seeded `.faff/.gitignore` reading `!/anchors/` then `/*` is dead — one warn finding naming `!/anchors/`, and `git check-ignore` confirms the anchor is really ignored", () => {
   const dir = faffIgnoreDir({ gitignore: "", faffDir: true, innerGitignore: "!/anchors/\n/*\n" });
@@ -497,7 +497,7 @@ test("config check smoke: over-ignore, then under-ignore none / ineffective-or-u
 // is blocked. `hazard` is the section 3 table's verdict; `gap` pins a KNOWN, accepted
 // miss (git blocks, the predicate stays silent) so widening the list shows as a failing row.
 // Adding a spelling to FAFF_GITIGNORE_DIR_HAZARD_PATTERNS requires a row here and a row in the
-// gitignoreEnsureSelftest fixture table.
+// hazard cases in test/gitignore-ensure.test.mjs.
 const COMMITTED_FAFF_PARTS = [".faff/.gitignore", ".faff/anchors/run1/a.json", ".faff/templates/adr.md"];
 const ORACLE_ROWS = [
   ...["", "/", "**/", "/**/"].flatMap((prefix) => [

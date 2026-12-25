@@ -26,13 +26,6 @@ Identity lives in the **body**, not tracker metadata: the tracker exposes no nat
 **Edges:** a human's *unmarked* findings-like comment is never adopted (the key is the marker, not content). The concurrent-create hazard is already bounded to "a wasted duplicate, never corruption" by **Issue claim & status monotonicity** — this reconcile leans on that posture rather than adding a lock/CAS. **Residual, known-bounded:** a third party pasting `marker_open` as the literal *first line* of their own comment is still a structural match; this is bounded — the splice preserves all text outside the marker pair and the claim-monotonicity posture caps the worst case at a wasted write, never corruption — and the >1 tie-break (prefer a complete, faff-authored comment) reduces but does not claim to eliminate it.
 
 
-### Producer slots vs adaptor slots (what to swap, when)
-
-Swap a producer to change how work is done. `spec`, `review` and `ship` return their native output plus a `faff-contract:<name>` block. Prep and graft (Steps 9 and 10) parse it with `JSON.parse` and run `faff contract <name>`. These slots have no paired adaptor. Wrap a replacement that cannot emit the standard block via **`faffter-dark-authoring-adaptors`**. Only an absent block falls back to model extraction from prose.
-
-- `routing_adaptor` assigns a verdict without a producer artifact. `rendering_adaptor` controls human-facing form and has no fixed internal contract. Swapping either preserves the fixed workflow vocabulary.
-- `intake` returns the documented brief directly (see `faffter-noon-intake`). `concurrency` runs graft and uses its vocabulary. Neither needs a paired adaptor. `methodology` answers its named outputs (see **The `methodology` slot**).
-
 ### Fixture data in review
 
 Files under the resolved fixture path list (`faff review-fixture-paths`) are test data, not shipped code.

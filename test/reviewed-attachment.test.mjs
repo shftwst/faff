@@ -279,6 +279,38 @@ for (const fault of ["source edited", "retained copy edited", "digest mismatch",
   });
 }
 
+test("approval without a usable automatic stage keeps the standalone review line beside confidence", t => {
+  for (const mode of ["tracker", "git-only", "malformed"]) {
+    const f = fixture(t, { gitOnly: mode === "git-only" });
+    if (mode === "malformed") {
+      writeFileSync(f.marker, JSON.stringify({ ...json(f.marker), approval_stage: { fresh: true } }));
+    }
+    const d = f.round(approve, f.flag);
+    assert.equal(d.attachment.status, "prepared");
+    assert.equal(d.staged_attachment, undefined);
+    assert.match(readFileSync(d.attachment.spec_path, "utf8"), /confidence: high\nspec-review: approve\n/);
+  }
+});
+
+for (const eol of ["\n", "\r\n"]) {
+  test("approval preserves the staged metadata order and digest for " + JSON.stringify(eol), t => {
+    const f = fixture(t, { owned: true, body: spec.replace("confidence: high\n", "confidence: high" + eol), stageFlags: ["--stage-on-approval", "--include-body"] });
+    const initial = readFileSync(f.file, "utf8");
+    const d = f.round(approve, f.flag);
+    const staged = d.staged_attachment;
+    const retained = d.retain + eol;
+    assert.equal(staged.token, "ready-to-post");
+    assert.equal(staged.post_body.replace(retained, ""), initial);
+    assert.equal(staged.post_body, readFileSync(d.attachment.spec_path, "utf8"));
+    assert.equal(d.attachment.spec_sha256, digest(staged.post_body));
+    assert.equal(json(join(f.dir, "decision-1.json")).attachment.spec_sha256, staged.spec_sha256);
+    assert.equal(json(f.marker).reviewed_attachment.prepared_sha256, staged.spec_sha256);
+    assert.equal(json(f.marker).attached, false);
+    assert.equal(json(f.marker).review_evidence.comment_id, undefined);
+    assert.equal(f.stage(d.attachment.spec_path, "--reviewed").reason, "reconcile-tracker-post");
+  });
+}
+
 for (const gitOnly of [true, false]) test("an opted-in ordinary approval stages the same bytes inside the round", t => {
   const flags = ["--gate-history", "3", "--include-body"];
   const split = fixture(t, {gitOnly, stageFlags: flags});

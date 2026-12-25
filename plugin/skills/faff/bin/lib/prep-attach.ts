@@ -741,6 +741,12 @@ export function confirmReviewComment(root: string, issue: string, file: string, 
   return deps.withMarkerLock ? deps.withMarkerLock(issue, work) : work();
 }
 
+export function validApprovalStage(opts: unknown): opts is NonNullable<StageMarker["approval_stage"]> {
+  return isRecord(opts) && (opts.prep_mode === "interactive" || opts.prep_mode === "autonomous") &&
+    typeof opts.fresh === "boolean" && typeof opts.include_body === "boolean" &&
+    (opts.gate_history === null || (typeof opts.gate_history === "number" && Number.isSafeInteger(opts.gate_history) && opts.gate_history >= 0));
+}
+
 // Called after the approved decision and its proof are durable. Propagate the
 // ordinary stage token; tracker acknowledgement remains a separate operation.
 export function stageOnApproval(root: string, issue: string, specPath: string, gitOnly: boolean): PrepResult | undefined {
@@ -748,9 +754,7 @@ export function stageOnApproval(root: string, issue: string, specPath: string, g
   const apply = () => {
     const marker = readStagedMarker(root, issue, deps);
     const opts = marker?.approval_stage;
-    if (!isRecord(opts) || (opts.prep_mode !== "interactive" && opts.prep_mode !== "autonomous") ||
-        typeof opts.fresh !== "boolean" || typeof opts.include_body !== "boolean" ||
-        !(opts.gate_history === null || (typeof opts.gate_history === "number" && Number.isSafeInteger(opts.gate_history) && opts.gate_history >= 0))) return undefined;
+    if (!validApprovalStage(opts)) return undefined;
     const { admissibility_line: _, ...result } = stage({ issue, specPath, root, reviewed: true, gitOnly, mode: opts.prep_mode,
       fresh: opts.fresh, gateHistory: opts.gate_history, includeBody: opts.include_body, extractionPath: null }, deps);
     return result;
@@ -828,6 +832,6 @@ function cmdPrep(args: string[], depsOverride?: PrepDeps): number {
 }
 
 module.exports = {
-  ISSUE_RE, TOKENS, fenceMask, stampConfidence, trackerName, stampLine, applyStamp, applyTier, applyAdmissibility, readinessBlocks,
+  ISSUE_RE, TOKENS, fenceMask, validApprovalStage, stampConfidence, trackerName, stampLine, applyStamp, applyTier, applyAdmissibility, readinessBlocks,
   markerPath, confirmedSourcePath, prepareReviewComment, confirmReviewComment, stage, stageOnApproval, confirm, park, defaultDeps, cmdPrep,
 };

@@ -45,7 +45,7 @@ function readConfirmedSource(root, issue, marker, file) {
         throw error;
     }
 }
-function retainReview(text, retain) {
+function retainReview(text, retain, stageTracker) {
     const lines = text.split("\n");
     const mask = (0, prep_attach_ts_1.fenceMask)([...lines, ""]);
     if (mask.at(-1))
@@ -57,7 +57,9 @@ function retainReview(text, retain) {
     const existing = lines.filter((line, i) => !mask[i] && /^spec-review:/i.test(line));
     if (existing.length)
         return existing.length === 1 && existing[0]?.trim() === retain ? text : undefined;
-    lines.splice(idx + 1, 0, retain + (lines[idx]?.endsWith("\r") ? "\r" : ""));
+    // Keep the generated tier and admissibility lines beside confidence, as prep attach will.
+    const at = stageTracker && lines[idx + 1]?.startsWith("build-tier:") && lines[idx + 2]?.startsWith("admissibility:") ? idx + 3 : idx + 1;
+    lines.splice(at, 0, retain + (lines[idx]?.endsWith("\r") ? "\r" : ""));
     return lines.join("\n");
 }
 // A human ratification, a new window or a judge can settle objections for different reasons.
@@ -104,7 +106,8 @@ function prepareApprovedAttachment(ctx, latest, digest, records) {
             return { status: "stale", reason: "git-only attachment changed since the reviewed stage" };
         }
         sourceVerified = true;
-        const spec = retainReview(bytes.toString("utf8"), latest.retain);
+        const stageTracker = m.mode === "tracker" && (0, prep_attach_ts_1.validApprovalStage)(m.approval_stage);
+        const spec = retainReview(bytes.toString("utf8"), latest.retain, stageTracker);
         if (spec === undefined || /^#{1,6}\s+spec-review evidence\s*$/im.test(spec)) {
             return { status: "manual", reason: "reconcile existing review or confidence metadata" };
         }

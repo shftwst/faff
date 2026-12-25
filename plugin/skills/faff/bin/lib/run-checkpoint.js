@@ -487,4 +487,4 @@ function cmdRunCheckpoint(argv, deps = realDeps()) {
     }
     return exitFor(result.action);
 }
-module.exports = { describeEffectsWarning, cmdRunCheckpoint, decideCheckpoint, runCheckpoint, realDeps, namedIssues, ACTIONS, CHECKPOINT_USAGE };
+module.exports = { exitFor, describeEffectsWarning, cmdRunCheckpoint, decideCheckpoint, runCheckpoint, realDeps, namedIssues, ACTIONS, CHECKPOINT_USAGE };

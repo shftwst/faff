@@ -162,3 +162,39 @@ test("combined graft return retains the worker evidence-ready timing hint", t =>
   assert.equal(waiting.status, 0, waiting.stderr);
   assert.equal(JSON.parse(waiting.stdout).wake, "evidence-ready");
 });
+
+test("an unrelated checkpoint never consumes an unverified return, including a corrected second signal", t => {
+  const {dir} = fixture(t);
+  const ts = n => new Date(1700000000000 + n).toISOString();
+  const log = [
+    {type: "build-start", issue: "T", ts: ts(1)},
+    {type: "sentry-checkpoint", ts: ts(3)},
+  ];
+  const save = () => writeFileSync(join(dir, "events.jsonl"), log.map(e => JSON.stringify(e)).join("\n") + "\n");
+  const poll = () => timing.waitForBuild(dir, ["T", "U"], 0);
+  save();
+  assert.equal(poll().wake, "checkpoint");
+  timing.noteTiming(dir, "U", "worker-evidence-ready", ts(1));
+  timing.noteTiming(dir, "T", "worker-evidence-ready", ts(0));
+  assert.equal(poll().wake, "checkpoint");
+  timing.noteTiming(dir, "T", "worker-evidence-ready", ts(2));
+  assert.deepEqual(poll(), {wake: "evidence-ready", issue: "T"});
+  timing.noteTiming(dir, "T", "member-verify-start", ts(4));
+  assert.equal(poll().wake, "checkpoint");
+  timing.noteTiming(dir, "T", "worker-evidence-ready", ts(5));
+  assert.equal(poll().wake, "evidence-ready");
+  log.push({type: "issue-outcome", issue: "T", ts: ts(6)});
+  save();
+  assert.equal(poll().wake, "checkpoint");
+  log.push({type: "build-start", issue: "T", ts: ts(7)});
+  save();
+  assert.equal(poll().wake, "checkpoint");
+  timing.noteTiming(dir, "T", "worker-evidence-ready", ts(7));
+  assert.equal(poll().wake, "evidence-ready");
+});
+
+test("a non-file timing spool yields an unavailable hint", t => {
+  const {dir} = fixture(t);
+  mkdirSync(join(dir, "worker-timing.jsonl"));
+  assert.deepEqual(timing.waitForBuild(dir, ["A"], 0), {wake: "unavailable"});
+});

@@ -32,12 +32,19 @@ const returns = new Map<string, ReturnPlan>([
   ["claimed-by-peer", preAdmission],
 ]);
 
+export function returnAnnotations(): Set<Annotation> {
+  return new Set([...returns.values()].flatMap(p => p.annotation ? [p.annotation] : []));
+}
+
+export function classifyReturn(token: unknown): ReturnPlan | undefined {
+  return typeof token === "string" ? returns.get(token) : undefined;
+}
+
 export function cmdRunReturnMap(args: string[]): number {
   const usage = "usage: faff run return-map --outcome TOKEN";
   const { values, errors } = argv.parseArgs(args, { flags: { "--outcome": { arity: 1, enum: [...returns.keys()] } } });
   if (errors.length) return argv.usageError(errors, usage);
-  const token = values["--outcome"];
-  const plan = typeof token === "string" ? returns.get(token) : undefined;
+  const plan = classifyReturn(values["--outcome"]);
   if (plan === undefined) return argv.usageError([{ code: "missing-flag", detail: "--outcome is required" }], usage);
   process.stdout.write(JSON.stringify(plan) + "\n");
   return 0;

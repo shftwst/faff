@@ -468,7 +468,7 @@ Write the original marker, files inspected, reasoning and answer to `.faff/runs/
 
 **Returned evidence and discovered scope.** At dispatch return, use known todo IDs. In one response finish outstanding updates for completed steps and run `FAFF_WORKER_TIMING=1 "$faff" graft return-fields --run-dir "$run_dir" --issue <ISSUE>`. Leave dispatcher tasks pending. Return its `EvidenceReturn` and `discovered_scope` verbatim beside the terminal token. Absent evidence → `present:false`. Scope counts concrete and vague. On error say why, run `faff evidence return --run-dir "$run_dir" --issue <ISSUE>` (null on failure) and read scope. Report unreadable scope as an error, never zero. The dispatcher verifies digests before merge and files scope on every outcome. Interactive graft reports scope, leaving evidence on disk.
 
-**Ledger bucket mapping.** The run owner classifies reconciled returns via `faff run return-map` per gateway → **The `concurrency` slot contract (fixed)**.
+**Ledger bucket mapping.** The dispatcher records reconciled wave outcomes (gateway → **The `concurrency` slot contract (fixed)**).
 
 Log the full per-issue trace to `.faff/runs/<run-id>/ISSUE-XX/graft.md` (beep-boop provides the run-id directory; when invoked outside beep-boop, use `.faff/logs/YYYY-MM-DD/HHMMSS-graft-ISSUE-XX.md`). The standalone narrative `HHMMSS-graft-ISSUE-XX.md` write is subject to the gateway logging gate (skip the narrative write when `logging: essential`); the `runs/<run-id>/ISSUE-XX/graft.md` resume artifact is hard floor and written regardless.
 ## Notes

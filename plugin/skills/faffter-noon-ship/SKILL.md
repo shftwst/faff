@@ -18,7 +18,7 @@ Default `ship` producer for `/faff-graft` Step 10. Merge to the default branch o
 
 ## Deliver from the feature checkout
 
-Run `faff merge land-default --execute --pr <n> --issue <ID> --run-dir <dir> --level <level>`. Forward both supplied custody flags unchanged (`--custody-verdict <path> --custody-verdict-sha256 <sha>`).
+Run `faff merge land-default --execute --pr <n> --issue <ID> --run-dir <dir> --level <level>`. For dispatched closeout add `--require-shipped` and chain the caller's `&& faff shipped-closeout` in that shell. Forward both supplied custody flags unchanged (`--custody-verdict <path> --custody-verdict-sha256 <sha>`).
 
 - For a PR this includes `faff pr preflight` on the live head. A push or squash block returns `not-ready` before authorization. Do not repeat preflight. PRs use squash and remote branch deletion.
 - Git-only replaces `--pr <n>` with `--local` plus any supplied `--base` and `--branch`. Local delivery runs fresh engineering gates.

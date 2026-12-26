@@ -131,6 +131,33 @@ test("land-default lands a local branch and recovers only a matching merge recei
   assert.equal(git(repo, "rev-parse", "main").stdout.trim(), featureSha);
 });
 
+test("land-default --require-shipped keeps closeout behind the real local gate on a first attempt and replay", () => {
+  for (const succeeds of [false, true]) {
+    const repo = scaffoldRepo({ testScript: succeeds ? "true" : "false" });
+    const dir = mkTmp("land-confirm-");
+    seedRunDir(dir, ISSUE);
+    const feature = commitAnchor(repo, dir);
+    const before = git(repo, "rev-parse", "main").stdout.trim();
+    const args = ["merge", "land-default", "--execute", "--require-shipped", "--local",
+      "--base", "main", "--branch", "feature", "--issue", ISSUE, "--run-dir", dir, "--level", "L3"];
+    const first = runCli(args, { cwd: repo });
+    assert.equal(first.code, succeeds ? 0 : 1, first.stderr + first.stdout);
+    const contract = JSON.parse(first.stdout.split("\n")[3]);
+    assert.equal(contract.outcome, succeeds ? "shipped" : "failed");
+    assert.equal(contract.corroborated, succeeds);
+    assert.equal(git(repo, "rev-parse", "main").stdout.trim(), succeeds ? feature : before);
+    const file = join(dir, ISSUE, "merge-record.json");
+    assert.equal(existsSync(file), succeeds);
+    if (succeeds) {
+      const receipt = readFileSync(file, "utf8");
+      const resumed = runCli(args, { cwd: repo });
+      assert.equal(resumed.code, 0, resumed.stderr);
+      assert.equal(readFileSync(file, "utf8"), receipt);
+      assert.match(resumed.stdout, /"outcome":"shipped"/);
+    }
+  }
+});
+
 test("governed land-default recovers a crash between the local merge and observation", () => {
   const repo = scaffoldRepo();
   const initialized = runCli(["run-ledger", "init-interactive", "--issue", ISSUE], { cwd: repo });

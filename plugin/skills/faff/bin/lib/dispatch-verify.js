@@ -14,9 +14,9 @@ const { mutateLedgerUnderLock, atomicWriteSingleValueFile, redactLedgerDocument 
 const { appendEventRecord, walkPhysicalChain } = require("./events");
 const { readLeafNoFollow } = require("./leaf-read");
 const { rebaselineFold } = require("./integrity-digest");
-const usage = "usage: faff dispatch verify-member --run-dir DIR --issue ID (--return JSON|null [--record] | --against-ledger) < held-manifest";
+const usage = "usage: faff dispatch verify-member --run-dir DIR --issue ID (--return JSON|null [--record] | --against-ledger) [--manifest -] < held-manifest";
 const spec = {
-    flags: { "--against-ledger": { arity: 0 }, "--record": { arity: 0 }, "--run-dir": { arity: 1 }, "--issue": { arity: 1 }, "--return": { arity: 1 } },
+    flags: { "--manifest": { arity: 1, enum: ["-"] }, "--against-ledger": { arity: 0 }, "--record": { arity: 0 }, "--run-dir": { arity: 1 }, "--issue": { arity: 1 }, "--return": { arity: 1 } },
     positionals: { min: 0, max: 0 },
 };
 function object(value) {

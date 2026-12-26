@@ -52,7 +52,7 @@ Resolve `slots.<name>` via CLI. Unset → default below, never park for absence 
 
 | Slot | Default | Responsibility |
 |---|---|---|
-| `intake` | `faffter-noon-intake` | Jot discovery and brief. |
+| `intake` | `faffter-noon-intake` | Discover for jot. Return the brief directly without an adaptor. |
 | `spec` | `faffter-noon-spec` | Spec and `spec-readiness`. |
 | `spec_review` | `faffter-noon-spec-review` | Critique the approach before build. |
 | `adr` | `faffter-noon-adr` | Step 4b Nygard body from settled `Chosen:` markers, rationale and ADR log. Advisory confidence. |
@@ -61,10 +61,10 @@ Resolve `slots.<name>` via CLI. Unset → default below, never park for absence 
 | `transport` | `faffter-noon-transport-private-network` | Env's inline evaluator-to-SUT reachability: base host, optional credentials, teardown handle for co-resident, nested-container or cross-machine use. Default private networks, `localhost` without a separated evaluator. No gated block or dispatch lane. |
 | `evaluator` | `faffter-noon-evaluate` | Spec + running env, source-blind. Exercise `dod classify` born-verifiable items. Unjudgeable → `needs-human`, `reason_code` human-only or env-gap. Emit `holdout-verdict` before teardown. CLI classifies, validates and coerces. Non-blind/incoherent fails. |
 | `prd` | `faffter-noon-prd` | PRD alone, blind to code/tracker. Check machine-verifiable stops and implementation licence. L4 entry requires validated `prd-readiness` = `admissible`. |
-| `concurrency` | `faffter-noon-concurrency-sequential` | Execute beep-boop partition through graft. Parallel caps isolated worktrees and rebases before merge. No adaptor. |
+| `concurrency` | `faffter-noon-concurrency-sequential` | Run beep-boop partitions using graft and its vocabulary. Parallel caps isolated worktrees and rebases before merge. No adaptor. |
 | `review` | `faffter-noon-review` | Step 9 pre-PR `review-verdict`. |
 | `gates` | Built-in graft step | 7.5 `gates run` before review/PR/CI. Cheapest-first format/lint/type/static/unit, fail fast. Custom `quality-gates`. Malformed → `needs-human`. |
-| `methodology` | `faffter-noon-methodology-thematic` | Named backlog/build diagnostics. |
+| `methodology` | `faffter-noon-methodology-thematic` | Named backlog/build diagnostics per **The `methodology` slot**. |
 | `grounding` | None | Optional domain advice. |
 | `routing_adaptor` | `faffidavit-routing` | Compute, assign and display six automation verdicts and their root cause taxonomy. Fixed vocabulary and admission. |
 | `rendering_adaptor` | `faffidavit-rendering` | Human-facing form, synthesis, density, token economy and issue glosses. No internal contract. |
@@ -73,7 +73,7 @@ Resolve `slots.<name>` via CLI. Unset → default below, never park for absence 
 
 **ADR interpretation.** Preserve `recorded_status`, `effective_status` and `acceptance_basis` from `faff adr live-decisions --base <target-ref>`. Effective Accepted decisions govern. Proposed/Pending merge are context, even on main. Rejected/Deprecated/Superseded are historical.
 
-Apply **Producer contract consumption** to spec, review, gates (`quality-gates`) and ship, including custom producers and fused wrappers. No `spec_adaptor`, `review_adaptor` or `ship_adaptor`. Review and ship stay internal to graft.
+Apply **Producer slots vs adaptor slots** to spec, review, gates (`quality-gates`) and ship, including custom producers and fused wrappers. No `spec_adaptor`, `review_adaptor` or `ship_adaptor`. Review and ship stay internal to graft.
 
 **Descriptor blocks are distinct.** Trusted CLI descriptors (`infra-profile`, `intake-record`, `label-op` and future descriptors) use their own validator where applicable, outside `faff contract`.
 
@@ -229,7 +229,7 @@ A reference alone does not load the definitions. Consumers (graft, tidy, beep-bo
 
 Directly invoked adaptors resolve `../faff/SKILL.md` from the installed skill directory to an absolute path before applying the contract. The shared sibling layout works across plugin and linked installs. Never resolve against project CWD or hardcode `~/.claude/skills/`.
 
-Routing and rendering adaptors own dialect, verdict assignment and display. Redefining, narrowing or extending a fixed class, vocabulary or verdict breaks conformance. This section takes precedence over skill recaps. Use `faffter-dark-authoring-adaptors` to author and validate occupants with the refer-back and fixed-contract mapping.
+Routing assigns verdicts without a producer artifact. Rendering controls display. Both own their dialect and must preserve fixed classes, vocabulary and verdicts. These rules override recaps. Author and validate via `faffter-dark-authoring-adaptors` with refer-back and fixed-contract mapping.
 
 #### Slot conformance validation (always on)
 Before first use, take `validation` from the producer handoff (`bundled` skips, `validate` requires the check below). At other sites use `faff validate-adapters --is-bundled <occupant> --slot <slot>`:
@@ -250,13 +250,13 @@ Resolve `faffter-dark-authoring-adaptors` per **Sibling-skill invocation**. Invo
 
 Before unattended runs, consider `faff validate-adapters --configured` (see **Resolver**). It reads config and uses the same bundled/foreign classification. Non-zero signals structural drift in configured non-shipped occupants. A clean preflight still requires the runtime semantic check for foreign occupants.
 
-**Producer contract consumption.**
-Producers emit `faff-contract:<name>` blocks without paired adaptors. Locate the info-string, parse the JSON body and pipe it to `faff contract <name>`; `--describe` defines the contract. For spec review, pass the full output to the round recorder for validation and routing.
+### Producer slots vs adaptor slots (what to swap, when)
+Swap producers to change the work. Spec, review and ship add `faff-contract:<name>` to native output. Locate the info-string, `JSON.parse` the body and pipe it to `faff contract <name>` (see `--describe`). Only absent blocks allow the listed prose fallback. Wrap incompatible tools via `faffter-dark-authoring-adaptors`.
 
 | Producer | Block info-string | Consumer and command | Absent-block handling |
 |---|---|---|---|
-| `review` | `faff-contract:review-verdict` | graft Step 9: `faff contract review-verdict` | Extract native `signal:` / `## Findings` prose into the same JSON, or use the fused wrapper. This fallback remains an LLM seam |
-| `spec_review` (default `faffter-noon-spec-review`) | `faff-contract:spec-review-verdict` | prep: `faff spec-review round` or `dispatch --record-round` | Follow the recorded action; absent/garbled blocks cannot approve |
+| `review` | `faff-contract:review-verdict` | graft Step 9 `faff contract review-verdict` | Model extracts native `signal:` and `## Findings` into the same JSON, or use a fused wrapper |
+| `spec_review` (default `faffter-noon-spec-review`) | `faff-contract:spec-review-verdict` | Prep passes full output to `faff spec-review round` or `dispatch --record-round` for validation and routing | Follow the recorded action. Absent or garbled blocks cannot approve. |
 | `ship` | `faff-contract:delivery-outcome` | graft Step 10: `faff contract delivery-outcome` | Wrap a native tool that cannot emit the block with the fused wrapper |
 | `spec` | `faff-contract:spec-readiness` | prep: `faff contract spec-readiness` | Extract native prose into the same JSON, or use the fused wrapper |
 
@@ -264,7 +264,7 @@ Producers emit `faff-contract:<name>` blocks without paired adaptors. Locate the
 Graft routes proceed / iterate / park on one validated state. Canonical semantics: `faff contract review-verdict --describe`. The revert test distinguishes a fixable defect from an effect persisting past revert. Coerce malformed verdicts to human judgement, never silently to `pass`. If the mandatory review chain produces no verdict because providers are unavailable, use graft's separate **`unavailable` disposition**. Neither case may pass. Emit the contract block alongside `signal:` and `## Findings`.
 
 ### Spec-review verdict (fixed)
-The approach critique returns one closed-set verdict and objections with closed lens/severity enums. Canonical semantics: `faff contract spec-review-verdict --describe`. Approval requires zero objections; every other verdict requires at least one. Malformed or absent extraction coerces to human judgement, never approval. Consume the producer's block as specified above, per **Producer slots vs adaptor slots**.
+Use fixed verdict, lens and severity enums for approach critique (`faff contract spec-review-verdict --describe`). Approval needs zero objections. Every other verdict needs at least one. Missing or malformed extraction requires human judgement, never approval.
 ### Delivery outcome (fixed)
 Graft Step 10 routes `faff contract delivery-outcome`. Only a native result confirming merge/deploy permits `corroborated:true` and `shipped`. Otherwise return `not-ready` (defer) or `failed` with a reason. Treat missing, malformed, unknown or unconfirmed success as `failed`.
 

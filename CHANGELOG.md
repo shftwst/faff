@@ -1,5 +1,54 @@
 # Changelog
 
+## [0.48.2](https://github.com/shftwst/faff/compare/faff--v0.48.1...faff--v0.48.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **closeout:** budget foreground checks and bracket owner liveness ([#1490](https://github.com/shftwst/faff/issues/1490)) ([4bc7ddf](https://github.com/shftwst/faff/commit/4bc7ddf817ad92328998fb54fe02dd5d1f2a15d0))
+* **dispatch:** refuse unfinished tracker checkpoints before merge ([#1590](https://github.com/shftwst/faff/issues/1590)) ([95589bd](https://github.com/shftwst/faff/commit/95589bdfa44c763f2db2a3d49c9d10a4e84311a9))
+* **graft:** follow one worktree policy at entry ([#1595](https://github.com/shftwst/faff/issues/1595)) ([e608c82](https://github.com/shftwst/faff/commit/e608c828fe805120cbaef085cac6bf95cbf9d279))
+* **graft:** refresh the tracker thread at the terminal verdict ([#1593](https://github.com/shftwst/faff/issues/1593)) ([cde190e](https://github.com/shftwst/faff/commit/cde190e6e5633bff7929fe49b488454888f21f8a))
+* **kernel:** consume holdout results at delivery without re-provisioning ([#1559](https://github.com/shftwst/faff/issues/1559)) ([35f879d](https://github.com/shftwst/faff/commit/35f879dbfa759d943ef6820e9cf1b63283597a30))
+* **kernel:** distinguish isolation probes from preflight decisions ([#1594](https://github.com/shftwst/faff/issues/1594)) ([4d93997](https://github.com/shftwst/faff/commit/4d93997db034e26c9e7842a04f0f20b1437f8a8c))
+* **prep:** show a spec readiness fence that stages verbatim ([#1552](https://github.com/shftwst/faff/issues/1552)) ([fdc0a12](https://github.com/shftwst/faff/commit/fdc0a129f7b21ee8d908940f7d89a8affbfebcac))
+* **scope:** keep automation approval human-owned when filing follow-ups ([#1607](https://github.com/shftwst/faff/issues/1607)) ([b209661](https://github.com/shftwst/faff/commit/b20966159a1c26ca0c33f2fdacbd37c372779835))
+* **sentry:** retain effect sources in checkpoint and trip events ([#1649](https://github.com/shftwst/faff/issues/1649)) ([a4df163](https://github.com/shftwst/faff/commit/a4df163ecb5b9c64dd8d0bf7721ddb652da2427a))
+* **stack:** plan later waves from open parents and suppress inactive handoffs ([#1586](https://github.com/shftwst/faff/issues/1586)) ([9c8d801](https://github.com/shftwst/faff/commit/9c8d801d4a175d1dde8e8da4041a3730c89f20ab))
+* **summary:** recover pre-admission route-outs from the ledger ([#1571](https://github.com/shftwst/faff/issues/1571)) ([2cb306d](https://github.com/shftwst/faff/commit/2cb306dac76e806eae615b467e2ccdf1875d03b7))
+* **tidy:** keep the calling run in charge of methodology dispatch ([#1564](https://github.com/shftwst/faff/issues/1564)) ([06d95ff](https://github.com/shftwst/faff/commit/06d95ff6b8380fb1918a40feb0d5b478c6262b4e))
+* **tidy:** record acknowledged discoveries for the current run ([#1574](https://github.com/shftwst/faff/issues/1574)) ([f675a3f](https://github.com/shftwst/faff/commit/f675a3ff6ceaed7d07d00229ac0bab79d3b16c3c))
+
+
+### Performance Improvements
+
+* **beep-boop:** capture tooling defects with one local CLI call ([#1642](https://github.com/shftwst/faff/issues/1642)) ([bebff54](https://github.com/shftwst/faff/commit/bebff549c8073e7475867811280034315791962e))
+* **beep-boop:** condense build-only and prep-only phase rules ([#1521](https://github.com/shftwst/faff/issues/1521)) ([01c46e9](https://github.com/shftwst/faff/commit/01c46e97385423915e824a5015cc48f57eba0bc6))
+* **beep-boop:** condense dispatch and run-end invariants ([#1500](https://github.com/shftwst/faff/issues/1500)) ([b8bd6de](https://github.com/shftwst/faff/commit/b8bd6de81ad002d1e9e8b2daa8bdc4b988984d53))
+* **beep-boop:** condense holdout custody and join writer and receipt ([#1511](https://github.com/shftwst/faff/issues/1511)) ([c4620a4](https://github.com/shftwst/faff/commit/c4620a4f9ce514831358a979c2a9eeacbd89ae0c))
+* **beep-boop:** shorten budget and checkpoint instructions ([#1505](https://github.com/shftwst/faff/issues/1505)) ([d6461c7](https://github.com/shftwst/faff/commit/d6461c712858928f696e9e4b3d69c8135f575cc3))
+* **dispatch:** accept an explicit stdin marker for worker verification ([#1654](https://github.com/shftwst/faff/issues/1654)) ([229bce8](https://github.com/shftwst/faff/commit/229bce83e77cd90c641ef0ef7e634d3ec3a28b79))
+* **dispatch:** record a reconciled outcome and metering in one ledger write ([#1562](https://github.com/shftwst/faff/issues/1562)) ([e1dd87c](https://github.com/shftwst/faff/commit/e1dd87c4ba8248a0cceae340a09b440e69b32729))
+* **dispatch:** shorten the custody chain and make manifest handling explicit ([#1557](https://github.com/shftwst/faff/issues/1557)) ([b0d6844](https://github.com/shftwst/faff/commit/b0d684484181ef6d7766f75e19dbbf52f94259b5))
+* **dispatch:** verify run and member custody together before merging ([#1555](https://github.com/shftwst/faff/issues/1555)) ([142cbf4](https://github.com/shftwst/faff/commit/142cbf4d48633db230a1a54d716f8b8f38380fe1))
+* **graft:** chain the build checkpoint after verified grades ([#1582](https://github.com/shftwst/faff/issues/1582)) ([42b59c5](https://github.com/shftwst/faff/commit/42b59c501db3d43a9ca623effe0621cc6029bfdf))
+* **graft:** keep dispatcher procedures out of build worker context ([#1560](https://github.com/shftwst/faff/issues/1560)) ([7c61d7d](https://github.com/shftwst/faff/commit/7c61d7d12734509ac21919801ed27d7b17be955b))
+* **graft:** keep each visible task to the required fields ([#1616](https://github.com/shftwst/faff/issues/1616)) ([23ae225](https://github.com/shftwst/faff/commit/23ae225c1dc0da23ac16e265f42dafff70281141))
+* **graft:** pipe live admission facts directly to the gate ([#1541](https://github.com/shftwst/faff/issues/1541)) ([f1ca926](https://github.com/shftwst/faff/commit/f1ca926770e2cf28e9552213a09f7eab3e701242))
+* **graft:** reuse a confirmed copy of the selected live spec ([#1569](https://github.com/shftwst/faff/issues/1569)) ([267ebfa](https://github.com/shftwst/faff/commit/267ebfaae11dafe9506968baaaa427cbe2233776))
+* **graft:** select the ADR source with the spec commit ([#1535](https://github.com/shftwst/faff/issues/1535)) ([ab997ef](https://github.com/shftwst/faff/commit/ab997ef18beb26f78e306442eb411d947ef11179))
+* **kernel:** clarify dispatch evidence ownership in less space ([#1556](https://github.com/shftwst/faff/issues/1556)) ([1eaed02](https://github.com/shftwst/faff/commit/1eaed02376084d7bfa7b6f43272c3dd50c908548))
+* **kernel:** shorten command-source guidance and retain the ownership check ([#1591](https://github.com/shftwst/faff/issues/1591)) ([5f94ab2](https://github.com/shftwst/faff/commit/5f94ab2d97cc84d01694cc747e3d4a662eb82a23))
+* **kernel:** shorten the shared slot directory ([#1570](https://github.com/shftwst/faff/issues/1570)) ([321b932](https://github.com/shftwst/faff/commit/321b932ead95478e6aa111f0690cff5642cdee15))
+* **prep:** close and record ordinary review returns together ([#1517](https://github.com/shftwst/faff/issues/1517)) ([639deea](https://github.com/shftwst/faff/commit/639deea5beec3e5e6d7ad651dec228df13dbfbc4))
+* **skills:** shorten shared gateway and lane instructions ([#1588](https://github.com/shftwst/faff/issues/1588)) ([7923522](https://github.com/shftwst/faff/commit/7923522b4f540f95119e3cb0b8777747fa64e397))
+* **spec-review:** forward supplied anchors without recomputing slugs ([#1539](https://github.com/shftwst/faff/issues/1539)) ([51095b8](https://github.com/shftwst/faff/commit/51095b81561e0ba2abd0c2bed5c52d223b6913ba))
+* **spec-review:** shorten repeated refuter instructions ([#1501](https://github.com/shftwst/faff/issues/1501)) ([bcc7e7c](https://github.com/shftwst/faff/commit/bcc7e7c078965a913c3443047c0b94150bc8fa21))
+* **spec-review:** shorten single-pass verdict and selection rules ([#1506](https://github.com/shftwst/faff/issues/1506)) ([8cd268b](https://github.com/shftwst/faff/commit/8cd268bc0a942b3c8f66c2da3a6744e5644824f5))
+* **spec:** fence readiness JSON and leave the delegated check to prep ([#1657](https://github.com/shftwst/faff/issues/1657)) ([6a990a1](https://github.com/shftwst/faff/commit/6a990a1c5a3d922adc73f6ac62eb0775c3838a75))
+* **tracker:** keep the approved spec once on a matching review page ([#1565](https://github.com/shftwst/faff/issues/1565)) ([5ee4a74](https://github.com/shftwst/faff/commit/5ee4a7474cdfa8f7c00b691d7b04d7d01feb540e))
+* **tracker:** replace verified pending spec echoes with receipts ([#1554](https://github.com/shftwst/faff/issues/1554)) ([d6eda15](https://github.com/shftwst/faff/commit/d6eda15ae4b1f05b4dbaccb0d286840ec702a987))
+
 ## [0.48.1](https://github.com/shftwst/faff/compare/faff--v0.48.0...faff--v0.48.1) (2026-12-25)
 
 

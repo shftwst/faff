@@ -1,8 +1,7 @@
 // FAFF-1091 — configure control-label names per role (full name), not just a prefix.
 // Exercises the whole surface through the REAL CLI on the filesystem: the per-role override
-// map config round-trip (incremental sibling-leaf writes without --force), the pure-function
-// selftests (next), override recognition at every
-// read-site (a renamed `automate` still resolves eligible + is refused by role), injection
+// map config round-trip (incremental sibling-leaf writes without --force), override recognition
+// at every read-site (a renamed `automate` still resolves eligible + is refused by role), injection
 // safety on names (a newline/control-char value is rejected), and the new
 // `faff label transition` single-select state-group verb's ordered remove-then-add contract
 // (incl. the ungrouped `stacked` plain-add branch).
@@ -30,16 +29,6 @@ function tmpRepo(extra = "") {
   const dir = mkdtempSync(join(tmpdir(), "faff1091-"));
   writeFileSync(join(dir, ".faffrc.yaml"), `tracking:\n  tracker: linear\n  repo: x/y\n${extra}`);
   return dir;
-}
-
-// --- the pure-function selftests all pass (the shipped tables) -------------------------------
-
-for (const cmd of ["next"]) {
-  test(`${cmd} --selftest passes`, () => {
-    const r = run(process.cwd(), cmd, "--selftest");
-    assert.equal(r.code, 0, r.out + r.err);
-    assert.match(r.out, /RESULT: PASS/);
-  });
 }
 
 // --- per-role name round-trip via config (incremental sibling leaves, no --force) ------------

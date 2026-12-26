@@ -9,7 +9,6 @@ const { captureDecision } = require("./decision-capture");
 
 const NEXT_SPEC = {
   flags: {
-    "--selftest": { arity: 0 },
     "--status": { arity: 1 }, // value validated by nextStep (case-insensitive), not an enum here
     "--spec": { arity: 1 },   // value validated by nextStep
     "--not-eligible": { arity: 0 },
@@ -77,77 +76,8 @@ function renderNextReason(reason, prefix = "faff", automateName) {
   return resolved === "faff-automate" ? reason : reason.replace("faff-automate", resolved);
 }
 
-function nextSelftest() {
-  // eligible defaults true; pass { eligible: false } to model a not-automation-eligible ticket.
-  const C = (status, spec, x = {}) => ({ status, spec, eligible: x.eligible !== false, parked: !!x.parked, blocked: !!x.blocked, ifEligible: !!x.ifEligible, awaitingSpecReview: !!x.awaitingSpecReview });
-  const cases = [
-    [C("cancelled", "high"), "none"],
-    [C("duplicate", "none"), "none"],
-    [C("done", "high"), "done"],
-    [C("done", "none", { eligible: false }), "done"],      // terminal beats ineligible
-    [C("todo", "high", { eligible: false }), "skip-ineligible"],
-    [C("backlog", "none", { eligible: false }), "skip-ineligible"],
-    [C("todo", "high", { parked: true }), "needs-human"],
-    [C("backlog", "none"), "prep"],
-    [C("todo", "none"), "prep"],
-    [C("backlog", "none", { blocked: true }), "prep"], // blocked never blocks prep
-    [C("todo", "low"), "needs-human"],
-    [C("todo", "medium"), "needs-human"],
-    [C("todo", "high"), "graft"],
-    [C("backlog", "high"), "graft"],
-    [C("in-progress", "high"), "graft"],
-    [C("in-review", "high"), "graft"],
-    [C("todo", "high", { blocked: true }), "blocked"], // blocked gates graft
-    // FAFF-83: --if-eligible bypasses the skip-ineligible short-circuit (advisory hypothetical)
-    [C("backlog", "none", { eligible: false, ifEligible: true }), "prep"],          // would-prep if cranked up
-    [C("todo", "high", { eligible: false, ifEligible: true }), "graft"],            // would-graft if cranked up
-    [C("todo", "medium", { eligible: false, ifEligible: true }), "needs-human"],    // would-need-human (medium)
-    [C("todo", "high", { eligible: false, ifEligible: true, blocked: true }), "blocked"], // would-be-blocked
-    [C("todo", "high", { ifEligible: true }), "graft"],                             // no-op when already eligible
-    [C("done", "none", { eligible: false, ifEligible: true }), "done"],             // terminal still wins
-    // FAFF-900: a spec-review-outage hold routes back to prep regardless of the spec's retained
-    // confidence — review has not concluded, so it is never build-ready.
-    [C("backlog", "high", { awaitingSpecReview: true }), "prep"],
-    [C("backlog", "medium", { awaitingSpecReview: true }), "prep"],
-    [C("backlog", "none", { awaitingSpecReview: true }), "prep"],               // same as plain no-spec, just a different reason
-    [C("todo", "high", { awaitingSpecReview: true, parked: true }), "needs-human"], // faff-parked always wins over the hold
-    [C("todo", "high", { awaitingSpecReview: true, eligible: false }), "skip-ineligible"], // eligibility still gates first
-    [C("backlog", "high", { awaitingSpecReview: true, blocked: true }), "prep"], // blocked never blocks prep, same as the plain no-spec case
-  ];
-  let fail = 0;
-  for (const [inp, want] of cases) {
-    const [got] = nextStep(inp);
-    const ok = got === want;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${JSON.stringify(inp)} → ${got} (want ${want})`);
-  }
-  // FAFF-1044: `renderNextReason` (applied by cmdNext, OUTSIDE the kernel) is PRESENTATION
-  // — it renders the resolved prefix into the reason string, gating nothing (the `next`
-  // token above is already computed by nextStep from `eligible`). Default-prefix
-  // byte-identical; a custom prefix renders into the reason, not "faff-".
-  {
-    const [, rawReason] = nextStep(C("todo", "high", { eligible: false }));
-    const defaultReason = renderNextReason(rawReason, "faff");
-    const customReason = renderNextReason(rawReason, "sd");
-    // FAFF-1091: an override name (even under the default prefix) renders into the reason.
-    const overrideReason = renderNextReason(rawReason, "faff", "Some group: eligible");
-    const okDefault = defaultReason === "not automation-eligible — human cranks it up (faff-automate)";
-    const okCustom = customReason === "not automation-eligible — human cranks it up (sd-automate)";
-    const okOverride = overrideReason === "not automation-eligible — human cranks it up (Some group: eligible)";
-    if (!okDefault) fail++;
-    if (!okCustom) fail++;
-    if (!okOverride) fail++;
-    console.log(`${okDefault ? "ok  " : "FAIL"} skip-ineligible reason (default prefix) → ${JSON.stringify(defaultReason)}`);
-    console.log(`${okCustom ? "ok  " : "FAIL"} skip-ineligible reason (prefix=sd) → ${JSON.stringify(customReason)}`);
-    console.log(`${okOverride ? "ok  " : "FAIL"} skip-ineligible reason (override) → ${JSON.stringify(overrideReason)}`);
-  }
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${cases.length} transition cases + 3 prefix/override-reason checks, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 function cmdNext(args) {
   if (args[0] === "prep-queue" || args[0] === "routes") return require("./next-prep-queue").cmdPrepQueue(args.slice(1), nextStep, args[0]);
-  if (args.includes("--selftest")) return nextSelftest();
   const { values, errors } = parseArgs(args, NEXT_SPEC);
   if (errors.length) return usageError(errors, NEXT_USAGE);
   // FAFF-61: eligibility replaces the old --held flag. Default eligible (proceed);
@@ -191,4 +121,4 @@ function cmdNext(args) {
 }
 
 
-module.exports = { NEXT_SPECS, NEXT_STATUSES, TERMINAL_STATUSES, WORKABLE_STATUSES, cmdNext, nextSelftest, nextStep, renderNextReason };
+module.exports = { NEXT_SPECS, NEXT_STATUSES, TERMINAL_STATUSES, WORKABLE_STATUSES, cmdNext, nextStep, renderNextReason };

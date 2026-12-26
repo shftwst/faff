@@ -3,7 +3,9 @@
 // entrypoint, arg parsing, exit codes, exactly as CI and users invoke it) over a scratch
 // `.faff/runs/<run-id>` tree, mirroring test/events-chain.test.mjs's conventions. Asserts
 // the 5 SCENARIOS from spec §5, the two bare assertions, and the spec §8 integration
-// smoke test.
+// smoke test. The pure cores (the kernel registry, classifyCoverage, the record builders, the
+// two shape validators and dedupeAndOrder) are called in-process, one test per case, in the
+// section before the integration smoke test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -12,6 +14,16 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  KERNEL_REGISTRY,
+  KERNEL_REGISTRY_RATIFIED_NAMES,
+  buildBaseRecord,
+  buildRecord,
+  classifyCoverage,
+  decisionCaptureActionViolations,
+  decisionCaptureViolations,
+  dedupeAndOrder,
+} from "../plugin/skills/faff/bin/lib/decision-capture.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..");
@@ -506,12 +518,294 @@ test("export --include-anchors then shadow-fidelity run: non-null result for an 
 });
 
 // ---------------------------------------------------------------------------
-// --selftest passes as a real subprocess too (parity with every other lib module).
+// The pure cores, called in-process: the kernel registry, classifyCoverage, the record
+// builders, the two shape validators and dedupeAndOrder. One test per case.
 // ---------------------------------------------------------------------------
-test("--selftest passes", () => {
-  const r = run(REPO, ["decision-capture", "--selftest"]);
-  assert.equal(r.code, 0, r.out + r.err);
-  assert.match(r.out, /RESULT: PASS/);
+const fullNextInputs = () => ({ status: "todo", spec: "high", eligible: true, parked: false, blocked: false, ifEligible: false, awaitingSpecReview: false });
+const causation = () => ({ seq: 3, sha256: "a".repeat(64) });
+const captureRecord = () => buildRecord("next", "next@1", fullNextInputs(), "graft", "replayable", [], causation());
+const captureBaseRecord = () => buildBaseRecord("next", "next@1", fullNextInputs(), "graft", "replayable", [], "run-x/FAFF-1/next/1", causation());
+const actionMarker = () => ({ kernel: "next", correlation_id: "run-x/FAFF-1/next/1", selected_action: "graft", causation: causation() });
+
+test("KERNEL_REGISTRY seeds EXACTLY the 11 ratified kernels (claim-verdict/eligible/next/park-verdict/project-next/queue-state/regions/run-done/run-outward/run-start/tier)", () => {
+  assert.equal(JSON.stringify(Object.keys(KERNEL_REGISTRY).sort()), JSON.stringify(KERNEL_REGISTRY_RATIFIED_NAMES));
+});
+
+test("every registry entry carries a version string and a non-empty required_inputs list", () => {
+  for (const [kernel, s] of Object.entries(KERNEL_REGISTRY)) {
+    assert.equal(typeof s.version, "string", kernel);
+    assert.notEqual(s.version, "", kernel);
+    assert.ok(Array.isArray(s.required_inputs), kernel);
+    assert.ok(s.required_inputs.length > 0, kernel);
+  }
+});
+
+// FAFF-956: every registry entry's required_inputs equals its kernel's declared signature
+// key-set. Transcribed as literals here (decision-capture.js must NOT require any kernel
+// module; the purity test above enforces that), and asserted set-equal. The structural,
+// source-derived mirror of this lives in shadow-fidelity.js's `optionalInputs`
+// (declared − required == [] for every in-scope kernel).
+const DECLARED_SIGNATURES = {
+  next: ["status", "spec", "eligible", "parked", "blocked", "ifEligible", "awaitingSpecReview"],
+  eligible: ["labels", "automationDefault", "trackerPresent"],
+  tier: ["spec_lines", "done_items", "scenario_count", "confidence"],
+  "run-done": ["queue_empty", "all_parked", "ledger_clean", "budget", "prd_satisfied", "inflection", "non_convergence"],
+  "queue-state": ["itemKeys", "outcomes", "terminalStates"],
+  regions: ["files"],
+  "claim-verdict": ["claimedAtISO", "nowISO", "ttlHours"],
+  "park-verdict": ["status", "draftPr", "parkComment", "humanTakeover"],
+  "project-next": ["current", "kind", "total", "active", "done", "hasDod", "dodMet"],
+  "run-outward": ["targetRaw", "selfRaw"],
+  "run-start": ["target_resolved", "outward", "prd_present", "prd_ambiguous", "prd_admissible", "coverage_measurable", "coverage_covered"],
+};
+const sortedSet = (a) => JSON.stringify([...a].sort());
+
+test("every registry entry's required_inputs equals its kernel's declared signature key-set", () => {
+  for (const k of Object.keys(KERNEL_REGISTRY)) {
+    assert.equal(sortedSet(KERNEL_REGISTRY[k].required_inputs), sortedSet(DECLARED_SIGNATURES[k]), k);
+  }
+});
+
+test("FAFF-956: next.required_inputs is reconciled to the full seven-key signature (incl. awaitingSpecReview)", () => {
+  assert.equal(KERNEL_REGISTRY.next.required_inputs.length, 7);
+  assert.ok(KERNEL_REGISTRY.next.required_inputs.includes("awaitingSpecReview"));
+});
+
+// --- classifyCoverage: the 3 branches ---
+test("classifyCoverage: unknown kernel -> uncovered, kernel_version '', missing_inputs []", () => {
+  const unc = classifyCoverage("not-a-real-kernel", { a: 1 });
+  assert.equal(unc.coverage, "uncovered");
+  assert.equal(unc.kernel_version, "");
+  assert.equal(unc.missing_inputs.length, 0);
+});
+
+test("classifyCoverage: known kernel, missing required inputs -> non-replayable + exact missing set", () => {
+  const nonRep = classifyCoverage("next", { status: "todo" });
+  assert.equal(nonRep.coverage, "non-replayable");
+  assert.equal(nonRep.kernel_version, "next@1");
+  assert.equal(JSON.stringify(nonRep.missing_inputs.sort()), JSON.stringify(["awaitingSpecReview", "blocked", "eligible", "ifEligible", "parked", "spec"]));
+});
+
+test("classifyCoverage: known kernel, all required inputs present -> replayable", () => {
+  const rep = classifyCoverage("next", fullNextInputs());
+  assert.equal(rep.coverage, "replayable");
+  assert.equal(rep.kernel_version, "next@1");
+  assert.equal(rep.missing_inputs.length, 0);
+});
+
+// --- buildRecord shape ---
+test("buildRecord: assembles the DecisionCapture shape verbatim", () => {
+  const inputs = fullNextInputs();
+  const chainHead = causation();
+  const rec = buildRecord("next", "next@1", inputs, "graft", "replayable", [], chainHead);
+  assert.equal(rec.kernel, "next");
+  assert.equal(rec.kernel_version, "next@1");
+  assert.equal(rec.coverage, "replayable");
+  assert.equal(rec.selected_action, "graft");
+  assert.ok(Array.isArray(rec.missing_inputs));
+  assert.equal(rec.missing_inputs.length, 0);
+  assert.equal(rec.causation.seq, 3);
+  assert.equal(rec.causation.sha256, chainHead.sha256);
+  assert.equal(JSON.stringify(rec.normalised_inputs), JSON.stringify(inputs));
+});
+
+// --- decisionCaptureViolations: a well-formed record has none ---
+test("decisionCaptureViolations: a well-formed record has no violations", () => {
+  assert.equal(decisionCaptureViolations(captureRecord()).length, 0);
+});
+
+test("decisionCaptureViolations: a well-formed record with a STRING selected_action has no violations", () => {
+  assert.equal(decisionCaptureViolations({ ...captureRecord(), selected_action: "prep" }).length, 0);
+});
+
+// --- decisionCaptureViolations: each malformed field is caught ---
+test("decisionCaptureViolations: empty kernel rejected", () => {
+  assert.ok(decisionCaptureViolations({ ...captureRecord(), kernel: "" }).length > 0);
+});
+
+test("decisionCaptureViolations: non-string kernel_version rejected", () => {
+  assert.ok(decisionCaptureViolations({ ...captureRecord(), kernel_version: null }).length > 0);
+});
+
+test("decisionCaptureViolations: coverage outside the enum rejected", () => {
+  assert.ok(decisionCaptureViolations({ ...captureRecord(), coverage: "bogus" }).length > 0);
+});
+
+test("decisionCaptureViolations: non-object normalised_inputs rejected", () => {
+  assert.ok(decisionCaptureViolations({ ...captureRecord(), normalised_inputs: "nope" }).length > 0);
+});
+
+test("decisionCaptureViolations: array normalised_inputs rejected", () => {
+  assert.ok(decisionCaptureViolations({ ...captureRecord(), normalised_inputs: [] }).length > 0);
+});
+
+test("decisionCaptureViolations: null selected_action rejected", () => {
+  assert.ok(decisionCaptureViolations({ ...captureRecord(), selected_action: null }).length > 0);
+});
+
+test("decisionCaptureViolations: numeric selected_action rejected", () => {
+  assert.ok(decisionCaptureViolations({ ...captureRecord(), selected_action: 5 }).length > 0);
+});
+
+test("decisionCaptureViolations: array selected_action rejected", () => {
+  assert.ok(decisionCaptureViolations({ ...captureRecord(), selected_action: ["x"] }).length > 0);
+});
+
+test("decisionCaptureViolations: undefined selected_action rejected", () => {
+  assert.ok(decisionCaptureViolations({ ...captureRecord(), selected_action: undefined }).length > 0);
+});
+
+test("decisionCaptureViolations: non-array missing_inputs rejected", () => {
+  assert.ok(decisionCaptureViolations({ ...captureRecord(), missing_inputs: "x" }).length > 0);
+});
+
+test("decisionCaptureViolations: non-replayable with EMPTY missing_inputs rejected", () => {
+  assert.ok(decisionCaptureViolations({ ...captureRecord(), coverage: "non-replayable", missing_inputs: [] }).length > 0);
+});
+
+test("decisionCaptureViolations: replayable with NON-EMPTY missing_inputs rejected", () => {
+  assert.ok(decisionCaptureViolations({ ...captureRecord(), missing_inputs: ["x"] }).length > 0);
+});
+
+test("decisionCaptureViolations: non-object causation rejected", () => {
+  assert.ok(decisionCaptureViolations({ ...captureRecord(), causation: "nope" }).length > 0);
+});
+
+test("decisionCaptureViolations: causation.seq non-integer rejected", () => {
+  assert.ok(decisionCaptureViolations({ ...captureRecord(), causation: { seq: "3", sha256: "a".repeat(64) } }).length > 0);
+});
+
+test("decisionCaptureViolations: causation.sha256 not 64-lowercase-hex rejected", () => {
+  assert.ok(decisionCaptureViolations({ ...captureRecord(), causation: { seq: 3, sha256: "not-hex" } }).length > 0);
+});
+
+test("decisionCaptureViolations: causation.sha256 uppercase hex rejected (lowercase-only)", () => {
+  assert.ok(decisionCaptureViolations({ ...captureRecord(), causation: { seq: 3, sha256: "A".repeat(64) } }).length > 0);
+});
+
+test("decisionCaptureViolations: a non-object data payload is one violation, not a crash", () => {
+  assert.equal(decisionCaptureViolations(null).length, 1);
+  assert.equal(decisionCaptureViolations("x").length, 1);
+});
+
+// --- coverage-class round trip: an uncovered decision's own record is itself well-formed ---
+test("an uncovered record (unknown kernel) is itself shape-valid", () => {
+  const uncoveredRecord = buildRecord("some-unknown-thing", "", { anything: 1 }, { action: "x" }, "uncovered", [], causation());
+  assert.equal(decisionCaptureViolations(uncoveredRecord).length, 0);
+});
+
+// --- FAFF-956: the base record and the action marker both pass decision-capture.js's copy of
+// the validators. ---
+test("buildBaseRecord: the base shape has verdict + correlation_id and NO selected_action", () => {
+  const baseRec = captureBaseRecord();
+  assert.equal(baseRec.verdict, "graft");
+  assert.equal(baseRec.correlation_id, "run-x/FAFF-1/next/1");
+  assert.ok(!("selected_action" in baseRec));
+});
+
+test("decisionCaptureViolations: a well-formed BASE record (verdict + correlation_id, no selected_action) passes", () => {
+  assert.equal(decisionCaptureViolations(captureBaseRecord()).length, 0);
+});
+
+test("decisionCaptureViolations: a base record with an OBJECT verdict passes", () => {
+  assert.equal(decisionCaptureViolations({ ...captureBaseRecord(), verdict: { eligible: true } }).length, 0);
+});
+
+test("decisionCaptureViolations: a base record with an EMPTY correlation_id still passes (lands action-uncaptured, safe)", () => {
+  assert.equal(decisionCaptureViolations({ ...captureBaseRecord(), correlation_id: "" }).length, 0);
+});
+
+test("decisionCaptureViolations: a base record MISSING verdict is rejected", () => {
+  assert.ok(decisionCaptureViolations({ ...captureBaseRecord(), verdict: undefined }).length > 0);
+});
+
+test("decisionCaptureViolations: a base record with a non-string correlation_id is rejected", () => {
+  assert.ok(decisionCaptureViolations({ ...captureBaseRecord(), correlation_id: 5 }).length > 0);
+});
+
+test("decisionCaptureViolations: the LEGACY combined record (selected_action, no verdict) still passes", () => {
+  assert.equal(decisionCaptureViolations({ kernel: "next", kernel_version: "next@1", normalised_inputs: fullNextInputs(), selected_action: "graft", coverage: "replayable", missing_inputs: [], causation: causation() }).length, 0);
+});
+
+test("decisionCaptureActionViolations: a well-formed action marker passes", () => {
+  assert.equal(decisionCaptureActionViolations(actionMarker()).length, 0);
+});
+
+test("decisionCaptureActionViolations: an object selected_action passes", () => {
+  assert.equal(decisionCaptureActionViolations({ ...actionMarker(), selected_action: { action: "graft" } }).length, 0);
+});
+
+test("decisionCaptureActionViolations: an empty correlation_id is rejected", () => {
+  assert.ok(decisionCaptureActionViolations({ ...actionMarker(), correlation_id: "" }).length > 0);
+});
+
+test("decisionCaptureActionViolations: an empty kernel is rejected", () => {
+  assert.ok(decisionCaptureActionViolations({ ...actionMarker(), kernel: "" }).length > 0);
+});
+
+test("decisionCaptureActionViolations: a numeric selected_action is rejected", () => {
+  assert.ok(decisionCaptureActionViolations({ ...actionMarker(), selected_action: 5 }).length > 0);
+});
+
+test("decisionCaptureActionViolations: a bad causation is rejected", () => {
+  assert.ok(decisionCaptureActionViolations({ ...actionMarker(), causation: { seq: "x", sha256: "no" } }).length > 0);
+});
+
+test("decisionCaptureActionViolations: a non-object payload is one violation, not a crash", () => {
+  assert.equal(decisionCaptureActionViolations(null).length, 1);
+  assert.equal(decisionCaptureActionViolations("x").length, 1);
+});
+
+// --- dedupeAndOrder (FAFF-960): dedup by run_id+seq (first/live wins), deterministic
+// source-mix-invariant order, malformed kept, and input never mutated (so the export
+// default path, which never calls it, leaves its live-only record list unchanged). ---
+// A live record and its committed anchor are byte-COPIES (mintIssueAnchor byte-copies the
+// file), so a real duplicate pair is byte-identical; dupLive and dupAnchor model that.
+const dedupeFixtures = () => ({
+  live: { run_id: "a", seq: 2, mark: "live" },
+  other: { run_id: "a", seq: 1, mark: "x" },
+  otherRun: { run_id: "b", seq: 1, mark: "y" },
+  dupLive: { run_id: "a", seq: 2, mark: "same" },
+  dupAnchor: { run_id: "a", seq: 2, mark: "same" },
+});
+
+test("dedupeAndOrder: dedups by run_id+seq, first occurrence wins", () => {
+  const { dupLive, dupAnchor } = dedupeFixtures();
+  const r = dedupeAndOrder([dupLive, dupAnchor]);
+  assert.equal(r.length, 1);
+  assert.equal(r[0].mark, "same");
+});
+
+test("dedupeAndOrder: orders ascending by run_id then seq", () => {
+  const { live, other, otherRun } = dedupeFixtures();
+  const r = dedupeAndOrder([otherRun, live, other]);
+  assert.equal(JSON.stringify(r.map((x) => `${x.run_id}:${x.seq}`)), JSON.stringify(["a:1", "a:2", "b:1"]));
+});
+
+test("dedupeAndOrder: output is source-mix-invariant (same logical set of byte-identical copies, different input order -> identical bytes)", () => {
+  const { dupLive, dupAnchor, other, otherRun } = dedupeFixtures();
+  const a = dedupeAndOrder([dupLive, other, otherRun, dupAnchor]);
+  const b = dedupeAndOrder([dupAnchor, otherRun, dupLive, other]);
+  assert.equal(a.map((r) => JSON.stringify(r)).join("\n"), b.map((r) => JSON.stringify(r)).join("\n"));
+});
+
+test("dedupeAndOrder: distinct malformed records are all kept, ordered after well-formed by bytes", () => {
+  const { live } = dedupeFixtures();
+  const m1 = { no_id: 1 };
+  const m2 = { no_id: 2 };
+  const r = dedupeAndOrder([m2, live, m1]);
+  assert.equal(r.length, 3);
+  assert.equal(r[0].mark, "live");
+  assert.equal(JSON.stringify(r.slice(1)), JSON.stringify([m1, m2])); // "{"no_id":1}" < "{"no_id":2}"
+});
+
+test("dedupeAndOrder: does not mutate its input array (default export path keeps its live-only list unchanged)", () => {
+  const { live, dupLive, other } = dedupeFixtures();
+  const input = [live, dupLive, other];
+  const snap = JSON.stringify(input);
+  dedupeAndOrder(input);
+  assert.equal(JSON.stringify(input), snap);
+  assert.equal(input.length, 3);
 });
 
 // ---------------------------------------------------------------------------

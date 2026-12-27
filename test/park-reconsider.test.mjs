@@ -71,6 +71,35 @@ test("classifyReEntry: fail-closed table (human / unchanged / out-of-root / unre
   for (const r of ["human-park", "input-unchanged", "ref-outside-repo-root", "fingerprint-unreadable", "input-changed"]) assert.ok(pr.REENTRY_REASONS.has(r));
 });
 
+// The full fail-closed reason table, one test per row, at a fixed NOW.
+const FIXED_NOW = "2026-09-05T12:00:00Z";
+const AFTER = "2026-09-09T00:00:00Z";  // parked_at strictly after FIXED_NOW (clock not advanced)
+const CI = (over) => ({ kind: "config-file", ref: ".faffrc.yaml", keys: ["k"], fingerprint: over });
+const machine = (parked_at, fp) => ({ reconsider: "machine", cause_class: "other", parked_at, cited_input: CI(fp) });
+
+// [name, cause, observed_fp, ref_in_root, want.reconsider, want.reason]
+const PARK_RECONSIDER_SELFTEST_CASES = [
+  ["human park is never reconsidered", { reconsider: "human", cause_class: "punt-not-closed", parked_at: BEFORE, cited_input: null }, "sha256:x", true, false, "human-park"],
+  ["legacy record (no reconsider) reads human", { cause_class: "other", parked_at: BEFORE }, "sha256:x", true, false, "human-park"],
+  ["machine with no cited input", { reconsider: "machine", cause_class: "other", parked_at: BEFORE, cited_input: null }, "sha256:x", true, false, "no-cited-input"],
+  ["machine with a non-config-file cited input fails closed", { reconsider: "machine", cause_class: "other", parked_at: BEFORE, cited_input: { kind: "backend", ref: "spark", fingerprint: "sha256:a" } }, "sha256:b", true, false, "not-config-file"],
+  ["machine with empty stored fingerprint", machine(BEFORE, ""), "sha256:x", true, false, "no-stored-fingerprint"],
+  ["ref outside repo root fails closed", machine(BEFORE, "sha256:a"), "sha256:b", false, false, "ref-outside-repo-root"],
+  ["unreadable current fingerprint fails closed", machine(BEFORE, "sha256:a"), null, true, false, "fingerprint-unreadable"],
+  ["clock not advanced (parked in the future) fails closed", machine(AFTER, "sha256:a"), "sha256:b", true, false, "clock-not-advanced"],
+  ["input unchanged stays parked", machine(BEFORE, "sha256:a"), "sha256:a", true, false, "input-unchanged"],
+  ["input changed -> reconsider", machine(BEFORE, "sha256:a"), "sha256:b", true, true, "input-changed"],
+];
+
+for (const [name, cause, observed_fp, ref_in_root, wantReconsider, wantReason] of PARK_RECONSIDER_SELFTEST_CASES) {
+  test(`${name} → {${wantReconsider}, ${wantReason}}`, () => {
+    const got = pr.classifyReEntry(cause, observed_fp, ref_in_root, FIXED_NOW);
+    assert.equal(got.reconsider, wantReconsider);
+    assert.equal(got.reason, wantReason);
+    assert.ok(pr.REENTRY_REASONS.has(got.reason));
+  });
+}
+
 // ---------------------------------------------------------------------------
 // confine — symlink-safe repo-root containment (spec §"Repo-root confinement"). The lexical
 // resumecheck model would pass an in-root symlink escaping the tree; realpath containment rejects it.
@@ -87,6 +116,16 @@ test("confine: in-root true, parent-escape false, in-root symlink escaping the t
   mkdirSync(join(root, ".faff", "tmp"), { recursive: true });
   symlinkSync(join(outside, "secret"), join(root, ".faff", "tmp", "link"));
   assert.equal(pr.confine(root, ".faff/tmp/link"), false, "an escaping symlink is rejected before any read");
+});
+test("confine: null/empty ref -> false", () => {
+  assert.equal(pr.confine("/tmp", null), false);
+  assert.equal(pr.confine("/tmp", ""), false);
+});
+test("confine: an in-root relative path -> true", () => {
+  assert.ok(pr.confine(process.cwd(), "package.json") === true || pr.confine(process.cwd(), "AGENTS.md") === true || pr.confine(process.cwd(), ".") === true);
+});
+test("confine: a parent-escape lexical path -> false", () => {
+  assert.equal(pr.confine(process.cwd(), "../../../etc"), false);
 });
 
 // ---------------------------------------------------------------------------

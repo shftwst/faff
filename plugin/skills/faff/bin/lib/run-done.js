@@ -73,8 +73,9 @@ function normalizeRunSignals(raw) {
 // PURE terminating-condition core — no I/O. Folds the RunSignals bundle (and an
 // optional methodology TerminationPolicy) into the fixed RunDoneVerdict. The
 // safety floor runs FIRST and is fixed: NO policy can reach past it (the
-// adversarial-policy selftests pin this). The ladder (policy-supplied, else the
-// structural default) decides only the non-floor verdict.
+// adversarial-policy tests in test/run-done.test.mjs pin this). The ladder
+// (policy-supplied, else the structural default) decides only the non-floor
+// verdict.
 function computeRunDoneVerdict(rawSignals, policy) {
   const s = normalizeRunSignals(rawSignals);
   const violations = [];
@@ -128,7 +129,7 @@ const { parseArgs, usageError } = require("./argv");
 const { captureDecision } = require("./decision-capture");
 const RUN_DONE_SPEC = { flags: (() => {
   const f = {
-    "--json": { arity: 0 }, "--selftest": { arity: 0 }, "--no-prd": { arity: 0 }, "--non-convergence": { arity: 0 },
+    "--json": { arity: 0 }, "--no-prd": { arity: 0 }, "--non-convergence": { arity: 0 },
     "--budget": { arity: 1 }, "--prd-coverage": { arity: 1 }, "--policy": { arity: 1 }, "--inflection": { arity: 1 },
   };
   for (const n of ["queue-empty", "all-parked", "ledger-clean"]) { f[`--${n}`] = { arity: 0 }; f[`--no-${n}`] = { arity: 0 }; }
@@ -136,7 +137,6 @@ const RUN_DONE_SPEC = { flags: (() => {
 })() };
 
 function cmdRunDone(args) {
-  if (args.includes("--selftest")) return runDoneSelftest();
   const { values, errors } = parseArgs(args, RUN_DONE_SPEC);
   if (errors.length) return usageError(errors, "usage: faff run-done [--budget JSON] [--prd-coverage JSON] [--policy JSON] [--inflection reached|none] [--<signal>|--no-<signal>]...");
   const getFlag = (f) => (values[f] === undefined ? null : values[f]);
@@ -206,68 +206,4 @@ function cmdRunDone(args) {
   return 0; // report-only (parity with budget check / prdr coverage): the verdict is in the payload, not the exit code
 }
 
-// Selftest — drives the pure core over in-memory cases; no filesystem, no tracker.
-// Covers each FLOOR rung (incl. an adversarial policy pinned to fail to override
-// it), each policy-weighted rung under the structural default, a methodology
-// reorder/soften, and the A2 degradable no-PRD/no-policy default. Mirrors the
-// budget/next selftest shape: per-case ok/FAIL + a RESULT line, non-zero on fail.
-function runDoneSelftest() {
-  let fail = 0;
-  const ok = (name, cond) => { if (!cond) { fail++; console.log(`FAIL ${name}`); } else console.log(`ok   ${name}`); };
-  const v = (sig, pol) => computeRunDoneVerdict(sig, pol);
-  // An adversarial policy that tries to make EVERYTHING complete immediately.
-  const ADVERSARIAL = { ladder: [{ test: "work-remaining", verdict: "run-complete" }, { test: "clean-complete", verdict: "run-complete" }] };
-
-  // --- SAFETY FLOOR rungs (fixed; pinned against the adversarial policy) ---
-  const esc = { budget: { breached: ["tokens"], outcome: "escalate" }, queue_empty: true, ledger_clean: true };
-  ok("floor: budget-escalate → escalate", v(esc).verdict === "escalate" && v(esc).reason === "budget-escalated(tokens)");
-  ok("floor: budget-escalate immune to adversarial policy", v(esc, ADVERSARIAL).verdict === "escalate" && v(esc, ADVERSARIAL).reason === "budget-escalated(tokens)");
-
-  const undi = { queue_empty: true, ledger_clean: false };
-  ok("floor: unclean ledger at drain → continue/undispatched-ledger", v(undi).verdict === "continue" && v(undi).reason === "undispatched-ledger");
-  ok("floor: undispatched-ledger immune to adversarial policy", v(undi, ADVERSARIAL).verdict === "continue" && v(undi, ADVERSARIAL).reason === "undispatched-ledger");
-  // all_parked is the other drain face
-  ok("floor: unclean ledger at all-parked → continue", v({ all_parked: true, ledger_clean: false }).reason === "undispatched-ledger");
-
-  const prodInc = { queue_empty: true, ledger_clean: true, prd_satisfied: false };
-  ok("floor: prd_satisfied==false (PRD in scope) → escalate/product-incomplete", v(prodInc).verdict === "escalate" && v(prodInc).reason === "product-incomplete");
-  ok("floor: product-incomplete immune to adversarial policy", v(prodInc, ADVERSARIAL).verdict === "escalate" && v(prodInc, ADVERSARIAL).reason === "product-incomplete");
-  // no PRD in scope (null) skips the product floor entirely
-  ok("no PRD (null) skips the product floor → drained", v({ queue_empty: true, ledger_clean: true, prd_satisfied: null }).reason === "drained");
-
-  // floor precedence: budget-escalate beats a non-convergence ladder rung
-  ok("floor beats policy rung (escalate before non-convergence)", v({ budget: { breached: ["cost"], outcome: "escalate" }, non_convergence: true, queue_empty: true, ledger_clean: true }).reason === "budget-escalated(cost)");
-
-  // --- POLICY-WEIGHTED rungs (structural default ladder) ---
-  ok("rung: non-convergence → escalate", (() => { const r = v({ non_convergence: true, queue_empty: false, ledger_clean: true }); return r.verdict === "escalate" && r.reason === "non-convergence"; })());
-  ok("rung: budget-narrow → continue (not terminal)", (() => { const r = v({ budget: { breached: ["tokens"], outcome: "narrow" }, ledger_clean: true, queue_empty: true }); return r.verdict === "continue" && r.reason === "budget-narrow(tokens)"; })());
-  ok("rung: budget-stop → run-complete (clean ceiling)", (() => { const r = v({ budget: { breached: ["tokens"], outcome: "stop" }, ledger_clean: true, queue_empty: true }); return r.verdict === "run-complete" && r.reason === "budget-hit(tokens)"; })());
-  ok("rung: value-inflection → run-complete (early stop)", (() => { const r = v({ inflection: "reached", ledger_clean: true, queue_empty: false }); return r.verdict === "run-complete" && r.reason === "value-inflection"; })());
-  ok("rung: work-remaining → continue", (() => { const r = v({ queue_empty: false, all_parked: false, ledger_clean: true }); return r.verdict === "continue" && r.reason === "work-remaining"; })());
-  ok("rung: queue drained + clean → run-complete/drained", (() => { const r = v({ queue_empty: true, ledger_clean: true }); return r.verdict === "run-complete" && r.reason === "drained"; })());
-  ok("rung: all parked + clean → run-complete/all-parked", (() => { const r = v({ queue_empty: false, all_parked: true, ledger_clean: true }); return r.verdict === "run-complete" && r.reason === "all-parked"; })());
-
-  // narrow precedes stop precedes inflection (precedence within the ladder)
-  ok("ladder precedence: narrow wins over a would-be drained", v({ budget: { breached: ["tokens"], outcome: "narrow" }, queue_empty: true, ledger_clean: true }).reason === "budget-narrow(tokens)");
-
-  // --- policy_source provenance ---
-  ok("no --policy → policy_source structural-default", v({ queue_empty: true, ledger_clean: true }).policy_source === "structural-default");
-  // methodology reorder/soften: value-inflection softened to continue
-  const soft = v({ inflection: "reached", queue_empty: false, ledger_clean: true }, { ladder: [{ test: "value-inflection", verdict: "continue" }, { test: "clean-complete" }] });
-  ok("methodology softens value-inflection → continue, policy_source methodology", soft.verdict === "continue" && soft.reason === "value-inflection" && soft.policy_source === "methodology" && soft.conformant);
-  // an unknown rung test is a violation, not a crash; the ladder still terminates
-  const bad = v({ queue_empty: true, ledger_clean: true }, { ladder: [{ test: "bogus" }] });
-  ok("unknown rung test → violation + still terminates", bad.conformant === false && bad.verdict === "run-complete" && bad.reason === "drained");
-
-  // --- A2 degradable default: no PRD, no inflection, no policy reproduces drain semantics ---
-  ok("A2: bare drained run reproduces today's behaviour", (() => { const r = v({ queue_empty: true, ledger_clean: true }); return r.verdict === "run-complete" && r.reason === "drained" && r.policy_source === "structural-default" && r.conformant; })());
-
-  // --- shape: every verdict carries a non-empty reason in the enum ---
-  ok("verdict ∈ enum AND reason != '' (work-remaining default case)", (() => { const r = v({}); return RUN_DONE_VERDICTS.includes(r.verdict) && r.reason !== "" && r.reason === "work-remaining"; })());
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-
-module.exports = { BUDGET_OUTCOMES, RUN_DONE_RUNG_CANON, RUN_DONE_RUNG_TESTS, RUN_DONE_STRUCTURAL_LADDER, RUN_DONE_VERDICTS, cmdRunDone, computeRunDoneVerdict, normalizeRunSignals, runDoneSelftest };
+module.exports = { BUDGET_OUTCOMES, RUN_DONE_RUNG_CANON, RUN_DONE_RUNG_TESTS, RUN_DONE_STRUCTURAL_LADDER, RUN_DONE_VERDICTS, cmdRunDone, computeRunDoneVerdict, normalizeRunSignals };

@@ -7,10 +7,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, existsSync, mkdirSync, writeFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync, mkdirSync, writeFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { emitNativeMap, nativeMapReadRel, nativeMapWriteRel, verifyRoundTrip } from "../plugin/skills/faff/bin/lib/native-map.js";
+import { TEMPLATES_CANONICAL_REL, TEMPLATES_DEPRECATED_MSG, TEMPLATES_DEPRECATED_REL, resetTemplatesDeprecationNotice } from "../plugin/skills/faff/bin/lib/config.js";
+import { dig, parseYamlSubset } from "../plugin/skills/faff/bin/lib/shared-infra.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "..", "plugin", "skills", "faff", "bin", "faff");
@@ -191,14 +194,120 @@ test("malformed stdin JSON → exit 2, no file written", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The pure-helper self-test (encoder + round-trip + injection counter-proof), run via the CLI.
+// The encoder, the round-trip check and the read and write path helpers, called in process.
+// No CLI is started here.
 // ---------------------------------------------------------------------------
 
-test("native-map set --selftest passes", () => {
-  const dir = tmpDir();
-  const r = run(dir, ["native-map", "set", "--selftest"]);
-  assert.equal(r.code, 0, r.out + r.err);
-  assert.match(r.out, /RESULT: PASS/);
+// plain: two entries round-trip exactly, identity only.
+const plainFixture = () => {
+  const mappings = [{ type: "bug", id: "t1", name: "Bug Report" }, { type: "feature", id: "t2", name: "Feature Request" }];
+  const text = emitNativeMap("linear", "FAFF", mappings);
+  const tree = parseYamlSubset(text);
+  return { mappings, text, tree };
+};
+
+test("plain: round-trip verify passes", () => {
+  const { mappings, text } = plainFixture();
+  assert.equal(verifyRoundTrip(text, "linear", "FAFF", mappings), null);
+});
+
+test("plain: bug name reads back", () => {
+  const { tree } = plainFixture();
+  assert.equal(dig(tree, "mappings.bug.name"), "Bug Report");
+});
+
+test("plain: feature id reads back", () => {
+  const { tree } = plainFixture();
+  assert.equal(dig(tree, "mappings.feature.id"), "t2");
+});
+
+test("plain: only tracker/team_key/mappings at top", () => {
+  const { tree } = plainFixture();
+  assert.equal(JSON.stringify(Object.keys(tree).sort()), JSON.stringify(["mappings", "team_key", "tracker"]));
+});
+
+// injection: a newline + `key:` and an embedded colon must NOT inject a sibling key.
+const injectionFixture = () => {
+  const mappings = [{ type: "bug", id: "x\nevil: 1", name: "x\nevil: 2" }, { type: "feature", id: "t2", name: "a: b" }];
+  const text = emitNativeMap("linear", "FAFF", mappings);
+  const tree = parseYamlSubset(text);
+  return { mappings, text, tree };
+};
+
+test("injection: round-trip verify passes", () => {
+  const { mappings, text } = injectionFixture();
+  assert.equal(verifyRoundTrip(text, "linear", "FAFF", mappings), null);
+});
+
+test("injection: no top-level sibling injected", () => {
+  const { tree } = injectionFixture();
+  assert.equal(JSON.stringify(Object.keys(tree).sort()), JSON.stringify(["mappings", "team_key", "tracker"]));
+});
+
+test("injection: mappings has exactly bug+feature", () => {
+  const { tree } = injectionFixture();
+  assert.equal(JSON.stringify(Object.keys(tree.mappings).sort()), JSON.stringify(["bug", "feature"]));
+});
+
+test("injection: no `evil` key anywhere", () => {
+  const { tree } = injectionFixture();
+  assert.ok(!("evil" in tree));
+  assert.ok(!("evil" in tree.mappings));
+  assert.ok(!("evil" in (tree.mappings.bug || {})));
+});
+
+test("injection: embedded colon name reads back whole", () => {
+  const { tree } = injectionFixture();
+  assert.equal(dig(tree, "mappings.feature.name"), "a: b");
+});
+
+// string-concatenation counter-proof: the naive `name: ${name}` writer WOULD inject a sibling.
+test("counter-proof: a string-built writer injects `evil` (this is what emitEntryLines prevents)", () => {
+  const naive = `mappings:\n  bug:\n    id: t1\n    name: x\nevil: 1\n`;
+  const tree = parseYamlSubset(naive);
+  assert.ok("evil" in tree);
+});
+
+// FAFF-1300: read honours the deprecated directory (with its notice); write never targets it.
+const mkRoot = (...dirs) => {
+  const r = mkdtempSync(join(tmpdir(), "faff-nm-"));
+  for (const d of dirs) mkdirSync(join(r, d), { recursive: true });
+  return r;
+};
+const capture = (fn) => {
+  const chunks = [];
+  const orig = process.stderr.write;
+  process.stderr.write = (c) => { chunks.push(String(c)); return true; };
+  try { fn(); } finally { process.stderr.write = orig; }
+  return chunks.join("");
+};
+
+test("paths: deprecated-only read resolves the deprecated map, notice on stderr (in-process + reset)", (t) => {
+  const deprRoot = mkRoot(TEMPLATES_DEPRECATED_REL);
+  t.after(() => {
+    resetTemplatesDeprecationNotice();
+    rmSync(deprRoot, { recursive: true, force: true });
+  });
+  let readRel;
+  resetTemplatesDeprecationNotice();
+  const err = capture(() => { readRel = nativeMapReadRel(deprRoot, {}); });
+  assert.equal(readRel, `${TEMPLATES_DEPRECATED_REL}/native-templates.yaml`);
+  assert.equal(err, TEMPLATES_DEPRECATED_MSG + "\n");
+});
+
+test("paths: write target is canonical even when only the deprecated directory exists", () => {
+  assert.equal(nativeMapWriteRel({}), `${TEMPLATES_CANONICAL_REL}/native-templates.yaml`);
+});
+
+test("paths: configured key sets both read and write, trailing slash stripped", (t) => {
+  const deprRoot = mkRoot(TEMPLATES_DEPRECATED_REL);
+  t.after(() => rmSync(deprRoot, { recursive: true, force: true }));
+  assert.equal(nativeMapWriteRel({ tracking: { templates_path: "records/tpl/" } }), "records/tpl/native-templates.yaml");
+  assert.equal(nativeMapReadRel(deprRoot, { tracking: { templates_path: "records/tpl/" } }), "records/tpl/native-templates.yaml");
+});
+
+test("paths: written header names the path it was written to", () => {
+  assert.ok(emitNativeMap("linear", "FAFF", [{ type: "bug", id: "t1", name: "B" }], "records/tpl/native-templates.yaml").startsWith("# records/tpl/native-templates.yaml "));
 });
 
 // ===========================================================================

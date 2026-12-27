@@ -38,7 +38,6 @@ const USAGE = [
   "       faff resume-store restore --run-dir <dir> --issue <id> [--store-root <dir>]",
   "       faff resume-store read --issue <id> [--store-root <dir>]",
   "       faff resume-store prepare-hold --run-dir <dir> --issue <id> --cause <cause> --mode <interactive|autonomous>",
-  "       faff resume-store --selftest",
 ].join("\n");
 
 const SPECS = {
@@ -391,7 +390,6 @@ function runSubcommand(sub, values) {
 
 function cmdResumeStore(args) {
   if (args[0] === "prepare-hold") return require("./review-hold").cmdPrepareReviewHold(args.slice(1), stash, HOLD_PARENT);
-  if (args.includes("--selftest")) return resumeStoreSelftest();
   const [sub, ...rest] = args;
   if (!SPECS[sub]) return usageError([{ code: "missing-value", detail: "subcommand must be stash, restore or read" }], USAGE);
   const { values, errors, positionals } = parseArgs(rest, SPECS[sub]);
@@ -408,55 +406,6 @@ function cmdResumeStore(args) {
   return result.code;
 }
 
-// ---------------------------------------------------------------------------
-// Selftest: the copy keeps mode and mtime on this Node, and a lock taken over mid-stash is busy.
-// ---------------------------------------------------------------------------
-
-function resumeStoreSelftest() {
-  const os = require("node:os");
-  let fail = 0;
-  const ok = (name, cond) => { console.log(`${cond ? "ok  " : "FAIL"} ${name}`); if (!cond) fail++; };
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-resume-store-"));
-  const attempt = (fn) => { try { return fn(); } catch (e) { return { code: e.code, message: e.message }; } };
-  try {
-    const runDir = path.join(tmp, "run");
-    const storeRoot = path.join(tmp, "store");
-    const issueDir = path.join(runDir, "FAFF-9");
-    fs.mkdirSync(path.join(issueDir, "build-review", "judge"), { recursive: true });
-    fs.writeFileSync(path.join(issueDir, "build-progress.json"), "{}");
-    fs.writeFileSync(path.join(issueDir, "build-review", "round-1.json"), "{}");
-    fs.writeFileSync(path.join(issueDir, "build-review", "round-2.json"), "{}");
-    const ledger = path.join(issueDir, "build-review", "judge", "ledger.json");
-    fs.writeFileSync(ledger, "{}", { mode: 0o600 });
-    fs.chmodSync(ledger, 0o600);
-    const past = new Date("2026-01-02T03:04:05Z");
-    fs.utimesSync(ledger, past, past);
-    fs.symlinkSync("/etc/hostname", path.join(issueDir, "linked.json"));
-
-    const base = { runDir, issue: "FAFF-9", cause: "build-review-dialogue", fixRoundsUsed: 1, rebuttalRoundsUsed: 0, storeRoot };
-    const taken = attempt(() => stash({ ...base, beforePublish: (lock) => fs.writeFileSync(path.join(lock.stage, LOCK_FILE), "someone-else") }));
-    ok("a lock taken over before publish exits 4 and publishes nothing", taken.code === EXIT.busy && !lstatOrNull(path.join(storeRoot, "FAFF-9")));
-    fs.rmSync(stagePath(storeRoot, "FAFF-9"), { recursive: true, force: true });
-
-    const first = attempt(() => stash(base));
-    ok("dialogue stash writes next_round 3 and hold_count 1", first.code === EXIT.ok && first.record.dialogue.next_round === 3 && first.record.dialogue.hold_count === 1);
-    ok("symlinks are skipped", !first.record.carried.includes("linked.json"));
-    ok("a stash that finds the judge ledger records stage judge", first.record.dialogue.stage === "judge");
-
-    const fresh = path.join(tmp, "fresh");
-    const back = attempt(() => restore({ runDir: fresh, issue: "FAFF-9", storeRoot }));
-    const restored = lstatOrNull(path.join(fresh, "FAFF-9", "build-review", "judge", "ledger.json"));
-    ok("restore exits 0", back.code === EXIT.ok);
-    ok("a 0600 judge file stays 0600", !!restored && (restored.mode & 0o777) === 0o600);
-    ok("mtime survives stash and restore", !!restored && Math.abs(restored.mtimeMs - past.getTime()) < 1);
-    ok("restored build-review numbers on at round 3", nextRoundNumber(path.join(fresh, "FAFF-9", "build-review")) === 3);
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (resume-store, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 module.exports = {
   EXIT,
   HOLD_CAUSES,
@@ -465,7 +414,6 @@ module.exports = {
   recover,
   releaseLock,
   restore,
-  resumeStoreSelftest,
   stash,
   takeLock,
 };

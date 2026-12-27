@@ -14,7 +14,7 @@ A scheduled suite that checks faff end to end on a dedicated host, keeps every r
 | ledger | size-ledger | Skill prose bytes, CLI module counts and TypeScript drift counters per commit | none |
 | paired | paired-`<scenario>` | One piece of skill prose at two commits, same task, several repeats per model | hosted and local models |
 | local | local-`<scenario>` | The same trials on local models only. A result worse than chance reruns the scenario on the hosted models | local, hosted on escalation |
-| waves | wave-sequential, wave-parallel | Installs the plugin into a fresh home and delivers seeded tickets with `test/beep-boop-e2e/waves.py` | hosted, long |
+| waves | wave-sequential, wave-parallel | Installs the plugin into a fresh home and delivers seeded tickets with `test/beep-boop-e2e/waves.py`, on faff's default skills | hosted, with local reviewers and judges; long |
 
 Every step runs in the image built from `image/Dockerfile`, with the host `claude` binary mounted read-only. Hosted steps are skipped when nothing they read has changed and when the weekly token cap is reached.
 
@@ -81,4 +81,4 @@ test/e2e-suite/install.sh <ssh-host>
 
 The host needs docker, git, rsync, python3, the `claude` CLI, `CLAUDE_CODE_OAUTH_TOKEN` in `~/.zshenv`, and read access to the repo. Two systemd user timers are installed: the full suite daily and the local tier every six hours. Before each run the host takes `bin/`, `scenarios/`, `baselines/` and `suite.conf` from `test/e2e-suite` on `origin/main`.
 
-Settings are described in `suite.conf`. Host settings go in `~/faff-e2e/suite.local.conf`, and the local model gateway address and key in `~/faff-e2e/local-models.env` (see `local-models.env.example`).
+Settings are described in `suite.conf`. Host settings go in `~/faff-e2e/suite.local.conf`, and the local model gateway address and key in `~/faff-e2e/local-models.env` (see `local-models.env.example`). The installed run also needs `WAVE_REVIEW_MODEL` and `WAVE_JUDGE_MODEL`, two different models on that gateway, in `suite.local.conf`; until both are set it is skipped.

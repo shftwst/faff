@@ -161,6 +161,8 @@ step() {
     --env HOME="$run/home" \
     --env CLAUDE_CODE_OAUTH_TOKEN \
     --env LOCAL_BASE_URL \
+    --env LOCAL_MODEL \
+    --env LOCAL_JUDGE_MODEL \
     --env LOCAL_API_KEY \
     --env NODE_EXTRA_CA_CERTS \
     --add-host host.docker.internal:host-gateway \
@@ -187,6 +189,16 @@ within_cap() {
   python3 -B "$ROOT/bin/usage.py" check --root "$ROOT" --cap "${WEEKLY_TOKEN_CAP:-80000000}" >"$run/$name.log" 2>&1 && return 0
   record "$tier" "$name" skipped 0 0
   echo "$(date -u +%H:%M:%S) $tier/$name skipped (weekly token cap)"
+  return 1
+}
+
+# The installed run's reviewers and judges need their models on the local gateway, or waves.py stops at
+# once. The step is then skipped and left unmarked, so it runs once both are set.
+wave_models_set() {
+  [[ -n "${WAVE_REVIEW_MODEL:-}" && -n "${WAVE_JUDGE_MODEL:-}" ]] && return 0
+  echo "skipped: set WAVE_REVIEW_MODEL and WAVE_JUDGE_MODEL in suite.local.conf" >"$run/$1.log"
+  record waves "$1" skipped 0 0
+  echo "$(date -u +%H:%M:%S) waves/$1 skipped (review models not set)"
   return 1
 }
 
@@ -337,8 +349,8 @@ if enabled waves; then
     if seen wave-sequential; then
       skip_unchanged waves wave-sequential
     else
-      within_cap waves wave-sequential && {
-      step waves wave-sequential 9000 "$repo" \
+      within_cap waves wave-sequential && wave_models_set wave-sequential && {
+      LOCAL_MODEL="$WAVE_REVIEW_MODEL" LOCAL_JUDGE_MODEL="$WAVE_JUDGE_MODEL" step waves wave-sequential 9000 "$repo" \
         python3 -B test/beep-boop-e2e/waves.py sequential --model "$WAVE_MODEL" --output "$run/wave-sequential"
       log_usage wave-sequential
       mark wave-sequential
@@ -349,8 +361,8 @@ if enabled waves; then
     if seen wave-parallel; then
       skip_unchanged waves wave-parallel
     else
-      within_cap waves wave-parallel && {
-      step waves wave-parallel 9000 "$repo" \
+      within_cap waves wave-parallel && wave_models_set wave-parallel && {
+      LOCAL_MODEL="$WAVE_REVIEW_MODEL" LOCAL_JUDGE_MODEL="$WAVE_JUDGE_MODEL" step waves wave-parallel 9000 "$repo" \
         python3 -B test/beep-boop-e2e/waves.py parallel --model "$WAVE_MODEL" --output "$run/wave-parallel"
       log_usage wave-parallel
       mark wave-parallel

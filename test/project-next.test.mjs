@@ -28,13 +28,92 @@ function pn({ current, kind, total, active, done, hasDod, dodMet }) {
 function verdict(r) { assert.equal(r.code, 0, r.err); return JSON.parse(r.out); }
 
 const RANK = { planned: 0, started: 1, completed: 2 };
-// The 320-cell grid calls the pure predicate in-process; the CLI wrapper is covered by the tests above and below.
-const { projectNext } = createRequire(import.meta.url)("../plugin/skills/faff/bin/lib/project-next.js");
+// The transition table, the reason pins, the malformed rollups and both grids call the pure predicate in-process; the other tests cover the CLI wrapper.
+const { projectNext, PN_CATEGORIES, PN_KINDS, PN_RANK } = createRequire(import.meta.url)("../plugin/skills/faff/bin/lib/project-next.js");
 
-test("project-next --selftest passes (transition + malformed + monotonicity table)", () => {
-  const r = run("project-next", "--selftest");
-  assert.equal(r.code, 0);
-  assert.match(r.out, /RESULT: PASS/);
+// --- Transition table: the pure predicate, one test per row ---
+
+const C = (current, kind, total, active, done, x = {}) => ({ current, kind, total, active, done, hasDod: !!x.hasDod, dodMet: !!x.dodMet });
+// [input, wantAction, wantDesired]
+const cases = [
+  [C("planned", "project", 3, 1, 0), "advance", "started"],                  // first child started (project)
+  [C("planned", "issue", 2, 1, 0), "advance", "started"],                    // parent issue → In Progress (child active)
+  [C("planned", "project", 3, 0, 1), "advance", "started"],                  // some done, not all → underway
+  [C("started", "project", 3, 2, 0), "noop", "started"],                     // already started → idempotent
+  [C("planned", "project", 2, 0, 2), "advance", "completed"],                // all done, project, no DoD (planned→completed)
+  [C("started", "project", 2, 0, 2), "advance", "completed"],                // all done, project, no DoD (started→completed)
+  [C("started", "project", 2, 0, 2, { hasDod: true }), "noop", "started"],   // all done, has DoD, gate unmet → held open
+  [C("planned", "project", 2, 0, 2, { hasDod: true }), "noop", "planned"],   // all done, has DoD, planned, gate unmet → still held open
+  [C("started", "project", 2, 0, 2, { hasDod: true, dodMet: true }), "advance", "completed"], // all done, has DoD, gate MET → DoD-gated Done
+  [C("planned", "project", 2, 0, 2, { hasDod: true, dodMet: true }), "advance", "completed"], // all done, has DoD, gate MET, planned→completed
+  [C("started", "issue", 2, 0, 2), "noop", "started"],                       // all done, parent-issue → out of scope
+  [C("planned", "issue", 2, 0, 2), "noop", "planned"],                       // all done, parent-issue planned → out of scope (no Done)
+  [C("completed", "project", 3, 0, 3), "noop", "completed"],                 // terminal → never revert
+  [C("cancelled", "project", 3, 1, 0), "noop", "cancelled"],                 // terminal cancelled → never revert
+  [C("planned", "project", 0, 0, 0), "noop", "planned"],                     // empty → nothing to derive
+  [C("planned", "project", 3, 0, 0), "noop", "planned"],                     // planned, no started signal → noop
+  [C("started", "project", 3, 0, 0), "noop", "started"],                     // started, no signal yet → no transition
+];
+for (const [inp, wantAction, wantDesired] of cases) {
+  test(`${JSON.stringify(inp)} → ${wantAction}/${wantDesired}`, () => {
+    const r = projectNext(inp);
+    assert.ok(!r.error, r.error);
+    assert.equal(r.action, wantAction);
+    assert.equal(r.desired, wantDesired);
+  });
+}
+
+// --- DoD-gated Done: exact reason strings (logged and rendered verbatim) ---
+
+const wantMet = "all children done and release gate passed (DoD-gated Done)";
+const wantUnmet = "all-children-done: release gate not passed — held open (DoD authoritative)";
+
+test(`gate-met reason === ${JSON.stringify(wantMet)} (got ${JSON.stringify(wantMet)})`, () => {
+  const rMet = projectNext(C("started", "project", 2, 0, 2, { hasDod: true, dodMet: true }));
+  assert.equal(rMet.reason, wantMet);
+});
+
+test(`gate-unmet reason === ${JSON.stringify(wantUnmet)} (got ${JSON.stringify(wantUnmet)})`.replaceAll(" \u{2014} ", "; "), () => {
+  const rUnmet = projectNext(C("started", "project", 2, 0, 2, { hasDod: true }));
+  assert.equal(rUnmet.reason, wantUnmet);
+});
+
+// --- Malformed rollups return an error (the CLI maps it to usage exit 2) ---
+
+for (const bad of [
+  { current: "started", kind: "project", total: 1, active: 2, done: 0, hasDod: false, dodMet: false }, // active>total
+  { current: "started", kind: "project", total: 2, active: 0, done: 3, hasDod: false, dodMet: false }, // active+done>total
+  { current: "nope", kind: "project", total: 1, active: 0, done: 0, hasDod: false, dodMet: false },     // bad category
+  { current: "started", kind: "epic", total: 1, active: 0, done: 0, hasDod: false, dodMet: false },     // bad kind
+  { current: "started", kind: "project", total: -1, active: 0, done: 0, hasDod: false, dodMet: false }, // negative
+  { current: "started", kind: "project", total: 2, active: 0, done: 2, hasDod: false, dodMet: true },   // --dod-met without --has-dod
+]) {
+  test(`${JSON.stringify(bad)} → error`, () => {
+    const r = projectNext(bad);
+    assert.ok(r.error, `got ${r.action}`);
+  });
+}
+
+// --- Monotonicity over the module's own categories and kinds ---
+
+// Across a grid, no advance ever ranks desired ≤ current. dodMet iterates
+// alongside hasDod so the grid exercises all four (hasDod, dodMet) combinations at every cell.
+test("no backward advance across the grid", () => {
+  for (const cur of PN_CATEGORIES) {
+    for (const kind of PN_KINDS) {
+      for (const [t, a, d] of [[0, 0, 0], [1, 0, 0], [1, 1, 0], [2, 1, 0], [2, 0, 2], [3, 0, 1], [3, 1, 2], [1, 0, 1], [4, 2, 1]]) {
+        for (const hasDod of [false, true]) {
+          for (const dodMet of [false, true]) {
+            const r = projectNext({ current: cur, kind, total: t, active: a, done: d, hasDod, dodMet });
+            if (r.error) continue;
+            if (r.action === "advance") {
+              assert.ok(PN_RANK[r.desired] > PN_RANK[r.current], `backward/equal advance ${JSON.stringify(r)}`);
+            }
+          }
+        }
+      }
+    }
+  }
 });
 
 // --- project → In Progress (first child starts) ---

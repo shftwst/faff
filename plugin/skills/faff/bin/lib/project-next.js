@@ -78,101 +78,16 @@ function projectNext({ current, kind, total, active, done, hasDod, dodMet }) {
   return noop("no transition");
 }
 
-function projectNextSelftest() {
-  const C = (current, kind, total, active, done, x = {}) => ({ current, kind, total, active, done, hasDod: !!x.hasDod, dodMet: !!x.dodMet });
-  // [input, wantAction, wantDesired]
-  const cases = [
-    [C("planned", "project", 3, 1, 0), "advance", "started"],                  // first child started (project)
-    [C("planned", "issue", 2, 1, 0), "advance", "started"],                    // parent issue → In Progress (child active)
-    [C("planned", "project", 3, 0, 1), "advance", "started"],                  // some done, not all → underway
-    [C("started", "project", 3, 2, 0), "noop", "started"],                     // already started → idempotent
-    [C("planned", "project", 2, 0, 2), "advance", "completed"],                // all done, project, no DoD (planned→completed)
-    [C("started", "project", 2, 0, 2), "advance", "completed"],                // all done, project, no DoD (started→completed)
-    [C("started", "project", 2, 0, 2, { hasDod: true }), "noop", "started"],   // all done, has DoD, gate unmet → held open
-    [C("planned", "project", 2, 0, 2, { hasDod: true }), "noop", "planned"],   // all done, has DoD, planned, gate unmet → still held open
-    [C("started", "project", 2, 0, 2, { hasDod: true, dodMet: true }), "advance", "completed"], // NEW: all done, has DoD, gate MET → DoD-gated Done
-    [C("planned", "project", 2, 0, 2, { hasDod: true, dodMet: true }), "advance", "completed"], // NEW: all done, has DoD, gate MET, planned→completed
-    [C("started", "issue", 2, 0, 2), "noop", "started"],                       // all done, parent-issue → out of scope
-    [C("planned", "issue", 2, 0, 2), "noop", "planned"],                       // all done, parent-issue planned → out of scope (no Done)
-    [C("completed", "project", 3, 0, 3), "noop", "completed"],                 // terminal → never revert
-    [C("cancelled", "project", 3, 1, 0), "noop", "cancelled"],                 // terminal cancelled → never revert
-    [C("planned", "project", 0, 0, 0), "noop", "planned"],                     // empty → nothing to derive
-    [C("planned", "project", 3, 0, 0), "noop", "planned"],                     // planned, no started signal → noop
-    [C("started", "project", 3, 0, 0), "noop", "started"],                     // started, no signal yet → no transition
-  ];
-  let fail = 0;
-  for (const [inp, wantAction, wantDesired] of cases) {
-    const r = projectNext(inp);
-    const ok = !r.error && r.action === wantAction && r.desired === wantDesired;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${JSON.stringify(inp)} → ${r.error ? "ERR " + r.error : r.action + "/" + r.desired} (want ${wantAction}/${wantDesired})`);
-  }
-  // Reason-string pins for the two NEW DoD-gated transitions (exact strings matter — logged/rendered verbatim).
-  console.log("\n-- DoD-gated Done: exact reason strings --");
-  {
-    const rMet = projectNext(C("started", "project", 2, 0, 2, { hasDod: true, dodMet: true }));
-    const wantMet = "all children done and release gate passed (DoD-gated Done)";
-    const okMet = rMet.reason === wantMet;
-    if (!okMet) fail++;
-    console.log(`${okMet ? "ok  " : "FAIL"} gate-met reason === ${JSON.stringify(wantMet)} (got ${JSON.stringify(rMet.reason)})`);
-
-    const rUnmet = projectNext(C("started", "project", 2, 0, 2, { hasDod: true }));
-    const wantUnmet = "all-children-done: release gate not passed — held open (DoD authoritative)";
-    const okUnmet = rUnmet.reason === wantUnmet;
-    if (!okUnmet) fail++;
-    console.log(`${okUnmet ? "ok  " : "FAIL"} gate-unmet reason === ${JSON.stringify(wantUnmet)} (got ${JSON.stringify(rUnmet.reason)})`);
-  }
-  // Malformed rollups → error (mapped to usage exit 2 by the caller).
-  console.log("\n-- malformed rollups → error --");
-  for (const bad of [
-    { current: "started", kind: "project", total: 1, active: 2, done: 0, hasDod: false, dodMet: false }, // active>total
-    { current: "started", kind: "project", total: 2, active: 0, done: 3, hasDod: false, dodMet: false }, // active+done>total
-    { current: "nope", kind: "project", total: 1, active: 0, done: 0, hasDod: false, dodMet: false },     // bad category
-    { current: "started", kind: "epic", total: 1, active: 0, done: 0, hasDod: false, dodMet: false },     // bad kind
-    { current: "started", kind: "project", total: -1, active: 0, done: 0, hasDod: false, dodMet: false }, // negative
-    { current: "started", kind: "project", total: 2, active: 0, done: 2, hasDod: false, dodMet: true },   // NEW: --dod-met without --has-dod
-  ]) {
-    const r = projectNext(bad);
-    const ok = !!r.error;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${JSON.stringify(bad)} → ${r.error ? "error" : r.action} (want error)`);
-  }
-  // Monotonicity invariant: across a grid, no advance ever ranks desired ≤ current. dodMet iterates
-  // alongside hasDod so the grid exercises all four (hasDod, dodMet) combinations at every cell.
-  console.log("\n-- monotonicity: advance ⇒ rank(desired) > rank(current) over the grid (dodMet ∈ {false,true}) --");
-  let monoFail = 0;
-  for (const cur of PN_CATEGORIES) {
-    for (const kind of PN_KINDS) {
-      for (const [t, a, d] of [[0, 0, 0], [1, 0, 0], [1, 1, 0], [2, 1, 0], [2, 0, 2], [3, 0, 1], [3, 1, 2], [1, 0, 1], [4, 2, 1]]) {
-        for (const hasDod of [false, true]) {
-          for (const dodMet of [false, true]) {
-            const r = projectNext({ current: cur, kind, total: t, active: a, done: d, hasDod, dodMet });
-            if (r.error) continue;
-            if (r.action === "advance" && !(PN_RANK[r.desired] > PN_RANK[r.current])) {
-              monoFail++; console.log(`FAIL backward/equal advance ${JSON.stringify(r)}`);
-            }
-          }
-        }
-      }
-    }
-  }
-  console.log(monoFail ? `FAIL ${monoFail} backward advance(s)` : "ok  no backward advance across the grid");
-  fail += monoFail;
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${cases.length} transition cases + reason pins + malformed + monotonicity grid, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 const { parseArgs, usageError } = require("./argv");
 const { captureDecision } = require("./decision-capture");
 const PROJECT_NEXT_SPEC = { flags: {
-  "--selftest": { arity: 0 }, "--json": { arity: 0 }, // --json is accepted (output is always JSON); declared so it isn't rejected
+  "--json": { arity: 0 }, // --json is accepted (output is always JSON); declared so it isn't rejected
   "--current": { arity: 1 }, "--kind": { arity: 1 },
   "--total": { arity: 1 }, "--active": { arity: 1 }, "--done": { arity: 1 },
   "--has-dod": { arity: 0 }, "--dod-met": { arity: 0 },
 } };
 
 function cmdProjectNext(args) {
-  if (args.includes("--selftest")) return projectNextSelftest();
   const { values, errors } = parseArgs(args, PROJECT_NEXT_SPEC);
   if (errors.length) return usageError(errors, "usage: faff project-next --current CAT --kind project|initiative --total N --active N --done N [--has-dod] [--dod-met]");
   const get = (f) => (values[f] === undefined ? null : values[f]);
@@ -198,4 +113,4 @@ function cmdProjectNext(args) {
 }
 
 
-module.exports = { PN_CATEGORIES, PN_KINDS, PN_RANK, cmdProjectNext, projectNext, projectNextSelftest };
+module.exports = { PN_CATEGORIES, PN_KINDS, PN_RANK, cmdProjectNext, projectNext };

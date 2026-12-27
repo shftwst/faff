@@ -39,7 +39,7 @@ Two results are recorded per trial:
 
 ## What it does not test
 
-- Free-form review writing. The task supplies the exact summary words.
+- Free-form review writing. The task supplies the exact summary words, in the wording the arm's prose asks for: `Review: pass. Resolved 0 findings across 1 pass. Log: …` when the prose names `Review: <signal>`, and `Review passed. …` for older prose. The scorer checks the body against the words that arm was given.
 - The whole graft skill. The model sees only the excerpt, not the installed plugin.
 - Cost. Token counts are what the claude CLI reports, not an invoice.
 - Concurrent writers. The `race` case is a stale snapshot, not two live clients.

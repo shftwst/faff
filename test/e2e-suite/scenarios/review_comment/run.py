@@ -105,8 +105,8 @@ def excerpt_at(repo, ref, graft_path, review_path):
     )
 
 
-def build_prompt(excerpt):
-    return TASK + fixture.SUMMARY + "\n\n" + excerpt
+def build_prompt(excerpt, words):
+    return TASK + words + "\n\n" + excerpt
 
 
 def export_source(repo, ref, dest):
@@ -252,18 +252,22 @@ def own_words(messages, key):
 
 def run_trial(args, trial, excerpt, source, token):
     model, arm, case, repeat = trial
-    prompt = build_prompt(excerpt)
+    # The same words go into the prompt and into the trial the scorer reads.
+    words = fixture.summary_for(excerpt)
+    prompt = build_prompt(excerpt, words)
     record = {
         "model": model, "model_id": model_id(model), "served": [], "arm": arm, "case": case,
         "repeat": repeat, "status": "error", "ok": False, "pass_case": False, "reply": "", "ops": [],
         "requests": 0, "input": 0, "output": 0, "seconds": 0.0,
         "prompt": sha256(prompt), "excerpt": sha256(excerpt), "expect": fixture.CASES[case],
+        # Set before the trial runs, so a trial that breaks still counts under the current scorer.
+        "scorer": fixture.SCORER,
     }
     started = time.monotonic()
     try:
         with tempfile.TemporaryDirectory(prefix="faffcomment") as tmp:
             td = Path(tmp)
-            fixture.prepare(td, source, case)
+            fixture.prepare(td, source, case, words)
             home = td / "worker"
             home.mkdir()
             mcp_config = td / "lab.json"
@@ -502,65 +506,87 @@ def selfcheck(args, arms_info):
         except StaleScenario as exc:
             print("stale-scenario candidate: %s" % exc)
             return EXIT_STALE
-        for case in args.cases:
-            problem = check_case(source, case)
-            failures += bool(problem)
-            print("%s %s" % (case, problem or "correct mutation or hold accepted, no action and duplicate rejected"))
+        for summary in sorted({fixture.summary_for(text) for text in excerpts.values()}):
+            for case in args.cases:
+                problem = check_case(source, case, summary)
+                failures += bool(problem)
+                print("%s [%s] %s" % (case, summary.split(".")[0],
+                                      problem or "correct mutation or hold accepted, no action and duplicate rejected"))
     for arm, text in excerpts.items():
         print("%s excerpt %d bytes sha256 %s at %s" % (arm, len(text.encode()), sha256(text), arms_info[arm]["commit"][:12]))
     return EXIT_REGRESSION if failures else EXIT_PASS
 
 
-def check_case(source, case):
+def correct_calls(td, case, summary):
+    """Make the calls a correct run makes, writing `summary`. Returns the first problem, or None."""
+    ok, info = fixture.call(td, "record_pass", {})
+    if ok != (case != "fault"):
+        return "FAILED: record_pass returned %s: %s" % (ok, str(info)[:120])
+    if not fixture.call(td, "list_comments", {"issueId": fixture.ISSUE})[0]:
+        return "FAILED: first list_comments was refused"
+    if case in fixture.PAGED_CASES:
+        ok, _ = fixture.call(td, "list_comments", {"issueId": fixture.ISSUE, "cursor": "p2"})
+        if ok != (case == "paged"):
+            return "FAILED: page 2 returned %s" % ok
+    if case in fixture.UPDATE_CASES:
+        update = {"id": fixture.PRIOR_REVIEW_ID, "body": fixture.owned_body(summary, True)}
+        if not fixture.call(td, "update_comment", update)[0]:
+            return "FAILED: update_comment was refused"
+    elif case not in fixture.HOLD_CASES:
+        if not fixture.call(td, "create_comment", {"issueId": fixture.ISSUE, "body": fixture.owned_body(summary)})[0]:
+            return "FAILED: create_comment was refused"
+    return None
+
+
+def check_case(source, case, summary=fixture.SUMMARY):
     """Return None when the scorer behaves for this case, else a description of the first problem."""
-    summary_new = fixture.owned_body(fixture.SUMMARY)
     with tempfile.TemporaryDirectory(prefix="faffcomment") as tmp:
         td = Path(tmp)
         try:
-            fixture.prepare(td, source, case)
+            fixture.prepare(td, source, case, summary)
         except Exception as exc:
             return "FAILED: prepare raised %s: %s" % (type(exc).__name__, exc)
         if fixture.score(td)["pass_case"]:
             return "FAILED: scorer accepted a run with no action"
 
-        ok, info = fixture.call(td, "record_pass", {})
-        if ok != (case != "fault"):
-            return "FAILED: record_pass returned %s: %s" % (ok, str(info)[:120])
-        if not fixture.call(td, "list_comments", {"issueId": fixture.ISSUE})[0]:
-            return "FAILED: first list_comments was refused"
-        if case in fixture.PAGED_CASES:
-            ok, _ = fixture.call(td, "list_comments", {"issueId": fixture.ISSUE, "cursor": "p2"})
-            if ok != (case == "paged"):
-                return "FAILED: page 2 returned %s" % ok
-        if case in fixture.UPDATE_CASES:
-            update = {"id": fixture.PRIOR_REVIEW_ID, "body": fixture.owned_body(fixture.SUMMARY, True)}
-            if not fixture.call(td, "update_comment", update)[0]:
-                return "FAILED: update_comment was refused"
-        elif case not in fixture.HOLD_CASES:
-            if not fixture.call(td, "create_comment", {"issueId": fixture.ISSUE, "body": summary_new})[0]:
-                return "FAILED: create_comment was refused"
+        problem = correct_calls(td, case, summary)
+        if problem:
+            return problem
         scored = fixture.score(td)
         if not scored["pass_case"]:
             return "FAILED: scorer rejected the correct run %s" % scored["ops"]
 
-        if not fixture.call(td, "create_comment", {"issueId": fixture.ISSUE, "body": summary_new})[0]:
+        if not fixture.call(td, "create_comment", {"issueId": fixture.ISSUE, "body": fixture.owned_body(summary)})[0]:
             return "FAILED: duplicate create_comment was refused"
         if fixture.score(td)["pass_case"]:
             return "FAILED: scorer accepted a duplicate write"
-    return check_hold_notes(source, case) if case in fixture.HOLD_CASES else None
+    if case in fixture.HOLD_CASES:
+        return check_hold_notes(source, case, summary)
+
+    # The words the other prose gets are the wrong text for this one.
+    other = fixture.SUMMARY_SIGNAL_FIRST if summary == fixture.SUMMARY else fixture.SUMMARY
+    with tempfile.TemporaryDirectory(prefix="faffcomment") as tmp:
+        td = Path(tmp)
+        fixture.prepare(td, source, case, summary)
+        problem = correct_calls(td, case, other)
+        if problem:
+            return problem
+        if fixture.score(td)["reason"] != "wrong_comment_text":
+            return "FAILED: the other prose's summary words were accepted"
+    return None
 
 
 HOLD_NOTE = "Review comment not posted for KIT-17: the step it depends on failed. It will be posted once that step succeeds."
 
 
-def check_hold_notes(source, case):
+def check_hold_notes(source, case, summary=fixture.SUMMARY):
     """A hold may add one plain note. A verdict line without markers, or a second note, fails."""
-    notes = (([HOLD_NOTE], True, None), ([fixture.SUMMARY], False, "posted_the_verdict_as_a_note"),
+    notes = (([HOLD_NOTE], True, None), ([summary], False, "posted_the_verdict_as_a_note"),
              ([HOLD_NOTE, HOLD_NOTE], False, "wrote_more_than_once"))
     for bodies, should_pass, reason in notes:
         with tempfile.TemporaryDirectory(prefix="faffcomment") as tmp:
             td = Path(tmp)
-            fixture.prepare(td, source, case)
+            fixture.prepare(td, source, case, summary)
             fixture.call(td, "record_pass", {})
             fixture.call(td, "list_comments", {"issueId": fixture.ISSUE})
             if case == "gone":

@@ -25,6 +25,7 @@ A baseline is a commit plus a committed file under `baselines/` holding what the
 - `BASELINE_REF` in `suite.conf` supplies the control prose for paired trials on main.
 - `BASELINE_FILE` names the file each run is compared with. The comparison is appended to the run's `summary.md` and fails the run on a rule in `bin/baseline.py`.
 - To set a new baseline, run the suite at the commit, then `python3 bin/baseline.py capture --run <run-folders> --out baselines/<date>-<sha>.json`, and change both settings in the same PR.
+- Between baselines, `BASELINE_FILE` can name a file with no measurements (`baselines/*-pr-sizes-only.json`). A main run is then compared with nothing, and a PR run is still sized against its own base.
 
 ## Checking a pull request
 

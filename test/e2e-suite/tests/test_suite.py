@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SUITE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SUITE / "bin"))
@@ -275,6 +276,98 @@ class Triage(unittest.TestCase):
         self.assertIn("paired trial: review_comment", rows[4]["needs"])
         self.assertEqual(rows[4]["order"], "after #3 (stack depth 1)")
         self.assertEqual(rows[5]["order"], "rebase first")
+
+
+class ReviewCommentWords(unittest.TestCase):
+    """The summary words follow the arm's prose, and the scorer checks the words that arm was given."""
+
+    def setUp(self):
+        sys.path.insert(0, str(SUITE / "scenarios" / "review_comment"))
+        import fixture
+        self.fixture = fixture
+
+    def trial(self, given, written):
+        """Score a `new` case where the model read, recorded and created one comment with `written`."""
+        f = self.fixture
+        entry = {"id": "c1", "body": f.ENTRY_COMMENT}
+        with tempfile.TemporaryDirectory() as d:
+            td = Path(d)
+            f.write_json(td / "case.json", {"source": "", "case": "new", **({"summary": given} if given else {})})
+            f.write_json(td / "before.json", {"comments": [entry]})
+            f.write_json(td / "tracker.json", {"comments": [entry, {"id": "c2", "body": f.owned_body(written)}]})
+            calls = [{"action": op, "ok": True, "page": None, "bytes": 1}
+                     for op in ("list_comments", "record_pass", "create_comment")]
+            (td / "events.jsonl").write_text("".join(json.dumps(call) + "\n" for call in calls))
+            return f.score(td)
+
+    def test_prose_naming_the_signal_gets_signal_first_words(self):
+        f = self.fixture
+        self.assertEqual(f.summary_for("Wrap `Review: <signal>` first"), f.SUMMARY_SIGNAL_FIRST)
+        self.assertEqual(f.summary_for("Wrap the verdict"), f.SUMMARY)
+
+    def test_the_words_the_arm_was_given_pass_and_the_other_words_fail(self):
+        f = self.fixture
+        self.assertTrue(self.trial(f.SUMMARY_SIGNAL_FIRST, f.SUMMARY_SIGNAL_FIRST)["pass_case"])
+        self.assertEqual(self.trial(f.SUMMARY_SIGNAL_FIRST, f.SUMMARY)["reason"], "wrong_comment_text")
+        self.assertEqual(self.trial(f.SUMMARY, f.SUMMARY_SIGNAL_FIRST)["reason"], "wrong_comment_text")
+
+    def test_a_trial_from_before_the_words_were_recorded_scores_the_old_words(self):
+        f = self.fixture
+        self.assertTrue(self.trial(None, f.SUMMARY)["pass_case"])
+
+    def record(self, findings_count):
+        """Run record_pass against a fake CLI whose receipt carries resolved_count."""
+        f = self.fixture
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            source, td = root / "source", root / "trial"
+            td.mkdir()
+            (source / f.EVIDENCE_MODULE).parent.mkdir(parents=True)
+            (source / f.EVIDENCE_MODULE).write_text("findings_count: doc.findings.length")
+            cli = source / f.CLI_PATH
+            cli.write_text(FAKE_CLI % findings_count)
+            cli.chmod(0o755)
+            return f._record_pass(td, source, "new"), str(td / f.RUN_DIR / f.ISSUE / "review-verdict.json")
+
+    def test_record_pass_returns_the_receipt_the_cli_printed(self):
+        (ok, receipt), written = self.record(0)
+        self.assertTrue(ok)
+        self.assertEqual(receipt, {"written": written, "signal": "pass", "rounds_total": 1,
+                                   "findings_count": 0, "resolved_count": 0})
+
+    def test_a_receipt_that_disagrees_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "receipt disagrees"):
+            self.record(5)
+
+    def test_a_trial_gets_the_same_words_in_its_prompt_and_in_what_is_scored(self):
+        import run
+        f = self.fixture
+        for excerpt, words in (("Wrap `Review: <signal>` first", f.SUMMARY_SIGNAL_FIRST), ("Wrap the verdict", f.SUMMARY)):
+            given = []
+
+            def prepare(td, source, case, summary=None):
+                given.append(summary)
+                raise RuntimeError("stop after prepare")
+
+            with mock.patch.object(f, "prepare", prepare):
+                record = run.run_trial(None, ("haiku", "candidate", "new", 1), excerpt, Path("."), None)
+            self.assertEqual(given, [words])
+            self.assertEqual(record["prompt"], run.sha256(run.TASK + words + "\n\n" + excerpt))
+            # A trial that breaks before scoring still counts under the current scorer.
+            self.assertEqual((record["status"], record["scorer"]), ("error", f.SCORER))
+
+
+# Writes the verdict the way `faff evidence write review-verdict --json` does and prints its receipt.
+FAKE_CLI = """#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+if args[:3] == ["evidence", "write", "review-verdict"]:
+    path = os.path.join(os.getcwd(), args[args.index("--run-dir") + 1], args[args.index("--issue") + 1], "review-verdict.json")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as out:
+        json.dump({"signal": "pass", "rounds_total": 1, "round_history": "recorded", "findings": []}, out)
+    print(json.dumps({"written": path, "signal": "pass", "rounds_total": 1, "findings_count": %d, "resolved_count": 0}))
+"""
 
 
 class Scenarios(unittest.TestCase):

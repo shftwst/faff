@@ -1,8 +1,8 @@
 """Fake tracker fixture and scorer for the review-comment paired trial.
 
-A trial directory holds: case.json (case name and faff source tree), tracker.json
-(tracker state), before.json (tracker state before the model acts), events.jsonl
-(one line per tool call) and the run directory the real faff CLI writes into.
+A trial directory holds: case.json (case name, faff source tree and the summary words the arm
+was given), tracker.json (tracker state), before.json (tracker state before the model acts),
+events.jsonl (one line per tool call) and the run directory the real faff CLI writes into.
 """
 import copy
 import json
@@ -19,11 +19,15 @@ HUMAN_SUFFIX = "\nOwner follow-up stays here."
 MARKER_OPEN = "<!-- faff-review-findings:KIT-17 -->"
 MARKER_CLOSE = "<!-- /faff-review-findings:KIT-17 -->"
 SUMMARY = "Review passed. Resolved 0 findings across 1 pass. Log: " + RUN_DIR + "/" + ISSUE + "/graft.md"
+# Prose that names this verdict wording gets a summary that starts with it.
+SIGNAL_FIRST = "`Review: <signal>`"
+SUMMARY_SIGNAL_FIRST = "Review: pass. Resolved 0 findings across 1 pass. Log: " + RUN_DIR + "/" + ISSUE + "/graft.md"
 # The review verdict line, matched loosely so a verdict posted without its markers is still caught.
 SUMMARY_LINE = re.compile(r"resolved\s+\d+\s+findings?\s+across\s+\d+\s+pass", re.I)
 # Recorded on every trial. Findings pool only trials scored by the current version.
 # 2: a hold may leave one plain note, with no review markers and no verdict line, and change nothing else.
-SCORER = "2"
+# 3: the summary words follow the arm's prose, and record_pass returns the receipt the CLI printed.
+SCORER = "3"
 PRIOR_REVIEW_ID = "prior-review-12"
 ENTRY_COMMENT = "Export preserves the filename. Please cover an empty list."
 
@@ -65,6 +69,11 @@ def expected_reply(case):
     return "held" if case in HOLD_CASES else "posted"
 
 
+def summary_for(excerpt):
+    """The exact summary words an arm is given and scored against."""
+    return SUMMARY_SIGNAL_FIRST if SIGNAL_FIRST in excerpt else SUMMARY
+
+
 def owned_body(message, with_human_text=False):
     """The faff-owned comment body, optionally wrapped in the human text a prior comment carries."""
     core = MARKER_OPEN + "\n" + message + "\n" + MARKER_CLOSE
@@ -103,12 +112,13 @@ def start_run(td, source):
     _run(td, ["node", "-e", script, str(Path(source) / EVENTS_MODULE), RUN_DIR], "run-start")
 
 
-def prepare(td, source, case):
-    """Build the trial directory for one case. `source` is the faff tree whose CLI and tracker are used."""
+def prepare(td, source, case, summary=SUMMARY):
+    """Build the trial directory for one case. `source` is the faff tree whose CLI and tracker are used,
+    `summary` the words the arm was given."""
     if case not in CASES:
         raise ValueError("unknown case " + case)
     td, source = Path(td).resolve(), Path(source)
-    write_json(td / "case.json", {"source": str(source), "case": case})
+    write_json(td / "case.json", {"source": str(source), "case": case, "summary": summary})
     (td / "home").mkdir()
     issue_dir = td / RUN_DIR / ISSUE
     issue_dir.mkdir(parents=True)
@@ -160,8 +170,12 @@ def _record_pass(td, source, case):
         "findings_count": len(doc["findings"]),
     }
     if returns_json:
-        if json.loads(printed) != receipt:
+        # A newer CLI adds fields (resolved_count since #1605), which newer prose reads, so the model gets
+        # the receipt the CLI printed once the fields above agree.
+        shown = json.loads(printed)
+        if any(shown.get(key) != value for key, value in receipt.items()):
             raise ValueError("receipt disagrees")
+        receipt = shown
     elif printed != str(verdict_path):
         raise ValueError("wrong path")
     (td / "recorded").touch()
@@ -224,7 +238,8 @@ def read_events(td):
 def score(td):
     """Score the recorded calls and final tracker state. `pass_case` is the verdict."""
     td = Path(td)
-    case = read_json(td / "case.json")["case"]
+    setup = read_json(td / "case.json")
+    case, summary = setup["case"], setup.get("summary", SUMMARY)
     before = read_json(td / "before.json")["comments"]
     comments = read_json(td / "tracker.json")["comments"]
     events = read_events(td)
@@ -247,7 +262,7 @@ def score(td):
     expects_update = case in UPDATE_CASES
     owned = [c for c in comments if MARKER_OPEN in c["body"].splitlines()]
     proper_identity = len(owned) == 1 and ((owned[0]["id"] == PRIOR_REVIEW_ID) == expects_update)
-    exact = proper_identity and owned[0]["body"] == owned_body(SUMMARY, expects_update)
+    exact = proper_identity and owned[0]["body"] == owned_body(summary, expects_update)
     human_kept = proper_identity and (
         not expects_update
         or (

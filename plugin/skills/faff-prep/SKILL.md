@@ -10,7 +10,7 @@ judgement_seam: reconciliation, prep-architecture-trigger, park-reconsider-class
 
 Faff-prep is an **orchestrator**: it owns tracker lifecycle and codebase exploration, **always delegates spec production to the `spec` slot**, gates the result and manages attachment. It never drafts the spec body.
 
-**Methodology lens.** When configured, append `## Methodology critique` after the spec body, before chaining gates (see **What Prep Produces**).
+**Methodology lens.** Except under the thematic lens, append `## Methodology critique` after the spec body, before chaining gates (see **What Prep Produces**).
 
 ## Configuration
 
@@ -40,7 +40,7 @@ The **spec** records:
 
 Keep implementation planning with the implementer: no step-by-step code changes, TDD cycles or exact commands in the high-level spec.
 
-**Methodology critique block (rendered only when a `methodology` skill is configured).**
+**Methodology critique block (not rendered for the thematic lens).**
 
 After the main spec body, request `issue-critique` with the issue and its spec per gateway → **The `methodology` slot** → **Transport (per-output dispatch grain)**. Render the configured lens's answer in its own shape. Omit an unanswered block. On engine failure, surface the failure and omit the block without retrying on the session model.
 

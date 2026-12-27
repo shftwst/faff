@@ -165,6 +165,7 @@ function measureEnv(sessionId) {
         env["CLAUDE_CODE_SESSION_ID"] = sessionId;
     return env;
 }
+const THEMATIC_LENS = "faffter-noon-methodology-thematic";
 function realDeps() {
     return {
         ghJson: (args, cwd) => mergeGateGh.ghJson(args, cwd),
@@ -183,9 +184,13 @@ function realDeps() {
             resolveUnmetered: (cfg, allow) => backendsApi.unmeteredFleetEngines(cfg, allow),
             persistWindow: false,
         }),
+        // The lens the summary names. An unset slot takes its registered default, as `faff config get` does.
+        // The thematic lens has no banner, and a value that is not a skill name names no lens.
         methodology: (root) => {
             const loaded = configCore.loadConfig(root);
-            return str(field(field(loaded[0], "slots"), "methodology")) ?? null;
+            const value = field(field(loaded[0], "slots"), "methodology");
+            const lens = value === undefined || value === null ? configCore.DEFAULTS["slots.methodology"] ?? null : str(value) || null;
+            return lens === THEMATIC_LENS ? null : lens;
         },
     };
 }
@@ -448,7 +453,7 @@ function renderRunSummary(input, deps) {
     catch (e) {
         L.push(`Unit economics unavailable (${factText(errText(e))})`);
     }
-    // A5: methodology findings, only when a methodology skill is configured.
+    // A5: methodology findings, only under the methodology line.
     if (methodology !== null) {
         L.push("");
         L.push(`## Methodology findings${REPORTED}`);

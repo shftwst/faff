@@ -94,14 +94,14 @@ Based on the above, recommend 2-3 specific things to focus on today, **selected 
 
 (The **automation preview**, 5b, shows which ready issue ships most downstream value if delegated. Today's Focus remains the L1 answer: a short ordered list of what the human picks up next.)
 
-### 5a. Methodology findings (rendered only when a `methodology` skill is configured)
+### 5a. Methodology findings (not rendered for the thematic lens)
 
 Request and render the configured methodology's `standup-digest`: WIP status, optional sequencing diagnosis and top structural findings. Methodology owns the content; wtf only places and trims it.
 
 - **WIP coupling.** When the digest reports WIP at cap, `### Today's Focus` recommends **completion of in-flight only** — no new starts. Below cap, allow up to the digest's remaining-headroom count of new starts.
 - **Highlight, not firehose.** Render at most two structural findings here, ordered by the digest's severity. If more exist, end with "(more in `/faff-tidy`)".
 
-Skip the entire `### 5a` subsection if no `methodology` skill is configured.
+Skip the entire `### 5a` subsection under the thematic lens.
 
 ### 5b. Automation preview — is it worth firing `/faff-beep-boop`? (always render)
 
@@ -172,7 +172,7 @@ Tabular output follows the `rendering_adaptor` slot's table-vs-definition-list r
 
 Keep it concise and scannable. Use this structure:
 
-(when a `methodology` skill is configured, the first line is)
+(except under the thematic lens, the first line is)
 
 ```
 Methodology: [skill-name]
@@ -226,7 +226,7 @@ Ordered by the configured methodology's `pick-ordering`. Items freshly unblocked
 2. ISSUE-YY  …
 3. ISSUE-ZZ  …
 
-### Methodology findings (rendered only when a methodology skill is configured)
+### Methodology findings (not rendered for the thematic lens)
 
 [WIP/cap, optional sequencing diagnosis, up to two severity-ordered structural findings. If more, “(more in /faff-tidy)”.]
 
@@ -300,6 +300,6 @@ Log the query results and the returned lists to `.faff/logs/YYYY-MM-DD/HHMMSS-wt
 - Every surfaced issue uses the synthesis contract — plain-English gloss + unlock-chain consequence when non-trivial. Tracker IDs are breadcrumbs, not the load-bearing handle.
 - Build-queue and prep-queue sections render as the queue partition grid per the visualisation contract — never as long prose lists.
 - Structural diagnostics and calibration signals are pulled from the latest tidy log (or computed inline if tidy didn't run this pass). Repeat-parks, orphaned+repeat-parked, and chain gaps (any sub-type — sub-ticket / upstream / downstream / peer) always surface in `### Heads up`, not just in the diagnostics dump — a chain gap means a focus pick on the ticket leaves the broader purpose unfulfilled with no breadcrumb for what's next, and the human needs that visible before picking it up.
-- When a `methodology` slot is configured, wtf adds a `### 5a. Methodology findings` section after Today's Focus (display convention: gateway).
+- Except under the thematic lens, wtf adds a `### 5a. Methodology findings` section after Today's Focus (display convention: gateway).
 - WIP recommendations are human-facing only. Autonomous in-flight work (issues `/faff-beep-boop` is currently building or has a PR open for) does not count against the human's WIP cap — the human reviews one PR at a time.
 - The Methodology findings section is the highlight, not the firehose. At most two structural findings; `/faff-tidy` surfaces the full set.

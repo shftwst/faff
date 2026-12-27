@@ -29,7 +29,7 @@ Tidy the backlog. Looks both ways in one pass:
 
 **Comments are mandatory in spec discovery.** Per the shared rule (gateway → **Spec discovery**, "Comments are not optional"), you **must** fetch each issue's comments via the configured tracker MCP before bucketing it for spec health or readiness. Descriptions-only classification is a **broken run** that mis-classifies the common case as "needs prep". If there are too many issues to comment-fetch individually, batch-fetch or scope the run smaller; never substitute description-only sampling, and never hedge with "comments not checked": complete the discovery and re-classify before reporting.
 
-**Methodology lens.** When a `methodology` slot is configured, tidy adds **bucket 7 (Methodology findings)** — surface-only, no auto-actions (display convention: gateway → **The `methodology` slot**).
+**Methodology lens.** Except under the thematic lens, tidy adds **bucket 7 (Methodology findings)** — surface-only, no auto-actions (display convention: gateway → **The `methodology` slot**).
 
 ## Always pull fresh
 
@@ -179,13 +179,13 @@ Surface signals when threshold crossed (≥4 events of the same root-cause class
 
 Signals are **advisory only**. Tidy never auto-applies rule changes based on calibration data — the user (or future spec iterations) reads the signal and decides whether to act.
 
-### 7. Methodology findings (rendered only when a `methodology` skill is configured)
+### 7. Methodology findings (not rendered for the thematic lens)
 
 Consume the **same** pass `backlog-diagnostics` result — the single batched request (**Methodology transport** above), not a second dispatch — passing the backlog state. The methodology decides which categories to detect and how; faff-tidy renders the findings it returns. Surface-only in 2a — no mechanical fixes auto-applied; every finding is surfaced for human action.
 
 Each finding renders its full diagnosis (what's there / why it's a problem / what to do) as the methodology returns it. The 2b spec adds mechanical fixes (auto-rename, auto-split, auto-regroup, file gap issues).
 
-Output rendered in the new `### Methodology findings` section of tidy's output (see Output format below). Skip the entire bucket 7 if no `methodology` skill is configured.
+Output rendered in the new `### Methodology findings` section of tidy's output (see Output format below). Skip the entire bucket 7 under the thematic lens.
 
 ### 8. State coherence (container status follows its children)
 
@@ -216,7 +216,7 @@ Output renders three new sections in addition to the existing buckets:
 
 - `### Structural diagnostics` — present when the methodology slot's `backlog-diagnostics` output found anything. Format follows the `rendering_adaptor` slot (default `faffidavit-rendering`). Skip if no findings.
 - `### Calibration signals` — present when threshold-crossing patterns were found in `.faff/calibration/`. Skip if no signals.
-- `### Methodology findings` — present only when a `methodology` skill is configured **and** bucket 7 surfaced anything. Lists the findings the methodology returned, each with its full diagnosis. No auto-actions; the human reads, decides, acts.
+- `### Methodology findings` — present only when bucket 7 ran (not under the thematic lens) **and** surfaced anything. Lists the findings the methodology returned, each with its full diagnosis. No auto-actions; the human reads, decides, acts.
 
 All three sections precede the existing buckets in tidy's output.
 
@@ -328,4 +328,4 @@ Record each finding in `.faff/logs/YYYY-MM-DD/HHMMSS-tidy.md` with the issue id,
 - Labels are `/faff-prep`'s job. Tidy never proposes them.
 - Promotion order = readiness gate → the configured methodology's `pick-ordering` (the thematic lens orders by priority → chainable unlock value; gateway → **Ordering & judgement delegation**)
 - The same methodology `pick-ordering` orders the "Stuck in prep — needs human decision" bucket — surface the highest-leverage parks first
-- When a `methodology` slot is configured, tidy adds bucket 7 (Methodology findings) — surface-only in 2a (no mechanical fixes); 2b adds them.
+- Except under the thematic lens, tidy adds bucket 7 (Methodology findings) — surface-only in 2a (no mechanical fixes); 2b adds them.

@@ -704,6 +704,12 @@ test("phase axis: start_seq tie → build over prep", () => {
   assert.equal(selectPhaseWindow(wTie, "2026-07-01T10:05:00Z").phase, "build");
 });
 
+test("a single unknown flag → exit 2, not the one-argument record shortcut", () => {
+  const r = run(["economics", "--no-such-flag"]);
+  assert.equal(r.code, 2);
+  assert.match(r.err, /unknown flag --no-such-flag/);
+});
+
 test("no run dir → exit 2 (not a silent empty render)", () => {
   const root = mkdtempSync(join(tmpdir(), "faff-econ-empty-"));
   try {

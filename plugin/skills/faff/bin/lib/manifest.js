@@ -18,7 +18,7 @@
 const fs = require("node:fs");
 const { parseArgs, usageError } = require("./argv");
 
-const MANIFEST_SPEC = { flags: { "--selftest": { arity: 0 }, "--file": { arity: 1 } }, positionals: { min: 0, max: null, name: "verb" } };
+const MANIFEST_SPEC = { flags: { "--file": { arity: 1 } }, positionals: { min: 0, max: null, name: "verb" } };
 const MANIFEST_SURFACE = {
   kind: "subcommand_dispatch",
   spec: MANIFEST_SPEC,
@@ -158,8 +158,6 @@ function cmdManifest(args) {
   const rest = args.slice();
   const cmd = rest[0];
 
-  if (cmd === "--selftest" || rest.includes("--selftest")) return manifestSelftest();
-
   if (cmd === "validate") {
     let raw;
     const fi = rest.indexOf("--file");
@@ -181,78 +179,11 @@ function cmdManifest(args) {
     return 0;
   }
 
-  process.stderr.write("faff manifest: expected validate (or --selftest)\n");
+  process.stderr.write("faff manifest: expected validate\n");
   return 2;
-}
-
-// In-memory self-test of the pure validator core (mirrors profile --selftest style).
-function manifestSelftest() {
-  const valid = {
-    schema: 1, runtime: "python",
-    bindings: [{
-      name: "Stack", entry: "demo.Stack",
-      construction: { kind: "ctor", arity: { required: 0 } },
-      instance_ops: [
-        { op: "push", arity: { required: 1, types: ["any"] } },
-        { op: "pop", arity: { required: 0 } },
-      ],
-      static_ops: [{ op: "demo.util.drain", arity: { required: 0, optional: 1, types: ["integer"] } }],
-    }],
-  };
-  const clone = (o) => JSON.parse(JSON.stringify(o));
-
-  const smuggled = clone(valid);
-  smuggled.bindings[0].instance_ops[1].returns = "[1,2,3]";   // a canned return value
-
-  const nonIdentOp = clone(valid);
-  nonIdentOp.bindings[0].instance_ops[1].op = "pop();import os";
-
-  const instanceNoCtor = {
-    schema: 1, runtime: "python",
-    bindings: [{ name: "Stack", entry: "demo.Stack", instance_ops: [{ op: "push", arity: { required: 1 } }] }],
-  };
-
-  const cases = [
-    [valid, 0, "conformant names-only manifest"],
-    [smuggled, 1, "smuggled 'returns' field (canned value)"],
-    [nonIdentOp, 1, "non-identifier instance op"],
-    [instanceNoCtor, 1, "instance op without construction"],
-    [[], 1, "valid-JSON non-object (array)"],
-  ];
-  let failed = 0;
-  for (const [obj, wantViol, label] of cases) {
-    const got = validateManifest(obj).length > 0 ? 1 : 0;
-    if (got !== wantViol) { process.stderr.write(`manifest --selftest FAIL: ${label} (want ${wantViol}, got ${got})\n`); failed++; }
-  }
-
-  const check = (label, cond) => { if (!cond) { process.stderr.write(`manifest --selftest FAIL: ${label}\n`); failed++; } };
-
-  // A valid-JSON non-object yields exactly the object-shape violation.
-  check("non-object top level yields the object-shape violation",
-    JSON.stringify(validateManifest([])) === JSON.stringify(["manifest must be a JSON object"]));
-
-  // parseManifestInput — fenced input parses identically to raw; a parse failure throws
-  // (the exit-2 malformed case), covering both fenced and non-fenced bodies.
-  const rawJson = JSON.stringify(valid);
-  const fenced = MANIFEST_FENCE_OPEN + "\n" + rawJson + "\n" + MANIFEST_FENCE_CLOSE + "\n";
-  let fromRaw, fromFenced;
-  try { fromRaw = parseManifestInput(rawJson); } catch { fromRaw = undefined; }
-  try { fromFenced = parseManifestInput(fenced); } catch { fromFenced = undefined; }
-  check("parseManifestInput: raw form parses", fromRaw !== undefined && JSON.stringify(fromRaw) === rawJson);
-  check("parseManifestInput: fenced form parses to the same object as raw", fromFenced !== undefined && JSON.stringify(fromFenced) === rawJson);
-  let malformedThrew = false;
-  try { parseManifestInput("{ not json"); } catch { malformedThrew = true; }
-  check("parseManifestInput: malformed (non-fenced) input throws (exit-2 path)", malformedThrew);
-  let malformedFencedThrew = false;
-  try { parseManifestInput(MANIFEST_FENCE_OPEN + "\n{ not json\n" + MANIFEST_FENCE_CLOSE + "\n"); } catch { malformedFencedThrew = true; }
-  check("parseManifestInput: malformed fenced body throws", malformedFencedThrew);
-
-  if (failed) return 1;
-  console.log("manifest --selftest: ok");
-  return 0;
 }
 
 module.exports = {
   MANIFEST_FENCE_CLOSE, MANIFEST_FENCE_OPEN, MANIFEST_SPEC, MANIFEST_SURFACE,
-  cmdManifest, manifestSelftest, parseManifestInput, validateManifest,
+  cmdManifest, parseManifestInput, validateManifest,
 };

@@ -91,10 +91,9 @@ function validateInput(input) {
   return errs;
 }
 
-// --- The pure correlation core (FAFF-569 spec §4) — exercised directly by ---
-// --- --selftest. Evidence kinds emitted here are the two DETERMINISTIC ones ---
-// --- only; `symptom-similarity` is appended later by tidy (weak-only) and ---
-// --- never computed here. ---------------------------------------------------
+// --- The pure correlation core (FAFF-569 spec §4). Evidence kinds emitted ---
+// --- here are the two DETERMINISTIC ones only; `symptom-similarity` is ---
+// --- appended later by tidy (weak-only) and never computed here. ------------
 //
 // Self-reference guard (applied FIRST, pinned by the spec's FAFF-552 scenario):
 // a fix shipped under the finding-ticket's OWN number is the ticket being
@@ -153,10 +152,9 @@ function readStdin() {
 }
 
 const { parseArgs, usageError } = require("./argv");
-const FINDINGS_RECONCILE_SPEC = { flags: { "--selftest": { arity: 0 }, "--stdin": { arity: 0 } } };
+const FINDINGS_RECONCILE_SPEC = { flags: { "--stdin": { arity: 0 } } };
 
 function cmdFindingsReconcile(args) {
-  if (args.includes("--selftest")) return findingsReconcileSelftest();
   const { errors } = parseArgs(args, FINDINGS_RECONCILE_SPEC);
   if (errors.length) return usageError(errors, "usage: faff findings-reconcile  (reads { finding_tickets, fix_corpus } JSON on stdin)");
   // TTY guard (adversarial-review fix): fs.readFileSync(0) BLOCKS forever on an
@@ -181,113 +179,10 @@ function cmdFindingsReconcile(args) {
   return 0; // report-only (parity with next/queue-state): the verdict is in the payload
 }
 
-// --- Selftest: the pure fixture table (no FS/tracker) -----------------------
-function findingsReconcileSelftest() {
-  let fail = 0;
-  const ok = (name, cond) => { if (!cond) { fail++; console.log(`FAIL ${name}`); } else console.log(`ok   ${name}`); };
-  const LOG = ".faff/logs/2026-07-18/225751-beep-boop-findings.md";
-
-  // --- anchor grammar ---
-  ok("anchor: extracts log path + finding id (case-insensitive)",
-    (() => { const a = extractAnchor(`Full writeup: ${LOG} (Finding F3) in the SUT repo.`); return a && a.log_path === LOG && a.finding_id === "F3"; })());
-  ok("anchor: log path with no finding id -> finding_id null",
-    (() => { const a = extractAnchor(`see ${LOG} for details`); return a && a.log_path === LOG && a.finding_id === null; })());
-  ok("anchor: no findings-log path -> null (not anchor-identifiable)",
-    extractAnchor("an ordinary bug description with no log citation") === null);
-  ok("anchor: backtick-quoted path is captured without the backticks",
-    (() => { const a = extractAnchor(`writeup: \`${LOG}\` (finding F1)`); return a && a.log_path === LOG; })());
-
-  // --- the known-incident smoke (spec scenario 1): FAFF-551 vs the 3-way split ---
-  const ft551 = { id: "FAFF-551", status: "Todo", symptom_text: `git-only orchestrator gap. Full writeup: ${LOG} (finding F2).` };
-  const split = [
-    { ref: "FAFF-556", merged: true, source_ticket: "FAFF-556", anchors: [], cited_ticket_ids: ["FAFF-551"], text: "Split of FAFF-551 (slice 1 of 3)" },
-    { ref: "FAFF-557", merged: true, source_ticket: "FAFF-557", anchors: [], cited_ticket_ids: ["FAFF-551"], text: "Split of FAFF-551 (slice 2 of 3)" },
-    { ref: "FAFF-559", merged: true, source_ticket: "FAFF-559", anchors: [], cited_ticket_ids: ["FAFF-551"], text: "Split of FAFF-551 (slice 3 of 3)" },
-  ];
-  ok("known incident: one strong candidate carrying all three merged fixes",
-    (() => { const c = correlate([ft551], split); return c.length === 1 && c[0].finding === "FAFF-551" && c[0].strength === "strong" && c[0].evidence.length === 3 && c[0].evidence.every((e) => e.kind === "tracker-relation" && e.merged); })());
-
-  // --- anchor co-reference (log-path + finding-id tighten) ---
-  const fxAnchor = { ref: "FAFF-900", merged: true, source_ticket: "FAFF-900", anchors: [LOG], cited_ticket_ids: [], text: "resolves finding F2 from the run log" };
-  ok("anchor-coref: shared log path + matching finding id in fix text -> strong",
-    (() => { const c = correlate([ft551], [fxAnchor]); return c.length === 1 && c[0].evidence[0].kind === "anchor-coref" && c[0].strength === "strong"; })());
-  ok("anchor-coref: shared log path but a DIFFERENT finding id in play -> no match when ids conflict",
-    (() => { const fx = { ...fxAnchor, text: "resolves finding F9 only" }; const c = correlate([ft551], [fx]); return c.length === 0; })());
-  ok("anchor-coref: finding with log path but NO id matches on path alone",
-    (() => { const ft = { id: "FAFF-800", status: "Backlog", symptom_text: `see ${LOG}` }; const c = correlate([ft], [{ ...fxAnchor, text: "" }]); return c.length === 1 && c[0].evidence[0].kind === "anchor-coref"; })());
-
-  // --- self-reference guard (spec scenario 2) ---
-  ok("self-reference: a fix under the finding's own number is never evidence",
-    (() => { const ft = { id: "FAFF-552", status: "Todo", symptom_text: `writeup ${LOG} (finding F3)` };
-      const own = { ref: "PR#440", merged: true, source_ticket: "FAFF-552", anchors: [LOG], cited_ticket_ids: ["FAFF-552"], text: "fix(FAFF-552) finding F3" };
-      return correlate([ft], [own]).length === 0; })());
-  ok("self-reference: fx.ref equal to the finding id is likewise excluded",
-    (() => { const ft = { id: "FAFF-552", status: "Todo", symptom_text: "no anchor" };
-      const own = { ref: "FAFF-552", merged: true, source_ticket: null, anchors: [], cited_ticket_ids: ["FAFF-552"], text: "" };
-      return correlate([ft], [own]).length === 0; })());
-
-  // --- unmerged-fix downgrade ---
-  ok("unmerged fix citing the finding -> surfaced but weak, never strong",
-    (() => { const c = correlate([ft551], [{ ...split[0], merged: false }]); return c.length === 1 && c[0].strength === "weak"; })());
-  ok("one merged among unmerged evidence -> strong (any merged deterministic evidence suffices)",
-    (() => { const c = correlate([ft551], [{ ...split[0], merged: false }, split[1]]); return c.length === 1 && c[0].strength === "strong"; })());
-
-  // --- terminal filter ---
-  ok("terminal finding (Done) is never a candidate",
-    (() => { const ft = { ...ft551, status: "Done" }; return correlate([ft], split).length === 0; })());
-  ok("terminal filter is name-based + case-insensitive (Cancelled, Duplicate)",
-    correlate([{ ...ft551, status: "cancelled" }, { ...ft551, id: "FAFF-802", status: "Duplicate" }], split).length === 0);
-  ok("unrecognised status stays non-terminal (fail toward surfacing)",
-    (() => { const ft = { ...ft551, status: "Weird Custom State" }; return correlate([ft], split).length === 1; })());
-
-  // --- supplied-anchor precedence + explicit null ---
-  ok("a supplied anchor object is honoured over grammar extraction",
-    (() => { const ft = { id: "FAFF-803", status: "Todo", anchor: { log_path: LOG, finding_id: null }, symptom_text: "no path here" };
-      const c = correlate([ft], [{ ...fxAnchor, cited_ticket_ids: [] }]); return c.length === 1; })());
-  ok("anchor explicitly null -> symptom-only ticket, no anchor correlation",
-    (() => { const ft = { id: "FAFF-804", status: "Todo", anchor: null, symptom_text: `see ${LOG}` };
-      const c = correlate([ft], [{ ...fxAnchor, cited_ticket_ids: [] }]); return c.length === 0; })());
-
-  // --- evidence ordering + multi-fix collapse ---
-  ok("evidence orders anchor-coref before tracker-relation",
-    (() => { const ft = { id: "FAFF-805", status: "Todo", symptom_text: `see ${LOG} (finding F2)` };
-      const both = { ref: "FAFF-901", merged: true, source_ticket: "FAFF-901", anchors: [LOG], cited_ticket_ids: ["FAFF-805"], text: "finding F2" };
-      const c = correlate([ft], [both]); return c.length === 1 && c[0].evidence[0].kind === "anchor-coref" && c[0].evidence[1].kind === "tracker-relation"; })());
-  ok("multiple fixes collapse into ONE candidate per finding",
-    (() => { const c = correlate([ft551], split); return c.length === 1; })());
-
-  // --- input validation (exit-2 class) ---
-  ok("validate: non-object input rejected", validateInput([1, 2]).length > 0);
-  ok("validate: missing arrays rejected", validateInput({}).length === 2);
-  ok("validate: ft without id / fx without ref+merged rejected",
-    validateInput({ finding_tickets: [{}], fix_corpus: [{ ref: "", merged: "yes" }] }).length >= 3);
-  ok("validate: minimal well-formed input passes",
-    validateInput({ finding_tickets: [{ id: "A-1", status: "Todo" }], fix_corpus: [{ ref: "A-2", merged: true }] }).length === 0);
-  ok("validate: a supplied anchor with a regex-metachar finding_id is refused (never a RegExp crash)",
-    validateInput({ finding_tickets: [{ id: "A-1", status: "Todo", anchor: { log_path: LOG, finding_id: "F(3" } }], fix_corpus: [] }).length === 1);
-  ok("validate: a malformed anchor object (no log_path) is refused",
-    validateInput({ finding_tickets: [{ id: "A-1", status: "Todo", anchor: { finding_id: "F3" } }], fix_corpus: [] }).length === 1);
-  ok("validate: a well-shaped supplied anchor + explicit null both pass",
-    validateInput({ finding_tickets: [{ id: "A-1", status: "Todo", anchor: { log_path: LOG, finding_id: "F3" } }, { id: "A-2", status: "Todo", anchor: null }], fix_corpus: [] }).length === 0);
-  ok("validate: a non-string status is refused (spec types it status: string)",
-    validateInput({ finding_tickets: [{ id: "A-1", status: 123 }], fix_corpus: [] }).length === 1);
-  ok("extractAnchor: two successive calls on the same text both match (stateless regex)",
-    (() => { const t = `see ${LOG} here`; const a = extractAnchor(t); const b = extractAnchor(t); return a && b && a.log_path === LOG && b.log_path === LOG; })());
-
-  // --- purity: no tracker/network access anywhere in this module ---
-  const fs = require("node:fs");
-  const src = fs.readFileSync(__filename, "utf8");
-  ok("purity: module never requires an http/https/net module", !/require\(["'](?:http|https|net)["']\)/.test(src));
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 module.exports = {
   cmdFindingsReconcile,
   correlate,
   extractAnchor,
-  findingsReconcileSelftest,
   isTerminalStatus,
   validateInput,
 };

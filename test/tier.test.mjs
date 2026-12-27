@@ -1,8 +1,9 @@
 // FAFF-417 — tier: the deterministic prep-time build-tier classifier. Covers the pure
 // classifier (tier/tierScore), the extraction regexes (byte-identical to
 // records/spikes/2026-07-10-faff-411/analyze.mjs :224-226 via hardcoded fixture-string
-// assertions), the `faff tier` CLI surface (bare + --json + --gate-history + error paths),
-// and --selftest.
+// assertions), the determinism, default-prior and empty-input cases of the extraction and
+// scoring functions, and the `faff tier` CLI surface (bare + --json + --gate-history + error
+// paths).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -139,6 +140,56 @@ test("tier()/tierScore(): an unrecognised feature key on the vector is ignored (
   assert.equal(a, b);
 });
 
+// ── a small fixture: determinism, default prior and empty input ──
+
+const TINY_SPEC = "# Spec\n\n- [x] one done item\n\nGiven a thing\nWhen it happens\nThen it works\n\nconfidence: high\n";
+
+test("extractSpecFeatures is deterministic (same input -> same output)", () => {
+  const f1 = extractSpecFeatures(TINY_SPEC);
+  const f2 = extractSpecFeatures(TINY_SPEC);
+  assert.equal(JSON.stringify(f1), JSON.stringify(f2));
+});
+
+test("tier is deterministic (same input -> same output)", () => {
+  const f1 = extractSpecFeatures(TINY_SPEC);
+  const f2 = extractSpecFeatures(TINY_SPEC);
+  assert.equal(tier(f1, DEFAULT_PREP_PARAMS), tier(f2, DEFAULT_PREP_PARAMS));
+});
+
+test("tierScore is deterministic (same input -> same output)", () => {
+  const f1 = extractSpecFeatures(TINY_SPEC);
+  const f2 = extractSpecFeatures(TINY_SPEC);
+  assert.ok(tierScore(f1, DEFAULT_PREP_PARAMS) === tierScore(f2, DEFAULT_PREP_PARAMS));
+});
+
+test("tiny high-confidence fixture buckets mechanical", () => {
+  const f1 = extractSpecFeatures(TINY_SPEC);
+  assert.equal(tier(f1, DEFAULT_PREP_PARAMS), "mechanical");
+});
+
+test("unparseable/missing confidence uses the default prior, not the high prior (score differs)", () => {
+  const noConf = { spec_lines: 10, done_items: 0, scenario_count: 0 };
+  const highConf = { spec_lines: 10, done_items: 0, scenario_count: 0, confidence: "high" };
+  assert.ok(tierScore(noConf, DEFAULT_PREP_PARAMS) !== tierScore(highConf, DEFAULT_PREP_PARAMS));
+});
+
+test("missing confidence == null confidence (both hit the default prior)", () => {
+  const noConf = { spec_lines: 10, done_items: 0, scenario_count: 0 };
+  assert.ok(tierScore(noConf, DEFAULT_PREP_PARAMS) === tierScore({ ...noConf, confidence: null }, DEFAULT_PREP_PARAMS));
+});
+
+test("extractSpecFeatures(null) extracts everything as 0/null", () => {
+  assert.equal(
+    JSON.stringify(extractSpecFeatures(null)),
+    JSON.stringify({ spec_lines: null, done_items: 0, scenario_count: 0, confidence: null }));
+});
+
+// "" is falsy under the analyze.mjs ternary (specText ? ... : null), so an empty string extracts
+// the same as a null or absent specText (spec_lines: null), byte for byte.
+test("extractSpecFeatures('') matches extractSpecFeatures(null) (byte-identical ternary)", () => {
+  assert.equal(JSON.stringify(extractSpecFeatures("")), JSON.stringify(extractSpecFeatures(null)));
+});
+
 // ── CLI surface ──
 
 test("faff tier <file>: bare mode prints just the token, twice run gives the same token", () => {
@@ -195,9 +246,4 @@ test("faff tier: non-numeric --gate-history exits 2", () => {
 test("faff tier: no spec-file argument exits 2 usage", () => {
   const r = runCli(["tier"]);
   assert.equal(r.code, 2);
-});
-
-test("faff tier --selftest passes", () => {
-  const r = runCli(["tier", "--selftest"]);
-  assert.equal(r.code, 0, r.stderr);
 });

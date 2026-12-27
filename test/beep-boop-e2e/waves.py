@@ -25,6 +25,20 @@ CONFIG = """tracking:
 appetite: high
 bundle_store: local
 """
+# The delivery skills the fixture's checks were written against. The factory defaults use
+# adversarial reviewers, which need a review backend that the fixture does not set up.
+SLOTS = {
+    "methodology": "faffter-noon-methodology-thematic",
+    "spec": "faffter-noon-spec",
+    "spec_review": "faffter-noon-spec-review",
+    "review": "faffter-noon-review",
+    "concurrency": "faffter-noon-concurrency-sequential",
+}
+
+def config_text(mode):
+    slots = dict(SLOTS, concurrency="faffter-dark-concurrency-parallel") if mode == "parallel" else SLOTS
+    return (CONFIG + "slots:\n" + "".join(f"  {name}: {skill}\n" for name, skill in slots.items())
+            + ("concurrency_max: 3\n" if mode == "parallel" else ""))
 
 def save(path, data):
     temp = path.with_suffix('.tmp')
@@ -50,7 +64,7 @@ def fixture(snapshot, dest, mode="sequential"):
     repo = dest/'repo'
     config = repo/'.faff/config.yaml'
     config.parent.mkdir()
-    config.write_text(CONFIG + ("slots:\n  concurrency: faffter-dark-concurrency-parallel\nconcurrency_max: 3\n" if mode == "parallel" else ""))
+    config.write_text(config_text(mode))
     (repo/'.gitignore').write_text((repo/'.gitignore').read_text()+'!.faff/config.yaml\n')
     with (repo/'retry.js').open('a') as src:
         src.write("\n// Batch retry normalization must clamp each negative integer, just like the scalar API.\nexport function normalizeRetryBatch(counts) {\n  return counts.slice();\n}\n")

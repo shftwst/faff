@@ -7,6 +7,7 @@ import { join } from "node:path";
 export const MERGE_GATE_MODULES = [
   "merge-gate.js",
   "merge-gate-classify.js",
+  "merge-gate-declaration.js",
   "merge-gate-effects.js",
   "merge-gate-floor.js",
   "merge-gate-gh.js",

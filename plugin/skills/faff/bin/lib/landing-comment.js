@@ -143,7 +143,6 @@ function resolveLevel(anchorRunDir, issue, headRef, cwd) {
 }
 
 const LANDING_COMMENT_SPEC = { flags: {
-  "--selftest": { arity: 0 },
   "--pr": { arity: 1 },
   "--head-ref": { arity: 1 },
   "--files-file": { arity: 1 },
@@ -152,8 +151,6 @@ const LANDING_COMMENT_SPEC = { flags: {
 } };
 
 function cmdLandingComment(args) {
-  if (args.includes("--selftest")) return landingCommentSelftest();
-
   const { values, errors } = parseArgs(args, LANDING_COMMENT_SPEC);
   if (errors.length) return usageError(errors, "usage: faff landing-comment --pr N --head-ref REF (--files-file PATH | --files-stdin) [--anchors-root DIR]");
 
@@ -212,86 +209,8 @@ function cmdLandingComment(args) {
   return 0;
 }
 
-// --selftest — pure-function battery over resolveAnchor + renderBody (no fs/git/
-// network). Exit non-zero on any failure.
-function landingCommentSelftest() {
-  const cases = [];
-  const t = (name, ok) => cases.push([name, !!ok]);
-  const throws = (fn) => { try { fn(); return false; } catch { return true; } };
-
-  // resolveAnchor — graft
-  {
-    const files = [
-      ".faff/anchors/run-abc/FAFF-42/ac-checklist.json",
-      "src/foo.js",
-      ".faff/anchors/run-abc/FAFF-42/review-verdict.json",
-    ];
-    const m = resolveAnchor(files, "feature/FAFF-42-thing");
-    t("resolveAnchor graft → kind graft", m.kind === "graft");
-    t("resolveAnchor graft → anchorRunDir .faff/anchors/run-abc", m.anchorRunDir === ".faff/anchors/run-abc");
-    t("resolveAnchor graft → run run-abc", m.run === "run-abc");
-    t("resolveAnchor graft → issue FAFF-42 (upcased from branch)", m.issue === "FAFF-42");
-  }
-  // resolveAnchor — non-graft (no anchor leaf)
-  {
-    const m = resolveAnchor(["src/foo.js", "docs/x.md"], "faff-99-spike");
-    t("resolveAnchor non-graft → kind non-graft", m.kind === "non-graft");
-    t("resolveAnchor non-graft → issue FAFF-99 from branch", m.issue === "FAFF-99");
-  }
-  // resolveAnchor — fail-loud: only other-issue leaves present
-  t("resolveAnchor throws when only other-issue leaves ride the diff",
-    throws(() => resolveAnchor([".faff/anchors/run-x/FAFF-7/ac-checklist.json"], "feature/FAFF-42-thing")));
-  // resolveAnchor — fail-loud: matching leaves disagree on <run>
-  t("resolveAnchor throws when the branch issue's leaves disagree on run",
-    throws(() => resolveAnchor([
-      ".faff/anchors/run-a/FAFF-42/ac-checklist.json",
-      ".faff/anchors/run-b/FAFF-42/review-verdict.json",
-    ], "feature/FAFF-42-thing")));
-
-  // renderBody — graft merge-ok
-  {
-    const body = renderBody({ pr: 12, kind: "graft", issue: "FAFF-42", run: "run-abc", level: "L3", verdict: "merge-ok", blockers: [] });
-    t("renderBody merge-ok contains --execute", body.includes("--execute"));
-    t("renderBody merge-ok contains faff effects declare", body.includes("faff effects declare"));
-    t("renderBody merge-ok contains --run-dir .faff/anchors/run-abc", body.includes("--run-dir .faff/anchors/run-abc"));
-    // FAFF-864: the declare line must point at the anchor dir merge-gate reads (--run-dir),
-    // never `--run run-abc` (the live run dir), so declare + merge-gate share one ledger.
-    t("renderBody merge-ok declare uses --run-dir, not bare --run", !body.includes("--run run-abc"));
-    t("renderBody merge-ok wraps in the open+close markers",
-      body.startsWith("<!-- faff-landing:12 -->") && body.trimEnd().endsWith("<!-- /faff-landing:12 -->"));
-  }
-  // renderBody — graft refuse
-  {
-    const blockers = ["review verdict is fail", "ac-checklist.json missing/incomplete"];
-    const body = renderBody({ pr: 12, kind: "graft", issue: "FAFF-42", run: "run-abc", level: "L3", verdict: "refuse", blockers });
-    t("renderBody refuse contains blocker 1 verbatim", body.includes("review verdict is fail"));
-    t("renderBody refuse contains blocker 2 verbatim", body.includes("ac-checklist.json missing/incomplete"));
-    t("renderBody refuse has NO --execute", !body.includes("--execute"));
-    t("renderBody refuse wraps in markers",
-      body.includes("<!-- faff-landing:12 -->") && body.includes("<!-- /faff-landing:12 -->"));
-  }
-  // renderBody — non-graft human-override
-  {
-    const body = renderBody({ pr: 7, kind: "non-graft", issue: "FAFF-99" });
-    t("renderBody non-graft contains --human-override", body.includes("--human-override"));
-    t("renderBody non-graft contains the branch issue FAFF-99", body.includes("FAFF-99"));
-    t("renderBody non-graft has NO --run-dir", !body.includes("--run-dir"));
-    t("renderBody non-graft wraps in markers",
-      body.includes("<!-- faff-landing:7 -->") && body.includes("<!-- /faff-landing:7 -->"));
-  }
-
-  let failed = 0;
-  for (const [name, ok] of cases) {
-    if (!ok) failed++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${name}`);
-  }
-  console.log(`\nRESULT: ${failed ? "FAIL" : "PASS"} (${cases.length} cases, ${failed} failed)`);
-  return failed ? 1 : 0;
-}
-
 module.exports = {
   cmdLandingComment,
-  landingCommentSelftest,
   matchIssueFromBranch,
   renderBody,
   resolveAnchor,

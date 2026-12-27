@@ -46,10 +46,10 @@ const ADMISSIONS = ["recoverable", "not-merged", "not-unclosed", "live"];
 
 // ---------------------------------------------------------------------------
 // PURE — the admission predicate (FAFF-797 spec §3). No filesystem I/O; testable in
-// isolation, selftest-driven across every branch. `merged`/`held` are pre-computed by
-// the impure shell (readMergedMap / runIsHeld against the overlay-effective heartbeat)
-// so this stays a pure function over already-gathered evidence, mirroring reconcile.js's
-// pure-core-behind-a-thin-shell split.
+// isolation and tested across every admission branch in test/reconcile-recover.test.mjs.
+// `merged`/`held` are pre-computed by the impure shell (readMergedMap / runIsHeld
+// against the overlay-effective heartbeat) so this stays a pure function over
+// already-gathered evidence, mirroring reconcile.js's pure-core-behind-a-thin-shell split.
 // ---------------------------------------------------------------------------
 function admitRecovery({ ledger, issue, merged, held }) {
   if (merged !== true) return "not-merged";
@@ -119,7 +119,6 @@ function writeRecovery(runDir, issue) {
 // ---------------------------------------------------------------------------
 const RECONCILE_RECOVER_SPEC = {
   flags: {
-    "--selftest": { arity: 0 },
     "--json": { arity: 0 },
     "--dry-run": { arity: 0 },
     "--run-dir": { arity: 1 },
@@ -142,7 +141,6 @@ function emit(result, asJson) {
 }
 
 async function cmdReconcileRecover(args) {
-  if (args.includes("--selftest")) return reconcileRecoverSelftest();
   const { values, errors } = parseArgs(args, RECONCILE_RECOVER_SPEC);
   if (errors.length) return usageError(errors, USAGE);
   const asJson = !!values["--json"];
@@ -236,90 +234,11 @@ async function cmdReconcileRecover(args) {
   return 0;
 }
 
-// ---------------------------------------------------------------------------
-// Selftest — drives the pure admitRecovery core across every admission branch
-// (mirrors disposition.js's selftest shape: [name, input, wantAdmission]).
-// ---------------------------------------------------------------------------
-const RECOVERY_SELFTEST_CASES = [
-  ["not-merged: no merge evidence at all",
-    { ledger: { admitted: ["FAFF-1"], outcomes: {} }, issue: "FAFF-1", merged: false, held: false },
-    "not-merged"],
-  ["not-merged: merged evidence explicitly false",
-    { ledger: { admitted: ["FAFF-1"], outcomes: {} }, issue: "FAFF-1", merged: false, held: true },
-    "not-merged"],
-  ["not-unclosed: issue never admitted to this run",
-    { ledger: { admitted: ["FAFF-OTHER"], outcomes: {} }, issue: "FAFF-1", merged: true, held: false },
-    "not-unclosed"],
-  ["not-unclosed: already closed (outcomes carries the issue)",
-    { ledger: { admitted: ["FAFF-1"], outcomes: { "FAFF-1": "shipped" } }, issue: "FAFF-1", merged: true, held: false },
-    "not-unclosed"],
-  ["live: merged + unclosed but the run is still held (fresh heartbeat)",
-    { ledger: { admitted: ["FAFF-1"], outcomes: {} }, issue: "FAFF-1", merged: true, held: true },
-    "live"],
-  ["recoverable: merged + unclosed + verifiably-stale (not held)",
-    { ledger: { admitted: ["FAFF-1"], outcomes: {} }, issue: "FAFF-1", merged: true, held: false },
-    "recoverable"],
-  ["not-merged wins over live: merge evidence absent is checked first regardless of held",
-    { ledger: { admitted: ["FAFF-1"], outcomes: {} }, issue: "FAFF-1", merged: false, held: true },
-    "not-merged"],
-  ["not-unclosed wins over live: an already-closed issue never reads as live even if held",
-    { ledger: { admitted: ["FAFF-1"], outcomes: { "FAFF-1": "shipped" } }, issue: "FAFF-1", merged: true, held: true },
-    "not-unclosed"],
-];
-
-async function reconcileRecoverSelftest() {
-  let fail = 0;
-  for (const [name, input, want] of RECOVERY_SELFTEST_CASES) {
-    let ok = true;
-    let detail = "";
-    try {
-      const got = admitRecovery(input);
-      if (got !== want) { ok = false; detail = `admission=${got} (want ${want})`; }
-    } catch (e) { ok = false; detail = `threw: ${e.message}`; }
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
-  }
-
-  // Every ADMISSIONS token is reachable (belt-and-braces over the fixture table above).
-  const seen = new Set(RECOVERY_SELFTEST_CASES.map(([, input]) => admitRecovery(input)));
-  const allSeen = ADMISSIONS.every((a) => seen.has(a));
-  console.log(`${allSeen ? "ok  " : "FAIL"} every admission token is exercised by the fixture table`);
-  if (!allSeen) fail++;
-
-  // isAlreadyClosed / recoveryPredicate — the shell-level refinements over the folded token.
-  const closedLedger = { admitted: ["FAFF-1"], outcomes: { "FAFF-1": "shipped" } };
-  const neverAdmittedLedger = { admitted: ["FAFF-OTHER"], outcomes: {} };
-  const c1 = isAlreadyClosed(closedLedger, "FAFF-1") === true;
-  console.log(`${c1 ? "ok  " : "FAIL"} isAlreadyClosed: true when outcomes carries the issue`); if (!c1) fail++;
-  const c2 = isAlreadyClosed(neverAdmittedLedger, "FAFF-1") === false;
-  console.log(`${c2 ? "ok  " : "FAIL"} isAlreadyClosed: false when the issue was never admitted`); if (!c2) fail++;
-  const pred = recoveryPredicate({ ledger: { admitted: ["FAFF-1"], outcomes: {} }, issue: "FAFF-1", merged: true, held: false });
-  const c3 = pred.merged === true && pred.unclosed === true && pred.verifiably_stale === true;
-  console.log(`${c3 ? "ok  " : "FAIL"} recoveryPredicate: recoverable shape is {merged:true, unclosed:true, verifiably_stale:true}`);
-  if (!c3) fail++;
-
-  // cmdReconcileRecover usage-level fail-loud paths (no filesystem needed).
-  const usageExit = await cmdReconcileRecover(["--issue", "FAFF-1"]);
-  const u1 = usageExit === 2;
-  console.log(`${u1 ? "ok  " : "FAIL"} cmd: missing --run-dir/--level → exit 2 usage`); if (!u1) fail++;
-  const badIdExit = await cmdReconcileRecover(["--run-dir", "/nonexistent-faff-selftest", "--issue", "not-an-id!", "--level", "L3"]);
-  const u2 = badIdExit === 2;
-  console.log(`${u2 ? "ok  " : "FAIL"} cmd: invalid --issue → exit 2 usage`); if (!u2) fail++;
-  const noRunDirExit = await cmdReconcileRecover(["--run-dir", "/nonexistent-faff-selftest-dir", "--issue", "FAFF-1", "--level", "L3"]);
-  const u3 = noRunDirExit === 2;
-  console.log(`${u3 ? "ok  " : "FAIL"} cmd: --run-dir with no run-ledger.json → exit 2`); if (!u3) fail++;
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${RECOVERY_SELFTEST_CASES.length + 8} cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 module.exports = {
   ADMISSIONS,
-  RECOVERY_SELFTEST_CASES,
   admitRecovery,
   cmdReconcileRecover,
   isAlreadyClosed,
-  reconcileRecoverSelftest,
   recoveryPredicate,
   writeRecovery,
 };

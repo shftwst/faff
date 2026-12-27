@@ -28,11 +28,6 @@ test("bundle --selftest: pure cores + local-store round trip + scratch-bare-repo
   assert.equal(code, 0, stdout);
 });
 
-test("contract bundle-verdict --selftest: the fixture table passes", () => {
-  const { code } = runCli(["contract", "bundle-verdict", "--selftest"]);
-  assert.equal(code, 0);
-});
-
 // --- CLI arg validation (fail-loud before any store call) ---
 test("bundle publish: missing required flags -> exit 2", () => {
   const { code, stderr } = runCli(["bundle", "publish"]);

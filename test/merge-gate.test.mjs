@@ -50,11 +50,6 @@ test("classifyGithubAuth: the closed classification (FAFF-728)", async () => {
   assert.ok(!/ghp_|github_pat_/.test(badTok.basis));
 });
 
-test("contract integrity-floor --selftest: the pure floor decision table passes", () => {
-  const { code } = runCli(["contract", "integrity-floor", "--selftest"]);
-  assert.equal(code, 0);
-});
-
 // --- integrity-floor contract: the born-verifiable floor decisions (pure, via stdin) ---
 const floorBase = { ac_complete: true, review_verdict: "pass", ci_state: "ci-green", head_sha_matches: true, level: "L3", holdout: "not-applicable" };
 const floorCase = (over) => JSON.stringify({ ...floorBase, ...over });

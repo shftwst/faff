@@ -1,9 +1,9 @@
 // FAFF-598 — `faff contract <name> --describe` surface tests.
 //
 // Covers the CLI dispatch (index / named markdown / named JSON / usage errors / no-stdin) and the
-// selftest's describe-coverage checks (contractSelftest folds in describeChecks per contract — this
-// asserts the negative behaviour the DoD names: a mutated describe entry with a missing semantics
-// key, or a rendered output missing a value, reports a FAIL row and a non-zero exit).
+// describe-coverage checks (describeChecks, one set per contract; test/contract-defs.test.mjs runs
+// them on the shipped data). This file asserts the negative behaviour the DoD names: a mutated
+// describe entry with a missing semantics key, or an empty purpose, reports a failing row.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,6 +17,7 @@ const repoRoot = path.resolve(here, "..");
 const faffBin = path.join(repoRoot, "plugin", "skills", "faff", "bin", "faff");
 const require = createRequire(import.meta.url);
 const contractDefs = require("../plugin/skills/faff/bin/lib/contract-defs.js");
+const { describeChecks } = require("../plugin/skills/faff/bin/lib/contract-defs-describe.js");
 
 function run(args, opts = {}) {
   return spawnSync("node", [faffBin, ...args], { encoding: "utf8", ...opts });
@@ -77,12 +78,6 @@ test("--describe --in FILE is a usage error (exit 2)", () => {
   assert.match(r.stderr, /--describe takes no input/);
 });
 
-test("--selftest precedence is unchanged (fires before --describe)", () => {
-  const r = run(["contract", "spec-review-verdict", "--selftest"]);
-  assert.equal(r.status, 0);
-  assert.match(r.stdout, /RESULT: PASS/);
-});
-
 test("unknown <name> --describe exits 2 naming the known set", () => {
   const r = run(["contract", "bogus-contract-name", "--describe"]);
   assert.equal(r.status, 2);
@@ -96,51 +91,33 @@ test("the validation path is byte-identical to today for a golden case (describe
   assert.deepEqual(JSON.parse(r.stdout), { verdict: "approve", objections: [], conformant: true, violations: [] });
 });
 
-// --- selftest describe-coverage checks (negative behaviour) ---
+// --- describe-coverage checks (negative behaviour) ---
 
-test("selftest FAILs when a describe entry's semantics is missing a key for an enum value", () => {
+test("describeChecks reports a failing row when a describe entry's semantics is missing a key for an enum value", () => {
   const CONTRACTS = contractDefs.CONTRACTS;
   const saved = CONTRACTS["spec-review-verdict"].describe;
   const mutated = JSON.parse(JSON.stringify(saved));
   delete mutated.values[0].semantics[mutated.values[0].enum[0]];
   CONTRACTS["spec-review-verdict"].describe = mutated;
   try {
-    // contractSelftest logs to stdout and returns a status; call it directly via the module to avoid
-    // a second process spawn re-requiring a fresh (unmutated) copy of contract-defs.js.
-    const logs = [];
-    const origLog = console.log;
-    console.log = (...a) => logs.push(a.join(" "));
-    let status;
-    try { status = contractDefs.contractSelftest("spec-review-verdict"); }
-    finally { console.log = origLog; }
-    assert.equal(status, 1, "a semantics gap must fail the selftest (exit 1)");
-    assert.ok(logs.some((l) => l.includes("FAIL") && l.includes("semantics-covers-every-enum-value")), "expected a FAIL row naming the semantics gap");
+    // In process: a spawned process would load a fresh (unmutated) copy of contract-defs.js.
+    const rows = describeChecks("spec-review-verdict", CONTRACTS["spec-review-verdict"]);
+    assert.ok(rows.some((r) => !r.ok), "a semantics gap must fail a describe check");
+    assert.ok(rows.some((r) => !r.ok && r.label.includes("semantics-covers-every-enum-value")), "expected a failing row naming the semantics gap");
   } finally {
     CONTRACTS["spec-review-verdict"].describe = saved;
   }
 });
 
-test("selftest FAILs when a describe entry's purpose is empty", () => {
+test("describeChecks reports a failing row when a describe entry's purpose is empty", () => {
   const CONTRACTS = contractDefs.CONTRACTS;
   const saved = CONTRACTS["automation-routing"].describe;
   CONTRACTS["automation-routing"].describe = { ...saved, purpose: "" };
   try {
-    const logs = [];
-    const origLog = console.log;
-    console.log = (...a) => logs.push(a.join(" "));
-    let status;
-    try { status = contractDefs.contractSelftest("automation-routing"); }
-    finally { console.log = origLog; }
-    assert.equal(status, 1);
-    assert.ok(logs.some((l) => l.includes("FAIL") && l.includes("purpose-present")));
+    const rows = describeChecks("automation-routing", CONTRACTS["automation-routing"]);
+    assert.ok(rows.some((r) => !r.ok));
+    assert.ok(rows.some((r) => !r.ok && r.label.includes("purpose-present")));
   } finally {
     CONTRACTS["automation-routing"].describe = saved;
   }
-});
-
-test("unnamed --selftest still runs the describe checks for all 22 and stays green on shipped data", () => {
-  const r = run(["contract", "--selftest"]);
-  assert.equal(r.status, 0);
-  assert.match(r.stdout, /RESULT: PASS/);
-  assert.match(r.stdout, /describe\/purpose-present/);
 });

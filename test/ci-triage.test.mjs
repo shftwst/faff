@@ -26,11 +26,6 @@ test("ci-triage --selftest: the pure cores pass (deriveTriageAction table + clas
   assert.equal(code, 0);
 });
 
-test("contract ci-triage --selftest: the fixture table passes", () => {
-  const { code } = runCli(["contract", "ci-triage", "--selftest"]);
-  assert.equal(code, 0);
-});
-
 // --- ci-triage arg validation (fail-loud before any gh call) ---
 test("ci-triage: missing --pr/--issue/--run-dir -> exit 2, before any gh call", () => {
   const { code, stderr } = runCli(["ci-triage"]);

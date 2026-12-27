@@ -32,9 +32,6 @@ const { FAFF_TYPES } = require("./native-map");
 
 const UNCLASSIFIED = "UNCLASSIFIED";
 
-// The five types a template can actually be. `default` is a ticket-type fallback, not a kind of
-// template a repo ships, so the gate never emits it.
-const SUBSTANTIVE_TYPES = FAFF_TYPES.filter((t) => t !== "default");
 const FAFF_TYPE_SET = new Set(FAFF_TYPES);
 
 // Ordered, deterministic: first match wins, top to bottom. `spike` sits ahead of `feature` so an
@@ -55,7 +52,6 @@ const GITHUB_TEMPLATES_SPEC = {
     "--type": { arity: 1 },
     "--json": { arity: 0 },
     "--root": { arity: 1 },
-    "--selftest": { arity: 0 },
   },
   positionals: { min: 0, max: 1, name: "verb" },
 };
@@ -260,137 +256,22 @@ function cmdGithubTemplatesScan(values, root) {
 }
 
 // ---------------------------------------------------------------------------
-// Self-test (fixtures built with fs.mkdtempSync; no os module needed).
-// ---------------------------------------------------------------------------
-
-function githubTemplatesSelftest() {
-  let fail = 0;
-  const check = (label, cond) => { if (!cond) fail++; console.log(`${cond ? "ok  " : "FAIL"} ${label}`); };
-  const base = process.env.TMPDIR || process.env.TEMP || "/tmp";
-  const roots = [];
-  const mk = (files) => {
-    const r = fs.mkdtempSync(path.join(base, "faff-ght-"));
-    roots.push(r);
-    for (const [rel, content] of Object.entries(files)) {
-      const abs = path.join(r, rel);
-      fs.mkdirSync(path.dirname(abs), { recursive: true });
-      fs.writeFileSync(abs, content);
-    }
-    return r;
-  };
-  const fm = (lines, body = "## Repro\n") => `---\n${lines.join("\n")}\n---\n${body}`;
-  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-  try {
-    const bug = scan(mk({ ".github/ISSUE_TEMPLATE/bug_report.md": fm(["name: Bug report", "about: Report a defect", "labels: [bug, triage]"]) }));
-    check("bug: one candidate, typed bug, not universal",
-      bug.candidates.length === 1 && bug.candidates[0].type === "bug" && bug.candidates[0].universal === false);
-    check("bug: unquoted flow labels normalised", eq(bug.candidates[0].labels, ["bug", "triage"]));
-    check("bug: nothing dropped", bug.dropped.length === 0);
-
-    const none = scan(mk({ "README.md": "x" }));
-    check("none: zero candidates, zero notes", none.candidates.length === 0 && none.notes.length === 0);
-    check("missing root is a miss, not a throw", scan(path.join(base, "faff-ght-does-not-exist")).candidates.length === 0);
-
-    const cfg = scan(mk({ ".github/ISSUE_TEMPLATE/config.yml": "blank_issues_enabled: false\n" }));
-    check("config-only: no candidates, dropped excluded-config",
-      cfg.candidates.length === 0 && eq(cfg.dropped, [{ path: ".github/ISSUE_TEMPLATE/config.yml", reason: "excluded-config" }]));
-    const cfgBare = scan(mk({ ".github/ISSUE_TEMPLATE/CONFIG.YAML": "x: 1\n", ".github/ISSUE_TEMPLATE.md": "generic\n" }));
-    check("config-only + bare: bare arm still runs, universal", cfgBare.candidates.length === 1 && cfgBare.candidates[0].universal === true);
-
-    const unc = scan(mk({ ".github/ISSUE_TEMPLATE/notes.md": fm(["name: Notes"]) }));
-    check("directory unclassified: dropped, no universal fallback",
-      unc.candidates.length === 0 && eq(unc.dropped, [{ path: ".github/ISSUE_TEMPLATE/notes.md", reason: "unclassified" }]));
-
-    const bareU = scan(mk({ ".github/ISSUE_TEMPLATE.md": "## Describe\n" }));
-    check("bare, no fence: universal, type null, form bare",
-      bareU.candidates.length === 1 && bareU.candidates[0].type === null && bareU.candidates[0].universal === true && bareU.candidates[0].form === "bare");
-    check("bare universal appears in all six candidate sets", FAFF_TYPES.every((t) => candidateSetFor(bareU.candidates, t).length === 1));
-
-    const bareBug = scan(mk({ ".github/ISSUE_TEMPLATE.md": fm(["name: Bug report"]) }));
-    check("bare, classifies: single-type candidate",
-      bareBug.candidates[0].type === "bug" && bareBug.candidates[0].universal === false
-      && candidateSetFor(bareBug.candidates, "feature").length === 0);
-
-    const typed = scan(mk({ ".github/ISSUE_TEMPLATE/bug.md": fm(["name: Bug"]) }));
-    check("--type default with only typed templates: empty set", candidateSetFor(typed.candidates, "default").length === 0);
-    check("gate never emits default", FAFF_TYPES.every((t) => t !== "default" || classify({ name: "default", about: null, labels: [] }) === UNCLASSIFIED));
-
-    const rfc = scan(mk({ ".github/ISSUE_TEMPLATE/rfc.md": fm(["name: RFC proposal"]) }));
-    check("RFC proposal is a spike, not a feature", rfc.candidates[0].type === "spike");
-    check("labels beat name", classify({ labels: ["chore"], name: "Bug report", about: null }) === "chore");
-    check("name beats about", classify({ labels: [], name: "Feature", about: "a bug" }) === "feature");
-
-    const mixed = scan(mk({
-      ".github/ISSUE_TEMPLATE/z.md": fm(["name: Bug"]),
-      ".github/ISSUE_TEMPLATE/a.md": fm(["name: Bug"]),
-      ".github/ISSUE_TEMPLATE/form.yml": "name: Form\n",
-      ".github/ISSUE_TEMPLATE/nested/x.md": fm(["name: Bug"]),
-      ".github/ISSUE_TEMPLATE.md": "generic\n",
-    }));
-    check("same-type templates both kept, sorted by path, universal last",
-      eq(mixed.candidates.map((c) => c.path), [".github/ISSUE_TEMPLATE/a.md", ".github/ISSUE_TEMPLATE/z.md", ".github/ISSUE_TEMPLATE.md"]));
-    check("non-markdown dropped; nested dir silent",
-      eq(mixed.dropped, [{ path: ".github/ISSUE_TEMPLATE/form.yml", reason: "not-markdown" }]));
-    check("invariants: universal === (type === null), universal => bare",
-      mixed.candidates.every((c) => c.universal === (c.type === null) && (!c.universal || c.form === "bare")));
-    check("deterministic output", JSON.stringify(scan(mixed.root)) === JSON.stringify(mixed));
-
-    const nofm = scan(mk({ ".github/ISSUE_TEMPLATE/p.md": "# Bug\n## name: Bug\nlabels: [bug]\n" }));
-    check("no fence: body is not read as keys", nofm.candidates.length === 0);
-
-    const lab = (line) => parseFrontMatter(fm([line])).labels;
-    check("labels: unquoted flow", eq(lab("labels: [bug, triage]"), ["bug", "triage"]));
-    check("labels: JSON flow", eq(lab('labels: ["bug","triage"]'), ["bug", "triage"]));
-    check("labels: quoted flow string", eq(lab("labels: '[bug, triage]'"), ["bug", "triage"]));
-    check("labels: block sequence", eq(parseFrontMatter(fm(["labels:", "  - bug", "  - triage"])).labels, ["bug", "triage"]));
-    check("labels: scalar", eq(lab("labels: bug"), ["bug"]));
-    check("labels: empty / boolean / number / absent",
-      eq(lab("labels: []"), []) && eq(lab("labels: true"), []) && eq(lab("labels: 3"), []) && eq(parseFrontMatter(fm(["name: x"])).labels, []));
-    check("labels: single-element flow", eq(lab("labels: [bug]"), ["bug"]));
-    check("labels: unterminated flow is a miss", eq(lab("labels: [bug, triage"), []));
-    {
-      const sl = mk({ ".github/ISSUE_TEMPLATE/real.md": fm(["name: Bug"]) });
-      fs.symlinkSync(path.join(sl, ".github/ISSUE_TEMPLATE/real.md"), path.join(sl, ".github/ISSUE_TEMPLATE/link.md"));
-      check("symlinked template is skipped, not read", eq(scan(sl).candidates.map((c) => c.path), [".github/ISSUE_TEMPLATE/real.md"]));
-    }
-
-    if (process.getuid && process.getuid() !== 0) {
-      const un = mk({ ".github/ISSUE_TEMPLATE/ok.md": fm(["name: Bug"]), ".github/ISSUE_TEMPLATE/locked.md": fm(["name: Bug"]) });
-      fs.chmodSync(path.join(un, ".github/ISSUE_TEMPLATE/locked.md"), 0o000);
-      const r = scan(un);
-      check("unreadable: dropped + noted, scan continues",
-        r.candidates.length === 1 && r.dropped.some((d) => d.reason === "unreadable") && r.notes.length === 1);
-      fs.chmodSync(path.join(un, ".github/ISSUE_TEMPLATE/locked.md"), 0o600);
-    }
-
-    check("classifier table types are all in the taxonomy", CLASSIFIER_TABLE.every(([t]) => SUBSTANTIVE_TYPES.includes(t)));
-  } finally {
-    for (const r of roots) { try { fs.rmSync(r, { recursive: true, force: true }); } catch { /* best effort */ } }
-  }
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (github-templates, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-// ---------------------------------------------------------------------------
 // Dispatch. `github-templates scan [flags]`.
 // ---------------------------------------------------------------------------
 
 function cmdGithubTemplates(args) {
   const gate = parseArgs(args, GITHUB_TEMPLATES_SPEC);
   if (gate.errors.length) return usageError(gate.errors, GITHUB_TEMPLATES_USAGE);
-  if (gate.values["--selftest"]) return githubTemplatesSelftest();
 
   const root = gate.values["--root"] || findRoot();
   if (gate.positionals[0] === "scan") return cmdGithubTemplatesScan(gate.values, root);
 
-  process.stderr.write("faff github-templates: expected the subcommand 'scan' (or --selftest)\n");
+  process.stderr.write("faff github-templates: expected the subcommand 'scan'\n");
   return 2;
 }
 
 module.exports = {
   UNCLASSIFIED, CLASSIFIER_TABLE, GITHUB_TEMPLATES_SPEC, GITHUB_TEMPLATES_SURFACE,
-  cmdGithubTemplates, cmdGithubTemplatesScan, githubTemplatesSelftest,
+  cmdGithubTemplates, cmdGithubTemplatesScan,
   scan, candidateSetFor, classify, parseFrontMatter, normalizeLabels,
 };

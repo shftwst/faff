@@ -1,6 +1,6 @@
 // FAFF-835 — the pure stale-park validity function (bin/lib/park-verdict.js) + its CLI.
 // Exercises the full boundary table (every predicate branch), the fail-safe `surface`
-// direction, the {verdict} shape, and the CLI's selftest + invalid-input exits.
+// direction, the {verdict} shape, and the CLI's invalid-input exits.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,13 +14,32 @@ const mod = require(path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..", "plugin", "skills", "faff", "bin", "lib", "park-verdict.js",
 ));
-const { parkVerdict, parkVerdictSelftest, runParkVerdictCases, ParkVerdictError } = mod;
+const { parkVerdict, ParkVerdictError } = mod;
 
-// --- the selftest table runs green (no tracker, no system clock) ---
-test("park-verdict selftest table: every case passes", () => {
-  assert.equal(runParkVerdictCases(), 0);
-  assert.equal(parkVerdictSelftest(), 0);
-});
+// --- the boundary table, one test per row (no tracker, no system clock) ---
+// Cases: [[status, draft_pr, park_comment, human_takeover], want_verdict]. The table
+// exercises every branch of the predicate, keyed to the spec's DoD boundary rows.
+const PARK_VERDICT_CASES = [
+  [["backlog", "absent", "none", false], "n/a"],            // below In Progress ⇒ n/a
+  [["todo", "present", "build", true], "n/a"],              // todo short-circuits before any signal
+  [["done", "present", "build", false], "strip-ok"],       // terminal ⇒ strip-ok
+  [["cancelled", "absent", "none", false], "strip-ok"],    // terminal ⇒ strip-ok
+  [["archived", "absent", "none", false], "strip-ok"],     // terminal ⇒ strip-ok
+  [["in-review", "present", "build", false], "strip-ok"],  // under review ⇒ strip-ok (label is noise)
+  [["in-progress", "present", "none", false], "protect"],  // draft PR present ⇒ protect (post-PR held-in-draft)
+  [["in-progress", "present", "nonbuild", true], "protect"], // draft PR dominates the park-comment branch
+  [["in-progress", "absent", "build", false], "protect"],  // no-PR mid-build park, no human action ⇒ protect
+  [["in-progress", "absent", "build", true], "surface"],   // faff park then a human acted ⇒ ambiguous ⇒ surface
+  [["in-progress", "absent", "nonbuild", true], "strip-ok"], // classic human takeover of a pre-build park
+  [["in-progress", "absent", "nonbuild", false], "surface"], // nonbuild, no human action ⇒ cannot classify ⇒ surface
+  [["in-progress", "absent", "none", false], "surface"],   // no park comment at In Progress ⇒ surface
+  [["in-progress", "absent", "none", true], "surface"],    // none + human action, no draft PR ⇒ still surface (fail-safe)
+];
+for (const [[status, draftPr, parkComment, human], want] of PARK_VERDICT_CASES) {
+  test(`status=${status} draft-pr=${draftPr} park-comment=${parkComment} human=${human} → ${want}`, () => {
+    assert.equal(parkVerdict(status, draftPr, parkComment, human).verdict, want);
+  });
+}
 
 // --- below In Progress: case 1's trigger does not fire ---
 test("backlog → n/a", () => {
@@ -84,9 +103,6 @@ test("non-boolean human-takeover throws ParkVerdictError", () => {
 });
 
 // --- the CLI seam: exactly as tidy / CI invoke it ---
-test("CLI --selftest exits 0", () => {
-  assert.equal(runCli(["park-verdict", "--selftest"]).code, 0);
-});
 test("CLI emits verdict JSON on stdout", () => {
   const r = runCli(["park-verdict", "--status", "in-progress", "--draft-pr", "present", "--park-comment", "build", "--human-takeover", "false"]);
   assert.equal(r.code, 0);

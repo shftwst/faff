@@ -5,7 +5,7 @@
 // the tracker — the issue `status`, whether it has an open `draft-pr`, the class of
 // the most-recent faff `park-comment` (`build`|`nonbuild`|`none`), and a
 // `human-takeover` flag — and NOTHING else. It reads no tracker and no system clock,
-// so it is fully selftestable, mirroring the `claim-verdict` / `eligible` / `next`
+// so it is fully testable, mirroring the `claim-verdict` / `eligible` / `next`
 // split: the CLI decides, the agent reads the tracker.
 //
 // The problem it fixes: case 1's bare "status moved on → strip" assumed `In Progress`
@@ -54,60 +54,20 @@ function parkVerdict(status, draftPr, parkComment, humanTakeover) {
   return { verdict: "surface" };
 }
 
-// Cases: [[status, draft_pr, park_comment, human_takeover], want_verdict]. The table
-// exercises every branch of the predicate, keyed to the spec's DoD boundary rows.
-const PARK_VERDICT_CASES = [
-  [["backlog", "absent", "none", false], "n/a"],            // below In Progress ⇒ n/a
-  [["todo", "present", "build", true], "n/a"],              // todo short-circuits before any signal
-  [["done", "present", "build", false], "strip-ok"],       // terminal ⇒ strip-ok
-  [["cancelled", "absent", "none", false], "strip-ok"],    // terminal ⇒ strip-ok
-  [["archived", "absent", "none", false], "strip-ok"],     // terminal ⇒ strip-ok
-  [["in-review", "present", "build", false], "strip-ok"],  // under review ⇒ strip-ok (label is noise)
-  [["in-progress", "present", "none", false], "protect"],  // draft PR present ⇒ protect (post-PR held-in-draft)
-  [["in-progress", "present", "nonbuild", true], "protect"], // draft PR dominates the park-comment branch
-  [["in-progress", "absent", "build", false], "protect"],  // no-PR mid-build park, no human action ⇒ protect
-  [["in-progress", "absent", "build", true], "surface"],   // faff park then a human acted ⇒ ambiguous ⇒ surface
-  [["in-progress", "absent", "nonbuild", true], "strip-ok"], // classic human takeover of a pre-build park
-  [["in-progress", "absent", "nonbuild", false], "surface"], // nonbuild, no human action ⇒ cannot classify ⇒ surface
-  [["in-progress", "absent", "none", false], "surface"],   // no park comment at In Progress ⇒ surface
-  [["in-progress", "absent", "none", true], "surface"],    // none + human action, no draft PR ⇒ still surface (fail-safe)
-];
-
-function runParkVerdictCases() {
-  let fail = 0;
-  for (const [[status, draftPr, parkComment, human], want] of PARK_VERDICT_CASES) {
-    let got;
-    try { got = parkVerdict(status, draftPr, parkComment, human).verdict; }
-    catch (e) { got = `ERROR(${e.message})`; }
-    const ok = got === want;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} status=${status} draft-pr=${draftPr} park-comment=${parkComment} human=${human} → ${got} (want ${want})`);
-  }
-  return fail;
-}
-
-function parkVerdictSelftest() {
-  const fail = runParkVerdictCases();
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${PARK_VERDICT_CASES.length} cases, ${fail} failed) — no tracker, no system clock consulted`);
-  return fail ? 1 : 0;
-}
-
 const { parseArgs, usageError } = require("./argv");
 const { captureDecision } = require("./decision-capture");
 
 const PARK_VERDICT_SPEC = {
   flags: {
-    "--selftest": { arity: 0 },
     "--status": { arity: 1 },
     "--draft-pr": { arity: 1 },
     "--park-comment": { arity: 1 },
     "--human-takeover": { arity: 1 },
   },
 };
-const PARK_VERDICT_USAGE = "usage: faff park-verdict --status <backlog|todo|in-progress|in-review|done|cancelled|archived> --draft-pr <present|absent> --park-comment <build|nonbuild|none> --human-takeover <true|false> [--selftest]";
+const PARK_VERDICT_USAGE = "usage: faff park-verdict --status <backlog|todo|in-progress|in-review|done|cancelled|archived> --draft-pr <present|absent> --park-comment <build|nonbuild|none> --human-takeover <true|false>";
 
 function cmdParkVerdict(args) {
-  if (args.includes("--selftest")) return parkVerdictSelftest();
   const { values, errors } = parseArgs(args, PARK_VERDICT_SPEC);
   if (errors.length) return usageError(errors, PARK_VERDICT_USAGE);
   const missing = ["--status", "--draft-pr", "--park-comment", "--human-takeover"].filter((f) => values[f] === undefined);
@@ -136,4 +96,4 @@ function cmdParkVerdict(args) {
 }
 
 
-module.exports = { PARK_VERDICT_CASES, ParkVerdictError, parkVerdict, cmdParkVerdict, parkVerdictSelftest, runParkVerdictCases };
+module.exports = { ParkVerdictError, parkVerdict, cmdParkVerdict };

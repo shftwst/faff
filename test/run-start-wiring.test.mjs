@@ -7,8 +7,8 @@
 // exact verdicts spec §5 names — the two non-holdout scenarios (plan/coverage-thin,
 // drain/prd-covered) plus the two holdout scenarios (refuse/self-directed BEFORE any PRD check,
 // refuse/coverage-unmeasurable never coerced to drain). The pure decision tables for run-start,
-// run-outward, and prdr coverage are already exhaustively covered by their own --selftest suites
-// and integration tests (run-start.test.mjs, run-outward.test.mjs) — this file's value is proving
+// run-outward, and prdr coverage are already exhaustively covered by their own tests
+// (run-start.test.mjs, run-outward.test.mjs) — this file's value is proving
 // the ASSEMBLY §0a documents (which flags, which omissions, which fallbacks) composes correctly
 // end-to-end against real fixtures, not re-testing any of those predicates in isolation.
 

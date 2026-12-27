@@ -1,5 +1,5 @@
 // ===========================================================================
-// === region:factory — contract-defs-registry — contract definitions: the CONTRACTS registry (run + selftest fixtures per contract) with its describe entries attached ===
+// === region:factory — contract-defs-registry — contract definitions: the CONTRACTS registry (run + test fixtures per contract) with its describe entries attached ===
 // Split out of contract-defs.js (FAFF-1392); contract-defs.js re-exports every name, so
 // consumers keep requiring the facade.
 // ===========================================================================
@@ -13,7 +13,7 @@ const { contractIntegrityFloor } = require("./contract-defs-floor");
 const { CONTRACT_DESCRIBES } = require("./contract-defs-describe");
 
 
-// Each contract: a `run` (extraction -> { contractData, failLoud }) + `--selftest` fixtures.
+// Each contract: a `run` (extraction -> { contractData, failLoud }) + `fixtures` that test/contract-defs.test.mjs runs.
 const CONTRACTS = {
   "integrity-floor": {
     run: contractIntegrityFloor,

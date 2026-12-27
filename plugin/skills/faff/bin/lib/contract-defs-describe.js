@@ -277,7 +277,7 @@ const CONTRACT_DESCRIBES = {
       // evidence.main_recent_window / evidence.main_recent_failures (FAFF-1050) are free-form
       // Int|null / Object|null fields, not closed enums — like evidence.main_head_sha/main_ci_state
       // above them, they are documented in the schema (ci-triage.schema.json) and in ci-triage.js's
-      // own comments, not here (the describe self-test's enum-coverage checks apply only to
+      // own comments, not here (the describe checks' enum-coverage rows apply only to
       // enum-shaped fields).
     ],
     coercions: ["action is ALWAYS a pure function of transience/fault_domain/origin (deriveTriageAction) — a caller-supplied action that disagrees with the derived one is flagged as a violation, the derived action always governs (a forged/stale action can never widen past what the axes justify)", "an out-of-enum transience/fault_domain/origin → coerced to unknown", "evidence.main_recent_window: non-integer → coerced to null", "evidence.main_recent_failures: non-object, or non-integer values → coerced to null / filtered out — observational evidence, never fail-loud"],
@@ -585,9 +585,8 @@ function renderContractDescribeJson(name, entry) {
   };
 }
 
-// FAFF-598: the selftest's describe-coverage checks (folded into contractSelftest, per-contract — see
-// HOW → Selftest placement). Emits normal ok/FAIL rows so the existing CI steps and RESULT: summary pick
-// them up unchanged; increments the caller's fail/total counters in place via the returned tallies.
+// FAFF-598: the describe-coverage checks for one contract. Returns { ok, label } rows;
+// test/contract-defs.test.mjs runs one test per row.
 function describeChecks(name, entry) {
   const rows = [];
   const d = entry.describe;

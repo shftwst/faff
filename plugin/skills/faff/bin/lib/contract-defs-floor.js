@@ -10,8 +10,8 @@ const { schemaCheck } = require("./contract-engine");
 
 // --- integrity-floor (FAFF-350) ---
 // The PURE decision core of `faff merge-gate` — the merge floor as a testable contract,
-// registered here so the same table-driven contract-selftest harness that gates every other
-// contract also gates the floor combination logic (FAFF-3's spec named this extension point).
+// registered here so the same table-driven fixture tests that cover every other
+// contract also cover the floor combination logic (FAFF-3's spec named this extension point).
 // It NEVER observes CI or reads artifacts — the impure `cmdMergeGate` shell gathers those into a
 // FloorInputs record and calls decideFloor; this contract re-validates + decides. Fail-closed:
 // out-of-enum inputs are a shell bug, not a mergeable state, so they FAIL-LOUD (exit 2) — there is

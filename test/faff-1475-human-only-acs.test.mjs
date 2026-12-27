@@ -358,7 +358,14 @@ function prFixture(t, { level = "L4", captured = spec(TAGGED) } = {}) {
   const issueDir = join(runDir, ISSUE);
   mkdirSync(issueDir, { recursive: true });
   cpSync(join(SCHEMAS, "examples", "ac-checklist.example.json"), join(issueDir, "ac-checklist.json"));
-  cpSync(join(SCHEMAS, "examples", "review-verdict-anchored.example.json"), join(issueDir, "review-verdict.json"));
+  // A recorded pass needs the source round beside the verdict at publication.
+  const scope = ["--run-dir", runDir, "--issue", ISSUE];
+  const review = runCli(["evidence", "record-review-round", ...scope], {
+    cwd: main, env: cleanEnv(), input: JSON.stringify({ signal: "pass", findings: [] }),
+  });
+  assert.equal(review.code, 0, review.stderr);
+  const verdict = runCli(["evidence", "write", "review-verdict", ...scope], { cwd: main, env: cleanEnv() });
+  assert.equal(verdict.code, 0, verdict.stderr);
   const capturedFile = join(main, ".faff", "graft", ISSUE, "captured-spec.md");
   mkdirSync(dirname(capturedFile), { recursive: true });
   writeFileSync(capturedFile, captured);

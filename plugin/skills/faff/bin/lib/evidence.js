@@ -1405,8 +1405,37 @@ function collatedReviewViolations(doc, highestRound) {
 // mode: { park: "needs-human" | "unavailable" } | { judgeAdmitted: true } | {} (the default).
 function writeCollatedReviewVerdict(runDir, issue, secrets, mode) {
   const issueDir = guardWriterPaths(runDir, issue);
+  const result = prepareCollatedReview(issueDir, secrets, mode);
+  if (result.refused) return result;
+  const { doc } = result;
+  if (mode.recordedRound !== undefined) {
+    // A retry can acknowledge identical evidence. It cannot replace a later
+    // park or judgement, even when the last numbered round has not changed.
+    const target = path.join(issueDir, "review-verdict.json");
+    const existing = readLeafNoFollow(target);
+    const summary = reviewVerdictSummary(doc);
+    if (existing.kind === "absent") return { written: writeExclusive(issueDir, "review-verdict.json", doc), summary };
+    if (existing.kind === "regular" && existing.bytes.equals(Buffer.from(JSON.stringify(doc, null, 2) + "\n"))) {
+      return { written: target, summary };
+    }
+    throw new WriterFault("review-verdict.json already exists with different evidence");
+  }
+  return writeReviewVerdictFile(issueDir, doc);
+}
+
+// Only the last review, or a verified judge admission, authorises publication.
+// Replaying the writer binds that decision to this exact history without writing
+// another verdict. Older writers may have stamped a different plugin version.
+function recordedPassSource(issueDir, verdict) {
+  const judgeAdmitted = verdict.admitted_by === "build-judge";
+  const { doc, terminal } = prepareCollatedReview(issueDir, [], { judgeAdmitted }, true);
+  if (!terminal || doc.signal !== "pass" || !isDeepStrictEqual(doc, { ...verdict, faff_version: doc.faff_version })) return null;
+  return judgeAdmitted ? { judgeAdmitted } : { terminal };
+}
+
+function prepareCollatedReview(issueDir, secrets, mode, local = mode.recordedRound !== undefined) {
   let rounds;
-  try { rounds = redactKnownSecrets(readRecordedRounds(issueDir, mode.recordedRound !== undefined), secrets); } catch (e) {
+  try { rounds = redactKnownSecrets(readRecordedRounds(issueDir, local), secrets); } catch (e) {
     if (e instanceof RoundRecordFault) return { refused: [e.message] };
     throw e;
   }
@@ -1440,19 +1469,7 @@ function writeCollatedReviewVerdict(runDir, issue, secrets, mode) {
     ...collatedReviewViolations(doc, terminal === null ? 0 : terminal.round),
   ];
   if (violations.length > 0) return { refused: violations };
-  if (mode.recordedRound !== undefined) {
-    // A retry can acknowledge identical evidence. It cannot replace a later
-    // park or judgement, even when the last numbered round has not changed.
-    const target = path.join(issueDir, "review-verdict.json");
-    const existing = readLeafNoFollow(target);
-    const summary = reviewVerdictSummary(doc);
-    if (existing.kind === "absent") return { written: writeExclusive(issueDir, "review-verdict.json", doc), summary };
-    if (existing.kind === "regular" && existing.bytes.equals(Buffer.from(JSON.stringify(doc, null, 2) + "\n"))) {
-      return { written: target, summary };
-    }
-    throw new WriterFault("review-verdict.json already exists with different evidence");
-  }
-  return writeReviewVerdictFile(issueDir, doc);
+  return { doc, terminal };
 }
 
 const WRITERS = {
@@ -1829,7 +1846,7 @@ function cmdEvidence(args) {
 module.exports = {
   evidenceReturn, claimFromStdin, claimFromLedgerDocument, verifyReturn, CAPABILITIES, EVIDENCE_SPEC, SCHEMA_UNAVAILABLE_MARKER, SchemaUnavailable, WriterFault, acChecklistWriterViolations, announceSchemaUnavailable, anchoredAcChecklist,
   anchoredTerminalReview, checkAnchorDir, classifySchemaChange, cmdEvidence, eventDataKeys, evaluateRunDirEventsSchema, evidenceSelftest, exitCodeFor,
-  recordReviewRound, writeCollatedReviewVerdict,
+  recordReviewRound, recordedPassSource, writeCollatedReviewVerdict,
   runWriter, guardWriterPaths, introducedViolations, logRecordChecker, evidenceDocumentFiles, manifestFileNames, noteSchemaUnavailable, preloadEvidenceSchemas,
   renderAcChecklist, renderAcChecklistDocument, renderDeliveryScopeDocument, resetEvidenceSchemaCache, sanitiseDisplay, validateAnchorDir, validateEvidenceDocument, writeAcChecklist, writeEvidenceFile,
   writeSpecReviewVerdict, writeSpecReviewVerdictTo, placeSpecReviewEvidence, writeTerminalReviewVerdict, writeHumanOnlyAcs,

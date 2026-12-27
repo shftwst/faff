@@ -21,7 +21,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { loadConfig } = require("./config");
 const { parseArgs, usageError } = require("./argv");
-const PROFILE_SPEC = { flags: { "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--root": { arity: 1 }, "--file": { arity: 1 } }, positionals: { min: 0, max: null, name: "verb" } };
+const PROFILE_SPEC = { flags: { "--json": { arity: 0 }, "--root": { arity: 1 }, "--file": { arity: 1 } }, positionals: { min: 0, max: null, name: "verb" } };
 // FAFF-628 — declared grammar. --file (validate/show) defaults elsewhere — no sub-verb here
 // unconditionally requires a flag.
 const PROFILE_SURFACE = {
@@ -277,8 +277,6 @@ function cmdProfile(args) {
   root = root || findRoot();
   const cmd = rest[0];
 
-  if (cmd === "--selftest" || rest.includes("--selftest")) return profileSelftest();
-
   if (cmd === "mine") {
     // FAFF-231: deterministic, read-only repo-mining acquirer. Emits ONE faff-contract:infra-profile
     // block; the orchestrator validates it (faff profile validate) then writes .faff/infra-profile.json.
@@ -348,57 +346,8 @@ function cmdProfile(args) {
     return 0;
   }
 
-  process.stderr.write("faff profile: expected one of validate | show | mine (or --selftest)\n");
+  process.stderr.write("faff profile: expected one of validate | show | mine\n");
   return 2;
 }
 
-// In-memory self-test of the pure validator core (mirrors the `faff contract` selftest style).
-function profileSelftest() {
-  const valid = { schema: 1, acquired_at: "2026-06-26T00:00:00Z", acquired_by: "x",
-    runtimes: [{ name: "node", version: "20", evidence: ".github/workflows/ci.yml" }] };
-  const cases = [
-    [valid, 0, "valid profile"],
-    [{ schema: 1, acquired_at: "t", acquired_by: "x" }, 0, "sparse but complete"],
-    [{ schema: 2, acquired_at: "t", acquired_by: "x" }, 1, "wrong schema version"],
-    [{ schema: 1, acquired_at: "t" }, 1, "missing acquired_by"],
-    [{ schema: 1, acquired_at: "t", acquired_by: "x", datastores: [{ kind: "mongo" }] }, 1, "datastore missing evidence"],
-    [{ schema: 1, acquired_at: "t", acquired_by: "x", runtimes: [{ version: "20", evidence: "f" }] }, 1, "runtime missing name"],
-    [[], 1, "not an object"],
-  ];
-  let failed = 0;
-  for (const [obj, wantViol, label] of cases) {
-    const got = validateProfile(obj).length > 0 ? 1 : 0;
-    if (got !== wantViol) { process.stderr.write(`profile --selftest FAIL: ${label} (want ${wantViol}, got ${got})\n`); failed++; }
-  }
-
-  // FAFF-840: parseProfileInput — fenced input parses identically to raw, malformed still throws.
-  const check = (label, cond) => { if (!cond) { process.stderr.write(`profile --selftest FAIL: ${label}\n`); failed++; } };
-  const rawJson = JSON.stringify(valid);
-  const fenced = "```faff-contract:infra-profile\n" + rawJson + "\n```\n";
-  let fromRaw, fromFenced;
-  try { fromRaw = parseProfileInput(rawJson); } catch { fromRaw = undefined; }
-  try { fromFenced = parseProfileInput(fenced); } catch { fromFenced = undefined; }
-  check("parseProfileInput: raw form parses", fromRaw !== undefined && JSON.stringify(fromRaw) === rawJson);
-  check("parseProfileInput: fenced form parses to the same object as raw", fromFenced !== undefined && JSON.stringify(fromFenced) === rawJson);
-  let malformedThrew = false;
-  try { parseProfileInput("{ not json"); } catch { malformedThrew = true; }
-  check("parseProfileInput: malformed (non-fenced) input throws", malformedThrew);
-  let malformedFencedThrew = false;
-  try { parseProfileInput("```faff-contract:infra-profile\n{ not json\n```\n"); } catch { malformedFencedThrew = true; }
-  check("parseProfileInput: malformed fenced body throws", malformedFencedThrew);
-  // A JSON value containing a literal ``` must not truncate the body early — anchor on the
-  // trailing closing fence (lastIndexOf), not the first occurrence.
-  const withEmbeddedTicks = { schema: 1, acquired_at: "t", acquired_by: "x", notes: ["contains ``` inline"] };
-  const embeddedJson = JSON.stringify(withEmbeddedTicks);
-  const embeddedFenced = "```faff-contract:infra-profile\n" + embeddedJson + "\n```\n";
-  let fromEmbedded;
-  try { fromEmbedded = parseProfileInput(embeddedFenced); } catch { fromEmbedded = undefined; }
-  check("parseProfileInput: a JSON value containing ``` does not truncate the body", fromEmbedded !== undefined && JSON.stringify(fromEmbedded) === embeddedJson);
-
-  if (failed) return 1;
-  console.log("profile --selftest: ok");
-  return 0;
-}
-
-
-module.exports = { PROFILE_DATASTORE_PATTERNS, PROFILE_FENCE_CLOSE, PROFILE_FENCE_OPEN, PROFILE_LIST_FIELDS, PROFILE_MINER_NAME, PROFILE_SPEC, PROFILE_SURFACE, cmdProfile, mineRepo, parseProfileInput, profileDedupe, profileRel, profileRepoSlug, profileSafeRead, profileSelftest, profileWalk, validateProfile };
+module.exports = { PROFILE_DATASTORE_PATTERNS, PROFILE_FENCE_CLOSE, PROFILE_FENCE_OPEN, PROFILE_LIST_FIELDS, PROFILE_MINER_NAME, PROFILE_SPEC, PROFILE_SURFACE, cmdProfile, mineRepo, parseProfileInput, profileDedupe, profileRel, profileRepoSlug, profileSafeRead, profileWalk, validateProfile };

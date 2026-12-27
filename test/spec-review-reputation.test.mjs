@@ -323,7 +323,7 @@ test("CLI requires exactly one of --report / --eligible", () => {
 
 // --- Occupant wiring: the guard is actually consulted --------------------------------------
 
-test("the single-pass faffter-noon-spec-review default resolves no chain and is NOT wired", () => {
+test("the single-pass faffter-noon-spec-review override resolves no chain and is NOT wired", () => {
   const body = readFileSync(NOON_SKILL, "utf8");
-  assert.doesNotMatch(body, /spec-review-reputation/, "the single-pass default has no adversarial chain to filter");
+  assert.doesNotMatch(body, /spec-review-reputation/, "the single-pass reviewer has no adversarial chain to filter");
 });

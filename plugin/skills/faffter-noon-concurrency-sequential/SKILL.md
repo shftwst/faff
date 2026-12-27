@@ -1,22 +1,22 @@
 ---
 name: faffter-noon-concurrency-sequential
-description: "Default concurrency slot: execute the beep-boop build pass one faff-graft at a time, avoiding concurrent worktree and merge conflicts."
+description: "Concurrency slot: execute the beep-boop build pass one faff-graft at a time, avoiding concurrent worktree and merge conflicts."
 user-invocable: false
 judgement_seam: none
 ---
 
 # faffter-noon-concurrency-sequential
 
-The default `concurrency` executor runs `/faff-beep-boop`'s conflict-analysis partition **sequentially**, one `/faff-graft` at a time. No concurrent worktrees, merge races or cap to tune. Use `faffter-dark-concurrency-parallel` when the project can absorb concurrent worktrees.
+This `concurrency` executor runs `/faff-beep-boop`'s conflict-analysis partition **sequentially**, one `/faff-graft` at a time. No concurrent worktrees, merge races or cap to tune. Use `faffter-dark-concurrency-parallel` when the project can absorb concurrent worktrees.
 
 ```yaml
 slots:
-  concurrency: faffter-noon-concurrency-sequential   # the default — explicit for clarity
+  concurrency: faffter-noon-concurrency-sequential
 ```
 
 ## When it runs
 
-Invoked by `/faff-beep-boop`'s build pass (full pipeline step 6 and explicit-list loop) as the configured `concurrency` skill, default when unset. A **mechanism** slot with no paired adaptor: it executes rather than produces or translates.
+Invoked by `/faff-beep-boop`'s build pass (full pipeline step 6 and explicit-list loop) as the configured `concurrency` skill. A **mechanism** slot with no paired adaptor: it executes rather than produces or translates.
 
 ## The slot contract
 
@@ -24,7 +24,7 @@ When standalone, Read the sibling `faff/references/kernel.md` (the shared kernel
 
 The `concurrency` slot contract is fixed in the gateway. Follow every obligation in `faff/references/l4.md` → **Mechanism slot (`concurrency`)**. Never weaken the merge gate.
 
-## How the default runs it
+## Sequential execution
 
 Strictly one issue at a time, no worktree concurrency:
 

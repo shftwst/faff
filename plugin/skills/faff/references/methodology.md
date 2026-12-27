@@ -2,7 +2,7 @@
 
 ## The `methodology` slot
 
-The `methodology` slot answers named questions about backlog and build state. This table defines the contract for every lens, including the default `faffter-noon-methodology-thematic` and alternative `faffter-dark-methodology-agile-delivery`. Every lens must answer the required outputs. Each optional output specifies its fallback.
+The `methodology` slot answers named questions about backlog and build state. This table defines the contract for every lens, including the default `faffter-dark-methodology-agile-delivery` and alternative `faffter-noon-methodology-thematic`. Every lens must answer the required outputs. Each optional output specifies its fallback.
 
 **Named-output contract:**
 
@@ -39,7 +39,7 @@ The `methodology` slot answers named questions about backlog and build state. Th
 **Standard envelope (every output).** Supply the relevant issues, their state, sequencing, workstream grouping and dependency graph. Return the named answer, structured findings for rendering and a `Methodology: <name>` banner. The methodology works from the supplied state without knowing or describing its callers. Only the orchestrator writes to the tracker.
 **Optional input — `prd-distance`.** In an L4 drain with a resolved target PRD, beep-boop supplies `pick-ordering` and `build-queue` with the `faff prdr distance` map. It measures each sibling's remaining steps to PRD completion (`faff contract prd-distance --describe`). The lens chooses the weight within human-set priority bands and never reorders across bands (see **Ordering & judgement delegation**). Distance expresses neither value nor risk. With no PRD/PRDR hierarchy in scope, omit the map. Absent input must leave every output byte-identical to a distance-unaware lens.
 
-**Display convention (shared).** With a configured `methodology` slot, lead with `Methodology: [skill-name]` and render the skill's section: faff-tidy bucket 7, faff-wtf `### Methodology findings`, faff-prep `## Methodology critique`, faff-map Phase 1 / Phase 7 additions, or faff-beep-boop's summary banner. In faff-beep-boop, the **Install-health preflight** warning precedes the banner when both apply. Without a configured methodology, omit both banner and section silently. Each sub-skill names only its section.
+**Display convention (shared).** Resolve `slots.methodology` through the CLI. For agile delivery (the default) or another opinionated lens, lead with `Methodology: [skill-name]`. Render findings in faff-tidy bucket 7, faff-wtf `### Methodology findings`, faff-prep `## Methodology critique`, faff-map Phase 1 / Phase 7 or the faff-beep-boop summary after any install-health warning. The thematic lens omits the banner and section.
 
 **Appetite.** Every output respects `appetite` (see **Appetite for destruction**). The configured methodology defines behaviour at each level.
 

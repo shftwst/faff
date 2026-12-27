@@ -114,7 +114,7 @@ Human-set tracker priorities, groupings, sequence, milestones, releases, blocker
 - Propose changes to human grouping, priority, sequence or parent and obtain confirmation. Jot/plot containers always require confirmation except for a loop-authored container inside the L4 run's admitted root PRD. This exception does not transfer authority over human-curated structure.
 - Explicit human instructions, including "ask first", override every appetite. Cancel/delete is forbidden autonomously even at `full`. Appetite governs execution past the spec gate.
 
-**Methodology choice.** Select delivery opinions together via `slots.methodology`. The agile-delivery bundle supplies value grouping, increment sequencing, outcome naming, merging work that must ship together and auto-grouping. Use the thematic default or a custom methodology for a team's own practice. Level recipes name the bundle.
+**Methodology choice.** Select delivery opinions together via `slots.methodology`. The agile-delivery bundle supplies value grouping, increment sequencing, outcome naming, merging work that must ship together and auto-grouping. Use the thematic lens or a custom methodology for a team's own practice. Level recipes name the bundle.
 
 **Provenance.** Recognize faff control labels, stamped spec/park/resolve comments and `planned by /faff-plot` as faff-authored. Treat other structure as human-curated. Autonomous tidy handles its own stale labels and obvious orphans. Preserve human priorities and sequence.
 

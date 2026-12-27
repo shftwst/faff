@@ -1,6 +1,6 @@
 ---
 name: faffter-noon-review
-description: "Default review slot via faff-graft: senior-engineer diff review for acceptance coverage, bugs, scope and human judgement; return a review verdict."
+description: "Review slot via faff-graft: senior-engineer diff review for acceptance coverage, bugs, scope and human judgement; return a review verdict."
 user-invocable: false
 context: fork
 background: false
@@ -9,7 +9,7 @@ judgement_seam: verdict-revert, verdict-build, finding-identity
 
 # faffter-noon-review
 
-Graft Step 9’s default `review` slot, after tests pass in both modes. Apply all five passes. Consult `faff contract review-verdict --describe` only for missing contract details.
+Graft Step 9’s optional `review` slot, after tests pass in both modes. Apply all five passes. Consult `faff contract review-verdict --describe` only for missing contract details.
 
 Return the verdict to graft. Never post it. Graft validates and logs each pass, owns fixes and parks, posts the final tracker comment and opens a PR only on `pass`.
 

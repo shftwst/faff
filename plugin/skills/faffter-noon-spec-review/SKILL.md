@@ -1,13 +1,13 @@
 ---
 name: faffter-noon-spec-review
-description: "Default L1-L3 spec_review slot: one architectural, infosec, methodology and QA checklist pass over a freshly rated spec; emit a founded spec-review verdict."
+description: "Single-pass spec_review slot: one architectural, infosec, methodology and QA checklist pass over a freshly rated spec; emit a founded spec-review verdict."
 judgement_seam: spec-verdict
 user-invocable: false
 ---
 
 # faffter-noon-spec-review
 
-Default L1-L3 `spec_review`: challenge approach, safety, scope and verifiability before code. Prep invokes it after rating and before Todo, validates and routes the verdict.
+Single-pass `spec_review`: challenge approach, safety, scope and verifiability before code. Prep invokes it after rating and before Todo, validates and routes the verdict.
 
 Walk selected lenses and emit a founded verdict. Apply kernel **Acceptance assessment** in QA; return the facts alongside the verdict. Scope conflicts and workflow-only DONE items need `revise`.
 

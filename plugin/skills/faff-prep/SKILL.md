@@ -8,7 +8,7 @@ judgement_seam: reconciliation, prep-architecture-trigger, park-reconsider-class
 
 > **Next step:** `/faff-graft ISSUE-XX` to start building
 
-Faff-prep is an **orchestrator**: it owns tracker lifecycle and codebase exploration, **always delegates spec production to the `spec` slot** (default `faffter-noon-spec`), gates the result and manages attachment. It never drafts the spec body.
+Faff-prep is an **orchestrator**: it owns tracker lifecycle and codebase exploration, **always delegates spec production to the `spec` slot**, gates the result and manages attachment. It never drafts the spec body.
 
 **Methodology lens.** When configured, append `## Methodology critique` after the spec body, before chaining gates (see **What Prep Produces**).
 
@@ -18,11 +18,11 @@ Faff-prep is an **orchestrator**: it owns tracker lifecycle and codebase explora
 
 ### Spec slot (always delegated)
 
-Delegate spec production to `slots.spec` (default `faffter-noon-spec`). Example override:
+Delegate spec production to `slots.spec`. Example override:
 
 ```yaml
 slots:
-  spec: superpowers:brainstorming   # optional override; unset → faffter-noon-spec
+  spec: superpowers:brainstorming   # optional override
 ```
 
 **Producer requirements:** return a final `confidence: high|medium|low`, use the gateway Spec-readiness decision markers, and meet the producer's quality bar (the default includes clean-context self-review). Prep gates on confidence; graft and beep-boop use the markers to distinguish closed decisions from punts. Producers unable to self-rate are interactive-only.

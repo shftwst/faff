@@ -1,13 +1,13 @@
 ---
 name: faffter-dark-spec-review
-description: "L4 spec_review slot: independent architectural, infosec, methodology and QA refuters; aggregate enabled lenses by majority/severity into the fixed verdict."
+description: "Spec review slot: independent architectural, infosec, methodology and QA refuters; aggregate enabled lenses by majority/severity into the fixed verdict."
 judgement_seam: refutation-spec, spec-judge-discrimination
 user-invocable: false
 ---
 
 # faffter-dark-spec-review
 
-The L4 lights-out `spec_review` occupant refutes the approach before build. Run each enabled lens independently. The recorder validates the aggregated verdict before prep routes it.
+The default `spec_review` occupant refutes the approach before build. Run each enabled lens independently. The recorder validates the aggregated verdict before prep routes it.
 
 > When standalone, Read the sibling `faff/references/kernel.md` (the shared kernel) first, then `faff/references/methodology.md` (the methodology lane it consumes) — together they hold the shared rules and the fixed contracts. This recap is non-normative; the gateway kernel wins.
 

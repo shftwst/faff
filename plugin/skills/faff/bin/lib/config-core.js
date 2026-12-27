@@ -16,17 +16,17 @@ const { deepMergeConfig, dig, findConfig, findOverlay, isInsideRoot, readBaseCon
 
 const DEFAULTS = {
   "slots.intake": "faffter-noon-intake",
-  "slots.spec": "faffter-noon-spec",
-  "slots.spec_review": "faffter-noon-spec-review",
+  "slots.spec": "faffter-dark-nlspec",
+  "slots.spec_review": "faffter-dark-spec-review",
   "slots.adr": "faffter-noon-adr",
   "slots.architecture": "faffter-noon-architecture",
   "slots.env": "faffter-noon-env-compose",
   "slots.env-code-interface": "faffter-noon-env-code-interface",
   "slots.evaluator": "faffter-noon-evaluate",
-  "slots.review": "faffter-noon-review",
+  "slots.review": "faffter-dark-adversarial-review",
   "slots.ship": "faffter-noon-ship",
-  "slots.concurrency": "faffter-noon-concurrency-sequential",
-  "slots.methodology": "faffter-noon-methodology-thematic",
+  "slots.concurrency": "faffter-dark-concurrency-parallel",
+  "slots.methodology": "faffter-dark-methodology-agile-delivery",
   "slots.routing_adaptor": "faffidavit-routing",
   "slots.rendering_adaptor": "faffidavit-rendering",
   // FAFF-191: the L4 PRD-admissibility slot — gap-filled (was documented in the gateway Slots

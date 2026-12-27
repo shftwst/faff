@@ -6,7 +6,7 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "44c9f7415fe831e92b523a4e5b7c28d00d05ce2800f9de3929f186a4d86a677a"
+    "tsconfig.json": "8ecb42b80d103400e16ea2eb51d7925c9cfeab9a932798e45d71bc22128003b6"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
@@ -51,8 +51,9 @@
     "bin/lib/judge-dispositions.ts": "e693efecbdd54dd88f0e5a08f106579474ae8b1131442b9a76d20d1d1ba5ab13",
     "bin/lib/land-assess-fix.ts": "d584c2c175a0ac7611b08ff0e73cbd83dd0729255317d856fc1341eeba55533c",
     "bin/lib/land-fix-attempt.ts": "e54b372aae76971d2b802947ede682d9a0a62890cebbce4bb67f593cccbe2038",
+    "bin/lib/land-record-plan.ts": "77fc8d452dcc3d2a59048961a3b2fea016e43fe5cd61db794f374130105dd730",
     "bin/lib/land-watch.ts": "28847c32635a3b58b8a91f0fc50282606ca19a389cf9f17b0e64804cdc5172b8",
-    "bin/lib/land.ts": "b4c79d62812ac0013ba6c774b720fa4448451b712b8828a66c154616e71f5fa5",
+    "bin/lib/land.ts": "4e203dc80b9cf33a59f9e64dca56ca73895b26f229d3d522c7babf068ba2fb04",
     "bin/lib/merge-authorize.ts": "497daa007ee3e59498bb0cdc348774dd6004e0627337ea0862e0c9b2a33f0702",
     "bin/lib/merge-delivery-receipt.ts": "b6b985076a709806c68801082dcf204524adde97e91fb62749b5859c756fc4da",
     "bin/lib/next-prep-queue.ts": "ef0a6e013664f5f492a2ff03e5baa8c8f921ed9515fd30eaa272710b5c7b3dfa",
@@ -146,8 +147,9 @@
     "bin/lib/judge-dispositions.js": "5dae168f0fb7e18d23a0092d045ff9927dca79556f1ffb0008b91ab0ac917316",
     "bin/lib/land-assess-fix.js": "7712efb23f3674c58c3dcc4779e8610f13b67217e85c27c14820e3d5d5428d80",
     "bin/lib/land-fix-attempt.js": "805071f0399ca6b2c317ba4e464d1be09c1caeab630e83f2d22d319cbfeba05f",
+    "bin/lib/land-record-plan.js": "6d6cb0fea199524674c19b799b01f04ea289a4580a1a1e78848fb36dede9e24d",
     "bin/lib/land-watch.js": "2d48e934e77a719a29a1807c8a52e679771cace75b80735364fb02bdb3a88ca5",
-    "bin/lib/land.js": "6722f3b6b1cc15cccdd58ca3555c59846604c950351ab96944cc7f340868226c",
+    "bin/lib/land.js": "a971e94d6aa16a0453dcc68c40feeac4b8162b20a9ca57cdecf68610666078b0",
     "bin/lib/merge-authorize.js": "7120635edddd4814f6a9045fb30bc1bc01902681d26c6220ca880dc9d1d988c5",
     "bin/lib/merge-delivery-receipt.js": "425b15c1cf49b359cb9f312a8d516cb20cee8ea772b7ff1f63a9a9918916018a",
     "bin/lib/next-prep-queue.js": "56303903bbac09c499dec5810dc69a2e99e9fb3f839c6c8c823e6af69d21937b",
@@ -202,5 +204,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "8f26c481dc9ea69ea687e32f377be26e09b4d782185ce76e01ad914601cf7531"
+  "output_digest": "3332e22cad49eb30711d209a416ab3d81ac9e23c3a0e6b38492c70b7d9594620"
 }

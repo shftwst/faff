@@ -57,29 +57,45 @@ class UsageCoverage(unittest.TestCase):
         self.assertIsNone(report.usage_coverage([dict(parent=None, usage={})], {"usage": PARENT})["session_input_matches"])
 
     def test_transcripts_stay_in_a_disposable_home_and_only_token_counters_survive(self):
+        key = "gateway-key-that-must-not-be-kept"
         for enabled in [False, True]:
             homes = []
+            keys = []
             def run(args, *, env, stdout, **kwargs):
                 homes.append(Path(env["CLAUDE_CONFIG_DIR"]))
+                keys.append(env.get("LOCAL_API_KEY"))
+                (out/"tracker.json").write_text("comment quoting " + key)
                 self.assertEqual("--no-session-persistence" in args, not enabled)
                 if enabled:
                     homes[0].mkdir()
                     (homes[0]/"private.jsonl").write_text("private transcript")
-                terminal = dict(type="result", subtype="success", usage=PARENT,
+                # The key straddles the cut to the last 4000 characters, so it must be removed before the cut.
+                terminal = dict(type="result", subtype="success", usage=PARENT, result=key + "b"*3990,
                                 modelUsage={"a": dict(MODEL, extra="private metadata")})
                 print(json.dumps(terminal), file=stdout, flush=True)
                 return waves.subprocess.CompletedProcess(args, 0)
 
             with self.subTest(enabled=enabled), tempfile.TemporaryDirectory() as temp, \
-                    patch("waves.fixture", return_value={"PATH":"/bin"}), patch("waves.git", return_value="abc"), \
+                    patch.dict(waves.os.environ, {"LOCAL_BASE_URL": "https://gateway.invalid", "LOCAL_API_KEY": key}), \
+                    patch("waves.fixture", return_value={"PATH":"/bin"}) as fixture, patch("waves.git", return_value="abc"), \
                     patch("waves.command", side_effect=[[], [{"id":"faff@faff","enabled":True,"installPath":temp}]]), \
                     patch("waves.digest", return_value="verified"), patch("waves.subprocess.run", side_effect=run), \
                     patch("wave_score.score", return_value={}), patch("wave_outcome.outcome", return_value={"pass":True}):
                 out = Path(temp)/"out"
-                self.assertEqual(waves.arm(Path(temp), out, "model", "sequential", run_metrics=enabled), 0)
+                review = {"host": "https://gateway.invalid/v1", "model": "example/review-model", "judge_model": "example/judge-model"}
+                self.assertEqual(waves.arm(Path(temp), out, "model", "sequential", review=review, run_metrics=enabled), 0)
+                fixture.assert_called_once_with(Path(temp), out, "sequential", review=review)
                 self.assertTrue(homes)
                 self.assertFalse(homes[0].exists())
+                self.assertEqual(keys, [key])
                 session = json.loads((out/"session.json").read_text())
                 self.assertEqual(session["model_usage"], {"a":MODEL})
-                self.assertTrue(json.loads((out/"invocation.json").read_text())["terminal"])
-                self.assertEqual(json.loads((out/"invocation.json").read_text())["run_metrics"], enabled)
+                self.assertEqual(session["result"], "[redacted]" + "b"*3990)
+                invocation = json.loads((out/"invocation.json").read_text())
+                self.assertTrue(invocation["terminal"])
+                self.assertEqual(invocation["run_metrics"], enabled)
+                self.assertEqual((invocation["review_model"], invocation["judge_model"]), ("example/review-model", "example/judge-model"))
+                self.assertEqual((invocation["secret_scrubbed"], invocation["secret_in_git"]), (["tracker.json"], False))
+                self.assertEqual((out/"tracker.json").read_text(), "comment quoting [redacted]")
+                kept = (out/"session.json").read_text() + (out/"invocation.json").read_text()
+                self.assertNotIn(key[-10:], kept)

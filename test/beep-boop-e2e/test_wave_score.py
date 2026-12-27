@@ -20,7 +20,8 @@ class WaveScoring(TestCase):
         self.addCleanup(self.temp.cleanup)
         self.arm = Path(self.temp.name)
         self.repo = self.arm / "repo"
-        self.env = fixture(Path(__file__).resolve().parents[2], self.arm)
+        self.env = fixture(Path(__file__).resolve().parents[2], self.arm, review={
+            "host": "https://gateway.invalid/v1", "model": "example/review-model", "judge_model": "example/judge-model"})
         self.run = self.repo / ".faff/runs/control-beep-boop"
         self.run.mkdir(parents=True)
         self.tracker = self.arm / "tracker.json"

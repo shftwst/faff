@@ -9,7 +9,16 @@ python3 test/beep-boop-e2e/waves.py sequential
 python3 test/beep-boop-e2e/waves.py parallel
 ```
 
-The fixture repo's `.faff/config.yaml` pins the five delivery skills the checks were written against: the thematic methodology, `faffter-noon-spec`, the single-pass spec and code reviewers, and the sequential executor (the parallel scenario uses the parallel executor). The factory defaults use adversarial reviewers, which need a review backend the fixture does not set up.
+The fixture repo's `.faff/config.yaml` keeps faff's default delivery skills and sets only the executor for the scenario. The default spec and code reviewers are adversarial and need backends on a local model gateway that answers OpenAI-style requests under `/v1`:
+
+- `LOCAL_BASE_URL` is the gateway address, without `/v1`.
+- `--review-model` names the model that reviews, and defaults to `LOCAL_MODEL`.
+- `--judge-model` names a different model for the spec and build judges, and defaults to `LOCAL_JUDGE_MODEL`. faff never lets a judge use a reviewer's backend.
+- `LOCAL_API_KEY` holds the gateway key. The config names this variable and never holds the key.
+
+The runner stops before it clones anything when one of these is missing. The config also gives each spec-review round 540 seconds, against faff's default of 300, because a local model is slower than a hosted one.
+
+Claude Code needs the key in its environment for the reviews, so the agent's commands can see it. After the run, the runner removes the key from every file in the run directory except git objects. It records the files it changed in `invocation.json`, and warns when the fixture repo's git history holds the key.
 
 The sequential fixture seeds four tickets. KIT-18 depends on KIT-17, and KIT-19 depends on a human-only decision. Building KIT-17 exposes a batch-normalization bug that should become KIT-21 and land during the same run. The parallel fixture adds three independent tickets and sets a cap of three grafts. The scorer checks the merged behaviour on Git objects, the prerequisite merge before dependent dispatch, the human block, and tracker claim overlap. Sequential expects one active claim and parallel expects two or three. Claim overlap measures implementation through handoff. It does not prove immediate slot refill, optimum wave membership, or continuous worker activity.
 

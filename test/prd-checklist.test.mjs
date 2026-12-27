@@ -10,6 +10,8 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
+import { parseChecklist, buildCoverage, PrdChecklistParseError } from "../plugin/skills/faff/bin/lib/prd-checklist.js";
+import { schemaCheck } from "../plugin/skills/faff/bin/lib/contract-engine.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..");
@@ -23,12 +25,6 @@ function tmpPrd(body) {
   writeFileSync(p, body);
   return { root, p };
 }
-
-test("--selftest passes", () => {
-  const r = run(["--selftest"]);
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /prd-checklist --selftest: ok/);
-});
 
 test("usage: missing path -> exit 2, usage diagnostic, no stdout block", () => {
   const r = run([]);
@@ -302,4 +298,105 @@ test("integration smoke: flipping one item to unchecked -> satisfied:false, non-
   assert.equal(v.satisfied, false);
   assert.ok(v.reason.length > 0);
   rmSync(root, { recursive: true, force: true });
+});
+
+// --- the pure core: parseChecklist and buildCoverage, called in process ---
+
+test("all checked -> 3 goals, none unchecked", () => {
+  const g = parseChecklist("- [x] a\n- [X] b\n* [x] c\n");
+  assert.equal(g.length, 3);
+  assert.ok(g.every((x) => x.checked));
+});
+
+test("mixed checked/unchecked labels preserved in order", () => {
+  const g = parseChecklist("- [x] a\n- [ ] b\n- [ ] c\n");
+  assert.equal(g.map((x) => x.label).join(","), "a,b,c");
+  assert.ok(g[0].checked);
+  assert.ok(!g[1].checked);
+  assert.ok(!g[2].checked);
+});
+
+test("nested task-list items are goals too (flattened)", () => {
+  const g = parseChecklist("- [x] top\n  - [ ] nested\n");
+  assert.equal(g.length, 2);
+  assert.equal(g[1].label, "nested");
+  assert.ok(!g[1].checked);
+});
+
+test("headers and plain bullets are not goals", () => {
+  const g = parseChecklist("# h\n- plain bullet\n- [x] real\n");
+  assert.equal(g.length, 1);
+  assert.equal(g[0].label, "real");
+});
+
+test("fenced (```) task-list examples are ignored", () => {
+  const g = parseChecklist("```\n- [ ] example\n```\n- [x] real\n");
+  assert.equal(g.length, 1);
+  assert.equal(g[0].label, "real");
+});
+
+test("fenced (~~~) task-list examples are ignored", () => {
+  const g = parseChecklist("~~~\n- [ ] example\n~~~\n- [x] real\n");
+  assert.equal(g.length, 1);
+  assert.equal(g[0].label, "real");
+});
+
+test("an unclosed fence at EOF raises a parse error (never silently drops goals below it)", () => {
+  assert.throws(() => parseChecklist("- [ ] before\n```\n- [ ] swallowed\n"), (e) => {
+    assert.ok(e instanceof PrdChecklistParseError);
+    assert.match(e.message, /unclosed fenced code block/);
+    return true;
+  });
+});
+
+test("malformed checkbox tokens are not goals", () => {
+  const g = parseChecklist("- [y] no\n- [] no\n-[ ] no\n- [x] real\n");
+  assert.equal(g.length, 1);
+  assert.equal(g[0].label, "real");
+});
+
+test("duplicate labels kept as distinct entries", () => {
+  const g = parseChecklist("- [ ] dup\n- [ ] dup\n");
+  assert.equal(g.length, 2);
+  assert.equal(g[0].label, "dup");
+  assert.equal(g[1].label, "dup");
+});
+
+test("empty label raises a parse error", () => {
+  assert.throws(() => parseChecklist("- [ ]\n"), PrdChecklistParseError);
+});
+
+test("whitespace-only label raises a parse error", () => {
+  assert.throws(() => parseChecklist("- [ ]   \n"), PrdChecklistParseError);
+});
+
+test("zero goals raises a parse error (empty file)", () => {
+  assert.throws(() => parseChecklist(""), PrdChecklistParseError);
+});
+
+test("zero goals raises a parse error (prose only)", () => {
+  assert.throws(() => parseChecklist("# h\nprose\n- plain\n"), PrdChecklistParseError);
+});
+
+test("all-checked -> satisfied true, empty reason, schema-conformant", () => {
+  const v = buildCoverage([{ checked: true, label: "a" }, { checked: true, label: "b" }]);
+  assert.equal(v.covered, true);
+  assert.equal(v.uncovered_goals.length, 0);
+  assert.equal(v.satisfied, true);
+  assert.equal(v.completion.all_met, true);
+  assert.equal(v.completion.unmet_or_unverified.length, 0);
+  assert.equal(v.reason, "");
+  assert.equal(v.measure.total_goals, 2);
+  assert.equal(v.measure.covered_goals, 2);
+  assert.equal(schemaCheck(v, "prd-coverage"), null);
+});
+
+test("mixed -> satisfied false, non-empty reason naming unchecked, schema-conformant", () => {
+  const v = buildCoverage([{ checked: true, label: "a" }, { checked: false, label: "b" }]);
+  assert.equal(v.satisfied, false);
+  assert.equal(v.completion.all_met, false);
+  assert.equal(v.completion.unmet_or_unverified.length, 1);
+  assert.equal(v.completion.unmet_or_unverified[0], "b");
+  assert.ok(v.reason.includes("b"));
+  assert.equal(schemaCheck(v, "prd-coverage"), null);
 });

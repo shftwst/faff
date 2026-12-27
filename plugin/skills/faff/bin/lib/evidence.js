@@ -1045,9 +1045,14 @@ function renderAcChecklistDocument(doc, issue) {
 
 const TERMINAL_ONLY_WRITER = "faff evidence write review-verdict --terminal-only";
 
+function reviewVerdictSummary(doc) {
+  // A pass (including a judge admission) can still carry open observations.
+  const resolved = doc.findings.filter((f) => ["fixed", "refuted", "accepted-risk"].includes(f.disposition));
+  return { signal: doc.signal, rounds_total: doc.rounds_total, findings_count: doc.findings.length, resolved_count: resolved.length };
+}
+
 function writeReviewVerdictFile(issueDir, doc) {
-  const written = writeEvidenceFile(issueDir, "review-verdict.json", doc);
-  return { written, summary: { signal: doc.signal, rounds_total: doc.rounds_total, findings_count: doc.findings.length } };
+  return { written: writeEvidenceFile(issueDir, "review-verdict.json", doc), summary: reviewVerdictSummary(doc) };
 }
 
 // anchoredTerminalReview(block) -> the v1 document for a review whose earlier rounds were not
@@ -1440,9 +1445,10 @@ function writeCollatedReviewVerdict(runDir, issue, secrets, mode) {
     // park or judgement, even when the last numbered round has not changed.
     const target = path.join(issueDir, "review-verdict.json");
     const existing = readLeafNoFollow(target);
-    if (existing.kind === "absent") return { written: writeExclusive(issueDir, "review-verdict.json", doc) };
+    const summary = reviewVerdictSummary(doc);
+    if (existing.kind === "absent") return { written: writeExclusive(issueDir, "review-verdict.json", doc), summary };
     if (existing.kind === "regular" && existing.bytes.equals(Buffer.from(JSON.stringify(doc, null, 2) + "\n"))) {
-      return { written: target };
+      return { written: target, summary };
     }
     throw new WriterFault("review-verdict.json already exists with different evidence");
   }

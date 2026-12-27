@@ -63,11 +63,12 @@ export function cmdGraftSettleReview(args: string[]): number {
         if (result.refused) return result;
         recorded = true;
         const terminal = signal === "pass" || signal === "needs-human";
-        if (terminal) {
-          const final = writeCollatedReviewVerdict(dir, issue, secrets, { recordedRound: round });
-          if (final.refused) return { ...final, warnings: result.warnings };
-        }
-        return { written: JSON.stringify({ signal, recorded_round: round, terminal }), warnings: result.warnings };
+        if (!terminal) return { written: JSON.stringify({ signal, recorded_round: round, terminal }), warnings: result.warnings };
+        const final = writeCollatedReviewVerdict(dir, issue, secrets, { recordedRound: round });
+        if (final.refused) return { ...final, warnings: result.warnings };
+        const { rounds_total, findings_count, resolved_count } = final.summary;
+        const receipt = { signal, recorded_round: round, terminal, rounds_total, findings_count, resolved_count };
+        return { written: JSON.stringify(receipt), warnings: result.warnings };
       }, { code: "SETTLEMENT_BUSY", label: "review settlement" });
     } catch (error) {
       if (error instanceof WriterFault || error instanceof SchemaUnavailable) throw error;

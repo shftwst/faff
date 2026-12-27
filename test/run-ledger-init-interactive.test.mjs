@@ -256,8 +256,8 @@ test("terminal-state matrix: a genuinely abandoned mid-build leaves owner.status
 });
 
 // --- FAFF-1024: the CLI `record-outcome --json` reporting path over a REAL multi-issue drain ---
-// (raised by adversarial review as an uncovered path — the pure-function selftest asserted the
-// drain-gated owner-flip, but not that the CLI's own --json/bare reporting surfaces the actual
+// (raised by adversarial review as an uncovered path — the pure-function tests in run-ledger.test.mjs
+// assert the drain-gated owner-flip, but not that the CLI's own --json/bare reporting surfaces the actual
 // resulting status rather than a stale hardcoded "done"). `init-interactive` only ever mints a
 // single-issue ledger, so a second admitted id is hand-appended post-mint — the CLI/lock path
 // itself is otherwise exercised exactly as beep-boop's L4 drain would.
@@ -354,13 +354,6 @@ test("CLI-guard: no live run present → mint proceeds (exit 0)", () => {
   const r = runCli(["run-ledger", "init-interactive", "--issue", "TEST-5", "--root", root, "--json"], { env: cleanEnv() });
   assert.equal(r.code, 0, r.stderr);
   rmSync(root, { recursive: true, force: true });
-});
-
-// --- The pure-core decision tables run in-process too (the CLI selftest). ---
-
-test("run-ledger --selftest passes (pure shape + guard + terminal-outcome + genesis chain)", () => {
-  const r = runCli(["run-ledger", "--selftest"], { env: cleanEnv() });
-  assert.equal(r.code, 0, r.stdout + r.stderr);
 });
 
 // FAFF-1444 — every mint records the UTC offset budget.until resolves in, beside started_at.

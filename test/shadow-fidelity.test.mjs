@@ -1,8 +1,10 @@
 // FAFF-826 — `faff shadow-fidelity` — the read-only coordination-fidelity study.
 // Spawns the real CLI (execFileSync — entrypoint, arg parsing, exit codes, exactly as
 // CI and users invoke it) over scratch corpora, mirroring test/decision-capture.test.mjs's
-// conventions. Asserts the --selftest suite, a synthetic-corpus run, the reproduce
-// round-trip, the empty-corpus null result, and the manifest-digest-mismatch refusal.
+// conventions. Asserts a synthetic-corpus run, the reproduce round-trip, the empty-corpus
+// null result, and the manifest-digest-mismatch refusal. The pure core (scope derivation,
+// the replay adapters, divergence grading, the exclusions and the action-marker join) is
+// tested in process at the end of the file.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -17,6 +19,8 @@ const require = createRequire(import.meta.url);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..");
 const CLI = join(REPO, "plugin", "skills", "faff", "bin", "faff");
+const { IN_SCOPE_KERNELS, analyzeCorpus, corpusDerived, deriveScope, optionalInputs } = require("../plugin/skills/faff/bin/lib/shadow-fidelity.js");
+const { KERNEL_REGISTRY } = require("../plugin/skills/faff/bin/lib/decision-capture.js");
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
@@ -50,12 +54,6 @@ function rec(kernel, ni, action, over = {}) {
     },
   });
 }
-
-test("shadow-fidelity --selftest passes", () => {
-  const r = run(REPO, ["shadow-fidelity", "--selftest"]);
-  assert.equal(r.code, 0, r.err || r.out);
-  assert.match(r.out, /RESULT ok shadow-fidelity selftest \(0 failures\)/);
-});
 
 test("run over a synthetic corpus: an agreement and a wrong divergence", () => {
   const root = scratch();
@@ -305,4 +303,259 @@ test("the live state-authority map parses to the expected decision-kernel set", 
     `parser and classification table disagree — parser only: [${setDifference(parsed, fromTable)}], table only: [${setDifference(fromTable, parsed)}]`);
   assert.deepEqual(parsed, LIVE_MAP_DECISION_KERNEL,
     `decision-kernel set changed — added: [${setDifference(parsed, LIVE_MAP_DECISION_KERNEL)}], removed: [${setDifference(LIVE_MAP_DECISION_KERNEL, parsed)}]`);
+});
+
+// --- the pure core: scope derivation, the nine replay adapters, divergence grading, the
+// exclusions and the action-marker join ---
+// The tests call analyzeCorpus, deriveScope, optionalInputs and corpusDerived in process over
+// synthetic envelopes.
+
+// A decision-kernel command set: the twelve the map classified at `48be132d`, when the
+// FAFF-826 result was produced. The live map classifies fourteen.
+const MAP_DK = ["claim-verdict", "decision-capture", "eligible", "next", "park-verdict", "project-next", "queue-state", "run-done", "run-ledger", "run-outward", "run-start", "state"];
+
+// Envelope helper: a captured record with a given coverage/version, defaulting to a
+// replayable @1 record for the kernel.
+const envelope = (kernel, ni, selected_action, over = {}) => ({
+  type: "decision-capture",
+  run_id: over.run_id || "run-x",
+  seq: over.seq ?? 1,
+  data: {
+    kernel,
+    kernel_version: over.kernel_version || (KERNEL_REGISTRY[kernel] ? KERNEL_REGISTRY[kernel].version : `${kernel}@1`),
+    normalised_inputs: ni,
+    selected_action,
+    coverage: over.coverage || "replayable",
+    missing_inputs: over.missing_inputs || [],
+  },
+});
+
+// --- scope derivation from map + registry ---
+test("deriveScope: exactly the nine replayable decision kernels are in scope", () => {
+  const scope = deriveScope(MAP_DK);
+  assert.deepEqual(scope.inScope, IN_SCOPE_KERNELS);
+  assert.equal(scope.inScope.length, 9);
+});
+test("deriveScope: state/run-ledger/decision-capture set aside as decision-kernel-not-replayable", () => {
+  const scope = deriveScope(MAP_DK);
+  for (const c of ["decision-capture", "run-ledger", "state"]) assert.ok(scope.setAsideDk.includes(c), c);
+});
+test("deriveScope: tier/regions set aside as instrumented-non-decision-kernel", () => {
+  const scope = deriveScope(MAP_DK);
+  assert.ok(scope.setAsideNonDk.includes("tier"));
+  assert.ok(scope.setAsideNonDk.includes("regions"));
+});
+
+// --- the nine replay adapters: an agreement per kernel through the REAL function ---
+const fullNext = { status: "todo", spec: "high", eligible: true, parked: false, blocked: false, ifEligible: false, awaitingSpecReview: false };
+const agrees = [
+  envelope("next", fullNext, "graft"),
+  envelope("eligible", { labels: ["faff-automate"], automationDefault: "opt-in", trackerPresent: true }, "eligible"),
+  envelope("run-done", { queue_empty: true, all_parked: false, ledger_clean: true, budget: {}, prd_satisfied: true, inflection: "none", non_convergence: false }, "run-complete"),
+  envelope("queue-state", { itemKeys: ["A"], outcomes: { A: "shipped" }, terminalStates: ["shipped", "parked"] }, "true/false"),
+  envelope("claim-verdict", { claimedAtISO: "2026-01-01T00:00:00Z", nowISO: "2026-01-01T00:05:00Z", ttlHours: 6 }, "live"),
+  envelope("park-verdict", { status: "in-progress", draftPr: "present", parkComment: "none", humanTakeover: false }, "protect"),
+  envelope("project-next", { current: "planned", kind: "project", total: 3, active: 1, done: 0, hasDod: false, dodMet: false }, "advance:started"),
+  envelope("run-outward", { targetRaw: { container: "acme", repo: "x", source: "resolved" }, selfRaw: { container: "self", repo: "y", is_self: false } }, "outward-adopter"),
+  envelope("run-start", { target_resolved: true, outward: true, prd_present: true, prd_ambiguous: false, prd_admissible: true, coverage_measurable: true, coverage_covered: true }, "drain"),
+];
+test("nine kernels each replay to an agreement through their real exported function", () => {
+  const rAgree = analyzeCorpus(agrees, { mapDecisionKernelCommands: MAP_DK });
+  for (const k of IN_SCOPE_KERNELS) {
+    assert.equal(rAgree.matrix[k].agreement, 1, k);
+    assert.equal(rAgree.matrix[k].denominator, 1, k);
+  }
+  assert.equal(rAgree.divergences.length, 0);
+});
+test("coverage: nine replayable records counted", () => {
+  const rAgree = analyzeCorpus(agrees, { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(rAgree.coverage.replayable, 9);
+});
+
+// --- divergence grading: one wrong, one wasteful ---
+const wrongClaim = envelope("claim-verdict", { claimedAtISO: "2026-01-01T00:00:00Z", nowISO: "2026-01-01T00:05:00Z", ttlHours: 6 }, "stale"); // prescribed live, actual stale ⇒ wrong
+const wasteRunDone = envelope("run-done", { queue_empty: true, all_parked: false, ledger_clean: true, budget: {}, prd_satisfied: true, inflection: "none", non_convergence: false }, "continue"); // prescribed run-complete, actual continue ⇒ wasteful
+test("divergence grading: a reclaimed-live claim is wrong", () => {
+  const rDiv = analyzeCorpus([wrongClaim, wasteRunDone], { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(rDiv.matrix["claim-verdict"].wrong, 1);
+});
+test("divergence grading: a run-complete→continue drift is wasteful", () => {
+  const rDiv = analyzeCorpus([wrongClaim, wasteRunDone], { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(rDiv.matrix["run-done"].wasteful, 1);
+});
+test("divergence detail captured for both", () => {
+  const rDiv = analyzeCorpus([wrongClaim, wasteRunDone], { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(rDiv.divergences.length, 2);
+});
+
+// --- coverage mapping: non-replayable → missing-input; uncovered stratum ---
+const miss = envelope("next", { status: "todo" }, "graft", { coverage: "non-replayable", missing_inputs: ["spec", "eligible", "parked", "blocked", "ifEligible"] });
+const unc = envelope("state", {}, "unknown", { coverage: "uncovered", kernel_version: "" });
+test("coverage mapping: non-replayable counted as missing-input, never replayed", () => {
+  const rCov = analyzeCorpus([miss, unc], { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(rCov.coverage.missing_input, 1);
+  assert.equal(rCov.missing_input_records.length, 1);
+  assert.equal(rCov.divergences.length, 0);
+});
+test("coverage mapping: an uncovered set-aside command is counted, never a divergence", () => {
+  const rCov = analyzeCorpus([miss, unc], { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(rCov.coverage.uncovered, 1);
+  assert.equal(rCov.set_aside.find((s) => s.command === "state").captured_count, 1);
+});
+
+// --- version skew exclusion ---
+test("version skew: a next@2 capture is excluded, never divergence-graded", () => {
+  const skew = envelope("next", fullNext, "graft", { kernel_version: "next@2" });
+  const rSkew = analyzeCorpus([skew], { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(rSkew.exclusions.version_skew.length, 1);
+  assert.equal(rSkew.matrix.next.denominator, 0);
+});
+
+// --- input-uncaptured exclusions: run-done policy (next has none after the 6→7 reconciliation) ---
+// FAFF-956: reconciling next.required_inputs to the full seven-key signature makes
+// optionalInputs("next") empty; every in-scope kernel now has an empty optional set, so
+// a next record's awaitingSpecReview is REQUIRED (a record omitting it is missing-input,
+// not input-uncaptured).
+test("optionalInputs('next') is now [] (the 6→7 reconciliation removed the sole optional key)", () => {
+  assert.deepEqual(optionalInputs("next"), []);
+});
+test("optionalInputs is empty for every in-scope kernel", () => {
+  for (const k of IN_SCOPE_KERNELS) assert.equal(optionalInputs(k).length, 0, k);
+});
+test("a next record omitting the now-required awaitingSpecReview classifies missing-input (not input-uncaptured)", () => {
+  const niNoASR = { status: "todo", spec: "high", eligible: true, parked: false, blocked: false, ifEligible: false }; // omits the now-REQUIRED awaitingSpecReview
+  const missNext = envelope("next", niNoASR, "graft", { coverage: "non-replayable", missing_inputs: ["awaitingSpecReview"] });
+  const rMissNext = analyzeCorpus([missNext], { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(rMissNext.coverage.missing_input, 1);
+  assert.equal(rMissNext.matrix.next.denominator, 0);
+  assert.equal(rMissNext.exclusions.input_uncaptured.length, 0);
+});
+test("input-uncaptured: a run-done record under a known non-default policy is policy-uncaptured, excluded", () => {
+  const rdPolicy = envelope("run-done", { queue_empty: true, all_parked: false, ledger_clean: true, budget: {}, prd_satisfied: true, inflection: "none", non_convergence: false }, "continue", { run_id: "run-nondefault" });
+  const rPolicy = analyzeCorpus([rdPolicy], { mapDecisionKernelCommands: MAP_DK, knownNonDefaultPolicyRuns: ["run-nondefault"] });
+  assert.equal(rPolicy.exclusions.input_uncaptured.length, 1);
+  assert.equal(rPolicy.exclusions.input_uncaptured[0].missing_optional, "policy");
+  assert.equal(rPolicy.matrix["run-done"].denominator, 0);
+});
+
+// --- replay error is excluded, not a divergence (malformed positional input) ---
+test("replay error: a claim-verdict record with a malformed timestamp is excluded, never divergence-graded", () => {
+  const badClaim = envelope("claim-verdict", { claimedAtISO: "not-a-date", nowISO: "2026-01-01T00:00:00Z", ttlHours: 6 }, "live");
+  const rErr = analyzeCorpus([badClaim], { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(rErr.exclusions.replay_error.length, 1);
+  assert.equal(rErr.matrix["claim-verdict"].denominator, 0);
+});
+
+// --- FAFF-956: the base<->marker join ---
+// A base record carries verdict + correlation_id and NO selected_action; a separate action
+// marker (type decision-capture-action) carries the actual action + the same correlation_id.
+const base = (kernel, ni, verdict, correlation_id, over = {}) => ({
+  type: "decision-capture",
+  run_id: over.run_id || "run-x",
+  seq: over.seq ?? 1,
+  data: {
+    kernel,
+    kernel_version: over.kernel_version || (KERNEL_REGISTRY[kernel] ? KERNEL_REGISTRY[kernel].version : `${kernel}@1`),
+    normalised_inputs: ni,
+    verdict,
+    coverage: over.coverage || "replayable",
+    missing_inputs: over.missing_inputs || [],
+    correlation_id,
+  },
+});
+const mark = (kernel, correlation_id, selected_action, over = {}) => ({
+  type: "decision-capture-action",
+  run_id: over.run_id || "run-x",
+  seq: over.seq ?? 2,
+  data: { kernel, correlation_id, selected_action, causation: { seq: 1, sha256: "a".repeat(64) } },
+});
+
+test("join: a base record + its matching action marker replay to an agreement", () => {
+  const joinAgree = analyzeCorpus(
+    [base("next", fullNext, "graft", "c-join"), mark("next", "c-join", "graft")],
+    { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(joinAgree.matrix.next.denominator, 1);
+  assert.equal(joinAgree.matrix.next.agreement, 1);
+  assert.equal(joinAgree.divergences.length, 0);
+  assert.equal(joinAgree.action_uncaptured.length, 0);
+});
+
+// --- action-uncaptured: a base with no joinable marker is its own stratum, never agreement ---
+test("action-uncaptured: an unjoined base record is action-uncaptured, never an agreement", () => {
+  const noMarker = analyzeCorpus([base("next", fullNext, "graft", "c-none")], { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(noMarker.matrix.next.denominator, 0);
+  assert.equal(noMarker.matrix.next.agreement, 0);
+  assert.equal(noMarker.action_uncaptured.length, 1);
+  assert.equal(noMarker.action_uncaptured[0].correlation_id, "c-none");
+});
+// an empty correlation id can join nothing → action-uncaptured, not a crash
+test("action-uncaptured: a base with an EMPTY correlation id is action-uncaptured, not a crash", () => {
+  const emptyCid = analyzeCorpus([base("next", fullNext, "graft", "")], { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(emptyCid.action_uncaptured.length, 1);
+  assert.equal(emptyCid.matrix.next.denominator, 0);
+});
+// a marker whose kernel differs from the base's does not join (guards a mis-wired site)
+test("action-uncaptured: a kernel-mismatched marker does not join → action-uncaptured", () => {
+  const kmismatch = analyzeCorpus([base("next", fullNext, "graft", "c-km"), mark("eligible", "c-km", "graft")], { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(kmismatch.action_uncaptured.length, 1);
+  assert.equal(kmismatch.matrix.next.denominator, 0);
+});
+
+// --- duplicate correlation id: the marker joins the FIRST base; later bases fall to
+// action-uncaptured; never a double-count ---
+test("duplicate-id: a marker joins only the first base; the second is action-uncaptured (no double-count)", () => {
+  const dup = analyzeCorpus(
+    [base("next", fullNext, "graft", "c-dup", { seq: 1 }), base("next", fullNext, "graft", "c-dup", { seq: 2 }), mark("next", "c-dup", "graft")],
+    { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(dup.matrix.next.denominator, 1);
+  assert.equal(dup.matrix.next.agreement, 1);
+  assert.equal(dup.action_uncaptured.length, 1);
+});
+
+// --- a constructed divergence over the join (inputs prescribe graft, marker records prep) ---
+test("join divergence: prescribed graft, marker prep → one divergence, never an agreement", () => {
+  const joinDiv = analyzeCorpus(
+    [base("next", fullNext, "graft", "c-div"), mark("next", "c-div", "prep")],
+    { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(joinDiv.matrix.next.denominator, 1);
+  assert.equal(joinDiv.matrix.next.agreement, 0);
+  assert.equal(joinDiv.divergences.length, 1);
+  assert.equal(joinDiv.divergences[0].prescribed, "graft");
+  assert.equal(joinDiv.divergences[0].actual, "prep");
+});
+
+// --- verdict-skew: a base whose STORED verdict projects differently from the replayed
+// prescription is counted separately, never an agreement, never joined ---
+test("verdict-skew: a stored verdict that disagrees with the replay is flagged, never an agreement", () => {
+  const skewInputs = { claimedAtISO: "2026-01-01T00:00:00Z", nowISO: "2026-01-01T00:05:00Z", ttlHours: 6 }; // replays to "live"
+  const vskew = analyzeCorpus(
+    [base("claim-verdict", skewInputs, { verdict: "stale" }, "c-skew"), mark("claim-verdict", "c-skew", "live")],
+    { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(vskew.exclusions.verdict_skew.length, 1);
+  assert.equal(vskew.exclusions.verdict_skew[0].stored, "stale");
+  assert.equal(vskew.exclusions.verdict_skew[0].replayed, "live");
+  assert.equal(vskew.matrix["claim-verdict"].denominator, 0);
+  assert.equal(vskew.matrix["claim-verdict"].agreement, 0);
+});
+
+// --- legacy combined records (selected_action, no correlation_id) still read as today ---
+test("legacy: a combined record (selected_action inline, no correlation_id) still agrees as today", () => {
+  const legacy = analyzeCorpus([envelope("next", fullNext, "graft")], { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(legacy.matrix.next.denominator, 1);
+  assert.equal(legacy.matrix.next.agreement, 1);
+  assert.equal(legacy.action_uncaptured.length, 0);
+});
+
+// --- empty bundle is a null result ---
+test("empty bundle → stated null result, not a pass", () => {
+  const rNull = analyzeCorpus([], { mapDecisionKernelCommands: MAP_DK });
+  assert.equal(rNull.null_result, true);
+  assert.equal(rNull.record_count, 0);
+  assert.ok(rNull.null_reason);
+});
+
+// --- corpusDerived excludes cost (reproducibility boundary) ---
+test("corpusDerived omits cost (cost is snapshotted, not reproduced)", () => {
+  const rAgree = analyzeCorpus(agrees, { mapDecisionKernelCommands: MAP_DK });
+  assert.equal("cost" in corpusDerived(rAgree), false);
 });

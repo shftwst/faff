@@ -117,7 +117,7 @@ test("A1: install-health warning first when doctor reports unclean; absent when 
   assert.match(lines(withNote)[1], /^⚠ INSTALL-HEALTH/);
 });
 
-test("A2/A5: methodology line and findings only when configured", () => {
+test("A2/A5: methodology line and findings only when the dependency names a lens", () => {
   const fx = buildRun({});
   const on = render(fx, F({ methodology_findings: { findings: ["re-ordered 2 groups"], prd_distance: "0 matches" } }), { methodology: () => "lens-x" });
   assert.equal(lines(on)[0], "Methodology: lens-x");
@@ -125,6 +125,30 @@ test("A2/A5: methodology line and findings only when configured", () => {
   assert.ok(on.includes("- re-ordered 2 groups _(reported)_"));
   const off = render(fx, F({ methodology_findings: { findings: ["x"] } }));
   assert.ok(!off.includes("Methodology"));
+});
+
+test("A2/A5: the real methodology dependency names the resolved lens and leaves out the thematic lens", () => {
+  const lens = (config) => rs.realDeps().methodology(buildRun({ config }).root);
+  assert.equal(lens(""), "faffter-dark-methodology-agile-delivery");
+  assert.equal(lens("slots:\n  spec: faffter-noon-spec\n"), "faffter-dark-methodology-agile-delivery");
+  assert.equal(lens("slots:\n  methodology:\n"), "faffter-dark-methodology-agile-delivery");
+  assert.equal(lens("slots:\n  methodology: faffter-dark-methodology-agile-delivery\n"), "faffter-dark-methodology-agile-delivery");
+  assert.equal(lens("slots:\n  methodology: example-methodology\n"), "example-methodology");
+  assert.equal(lens("slots:\n  methodology: faffter-noon-methodology-thematic\n"), null);
+  assert.equal(lens("slots:\n  methodology: 42\n"), null);
+  assert.equal(lens("slots:\n  methodology: \"\"\n"), null);
+});
+
+test("A2/A5: with the real dependency, an unset slot shows the agile banner and the thematic lens shows none", () => {
+  const show = (config) => {
+    const fx = buildReference();
+    writeFileSync(join(fx.root, ".faffrc.yaml"), config);
+    return rs.renderRunSummary({ runDir: fx.runDir, factsPath: fx.factsPath, root: fx.root, sessionId: null }, { ...rs.realDeps(), ghJson: referenceGh, doctor: CLEAN_DOCTOR });
+  };
+  const unset = show("");
+  assert.equal(lines(unset)[0], "Methodology: faffter-dark-methodology-agile-delivery");
+  assert.ok(unset.includes("## Methodology findings _(reported)_"));
+  assert.ok(!show("slots:\n  methodology: faffter-noon-methodology-thematic\n").includes("Methodology"));
 });
 
 test("A3: header — mode, duration, sentry count and max, waves, stop reason; unreadable events marked", () => {

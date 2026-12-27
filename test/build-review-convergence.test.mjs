@@ -7,11 +7,11 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCli } from "./helpers/run-cli.mjs";
+import { BUILD_REVIEW_CONVERGENCE_CASES } from "./helpers/build-review-convergence-cases.mjs";
 import {
-  BUILD_REVIEW_CONVERGENCE_CASES,
+  cmdBuildReviewConvergence,
   computeConvergence,
   standingCriticalCount,
-  buildReviewConvergenceSelftest,
 } from "../plugin/skills/faff/bin/lib/build-review-convergence.js";
 
 function mkFindings(n, prefix = "f") {
@@ -64,10 +64,100 @@ test("standingCriticalCount: the deduped standing-critical finding_id count", ()
   assert.equal(standingCriticalCount(undefined), 0);
 });
 
-// --- in-process selftest ------------------------------------------------------------------
+// --- Comparator table: one test per row and field -----------------------------------------
 
-test("in-process selftest passes", () => {
-  assert.equal(buildReviewConvergenceSelftest(), 0);
+// Each row is four tests: one for each flag the row states (converging, strictly_decreasing and
+// no_new_finding) and one for the invariant that converging equals strictly_decreasing and
+// no_new_finding together. The em dash in a row's name is written as "; " in the test name.
+for (const [name, rounds, wantConverging, wantSD, wantNNF] of BUILD_REVIEW_CONVERGENCE_CASES) {
+  const label = name.replaceAll(" \u2014 ", "; ");
+
+  test(`${label} (converging)`, () => {
+    assert.equal(computeConvergence(rounds).converging, wantConverging);
+  });
+
+  test(`${label} (strictly_decreasing)`, () => {
+    assert.equal(computeConvergence(rounds).strictly_decreasing, wantSD);
+  });
+
+  test(`${label} (no_new_finding)`, () => {
+    assert.equal(computeConvergence(rounds).no_new_finding, wantNNF);
+  });
+
+  test(`${label} (converging == SD && NNF)`, () => {
+    const res = computeConvergence(rounds);
+    assert.ok(res.converging === (res.strictly_decreasing && res.no_new_finding));
+  });
+}
+
+// --- standingCriticalCount: a repeated finding_id counts once ---------------------------------
+
+test("standingCriticalCount is the deduped finding_id count", () => {
+  assert.equal(standingCriticalCount([{ finding_id: "a", severity: "critical" }, { finding_id: "a", severity: "critical" }, { finding_id: "b", severity: "major" }]), 1);
+});
+
+// --- cmdBuildReviewConvergence called in-process ------------------------------------------
+
+function runInProcess(args) {
+  const origLog = console.log;
+  let stdout = "";
+  console.log = (s) => { stdout += String(s) + "\n"; };
+  try {
+    const code = cmdBuildReviewConvergence(args);
+    return { code, stdout };
+  } finally {
+    console.log = origLog;
+  }
+}
+
+function tmpDir(t) {
+  const dir = mkdtempSync(join(tmpdir(), "faff-build-review-convergence-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+// Round records 3, 2, 1 critical findings: the count falls every round and no new finding_id appears.
+function writeConvergingRounds(dir) {
+  writeFileSync(join(dir, "round-1.json"), JSON.stringify({ signal: "needs-human", findings: mkFindings(3) }));
+  writeFileSync(join(dir, "round-2.json"), JSON.stringify({ signal: "needs-human", findings: mkFindings(2) }));
+  writeFileSync(join(dir, "round-3.json"), JSON.stringify({ signal: "needs-human", findings: mkFindings(1) }));
+}
+
+test("CLI: reads+orders round-<n>.json, exit 0", (t) => {
+  const dir = tmpDir(t);
+  writeConvergingRounds(dir);
+  assert.equal(runInProcess(["--dir", dir]).code, 0);
+});
+
+test("CLI: converging true for 3→2→1 no-new-finding", (t) => {
+  const dir = tmpDir(t);
+  writeConvergingRounds(dir);
+  const parsed = JSON.parse(runInProcess(["--dir", dir]).stdout);
+  assert.equal(parsed.converging, true);
+  assert.equal(parsed.strictly_decreasing, true);
+  assert.equal(parsed.no_new_finding, true);
+});
+
+test("CLI: totals in round order", (t) => {
+  const dir = tmpDir(t);
+  writeConvergingRounds(dir);
+  const parsed = JSON.parse(runInProcess(["--dir", dir]).stdout);
+  assert.equal(JSON.stringify(parsed.totals), JSON.stringify([3, 2, 1]));
+});
+
+test("CLI: unreadable --dir degrades to converging:false, exit 0", (t) => {
+  const dir = tmpDir(t);
+  writeConvergingRounds(dir);
+  const r = runInProcess(["--dir", join(dir, "does-not-exist")]);
+  assert.equal(r.code, 0);
+  assert.equal(JSON.parse(r.stdout).converging, false);
+});
+
+test("CLI: malformed round record exits 2 (fail-loud)", (t) => {
+  const dir = tmpDir(t);
+  writeConvergingRounds(dir);
+  writeFileSync(join(dir, "round-4.json"), "not json at all");
+  assert.equal(runInProcess(["--dir", dir]).code, 2);
 });
 
 // --- CLI subcommand -------------------------------------------------------------------------
@@ -132,12 +222,6 @@ test("faff build-review-convergence: missing --dir exits 2, usage on stderr", ()
   const r = runCli(["build-review-convergence"]);
   assert.equal(r.code, 2);
   assert.match(r.stderr, /usage: faff build-review-convergence/);
-});
-
-test("faff build-review-convergence --selftest exits 0 and reports PASS", () => {
-  const r = runCli(["build-review-convergence", "--selftest"]);
-  assert.equal(r.code, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /RESULT: PASS/);
 });
 
 // --- FAFF-1276: ids resolve over every round; --window-start only narrows the comparison -------

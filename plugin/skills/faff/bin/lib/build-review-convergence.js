@@ -27,8 +27,6 @@
 
 "use strict";
 
-const fs = require("node:fs");
-const path = require("node:path");
 const { parseArgs, usageError } = require("./argv");
 const { roundFilesInDir } = require("./spec-review-convergence");
 const { readRoundRecord } = require("./spec-review-churn");
@@ -116,133 +114,15 @@ function computeConvergence(rounds, windowStart = 1, roundNumbers = null) {
   return { converging, totals, strictly_decreasing, no_new_finding, new_finding_ids_by_step, reason };
 }
 
-// ---------------------------------------------------------------------------
-// Fixture cases for the pure comparator — exercised both by --selftest and by
-// test/build-review-convergence.test.mjs directly.
-// [name, rounds, wantConverging, wantStrictlyDecreasing, wantNoNewFinding]
-// ---------------------------------------------------------------------------
-function mkFindings(n, prefix = "f") {
-  const arr = [];
-  for (let i = 0; i < n; i++) arr.push({ finding_id: `${prefix}${i}.js::t`, severity: "critical" });
-  return arr;
-}
-
-const BUILD_REVIEW_CONVERGENCE_CASES = [
-  [
-    "strictly converging 3→2→1, no new finding — converging",
-    [
-      { signal: "needs-human", findings: mkFindings(3) },
-      { signal: "needs-human", findings: mkFindings(2) },
-      { signal: "needs-human", findings: mkFindings(1) },
-    ],
-    true,
-    true,
-    true,
-  ],
-  [
-    "flat count 2→2→1 — not strictly decreasing, parks",
-    [
-      { signal: "needs-human", findings: mkFindings(2) },
-      { signal: "needs-human", findings: mkFindings(2) },
-      { signal: "needs-human", findings: mkFindings(1) },
-    ],
-    false,
-    false,
-    true,
-  ],
-  [
-    "a new finding_id appears at a step (count still falls) — not converging",
-    [
-      { signal: "needs-human", findings: mkFindings(3) },
-      { signal: "needs-human", findings: [{ finding_id: "f0.js::t", severity: "critical" }, { finding_id: "new.js::u", severity: "critical" }] },
-    ],
-    false,
-    true,
-    false,
-  ],
-  [
-    "single round (<2) — defensive converging:false",
-    [{ signal: "needs-human", findings: mkFindings(2) }],
-    false,
-    false,
-    true,
-  ],
-  [
-    "verdict-agnostic: mixed signals, converging on standing-critical count alone",
-    [
-      { signal: "fail", findings: mkFindings(3) },
-      { signal: "needs-human", findings: mkFindings(2) },
-      { signal: "needs-human", findings: mkFindings(1) },
-    ],
-    true,
-    true,
-    true,
-  ],
-];
-
-function buildReviewConvergenceSelftest() {
-  let fail = 0;
-  const ok = (name, cond) => { if (!cond) { console.log(`FAIL ${name}`); fail++; } else console.log(`ok   ${name}`); };
-
-  for (const [name, rounds, wantConverging, wantSD, wantNNF] of BUILD_REVIEW_CONVERGENCE_CASES) {
-    const res = computeConvergence(rounds);
-    ok(`${name} (converging)`, res.converging === wantConverging);
-    ok(`${name} (strictly_decreasing)`, res.strictly_decreasing === wantSD);
-    ok(`${name} (no_new_finding)`, res.no_new_finding === wantNNF);
-    ok(`${name} (converging == SD && NNF)`, res.converging === (res.strictly_decreasing && res.no_new_finding));
-  }
-
-  ok("standingCriticalCount is the deduped finding_id count", standingCriticalCount([{ finding_id: "a", severity: "critical" }, { finding_id: "a", severity: "critical" }, { finding_id: "b", severity: "major" }]) === 1);
-
-  const os = require("node:os");
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-build-review-convergence-"));
-  try {
-    fs.writeFileSync(path.join(tmp, "round-1.json"), JSON.stringify({ signal: "needs-human", findings: mkFindings(3) }));
-    fs.writeFileSync(path.join(tmp, "round-2.json"), JSON.stringify({ signal: "needs-human", findings: mkFindings(2) }));
-    fs.writeFileSync(path.join(tmp, "round-3.json"), JSON.stringify({ signal: "needs-human", findings: mkFindings(1) }));
-
-    const cliOk = runBuildReviewConvergenceForSelftest(["--dir", tmp]);
-    const parsed = JSON.parse(cliOk.stdout);
-    ok("CLI: reads+orders round-<n>.json, exit 0", cliOk.code === 0);
-    ok("CLI: converging true for 3→2→1 no-new-finding", parsed.converging === true && parsed.strictly_decreasing === true && parsed.no_new_finding === true);
-    ok("CLI: totals in round order", JSON.stringify(parsed.totals) === JSON.stringify([3, 2, 1]));
-
-    const cliMissing = runBuildReviewConvergenceForSelftest(["--dir", path.join(tmp, "does-not-exist")]);
-    ok("CLI: unreadable --dir degrades to converging:false, exit 0", cliMissing.code === 0 && JSON.parse(cliMissing.stdout).converging === false);
-
-    fs.writeFileSync(path.join(tmp, "round-4.json"), "not json at all");
-    const cliBad = runBuildReviewConvergenceForSelftest(["--dir", tmp]);
-    ok("CLI: malformed round record exits 2 (fail-loud)", cliBad.code === 2);
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (build-review-convergence resolver, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-function runBuildReviewConvergenceForSelftest(args) {
-  const origLog = console.log;
-  let stdout = "";
-  console.log = (s) => { stdout += String(s) + "\n"; };
-  try {
-    const code = cmdBuildReviewConvergence(args);
-    return { code, stdout };
-  } finally {
-    console.log = origLog;
-  }
-}
-
 // `faff build-review-convergence --dir <build-review-dir> [--window-start N]` — reads every
 // round-<n>.json in DIR, orders by <n>, computes a BuildReviewConvergenceResult, prints it as
 // JSON to stdout, exit 0. A missing/unreadable directory degrades to `converging:false`
 // (fail-safe = do not yield = park). A malformed round record is fail-loud (exit 2).
 // `--window-start N` bounds the comparison to `[N .. max]` (an integer >= 1, else usage error).
-const BUILD_REVIEW_CONVERGENCE_SPEC = { flags: { "--selftest": { arity: 0 }, "--dir": { arity: 1 }, "--window-start": { arity: 1 } } };
+const BUILD_REVIEW_CONVERGENCE_SPEC = { flags: { "--dir": { arity: 1 }, "--window-start": { arity: 1 } } };
 const BUILD_REVIEW_CONVERGENCE_USAGE = "usage: faff build-review-convergence --dir <build-review-dir> [--window-start N]";
 
 function cmdBuildReviewConvergence(args) {
-  if (args.includes("--selftest")) return buildReviewConvergenceSelftest();
   const { values, errors } = parseArgs(args, BUILD_REVIEW_CONVERGENCE_SPEC);
   if (errors.length) return usageError(errors, BUILD_REVIEW_CONVERGENCE_USAGE);
   if (values["--dir"] == null) {
@@ -290,9 +170,7 @@ function cmdBuildReviewConvergence(args) {
 }
 
 module.exports = {
-  BUILD_REVIEW_CONVERGENCE_CASES,
   cmdBuildReviewConvergence,
   computeConvergence,
   standingCriticalCount,
-  buildReviewConvergenceSelftest,
 };

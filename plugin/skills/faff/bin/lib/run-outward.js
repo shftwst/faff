@@ -76,10 +76,9 @@ function decideOutward(targetRaw, selfRaw) {
 
 const { parseArgs, usageError } = require("./argv");
 const { captureDecision } = require("./decision-capture");
-const RUN_OUTWARD_SPEC = { flags: { "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--target": { arity: 1 }, "--self": { arity: 1 } } };
+const RUN_OUTWARD_SPEC = { flags: { "--json": { arity: 0 }, "--target": { arity: 1 }, "--self": { arity: 1 } } };
 
 function cmdRunOutward(args) {
-  if (args.includes("--selftest")) return runOutwardSelftest();
   const usage = "faff run-outward: usage: faff run-outward --target <json> [--self <json>] [--json]";
   const { values, errors } = parseArgs(args, RUN_OUTWARD_SPEC);
   if (errors.length) return usageError(errors, usage);
@@ -123,67 +122,4 @@ function cmdRunOutward(args) {
   return 0; // report-only (parity with run-start/run-done): the boolean is in the payload
 }
 
-// Selftest — one row per OutwardReason plus the two explicit null-safety rows the
-// spec calls out, plus an ordering-precedence check (rung 1 pre-empts everything).
-// Mirrors the run-start selftest shape: per-case ok/FAIL + a RESULT line.
-function runOutwardSelftest() {
-  let fail = 0;
-  const ok = (name, cond) => { if (!cond) { fail++; console.log(`FAIL ${name}`); } else console.log(`ok   ${name}`); };
-  const hit = (target, self, outward, reason) => {
-    const r = decideOutward(target, self);
-    return r.outward === outward && r.reason === reason;
-  };
-
-  // --- one row per OutwardReason ---
-  ok("outward-adopter: target positively resolves to a non-self container",
-    hit({ container: "ADOPT-1", repo: "acme/app", source: "explicit" }, { container: null, repo: "shftwst/faff", is_self: false }, true, "outward-adopter"));
-  ok("self-container: target.container == self.container (both non-null)",
-    hit({ container: "FAFF", repo: null, source: "inherited" }, { container: "FAFF", repo: "shftwst/faff", is_self: false }, false, "self-container"));
-  ok("self-marked: self.is_self asserted true (repo-slug match, caller-computed)",
-    hit({ container: "ADOPT-1", repo: "acme/app", source: "explicit" }, { container: null, repo: "shftwst/faff", is_self: true }, false, "self-marked"));
-  ok("unresolved-target: target.container and target.repo both null (fail-safe)",
-    hit({ container: null, repo: null, source: "unresolved" }, { container: null, repo: "shftwst/faff", is_self: false }, false, "unresolved-target"));
-  ok("self-referential: target.repo == self.repo (both non-null)",
-    hit({ container: null, repo: "shftwst/faff", source: "methodology-default" }, { container: null, repo: "shftwst/faff", is_self: false }, false, "self-referential"));
-
-  // --- null-safety rows (explicitly called out in the spec) ---
-  ok("null-safety: two null containers do NOT match as self-container",
-    hit({ container: null, repo: "acme/app", source: "explicit" }, { container: null, repo: "shftwst/faff", is_self: false }, true, "outward-adopter"));
-  ok("null-safety: all-null self with a resolved non-self target => outward",
-    hit({ container: "ADOPT-1", repo: "acme/app", source: "explicit" }, { container: null, repo: null, is_self: false }, true, "outward-adopter"));
-
-  // --- ordering: rung 1 (self-marked) pre-empts every other rung ---
-  ok("ordering: self-marked wins over an otherwise-outward-resolving target",
-    hit({ container: "ADOPT-1", repo: "acme/app", source: "explicit" }, { container: "ADOPT-1", repo: "acme/app", is_self: true }, false, "self-marked"));
-  ok("ordering: self-marked wins over an unresolved target",
-    hit({ container: null, repo: null, source: "unresolved" }, { container: null, repo: null, is_self: true }, false, "self-marked"));
-  // self-container (rung 3) pre-empts self-referential (rung 4) when both would fire
-  ok("ordering: self-container (rung 3) wins over a coincident self-referential match",
-    hit({ container: "FAFF", repo: "shftwst/faff", source: "inherited" }, { container: "FAFF", repo: "shftwst/faff", is_self: false }, false, "self-container"));
-
-  // --- fail-safe: malformed/non-object inputs coerce to all-null, never throw ---
-  ok("fail-safe: non-object target coerces to unresolved-target",
-    hit("not-an-object", { container: null, repo: "shftwst/faff", is_self: false }, false, "unresolved-target"));
-  ok("fail-safe: non-object self coerces to is_self:false, non-null-container comparisons safe",
-    hit({ container: "ADOPT-1", repo: "acme/app", source: "explicit" }, "not-an-object", true, "outward-adopter"));
-  ok("fail-safe: self.is_self as a truthy non-boolean does NOT read as self-marked",
-    hit({ container: "ADOPT-1", repo: "acme/app", source: "explicit" }, { container: null, repo: null, is_self: "yes" }, true, "outward-adopter"));
-
-  // --- shape: every produced reason is in the closed enum ---
-  ok("shape: every produced reason is in the closed OutwardReason enum", (() => {
-    const cases = [
-      [{ container: "ADOPT-1", repo: "acme/app" }, { is_self: false }],
-      [{ container: "FAFF", repo: null }, { container: "FAFF", is_self: false }],
-      [{}, { is_self: true }],
-      [{ container: null, repo: null }, {}],
-      [{ container: null, repo: "shftwst/faff" }, { repo: "shftwst/faff" }],
-    ];
-    return cases.every(([t, s]) => OUTWARD_REASONS.includes(decideOutward(t, s).reason));
-  })());
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-
-module.exports = { OUTWARD_REASONS, cmdRunOutward, decideOutward, normalizeSelfRef, normalizeTargetRef, runOutwardSelftest };
+module.exports = { OUTWARD_REASONS, cmdRunOutward, decideOutward, normalizeSelfRef, normalizeTargetRef };

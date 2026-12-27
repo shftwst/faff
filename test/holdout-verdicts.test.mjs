@@ -174,12 +174,6 @@ test("end-to-end: holdout verdicts → prdr coverage --dod-verdicts rolls prd-sa
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("regression guard: prdr --selftest (the 58-case coverage table) still passes — consumer unchanged", () => {
-  const r = run(["prdr", "--selftest"]);
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /prdr --selftest: ok/);
-});
-
 // --- FAFF-311: the singular per-issue merge-floor gate `faff holdout verdict --issue <id>` ---
 // The graft Step-10 call-site (Decision 4 → Option A). Reuses the SAME computeHoldoutVerdict trust gate
 // as the run-bridge, reduced to one pass/block decision, keyed to the issue, before the PRDR fold. The

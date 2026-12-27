@@ -3,9 +3,9 @@
 // Integration smoke over the real CLI seam: `faff queue-state new-key` mints a
 // stable gitkey, and `faff queue-state derive` diffs the union of emitted
 // item-keys (intake markers + spec-store filenames) against a run-ledger's
-// outcomes by exact match. The pure classifier + mint-format table lives in
-// `faff queue-state --selftest` (run in CI); this proves the real filesystem
-// wiring (glob + marker regex + ledger read) end-to-end.
+// outcomes by exact match. The pure classifier, mint-format and collector cases
+// call the module directly; the CLI tests prove the real filesystem wiring
+// (glob + marker regex + ledger read) end-to-end.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,6 +14,14 @@ import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {
+  GITKEY_RE,
+  collectIntakeKeys,
+  collectItemKeys,
+  deriveQueueState,
+  mintKey,
+  readOutcomes,
+} from "../plugin/skills/faff/bin/lib/queue-state.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const faffBin = path.join(repoRoot, "plugin", "skills", "faff", "bin", "faff");
@@ -31,10 +39,200 @@ function mkRepo() {
   return root;
 }
 
-test("queue-state --selftest passes (the pure classifier + mint table)", () => {
-  const r = faff(["queue-state", "--selftest"]);
-  assert.equal(r.code, 0);
-  assert.match(r.stdout, /RESULT: PASS/);
+const TERM = ["shipped", "pr-open", "parked", "errored", "routed-out", "unreached-budget"];
+const derive = (itemKeys, outcomes) => deriveQueueState({ itemKeys, outcomes, terminalStates: TERM });
+const mintOnFixedDay = () => mintKey(new Date("2026-07-19T00:00:00Z"));
+
+const KEY = "gk-20260719-abc123";
+const SPEC_KEY = "gk-20260719-def456";
+const ROADMAP = `- [ ] Build the auth module <!-- gitkey:${KEY} -->\n`;
+const ROADMAP_REWORDED = `- [ ] Build the login + auth module (revised) <!-- gitkey:${KEY} -->\n`;
+
+function mkTmp(t) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-queue-state-test-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  return tmp;
+}
+
+function mkRepoFor(t) {
+  const root = mkRepo();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+function mkRunDir(t, name, ledgerText) {
+  const runDir = path.join(mkTmp(t), name);
+  fs.mkdirSync(runDir, { recursive: true });
+  if (ledgerText !== undefined) fs.writeFileSync(path.join(runDir, "run-ledger.json"), ledgerText, "utf8");
+  return runDir;
+}
+
+// A pasted `<!-- gitkey:shipped -->` must never exact-match a ledger outcome string, and a
+// stray README.md must never inflate the set.
+function seedNoisyRepo(root) {
+  fs.writeFileSync(path.join(root, ".faff", "intake", "roadmap.md"), ROADMAP_REWORDED, "utf8");
+  fs.writeFileSync(path.join(root, ".faff", "specs", `${SPEC_KEY}.md`), "# spec\n", "utf8");
+  fs.writeFileSync(path.join(root, ".faff", "intake", "injected.md"), "- [ ] x <!-- gitkey:shipped -->\n", "utf8");
+  fs.writeFileSync(path.join(root, ".faff", "specs", "README.md"), "# not a gitkey\n", "utf8");
+}
+
+test("mint: matches gk-<YYYYMMDD>-<6 base36> shape", () => {
+  assert.ok(GITKEY_RE.test(mintOnFixedDay()));
+});
+
+test("mint: embeds the UTC date segment", () => {
+  assert.ok(mintOnFixedDay().startsWith("gk-20260719-"));
+});
+
+test("mint: two successive calls differ", () => {
+  const k1 = mintOnFixedDay();
+  const k2 = mintOnFixedDay();
+  assert.notEqual(k1, k2);
+});
+
+test("mint: filesystem-safe (usable verbatim as a .md filename)", () => {
+  const k1 = mintOnFixedDay();
+  assert.match(k1, /^[a-z0-9-]+$/);
+  assert.ok(!k1.includes("/"));
+});
+
+test("drained: every item terminal, >=1 shipped -> queue_empty true", () => {
+  const r = derive(["a", "b"], { a: "shipped", b: "parked" });
+  assert.equal(r.queue_empty, true);
+  assert.equal(r.all_parked, false);
+  assert.equal(r.reason, "drained");
+});
+
+test("all-parked: every item terminal, all parked -> all_parked true, queue_empty false", () => {
+  const r = derive(["a", "b"], { a: "parked", b: "parked" });
+  assert.equal(r.queue_empty, false);
+  assert.equal(r.all_parked, true);
+  assert.equal(r.reason, "all-parked");
+});
+
+test("mixed-terminal: one non-parked terminal among several -> drained", () => {
+  const r = derive(["a", "b", "c"], { a: "shipped", b: "parked", c: "errored" });
+  assert.equal(r.queue_empty, true);
+  assert.equal(r.reason, "drained");
+});
+
+test("one-pending: an item absent from outcomes -> queue_empty false, named in items_pending", () => {
+  const r = derive(["a", "b"], { a: "shipped" });
+  assert.equal(r.queue_empty, false);
+  assert.equal(r.all_parked, false);
+  assert.ok(r.items_pending.includes("b"));
+  assert.equal(r.reason, "work-remaining");
+});
+
+test("one-pending: an item present with a NON-terminal value -> still pending (fail-safe)", () => {
+  const r = derive(["a"], { a: "in-progress" });
+  assert.equal(r.queue_empty, false);
+  assert.ok(r.items_pending.includes("a"));
+});
+
+test("empty-set: zero item-keys -> queue_empty false, reason no-item-keys", () => {
+  const r = derive([], {});
+  assert.equal(r.queue_empty, false);
+  assert.equal(r.all_parked, false);
+  assert.equal(r.reason, "no-item-keys");
+  assert.equal(r.items_total, 0);
+});
+
+test("de-dupes the item-key set by exact string", () => {
+  const r = derive(["a", "a", "b"], { a: "shipped", b: "shipped" });
+  assert.equal(r.items_total, 2);
+});
+
+test("items_terminal counts only terminal items", () => {
+  const r = derive(["a", "b"], { a: "shipped" });
+  assert.equal(r.items_terminal, 1);
+});
+
+test("missing ledger -> not malformed, empty outcomes (valid, not-drained state)", (t) => {
+  const missing = readOutcomes(mkRunDir(t, "run-missing"));
+  assert.equal(missing.malformed, false);
+  assert.equal(Object.keys(missing.outcomes).length, 0);
+});
+
+test("no run dir at all -> not malformed, empty outcomes", () => {
+  assert.equal(readOutcomes(null).malformed, false);
+});
+
+test("present-but-unparseable ledger -> malformed (loud, never silent)", (t) => {
+  const corrupt = readOutcomes(mkRunDir(t, "run-corrupt", "{ not: valid json"));
+  assert.equal(corrupt.malformed, true);
+});
+
+test("readable ledger -> outcomes surfaced verbatim", (t) => {
+  const good = readOutcomes(mkRunDir(t, "run-good", JSON.stringify({ outcomes: { a: "shipped" } })));
+  assert.equal(good.malformed, false);
+  assert.equal(good.outcomes.a, "shipped");
+});
+
+test("intake marker collected", (t) => {
+  const root = mkRepoFor(t);
+  fs.writeFileSync(path.join(root, ".faff", "intake", "roadmap.md"), ROADMAP, "utf8");
+  assert.ok(collectItemKeys(root).includes(KEY));
+});
+
+test("rewording the visible line leaves the resolved key set unchanged", (t) => {
+  const root = mkRepoFor(t);
+  const roadmap = path.join(root, ".faff", "intake", "roadmap.md");
+  fs.writeFileSync(roadmap, ROADMAP, "utf8");
+  const before = collectItemKeys(root);
+  // reword the visible text; marker (and its trailing position) is untouched
+  fs.writeFileSync(roadmap, ROADMAP_REWORDED, "utf8");
+  const after = collectItemKeys(root);
+  assert.ok(after.length === before.length);
+  assert.ok(after.includes(KEY));
+});
+
+test("spec-store key is the filename stem", (t) => {
+  const root = mkRepoFor(t);
+  fs.writeFileSync(path.join(root, ".faff", "intake", "roadmap.md"), ROADMAP_REWORDED, "utf8");
+  fs.writeFileSync(path.join(root, ".faff", "specs", `${SPEC_KEY}.md`), "# spec\n", "utf8");
+  assert.ok(collectItemKeys(root).includes(SPEC_KEY));
+});
+
+// GITKEY_RE has no `g` flag, so `.test()` keeps no lastIndex between candidates; only
+// GITKEY_MARKER_RE is global, and its exec() loop owns that state.
+test("all 3 gitkey markers in one file are collected (no cross-candidate lastIndex leak)", (t) => {
+  const multiRoot = path.join(mkTmp(t), "repo-multi");
+  fs.mkdirSync(path.join(multiRoot, ".faff", "intake"), { recursive: true });
+  const k1 = "gk-20260719-111111", k2 = "gk-20260719-222222", k3 = "gk-20260719-333333";
+  fs.writeFileSync(path.join(multiRoot, ".faff", "intake", "roadmap.md"),
+    `- [ ] epic one <!-- gitkey:${k1} -->\n- [ ] epic two <!-- gitkey:${k2} -->\n- [ ] epic three <!-- gitkey:${k3} -->\n`, "utf8");
+  const multi = collectIntakeKeys(multiRoot);
+  assert.equal(multi.length, 3);
+  assert.ok(multi.includes(k1));
+  assert.ok(multi.includes(k2));
+  assert.ok(multi.includes(k3));
+});
+
+test("a malformed intake marker value is rejected", (t) => {
+  const root = mkRepoFor(t);
+  seedNoisyRepo(root);
+  assert.ok(!collectItemKeys(root).includes("shipped"));
+});
+
+test("a non-gitkey-shaped spec filename is rejected", (t) => {
+  const root = mkRepoFor(t);
+  seedNoisyRepo(root);
+  assert.ok(!collectItemKeys(root).includes("README"));
+});
+
+test("only the two genuine gitkeys survive the noise", (t) => {
+  const root = mkRepoFor(t);
+  seedNoisyRepo(root);
+  const withNoise = collectItemKeys(root);
+  assert.equal(withNoise.length, 2);
+  assert.ok(withNoise.includes(KEY));
+  assert.ok(withNoise.includes(SPEC_KEY));
+});
+
+test("purity: module never requires an http/https/network module", () => {
+  const src = fs.readFileSync(path.join(repoRoot, "plugin", "skills", "faff", "bin", "lib", "queue-state.js"), "utf8");
+  assert.doesNotMatch(src, /require\(["'](?:http|https|net)["']\)/);
 });
 
 test("new-key: emits a gk-<YYYYMMDD>-<6xbase36> key, two calls differ", () => {

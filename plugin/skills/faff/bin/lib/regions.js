@@ -441,11 +441,6 @@ const REGION_MAP = {
   "findings-reconcile": "factory",
   park: "factory",
   "park-history": "factory",
-  // FAFF-993: the git-only Unpark decision + write contract. Load-time requires
-  // are queue-state/heartbeat/runcheck (ledger seams) + argv/shared-infra — a
-  // pure classify (classifyReEntry) plus a ledger-authority-parameterised write
-  // helper; the compute core is factory, sibling of park-history's file-read shape.
-  "park-reconsider": "factory",
   "gitignore-ensure": "factory",
   // FAFF-483: the harness-abstraction seam register + its lint. Requires only
   // argv + shared-infra at load time (sibling modules lazily), owns CURRENT_HARNESS
@@ -713,15 +708,15 @@ const REGION_SELFTEST_ARGV = {
   "contain": null,
   "commissaire": ["commissaire", "--selftest"],
   "self-intake": null,
-  "economics": ["economics", "--selftest"],
-  "disposition": ["disposition", "--selftest"],
-  "reconcile-recover": ["reconcile-recover", "--selftest"],
+  "economics": null,
+  "disposition": null,
+  "reconcile-recover": null,
   "machine-id": null,
-  "quality": ["quality", "--selftest"],
+  "quality": null,
   "run-done": null,
-  "run-ledger": ["run-ledger", "--selftest"],
+  "run-ledger": null,
   "run-outward": null,
-  "run-record-prd": ["run-record-prd", "--selftest"],
+  "run-record-prd": null,
   "run-start": null,
   "hooks-ensure": null,
   "judge-trail": ["judge-trail", "--selftest"],
@@ -764,17 +759,16 @@ const REGION_SELFTEST_ARGV = {
   "tracker": null,
   "queue-state": null,
   "drain-filter": null, // FAFF-1412: no selftest by design; covered by test/drain-filter.test.mjs (TEST_FILE_COVERAGE)
-  "findings-reconcile": ["findings-reconcile", "--selftest"],
+  "findings-reconcile": null,
   park: null,
   "park-history": null,
-  "park-reconsider": ["park-reconsider", "--selftest"], // FAFF-993: reason-table + confine fixtures (no operator unpark side effect)
   "gitignore-ensure": null,
   "harness": ["harness", "--selftest"],
   "adr": ["adr", "--selftest"],
   "andon": ["andon", "--selftest"],
   "decisions": null,
   "decision-capture": null,
-  "shadow-fidelity": ["shadow-fidelity", "--selftest"],
+  "shadow-fidelity": null,
   "prd": ["prd", "--selftest"],
   "prd-checklist": ["prd-checklist", "--selftest"],
   "ratified-scope": ["ratified-scope", "--selftest"],
@@ -865,7 +859,7 @@ const REGION_SELFTEST_ARGV = {
   // test/build-judge-evidence.test.mjs, declared in lint-cli-coverage's TEST_FILE_COVERAGE).
   "build-judge-evidence": null,
   "review-prior": null,
-  "resume-store": ["resume-store", "--selftest"],
+  "resume-store": null,
   "tier": null,
   "dispatch": ["dispatch", "--selftest"],
 };

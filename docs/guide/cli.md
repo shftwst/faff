@@ -208,7 +208,6 @@ missing review can still stop the build.
 | `park prepare\|finalize [--root DIR]` | Prepare a transition from the supplied facts, then use fresh observations to determine the next tracker action. |
 | `claim-verdict --claimed-at ISO --now ISO --ttl-hours N` | Classify a claim as live or stale using the timestamps supplied. Confirm ownership before reclaiming it. |
 | `park-verdict --status STATUS --draft-pr STATE --park-comment KIND --human-takeover BOOL` | Decide whether an old park label can be cleared. Supply draft presence, type of comment and whether a person took over. |
-| `park-reconsider --selftest` | Test the Git-only rules for reopening parked work. This command performs no real unpark. |
 | `queue-state new-key` | Create a stable identifier for a Git-only intake item. |
 | `queue-state derive [--run-dir DIR]` | Compare intake and spec keys with terminal outcomes. Read `queue_empty` and `all_parked` separately. Finding no keys does not establish completion. |
 | `queue-state new-key [--count N]` | Print stable keys for new Git-only tickets. The count defaults to one. |

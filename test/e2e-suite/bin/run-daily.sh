@@ -259,10 +259,13 @@ elif enabled offline; then
 
   suite_tree="$repo"
   if [[ ! -f "$repo/test/workflow-suite/run.py" && -n "${WORKFLOW_SUITE_PR:-}" ]]; then
+    # Only the runner comes from the PR. It asserts with its own tree's committed tests, so that tree is
+    # origin/main: the tests move with main, and a candidate PR cannot change its own.
     suite_tree="$ROOT/work/workflow-suite"
     git -C "$repo" worktree remove --force "$suite_tree" >/dev/null 2>&1
     git -C "$repo" fetch --quiet origin "+pull/$WORKFLOW_SUITE_PR/head:refs/remotes/origin/pr-$WORKFLOW_SUITE_PR" >>"$run/fetch.log" 2>&1 &&
-      git -C "$repo" worktree add --quiet --detach "$suite_tree" "origin/pr-$WORKFLOW_SUITE_PR" >>"$run/fetch.log" 2>&1
+      git -C "$repo" worktree add --quiet --detach "$suite_tree" origin/main >>"$run/fetch.log" 2>&1 &&
+      git -C "$suite_tree" checkout "origin/pr-$WORKFLOW_SUITE_PR" -- test/workflow-suite >>"$run/fetch.log" 2>&1
   fi
   if [[ -f "$suite_tree/test/workflow-suite/run.py" ]]; then
     step offline workflow-suite-quick 2400 "$suite_tree" \

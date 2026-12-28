@@ -14,6 +14,7 @@ import classify  # noqa: E402
 import label  # noqa: E402
 import pr_triage  # noqa: E402
 import records  # noqa: E402
+import summarise  # noqa: E402
 
 
 def trials(model, arm, case, passed, failed, prose, scenario="s", run="20260101T000000Z", broken=0):
@@ -246,6 +247,19 @@ class Baseline(unittest.TestCase):
             self.assertEqual(verdicts[check], "worse", check)
         self.assertEqual(verdicts["unit tests run"], "note")
         self.assertEqual(verdicts["ts_untyped_local_requires"], "note")
+
+
+class Summary(unittest.TestCase):
+    def test_workflow_suite_detail_names_the_failing_cases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            (run / "workflow-suite-quick.log").write_text("candidate wave-policy none #1: fail\n"
+                                                          "candidate fixture-oracles none #1: pass\n")
+            self.assertEqual(summarise.step_detail(run, "workflow-suite-quick"), "candidate fixture-oracles none #1: pass")
+            (run / "workflow-suite").mkdir()
+            results = [{"scenario": "wave-policy", "status": "fail"}, {"scenario": "fixture-oracles", "status": "pass"}]
+            (run / "workflow-suite" / "report.json").write_text(json.dumps({"results": results}))
+            self.assertEqual(summarise.step_detail(run, "workflow-suite-quick"), "1/2 cases pass; failed: wave-policy")
 
 
 class Triage(unittest.TestCase):

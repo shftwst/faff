@@ -47,6 +47,12 @@ def step_detail(run: Path, name: str) -> str:
             ("repeated_build_start", "build resumed"), ("could_not_score", "could not score")) if verdict.get(key)]
         detail = f"{len(checks) - len(failed)}/{len(checks)} checks pass; failed: {', '.join(failed)}" if checks else ""
         return "; ".join([detail] + notes) if detail else ""
+    if name == "workflow-suite-quick":
+        results = (read_json(run / "workflow-suite" / "report.json") or {}).get("results") or []
+        if results:
+            failed = list(dict.fromkeys(row.get("scenario", "?") for row in results if row.get("status") != "pass"))
+            passed = sum(row.get("status") == "pass" for row in results)
+            return f"{passed}/{len(results)} cases pass" + (f"; failed: {', '.join(failed)}" if failed else "")
     lines = [line for line in text.strip().splitlines() if line.strip()]
     return lines[-1][:200] if lines else ""
 

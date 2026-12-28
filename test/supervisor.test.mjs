@@ -1,9 +1,8 @@
 // FAFF-877 — supervisor.js: the shared bounded-operation supervisor. The pure/injected
 // core (makeLease / withHeartbeatRenewal / superviseOperation / superviseSubprocess /
-// mapKillableOutcome) is exercised by the in-process `supervisorSelftest()` — this file
-// just drives it through node:test so it is part of the ordinary `node --test` sweep
-// and CI's coverage capture, mirroring how killable-spawn.test.mjs drives its own
-// module's --selftest.
+// mapKillableOutcome) is exercised by the first group of tests below, which are the
+// module's former --selftest. They use fake timers and a fake killable-spawn module, so
+// none of them waits or starts a process.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -12,11 +11,272 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
-const { supervisorSelftest, makeLease, superviseOperation, superviseSubprocess, SUPERVISED_OUTCOME } = require("../plugin/skills/faff/bin/lib/supervisor.js");
+const { makeLease, superviseOperation, superviseSubprocess, SUPERVISED_OUTCOME, withHeartbeatRenewal, defaultHeartbeatTick, mapKillableOutcome, DEFAULT_OPERATION_DEADLINE_SECS } = require("../plugin/skills/faff/bin/lib/supervisor.js");
 
-test("supervisor --selftest passes (fully injected: fake timers, fake heartbeatTick, fake killable-spawn — zero real waits or processes)", async () => {
-  const fail = await supervisorSelftest();
-  assert.equal(fail, 0);
+// makeLease
+
+test("makeLease: expires_at = started_at + deadline_secs*1000", () => {
+  const lease = makeLease({ name: "engine:codex", run_dir: "/r", deadline_secs: 120, startedAt: 1000, nowFn: () => 1000 });
+  assert.equal(lease.expires_at, 1000 + 120000);
+});
+
+test("makeLease: name/run_dir carried", () => {
+  const lease = makeLease({ name: "engine:codex", run_dir: "/r", deadline_secs: 120, startedAt: 1000, nowFn: () => 1000 });
+  assert.equal(lease.name, "engine:codex");
+  assert.equal(lease.run_dir, "/r");
+});
+
+test("makeLease: absent/invalid deadline_secs -> DEFAULT_OPERATION_DEADLINE_SECS (3600)", () => {
+  const defaulted = makeLease({ run_dir: "/r", startedAt: 0, nowFn: () => 0 });
+  assert.equal(defaulted.deadline_secs, DEFAULT_OPERATION_DEADLINE_SECS);
+  assert.equal(defaulted.expires_at, 3600000);
+});
+
+test("makeLease: no run_dir -> throws (never a latest-run fallback)", () => {
+  assert.throws(() => makeLease({ deadline_secs: 60 }));
+});
+
+// withHeartbeatRenewal: arms the interval, calls heartbeatTick from it and clears it in a
+// finally, on success and on a throw
+
+// One run of withHeartbeatRenewal around a work fn that returns "done", with a fake interval
+// timer. Each test that calls it reads a different part of what the run recorded.
+async function renewalRun() {
+  const ticks = [];
+  const fakeTimer = { id: "t" };
+  let armedMs = null;
+  let cleared = 0;
+  let tickFn = null;
+  const lease = makeLease({ run_dir: "/r", deadline_secs: 60, startedAt: 0, nowFn: () => 0 });
+  const result = await withHeartbeatRenewal(lease, async () => "done", {
+    heartbeatTick: (rd) => ticks.push(rd),
+    setIntervalFn: (fn, ms) => { tickFn = fn; armedMs = ms; return fakeTimer; },
+    clearIntervalFn: (t) => { if (t === fakeTimer) cleared++; },
+  });
+  return { result, ticks, armedMs, cleared, tickFn };
+}
+
+test("withHeartbeatRenewal: interval armed at renewalSecs*1000 (default 60s)", async () => {
+  const { armedMs } = await renewalRun();
+  assert.equal(armedMs, 60000);
+});
+
+test("withHeartbeatRenewal: returns the work fn's result verbatim", async () => {
+  const { result } = await renewalRun();
+  assert.equal(result, "done");
+});
+
+test("withHeartbeatRenewal: clears the interval in finally", async () => {
+  const { cleared } = await renewalRun();
+  assert.equal(cleared, 1);
+});
+
+test("withHeartbeatRenewal: a manual tick invocation calls heartbeatTick with the lease's run_dir", async () => {
+  const { ticks, tickFn } = await renewalRun();
+  tickFn();
+  assert.equal(ticks[0], "/r");
+});
+
+test("withHeartbeatRenewal: a thrown work fn still clears the renewal timer (finally)", async () => {
+  // a thrown workFn still clears the timer (finally, not only the happy path)
+  let cleared = 0;
+  const fakeTimer = { id: "t2" };
+  const lease = makeLease({ run_dir: "/r", deadline_secs: 60, startedAt: 0, nowFn: () => 0 });
+  await assert.rejects(() => withHeartbeatRenewal(lease, async () => { throw new Error("boom"); }, {
+    setIntervalFn: () => fakeTimer,
+    clearIntervalFn: (t) => { if (t === fakeTimer) cleared++; },
+  }));
+  assert.equal(cleared, 1);
+});
+
+// superviseOperation (transport arm): COMPLETED / DEADLINE_KILLED / FAILED / CANCELLED, and a
+// late work resolution after the deadline
+
+test("superviseOperation: healthy work -> COMPLETED with the verbatim result", async () => {
+  const lease = makeLease({ run_dir: "/r", deadline_secs: 3600, startedAt: 0, nowFn: () => 0 });
+  const r = await superviseOperation({
+    lease, work: async () => "ok",
+    setIntervalFn: () => ({}), clearIntervalFn: () => {},
+    setTimeoutFn: () => ({}), clearTimeoutFn: () => {},
+    onSignal: () => {}, offSignal: () => {},
+  });
+  assert.equal(r.outcome, SUPERVISED_OUTCOME.COMPLETED);
+  assert.equal(r.result, "ok");
+});
+
+test("superviseOperation: a never-resolving work fn is settled by the deadline timer -> DEADLINE_KILLED", async () => {
+  // work() never resolves, so only the deadline timer settles this. Capture the deadline
+  // callback via the injected setTimeoutFn and fire it BEFORE awaiting the pending promise.
+  const lease = makeLease({ run_dir: "/r", deadline_secs: 60, startedAt: 0, nowFn: () => 0 });
+  let deadlineCb = null;
+  const pending = superviseOperation({
+    lease, work: () => new Promise(() => {}),
+    setIntervalFn: () => ({}), clearIntervalFn: () => {},
+    setTimeoutFn: (fn) => { deadlineCb = fn; return {}; }, clearTimeoutFn: () => {},
+    onSignal: () => {}, offSignal: () => {},
+    nowFn: () => 0,
+  });
+  deadlineCb();
+  const r = await pending;
+  assert.equal(r.outcome, SUPERVISED_OUTCOME.DEADLINE_KILLED);
+});
+
+test("superviseOperation: a rejecting work fn -> FAILED, error carried", async () => {
+  const lease = makeLease({ run_dir: "/r", deadline_secs: 3600, startedAt: 0, nowFn: () => 0 });
+  const r = await superviseOperation({
+    lease, work: async () => { throw new Error("transport down"); },
+    setIntervalFn: () => ({}), clearIntervalFn: () => {},
+    setTimeoutFn: () => ({}), clearTimeoutFn: () => {},
+    onSignal: () => {}, offSignal: () => {},
+  });
+  assert.equal(r.outcome, SUPERVISED_OUTCOME.FAILED);
+  assert.match(r.error.message, /transport down/);
+});
+
+test("superviseOperation: SIGTERM -> CANCELLED", async () => {
+  const lease = makeLease({ run_dir: "/r", deadline_secs: 3600, startedAt: 0, nowFn: () => 0 });
+  let sigtermHandler = null;
+  const pending = superviseOperation({
+    lease, work: () => new Promise(() => {}),
+    setIntervalFn: () => ({}), clearIntervalFn: () => {},
+    setTimeoutFn: () => ({}), clearTimeoutFn: () => {},
+    onSignal: (sig, h) => { if (sig === "SIGTERM") sigtermHandler = h; }, offSignal: () => {},
+  });
+  sigtermHandler();
+  const r = await pending;
+  assert.equal(r.outcome, SUPERVISED_OUTCOME.CANCELLED);
+  assert.equal(r.signal, "SIGTERM");
+});
+
+test("superviseOperation: single-settle; deadline wins over a late work resolution", async () => {
+  // The deadline fires first; the work fn is then resolved late, after the call has returned.
+  const lease = makeLease({ run_dir: "/r", deadline_secs: 60, startedAt: 0, nowFn: () => 0 });
+  let deadlineCb = null;
+  let resolveWork = null;
+  const pending = superviseOperation({
+    lease, work: () => new Promise((res) => { resolveWork = res; }),
+    setIntervalFn: () => ({}), clearIntervalFn: () => {},
+    setTimeoutFn: (fn) => { deadlineCb = fn; return {}; }, clearTimeoutFn: () => {},
+    onSignal: () => {}, offSignal: () => {},
+    nowFn: () => 0,
+  });
+  deadlineCb();
+  const r = await pending;
+  resolveWork("too-late"); // late resolution after settle: the module documents it as a no-op
+  assert.equal(r.outcome, SUPERVISED_OUTCOME.DEADLINE_KILLED);
+});
+
+// superviseSubprocess: renewal wraps runKillable; the deadline and the kill are delegated to it
+
+// One run of superviseSubprocess around a fake runKillable that reports a clean exit. Each
+// test that calls it reads a different part of what the run recorded.
+async function cleanSubprocessRun() {
+  const ticks = [];
+  let tickFn = null;
+  let deadlineSec = null;
+  const fakeChild = { pid: 4242, on: () => {} };
+  const lease = makeLease({ run_dir: "/r", deadline_secs: 480, startedAt: 0, nowFn: () => 0 });
+  const fakeKillableModule = {
+    DEFAULT_GRACE_SECONDS: 30,
+    runKillable: async (opts, io) => {
+      deadlineSec = opts.deadlineSec;
+      io.spawnFn("codex", ["exec"], { detached: true, stdio: "inherit" });
+      return { status: "exited", innerExit: 0, signal: null };
+    },
+  };
+  const r = await superviseSubprocess({
+    lease, target: ["codex", "exec"],
+    spawnFn: (cmd, args) => { void cmd; void args; return fakeChild; },
+    heartbeatTick: (rd) => ticks.push(rd),
+    setIntervalFn: (fn) => { tickFn = fn; return {}; },
+    clearIntervalFn: () => {},
+    importKillableSpawn: async () => fakeKillableModule,
+  });
+  return { r, ticks, tickFn, deadlineSec };
+}
+
+test("superviseSubprocess: passes the lease's OWN deadline_secs straight through as deadlineSec (no separate supervisor-level timer)", async () => {
+  const { deadlineSec } = await cleanSubprocessRun();
+  assert.equal(deadlineSec, 480);
+});
+
+test("superviseSubprocess: a clean exit -> COMPLETED", async () => {
+  const { r } = await cleanSubprocessRun();
+  assert.equal(r.outcome, SUPERVISED_OUTCOME.COMPLETED);
+});
+
+test("superviseSubprocess: the renewal timer is armed and ticks the lease's run_dir", async () => {
+  const { ticks, tickFn } = await cleanSubprocessRun();
+  tickFn();
+  assert.equal(ticks[0], "/r");
+});
+
+test("superviseSubprocess: killable-spawn's killed-deadline -> DEADLINE_KILLED", async () => {
+  const lease = makeLease({ run_dir: "/r", deadline_secs: 1, startedAt: 0, nowFn: () => 0 });
+  const fakeKillableModule = { DEFAULT_GRACE_SECONDS: 30, runKillable: async () => ({ status: "killed-deadline", innerExit: null, signal: "SIGKILL" }) };
+  const r = await superviseSubprocess({
+    lease, target: ["codex", "exec"],
+    setIntervalFn: () => ({}), clearIntervalFn: () => {},
+    importKillableSpawn: async () => fakeKillableModule,
+  });
+  assert.equal(r.outcome, SUPERVISED_OUTCOME.DEADLINE_KILLED);
+});
+
+test("superviseSubprocess: killable-spawn's killed-abort -> CANCELLED", async () => {
+  const lease = makeLease({ run_dir: "/r", deadline_secs: 480, startedAt: 0, nowFn: () => 0 });
+  const fakeKillableModule = { DEFAULT_GRACE_SECONDS: 30, runKillable: async () => ({ status: "killed-abort", innerExit: null, signal: "SIGTERM" }) };
+  const r = await superviseSubprocess({
+    lease, target: ["codex", "exec"],
+    setIntervalFn: () => ({}), clearIntervalFn: () => {},
+    importKillableSpawn: async () => fakeKillableModule,
+  });
+  assert.equal(r.outcome, SUPERVISED_OUTCOME.CANCELLED);
+  assert.equal(r.signal, "SIGTERM");
+});
+
+test("superviseSubprocess: killable-spawn's spawn-failed -> FAILED", async () => {
+  const lease = makeLease({ run_dir: "/r", deadline_secs: 480, startedAt: 0, nowFn: () => 0 });
+  const fakeKillableModule = { DEFAULT_GRACE_SECONDS: 30, runKillable: async () => ({ status: "spawn-failed", innerExit: null, signal: null }) };
+  const r = await superviseSubprocess({
+    lease, target: ["codex", "exec"],
+    setIntervalFn: () => ({}), clearIntervalFn: () => {},
+    importKillableSpawn: async () => fakeKillableModule,
+  });
+  assert.equal(r.outcome, SUPERVISED_OUTCOME.FAILED);
+});
+
+test("superviseSubprocess: no lease -> throws (never a silent no-op)", async () => {
+  await assert.rejects(() => superviseSubprocess({ lease: null, target: ["x"] }));
+});
+
+// defaultHeartbeatTick hands its run dir to cmdHeartbeat as an explicit target, and
+// cmdHeartbeat writes one line to stderr and returns 3 for a missing one. The tick swallows
+// any failure, so the call returns normally.
+test("defaultHeartbeatTick: never throws, even on a bogus run_dir (cmdHeartbeat's own soft no-op)", () => {
+  assert.doesNotThrow(() => defaultHeartbeatTick("/definitely/not/a/run/dir"));
+});
+
+// mapKillableOutcome: a pure mapping table, including the fail-safe on malformed input
+
+test("mapKillableOutcome: exited -> COMPLETED", () => {
+  assert.equal(mapKillableOutcome({ status: "exited" }).outcome, SUPERVISED_OUTCOME.COMPLETED);
+});
+
+test("mapKillableOutcome: killed-deadline -> DEADLINE_KILLED", () => {
+  assert.equal(mapKillableOutcome({ status: "killed-deadline" }).outcome, SUPERVISED_OUTCOME.DEADLINE_KILLED);
+});
+
+test("mapKillableOutcome: killed-abort -> CANCELLED", () => {
+  assert.equal(mapKillableOutcome({ status: "killed-abort" }).outcome, SUPERVISED_OUTCOME.CANCELLED);
+});
+
+test("mapKillableOutcome: spawn-failed -> FAILED", () => {
+  assert.equal(mapKillableOutcome({ status: "spawn-failed" }).outcome, SUPERVISED_OUTCOME.FAILED);
+});
+
+test("mapKillableOutcome: malformed/null -> FAILED, never a silent COMPLETED", () => {
+  assert.equal(mapKillableOutcome(null).outcome, SUPERVISED_OUTCOME.FAILED);
+  assert.equal(mapKillableOutcome({}).outcome, SUPERVISED_OUTCOME.FAILED);
 });
 
 // The spec's own "Integration smoke test" (FAFF-877 section 8) — REAL heartbeat-file

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.48.1",
+  "issue": "FAFF-1510",
+  "build": {
+    "status": "complete",
+    "diff_hash": "0fdd98f20c3b68761f8dca0cf416284de4f58e969a3eb5c1641cf55782b74ad3",
+    "branch": "FAFF-1510-add-the-review-acceptance-file-and-its-stamp-event-to-the-evidence-schemas",
+    "pushed_at": "2026-12-28T06:28:05.985Z"
+  },
+  "updated_at": "2026-12-28T06:28:05.985Z"
+}

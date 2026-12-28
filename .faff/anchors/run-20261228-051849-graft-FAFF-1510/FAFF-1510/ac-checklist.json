@@ -1,0 +1,802 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.48.1",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "`git diff --name-only main...HEAD -- verification/evidence/v0.3 plugin/skills/faff/contracts/evidence-v0.3` prints nothing",
+      "verified": "`git diff --name-only main...HEAD -- verification/evidence/v0.3 plugin/skills/faff/contracts/evidence-v0.3` printed nothing on 419d3a50 (main is 886bd992).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:1",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only main...HEAD -- verification/evidence/v0.3 plugin/skills/faff/contracts/evidence-v0.3"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHY-1 and WHY-2 the diff leaves v0.3 alone and lists only Appendix A plus the spec, with only governance-profile.js under bin/\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`git diff --name-only main...HEAD` lists exactly the files in Appendix A plus those graft adds itself (this spec under `records/specs/`, the anchor under `.faff/anchors/`, and any decision record from an ADR promotion intent), and under `plugin/skills/faff/bin/` only `lib/governance-profile.js`",
+      "verified": "`git diff --name-only main...HEAD` listed 35 files: the 26 Appendix A files in the two v0.4 trees, its 8 files elsewhere and this spec under records/specs/. No anchor yet (graft adds it at the pull request) and no decision record. Under plugin/skills/faff/bin/ only lib/governance-profile.js.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:2",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only main...HEAD"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHY-1 and WHY-2 the diff leaves v0.3 alone and lists only Appendix A plus the spec, with only governance-profile.js under bin/\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/evidence-validate.test.mjs`, test \"every git-tracked anchor passes, or is legacy or a listed mixed anchor from before the cutoff\", passes with `MIXED_ANCHORS` and `MIXED_CUTOFF` unchanged",
+      "verified": "test/evidence-validate.test.mjs passed 64 of 64, including \"every git-tracked anchor passes, or is legacy or a listed mixed anchor from before the cutoff\" and \"MIXED_ANCHORS is frozen at MIXED_CUTOFF\"; the file is unchanged on the branch, so MIXED_ANCHORS and MIXED_CUTOFF are unchanged.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-validate.test.mjs::evidence validate: every git-tracked anchor passes, or is legacy or a listed mixed anchor from before the cutoff"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-validate.test.mjs::evidence validate: MIXED_ANCHORS is frozen at MIXED_CUTOFF"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/evidence-validate.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHY-3 the anchor test's lists are unchanged\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Both v0.4 trees hold `schema/review-acceptance.schema.json` with the `$id`, title, closed objects, twelve required keys, optional `faff_version`, enums and patterns of section 3, and a `description` naming the writer and the writer-enforced rules",
+      "verified": "Both v0.4 trees hold a byte-identical schema/review-acceptance.schema.json: $id faff/evidence/v0.4/review-acceptance, title <anchor-dir>/review-acceptance.json, additionalProperties false at the root, subject and accepted[] items, the twelve required keys, faff_version optional, the enums and the exact patterns of section 3, and a description naming faff review-acceptance record (FAFF-1500) and the five writer-enforced rules.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the schema carries its id, title and twelve required keys, with faff_version optional"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: every object in the schema is closed"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the schema description names the writer and the rules only the writer enforces"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the threshold enum is the review severity vocabulary"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHAT-1 both v0.4 trees hold the record schema, byte-identical, with the id, title, closed objects, keys, enums and patterns of section 3\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Every value in section 3's accept and reject table gives that result against the new schema under both `contract-engine.js` and `plugin/skills/faff/contracts/validate-schema.mjs`",
+      "verified": "Every accepted value of section 3's table passed and every rejected value failed under both contract-engine.js and contracts/validate-schema.mjs (the builder's 17 table rows assert the two validators agree; the graft's check ran the table's values row by row).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: issue accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: subject.sha256 accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: accepted accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: accepted[].finding_id accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: accepted[].severity accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: threshold accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: decided_by accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: reason accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: decision_ref accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: recorded_at accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: faff_version accepts and rejects the documented values"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHAT-2 every accept and reject value of section 3's table gives its result under both validators\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Both v0.4 `anchor-manifest.json` files hold the `review-acceptance.json` entry of section 3, after `delivery-scope.json`, and 17 entries in all",
+      "verified": "Both v0.4 anchor-manifest.json files hold 17 entries, the last two delivery-scope.json then review-acceptance.json, with the entry {schema: schema/review-acceptance.schema.json, format: json, versioned_by: field}; no other entry changed from main.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: both v0.4 manifests list review-acceptance.json after delivery-scope.json, 17 entries in all"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHAT-3 both v0.4 manifests hold the entry after delivery-scope.json, 17 entries\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Both v0.4 trees hold `schema/events/review-acceptance-stamp.schema.json`, whose envelope requires `issue` and whose closed `data` requires a non-empty `issue` and a 64-character lowercase hex `sha256`",
+      "verified": "Both v0.4 trees hold a byte-identical schema/events/review-acceptance-stamp.schema.json whose required list includes issue and data, closed at the top level and in data, data requiring issue (pattern \".\") and sha256 (pattern ^[0-9a-f]{64}$); the composed mapping equals it.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance-stamp: the composed mapping is the per-type source with its envelope, issue-scoped, over a closed data"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHAT-4 both v0.4 trees hold the stamp source: envelope requires issue, closed data requires a non-empty issue and a 64-hex sha256\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The composed v0.4 `run-event.schema.json` maps 29 schema-2 types, its mapping keys equal `DELIVERY_PROFILE.event_types` in order with `review-acceptance-stamp` last, and its schema-1 `type` enum holds the same 26 types as before",
+      "verified": "In both v0.4 trees the composed run-event.schema.json maps 29 schema-2 types whose keys equal DELIVERY_PROFILE.event_types in order with review-acceptance-stamp last; every earlier mapping, the header and the schema-1 branch (26 types) are unchanged from main.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance-stamp: the composed v0.4 schema maps 29 schema-2 types in profile order and keeps the same 26 schema-1 types"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHAT-5 the composed v0.4 run-event maps 29 schema-2 types equal to the profile in order, the new one last, schema-1 enum unchanged at 26\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`DELIVERY_PROFILE.event_types` and `DELIVERY_PROFILE.issue_scoped_types` each hold `review-acceptance-stamp` directly after `human-only-acs-stamp`",
+      "verified": "DELIVERY_PROFILE.event_types (29 entries) and DELIVERY_PROFILE.issue_scoped_types each hold review-acceptance-stamp once, directly after human-only-acs-stamp.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance-stamp: the delivery profile lists it directly after human-only-acs-stamp, as an issue-scoped type"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHAT-6 the profile lists the type directly after human-only-acs-stamp in event_types and issue_scoped_types\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The composer's `SCHEMA_2_ONLY_EVENT_TYPES` holds `review-acceptance-stamp`",
+      "verified": "scripts/evidence-v0.3-compose.mjs declares SCHEMA_2_ONLY_EVENT_TYPES = [evidence-terminal-only, human-only-acs-stamp, review-acceptance-stamp]; --check exits 0 and v0.3's schema-1 enum stays at 26 types.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:10",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHAT-7 the composer lists the type schema-2-only\")"
+        },
+        {
+          "kind": "command",
+          "locator": "node scripts/evidence-v0.3-compose.mjs --check"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance-stamp: the composed v0.4 schema maps 29 schema-2 types in profile order and keeps the same 26 schema-1 types"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Each v0.4 tree holds the four examples of section 3; each invalid example differs from its valid one only in the field section 3 names; none holds a UUID, a host name, a home path or a run id other than `run-20260101-000000-example`",
+      "verified": "Each v0.4 tree holds the four examples, byte-identical across trees; the invalid record differs from the valid one only in authentication (\"signed\"), the invalid stamp only in data.sha256 (\"NOT-A-DIGEST\"); the valid record is FAFF-1 with one major finding, threshold [critical, major], decided_by Ada Lovelace <ada@example.com>, decision_ref null, recorded_at 2026-01-01T00:00:00.000Z, faff_version 0.48.1; no UUID, host name, home path, known secret or run id other than run-20260101-000000-example.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the four new examples are synthetic in both v0.4 trees"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the valid example passes and the invalid example fails under both validators"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance-stamp: the composed schema accepts the example and refuses a broken line"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHAT-8 each v0.4 tree holds the four examples; each invalid one differs only in its named field; all synthetic\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`anchor-manifest.md` names every v0.4 manifest entry in its table and states 17 entries, 16 of them copied by the mint until FAFF-1500; `anchor-manifest.example.json` equals `anchor-manifest.json`; `anchor-manifest.invalid.example.json` differs from it only in the `format` of `events.jsonl`",
+      "verified": "anchor-manifest.md in both trees has a 17-row table naming every manifest entry and says \"The manifest names 17 files, and the per-PR mint can place 16 of them in an anchor today. The mint does not copy review-acceptance.json until FAFF-1500 adds its writer.\" anchor-manifest.example.json equals anchor-manifest.json byte for byte; the invalid example differs only in events.jsonl's format (csv).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the v0.4 manifest page names every entry and states 17 entries, 16 of them copied by the mint"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the manifest example equals the manifest and its invalid twin differs only in the format of events.jsonl"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHAT-9 the manifest page names every entry and states 17 and 16; the examples match the manifest\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`evidence-documents.md` holds a `review-acceptance.json` table row and a section that lists the fields, names the writer-enforced rules, says the stamp hashes the exact file bytes and the latest stamp counts, and says the record is self-declared and authenticates nobody",
+      "verified": "evidence-documents.md in both trees has the row (schema review-acceptance, writer faff review-acceptance record from FAFF-1500) and a review-acceptance.json section: a field table (issue, decision, subject, accepted, threshold, decided_by, role, authentication, reason, decision_ref, recorded_at; faff_version optional; schema_version is the page-wide rule), the five writer-enforced rules, the stamp carrying the SHA-256 of the exact bytes written, the latest stamp counting, and the trust note that the record is self-declared, authenticates nobody and is replaced later by FAFF-1499.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the v0.4 pages and the evidence README describe the record, the stamp and the generator"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHAT-10 the documents page has the row and a section with the fields, writer rules, exact-bytes stamp, latest stamp counts and the trust note\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`logs.md` holds a `review-acceptance-stamp` row (`data` required; `issue`*, `sha256`*; telemetry tags none) and names `scripts/evidence-v0.3-compose.mjs` as the generator",
+      "verified": "logs.md in both trees has the row | `review-acceptance-stamp` | required | `issue`*, `sha256`* | none | and names scripts/evidence-v0.3-compose.mjs as the generator, with no mention of evidence-v0.4-compose.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the v0.4 pages and the evidence README describe the record, the stamp and the generator"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHAT-11 the logs page has the stamp row and names the composer\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`verification/evidence/README.md` holds one changelog entry for this change, at the top of the list, with the content section 3 gives, and authoring rule 4 names v0.3 and v0.4",
+      "verified": "verification/evidence/README.md's changelog starts with \"v0.4, 2026-12-28 (FAFF-1510)\": the optional review-acceptance.json as the 17th manifest entry, review-acceptance-stamp (29 event types), schema-first with no writer yet and FAFF-1500 adding it, every committed anchor that validated still giving the same result, and v0.3 unchanged; the previous top entry follows it. Authoring rule 4 reads \"For v0.3 and v0.4, run node scripts/evidence-v0.3-compose.mjs --check\".",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the v0.4 pages and the evidence README describe the record, the stamp and the generator"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHAT-12 the evidence README has one changelog entry at the top for this change, and rule 4 names v0.3 and v0.4\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/evidence-v0.4.test.mjs` passes, so the two v0.4 trees are byte-identical",
+      "verified": "test/evidence-v0.4.test.mjs passed 3 of 3, including \"v0.4 package is mirrored byte-for-byte\"; diff -r of the two v0.4 trees is empty.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-v0.4.test.mjs::v0.4 package is mirrored byte-for-byte"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/evidence-v0.4.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/review-acceptance-schema.test.mjs` exists, passes under `node --test`, and covers what section 3's test table lists",
+      "verified": "test/review-acceptance-schema.test.mjs exists and passed 45 of 45 under node --test. It covers the manifest entry and count, both record examples under both validators, every required key, closed objects, each table row, validateEvidenceDocument, the classifier check, the composed stamp mapping, the mapping keys against DELIVERY_PROFILE.event_types in order, the line validator, the examples' synthetic content, the manifest page naming every entry, and the CLI scenarios of section 5 (evidence validate and events validate, valid and invalid).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:17",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/review-acceptance-schema.test.mjs"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: both v0.4 manifests list review-acceptance.json after delivery-scope.json, 17 entries in all"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the valid example passes and the invalid example fails under both validators"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: each required key is required, and faff_version is not"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: every object in the schema is closed"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: validateEvidenceDocument finds the bundled manifest entry and checks the record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the classifier calls the record schema an additive optional property of a closed object"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance-stamp: the composed mapping is the per-type source with its envelope, issue-scoped, over a closed data"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance-stamp: the composed v0.4 schema maps 29 schema-2 types in profile order and keeps the same 26 schema-1 types"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance-stamp: the line validator accepts a stamp line and requires its issue"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the four new examples are synthetic in both v0.4 trees"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the v0.4 manifest page names every entry and states 17 entries, 16 of them copied by the mint"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: evidence validate passes a directory that holds only the valid record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: evidence validate fails a directory that holds only the invalid record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance-stamp: events validate accepts the example line with its seq set to 0"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance-stamp: events validate refuses the example line without its top-level issue"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/evidence-payload-coverage.test.mjs` passes, with its coverage test comparing v0.4's per-type event files with the profile (29) and v0.3's with the profile less `review-acceptance-stamp` (28), and its hand-edit test copying both versions and covering a v0.4 edit",
+      "verified": "test/evidence-payload-coverage.test.mjs passed 13 of 13. Its coverage test compares v0.4's per-type event files with DELIVERY_PROFILE.event_types (29) and v0.3's with the profile less review-acceptance-stamp (28), and checks effects and Commissaire kinds in both trees; its hand-edit test copies both versions' trees and the bin directory, and for v0.3 and for v0.4 a hand edit to run-event.schema.json makes --check exit 1 naming that file.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:18",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-payload-coverage.test.mjs::payload coverage: one schema file per event type, effect kind and Commissaire record kind"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-payload-coverage.test.mjs::compose: hand-editing a composed schema makes --check exit 1 naming the file"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-payload-coverage.test.mjs::compose: the committed composed schemas and bundled copy are a fresh composition"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/evidence-payload-coverage.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHAT-v03-tests the coverage and enum-mirror tests compare v0.3 with the profile less the new type\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/evidence-v0.3.test.mjs` passes, with its enum-mirror test comparing v0.3's mapping keys with the profile less `review-acceptance-stamp`",
+      "verified": "test/evidence-v0.3.test.mjs passed 23 of 23; its enum-mirror test compares v0.3's mapping keys with DELIVERY_PROFILE.event_types less review-acceptance-stamp.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:19",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-v0.3.test.mjs::v0.3: schema enums mirror their code constants"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/evidence-v0.3.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHAT-v03-tests the coverage and enum-mirror tests compare v0.3 with the profile less the new type\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/validator-extension-sweep.test.mjs` passes, with the baseline holding the new review-acceptance pair as `pass` and no other key changed",
+      "verified": "test/validator-extension-sweep.test.mjs passed 145 of 145; the baseline gains exactly one key, the v0.4 review-acceptance schema and example pair, as pass, and every other key equals main's.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:20",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-extension-sweep.test.mjs::validator-extension-sweep: the baseline covers exactly the enumerated pairs"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-extension-sweep.test.mjs::validator-extension-sweep: verification:verification/evidence/v0.4/schema/review-acceptance.schema.json:verification/evidence/v0.4/schema/examples/review-acceptance.example.json keeps its baseline result"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/validator-extension-sweep.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:WHAT-sweep the baseline gains exactly the new review-acceptance pair as pass\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/review-acceptance-schema.test.mjs` asserts that `classifySchemaChange` over a closed object schema with an empty properties map, `{ \"type\": \"object\", \"additionalProperties\": false, \"properties\": {} }`, and the same schema with the new record schema added under `properties` as an optional property returns `{ additive: true, reasons: [] }`",
+      "verified": "test/review-acceptance-schema.test.mjs asserts classifySchemaChange({type: object, additionalProperties: false, properties: {}}, the same with the record schema under properties) deep-equals {additive: true, reasons: []}; it passed.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:21",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the classifier calls the record schema an additive optional property of a closed object"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:HOW-1 classifySchemaChange over an empty closed object and the same with the record schema as an optional property is additive\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "In the diff, the composed v0.4 files that change are exactly `schema/run-event.schema.json` and the new `schema/events/review-acceptance-stamp.schema.json`, in each v0.4 tree",
+      "verified": "In each v0.4 tree, git diff --name-status main...HEAD over the composed files (run-event, declared-effect, events/, effects/, commissaire/) shows exactly M schema/run-event.schema.json and A schema/events/review-acceptance-stamp.schema.json.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:22",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:HOW-2 in the diff the composed v0.4 files that change are exactly run-event and the new stamp source, per tree\")"
+        },
+        {
+          "kind": "command",
+          "locator": "node scripts/evidence-v0.3-compose.mjs --check"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`appendEventRecord` appends a well-formed `review-acceptance-stamp` record for an admitted issue, and `faff events anchor` mints an anchor whose `events.jsonl` holds it, as the integration smoke test below runs",
+      "verified": "In a scratch run admitting FAFF-1 with the floor files, appendEventRecord appended a review-acceptance-stamp {issue: FAFF-1, sha256: <digest of the valid record example>} after the in-lock schema check; faff events anchor exited 0 and the anchor's events.jsonl holds the stamp; the mint did not copy the record; with the valid record copied in, faff evidence validate exited 0 with pass, and with the invalid one exit 1 and the file fail.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:23",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: a run appends a stamp, mints an anchor holding it, and the anchor validates with the record"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:HOW-3 appendEventRecord appends a stamp for an admitted issue and faff events anchor mints it; the record validates, the invalid one fails\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff evidence --selftest` passes; if FAFF-1419 has retired it by build time, the test that replaced its example check passes and covers the four new examples",
+      "verified": "faff evidence --selftest printed \"evidence selftest: OK\" and exited 0; it checks every bundled v0.4 example, the four new ones included, against its same-named schema. FAFF-1419 has not retired it: evidenceSelftest is still in evidence.js, which the branch does not change.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:24",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff evidence --selftest"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/evidence-spec.test.mjs` passes, with rows for the v0.4 `anchor-manifest`, `review-acceptance` and `events/review-acceptance-stamp` pairs and each of their invalid examples rejected",
+      "verified": "test/evidence-spec.test.mjs passed 151 of 151, with rows for the v0.4 anchor-manifest, review-acceptance and events/review-acceptance-stamp pairs and each invalid example rejected through validate-schema.mjs.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:25",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-spec.test.mjs::evidence-spec: v0.4/schema/examples/anchor-manifest.example.json validates against v0.4/schema/anchor-manifest.schema.json"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-spec.test.mjs::evidence-spec: v0.4/schema/examples/review-acceptance.example.json validates against v0.4/schema/review-acceptance.schema.json"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-spec.test.mjs::evidence-spec: v0.4/schema/examples/events/review-acceptance-stamp.example.json validates against v0.4/schema/events/review-acceptance-stamp.schema.json"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-spec.test.mjs::evidence-spec: v0.4/schema/examples/anchor-manifest.invalid.example.json is rejected by v0.4/schema/anchor-manifest.schema.json"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-spec.test.mjs::evidence-spec: v0.4/schema/examples/review-acceptance.invalid.example.json is rejected by v0.4/schema/review-acceptance.schema.json"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-spec.test.mjs::evidence-spec: v0.4/schema/examples/events/review-acceptance-stamp.invalid.example.json is rejected by v0.4/schema/events/review-acceptance-stamp.schema.json"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/evidence-spec.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A record whose `accepted` repeats a `finding_id`, or holds a finding with `severity: null`, `title: null` or `severity: \"high\"`, passes the schema",
+      "verified": "Records whose accepted repeats a finding_id, or holds severity null, title null or severity \"high\", passed the schema under both validators and validateEvidenceDocument.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:26",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the schema leaves a repeated finding_id and a null or out-of-set severity or title to the writer"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:HOW-edge-1 a repeated finding_id, a null severity or title, and severity high pass the schema\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A `review-acceptance-stamp` record with `schema: 1` fails the composed v0.4 schema",
+      "verified": "A review-acceptance-stamp line with schema 1, with or without prev, failed the composed v0.4 run-event schema under both validators.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1510#done:27",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance-stamp: the composed schema accepts the example and refuses a broken line"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:HOW-edge-2 a schema-1 stamp line fails the composed v0.4 schema\")"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

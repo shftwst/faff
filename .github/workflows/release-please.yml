@@ -20,7 +20,7 @@ jobs:
       # check) was never queued on the release PR and it sat as an
       # unsatisfiable "Expected" status forever. A PAT is attributed to a real
       # user, so the pull_request_target event fires and the title check runs.
-      - uses: googleapis/release-please-action@v4
+      - uses: googleapis/release-please-action@v5
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           config-file: release-please-config.json

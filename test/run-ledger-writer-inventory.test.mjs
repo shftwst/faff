@@ -313,7 +313,6 @@ test("no non-selftest code writes run-ledger.json except the serialiser and the 
   for (const file of libFiles()) {
     for (const l of codeLines(file)) {
       if (!writers.test(l.code) || /selftest/i.test(l.fn)) continue;
-      if (path.basename(file) === "governance-check.js" && l.fn === "writeLedger") continue; // selftest fixture helper
       if (!allowed.has(path.basename(file))) offenders.push(`${path.basename(file)}:${l.n}`);
     }
   }

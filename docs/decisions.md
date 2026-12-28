@@ -122,3 +122,11 @@ Human-ratified precedents that faff's autonomous resolve-attempt may cite when a
 - Scope: every spec, ticket and recommendation that would add to `faff commissaire` or its modules. Growth needs an explicit operator decision.
 - Matches: commissaire merge; commissaire new verb; commissaire new object; faff commissaire merge authorize; extend commissaire; commissaire faff-specific
 - Date: 2026-10-29
+
+## In place or a new minor version for an evidence schema change that keeps the accepted strings
+
+- Chosen: A v0.4 evidence schema change that `classifySchemaChange` calls non-additive, but that accepts exactly the same documents as before and lands while nothing on main writes the document, lands in place in v0.4 with a dated changelog entry, not in a new minor version.
+- Rationale: The operator answered "in place" for FAFF-1540 (the review acceptance record's three text patterns match in linear time) on 28 December 2026. The versioning rule guards against one copy of v0.4 refusing a document that another copy accepts, which an equivalent rewrite cannot cause; a new version would add a third pair of 221-file trees and move the writer that FAFF-1500 (a code review cannot pass with an open finding or a serious risk that only the builder accepted) adds.
+- Scope: v0.4 evidence schema changes that keep the accepted strings exactly and land while nothing on main writes the document; FAFF-1540's three patterns are the first. It does not change the versioning rule's text or `classifySchemaChange`.
+- Matches: in place or new minor version; non-additive schema change; equivalent pattern rewrite; evidence versioning rule; v0.4 in place
+- Date: 2026-12-28

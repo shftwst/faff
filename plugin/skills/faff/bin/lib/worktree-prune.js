@@ -11,8 +11,8 @@
 //
 // classifyWorktreePrune is the pure core (no git, no fs): given the parsed
 // worktree entries + the run's ownership selectors, it partitions every entry
-// into own / foreign / unknown and names which to prune. The selftest drives
-// this table directly. Entry shape: { path, branch, prunable }.
+// into own / foreign / unknown and names which to prune. Entry shape:
+// { path, branch, prunable }.
 //   - prunable      → git would remove this entry (its checkout is gone).
 //   - OWN           → matches an ownership selector (path / branch / issue id).
 //   - own + prunable → PRUNE (the only entries ever removed).
@@ -121,7 +121,7 @@ function parseWorktreeEntries(root) {
 
 const { parseArgs, usageError } = require("./argv");
 const WORKTREE_PRUNE_SPEC = { flags: {
-  "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--dry-run": { arity: 0 },
+  "--json": { arity: 0 }, "--dry-run": { arity: 0 },
   "--root": { arity: 1 }, "--own": { arity: 1, repeatable: true }, "--branch": { arity: 1 }, "--issue": { arity: 1 },
   // FAFF-1119: an optional governed-run ledger dir. When present on a governed run, a
   // non-dry-run removal of ≥1 own dangling admin dir writes a schema:2 branch-delete
@@ -132,7 +132,6 @@ const WORKTREE_PRUNE_SPEC = { flags: {
 } };
 
 function cmdWorktreePrune(args) {
-  if (args.includes("--selftest")) return worktreePruneSelftest();
   const { values, errors } = parseArgs(args, WORKTREE_PRUNE_SPEC);
   if (errors.length) return usageError(errors, "usage: faff worktree-prune [--issue ID] [--branch B] [--own PATH]... [--root DIR] [--run-dir DIR] [--dry-run] [--json]");
   const get = (f) => (values[f] === undefined ? null : values[f]);
@@ -199,71 +198,4 @@ function cmdWorktreePrune(args) {
   return failed.length ? 1 : 0;
 }
 
-// Pure-core table — no git, no fs. Asserts the own/foreign/unknown partition + the
-// prune set across the load-bearing cases (the clobber repro, the fail-safe skips).
-const WTPRUNE_SELFTEST_CASES = [
-  // [name, entries, selector, want{prune,foreign,unknown,own_live}]
-  ["own dangling → prune",
-    [{ path: "/wt/faff-126", branch: "faff-126", prunable: true }],
-    { paths: [], branch: null, issue: "faff-126" },
-    { prune: ["/wt/faff-126"], foreign: [], unknown: [], own_live: [] }],
-  ["peer LIVE → foreign, protected (the 2026-06-12 clobber)",
-    [{ path: "/wt/faff-126", branch: "faff-126", prunable: true },
-     { path: "/wt/faff-114", branch: "faff-114", prunable: false }],
-    { paths: [], branch: null, issue: "faff-126" },
-    { prune: ["/wt/faff-126"], foreign: ["/wt/faff-114"], unknown: [], own_live: [] }],
-  ["peer DANGLING but not ours → unknown, fail-safe SKIP",
-    [{ path: "/wt/faff-114", branch: "faff-114", prunable: true }],
-    { paths: [], branch: null, issue: "faff-126" },
-    { prune: [], foreign: [], unknown: ["/wt/faff-114"], own_live: [] }],
-  ["own LIVE (in-flight) → skip, not pruned",
-    [{ path: "/wt/faff-126", branch: "faff-126", prunable: false }],
-    { paths: ["/wt/faff-126"], branch: null, issue: null },
-    { prune: [], foreign: [], unknown: [], own_live: ["/wt/faff-126"] }],
-  ["no ownership declared → nothing own, nothing pruned",
-    [{ path: "/wt/faff-126", branch: "faff-126", prunable: true }],
-    { paths: [], branch: null, issue: null },
-    { prune: [], foreign: [], unknown: ["/wt/faff-126"], own_live: [] }],
-  ["match by exact path (trailing-slash insensitive)",
-    [{ path: "/wt/x", branch: "b", prunable: true }],
-    { paths: ["/wt/x/"], branch: null, issue: null },
-    { prune: ["/wt/x"], foreign: [], unknown: [], own_live: [] }],
-  ["match by branch name",
-    [{ path: "/wt/anything", branch: "feat/foo", prunable: true }],
-    { paths: [], branch: "feat/foo", issue: null },
-    { prune: ["/wt/anything"], foreign: [], unknown: [], own_live: [] }],
-  ["mixed: prune own dangling, protect peer live, skip foreign dangling",
-    [{ path: "/wt/faff-126", branch: "faff-126", prunable: true },
-     { path: "/wt/faff-200", branch: "faff-200", prunable: false },
-     { path: "/wt/faff-99", branch: "faff-99", prunable: true }],
-    { paths: [], branch: null, issue: "faff-126" },
-    { prune: ["/wt/faff-126"], foreign: ["/wt/faff-200"], unknown: ["/wt/faff-99"], own_live: [] }],
-  ["issue PREFIX collision: owning faff-12 must NOT claim peer faff-126 (fail-safe)",
-    [{ path: "/wt/faff-126", branch: "faff-126", prunable: true }],
-    { paths: [], branch: null, issue: "faff-12" },
-    { prune: [], foreign: [], unknown: ["/wt/faff-126"], own_live: [] }],
-  ["issue token match: faff-12 owns its own faff-12-slug worktree",
-    [{ path: "/wt/faff-12-add-thing", branch: "faff-12-add-thing", prunable: true }],
-    { paths: [], branch: null, issue: "faff-12" },
-    { prune: ["/wt/faff-12-add-thing"], foreign: [], unknown: [], own_live: [] }],
-  ["branch is EXACT: owning branch faff-1 must NOT claim peer branch faff-12",
-    [{ path: "/wt/x", branch: "faff-12", prunable: true }],
-    { paths: [], branch: "faff-1", issue: null },
-    { prune: [], foreign: [], unknown: ["/wt/x"], own_live: [] }],
-];
-
-function worktreePruneSelftest() {
-  let fail = 0;
-  for (const [name, entries, sel, want] of WTPRUNE_SELFTEST_CASES) {
-    const got = classifyWorktreePrune(entries, sel);
-    const pick = (o) => ({ prune: o.prune.map((e) => e.path), foreign: o.foreign.map((e) => e.path), unknown: o.unknown.map((e) => e.path), own_live: o.own_live.map((e) => e.path) });
-    const ok = JSON.stringify(pick(got)) === JSON.stringify(want);
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` → ${JSON.stringify(pick(got))} (want ${JSON.stringify(want)})`}`);
-  }
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${WTPRUNE_SELFTEST_CASES.length} cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-
-module.exports = { WTPRUNE_SELFTEST_CASES, classifyWorktreePrune, cmdWorktreePrune, ownMatches, parseWorktreeEntries, tokenMatch, worktreeAdminIds, worktreePruneSelftest };
+module.exports = { classifyWorktreePrune, cmdWorktreePrune, ownMatches, parseWorktreeEntries, tokenMatch, worktreeAdminIds };

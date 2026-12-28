@@ -9,6 +9,8 @@
 // fresh file mtime) is silent; a foreign abandoned marker WARNS (never blocks). The
 // blocking tests below are therefore OWNING-session cases; the new FAFF-250 cases cover
 // the foreign/liveness branches, mirroring test/runcheck-gate.test.mjs.
+//
+// The tables at the end drive the pure functions directly, one test per case.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -16,6 +18,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, utimesSync
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { auditPrepMarkers, classifyPrepIssue, prepcheckHookDecision } from "../plugin/skills/faff/bin/lib/prepcheck.js";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "skills", "faff", "bin", "faff");
 
@@ -65,12 +68,6 @@ function ledgerDir(root, name, ledger) {
   writeFileSync(join(runDir, "run-ledger.json"), JSON.stringify(ledger));
   return runDir;
 }
-
-test("prepcheck --selftest passes (the shipped case table)", () => {
-  const r = run(["prepcheck", "--selftest"]);
-  assert.equal(r.code, 0);
-  assert.match(r.out, /RESULT: PASS/);
-});
 
 test("FAFF-178 backstop: --hook blocks the OWNING session's produced-but-not-attached spec", () => {
   const root = rootWith({
@@ -448,3 +445,126 @@ test("FAFF-258 integration smoke test (per spec §8): seed open → flip attache
     assert.equal(JSON.parse(attached.out.trim()).state, "attached");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+// ===========================================================================
+// The pure functions behind the CLI, driven directly with no filesystem: one test
+// per case, named by the case's own label.
+// ===========================================================================
+
+// Cases drive the pure auditor directly (no filesystem). [markers, wantOpen]
+const PREPCHECK_SELFTEST_CASES = [
+  [[{ issue: "FAFF-1", spec_produced: true, attached: true }], []],                            // attached → clean
+  [[{ issue: "FAFF-2", spec_produced: true, attached: false }], ["FAFF-2"]],                   // produced-not-attached → open
+  [[{ issue: "FAFF-3", spec_produced: true, attached: false, disposition: "parked" }], []],    // parked by design → clean
+  [[{ issue: "FAFF-4", spec_produced: false, attached: false }], []],                          // no spec produced → clean
+  [[{ issue: "FAFF-5", spec_produced: true, attached: false, mode: "git-only" }], ["FAFF-5"]], // git-only drop → open
+  [[
+    { issue: "FAFF-6", spec_produced: true, attached: true },
+    { issue: "FAFF-7", spec_produced: true, attached: false },
+  ], ["FAFF-7"]],                                                                              // multi-issue: blocks on the open one
+  [[], []],                                                                                    // no markers → clean
+];
+
+for (const [markers, want] of PREPCHECK_SELFTEST_CASES) {
+  test(`markers=${markers.length} → open=${JSON.stringify(want)}`, () => {
+    assert.deepEqual(auditPrepMarkers(markers).open, want);
+  });
+}
+
+// FAFF-250: the ownership/liveness hook gate, driven as a pure function over
+// (marker, env, opts) tuples with a fixed NOW anchoring the mtime ages. Tier-(a)
+// ledger-delegation reads from disk, so a synthetic owner.run_dir here resolves to
+// null (no ledger on disk) and the mtime floor decides; the live ledger-delegated
+// case is covered with real fixtures by the CLI tests above. [name, marker, env,
+// wantBlock, wantWarn, opts?]
+const PREPCHECK_NOW = Date.parse("2026-06-28T16:00:00Z");
+const PREP_OWN_RUN_DIR = "/runs/PREP-MINE";
+const prepMtAgo = (secs) => PREPCHECK_NOW - secs * 1000;
+const openM = (extra) => ({ issue: "X", spec_produced: true, attached: false, ...extra });
+const PREPCHECK_HOOK_SELFTEST_CASES = [
+  ["owned via run_dir + open → block (FAFF-178 backstop preserved)",
+    openM({ owner: { run_dir: PREP_OWN_RUN_DIR }, mtimeMs: prepMtAgo(10) }), { FAFF_RUN_DIR: PREP_OWN_RUN_DIR }, true, false],
+  ["owned via session_id fallback + open → block (env-pointer absent)",
+    openM({ owner: { session_id: "S1" }, mtimeMs: prepMtAgo(10) }), { FAFF_SESSION_ID: "S1" }, true, false],
+  ["owned + abandoned mtime → still block (owned blocks regardless of liveness)",
+    openM({ owner: { session_id: "S1" }, mtimeMs: prepMtAgo(1000) }), { FAFF_SESSION_ID: "S1" }, true, false],
+  ["foreign + fresh mtime → silent (the observed confound: stale/absent ledger, fresh file)",
+    openM({ owner: { run_dir: "/runs/OTHER" }, mtimeMs: prepMtAgo(10) }), {}, false, false],
+  ["foreign + abandoned (stale mtime, no live ledger) → WARN, not block (FAFF-235)",
+    openM({ owner: { run_dir: "/runs/OTHER" }, mtimeMs: prepMtAgo(1000) }), {}, false, true],
+  ["legacy ownerless + fresh mtime → silent (mtime floor judges it live)",
+    openM({ mtimeMs: prepMtAgo(10) }), {}, false, false],
+  ["legacy ownerless + stale mtime → WARN, not block (no foreign hard-block)",
+    openM({ mtimeMs: prepMtAgo(1000) }), {}, false, true],
+  ["FAFF-233: foreign + fresh mtime + DEAD recorded pid → silent (pid not consulted)",
+    openM({ owner: { run_dir: "/runs/OTHER", pid: 2147483646 }, mtimeMs: prepMtAgo(10) }), {}, false, false],
+  ["custom FAFF_PREP_MARKER_STALE_SECS shrinks the window (foreign) → WARN",
+    openM({ owner: { run_dir: "/runs/OTHER" }, mtimeMs: prepMtAgo(120) }), { FAFF_PREP_MARKER_STALE_SECS: "60" }, false, true],
+  ["--recover on a foreign abandoned marker → block (deliberate human recovery)",
+    openM({ owner: { run_dir: "/runs/OTHER" }, mtimeMs: prepMtAgo(1000) }), {}, true, false, { recover: true }],
+  ["--recover + foreign fresh marker → silent (nothing to recover)",
+    openM({ owner: { run_dir: "/runs/OTHER" }, mtimeMs: prepMtAgo(10) }), {}, false, false, { recover: true }],
+];
+
+for (const [name, marker, env, wantBlock, wantWarn, opts] of PREPCHECK_HOOK_SELFTEST_CASES) {
+  test(name, () => {
+    const d = prepcheckHookDecision([marker], PREPCHECK_NOW, env, opts);
+    assert.equal(d.block.length > 0, wantBlock, "block");
+    assert.equal(d.warn.length > 0, wantWarn || false, "warn");
+  });
+}
+
+// [name, read, runDir, wantState, wantExitCode, wantOwnerMatchesRun?]: filesystem-free,
+// drives classifyPrepIssue directly. wantOwnerMatchesRun is checked only when present
+// (some cases care only about state/exit).
+const PREPCHECK_ISSUE_SELFTEST_CASES = [
+  ["attached marker → attached, exit 0",
+    { exists: true, parseOk: true, marker: { issue: "FAFF-1", spec_produced: true, attached: true, ts: "2026-07-10T00:00:00Z" } },
+    null, "attached", 0],
+  ["parked marker (attach not expected, by-design non-attach) → parked, exit 0",
+    { exists: true, parseOk: true, marker: { issue: "FAFF-2", spec_produced: true, attached: false, disposition: "parked" } },
+    null, "parked", 0],
+  ["FAFF-992: a park-bearing parked marker (new `park` sub-object) still classifies parked, exit 0",
+    { exists: true, parseOk: true, marker: { issue: "FAFF-92", spec_produced: true, attached: false, disposition: "parked",
+      park: { reconsider: "machine", cause_class: "spec-ambiguous-external", parked_at: "2026-09-05T00:00:00Z", cited_input: { kind: "config-file", ref: ".faffrc.yaml", keys: ["adversarial.spec_review.max_tokens"], fingerprint: "sha256:abc" } } } },
+    null, "parked", 0],
+  ["produced-but-unattached, no park disposition → open, exit 1 (the FAFF-258 drop)",
+    { exists: true, parseOk: true, marker: { issue: "FAFF-3", spec_produced: true, attached: false } },
+    null, "open", 1],
+  ["no marker file for the issue → missing, exit 2",
+    { exists: false },
+    null, "missing", 2],
+  ["marker present but unparseable JSON → malformed, exit 2",
+    { exists: true, parseOk: false },
+    null, "malformed", 2],
+  ["marker present but missing the required spec_produced key → malformed, exit 2",
+    { exists: true, parseOk: true, marker: { issue: "FAFF-4", attached: false } },
+    null, "malformed", 2],
+  ["marker parses to a non-object (e.g. an array) → malformed, exit 2",
+    { exists: true, parseOk: true, marker: ["not", "an", "object"] },
+    null, "malformed", 2],
+  ["spec_produced explicitly false (nothing produced yet) → missing, exit 2",
+    { exists: true, parseOk: true, marker: { issue: "FAFF-5", spec_produced: false } },
+    null, "missing", 2],
+  ["owner_matches_run: true when --run-dir matches the marker's owner.run_dir",
+    { exists: true, parseOk: true, marker: { issue: "FAFF-6", spec_produced: true, attached: true, owner: { run_dir: "/runs/MINE" } } },
+    "/runs/MINE", "attached", 0, true],
+  ["owner_matches_run: false when --run-dir differs from the marker's owner.run_dir",
+    { exists: true, parseOk: true, marker: { issue: "FAFF-7", spec_produced: true, attached: true, owner: { run_dir: "/runs/OTHER" } } },
+    "/runs/MINE", "attached", 0, false],
+  ["owner_matches_run: null when --run-dir is omitted",
+    { exists: true, parseOk: true, marker: { issue: "FAFF-8", spec_produced: true, attached: true, owner: { run_dir: "/runs/OTHER" } } },
+    null, "attached", 0, null],
+  ["owner_matches_run: null when the marker carries no owner.run_dir at all",
+    { exists: true, parseOk: true, marker: { issue: "FAFF-9", spec_produced: true, attached: true, owner: { session_id: "S1" } } },
+    "/runs/MINE", "attached", 0, null],
+];
+
+for (const [name, read, runDir, wantState, wantExitCode, wantOwnerMatchesRun] of PREPCHECK_ISSUE_SELFTEST_CASES) {
+  test(name, () => {
+    const { payload, exitCode } = classifyPrepIssue("TEST-ISSUE", read, runDir);
+    assert.equal(payload.state, wantState, "state");
+    assert.equal(exitCode, wantExitCode, "exit code");
+    if (wantOwnerMatchesRun !== undefined) assert.equal(payload.owner_matches_run, wantOwnerMatchesRun, "owner_matches_run");
+  });
+}

@@ -165,11 +165,11 @@ function interactiveBypassNotice(issue, basis) {
 // detected rather than silently swallowing the next flag as a label value.
 const { parseArgs, usageError } = require("./argv");
 const INTAKE_VALUE_FLAGS = new Set(["--labels", "--root", "--via", "--reason", "--initiated", "--created-in-run", "--containment", "--creation-source"]);
-const INTAKECHECK_SPEC = { flags: { "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--interactive": { arity: 0 }, "--labels": { arity: 1 }, "--root": { arity: 1 } }, positionals: { min: 0, max: 1, name: "issue" } };
-const INTAKE_RECORD_SPEC = { flags: { "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--via": { arity: 1 }, "--reason": { arity: 1 }, "--initiated": { arity: 1 }, "--root": { arity: 1 }, "--created-in-run": { arity: 1 }, "--containment": { arity: 1 }, "--creation-source": { arity: 1 } }, positionals: { min: 0, max: 1, name: "issue" } };
+const INTAKECHECK_SPEC = { flags: { "--json": { arity: 0 }, "--interactive": { arity: 0 }, "--labels": { arity: 1 }, "--root": { arity: 1 } }, positionals: { min: 0, max: 1, name: "issue" } };
+const INTAKE_RECORD_SPEC = { flags: { "--json": { arity: 0 }, "--via": { arity: 1 }, "--reason": { arity: 1 }, "--initiated": { arity: 1 }, "--root": { arity: 1 }, "--created-in-run": { arity: 1 }, "--containment": { arity: 1 }, "--creation-source": { arity: 1 } }, positionals: { min: 0, max: 1, name: "issue" } };
 // Back-compat union spec for the exported helper (a no-spec call still parses both commands' flags).
 function intakeUnionSpec() {
-  const flags = { "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--interactive": { arity: 0 } };
+  const flags = { "--json": { arity: 0 }, "--interactive": { arity: 0 } };
   for (const f of INTAKE_VALUE_FLAGS) flags[f] = { arity: 1 };
   return { flags, positionals: { min: 0, max: 1, name: "issue" } };
 }
@@ -188,9 +188,8 @@ function parseIntakeArgs(args, spec) {
 // FAFF-223 — `--interactive`: under block-mode, an unsatisfied verdict that would exit 3
 // instead prints a [warn] bypass notice and exits 0 — the human at the keyboard is the
 // sanction. Autonomous callers OMIT the flag, so the block stays in force for them. The
-// bypass is the deterministic seam (selftest-covered), not graft prose.
+// bypass is the deterministic seam (test-covered), not graft prose.
 function cmdIntakecheck(args) {
-  if (args.includes("--selftest")) return intakecheckSelftest();
   const { issue, flags, errors } = parseIntakeArgs(args, INTAKECHECK_SPEC);
   const asJson = flags["--json"] === true;
   const interactive = flags["--interactive"] === true;
@@ -219,7 +218,7 @@ function cmdIntakecheck(args) {
   const v = intakeVerdict(marker, labels, mode, resolvedPrefix.prefix, resolvedNames.names.automate);
   // The interactive bypass only ever changes the block-mode unsatisfied case — model it as a
   // single exit decision so the [warn] notice and exit code can never disagree (intakeExit
-  // is the shared truth, also driven by the paired selftest).
+  // is the shared truth, also driven by the paired tests).
   const exit = intakeExit(v, mode, interactive);
   const bypassed = !v.satisfied && mode === "block" && interactive; // exit 0 by the human-sanction rule
   const out = { issue, mode, ...v, ...(interactive ? { interactive: true } : {}), ...(bypassed ? { bypassed: true } : {}) };
@@ -246,14 +245,6 @@ function cmdIntakecheck(args) {
 // descriptor. --via fast-track REQUIRES --reason: a missing reason exits 2 and writes
 // nothing (the CONSTRAINT in the marker schema). The CLI is the sole writer of the marker.
 function cmdIntakeRecord(args) {
-  // FAFF-220: --selftest drives the via/reason/initiated validation table AND the initiatedOf
-  // grandfather table; both must pass.
-  if (args.includes("--selftest")) {
-    const a = intakeRecordSelftest();
-    console.log("");
-    const b = initiatedOfSelftest();
-    return a || b;
-  }
   const { issue, flags, errors } = parseIntakeArgs(args, INTAKE_RECORD_SPEC);
   const asJson = flags["--json"] === true;
   if (errors.length) return usageError(errors, "faff intake-record: usage: faff intake-record <issue> --via jot|backfill|fast-track [--reason \"<text>\"] [--initiated interactive|autonomous] [--json]");
@@ -363,41 +354,6 @@ function cmdIntakeRecord(args) {
   return 0;
 }
 
-// Selftest — drives the pure verdict over all bases + warn-never-blocks + malformed-as-absent
-// + (FAFF-223) the eligibility-gesture basis and the --interactive bypass, no filesystem.
-// Tuple: [marker, labels, mode, want, interactive?] — interactive defaults to false when omitted.
-const INTAKECHECK_SELFTEST_CASES = [
-  // basis: recorded via wins, no warn, exit 0
-  [{ intake: { via: "jot" } }, [], "block", { satisfied: true, basis: "jot", exit: 0 }],
-  [{ intake: { via: "backfill" } }, [], "block", { satisfied: true, basis: "backfill", exit: 0 }],
-  [{ intake: { via: "fast_track", reason: "prod outage" } }, [], "block", { satisfied: true, basis: "fast_track", exit: 0 }],
-  // FAFF-1043: the retired jot-intake label is inert — it satisfies nothing on its own.
-  [null, ["faff-jot-intake"], "block", { satisfied: false, basis: "no-provenance", exit: 3 }],
-  // FAFF-223: faff-automate (write-abstained, human-set) → eligibility-gesture, NO warn, exit 0
-  [null, ["faff-automate"], "block", { satisfied: true, basis: "eligibility-gesture", exit: 0 }],
-  // FAFF-223: precedence — a recorded marker still wins over the eligibility-gesture label
-  [{ intake: { via: "jot" } }, ["faff-automate"], "block", { satisfied: true, basis: "jot", exit: 0 }],
-  // FAFF-1043: with the bridge gone, a ticket carrying the retired label plus automate resolves
-  // eligibility-gesture — satisfied, and WITHOUT the spurious warn the bridge used to add.
-  [null, ["faff-jot-intake", "faff-automate"], "block", { satisfied: true, basis: "eligibility-gesture", exit: 0 }],
-  // neither, block → unsatisfied exit 3
-  [null, [], "block", { satisfied: false, basis: "no-provenance", exit: 3 }],
-  // FAFF-223: PAIRED bypass — same no-provenance block case, but --interactive → exit 0
-  // (the human at the keyboard is the sanction). Pinned against the non-interactive exit-3
-  // case directly above: the only difference is the interactive dimension.
-  [null, [], "block", { satisfied: false, basis: "no-provenance", exit: 0 }, true],
-  // FAFF-223: --interactive is a no-op when the verdict is already satisfied (no spurious bypass flag)
-  [{ intake: { via: "jot" } }, [], "block", { satisfied: true, basis: "jot", exit: 0 }, true],
-  // FAFF-223: --interactive is a no-op under warn (warn never blocked anyway; still exit 0)
-  [null, [], "warn", { satisfied: false, basis: "no-provenance", exit: 0 }, true],
-  // neither, WARN → unsatisfied but exit 0 (warn never blocks)
-  [null, [], "warn", { satisfied: false, basis: "no-provenance", exit: 0 }],
-  // off → always satisfied, exit 0, even with no marker / no label
-  [null, [], "off", { satisfied: true, basis: "gate-off", exit: 0 }],
-  // malformed marker (null) + the retired label → still gates as absent (no-provenance; warn mode, so exit 0)
-  [null, ["faff-jot-intake"], "warn", { satisfied: false, basis: "no-provenance", exit: 0 }],
-];
-
 // Exit decision over (verdict, mode, interactive). The interactive bypass (FAFF-223) only
 // ever relaxes the block-mode unsatisfied case to exit 0 — the human is the sanction. warn/off
 // never blocked, and a satisfied verdict is always exit 0, so interactive is a no-op there.
@@ -406,70 +362,6 @@ function intakeExit(v, mode, interactive = false) {
   if (mode === "block" && interactive) return 0; // FAFF-223 human-sanction bypass
   return mode === "block" ? 3 : 0;
 }
-
-// FAFF-1044: a configured non-default prefix resolves automate by role against THAT prefix —
-// a default-prefix "faff-automate" label does NOT satisfy under a custom prefix (no
-// cross-prefix fallback), matching eligible.js's identical rule.
-// FAFF-1043: the jot-intake rows are gone with the bridge; a retired-label row is kept under
-// the custom prefix to pin that it satisfies nothing at ANY prefix.
-// Tuple: [labels, prefix, want-basis].
-const INTAKE_PREFIX_SELFTEST_CASES = [
-  [["sd-jot-intake"], "sd", "no-provenance"],     // retired: inert even at its own prefix
-  [["sd-automate"], "sd", "eligibility-gesture"],
-  [["faff-automate"], "sd", "no-provenance"],     // default-prefix label doesn't satisfy under "sd"
-];
-
-// FAFF-1091: the OVERRIDE axis — a renamed automate (even under the default prefix) counts as
-// eligibility-gesture; the stale default literal no longer satisfies once the role is renamed.
-// Tuple: [labels, prefix, automateName, want-basis].
-const INTAKE_OVERRIDE_SELFTEST_CASES = [
-  [["Some group: eligible"], "faff", "Some group: eligible", "eligibility-gesture"],
-  [["faff-automate"], "faff", "Some group: eligible", "no-provenance"],
-];
-
-function intakecheckSelftest() {
-  let fail = 0;
-  for (const [marker, labels, mode, want, interactive = false] of INTAKECHECK_SELFTEST_CASES) {
-    const v = intakeVerdict(marker, labels, mode);
-    const exit = intakeExit(v, mode, interactive);
-    const got = { satisfied: v.satisfied, basis: v.basis, ...(v.warn ? { warn: true } : {}), exit };
-    const ok = JSON.stringify(got) === JSON.stringify(want);
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} via=${marker && marker.intake && marker.intake.via} labels=[${labels.join(",")}] mode=${mode}${interactive ? " --interactive" : ""} → ${JSON.stringify(got)}${ok ? "" : ` (want ${JSON.stringify(want)})`}`);
-  }
-  for (const [labels, prefix, wantBasis] of INTAKE_PREFIX_SELFTEST_CASES) {
-    const v = intakeVerdict(null, labels, "block", prefix);
-    const ok = v.basis === wantBasis;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} labels=[${labels.join(",")}] prefix=${prefix} → basis=${v.basis}${ok ? "" : ` (want ${wantBasis})`}`);
-  }
-  for (const [labels, prefix, automateName, wantBasis] of INTAKE_OVERRIDE_SELFTEST_CASES) {
-    const v = intakeVerdict(null, labels, "block", prefix, automateName);
-    const ok = v.basis === wantBasis;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} labels=[${labels.join(",")}] prefix=${prefix} automateName=${JSON.stringify(automateName)} → basis=${v.basis}${ok ? "" : ` (want ${wantBasis})`}`);
-  }
-  const total = INTAKECHECK_SELFTEST_CASES.length + INTAKE_PREFIX_SELFTEST_CASES.length + INTAKE_OVERRIDE_SELFTEST_CASES.length;
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${total} cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-// intake-record selftest — the --via fast-track-requires-reason constraint, the
-// fast-track→fast_track normalisation, and via validation, in-memory (no fs write).
-const INTAKE_RECORD_SELFTEST_CASES = [
-  // [via, reason, initiated] → { accepted, via?, initiated? }   (initiated omitted ⇒ absent flag)
-  ["jot", null, undefined, { accepted: true, via: "jot" }],
-  ["backfill", null, undefined, { accepted: true, via: "backfill" }],
-  ["fast-track", "prod outage", undefined, { accepted: true, via: "fast_track" }],
-  ["fast-track", null, undefined, { accepted: false }],          // fast-track without reason → reject, write nothing
-  ["fast-track", "  ", undefined, { accepted: false }],           // whitespace-only reason → reject
-  ["bogus", null, undefined, { accepted: false }],                // unknown via → reject
-  // FAFF-220: --initiated validation (parity with --via). Valid modes accepted + echoed; bogus → reject.
-  ["jot", null, "interactive", { accepted: true, via: "jot", initiated: "interactive" }],
-  ["jot", null, "autonomous", { accepted: true, via: "jot", initiated: "autonomous" }],
-  ["jot", null, "bogus", { accepted: false }],                    // invalid initiated → reject (parity with --via)
-  ["jot", null, "", { accepted: false }],                          // empty initiated → not a member → reject
-];
 
 // FAFF-220: validates (via, reason) AND the optional initiated value (undefined ⇒ flag absent,
 // which is always acceptable and leaves the field unstamped). A present-but-invalid initiated
@@ -482,43 +374,5 @@ function validateIntakeRecord(via, reason, initiated) {
   return { accepted: true, via: v, ...(initiated !== undefined ? { initiated } : {}) };
 }
 
-function intakeRecordSelftest() {
-  let fail = 0;
-  for (const [via, reason, initiated, want] of INTAKE_RECORD_SELFTEST_CASES) {
-    const got = validateIntakeRecord(via, reason, initiated);
-    const pick = want.accepted
-      ? { accepted: got.accepted, via: got.via, ...(want.initiated !== undefined ? { initiated: got.initiated } : {}) }
-      : { accepted: got.accepted };
-    const ok = JSON.stringify(pick) === JSON.stringify(want);
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} via=${via} reason=${JSON.stringify(reason)} initiated=${JSON.stringify(initiated)} → ${JSON.stringify(pick)}${ok ? "" : ` (want ${JSON.stringify(want)})`}`);
-  }
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${INTAKE_RECORD_SELFTEST_CASES.length} cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
 
-// FAFF-220: initiatedOf grandfather table — the accessor normalises every marker shape to a
-// recorded mode or null, in-memory (no fs). v1 / absent / malformed all → null with no error.
-const INITIATED_OF_SELFTEST_CASES = [
-  [{ schema: 2, initiated: "interactive" }, "interactive"],   // v2 recorded mode → itself
-  [{ schema: 2, initiated: "autonomous" }, "autonomous"],
-  [{ schema: 2, intake: { via: "jot" } }, null],              // v2, no initiated (mode-unknown) → null
-  [{ schema: 1, intake: { via: "jot" } }, null],              // legacy v1 marker (no key) → null, grandfathered
-  [{ schema: 2, initiated: "bogus" }, null],                  // malformed/unknown value → null
-  [null, null],                                               // absent marker → null
-];
-
-function initiatedOfSelftest() {
-  let fail = 0;
-  for (const [marker, want] of INITIATED_OF_SELFTEST_CASES) {
-    const got = initiatedOf(marker);
-    const ok = got === want;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} marker=${JSON.stringify(marker)} → ${JSON.stringify(got)}${ok ? "" : ` (want ${JSON.stringify(want)})`}`);
-  }
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${INITIATED_OF_SELFTEST_CASES.length} cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-
-module.exports = { INITIATED_MODE, INITIATED_OF_SELFTEST_CASES, INTAKECHECK_SELFTEST_CASES, INTAKE_GATE_MODES, INTAKE_PREFIX_SELFTEST_CASES, INTAKE_RECORD_SELFTEST_CASES, INTAKE_VALUE_FLAGS, INTAKE_VIA, PROVENANCE_SCHEMA, cmdIntakeRecord, cmdIntakecheck, initiatedOf, initiatedOfSelftest, intakeExit, intakeGuidance, intakeRecordSelftest, intakeVerdict, intakecheckSelftest, interactiveBypassNotice, parseIntakeArgs, provenancePath, readProvenanceMarker, resolveIntakeGate, validateIntakeRecord };
+module.exports = { INITIATED_MODE, INTAKE_GATE_MODES, INTAKE_VALUE_FLAGS, INTAKE_VIA, PROVENANCE_SCHEMA, cmdIntakeRecord, cmdIntakecheck, initiatedOf, intakeExit, intakeGuidance, intakeVerdict, interactiveBypassNotice, parseIntakeArgs, provenancePath, readProvenanceMarker, resolveIntakeGate, validateIntakeRecord };

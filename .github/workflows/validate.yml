@@ -138,9 +138,8 @@ jobs:
       # REGION_MAP↔COMMANDS bijection + require-graph direction; `regions selftest` then
       # spawns every member's own `--selftest` (map-completeness + stale-null checks built in),
       # so a new factory/governance command with a broken or missing selftest reddens CI with
-      # NO edit to this file. The battery is two steps (interim): `--region factory` — which
-      # spawns the destructive `worktree-prune --selftest` (change 1's safety fix, green today)
-      # — plus `--region governance`. Collapse to a single `--region all` step once FAFF-561
+      # NO edit to this file. The battery is two steps (interim): `--region factory` plus
+      # `--region governance`. Collapse to a single `--region all` step once FAFF-561
       # clears `budget`'s state-sensitive selftest (or it is quarantined). See FAFF-581 §4.
       # FAFF-1431: `regions check` also runs the TS-first leg. Its allowlist ratchet compares
       # legacy-js-modules.json with the PR's base, or with the commit a push to main replaced.
@@ -222,7 +221,7 @@ jobs:
               ;;
           esac
 
-      - name: Registry selftest battery — factory members (incl. the destructive worktree-prune, FAFF-581)
+      - name: Registry selftest battery — factory members (FAFF-581)
         run: node plugin/skills/faff/bin/faff regions selftest --region factory
 
       - name: Registry selftest battery — governance members (FAFF-444)

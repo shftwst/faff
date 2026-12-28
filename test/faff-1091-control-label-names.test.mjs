@@ -1,7 +1,7 @@
 // FAFF-1091 — configure control-label names per role (full name), not just a prefix.
 // Exercises the whole surface through the REAL CLI on the filesystem: the per-role override
 // map config round-trip (incremental sibling-leaf writes without --force), the pure-function
-// selftests (next / intakecheck), override recognition at every
+// selftests (next), override recognition at every
 // read-site (a renamed `automate` still resolves eligible + is refused by role), injection
 // safety on names (a newline/control-char value is rejected), and the new
 // `faff label transition` single-select state-group verb's ordered remove-then-add contract
@@ -34,7 +34,7 @@ function tmpRepo(extra = "") {
 
 // --- the pure-function selftests all pass (the shipped tables) -------------------------------
 
-for (const cmd of ["next", "intakecheck"]) {
+for (const cmd of ["next"]) {
   test(`${cmd} --selftest passes`, () => {
     const r = run(process.cwd(), cmd, "--selftest");
     assert.equal(r.code, 0, r.out + r.err);

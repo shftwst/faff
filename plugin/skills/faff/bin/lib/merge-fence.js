@@ -4,7 +4,7 @@
 // stopgap: a PreToolUse hook that DENIES any Bash tool call whose command
 // matches a raw `gh pr merge` invocation, naming `faff merge-gate` — the sole
 // sanctioned merge path (FAFF-350) — as the remedy. Shaped exactly like
-// runcheck/prepcheck's --hook/--selftest split: a pure matcher over
+// runcheck/prepcheck's --hook split: a pure matcher over
 // (tool_name, command), plus a thin stdin shell. merge-gate's own merge is a
 // spawnSync CHILD PROCESS, never a Bash tool call, so the fence never sees it
 // (the tool_name==="Bash" scoping is the whole interlock — no allowlist needed).

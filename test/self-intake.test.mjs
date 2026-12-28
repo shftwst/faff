@@ -6,7 +6,8 @@
 // Exercises the CLI end-to-end with fixture rc files (lane on/off, one-sided self,
 // record + audit round-trip), like contain.test.mjs. Every fixture spawns with cwd
 // pointed at its own tmp root (findRoot stops at the fixture's .faff dir), never
-// the real repo's config or run history.
+// the real repo's config or run history. The decision table (one test per row), the reason enum and
+// the target normalizer call the pure comparator in shared-infra directly.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -14,6 +15,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
+import { SELF_INTAKE_REASONS, decideSelfIntake, normalizeSelfIntakeTarget } from "../plugin/skills/faff/bin/lib/shared-infra.js";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "skills", "faff", "bin", "faff");
 
@@ -35,10 +37,86 @@ const RC_LANE_ON_REPO = "containment:\n  self_hosting_intake: true\ntracking:\n 
 const RC_LANE_ON_BOTH = "containment:\n  self_hosting_intake: true\ntracking:\n  team_key: FAFF\n  repo: acme/app\n";
 const RC_LANE_OFF_EXPLICIT = "containment:\n  self_hosting_intake: false\ntracking:\n  repo: acme/app\n";
 
-test("self-intake --selftest passes (the decision table)", () => {
-  const r = runIn(fixtureRoot(), "self-intake", "--selftest");
-  assert.equal(r.code, 0);
-  assert.match(r.out, /RESULT: PASS/);
+// --- the pure comparator: decision table, reason enum and target normalizer ---
+
+// Rows: [target, self, wantVerdict, wantReason, label]. Each row calls decideSelfIntake directly,
+// with no filesystem and no config.
+const SELF_ON = { team: "FAFF", repo: "shftwst/faff", lane_on: true };
+const SELF_INTAKE_SELFTEST_CASES = [
+  // --- one row per SelfIntakeReason ---
+  [{ team: "FAFF", repo: "shftwst/faff" }, { team: "FAFF", repo: "shftwst/faff", lane_on: false }, "not-self", "lane-off",
+    "lane-off: dial not opted in → not-self, even on a perfect match"],
+  [{ team: null, repo: null }, SELF_ON, "not-self", "unresolved-target",
+    "unresolved-target: target.team and target.repo both null → not-self"],
+  [{ team: "FAFF", repo: "shftwst/faff" }, { team: null, repo: null, lane_on: true }, "not-self", "unresolved-self",
+    "unresolved-self: self.team and self.repo both null → not-self"],
+  [{ team: "FAFF", repo: "acme/app" }, SELF_ON, "self", "team-match",
+    "team-match: non-null strict equality on team → self"],
+  [{ team: null, repo: "shftwst/faff" }, SELF_ON, "self", "repo-match",
+    "repo-match: non-null strict equality on repo → self"],
+  [{ team: "OTHER", repo: "acme/app" }, SELF_ON, "not-self", "mismatch",
+    "mismatch: comparisons available, none matched → not-self"],
+  // --- null never matches null (the two-null-sides rows) ---
+  [{ team: null, repo: "acme/app" }, { team: null, repo: "shftwst/faff", lane_on: true }, "not-self", "mismatch",
+    "null-safety: two null teams do NOT team-match; repo comparison decides (mismatch)"],
+  [{ team: "OTHER", repo: null }, { team: "FAFF", repo: null, lane_on: true }, "not-self", "mismatch",
+    "null-safety: two null repos do NOT repo-match; team comparison decides (mismatch)"],
+  [{ team: "FAFF", repo: "shftwst/faff" }, { team: "", repo: "", lane_on: true }, "not-self", "unresolved-self",
+    "null-safety: empty-string self fields coerce to null → unresolved-self, never an empty-string match"],
+  [{ team: "", repo: "" }, SELF_ON, "not-self", "unresolved-target",
+    "null-safety: empty-string target fields coerce to null → unresolved-target"],
+  // --- ladder ordering (first-matching rung wins) ---
+  [{ team: null, repo: null }, { team: null, repo: null, lane_on: false }, "not-self", "lane-off",
+    "ordering: lane-off (rung 2) pre-empts unresolved-target/unresolved-self"],
+  [{ team: null, repo: null }, { team: null, repo: null, lane_on: true }, "not-self", "unresolved-target",
+    "ordering: unresolved-target (rung 3) pre-empts unresolved-self (rung 4)"],
+  [{ team: "FAFF", repo: "shftwst/faff" }, SELF_ON, "self", "team-match",
+    "ordering: team-match (rung 5) pre-empts a coincident repo-match (rung 6)"],
+  // --- strict equality (case-mismatch fails toward not-self) ---
+  [{ team: null, repo: "Shftwst/Faff" }, SELF_ON, "not-self", "mismatch",
+    "strict-equality: case-mismatched repo slug → not-self (the safe direction)"],
+  [{ team: "faff", repo: null }, SELF_ON, "not-self", "mismatch",
+    "strict-equality: case-mismatched team key → not-self"],
+  // --- malformed-input coercion (fail-closed by the ladder, never a throw) ---
+  ["not-an-object", SELF_ON, "not-self", "unresolved-target",
+    "coercion: non-object target coerces to all-null → unresolved-target"],
+  [{ team: 42, repo: ["shftwst/faff"] }, SELF_ON, "not-self", "unresolved-target",
+    "coercion: wrong-typed target fields coerce to null → unresolved-target"],
+  [{ team: "FAFF", repo: 42 }, SELF_ON, "self", "team-match",
+    "coercion: one wrong-typed field nulls only that field; the other still compares"],
+  [{ team: "FAFF", repo: "shftwst/faff" }, { team: "FAFF", repo: "shftwst/faff", lane_on: "true" }, "not-self", "lane-off",
+    "coercion: lane_on as a truthy non-boolean does NOT read as opted-in (strict === true)"],
+  [{ team: "FAFF", repo: "shftwst/faff" }, "not-an-object", "not-self", "lane-off",
+    "coercion: non-object self coerces to lane_on:false → lane-off"],
+  // --- FAFF-1080: team-SET membership (self.teams, a plural array) ---
+  [{ team: "RISKS", repo: "acme/app" }, { teams: ["IDEAS", "PRODUCT", "RISKS"], repo: "shftwst/faff", lane_on: true }, "self", "team-match",
+    "team-set: target.team is a member of a multi-element self.teams → self, team-match"],
+  [{ team: "OTHER", repo: "acme/app" }, { teams: ["IDEAS", "PRODUCT", "RISKS"], repo: "shftwst/faff", lane_on: true }, "not-self", "mismatch",
+    "team-set: target.team NOT a member of self.teams, and repo differs → not-self, mismatch"],
+  [{ team: "FAFF", repo: "shftwst/faff" }, { teams: [], repo: null, lane_on: true }, "not-self", "unresolved-self",
+    "team-set: an empty self.teams with no self.repo → unresolved-self (never a vacuous membership match)"],
+  [{ team: "FAFF", repo: "shftwst/faff" }, { teams: ["FAFF"], repo: "shftwst/faff", lane_on: true }, "self", "team-match",
+    "team-set: a one-element self.teams is EXACTLY the legacy strict === (byte-identical verdict/reason)"],
+];
+
+for (const [target, self, wantVerdict, wantReason, label] of SELF_INTAKE_SELFTEST_CASES) {
+  test(`${label} → ${wantVerdict}/${wantReason}`, () => {
+    const got = decideSelfIntake(target, self);
+    assert.equal(got.verdict, wantVerdict);
+    assert.equal(got.reason, wantReason);
+  });
+}
+
+test("shape: produced reasons ≡ the closed six-token enum", () => {
+  const produced = new Set(SELF_INTAKE_SELFTEST_CASES.map(([t, s]) => decideSelfIntake(t, s).reason));
+  assert.ok([...produced].every((r) => SELF_INTAKE_REASONS.includes(r)));
+  assert.ok(SELF_INTAKE_REASONS.every((r) => produced.has(r)));
+});
+
+test("normalize: empty-string and non-string target fields → null", () => {
+  const norm = normalizeSelfIntakeTarget({ team: "", repo: 7 });
+  assert.equal(norm.team, null);
+  assert.equal(norm.repo, null);
 });
 
 // --- the ratified critical: verified, not asserted ---
@@ -265,12 +343,6 @@ test("a hand-edited verdict in a recorded self-intake-check event is reported by
   assert.equal(recon.coherence.self_intake_mismatches[0].recorded, "self");
   assert.equal(recon.coherence.self_intake_mismatches[0].recomputed, "not-self");
   assert.equal(recon.coherence.clean, false);
-});
-
-test("the FAFF-536 downstream is untouched: contain --selftest still passes byte-identical", () => {
-  const r = runIn(fixtureRoot(), "contain", "--selftest");
-  assert.equal(r.code, 0);
-  assert.match(r.out, /RESULT: PASS/);
 });
 
 // --- FAFF-1080: team-SET membership (a target in ANY configured team decides self) ---

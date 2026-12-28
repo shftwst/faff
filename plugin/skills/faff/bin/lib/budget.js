@@ -1701,7 +1701,7 @@ function envelopeFromLedger(rec, flags, cfg) {
 
 // Selftest — drives the pure cores (envelopeFrom · untilToEpoch · computeBudgetState
 // · attemptsFromLedger) over in-memory cases; no filesystem, no tracker. Mirrors the
-// contain/next selftest shape: per-case ok/FAIL + a RESULT line, non-zero on any fail.
+// next selftest shape: per-case ok/FAIL + a RESULT line, non-zero on any fail.
 // `now` (default Date.now()) is ONLY consulted by the price-freshness nudge below — a
 // live `faff budget --selftest` can surface a genuinely-current staleness warning
 // without making the rest of this deterministic suite time-dependent; every other

@@ -7,8 +7,8 @@
 //
 // Exercises: the pure functions directly, the committed fixtures (repeated target
 // in AC text, sibling in a link destination, multiple prefixes, no siblings +
-// idempotence, inline/fenced code), the real CLI subprocess (stdin/stdout/exit,
-// --selftest), malformed input, checker failures, and — per FAFF-214 §4 — that the
+// idempotence, inline/fenced code), the real CLI subprocess (stdin/stdout/exit),
+// malformed input, checker failures, and, per FAFF-214 section 4, that the
 // faff-graft Step 9b block's git-only no-op guard textually precedes the sanitizer
 // invocation, so the documented no-op cannot silently disappear.
 
@@ -25,14 +25,78 @@ const mod = require(path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..", "plugin", "skills", "faff", "bin", "lib", "pr-body.js",
 ));
-const { sanitizePrBody, checkPrBody, PrBodyError, prBodySelftest } = mod;
+const { sanitizePrBody, checkPrBody, PrBodyError } = mod;
 
 const FIXTURES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "pr-body");
 const readFixture = (name, ext) => fs.readFileSync(path.join(FIXTURES_DIR, `${name}.${ext}.md`), "utf8");
 
-// --- the selftest table runs green (pure, no filesystem/tracker/network) ---
-test("pr-body selftest table: every case passes", () => {
-  assert.equal(prBodySelftest(), 0);
+// --- the cases moved from the module's former self-test (FAFF-1419): pure, no filesystem, tracker or network ---
+const PR_BODY_SANITIZE_CASES = [
+  {
+    name: "target-only prose, no siblings",
+    target: "FAFF-900",
+    input: "See FAFF-900 for details.\n",
+    expect: "See FAFF‑900 for details.\n\nCloses FAFF-900\n",
+  },
+  {
+    name: "repeated target + siblings, target neutralized everywhere but the closing line",
+    target: "FAFF-900",
+    input: "Fixes FAFF-900. Related: FAFF-19 and FAFF-82. Also FAFF-900 again.\n",
+    expect: "Fixes FAFF‑900. Related: FAFF‑19 and FAFF‑82. Also FAFF‑900 again.\n\nCloses FAFF-900\n",
+  },
+  {
+    name: "sibling inside a Markdown link destination is percent-encoded, label text is not",
+    target: "FAFF-900",
+    input: "See [related](https://linear.app/team/issue/OPS-42/slug) for context.\n",
+    expect: "See [related](https://linear.app/team/issue/OPS%2D42/slug) for context.\n\nCloses FAFF-900\n",
+  },
+  {
+    name: "multiple prefixes across prose and fenced code",
+    target: "FAFF-900",
+    input: "Siblings: FAFF-19, OPS-42, APP7-3.\n\n```\ntest FAFF-19 output\n```\n",
+    expect: "Siblings: FAFF‑19, OPS‑42, APP7‑3.\n\n```\ntest FAFF‑19 output\n```\n\nCloses FAFF-900\n",
+  },
+  {
+    name: "idempotent: re-sanitizing an already-sanitized body is a no-op",
+    target: "FAFF-900",
+    // Fed as a two-step case below (see the test loop).
+    input: "Body with sibling FAFF-19.\n",
+    expect: null, // computed via double-application in the test
+  },
+];
+
+for (const c of PR_BODY_SANITIZE_CASES) {
+  test(c.name, () => {
+    if (c.expect === null) {
+      const once = sanitizePrBody(c.input, c.target);
+      const twice = sanitizePrBody(once, c.target);
+      assert.equal(twice, once);
+    } else {
+      assert.equal(sanitizePrBody(c.input, c.target), c.expect);
+    }
+  });
+}
+
+const PR_BODY_CHECK_CASES = [
+  { name: "valid: sanitized single-target body", target: "FAFF-900", input: "Prose FAFF‑900.\n\nCloses FAFF-900\n", ok: true },
+  { name: "invalid: missing target", target: "FAFF-900", input: "No target here.\n", ok: false },
+  { name: "invalid: target appears twice", target: "FAFF-900", input: "FAFF-900 and again FAFF-900.\n", ok: false },
+  { name: "invalid: sibling token remains", target: "FAFF-900", input: "Cites FAFF-19.\n\nCloses FAFF-900\n", ok: false },
+  { name: "invalid: no trailing newline", target: "FAFF-900", input: "Prose.\n\nCloses FAFF-900", ok: false },
+  { name: "invalid: closing line not final", target: "FAFF-900", input: "Closes FAFF-900\n\nmore text\n", ok: false },
+];
+
+for (const c of PR_BODY_CHECK_CASES) {
+  test(c.name, () => {
+    assert.equal(checkPrBody(c.input, c.target).ok, c.ok);
+  });
+}
+
+test("malformed target refused by sanitize", () => {
+  assert.throws(() => sanitizePrBody("x\n", "not-a-target"), PrBodyError);
+});
+test("malformed target refused by check", () => {
+  assert.throws(() => checkPrBody("x\n", "not-a-target"), PrBodyError);
 });
 
 // --- committed fixtures: sanitize(input) === expected, byte-for-byte ---
@@ -121,9 +185,6 @@ test("check violation diagnostics never echo body content", () => {
 });
 
 // --- the CLI seam: exactly as faff-graft Step 9b invokes it ---
-test("CLI --selftest exits 0", () => {
-  assert.equal(runCli(["pr-body", "--selftest"]).code, 0);
-});
 test("CLI sanitize reads stdin, writes stdout, exits 0", () => {
   const r = runCli(["pr-body", "sanitize", "--target", "FAFF-900"], { input: "See FAFF-900 and FAFF-19.\n" });
   assert.equal(r.code, 0);

@@ -8,7 +8,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { parseArgs, usageError } = require("./argv");
-const LINT_CLI_DOC_SPEC = { flags: { "--root": { arity: 1 }, "--selftest": { arity: 0 }, "--json": { arity: 0 } } };
+const LINT_CLI_DOC_SPEC = { flags: { "--root": { arity: 1 }, "--json": { arity: 0 } } };
 const { findRoot } = require("./shared-infra");
 
 const CLI_DOC_PATH = "docs/guide/cli.md";
@@ -34,7 +34,6 @@ function diffCliDoc(canonical, documented) {
 }
 
 function cmdLintCliDoc(args, COMMANDS) {
-  if (args.includes("--selftest")) return lintCliDocSelftest();
   const { values, errors } = parseArgs(args, LINT_CLI_DOC_SPEC);
   if (errors.length) return usageError(errors, "usage: faff lint-cli-doc [--root DIR] [--json]");
   const json = !!values["--json"];
@@ -68,51 +67,6 @@ function cmdLintCliDoc(args, COMMANDS) {
   return 1;
 }
 
-// In-memory self-test of the pure parse + diff helpers (mirrors lint-refs --selftest).
-function lintCliDocSelftest() {
-  let failed = 0;
-  const check = (label, got, want) => {
-    if (got !== want) {
-      process.stderr.write(`lint-cli-doc --selftest FAIL: ${label} (want ${want}, got ${got})\n`);
-      failed++;
-    }
-  };
-
-  // parseDocumentedCommands: leading span only; flags/paths not matched; dedupe to base.
-  const doc = [
-    "| Subcommand | What it does |",
-    "|---|---|",
-    "| `config <path\\|get…> …` | reads `.faffrc.yaml`, the `--json` form |",
-    "| `config init --set k=v` | merge a `tracking:` block |",
-    "| `validate-adapters --configured` | pre-flight `.faff/` occupants |",
-    "| `worktree-prune [--own PATH]` | scoped prune; never touch `records/adr/` |",
-    "some prose with a `--flag` and `.faffrc.yaml` span, not a table row",
-  ].join("\n");
-  const parsed = parseDocumentedCommands(doc);
-  check("parses 3 base commands", parsed.size, 3);
-  check("config deduped to one", parsed.has("config") ? 1 : 0, 1);
-  check("validate-adapters base", parsed.has("validate-adapters") ? 1 : 0, 1);
-  check("worktree-prune base", parsed.has("worktree-prune") ? 1 : 0, 1);
-  check("no false hit on --flag span", parsed.has("flag") ? 1 : 0, 0);
-  check("no false hit on .faffrc span", parsed.has("faffrc") ? 1 : 0, 0);
-
-  // diffCliDoc: missing + orphaned both detected and named.
-  const drift = diffCliDoc(new Set(["config", "next", "lint-cli-doc"]), new Set(["config", "next", "ghost"]));
-  check("one missing", drift.missing.length, 1);
-  check("missing names lint-cli-doc", drift.missing[0] === "lint-cli-doc" ? 1 : 0, 1);
-  check("one orphaned", drift.orphaned.length, 1);
-  check("orphaned names ghost", drift.orphaned[0] === "ghost" ? 1 : 0, 1);
-
-  // in-sync sets → empty diff.
-  const sync = diffCliDoc(new Set(["a", "b"]), new Set(["a", "b"]));
-  check("in-sync no missing", sync.missing.length, 0);
-  check("in-sync no orphaned", sync.orphaned.length, 0);
-
-  if (failed) return 1;
-  console.log("lint-cli-doc --selftest: ok");
-  return 0;
-}
-
 // --- Lights-out admissibility gate (FAFF-224) ------------------------------
 // A pure, deterministic structural check over a spec's machine-verifiable DoD —
 // the L4 quality-IN floor. It refuses a spec into the unattended build queue
@@ -136,4 +90,4 @@ function lintCliDocSelftest() {
 // DONE item"). Case-insensitive substring match; a tunable denylist (a floor, by
 // design — tune from real misses, never escalate to an LLM).
 
-module.exports = { CLI_DOC_PATH, cmdLintCliDoc, diffCliDoc, lintCliDocSelftest, parseDocumentedCommands };
+module.exports = { CLI_DOC_PATH, cmdLintCliDoc, diffCliDoc, parseDocumentedCommands };

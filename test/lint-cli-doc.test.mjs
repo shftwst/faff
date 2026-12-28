@@ -9,6 +9,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "nod
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
+import { diffCliDoc, parseDocumentedCommands } from "../plugin/skills/faff/bin/lib/lint-cli-doc.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..");
@@ -27,12 +28,6 @@ function runOnDoc(body) {
   rmSync(dir, { recursive: true, force: true });
   return r;
 }
-
-test("--selftest passes (parse/diff table)", () => {
-  const r = run(["--selftest"]);
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /lint-cli-doc --selftest: ok/);
-});
 
 test("the real repo tree passes — every subcommand documented (green by construction)", () => {
   const r = run(["--root", REPO]);
@@ -77,4 +72,72 @@ test("--json reports the diff machine-readably", () => {
   assert.equal(out.ok, true);
   assert.deepEqual(out.missing, []);
   assert.deepEqual(out.orphaned, []);
+});
+
+// parseDocumentedCommands and diffCliDoc, called in process. No CLI is started here.
+
+// parseDocumentedCommands: leading span only; flags/paths not matched; dedupe to base.
+const doc = [
+  "| Subcommand | What it does |",
+  "|---|---|",
+  "| `config <path\\|get…> …` | reads `.faffrc.yaml`, the `--json` form |",
+  "| `config init --set k=v` | merge a `tracking:` block |",
+  "| `validate-adapters --configured` | pre-flight `.faff/` occupants |",
+  "| `worktree-prune [--own PATH]` | scoped prune; never touch `records/adr/` |",
+  "some prose with a `--flag` and `.faffrc.yaml` span, not a table row",
+].join("\n");
+const parseDoc = () => parseDocumentedCommands(doc);
+
+test("parses 3 base commands", () => {
+  assert.equal(parseDoc().size, 3);
+});
+
+test("config deduped to one", () => {
+  assert.ok(parseDoc().has("config"));
+});
+
+test("validate-adapters base", () => {
+  assert.ok(parseDoc().has("validate-adapters"));
+});
+
+test("worktree-prune base", () => {
+  assert.ok(parseDoc().has("worktree-prune"));
+});
+
+test("no false hit on --flag span", () => {
+  assert.ok(!parseDoc().has("flag"));
+});
+
+test("no false hit on .faffrc span", () => {
+  assert.ok(!parseDoc().has("faffrc"));
+});
+
+// diffCliDoc: missing + orphaned both detected and named.
+const driftDiff = () => diffCliDoc(new Set(["config", "next", "lint-cli-doc"]), new Set(["config", "next", "ghost"]));
+
+test("one missing", () => {
+  assert.equal(driftDiff().missing.length, 1);
+});
+
+test("missing names lint-cli-doc", () => {
+  assert.equal(driftDiff().missing[0], "lint-cli-doc");
+});
+
+test("one orphaned", () => {
+  assert.equal(driftDiff().orphaned.length, 1);
+});
+
+test("orphaned names ghost", () => {
+  assert.equal(driftDiff().orphaned[0], "ghost");
+});
+
+// in-sync sets → empty diff.
+const syncDiff = () => diffCliDoc(new Set(["a", "b"]), new Set(["a", "b"]));
+
+test("in-sync no missing", () => {
+  assert.equal(syncDiff().missing.length, 0);
+});
+
+test("in-sync no orphaned", () => {
+  assert.equal(syncDiff().orphaned.length, 0);
 });

@@ -1,7 +1,7 @@
 // FAFF-523 — the shared named model/provider/auth backend config namespace. Covers the pure
 // core (deriveAuth/deriveEgress, mergeBackendsNamespace, resolveBackendRefs, checkRealizable,
 // resolveTokenSource, backendsConfigCheckFindings), the CLI (`faff backends resolve|realizable`,
-// exit codes, --selftest), and the two migration-proof integration points: the adversarial
+// exit codes), and the two migration-proof integration points: the adversarial
 // review's `refs:` form (assembleAdversarialBackends) and a second, non-adversarial consumer
 // (the engine lane, `engine:<name>`) resolving a named backend from the SAME merged namespace.
 
@@ -12,9 +12,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { runCli } from "./helpers/run-cli.mjs";
 import {
-  CURRENT_HARNESS, RESIDENCY_REQUIRED_VALUES, backendsConfigCheckFindings, checkRealizable, deriveAuth, deriveEgress,
-  mergeBackendsNamespace, normalizeBackend, portableMatrixAdmits, resolveBackendRefs,
-  resolveTokenSource, validateBackendConstraints,
+  BACKEND_RECORD_KEYS, CURRENT_HARNESS, RESIDENCY_REQUIRED_VALUES, backendsConfigCheckFindings, checkRealizable, deriveAuth,
+  deriveEgress, deriveTelemetry, fleetEngineBackends, mergeBackendsNamespace, normalizeBackend, portableMatrixAdmits,
+  resolveBackendRefs, resolveTokenSource, unmeteredFleetEngines, validateBackendConstraints,
 } from "../plugin/skills/faff/bin/lib/backends.js";
 import { assembleAdversarialBackends } from "../plugin/skills/faff/bin/lib/adversarial-backends.js";
 import { resolveEngineForLane, validateEngineRef } from "../plugin/skills/faff/bin/lib/config.js";
@@ -368,12 +368,6 @@ test("CLI: backends realizable — exit 0 ok on a realizable chain", () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("CLI: backends --selftest passes", () => {
-  const r = runCli(["backends", "--selftest"]);
-  assert.equal(r.code, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /RESULT: PASS/);
-});
-
 // ===========================================================================
 // Migration-proof integration point 1: the adversarial review's `refs:` form
 // resolves against the shared backends: namespace, byte-equivalent output to
@@ -524,4 +518,419 @@ test("FAFF-604: a budget.allow_unmetered entry naming no configured backend warn
   assert.equal(dead.length, 1, "only the unknown name is flagged, never the live one");
   assert.equal(dead[0].severity, "warn", "a renamed backend must not brick the config");
   assert.match(dead[0].message, /"ghost"/);
+});
+
+// ===========================================================================
+// Pure-function cases: derivation, normalization, the fleet telemetry scan, the constraint
+// rules, merge and ref resolution, realizability, token sources, the portable matrix and the
+// config-check findings
+// ===========================================================================
+
+// --- deriveAuth ---
+
+test("deriveAuth: api_key_env present -> api-key", () => {
+  assert.equal(deriveAuth({ api_key_env: "K" }), "api-key");
+});
+test("deriveAuth: keyless anthropic -> subscription-seat", () => {
+  assert.equal(deriveAuth({ provider: "anthropic" }), "subscription-seat");
+});
+test("deriveAuth: keyless non-anthropic -> none", () => {
+  assert.equal(deriveAuth({ provider: "vllm" }), "none");
+});
+test("deriveAuth: api_key_env wins over anthropic", () => {
+  assert.equal(deriveAuth({ provider: "anthropic", api_key_env: "K" }), "api-key");
+});
+
+// --- deriveEgress ---
+
+test("deriveEgress: tailscale host -> local", () => {
+  assert.equal(deriveEgress({ host: "http://studio.x.ts.net:8000" }), "local");
+});
+test("deriveEgress: public host -> external", () => {
+  assert.equal(deriveEgress({ host: "https://integrate.api.nvidia.com/v1" }), "external");
+});
+test("deriveEgress: localhost -> local", () => {
+  assert.equal(deriveEgress({ host: "http://localhost:8000" }), "local");
+});
+test("deriveEgress: 127.0.0.1 -> local", () => {
+  assert.equal(deriveEgress({ host: "http://127.0.0.1:8000" }), "local");
+});
+test("deriveEgress: RFC1918 10.x -> local", () => {
+  assert.equal(deriveEgress({ host: "http://10.0.0.5:1234" }), "local");
+});
+test("deriveEgress: RFC1918 192.168.x -> local", () => {
+  assert.equal(deriveEgress({ host: "http://192.168.1.5:1234" }), "local");
+});
+test("deriveEgress: RFC1918 172.16-31.x -> local", () => {
+  assert.equal(deriveEgress({ host: "http://172.20.0.5:1234" }), "local");
+});
+test("deriveEgress: empty host -> external (conservative, never a false-safe local)", () => {
+  assert.equal(deriveEgress({ host: "" }), "external");
+});
+
+// --- deriveTelemetry (FAFF-604) ---
+
+test("deriveTelemetry: anthropic -> transcript-jsonl", () => {
+  assert.equal(deriveTelemetry({ provider: "anthropic" }), "transcript-jsonl");
+});
+test("deriveTelemetry: codex -> exec-json-events", () => {
+  assert.equal(deriveTelemetry({ provider: "codex" }), "exec-json-events");
+});
+test("deriveTelemetry: vllm -> none (no readable spend source)", () => {
+  assert.equal(deriveTelemetry({ provider: "vllm" }), "none");
+});
+test("deriveTelemetry: nvidia -> none", () => {
+  assert.equal(deriveTelemetry({ provider: "nvidia" }), "none");
+});
+test("deriveTelemetry: absent provider -> none (never a false-metered claim)", () => {
+  assert.equal(deriveTelemetry({}), "none");
+});
+test("normalizeBackend: telemetry derived for codex", () => {
+  assert.equal(normalizeBackend("cx", { provider: "codex", model: "gpt-5" }).backend.telemetry, "exec-json-events");
+});
+test("normalizeBackend: explicit telemetry wins over derivation", () => {
+  assert.equal(normalizeBackend("cx", { provider: "codex", model: "gpt-5", telemetry: "none" }).backend.telemetry, "none");
+});
+test("normalizeBackend: unknown telemetry value -> named error", () => {
+  assert.match(normalizeBackend("cx", { provider: "codex", model: "m", telemetry: "bogus" }).error || "", /invalid telemetry "bogus"/);
+});
+test("normalizeBackend: exec-json-events on a non-codex provider -> named error", () => {
+  assert.match(
+    normalizeBackend("x", { provider: "vllm", model: "m", host: "http://localhost:8000", telemetry: "exec-json-events" }).error || "",
+    /requires provider codex/,
+  );
+});
+test("normalizeBackend: transcript-jsonl on a non-anthropic provider -> named error", () => {
+  assert.match(normalizeBackend("x", { provider: "codex", model: "m", telemetry: "transcript-jsonl" }).error || "", /requires provider anthropic/);
+});
+test("normalizeBackend: telemetry none is legal on any provider", () => {
+  assert.equal(normalizeBackend("x", { provider: "nvidia", model: "m", host: "https://h/v1", api_key_env: "K", telemetry: "none" }).error, undefined);
+});
+test("BACKEND_RECORD_KEYS carries telemetry (so `faff backends resolve` prints it)", () => {
+  assert.ok(BACKEND_RECORD_KEYS.includes("telemetry"));
+});
+
+// --- fleet telemetry scan (FAFF-604) ---
+
+const codexFleet = { backends: { seat: { provider: "codex", model: "gpt-5-codex" } }, dispatch: { methodology: { model: "engine:seat" } } };
+const localFleet = { backends: { lan: { provider: "vllm", model: "q", host: "http://localhost:8000" } }, dispatch: { intake: { model: "engine:lan" } } };
+
+test("fleetEngineBackends: resolves an engine:<name> lane value to its backend", () => {
+  assert.equal(fleetEngineBackends(codexFleet).map((b) => b.name).join(","), "seat");
+});
+test("fleetEngineBackends: no engine lanes -> empty (an all-Agent-token fleet)", () => {
+  assert.equal(fleetEngineBackends({ dispatch: { build: { model: "sonnet" } } }).length, 0);
+});
+test("fleetEngineBackends: an engine ref naming no configured backend is dropped, never a throw", () => {
+  assert.equal(fleetEngineBackends({ backends: {}, dispatch: { intake: { model: "engine:ghost" } } }).length, 0);
+});
+test("unmeteredFleetEngines: a codex engine is METERED (exec-json-events), never flagged", () => {
+  assert.equal(unmeteredFleetEngines(codexFleet, []).length, 0);
+});
+test("unmeteredFleetEngines: a vllm engine derives telemetry: none -> flagged", () => {
+  assert.equal(unmeteredFleetEngines(localFleet, []).join(","), "lan");
+});
+test("unmeteredFleetEngines: an explicit budget.allow_unmetered waiver clears the flag", () => {
+  assert.equal(unmeteredFleetEngines(localFleet, ["lan"]).length, 0);
+});
+
+// --- validateBackendConstraints ---
+
+test("constraints: api-key without api_key_env -> error", () => {
+  assert.ok(validateBackendConstraints("x", { auth: "api-key", egress: "local", telemetry: "none" }));
+});
+test("constraints: subscription-seat WITH api_key_env -> error (no handle field)", () => {
+  assert.ok(validateBackendConstraints("x", { auth: "subscription-seat", api_key_env: "K", egress: "local", telemetry: "none" }));
+});
+test("constraints: none WITH api_key_env -> error", () => {
+  assert.ok(validateBackendConstraints("x", { auth: "none", api_key_env: "K", egress: "local", telemetry: "none" }));
+});
+test("constraints: subscription-seat, no api_key_env -> ok", () => {
+  assert.equal(validateBackendConstraints("x", { auth: "subscription-seat", egress: "local", telemetry: "none" }), null);
+});
+test("constraints: invalid auth value -> error", () => {
+  assert.ok(validateBackendConstraints("x", { auth: "bogus", egress: "local", telemetry: "none" }));
+});
+test("constraints: invalid egress value -> error", () => {
+  assert.ok(validateBackendConstraints("x", { auth: "none", egress: "bogus", telemetry: "none" }));
+});
+
+// --- reasoning_effort (FAFF-873) and reasoning_extra (FAFF-918) ---
+
+test("BACKEND_RECORD_KEYS carries reasoning_effort (so `faff backends resolve` prints it)", () => {
+  assert.ok(BACKEND_RECORD_KEYS.includes("reasoning_effort"));
+});
+test("normalizeBackend: reasoning_effort absent -> undefined (byte-identical when unset)", () => {
+  assert.equal(normalizeBackend("x", { provider: "nvidia", model: "m" }).backend.reasoning_effort, undefined);
+});
+test("normalizeBackend: reasoning_effort carried onto the record", () => {
+  assert.equal(normalizeBackend("x", { provider: "nvidia", model: "m", reasoning_effort: "xhigh" }).backend.reasoning_effort, "xhigh");
+});
+test("normalizeBackend: reasoning_extra absent -> undefined (byte-identical when unset)", () => {
+  assert.equal(normalizeBackend("x", { provider: "nvidia", model: "m" }).backend.reasoning_extra, undefined);
+});
+test("normalizeBackend: reasoning_extra object carried onto the record (refs path no longer drops it)", () => {
+  assert.equal(
+    normalizeBackend("x", { provider: "nvidia", model: "m", reasoning_extra: { thinking_token_budget: 2000 } }).backend.reasoning_extra?.thinking_token_budget,
+    2000,
+  );
+});
+test("normalizeBackend: reasoning_effort accepts every faff tier", () => {
+  for (const v of ["low", "medium", "high", "xhigh", "max"]) {
+    assert.equal(normalizeBackend("x", { provider: "nvidia", model: "m", reasoning_effort: v }).backend.reasoning_effort, v, `tier ${v}`);
+  }
+});
+test("normalizeBackend: off-vocabulary reasoning_effort -> named error, legal set listed", () => {
+  assert.match(
+    normalizeBackend("x", { provider: "nvidia", model: "m", reasoning_effort: "ultra" }).error || "",
+    /invalid reasoning_effort "ultra" — legal set: low \| medium \| high \| xhigh \| max/,
+  );
+});
+test("normalizeBackend: reasoning_effort + reasoning_off:true both legal (precedence, not a config error)", () => {
+  assert.equal(normalizeBackend("x", { provider: "nvidia", model: "m", reasoning_off: true, reasoning_effort: "high" }).error, undefined);
+});
+test("constraints: reasoning_effort absent -> ok (fully optional)", () => {
+  assert.equal(validateBackendConstraints("x", { auth: "none", egress: "local", telemetry: "none" }), null);
+});
+test("constraints: invalid reasoning_effort value -> error", () => {
+  assert.ok(validateBackendConstraints("x", { auth: "none", egress: "local", telemetry: "none", reasoning_effort: "bogus" }));
+});
+
+// --- mergeBackendsNamespace ---
+
+function mergedNamespace() {
+  return mergeBackendsNamespace({
+    backends: { a: { provider: "nvidia", model: "m1", host: "https://a/v1", api_key_env: "K1" } },
+    engines: { b: { provider: "vllm", model: "m2", host: "http://studio.x.ts.net:8000" } },
+  });
+}
+
+test("merge: no collision -> both present", () => {
+  const res = mergedNamespace();
+  assert.ok(!res.error);
+  assert.ok(res.backends.a);
+  assert.ok(res.backends.b);
+});
+test("merge: engines entry normalized (derived auth=none, egress=local)", () => {
+  const res = mergedNamespace();
+  assert.equal(res.backends.b.auth, "none");
+  assert.equal(res.backends.b.egress, "local");
+});
+test("merge: backends entry normalized (derived auth=api-key)", () => {
+  const res = mergedNamespace();
+  assert.equal(res.backends.a.auth, "api-key");
+});
+test("merge: name collision -> hard error, never last-wins", () => {
+  const cfg = {
+    backends: { shared: { provider: "nvidia", model: "m1", host: "https://a/v1" } },
+    engines: { shared: { provider: "vllm", model: "m2", host: "http://h:1" } },
+  };
+  const res = mergeBackendsNamespace(cfg);
+  assert.match(res.error || "", /name collision/);
+});
+
+// --- resolveBackendRefs ---
+
+test("resolveBackendRefs: order preserved (index 0 first-served, no primary)", () => {
+  const cfg = { backends: {
+    a: { provider: "nvidia", model: "m1", host: "https://a/v1", api_key_env: "K1" },
+    b: { provider: "gemini", model: "m2", host: "https://b/v1", api_key_env: "K2" },
+  } };
+  const res = resolveBackendRefs(cfg, ["b", "a"]);
+  assert.ok(!res.error);
+  assert.equal(res.chain[0].name, "b");
+  assert.equal(res.chain[1].name, "a");
+});
+test("resolveBackendRefs: unknown name hard-fails (fail loud)", () => {
+  const res = resolveBackendRefs({ backends: {} }, ["nope"]);
+  assert.match(res.error || "", /unknown backend/);
+});
+
+// --- checkRealizable ---
+
+test("checkRealizable: requires:local + external ref -> refuse residency-violation naming the backend", () => {
+  const cfg = { backends: {
+    "studio-vllm": { provider: "vllm", model: "m1", host: "http://studio.x.ts.net:8000" },
+    "gemini-gemma": { provider: "gemini", model: "m2", host: "https://generativelanguage.googleapis.com/v1beta/openai", api_key_env: "GEMINI_API_KEY" },
+  } };
+  const res = checkRealizable(cfg, { refs: ["studio-vllm", "gemini-gemma"], requires: "local" });
+  assert.equal(res.refuse, true);
+  assert.match(res.reason, /residency-violation: gemini-gemma/);
+});
+
+// An explicit egress: local claim on a genuinely public host must NOT slip the residency gate:
+// checkRealizable re-derives egress at check time rather than trusting the stored value.
+function lyingBackendCfg() {
+  return { backends: {
+    "lying-backend": { provider: "nvidia", model: "m1", host: "https://integrate.api.nvidia.com/v1", api_key_env: "K", egress: "local" },
+  } };
+}
+
+test("checkRealizable: explicit egress:local LIE on a public host -> re-derived, still refuses", () => {
+  const res = checkRealizable(lyingBackendCfg(), { refs: ["lying-backend"], requires: "local" });
+  assert.equal(res.refuse, true);
+  assert.match(res.reason, /residency-violation: lying-backend/);
+});
+// The stored field keeps "explicit value wins": only the gate re-derives.
+test("checkRealizable: stored b.egress still honors explicit value (only the GATE re-derives)", () => {
+  const merged = mergeBackendsNamespace(lyingBackendCfg());
+  assert.equal(merged.backends["lying-backend"].egress, "local");
+});
+// consumer.requires is a CLOSED enum: the alias "no-egress" behaves identically to "local".
+test("checkRealizable: requires: no-egress (documented alias) behaves like requires: local", () => {
+  const cfg = { backends: { ext: { provider: "nvidia", model: "m1", host: "https://a/v1", api_key_env: "K" } } };
+  const res = checkRealizable(cfg, { refs: ["ext"], requires: "no-egress" });
+  assert.equal(res.refuse, true);
+  assert.match(res.reason, /residency-violation: ext/);
+});
+// consumer.requires fails closed on an unrecognized value: a typo must never silently skip the residency gate.
+test("checkRealizable: unrecognized requires value -> fail-closed refusal (never a silent skip)", () => {
+  const cfg = { backends: { ext: { provider: "nvidia", model: "m1", host: "https://a/v1", api_key_env: "K" } } };
+  const res = checkRealizable(cfg, { refs: ["ext"], requires: "locla" });
+  assert.equal(res.refuse, true);
+  assert.equal(res.needsHuman, true);
+  assert.match(res.reason, /unrecognized consumer\.requires/);
+});
+test("checkRealizable: whole chain host-unset -> chain-unrealizable", () => {
+  const cfg = { backends: { a: { provider: "nvidia", model: "m1" } } }; // no host
+  const res = checkRealizable(cfg, { refs: ["a"] });
+  assert.equal(res.refuse, true);
+  assert.equal(res.reason, "chain-unrealizable");
+});
+test("checkRealizable: subscription-seat on claude-code harness -> ok", () => {
+  const cfg = { backends: { a: { provider: "anthropic", model: "claude-frontier", host: "https://api.anthropic.com" } } };
+  const res = checkRealizable(cfg, { refs: ["a"] }, "claude-code");
+  assert.equal(res.ok, true);
+});
+test("checkRealizable: subscription-seat on a non-claude-code harness -> chain-unrealizable", () => {
+  const cfg = { backends: { a: { provider: "anthropic", model: "claude-frontier", host: "https://api.anthropic.com" } } };
+  const res = checkRealizable(cfg, { refs: ["a"] }, "some-other-harness");
+  assert.equal(res.refuse, true);
+  assert.equal(res.reason, "chain-unrealizable");
+});
+// A served fallback admits the chain: one backend being down is not a refusal.
+test("checkRealizable: a served fallback admits (not any-backend-down -> refuse)", () => {
+  const cfg = { backends: {
+    down: { provider: "nvidia", model: "m1" }, // no host, unrealizable
+    up: { provider: "nvidia", model: "m2", host: "https://a/v1", api_key_env: "K" },
+  } };
+  const res = checkRealizable(cfg, { refs: ["down", "up"] });
+  assert.equal(res.ok, true);
+});
+
+// --- resolveTokenSource ---
+
+test("resolveTokenSource: api-key -> named env var", () => {
+  const src = resolveTokenSource({ auth: "api-key", api_key_env: "NVIDIA_API_KEY" });
+  assert.equal(src.source, "env");
+  assert.equal(src.env, "NVIDIA_API_KEY");
+});
+test("resolveTokenSource: subscription-seat -> ambient session, no handle", () => {
+  assert.equal(resolveTokenSource({ auth: "subscription-seat" }).source, "ambient-session");
+});
+test("resolveTokenSource: none -> no source", () => {
+  assert.equal(resolveTokenSource({ auth: "none" }).source, "none");
+});
+
+// --- FAFF-481: headless seat handle (seat_token_env) ---
+
+test("resolveTokenSource: subscription-seat WITH seat_token_env -> env", () => {
+  const src = resolveTokenSource({ auth: "subscription-seat", seat_token_env: "CLAUDE_SEAT_TOKEN" });
+  assert.equal(src.source, "env");
+  assert.equal(src.env, "CLAUDE_SEAT_TOKEN");
+});
+test("constraints: subscription-seat WITH seat_token_env -> ok (the headless handle)", () => {
+  assert.equal(validateBackendConstraints("x", { auth: "subscription-seat", seat_token_env: "T", egress: "local", telemetry: "none" }), null);
+});
+test("constraints: api-key WITH seat_token_env -> error (seat handle is seat-only)", () => {
+  assert.match(
+    validateBackendConstraints("x", { auth: "api-key", api_key_env: "K", seat_token_env: "T", egress: "local", telemetry: "none" }) || "",
+    /seat_token_env/,
+  );
+});
+test("constraints: none WITH seat_token_env -> error", () => {
+  assert.match(validateBackendConstraints("x", { auth: "none", seat_token_env: "T", egress: "local", telemetry: "none" }) || "", /seat_token_env/);
+});
+test("constraints: subscription-seat still rejects api_key_env (never a seat handle)", () => {
+  assert.match(
+    validateBackendConstraints("x", { auth: "subscription-seat", api_key_env: "K", egress: "local", telemetry: "none" }) || "",
+    /must not carry api_key_env/,
+  );
+});
+test("normalizeBackend: seat_token_env carried onto the record", () => {
+  assert.equal(
+    normalizeBackend("s", { provider: "anthropic", model: "claude", auth: "subscription-seat", seat_token_env: "CLAUDE_SEAT_TOKEN" }).backend.seat_token_env,
+    "CLAUDE_SEAT_TOKEN",
+  );
+});
+test("BACKEND_RECORD_KEYS carries seat_token_env (so resolve prints it)", () => {
+  assert.ok(BACKEND_RECORD_KEYS.includes("seat_token_env"));
+});
+
+// --- context_window (FAFF-1039) ---
+
+test("BACKEND_RECORD_KEYS carries context_window (so `faff backends resolve` prints it)", () => {
+  assert.ok(BACKEND_RECORD_KEYS.includes("context_window"));
+});
+test("normalizeBackend COPIES context_window; the list alone never copies a value", () => {
+  assert.equal(normalizeBackend("b", { provider: "openai", model: "m", host: "https://a/v1", context_window: 131072 }).backend.context_window, 131072);
+});
+test("normalizeBackend normalises a non-positive context_window to absent, never an error", () => {
+  assert.equal(normalizeBackend("b", { provider: "openai", model: "m", host: "https://a/v1", context_window: -5 }).backend.context_window, undefined);
+});
+
+// --- FAFF-481: portable matrix, a handle-carrying seat admits headlessly ---
+
+test("matrix: handle-less anthropic seat admits ONLY on the interactive harness", () => {
+  assert.equal(portableMatrixAdmits("claude-code", "anthropic", "subscription-seat", undefined), true);
+  assert.equal(portableMatrixAdmits("ci-runner", "anthropic", "subscription-seat", undefined), false);
+});
+test("matrix: handle-carrying anthropic seat admits on a non-interactive harness (ADR-0092)", () => {
+  assert.equal(portableMatrixAdmits("ci-runner", "anthropic", "subscription-seat", "CLAUDE_SEAT_TOKEN"), true);
+});
+test("matrix: codex seat still admits on any harness, handle or not", () => {
+  assert.equal(portableMatrixAdmits("ci-runner", "codex", "subscription-seat", undefined), true);
+});
+
+// --- backendsConfigCheckFindings (derived-egress guard) ---
+
+test("configCheck: requires:local chain on a DERIVED-local backend -> warns", () => {
+  const cfg = {
+    backends: { "studio-vllm": { provider: "vllm", model: "m1", host: "http://studio.x.ts.net:8000" } }, // derived local
+     adversarial: { refs: ["studio-vllm"], requires: "local" } ,
+  };
+  const findings = backendsConfigCheckFindings(cfg);
+  assert.ok(findings.some((f) => f.severity === "warn" && /DERIVED/.test(f.message)));
+});
+test("configCheck: requires:local chain on an EXPLICIT-local backend -> silent", () => {
+  const cfg = {
+    backends: { "studio-vllm": { provider: "vllm", model: "m1", host: "http://studio.x.ts.net:8000", egress: "local" } }, // EXPLICIT local
+     adversarial: { refs: ["studio-vllm"], requires: "local" } ,
+  };
+  const findings = backendsConfigCheckFindings(cfg);
+  assert.ok(!findings.some((f) => /DERIVED/.test(f.message)));
+});
+test("configCheck: name collision surfaced as an error finding", () => {
+  const cfg = {
+    backends: { shared: { provider: "nvidia", model: "m1", host: "https://a/v1" } },
+    engines: { shared: { provider: "vllm", model: "m2", host: "http://h:1" } },
+  };
+  const findings = backendsConfigCheckFindings(cfg);
+  assert.ok(findings.some((f) => f.severity === "error" && /name collision/.test(f.message)));
+});
+test("configCheck: requires: no-egress (alias) processes the chain same as requires: local", () => {
+  const cfg = {
+    backends: { "studio-vllm": { provider: "vllm", model: "m1", host: "http://studio.x.ts.net:8000", egress: "local" } },
+     adversarial: { refs: ["studio-vllm"], requires: "no-egress" } , // documented alias
+  };
+  const findings = backendsConfigCheckFindings(cfg);
+  assert.ok(!findings.some((f) => f.severity === "error"));
+});
+test("configCheck: unrecognized requires value -> fail-loud error finding, not a silent skip", () => {
+  const cfg = {
+    backends: { "studio-vllm": { provider: "vllm", model: "m1", host: "http://studio.x.ts.net:8000" } },
+     adversarial: { refs: ["studio-vllm"], requires: "Local" } , // typo/case mismatch
+  };
+  const findings = backendsConfigCheckFindings(cfg);
+  assert.ok(findings.some((f) => f.severity === "error" && /unrecognized value/.test(f.message)));
 });

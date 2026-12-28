@@ -172,7 +172,7 @@ async function runCodexCall({
   // FAFF-877: the EXACT parent run_dir the supervisor's heartbeat lease renews —
   // absent outside a run (an ad-hoc call), which still runs the same bounded,
   // killable spawn, it just has nothing to renew. `superviseFn`/`importKillableSpawn`
-  // injectable so the tests drive every branch with zero real timers/processes.
+  // injectable so a test can drive the supervised, deadline and abort paths with no real timer or process.
   runDir = null, graceSec = undefined,
   superviseFn = superviseSubprocess,
   importKillableSpawn = () => import("./killable-spawn.mjs"),

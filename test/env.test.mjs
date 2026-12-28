@@ -552,8 +552,8 @@ test("integration: real Node + Postgres app tier (connects at boot) stands up he
 });
 
 // ---------------------------------------------------------------------------
-// In process: composeGen and its pure helpers over in-memory profiles, compose text and strings,
-// one test per case. The two FAFF-840 cases at the end also start the real CLI.
+// In process: composeGen, extractAppOverride, envResolveBase, envDownArgs and envEngineContext of env.js and
+// parseProfileInput of profile.js, one test per case. The two FAFF-840 cases at the end start the real CLI.
 // ---------------------------------------------------------------------------
 
 const p1 = { datastores: [{ kind: "postgres", evidence: "docker-compose.yml" }], deploy_targets: [{ kind: "container-image", evidence: "Dockerfile" }] };
@@ -1090,8 +1090,8 @@ test("FAFF-840: malformed (non-fenced) profile input throws", () => {
   assert.throws(() => parseProfileInput("not json at all"));
 });
 
-// FAFF-840 (end to end): `compose-gen --profile <fenced file>` exits 0 through the real CLI, which is the
-// documented `profile mine > profile.json | compose-gen` pipe.
+// FAFF-840 (end to end): `compose-gen --profile <fenced file>` exits 0 through the real CLI, the second half of
+// the documented `profile mine > profile.json | compose-gen` pipe (each test writes its profile file itself).
 function runComposeGen(dir, profileFile) {
   return spawnSync(process.execPath,
     [CLI, "env", "compose-gen", "--profile", profileFile, "--project", "faff840selftest", "--out", join(dir, "docker-compose.yml")],

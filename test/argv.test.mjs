@@ -20,7 +20,7 @@ const { parseArgs, usageError } = argvMod;
 // --- the table of cases: parseArgs called in process on each row, one test per row ---
 const S = (flags, positionals) => ({ flags, positionals });
 const cases = [
-  // [name, argv, spec, expect{ codes:[...], values?, positionals?, ok?:bool }]
+  // [name, argv, spec, expect{ codes?:[...], values?, positionals?, ok?:bool }]
   ["unknown-flag rejected",
     ["--status", "done", "--bogus-flag-xyz"],
     S({ "--status": { arity: 1 }, "--spec": { arity: 1 } }),

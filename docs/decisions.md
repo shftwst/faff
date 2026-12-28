@@ -138,3 +138,11 @@ Human-ratified precedents that faff's autonomous resolve-attempt may cite when a
 - Scope: The accepted-risk rule that FAFF-1500 adds for code-review passes. It does not change the automated escalation set, the fixture cap or how a builder's refutation is treated.
 - Matches: accepted-risk threshold: major or critical; accepted-risk threshold; accepted risk threshold; threshold for a serious accepted risk; review acceptance threshold
 - Date: 2026-12-25
+
+## Who may accept a serious risk before Commissaire records the decision
+
+- Chosen: a person who runs faff review-acceptance record at a terminal. The anchored record it writes says plainly that it is self-declared, with authentication: "self-declared".
+- Rationale: Of the options the required CI check can read, it is the one that checks a person ran it, using the real-terminal check faff already applies to human-only merge-gate flags. That check stops an agent that runs the command by mistake, not one set on forging it, so the record says it is self-declared, and its fields match what the Commissaire decision record will carry. A builder-recorded answer would show only that the builder says a person agreed; a merge-gate flag is never read by the required CI check; a GitHub approving review would need a network read and cannot name the findings it accepts. The operator chose it on 25 December 2026 for FAFF-1500 (a code review cannot pass with an open finding or a serious risk that only the builder accepted); its spec argues it in section 6.
+- Scope: Interim, until FAFF-1499 (Commissaire records a decision by a producer other than the runner) exists. It decides who accepts a major or critical accepted risk on a code-review pass, and it authenticates nobody.
+- Matches: who may accept a serious risk before Commissaire records the decision; who may accept a risk until FAFF-1499 exists; who counts as someone other than the builder; interim acceptor for an accepted risk; interim review acceptance
+- Date: 2026-12-25

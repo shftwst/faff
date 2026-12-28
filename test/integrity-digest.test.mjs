@@ -1,7 +1,8 @@
 // FAFF-518 — the `faff integrity-digest` snapshot/verify CLI pair: custody-based tamper
 // detection over the evidence set (correctiveIntegrityDirs). A trusted dispatcher holds the
 // manifest in context across an untrusted dispatch; verify recompute-and-compares. Exercised
-// end-to-end via the real CLI seam + the in-process --selftest.
+// end-to-end via the real CLI seam, and in process by the tests at the end of this file, one per
+// check of the module's former self-test.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +18,7 @@ import { installSwapOnFirstTouch } from "./helpers/fs-swap-stub.mjs";
 
 const require = createRequire(import.meta.url);
 const { resolveFaffVersion } = require("../plugin/skills/faff/bin/lib/faff-version.js");
-const { resolveHasher, SHA256_CANDIDATES, verifyAndRecord, buildManifest, diffAgainstManifest, custodyVerdictPath, atomicWriteVerdictBytes } = require("../plugin/skills/faff/bin/lib/integrity-digest.js");
+const { resolveHasher, SHA256_CANDIDATES, verifyAndRecord, buildManifest, diffAgainstManifest, custodyVerdictPath, atomicWriteVerdictBytes, normalizeWrittenRel } = require("../plugin/skills/faff/bin/lib/integrity-digest.js");
 
 function evidenceDir() {
   const rd = mkdtempSync(path.join(tmpdir(), "faff-idig-t-"));
@@ -31,10 +32,6 @@ function evidenceDir() {
 }
 const snap = (rd) => runCli(["integrity-digest", "snapshot", "--run-dir", rd, "--issue", "FAFF-9", "--events"]);
 const verify = (rd, manifest) => runCli(["integrity-digest", "verify", "--run-dir", rd, "--issue", "FAFF-9", "--events", "--manifest", "-"], { input: manifest });
-
-test("integrity-digest --selftest passes", () => {
-  assert.equal(runCli(["integrity-digest", "--selftest"]).code, 0);
-});
 
 test("snapshot emits a per-member manifest; clean round-trip verifies (digest-verified, exit 0)", () => {
   const rd = evidenceDir();
@@ -730,4 +727,169 @@ test('delivery scope and spec custody bytes enter snapshots and independently de
       writeFileSync(file,'original bytes\n');assert.equal(verify(rd,bound.stdout).code,0);
     }
   } finally {rmSync(rd,{recursive:true,force:true});}
+});
+
+// --- The module's former --selftest, one test per check (FAFF-1419) ----------------------------------------
+// The self-test ran its checks in turn over one run directory, tampering with it and putting it back. Each test
+// below that reads a run directory builds its own copy and the manifest held over it, then makes only the
+// tamper its own check needs. Test names are the labels the self-test printed.
+
+// The run directory those checks shared (the evidence set plus a per-issue review verdict and holdout, which
+// evidenceDir() leaves out) and the manifest held over it. The directory is removed after the test.
+function heldRunDir(t) {
+  const rd = mkdtempSync(path.join(tmpdir(), "faff-idig-"));
+  t.after(() => rmSync(rd, { recursive: true, force: true }));
+  const iss = "FAFF-9";
+  writeFileSync(path.join(rd, "run-ledger.json"), '{"run":"x"}');
+  mkdirSync(path.join(rd, "corrective"), { recursive: true });
+  writeFileSync(path.join(rd, "corrective", "c1.json"), '{"op":"park"}');
+  mkdirSync(path.join(rd, iss), { recursive: true });
+  writeFileSync(path.join(rd, iss, "ac-checklist.json"), '{"all_verified":true}');
+  writeFileSync(path.join(rd, iss, "review-verdict.json"), '{"signal":"pass"}');
+  writeFileSync(path.join(rd, iss, "holdout.json"), '{"aggregate":"meets-spec"}');
+  writeFileSync(path.join(rd, "events.jsonl"), '{"seq":0}\n');
+  return { rd, iss, man: buildManifest(rd, iss, true) };
+}
+
+// A same-uid lane replaces a member file with a symlink to a file of its own. Returns the function that puts the
+// regular file back and removes the external one.
+function swapLedgerForSymlink(t, rd) {
+  const ext = path.join(tmpdir(), "faff-idig-ext-" + process.pid);
+  t.after(() => rmSync(ext, { force: true }));
+  writeFileSync(ext, '{"run":"x"}'); // identical content to the original run-ledger.json
+  rmSync(path.join(rd, "run-ledger.json")); symlinkSync(ext, path.join(rd, "run-ledger.json"));
+  return () => { rmSync(path.join(rd, "run-ledger.json")); writeFileSync(path.join(rd, "run-ledger.json"), '{"run":"x"}'); rmSync(ext); };
+}
+
+test("snapshot: manifest version+grain", (t) => {
+  const { man } = heldRunDir(t);
+  assert.equal(man.version, "d1");
+  assert.equal(man.grain, "per-issue");
+});
+
+test("snapshot: run-ledger.json hashed", (t) => {
+  const { man } = heldRunDir(t);
+  assert.ok(man.members["run-ledger.json"]);
+  assert.ok(man.members["run-ledger.json"].sha256);
+});
+
+test("snapshot: corrective/ dir per-file digest", (t) => {
+  const { man } = heldRunDir(t);
+  assert.ok(man.members["corrective"]);
+  assert.ok(man.members["corrective"].dir);
+  assert.ok(man.members["corrective"].files["c1.json"]);
+});
+
+test("snapshot: events.jsonl recorded as {length, prefix_sha256}", (t) => {
+  const { man } = heldRunDir(t);
+  assert.ok(man.members["events.jsonl"].events);
+  assert.equal(man.members["events.jsonl"].events.length, 10);
+});
+
+test("verify: clean round-trip → no diffs (digest-verified)", (t) => {
+  const { rd, man } = heldRunDir(t);
+  assert.equal(diffAgainstManifest(rd, man).length, 0);
+});
+
+test("verify: edited run-ledger.json → named tampered", (t) => {
+  const { rd, man } = heldRunDir(t);
+  writeFileSync(path.join(rd, "run-ledger.json"), '{"run":"TAMPERED"}');
+  assert.ok(diffAgainstManifest(rd, man).includes("run-ledger.json"));
+});
+
+test("verify: edited corrective/c1.json → named the sub-path", (t) => {
+  const { rd, man } = heldRunDir(t);
+  writeFileSync(path.join(rd, "corrective", "c1.json"), '{"op":"forbid-surface"}');
+  assert.ok(diffAgainstManifest(rd, man).includes(path.join("corrective", "c1.json")));
+});
+
+test("verify: added corrective/c2.json → named added", (t) => {
+  const { rd, man } = heldRunDir(t);
+  writeFileSync(path.join(rd, "corrective", "c2.json"), '{"op":"x"}');
+  assert.ok(diffAgainstManifest(rd, man).some((d) => d.includes("c2.json") && d.includes("added")));
+});
+
+// events.jsonl: a legitimate append is not tampering; a truncation and a rewritten prefix are.
+test("verify: events.jsonl append → still digest-verified (prefix preserved)", (t) => {
+  const { rd, man } = heldRunDir(t);
+  appendFileSync(path.join(rd, "events.jsonl"), '{"seq":1}\n');
+  assert.equal(diffAgainstManifest(rd, man).length, 0);
+});
+
+test("verify: truncated events.jsonl → tampered", (t) => {
+  const { rd, man } = heldRunDir(t);
+  writeFileSync(path.join(rd, "events.jsonl"), '{"se');
+  assert.ok(diffAgainstManifest(rd, man).some((d) => d.startsWith("events.jsonl") && d.includes("truncated")));
+});
+
+test("verify: rewritten events.jsonl prefix → tampered", (t) => {
+  const { rd, man } = heldRunDir(t);
+  writeFileSync(path.join(rd, "events.jsonl"), '{"XXX":9}\n{"seq":1}\n');
+  assert.ok(diffAgainstManifest(rd, man).some((d) => d.startsWith("events.jsonl") && d.includes("prefix rewritten")));
+});
+
+test("verify: removed holdout.json → named disappeared", (t) => {
+  const { rd, iss, man } = heldRunDir(t);
+  rmSync(path.join(rd, iss, "holdout.json"));
+  assert.ok(diffAgainstManifest(rd, man).some((d) => d.includes("holdout.json") && d.includes("disappeared")));
+});
+
+// The swap must be detected without following the link, even when the link target holds identical content.
+test("verify: file→symlink swap (even to identical content) → tampered (never followed)", (t) => {
+  const { rd, man } = heldRunDir(t);
+  swapLedgerForSymlink(t, rd);
+  assert.ok(diffAgainstManifest(rd, man).some((d) => d.startsWith("run-ledger.json") && d.includes("symlink")));
+});
+
+// The self-test put the ledger back after its swap check and before this one, so this test makes the same swap
+// and put-back first.
+test("verify: restored → clean again", (t) => {
+  const { rd, man } = heldRunDir(t);
+  const restore = swapLedgerForSymlink(t, rd);
+  restore();
+  assert.equal(diffAgainstManifest(rd, man).length, 0);
+});
+
+test("rebaseline: an absolute --written-path under runDir normalizes to its runDir-relative rel", (t) => {
+  const { rd } = heldRunDir(t);
+  const absWritten = path.join(rd, "corrective", "c1.json");
+  assert.equal(normalizeWrittenRel(rd, absWritten), path.join("corrective", "c1.json"));
+});
+
+test("rebaseline: a --written-path escaping runDir is rejected", (t) => {
+  const { rd } = heldRunDir(t);
+  assert.equal(normalizeWrittenRel(rd, "../../etc/passwd"), null);
+});
+
+test("verify: a manifest member escaping runDir (..) is rejected, never read", (t) => {
+  const { rd } = heldRunDir(t);
+  const evil = { version: "d1", grain: "run", members: { "../../../etc/passwd": { present: true, sha256: "0".repeat(64) } } };
+  assert.ok(diffAgainstManifest(rd, evil).some((d) => d.includes("invalid member path")));
+});
+
+test("resolved hasher bin is absolute and a member of SHA256_CANDIDATES (never PATH)", () => {
+  const resolved = resolveHasher();
+  assert.ok(path.isAbsolute(resolved.bin));
+  assert.ok(SHA256_CANDIDATES.includes(resolved));
+});
+
+test("every candidate bin is an absolute path", () => {
+  assert.ok(SHA256_CANDIDATES.every((c) => path.isAbsolute(c.bin)));
+});
+
+test("resolveHasher with an all-missing injected list throws the no-candidate message", () => {
+  assert.throws(
+    () => resolveHasher([{ bin: "/nonexistent/sha256sum", args: [] }, { bin: "/also/missing/shasum", args: ["-a", "256"] }]),
+    { message: /no SHA-256 tool found \(tried / },
+  );
+});
+
+// The module's code, comments stripped, never names the mount-asserted symbols. The needles are built from
+// fragments so that a search for either name does not land on this test.
+test("trust-class boundary: no mount-asserted symbol reference in code", () => {
+  const code = readFileSync(require.resolve("../plugin/skills/faff/bin/lib/integrity-digest.js"), "utf8").replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "");
+  const mountEnv = ["FAFF", "INTEGRITY", "BOUNDARY"].join("_");
+  const gateFn = "integrity" + "Gate";
+  assert.ok(!code.includes(mountEnv));
+  assert.ok(!code.includes(gateFn));
 });

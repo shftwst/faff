@@ -36,6 +36,12 @@ test("graft Step 9 parks an automated build before any pull request, after the s
   assert.ok(step9.indexOf("run `faff review-acceptance status --json") < step9.indexOf("park `needs-human` before opening a PR"), "status runs before any park write");
 });
 
+test("the dialogue and judge routes send their recorded pass through the Step 9 standing check before Step 9b", () => {
+  const exceptions = flat(skill("faff-graft", "references", "review-exceptions.md"));
+  assert.match(exceptions, /A dialogue `pass` or judge admission takes Step 9's standing check before 9b\./);
+  assert.match(step9, /\*\*Standing check\.\*\* After a recorded terminal `pass`/);
+});
+
 test("the kernel states when a pass stands, and the review skills no longer say outcomes never gate", () => {
   const kernel = flat(skill("faff", "references", "kernel.md"));
   assert.match(kernel, /A `pass` stands only when every defect finding \(any severity but `observation`\) is `fixed`, `refuted` or `accepted-risk`, and each `accepted-risk` rated `major`, `critical` or with no valid severity has an acceptance a person recorded for this exact verdict/);

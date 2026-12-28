@@ -1,7 +1,7 @@
 // FAFF-1500: the merge decision reads the review verdict through one reader, so a pass that does not stand
 // (an unsettled defect finding, or a major or critical accepted risk with no acceptance recorded for these exact
-// bytes) is refused by every caller: the CI check on a committed anchor, `faff merge-gate --local`, `faff pr open`
-// and the already-merged re-check, with one blocker line per finding.
+// bytes) is refused by every caller: the CI check on a committed anchor, `faff merge-gate --pr`, `faff merge-gate --local`,
+// `faff pr open` and the already-merged re-check, with one blocker line per finding.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import { faffBin, runCli } from "./helpers/run-cli.mjs";
 import { ptyAvailable, runInTerminal } from "./helpers/pty-run.mjs";
 import { exampleObject } from "./helpers/evidence-anchor-fixtures.mjs";
+import { installStubGh } from "./helpers/stub-gh.mjs";
 
 const require = createRequire(import.meta.url);
 const { appendEventRecord, emitGenesisRunStart } = require("../plugin/skills/faff/bin/lib/events.js");
@@ -342,4 +343,49 @@ test("merge-gate --local names an unsettled finding in a hand-written pass", (t)
   const r = gate.gate();
   assert.equal(r.code, 1);
   assert.ok(JSON.parse(r.stdout).blockers.includes("review finding src/a.js: :missing null check (minor): no settled outcome"));
+});
+
+// `faff merge-gate --pr` against the shared stub `gh`, with `--check-only` so nothing is merged.
+function remoteGate(t, f) {
+  const { repo } = localGateRepo(t, f);
+  const head = spawnSync("git", ["-C", repo, "rev-parse", "feature"], { encoding: "utf8" }).stdout.trim();
+  const gh = installStubGh({ prView: { headRefOid: head, headRefName: "feature", baseRefName: "main", state: "OPEN", url: "https://github.com/owner/repo/pull/1" } });
+  t.after(gh.cleanup);
+  const run = () => {
+    const r = runCli(["merge-gate", "--pr", "1", "--issue", ISSUE, "--run-dir", f.runDir, "--level", "L3", "--json", "--check-only"], { cwd: repo, env: gh.env });
+    return { code: r.code, out: JSON.parse(r.stdout), stderr: r.stderr };
+  };
+  return { gh, run };
+}
+const reviewBlockers = (out) => out.blockers.filter((b) => b.startsWith("review"));
+
+test("merge-gate --pr refuses a pass that does not stand and names each blocking finding, then clears the review blockers once an acceptance covers it", (t) => {
+  const f = fixture(t);
+  f.pass([RISK]);
+  const gate = remoteGate(t, f);
+  const refused = gate.run();
+  assert.equal(refused.code, 1, refused.stderr);
+  assert.equal(refused.out.verdict, "refuse");
+  assert.deepEqual(reviewBlockers(refused.out), [
+    "review verdict is needs-human (need pass)",
+    "review finding src/a.js: :missing null check (major): accepted risk with no acceptance by someone other than the builder",
+  ]);
+  f.accept([RISK_ID]);
+  const accepted = gate.run();
+  assert.equal(accepted.code, 0, accepted.stderr + JSON.stringify(accepted.out.blockers));
+  assert.equal(accepted.out.verdict, "merge-ok");
+  assert.deepEqual(reviewBlockers(accepted.out), []);
+  assert.equal(gate.gh.merged(), false, "--check-only never runs gh pr merge");
+});
+
+test("merge-gate --pr names an unsettled finding in a hand-written pass", (t) => {
+  const f = fixture(t);
+  f.handWritten([{ finding_id: "src/a.js::missing null check", severity: "minor", disposition: "open" }]);
+  const refused = remoteGate(t, f).run();
+  assert.equal(refused.code, 1, refused.stderr);
+  assert.equal(refused.out.verdict, "refuse");
+  assert.deepEqual(reviewBlockers(refused.out), [
+    "review verdict is needs-human (need pass)",
+    "review finding src/a.js: :missing null check (minor): no settled outcome",
+  ]);
 });

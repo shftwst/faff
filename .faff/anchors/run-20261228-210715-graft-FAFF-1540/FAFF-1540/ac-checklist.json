@@ -1,0 +1,357 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.48.1",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "`git diff --name-only main...HEAD` lists exactly the four files in Appendix A, plus what graft adds itself: this spec under `records/specs/`, the anchor under `.faff/anchors/`, any decision record from an ADR promotion intent and any `docs/decisions.md` entry from a decisions-register intent",
+      "verified": "git diff --name-only main...HEAD lists six files: the four Appendix A files (both copies of review-acceptance.schema.json, verification/evidence/README.md, test/review-acceptance-schema.test.mjs), this spec under records/specs/ and docs/decisions.md, the register entry from the decisions-register intent. No other file. The anchor under .faff/anchors/ is added when the pull request opens.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1540#done:1",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only main...HEAD"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`git diff main...HEAD` on each schema copy shows exactly three removed and three added lines, each the `pattern` line of `decided_by`, `reason` or `decision_ref`",
+      "verified": "git diff --numstat main...HEAD gives 3 removed and 3 added lines for each schema copy. Each removed line is the current pattern line of decided_by, reason or decision_ref, and each added line is its replacement; the decision_ref line keeps its trailing comma.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1540#done:2",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --numstat main...HEAD -- verification/evidence/v0.4/schema/review-acceptance.schema.json plugin/skills/faff/contracts/evidence-v0.4/schema/review-acceptance.schema.json"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff main...HEAD -- verification/evidence/v0.4/schema/review-acceptance.schema.json plugin/skills/faff/contracts/evidence-v0.4/schema/review-acceptance.schema.json"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Both copies hold the replacement patterns of section 3, and `test/evidence-v0.4.test.mjs` passes, so the two v0.4 trees are byte-identical",
+      "verified": "Both copies' added pattern lines are section 3's replacements, in JSON form, for decided_by, reason and decision_ref; cmp of the two copies reports them identical. test/evidence-v0.4.test.mjs passes 3 of 3, including the byte-for-byte mirror test.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1540#done:3",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff main...HEAD -- verification/evidence/v0.4/schema/review-acceptance.schema.json plugin/skills/faff/contracts/evidence-v0.4/schema/review-acceptance.schema.json"
+        },
+        {
+          "kind": "command",
+          "locator": "cmp verification/evidence/v0.4/schema/review-acceptance.schema.json plugin/skills/faff/contracts/evidence-v0.4/schema/review-acceptance.schema.json"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-v0.4.test.mjs::v0.4 package is mirrored byte-for-byte"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/evidence-v0.4.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`node scripts/evidence-v0.3-compose.mjs --check` exits 0",
+      "verified": "node scripts/evidence-v0.3-compose.mjs --check prints \"evidence-v0.3-compose --check: up to date\" and exits 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1540#done:4",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node scripts/evidence-v0.3-compose.mjs --check"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The changelog list in `verification/evidence/README.md` holds one FAFF-1540 entry, above the FAFF-1510 entry, dated and holding every fact section 3 lists for it",
+      "verified": "The changelog list's first entry is \"v0.4, 2026-12-28 (FAFF-1540)\", directly above the FAFF-1510 entry, and it is the only entry naming FAFF-1540. It says the three patterns of review-acceptance.schema.json are rewritten so matching time grows in proportion to the value's length; that the accepted strings are unchanged and the record's test file compares old and new patterns on generated strings; that classifySchemaChange calls a changed pattern non-additive, and that the change lands in place because no writer emits the record, no committed anchor holds one, no release carries the schema, and an older and a newer copy of v0.4 accept and refuse the same strings; and that v0.3 is unchanged. The record's changelog test passes and checks these facts.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1540#done:5",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff main...HEAD -- verification/evidence/README.md"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the evidence README records the pattern rewrite in a dated FAFF-1540 changelog entry"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/review-acceptance-schema.test.mjs` holds the equivalence test of section 3, with the alphabets, lengths, random count and edge cases it names, and the test passes",
+      "verified": "The equivalence test holds the current patterns as literals and, for each field, runs both validator copies on {type: string, pattern} with the current and the schema file's pattern over every string of up to 6 characters on the field's alphabet (299,593 per field), 20,000 seeded random strings per field over the 33-character wider alphabet (half of the decided_by ones shaped name, \" <\", address, \">\" and an optional tail), and every edge case of section 3's table with its stated result. All four results agree on every string. It passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1540#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the decided_by, reason and decision_ref patterns accept and refuse the same strings as the patterns they replaced"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/review-acceptance-schema.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/review-acceptance-schema.test.mjs` holds the speed test of section 3, and the test passes",
+      "verified": "The speed test sets each of the three fields of the valid example to 64,000 \"a\" characters and a line feed; each validator copy refuses it with exactly that field's pattern violation, and the fastest of three validations with each copy is under 5 ms. It passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1540#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: both validator copies refuse a 64,000-character value ending in a line feed in under 5 ms, in each text field"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/review-acceptance-schema.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The changelog test in `test/review-acceptance-schema.test.mjs` finds the FAFF-1510 and FAFF-1540 entries by their headings, keeps its existing checks of the FAFF-1510 entry and checks the FAFF-1540 entry for the facts of section 3",
+      "verified": "A changelogEntry helper finds an entry by its heading and requires exactly one. The FAFF-1510 check now uses it and keeps its seven facts and the compose-step check; a new test finds the FAFF-1540 entry by its heading and checks eleven facts from section 3. Both tests pass.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1540#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the v0.4 pages and the evidence README describe the record, the stamp and the generator"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the evidence README records the pattern rewrite in a dated FAFF-1540 changelog entry"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Every row of the accept and reject table in `test/review-acceptance-schema.test.mjs` (lines 227 to 246) passes unchanged, and both record examples give the same results as on `main`",
+      "verified": "The accept and reject table and its loop are not in the diff (the test file's hunks are the header, the new helper, the FAFF-1510 check and the new tests after the loop), and all 17 table tests pass. The valid and invalid examples give the same results on main 20d706c1 and on this branch: faff evidence validate prints identical reports for each (exit 0; exit 1 on the authentication enum), and the examples test passes under both validators.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1540#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: schema_version accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: issue accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: decision accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: subject.kind accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: subject.sha256 accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: accepted accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: accepted[].finding_id accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: accepted[].severity accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: accepted[].title accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: threshold accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: decided_by accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: role accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: authentication accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: reason accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: decision_ref accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: recorded_at accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: faff_version accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the valid example passes and the invalid example fails under both validators"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: evidence validate passes a directory that holds only the valid record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: evidence validate fails a directory that holds only the invalid record"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff -U0 main...HEAD -- test/review-acceptance-schema.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff evidence validate <directory holding one example as review-acceptance.json> --json, run on main 20d706c1 and on this branch"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`node --test test/review-acceptance-schema.test.mjs test/evidence-spec.test.mjs test/evidence-v0.4.test.mjs test/validator-extension-sweep.test.mjs test/evidence-validate.test.mjs` passes, and no test file other than `test/review-acceptance-schema.test.mjs` changes",
+      "verified": "The five-file node --test command passes 411 of 411 tests, and each file passes alone (48, 151, 3, 145 and 64). git diff --name-only main...HEAD -- test lists only test/review-acceptance-schema.test.mjs.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1540#done:10",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --test test/review-acceptance-schema.test.mjs test/evidence-spec.test.mjs test/evidence-v0.4.test.mjs test/validator-extension-sweep.test.mjs test/evidence-validate.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff --name-only main...HEAD -- test"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff evidence --selftest` passes; if [FAFF-1419](https://linear.app/shftwst/issue/FAFF-1419) (retire the in-module selftests into `test/`) has retired it by build time, the test that replaced its example check passes",
+      "verified": "faff evidence --selftest prints \"evidence selftest: OK\" and exits 0. FAFF-1419 has not retired it: it exists on the branch base and on main.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1540#done:11",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff evidence --selftest"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No file under `.faff/anchors/` that is on `main` is edited",
+      "verified": "git diff --name-only main...HEAD -- .faff/anchors prints nothing: no committed anchor is edited.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1540#done:12",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only main...HEAD -- .faff/anchors"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

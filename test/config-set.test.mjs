@@ -98,6 +98,24 @@ test("schema coverage: every .faff/config.example.yaml top-level key is a writab
   }
 });
 
+// A key with a registered default is a setting: `config set` writes it and `config check` knows it.
+test("schema coverage: the namespace of every registered default is writable", async () => {
+  const { DEFAULTS, WRITABLE_NAMESPACES } = await import(CONFIG_LIB);
+  const namespaces = new Set(Object.keys(DEFAULTS).map((key) => key.split(".")[0]));
+  assert.deepEqual([...namespaces].filter((ns) => !WRITABLE_NAMESPACES.has(ns)), []);
+});
+
+test("config set writes prep.* and claim_ttl_hours, and config check reports neither", () => {
+  const dir = tmpDir();
+  for (const [key, value] of [["prep.spec_review_turn_budget_secs", "540"], ["claim_ttl_hours", "8"]]) {
+    const r = run(dir, "config", "set", key, value);
+    assert.equal(r.code, 0, r.err);
+    assert.equal(run(dir, "config", "get", key).out, value);
+  }
+  const check = run(dir, "config", "check");
+  assert.equal(check.code, 0, check.out + check.err);
+});
+
 // ---------------------------------------------------------------------------
 // Holdout: the array-valued carve-out refuses by key identity, in all three representations,
 // leaving the file byte-for-byte unchanged — even with --force.

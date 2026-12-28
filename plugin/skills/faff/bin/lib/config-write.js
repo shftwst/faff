@@ -434,12 +434,13 @@ function isSequenceValuedKey(key) {
 // Recognised top-level config namespaces `config set` may write into — a cheap typo guard at
 // the root. Low-churn: a new LEAF under an existing namespace needs no edit here; only a
 // brand-new top-level namespace does (a deliberate schema addition). Every top-level key
-// documented in .faffrc.example.yaml must be a member — asserted by configSetSelftest.
+// documented in .faffrc.example.yaml must be a member — asserted by configSetSelftest. So must
+// the namespace of every key in DEFAULTS, asserted in test/config-set.test.mjs.
 const WRITABLE_NAMESPACES = new Set([
   "tracking", "slots", "eval", "dispatch", "backends", "engines", "appetite",
-  "concurrency_max", "worktree_root", "logging",
+  "concurrency_max", "worktree_root", "logging", "claim_ttl_hours",
   "intake_gate", "gates", "convergence", "budget", "sentry", "adr", "prdr",
-  "adversarial", "autonomous", "containment", "post_merge", "graft", "andon",
+  "adversarial", "autonomous", "containment", "post_merge", "prep", "graft", "andon",
   "bundle_store", "install", "lanes", "producer_tick_max_secs", "conventions",
   "verification", "bridge",
 ]);

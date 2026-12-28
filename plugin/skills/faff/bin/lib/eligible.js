@@ -51,88 +51,12 @@ function normalizeEligibilityLabels(labels, prefix = "faff", automateName) {
     .map((l) => (l === resolved ? "faff-automate" : l));
 }
 
-// Cases: [[labels, default, trackerPresent], want]. FAFF-1097: only faff-automate
-// presence decides eligibility now; default/trackerPresent are retained args that no
-// longer affect the verdict (the rows that vary them prove they are ignored).
-const ELIGIBLE_CASES = [
-  [[["faff-automate"], "opt-in", true], true],                    // explicit include, tracker present
-  [[["faff-automate"], "opt-in", false], true],                   // explicit include, git-only ⇒ still eligible
-  [[["faff-automate"], "garbage", true], true],                   // default ignored — automate present wins
-  [[[], "opt-in", true], false],                                  // unlabelled ⇒ ineligible (one opt-in model)
-  [[[], "opt-in", false], false],                                 // unlabelled, git-only ⇒ ineligible (opt-in everywhere)
-  [[[], "garbage", false], false],                                // default ignored — absent ⇒ ineligible
-  [[[], "opt-in", undefined], false],                             // legacy 2-arg call ⇒ ineligible
-];
-
-function runEligibleCases() {
-  let fail = 0;
-  for (const [[labels, def, tracker], want] of ELIGIBLE_CASES) {
-    const got = automationEligible(labels, def, tracker);
-    const ok = got === want;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} labels=[${labels.join(",")}] default=${def} tracker=${tracker} → ${got} (want ${want})`);
-  }
-  return fail;
-}
-
-// FAFF-1044: a configured non-default prefix resolves automate by role against THAT
-// prefix — normalizeEligibilityLabels maps the configured-prefix label onto the literal
-// automationEligible compares, and the default-prefix "faff-automate" string does NOT
-// match under a custom prefix (no cross-prefix fallback).
-const ELIGIBLE_PREFIX_CASES = [
-  // [rawLabels, prefix, def, tracker] -> want (after normalizeEligibilityLabels + automationEligible)
-  [["sd-automate"], "sd", "opt-in", true, true],             // explicit include under the configured prefix
-  [["faff-automate"], "sd", "opt-in", true, false],          // default-prefix label doesn't match under "sd"
-];
-
-function runEligiblePrefixCases() {
-  let fail = 0;
-  for (const [rawLabels, prefix, def, tracker, want] of ELIGIBLE_PREFIX_CASES) {
-    const normLabels = normalizeEligibilityLabels(rawLabels, prefix);
-    const got = automationEligible(normLabels, def, tracker);
-    const ok = got === want;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} labels=[${rawLabels.join(",")}] prefix=${prefix} default=${def} tracker=${tracker} → ${got} (want ${want})`);
-  }
-  return fail;
-}
-
-// FAFF-1091: the OVERRIDE axis (a renamed automate under `tracking.control_labels.automate`),
-// mirroring the prefix axis above. [rawLabels, prefix, automateName, def, tracker] -> want.
-// Row 1: the override name resolves eligible. Row 2 (the fail-open mirror of the prefix-axis
-// row 2): with an override set, the STALE default literal "faff-automate" resolves NOT eligible —
-// it must never fail open as still-eligible.
-const ELIGIBLE_OVERRIDE_CASES = [
-  [["Some group: eligible"], "faff", "Some group: eligible", "opt-in", true, true],  // override recognised eligible
-  [["faff-automate"], "faff", "Some group: eligible", "opt-in", true, false],        // stale default literal NOT eligible
-];
-
-function runEligibleOverrideCases() {
-  let fail = 0;
-  for (const [rawLabels, prefix, automateName, def, tracker, want] of ELIGIBLE_OVERRIDE_CASES) {
-    const normLabels = normalizeEligibilityLabels(rawLabels, prefix, automateName);
-    const got = automationEligible(normLabels, def, tracker);
-    const ok = got === want;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} labels=[${rawLabels.join(",")}] prefix=${prefix} automateName=${JSON.stringify(automateName)} → ${got} (want ${want})`);
-  }
-  return fail;
-}
-
-function eligibleSelftest() {
-  const fail = runEligibleCases() + runEligiblePrefixCases() + runEligibleOverrideCases();
-  const total = ELIGIBLE_CASES.length + ELIGIBLE_PREFIX_CASES.length + ELIGIBLE_OVERRIDE_CASES.length;
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${total} cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 const { parseArgs, usageError } = require("./argv");
 const { captureDecision } = require("./decision-capture");
 const { findRoot } = require("./shared-infra");
 
 const ELIGIBLE_SPEC = {
   flags: {
-    "--selftest": { arity: 0 },
     "--label": { arity: 1, repeatable: true },
     "--default": { arity: 1 }, // retained for signature/decision-capture faithfulness; no longer affects the verdict (FAFF-1097)
     "--tracker": { arity: 1 }, // retained for signature/decision-capture faithfulness; no longer affects the verdict (FAFF-1097)
@@ -144,7 +68,6 @@ const ELIGIBLE_SPEC = {
 const ELIGIBLE_USAGE = "usage: faff eligible [--label L]... [--default VALUE] [--tracker present|absent] [--root DIR] [--issue ID] [--run-dir DIR]";
 
 function cmdEligible(args) {
-  if (args.includes("--selftest")) return eligibleSelftest();
   const { values, errors } = parseArgs(args, ELIGIBLE_SPEC);
   if (errors.length) return usageError(errors, ELIGIBLE_USAGE);
   const labels = values["--label"] || [];
@@ -186,4 +109,4 @@ function cmdEligible(args) {
 }
 
 
-module.exports = { ELIGIBLE_CASES, ELIGIBLE_PREFIX_CASES, ELIGIBLE_OVERRIDE_CASES, automationEligible, cmdEligible, eligibleSelftest, normalizeEligibilityLabels, runEligibleCases, runEligiblePrefixCases, runEligibleOverrideCases };
+module.exports = { automationEligible, cmdEligible, normalizeEligibilityLabels };

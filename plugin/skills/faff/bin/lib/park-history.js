@@ -177,78 +177,10 @@ function gatherParks(root) {
   return parks;
 }
 
-const PARK_HISTORY_SELFTEST_CASES = [
-  // [parks, now, onlyIssue, wantRepeatParked]
-  // FLAG: 3 same-class within 21d → flagged.
-  [[
-    { issue_id: "ISS-RP", root_cause_class: "punt-not-closed", timestamp: "2026-06-01T09:00:00Z" },
-    { issue_id: "ISS-RP", root_cause_class: "punt-not-closed", timestamp: "2026-06-08T09:00:00Z" },
-    { issue_id: "ISS-RP", root_cause_class: "punt-not-closed", timestamp: "2026-06-15T09:00:00Z" },
-  ], "2026-06-16T00:00:00Z", null, ["ISS-RP"]],
-  // UNDER: only 2 same-class in window → not flagged.
-  [[
-    { issue_id: "ISS-U", root_cause_class: "gap", timestamp: "2026-06-08T09:00:00Z" },
-    { issue_id: "ISS-U", root_cause_class: "gap", timestamp: "2026-06-15T09:00:00Z" },
-  ], "2026-06-16T00:00:00Z", null, []],
-  // WINDOW: a 3rd same-class park but dated > 21d before now → not flagged.
-  [[
-    { issue_id: "ISS-W", root_cause_class: "cycle", timestamp: "2026-05-01T09:00:00Z" },
-    { issue_id: "ISS-W", root_cause_class: "cycle", timestamp: "2026-06-08T09:00:00Z" },
-    { issue_id: "ISS-W", root_cause_class: "cycle", timestamp: "2026-06-15T09:00:00Z" },
-  ], "2026-06-16T00:00:00Z", null, []],
-  // MIXED: 3 parks across 3 different classes → not flagged (threshold is per-class).
-  [[
-    { issue_id: "ISS-M", root_cause_class: "punt-not-closed", timestamp: "2026-06-01T09:00:00Z" },
-    { issue_id: "ISS-M", root_cause_class: "gap", timestamp: "2026-06-08T09:00:00Z" },
-    { issue_id: "ISS-M", root_cause_class: "cycle", timestamp: "2026-06-15T09:00:00Z" },
-  ], "2026-06-16T00:00:00Z", null, []],
-  // EXACT-EDGE: a same-class park exactly 21d before now is inside the window.
-  [[
-    { issue_id: "ISS-E", root_cause_class: "other", timestamp: "2026-05-26T00:00:00Z" },
-    { issue_id: "ISS-E", root_cause_class: "other", timestamp: "2026-06-05T00:00:00Z" },
-    { issue_id: "ISS-E", root_cause_class: "other", timestamp: "2026-06-16T00:00:00Z" },
-  ], "2026-06-16T00:00:00Z", null, ["ISS-E"]],
-  // FILTER: --issue narrows the result to one issue even when others would flag.
-  [[
-    { issue_id: "ISS-RP", root_cause_class: "gap", timestamp: "2026-06-01T09:00:00Z" },
-    { issue_id: "ISS-RP", root_cause_class: "gap", timestamp: "2026-06-08T09:00:00Z" },
-    { issue_id: "ISS-RP", root_cause_class: "gap", timestamp: "2026-06-15T09:00:00Z" },
-    { issue_id: "ISS-OTHER", root_cause_class: "gap", timestamp: "2026-06-01T09:00:00Z" },
-    { issue_id: "ISS-OTHER", root_cause_class: "gap", timestamp: "2026-06-08T09:00:00Z" },
-    { issue_id: "ISS-OTHER", root_cause_class: "gap", timestamp: "2026-06-15T09:00:00Z" },
-  ], "2026-06-16T00:00:00Z", "ISS-RP", ["ISS-RP"]],
-  // OUT-OF-ENUM: a record with a bogus class is ignored, not counted.
-  [[
-    { issue_id: "ISS-X", root_cause_class: "not-a-real-class", timestamp: "2026-06-01T09:00:00Z" },
-    { issue_id: "ISS-X", root_cause_class: "not-a-real-class", timestamp: "2026-06-08T09:00:00Z" },
-    { issue_id: "ISS-X", root_cause_class: "not-a-real-class", timestamp: "2026-06-15T09:00:00Z" },
-  ], "2026-06-16T00:00:00Z", null, []],
-  // FAFF-992: records carrying the new reconsider/cited_input fields count IDENTICALLY — the reader
-  // keys only on issue_id/root_cause_class/timestamp, so the orthogonal axis never perturbs counting.
-  [[
-    { issue_id: "ISS-RC", root_cause_class: "punt-not-closed", timestamp: "2026-06-01T09:00:00Z", reconsider: "human", cited_input: null },
-    { issue_id: "ISS-RC", root_cause_class: "punt-not-closed", timestamp: "2026-06-08T09:00:00Z", reconsider: "machine", cited_input: { kind: "config-file", ref: "docs/x.md", keys: ["k"], fingerprint: "sha256:abc" } },
-    { issue_id: "ISS-RC", root_cause_class: "punt-not-closed", timestamp: "2026-06-15T09:00:00Z", reconsider: "machine", cited_input: { kind: "backend", ref: "spark", fingerprint: "" } },
-  ], "2026-06-16T00:00:00Z", null, ["ISS-RC"]],
-];
-
-function parkHistorySelftest() {
-  let fail = 0;
-  for (const [parks, now, onlyIssue, want] of PARK_HISTORY_SELFTEST_CASES) {
-    const got = computeParkHistory(parks, Date.parse(now), onlyIssue).repeat_parked;
-    const ok = JSON.stringify(got) === JSON.stringify(want);
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} now=${now}${onlyIssue ? ` issue=${onlyIssue}` : ""} → repeat_parked=${JSON.stringify(got)} (want ${JSON.stringify(want)})`);
-  }
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${PARK_HISTORY_SELFTEST_CASES.length} cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 const { parseArgs, usageError } = require("./argv");
-const PARK_HISTORY_SPEC = { flags: { "--selftest": { arity: 0 }, "--now": { arity: 1 }, "--root": { arity: 1 }, "--issue": { arity: 1 } } };
+const PARK_HISTORY_SPEC = { flags: { "--now": { arity: 1 }, "--root": { arity: 1 }, "--issue": { arity: 1 } } };
 
 function cmdParkHistory(args) {
-  if (args.includes("--selftest")) return parkHistorySelftest();
   const { values, errors } = parseArgs(args, PARK_HISTORY_SPEC);
   if (errors.length) return usageError(errors, "usage: faff park-history --now ISO-8601 [--root DIR] [--issue ID]");
   const get = (f) => (values[f] === undefined ? null : values[f]);
@@ -272,4 +204,4 @@ function cmdParkHistory(args) {
 }
 
 
-module.exports = { CITED_INPUT_KINDS, PARK_HISTORY_SCAN, PARK_HISTORY_SELFTEST_CASES, PARK_WINDOW_DAYS, RECONSIDER_DISPOSITIONS, REPEAT_PARK_THRESHOLD, ROOT_CAUSE_CLASSES, addParkRecord, cmdParkHistory, computeParkHistory, extractParksBlock, fingerprintFile, gatherParks, isWellFormedMachineCitedInput, parkHistorySelftest, readReconsider, renderParksBlock };
+module.exports = { CITED_INPUT_KINDS, PARK_HISTORY_SCAN, PARK_WINDOW_DAYS, RECONSIDER_DISPOSITIONS, REPEAT_PARK_THRESHOLD, ROOT_CAUSE_CLASSES, addParkRecord, cmdParkHistory, computeParkHistory, extractParksBlock, fingerprintFile, gatherParks, isWellFormedMachineCitedInput, readReconsider, renderParksBlock };

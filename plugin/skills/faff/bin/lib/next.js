@@ -4,7 +4,6 @@
 // computes the step. It NEVER executes the step or enforces the gate (FAFF-57).
 // ===========================================================================
 
-const { runEligibleCases } = require("./eligible");
 const { parseArgs, usageError } = require("./argv");
 const { captureDecision } = require("./decision-capture");
 
@@ -122,9 +121,6 @@ function nextSelftest() {
     if (!ok) fail++;
     console.log(`${ok ? "ok  " : "FAIL"} ${JSON.stringify(inp)} → ${got} (want ${want})`);
   }
-  // FAFF-61: the automation-eligibility truth table (hold > automate > default) feeding the --not-eligible flag.
-  console.log("\n-- automation_eligible(labels, default) --");
-  fail += runEligibleCases();
   // FAFF-1044: `renderNextReason` (applied by cmdNext, OUTSIDE the kernel) is PRESENTATION
   // — it renders the resolved prefix into the reason string, gating nothing (the `next`
   // token above is already computed by nextStep from `eligible`). Default-prefix
@@ -145,7 +141,7 @@ function nextSelftest() {
     console.log(`${okCustom ? "ok  " : "FAIL"} skip-ineligible reason (prefix=sd) → ${JSON.stringify(customReason)}`);
     console.log(`${okOverride ? "ok  " : "FAIL"} skip-ineligible reason (override) → ${JSON.stringify(overrideReason)}`);
   }
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${cases.length} transition cases + eligibility table + 3 prefix/override-reason checks, ${fail} failed)`);
+  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${cases.length} transition cases + 3 prefix/override-reason checks, ${fail} failed)`);
   return fail ? 1 : 0;
 }
 

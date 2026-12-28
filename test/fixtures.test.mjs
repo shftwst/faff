@@ -2,6 +2,7 @@
 // validate: 0 valid / 1 invalid+reasons / 2 malformed. show: effective manifest
 // (.faff/fixtures/manifest.json ⊕ .faffrc.yaml fixtures:, override wins per field); exit 3 when none.
 // realise: deterministic reference generator — (manifest, seed) → byte-identical per-entity JSON.
+// The cases at the end of the file, which were the module's --selftest, call validateFixtures in process.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -10,6 +11,7 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { validateFixtures } from "../plugin/skills/faff/bin/lib/fixtures.js";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "skills", "faff", "bin", "faff");
 
@@ -39,12 +41,6 @@ const VALID = {
   schema: 1, authored_at: "2026-06-26T00:00:00Z", authored_by: "alec",
   seed: "abc", target_schema: { entities: [USER] }, volumes: { user: 3 },
 };
-
-test("fixtures --selftest passes", () => {
-  const dir = tmp();
-  try { assert.equal(run(dir, ["fixtures", "--selftest"]).code, 0); }
-  finally { rmSync(dir, { recursive: true, force: true }); }
-});
 
 // --- validate -------------------------------------------------------------
 
@@ -301,3 +297,29 @@ test("a generator-shaped manifest validates via `faff fixtures validate`", () =>
     assert.equal(run(dir, ["fixtures", "validate"], JSON.stringify(emitted)).code, 0);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+// --- in-process: the module's former --selftest, one test per case ---
+// Each row asserts whether validateFixtures reports any violation (1) or none (0), not which violation.
+
+const ent = { name: "user", fields: [{ name: "id", type: "uuid" }, { name: "name", type: "string" }] };
+const valid = { schema: 1, authored_at: "2026-06-26T00:00:00Z", authored_by: "x", seed: "s",
+  target_schema: { entities: [ent] }, volumes: { user: 3 } };
+const cases = [
+  [valid, 0, "valid manifest"],
+  [{ schema: 1, authored_at: "t", authored_by: "x", seed: "s", target_schema: { entities: [ent] } }, 0, "sparse but complete (no volumes)"],
+  [{ schema: 2, authored_at: "t", authored_by: "x", seed: "s", target_schema: { entities: [ent] } }, 1, "wrong schema version"],
+  [{ schema: 1, authored_at: "t", authored_by: "x", target_schema: { entities: [ent] } }, 1, "missing seed"],
+  [{ schema: 1, authored_at: "t", authored_by: "x", seed: "s" }, 1, "missing target_schema"],
+  [{ schema: 1, authored_at: "t", authored_by: "x", seed: "s", target_schema: { entities: [] } }, 1, "empty entities"],
+  [{ schema: 1, authored_at: "t", authored_by: "x", seed: "s", target_schema: { entities: [{ name: "u", fields: [{ name: "f", type: "blob" }] }] } }, 1, "field type ∉ FIELD_TYPES"],
+  [{ schema: 1, authored_at: "t", authored_by: "x", seed: "s", target_schema: { entities: [{ name: "u", fields: [] }] } }, 1, "entity empty fields"],
+  [{ schema: 1, authored_at: "t", authored_by: "x", seed: "s", target_schema: { entities: [ent] }, volumes: { order: 2 } }, 1, "dangling volumes entity"],
+  [{ schema: 1, authored_at: "t", authored_by: "x", seed: "s", target_schema: { entities: [ent] }, volumes: { user: -1 } }, 1, "negative volume"],
+  [[], 1, "not an object"],
+];
+for (const [obj, wantViol, label] of cases) {
+  test(label, () => {
+    const got = validateFixtures(obj).length > 0 ? 1 : 0;
+    assert.equal(got, wantViol);
+  });
+}

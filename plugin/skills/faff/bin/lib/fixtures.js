@@ -12,7 +12,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { loadConfig } = require("./config");
 const { parseArgs, usageError } = require("./argv");
-const FIXTURES_SPEC = { flags: { "--selftest": { arity: 0 }, "--root": { arity: 1 }, "--file": { arity: 1 }, "--out": { arity: 1 } }, positionals: { min: 0, max: null, name: "verb" } };
+const FIXTURES_SPEC = { flags: { "--root": { arity: 1 }, "--file": { arity: 1 }, "--out": { arity: 1 } }, positionals: { min: 0, max: null, name: "verb" } };
 // FAFF-628 — declared grammar. No sub-verb here enforces an unconditional --flag requirement
 // today (validate/show/realise all read --file/--out as optional, defaulting elsewhere).
 const FIXTURES_SURFACE = {
@@ -153,8 +153,6 @@ function cmdFixtures(args) {
   root = root || findRoot();
   const cmd = rest[0];
 
-  if (cmd === "--selftest" || rest.includes("--selftest")) return fixturesSelftest();
-
   // shared manifest read (stdin or --file) → { obj } | { err: exitCode }
   const readManifest = (label) => {
     let raw;
@@ -238,37 +236,8 @@ function cmdFixtures(args) {
     return 0;
   }
 
-  process.stderr.write("faff fixtures: expected one of validate | show | realise (or --selftest)\n");
+  process.stderr.write("faff fixtures: expected one of validate | show | realise\n");
   return 2;
 }
 
-// In-memory self-test of the pure validator core (mirrors the `faff profile` selftest style).
-function fixturesSelftest() {
-  const ent = { name: "user", fields: [{ name: "id", type: "uuid" }, { name: "name", type: "string" }] };
-  const valid = { schema: 1, authored_at: "2026-06-26T00:00:00Z", authored_by: "x", seed: "s",
-    target_schema: { entities: [ent] }, volumes: { user: 3 } };
-  const cases = [
-    [valid, 0, "valid manifest"],
-    [{ schema: 1, authored_at: "t", authored_by: "x", seed: "s", target_schema: { entities: [ent] } }, 0, "sparse but complete (no volumes)"],
-    [{ schema: 2, authored_at: "t", authored_by: "x", seed: "s", target_schema: { entities: [ent] } }, 1, "wrong schema version"],
-    [{ schema: 1, authored_at: "t", authored_by: "x", target_schema: { entities: [ent] } }, 1, "missing seed"],
-    [{ schema: 1, authored_at: "t", authored_by: "x", seed: "s" }, 1, "missing target_schema"],
-    [{ schema: 1, authored_at: "t", authored_by: "x", seed: "s", target_schema: { entities: [] } }, 1, "empty entities"],
-    [{ schema: 1, authored_at: "t", authored_by: "x", seed: "s", target_schema: { entities: [{ name: "u", fields: [{ name: "f", type: "blob" }] }] } }, 1, "field type ∉ FIELD_TYPES"],
-    [{ schema: 1, authored_at: "t", authored_by: "x", seed: "s", target_schema: { entities: [{ name: "u", fields: [] }] } }, 1, "entity empty fields"],
-    [{ schema: 1, authored_at: "t", authored_by: "x", seed: "s", target_schema: { entities: [ent] }, volumes: { order: 2 } }, 1, "dangling volumes entity"],
-    [{ schema: 1, authored_at: "t", authored_by: "x", seed: "s", target_schema: { entities: [ent] }, volumes: { user: -1 } }, 1, "negative volume"],
-    [[], 1, "not an object"],
-  ];
-  let failed = 0;
-  for (const [obj, wantViol, label] of cases) {
-    const got = validateFixtures(obj).length > 0 ? 1 : 0;
-    if (got !== wantViol) { process.stderr.write(`fixtures --selftest FAIL: ${label} (want ${wantViol}, got ${got})\n`); failed++; }
-  }
-  if (failed) return 1;
-  console.log("fixtures --selftest: ok");
-  return 0;
-}
-
-
-module.exports = { FIELD_TYPES, FIXTURES_EPOCH_MS, FIXTURES_SPEC, FIXTURES_SURFACE, cmdFixtures, deterministicValue, fixturesSelftest, seededPrng, validateFixtures };
+module.exports = { FIELD_TYPES, FIXTURES_EPOCH_MS, FIXTURES_SPEC, FIXTURES_SURFACE, cmdFixtures, deterministicValue, seededPrng, validateFixtures };

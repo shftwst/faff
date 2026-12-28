@@ -277,6 +277,15 @@ class WaveScoring(TestCase):
         self.assertFalse(spec_comment(stamp + "## 4. HOW\n" + item, A))
         self.assertFalse(spec_comment(stamp + "## 4x DONE\n" + item, A))
 
+    def test_done_subsections_from_the_full_spec(self):
+        stamp = f"> Spec: faffter-dark-nlspec · confidence: high. Full spec on Linear {A}.\n"
+        heading = "## 8. DONE\n\n### From WHY\n"
+        item = "- [ ] normalizeRetries(-3) returns 0"
+        self.assertTrue(spec_comment(stamp + heading + item, A))
+        self.assertFalse(spec_comment(stamp + heading, A))
+        self.assertFalse(spec_comment(stamp + heading + "## 9. NOTES\n" + item, A))
+        self.assertFalse(spec_comment(stamp + "## 8. HOW\n### From WHY\n" + item, A))
+
     def test_canonical_spec_comment_and_receipt_cutoff(self):
         body = "# KIT-17: Fix scalar retry counts\n\n> Spec: faffter-noon-spec · 2026-11-25 · autonomous · claude-code/unknown · faff 0.45.0 · confidence: high. Full spec on Linear KIT-17.\n\n## DONE\n- [ ] Clamp negative integer counts to zero."
         self.assertTrue(spec_comment(body, A))

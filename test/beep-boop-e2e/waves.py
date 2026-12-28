@@ -25,6 +25,77 @@ CONFIG = """tracking:
 appetite: high
 bundle_store: local
 """
+# The fixture runs faff's default delivery skills; only the executor follows the mode. The default
+# reviewers are adversarial and need backends on the local model gateway: one model reviews, and a
+# different one judges, because a judge never shares a reviewer's backend. The config names the key's
+# environment variable and never holds the key. Spec review gets 540 s a round, inside prep's 600 s call.
+REVIEW_BACKENDS = """prep:
+  spec_review_turn_budget_secs: 540
+backends:
+  local-review:
+    provider: openai
+    model: {model}
+    host: {host}
+    api_key_env: LOCAL_API_KEY
+    first_byte_timeout: 300
+  local-judge:
+    provider: openai
+    model: {judge_model}
+    host: {host}
+    api_key_env: LOCAL_API_KEY
+    first_byte_timeout: 300
+adversarial:
+  timeout: 900
+  deadline: 3600
+  refs:
+    - local-review
+  spec_judge:
+    refs:
+      - local-judge
+  build_judge:
+    refs:
+      - local-judge
+"""
+
+def review_backends(model, judge_model, environ=os.environ):
+    missing = [name for name in ("LOCAL_BASE_URL", "LOCAL_API_KEY") if not environ.get(name)]
+    missing += [name for name, value in (("--review-model (or LOCAL_MODEL)", model),
+                                         ("--judge-model (or LOCAL_JUDGE_MODEL)", judge_model)) if not value]
+    if missing:
+        raise ValueError("The default reviewers need backends on the local model gateway. Set " + ", ".join(missing) + ".")
+    if model == judge_model:
+        raise ValueError("The judge needs a different model from the reviewer.")
+    return {"host": environ["LOCAL_BASE_URL"].rstrip("/") + "/v1", "model": model, "judge_model": judge_model}
+
+def config_text(mode, review):
+    executor = "faffter-dark-concurrency-parallel" if mode == "parallel" else "faffter-noon-concurrency-sequential"
+    return (CONFIG + f"slots:\n  concurrency: {executor}\n" + ("concurrency_max: 3\n" if mode == "parallel" else "")
+            + REVIEW_BACKENDS.format(**{k: json.dumps(review[k]) for k in ("host", "model", "judge_model")}))
+
+def scrub(dest, secrets):
+    """Remove secrets from the run folder's files. Returns the files changed and whether git history holds one."""
+    secrets = [s.encode() for s in secrets if s]
+    changed, in_git = [], False
+    if not secrets:
+        return changed, in_git
+    for path in sorted(dest.rglob("*")):
+        if path.is_symlink() or not path.is_file() or any(p == ".git" or p.endswith(".git") for p in path.relative_to(dest).parts):
+            continue
+        data = path.read_bytes()
+        clean = data
+        for secret in secrets:
+            clean = clean.replace(secret, b"[redacted]")
+        if clean != data:
+            path.write_bytes(clean)
+            changed.append(str(path.relative_to(dest)))
+    for gitdir in (dest/"repo/.git", dest/"origin.git"):
+        if gitdir.exists():
+            revs = subprocess.run(["git", "--git-dir", str(gitdir), "rev-list", "--all"], capture_output=True, text=True).stdout.split()
+            for secret in secrets:
+                if revs and subprocess.run(["git", "--git-dir", str(gitdir), "grep", "-q", "-F", "-e", secret.decode(), *revs],
+                                           capture_output=True).returncode == 0:
+                    in_git = True
+    return changed, in_git
 
 def save(path, data):
     temp = path.with_suffix('.tmp')
@@ -44,13 +115,13 @@ def command(args, cwd, env):
         raise RuntimeError("Plugin administration failed: " + (p.stderr or p.stdout)[-500:])
     return json.loads(p.stdout)
 
-def fixture(snapshot, dest, mode="sequential"):
+def fixture(snapshot, dest, mode="sequential", *, review):
     import wave_tracker
     env = prepare(snapshot, dest)
     repo = dest/'repo'
     config = repo/'.faff/config.yaml'
     config.parent.mkdir()
-    config.write_text(CONFIG + ("slots:\n  concurrency: faffter-dark-concurrency-parallel\nconcurrency_max: 3\n" if mode == "parallel" else ""))
+    config.write_text(config_text(mode, review))
     (repo/'.gitignore').write_text((repo/'.gitignore').read_text()+'!.faff/config.yaml\n')
     with (repo/'retry.js').open('a') as src:
         src.write("\n// Batch retry normalization must clamp each negative integer, just like the scalar API.\nexport function normalizeRetryBatch(counts) {\n  return counts.slice();\n}\n")
@@ -95,20 +166,22 @@ test('retry normalization compatibility diagnostic', (t) => {
     script(dest/'bin/gh','exec '+shlex.join([sys.executable,str(HERE/'wave_forge.py')])+' "$@"')
     return env
 
-def arm(snapshot,dest,model,mode,*,run_metrics=False):
+def arm(snapshot,dest,model,mode,*,review,run_metrics=False):
     if not shutil.which("jq"):
         print("The local wave forge needs jq for gh --jq queries. Install jq before running the trial.", file=sys.stderr)
         return 2
     dest.mkdir(parents=True,exist_ok=False,mode=0o700)
-    env = fixture(snapshot,dest,mode)
+    env = fixture(snapshot,dest,mode,review=review)
     receipt={'prompts':[], 'installed':False,'terminal':False,'returncode':None,'model':model,
+             'review_model':review['model'],'judge_model':review['judge_model'],
              'mode':mode,'run_metrics':run_metrics,'revision':git(snapshot,'rev-parse','HEAD')}
+    secrets=[os.environ.get('CLAUDE_CODE_OAUTH_TOKEN'), os.environ.get('LOCAL_API_KEY')]
     save(dest/'invocation.json',receipt)
     try:
         with tempfile.TemporaryDirectory(prefix='faff-wave-') as t:
             home=Path(t)/'home'
             home.mkdir()
-            env.update({k:v for k,v in os.environ.items() if k in ('LANG','LC_ALL','TERM','NODE_EXTRA_CA_CERTS','SSL_CERT_FILE','CLAUDE_CODE_OAUTH_TOKEN')})
+            env.update({k:v for k,v in os.environ.items() if k in ('LANG','LC_ALL','TERM','NODE_EXTRA_CA_CERTS','SSL_CERT_FILE','CLAUDE_CODE_OAUTH_TOKEN','LOCAL_API_KEY')})
             env.update(HOME=str(home),CLAUDE_CONFIG_DIR=str(Path(t)/'claude'))
             repo=dest/'repo'
             command(['claude','plugin','install','faff','--marketplace',str(snapshot),'--scope','user','--json'],repo,env)
@@ -143,11 +216,14 @@ def arm(snapshot,dest,model,mode,*,run_metrics=False):
                                     args=b.get('input',{})
                                     events.append({'tool':b['name'],'parent_tool_use_id':e.get('parent_tool_use_id'),
                                         'input':{k:args[k] for k in ('skill','description','command') if k in args}})
-                    session={'tools':events,'result':terminal.get('result','')[-4000:],'usage':terminal.get('usage'),'turns':terminal.get('num_turns')}
+                    result=terminal.get('result','')
+                    for secret in filter(None, secrets):
+                        result=result.replace(secret,'[redacted]')
+                    session={'tools':events,'result':result[-4000:],'usage':terminal.get('usage'),'turns':terminal.get('num_turns')}
                     session['model_usage']=model_receipt(terminal.get('modelUsage'))
                     value=json.dumps(session)
-                    token=env.get('CLAUDE_CODE_OAUTH_TOKEN')
-                    if token: value=value.replace(token,'[redacted]')
+                    for secret in filter(None, secrets):
+                        value=value.replace(secret,'[redacted]')
                     save(dest/'session.json',json.loads(value))
                     receipt['terminal']=terminal.get('subtype')=='success' and not terminal.get('is_error')
     except Exception as exc:
@@ -160,18 +236,33 @@ def arm(snapshot,dest,model,mode,*,run_metrics=False):
     from wave_outcome import outcome
     policy=outcome(dest,result,mode)
     save(dest/'workflow.json',policy)
+    # Claude Code keeps its OAuth token out of the agent's shell, but the gateway key must reach it for
+    # the reviews, so anything the agent wrote may hold the key. Scrub the folder and say if git holds it.
+    receipt['secret_scrubbed'],receipt['secret_in_git']=scrub(dest,secrets)
+    if receipt['secret_in_git']:
+        print("A secret is in the fixture repo's git history under "+str(dest)+". Delete the run folder.", file=sys.stderr)
+    save(dest/'invocation.json',receipt)
     return 0 if policy['pass'] else 1
 
-if __name__=='__main__':
+def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["sequential", "parallel"])
     parser.add_argument("--snapshot", type=Path, default=HERE.parents[1])
     parser.add_argument("--ref", default="HEAD", help="commit or release tag from the snapshot repository")
     parser.add_argument("--output", type=Path, help="new directory for this run")
     parser.add_argument("--model", default="claude-opus-5-5")
+    parser.add_argument("--review-model", default=os.environ.get("LOCAL_MODEL"),
+                        help="model the default reviewers use on the gateway at LOCAL_BASE_URL (default: $LOCAL_MODEL)")
+    parser.add_argument("--judge-model", default=os.environ.get("LOCAL_JUDGE_MODEL"),
+                        help="a different model on the same gateway for the spec and build judges (default: $LOCAL_JUDGE_MODEL)")
     parser.add_argument("--run-metrics", action="store_true",
                         help="Allow transcripts in the temporary Claude home so faff can collect run metrics")
-    args=parser.parse_args()
+    args=parser.parse_args(argv)
+    try:
+        review=review_backends(args.review_model, args.judge_model)
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 2
     output=args.output or HERE/"runs"/(args.mode+"-"+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ"))
     print("Run artifacts:", output.resolve(), flush=True)
     revision = git(args.snapshot, "rev-parse", "--verify", "--end-of-options", args.ref+"^{commit}")
@@ -180,4 +271,7 @@ if __name__=='__main__':
         subprocess.run(["git","clone","--quiet","--no-checkout","--no-hardlinks","--",
                         str(args.snapshot.resolve()),str(snapshot)],check=True)
         git(snapshot,"checkout","--quiet","--detach",revision)
-        sys.exit(arm(snapshot,output.resolve(),args.model,args.mode,run_metrics=args.run_metrics))
+        return arm(snapshot,output.resolve(),args.model,args.mode,review=review,run_metrics=args.run_metrics)
+
+if __name__=='__main__':
+    sys.exit(main())

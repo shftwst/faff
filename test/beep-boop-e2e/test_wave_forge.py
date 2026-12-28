@@ -20,7 +20,7 @@ class WaveRequirements(unittest.TestCase):
             output = Path(tmp) / "trial"
             message = io.StringIO()
             with redirect_stderr(message):
-                self.assertEqual(arm(Path(tmp), output, "unused", "sequential"), 2)
+                self.assertEqual(arm(Path(tmp), output, "unused", "sequential", review={}), 2)
             self.assertIn("jq", message.getvalue())
             self.assertFalse(output.exists())
 

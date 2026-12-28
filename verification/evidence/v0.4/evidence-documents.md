@@ -15,6 +15,7 @@ FAFF-1259; `human-only-acs.json` from FAFF-1476.
 | `spec-review-verdict.json` | `spec-review-verdict-anchored` | `faff evidence write spec-review-verdict`, called by graft Step 9b | FAFF-1267 |
 | `holdout.json` | `holdout-anchored` | `holdout_step` | FAFF-1259 |
 | `human-only-acs.json` | `human-only-acs` | `faff evidence write human-only-acs`, called by `faff pr open` | FAFF-1476 |
+| `review-acceptance.json` | `review-acceptance` | none yet; `faff review-acceptance record` from FAFF-1500 | FAFF-1500 |
 
 ## The `faff_version` field
 
@@ -202,6 +203,44 @@ lane returned, including a rewrite paired with a newer stamp, parks the unit or 
 snapshot. The residuals are content authorship (FAFF-748), the committed anchored copy, which the
 roster does not digest and the merge floor reads (FAFF-1483), and lane isolation (FAFF-517). The
 stamp catches a careless or injected edit of the file alone; it is not a lane-proof seal.
+
+## `review-acceptance.json`
+
+`review-acceptance.json` records one person's acceptance of named accepted-risk findings in one
+exact `review-verdict.json`. No command writes it yet. `faff review-acceptance record` (FAFF-1500,
+which stops a code review from passing with an open finding or a serious risk that only the builder
+accepted) will write it with a terminal on standard input, then append one `review-acceptance-stamp`
+event to `events.jsonl`. The stamp carries the SHA-256 of the exact bytes written, and the latest
+stamp for an issue is the one that counts. An anchor without the file validates as before.
+
+| Field | Meaning |
+|---|---|
+| `issue` | The issue id: a bare token with no `..` |
+| `decision` | Always `accept-risk` |
+| `subject.kind`, `subject.sha256` | Always `review-verdict`, and the digest of the exact `review-verdict.json` bytes |
+| `accepted` | One or more entries, each with a non-empty `finding_id`, a `severity` and a `title`; `severity` and `title` are each a string or `null`, and `severity` has no enum |
+| `threshold` | One or more of `critical`, `major`, `minor` and `observation`: the threshold in force when the record was written. A reader applies its own threshold, not this list |
+| `decided_by` | `Name <email>`, from git `user.name` and `user.email` |
+| `role`, `authentication` | Always `operator` and `self-declared` |
+| `reason` | One line with a visible character |
+| `decision_ref` | One line with a visible character saying where the decision is recorded, or `null` |
+| `recorded_at` | An ISO 8601 date-time ending in `Z` or a numeric offset |
+
+`faff_version` is optional, as in every other evidence document. All other keys are required.
+
+Constraints the validator subset cannot express are enforced by the writer, not the schema:
+
+- `issue` names the run directory's issue.
+- Each `finding_id` appears once and names a finding of the subject verdict settled `accepted-risk`
+  at or above the threshold.
+- `threshold` lists each severity once.
+- `subject.sha256` is the digest of the verdict the writer read.
+- `reason` and `decision_ref` hold no known secret value, and a URL `decision_ref` has no query
+  string.
+
+Trust note. The record is self-declared: `decided_by` comes from git `user.name` and `user.email`,
+and nothing verifies it, so the record authenticates nobody. FAFF-1499 (Commissaire records a
+decision by a producer other than the runner) replaces it later.
 
 ## AI tool verification
 

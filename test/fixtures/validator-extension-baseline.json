@@ -136,6 +136,7 @@
   "verification:verification/evidence/v0.4/schema/human-only-acs.schema.json:verification/evidence/v0.4/schema/examples/human-only-acs.example.json": "pass",
   "verification:verification/evidence/v0.4/schema/landing-progress.schema.json:verification/evidence/v0.4/schema/examples/landing-progress.example.json": "pass",
   "verification:verification/evidence/v0.4/schema/producer-pk.schema.json:verification/evidence/v0.4/schema/examples/producer-pk.example.json": "pass",
+  "verification:verification/evidence/v0.4/schema/review-acceptance.schema.json:verification/evidence/v0.4/schema/examples/review-acceptance.example.json": "pass",
   "verification:verification/evidence/v0.4/schema/review-round.schema.json:verification/evidence/v0.4/schema/examples/review-round.example.json": "pass",
   "verification:verification/evidence/v0.4/schema/review-verdict-anchored.schema.json:verification/evidence/v0.4/schema/examples/review-verdict-anchored.example.json": "pass",
   "verification:verification/evidence/v0.4/schema/run-event.schema.json:verification/evidence/v0.4/schema/examples/run-event.example.json": "pass",

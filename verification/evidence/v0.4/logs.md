@@ -19,9 +19,10 @@ sub-schema is the full closed shape, so a schema-1 record carrying `prev` fails.
 
 FAFF-1260 closes every payload. The authored sources are one file per event type
 (`schema/events/<type>.schema.json`), per effect kind (`schema/effects/<kind>.schema.json`) and per
-schema-3 record kind (`schema/commissaire/<kind>.schema.json`). `scripts/evidence-v0.4-compose.mjs`
+schema-3 record kind (`schema/commissaire/<kind>.schema.json`). `scripts/evidence-v0.3-compose.mjs`
 fills each file's envelope from one template and inlines every file into `run-event.schema.json`
-and `declared-effect.schema.json`, which are generated and never edited by hand.
+and `declared-effect.schema.json`, which are generated and never edited by hand. The script
+composes both v0.3 and v0.4.
 
 Every writer of either log checks each record against these schemas inside its append lock and
 writes nothing when the check fails. `faff events append` instead drops an agent's unknown
@@ -67,6 +68,7 @@ Each event type accepts every phase. Keys marked * are required. The telemetry t
 | `runner-identity` | required | `github_login`*, `github_login_source`*, `credential_source`*, `credential_unresolved`*, `verified`* | none |
 | `evidence-terminal-only` | required | `issue`*, `writer`* | yes |
 | `human-only-acs-stamp` | required | `issue`*, `sha256`* | none |
+| `review-acceptance-stamp` | required | `issue`*, `sha256`* | none |
 
 Nested objects are closed too. `sentry-checkpoint.data.verdicts[]` and `sentry-trip.data.verdicts[]`
 discriminate on `signal`, with one closed `evidence` shape per sentry signal.

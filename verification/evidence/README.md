@@ -66,14 +66,23 @@ from `issue` to `unit` in this evidence format is reserved for v2.
    [governance-profile.js](../../plugin/skills/faff/bin/lib/governance-profile.js).
 3. Use scrubbed examples from runs where possible. Verify them in
    [the specification tests](../../test/evidence-spec.test.mjs).
-4. For v0.3, run `node scripts/evidence-v0.3-compose.mjs --check` from the
-   repository root to check the generated schemas and bundled copy.
+4. For v0.3 and v0.4, run `node scripts/evidence-v0.3-compose.mjs --check` from the
+   repository root to check the generated schemas and bundled copies.
 
 A discrepancy with the validator calls for a correction to this reference.
 Keep the enforcing check intact.
 
 ## Changelog
 
+- **v0.4, 2026-12-28 (FAFF-1510).** Adds the optional `review-acceptance.json`, in which a person
+  accepts named accepted-risk findings of one review verdict, as the 17th manifest entry
+  (`versioned_by: "field"`) with its closed `review-acceptance` schema, and the
+  `review-acceptance-stamp` event type (29 event types), whose `data.sha256` is the digest of the
+  exact bytes of the file. Schema-first: no writer emits the file or the event yet. FAFF-1500 (a code
+  review cannot pass with an open finding or a serious risk that only the builder accepted) adds the
+  writer. Additive under the versioning rule: every committed anchor that validated still gives the
+  same result. v0.3 is unchanged. `scripts/evidence-v0.3-compose.mjs` now composes the v0.4 log
+  schemas as well, so v0.4 is checked against its per-type sources.
 - **v0.3 and v0.4, 2026-12-23.** The `sentry-checkpoint` and `sentry-trip` events accept
   the optional effect source references that the sentry already reports. Earlier records
   remain valid. Both formats reject raw effect targets in these references.

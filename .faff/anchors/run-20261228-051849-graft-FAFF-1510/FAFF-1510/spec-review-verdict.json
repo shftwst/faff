@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.48.1",
+  "verdict": "revise",
+  "final_verdict": "revise",
+  "admission": {
+    "decision": "accepted",
+    "source": "human",
+    "decided_by": "alec@shftwst.dev",
+    "rationale": "The major objection restates the interim self-declared acceptance decided for FAFF-1500, and this ticket adds only vocabulary. The minor objection has its own ticket.",
+    "decision_ref": "https://linear.app/shftwst/issue/FAFF-1510/add-the-review-acceptance-file-and-its-stamp-event-to-the-evidence#comment-e5ac72c7",
+    "issue": "FAFF-1510",
+    "spec_sha256": "427f7646c3d3c9fb668b17cd088a394bd3dc2adef69246d9c95eace37ce837c8",
+    "review_sha256": "39f72c033d105df332369cf89b7a3aed5be7e107b245487b180da9c298cb0a66",
+    "round": 1,
+    "recorded_at": "2026-12-28T05:00:13.885Z"
+  },
+  "rounds_total": 1,
+  "objections": [
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The vocabulary this spec ships exists so a review gate (FAFF-1500) can pass despite serious accepted risks \"that only the builder accepted.\" The record that evidences that acceptance is written inside the build lane by the same actor whose findings it waives: the spec's own writer description says `faff review-acceptance record` runs \"with a terminal on standard input\" in the lane, `decided_by` comes from git `user.name`/`user.email` with \"nothing verifies it,\" and `authentication` is pinned to the single value `self-declared`. The generic `faff events append` already accepts the stamp type once the profile lists it, so a lane can mint a well-formed record plus a matching stamp for any issue with no command of its own. Nothing in the schema, the stamp, the profile or this ticket's DoD prevents or detects a builder unilaterally accepting a `critical` finding in a person's name; the only stated controls are a trust note in a Markdown page and a future replacement (FAFF-1499) with no ordering guarantee relative to FAFF-1500. The spec establishes *who writes the input* (the lane) but grants the downstream gate's authority on the strength of that input without an enforced control that distinguishes a person's acceptance from a forged one.",
+      "evidence": "Section 3, \"The acceptance record\" — `authentication: string, enum [\"self-declared\"]`, `decided_by` \"comes from git `user.name` and `user.email`, and nothing verifies it\"; the writer-enforced-rules list; \"No command writes the record or reads either; only the generic `faff events append` … could append a stamp\"; the evidence-documents page edit's trust note (\"self-declared, authenticates nobody, and is replaced later by FAFF-1499\"); section 1's statement that FAFF-1500 \"writes and reads both\" and that this ticket \"blocks it and merges first.\"",
+      "predicted_consequence": "Once FAFF-1500's merge rule lands on this vocabulary, a builder (or a compromised lane) can write a schema-valid `review-acceptance.json` accepting a critical finding and append the matching stamp, and the review gate passes on builder-authored \"human\" acceptance; the schema and chain give no detection, because the stamp correctly hashes the forged bytes.",
+      "spec_anchor": "the-acceptance-record",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "The operator admitted the spec on 28 December 2026. The objection restates the interim self-declared acceptance record that the operator decided on 25 December 2026 for FAFF-1500 (a code review cannot pass with an open finding or a serious risk that only the builder accepted), and this ticket adds only the vocabulary: no writer and no reader.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "claim": "The vocabulary this spec ships exists so a review gate (FAFF-1500) can pass despite serious accepted risks \"that only the builder accepted.\" The record that evidences that acceptance is written inside the build lane by the same actor whose findings it waives: the spec's own writer description says `faff review-acceptance record` runs \"with a terminal on standard input\" in the lane, `decided_by` comes from git `user.name`/`user.email` with \"nothing verifies it,\" and `authentication` is pinned to the single value `self-declared`. The generic `faff events append` already accepts the stamp type once the profile lists it, so a lane can mint a well-formed record plus a matching stamp for any issue with no command of its own. Nothing in the schema, the stamp, the profile or this ticket's DoD prevents or detects a builder unilaterally accepting a `critical` finding in a person's name; the only stated controls are a trust note in a Markdown page and a future replacement (FAFF-1499) with no ordering guarantee relative to FAFF-1500. The spec establishes *who writes the input* (the lane) but grants the downstream gate's authority on the strength of that input without an enforced control that distinguishes a person's acceptance from a forged one.",
+          "spec_anchor": "the-acceptance-record"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "minor",
+      "remediation": "revise-spec",
+      "claim": "The spec identifies two real defects it deliberately does not fix — the evidence README's version table still calling v0.3 current, and the v0.4 evidence-documents page missing the spec-review admission paragraphs — but leaves them only as prose in this spec, with no tracker ticket to carry them.",
+      "evidence": "Spec OUT OF SCOPE: \"Neither has a ticket; see Follow-up tickets,\" and the critique's surface-dependencies finding: \"The spec names two documentation gaps it does not fix, and neither has a ticket. A small documentation ticket would keep them visible rather than leaving them in this spec's prose.\" The spec's own Follow-up tickets section confirms \"Not filed by this prep.\"",
+      "predicted_consequence": "The gaps survive this slice and every later one as unowned prose; the version-table defect is load-bearing (it misstates which version is current to readers of the README) and the v0.4 page drift from v0.3's page widens with each in-place addition, with nothing in the pipeline to catch either.",
+      "spec_anchor": "out-of-scope",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "The operator admitted the spec on 28 December 2026 without a change to its text. The two documentation gaps are tracked in FAFF-1539 (the evidence README names the current bundle version correctly, and the v0.4 evidence documents page describes the spec-review admission record), filed the same day.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "remediation": "revise-spec",
+          "claim": "The spec identifies two real defects it deliberately does not fix — the evidence README's version table still calling v0.3 current, and the v0.4 evidence-documents page missing the spec-review admission paragraphs — but leaves them only as prose in this spec, with no tracker ticket to carry them.",
+          "spec_anchor": "out-of-scope"
+        }
+      ]
+    }
+  ]
+}

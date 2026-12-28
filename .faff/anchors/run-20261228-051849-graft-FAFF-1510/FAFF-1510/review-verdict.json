@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.48.1",
+  "signal": "pass",
+  "rounds_total": 1,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "verification/evidence/v0.4/schema/review-acceptance.schema.json::quadratic backtracking in the decided_by, reason and decision_ref patterns",
+      "title": "Quadratic backtracking in the decided_by, reason and decision_ref patterns",
+      "location": "verification/evidence/v0.4/schema/review-acceptance.schema.json",
+      "action": "Amend the spec to replace the three patterns with linear equivalents that accept the same strings, or to bound the fields' length, before FAFF-1500 writes a record.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": null,
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Valid and measured: faff evidence validate on a record whose reason is a long line ending in a line feed took 0.26 s at 16,000 characters and 2.7 s at 64,000, and fails closed with exit 1. The three patterns are the spec's literal text (section 3, DONE item 4), so changing them is a spec amendment, not a fix in this diff. No writer or reader exists until FAFF-1500, whose writer takes one terminal line. Recorded as discovered scope for the operator.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Quadratic backtracking in the decided_by, reason and decision_ref patterns",
+          "location": "verification/evidence/v0.4/schema/review-acceptance.schema.json",
+          "severity": "minor",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "test/review-acceptance-schema.test.mjs::exact violation counts and message prefixes pinned in the record schema tests",
+      "title": "Exact violation counts and message prefixes pinned in the record schema tests",
+      "location": "test/review-acceptance-schema.test.mjs",
+      "action": "Keep the pins, and change these assertions only together with a change to the validators' messages.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": null,
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Intended coupling: the violations() helper asserts that both validator copies return the same list, and the pinned counts and prefixes make any drift between them visible.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Exact violation counts and message prefixes pinned in the record schema tests",
+          "location": "test/review-acceptance-schema.test.mjs",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    }
+  ]
+}

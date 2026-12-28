@@ -16,7 +16,11 @@ The fixture repo's `.faff/config.yaml` keeps faff's default delivery skills and 
 - `--judge-model` names a different model for the spec and build judges, and defaults to `LOCAL_JUDGE_MODEL`. faff never lets a judge use a reviewer's backend.
 - `LOCAL_API_KEY` holds the gateway key. The config names this variable and never holds the key.
 
-The runner stops before it clones anything when one of these is missing. The config also gives each spec-review round 540 seconds, against faff's default of 300, because a local model is slower than a hosted one.
+The runner stops before it clones anything when one of these is missing. Because a local model is slower than a hosted one, the config also:
+
+- gives each spec-review round 540 seconds, against faff's default of 300;
+- turns reasoning off for the reviewer, as faff's own config does for its reviewers, so a reasoning model cannot spend its whole output budget thinking and return an empty review;
+- allows 6,000 output tokens for spec review, code review and both judges, against the default of 2,000.
 
 Claude Code needs the key in its environment for the reviews, so the agent's commands can see it. After the run, the runner removes the key from every file in the run directory except git objects. It records the files it changed in `invocation.json`, and warns when the fixture repo's git history holds the key.
 

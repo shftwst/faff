@@ -19,16 +19,18 @@ DEFAULTS = {
     "review": "faffter-dark-adversarial-review",
 }
 REVIEW = {"host": "https://gateway.invalid/v1", "model": "example/review-model", "judge_model": "example/judge-model"}
-SETTINGS = {"prep.spec_review_turn_budget_secs": "540", "adversarial.timeout": "900", "adversarial.deadline": "3600"}
+SETTINGS = {"prep.spec_review_turn_budget_secs": "540", "adversarial.timeout": "900", "adversarial.deadline": "3600",
+            **{f"adversarial.{c}.max_tokens": "6000" for c in ("spec_review", "code_review", "spec_judge", "build_judge")}}
 KEY = "key-that-must-stay-out"
 
 
-def chain(model):
+def chain(model, **extra):
     return [{"provider": "openai", "model": model, "host": "https://gateway.invalid/v1",
-             "api_key_env": "LOCAL_API_KEY", "first_byte_timeout": 300}]
+             "api_key_env": "LOCAL_API_KEY", "first_byte_timeout": 300, **extra}]
 
 
-CHAINS = {"spec_review": chain("example/review-model"), "code_review": chain("example/review-model"),
+# The reviewer answers with reasoning off; the judge keeps the model's default.
+CHAINS = {"spec_review": chain("example/review-model", reasoning_off=True), "code_review": chain("example/review-model", reasoning_off=True),
           "spec_judge": chain("example/judge-model"), "build_judge": chain("example/judge-model")}
 
 

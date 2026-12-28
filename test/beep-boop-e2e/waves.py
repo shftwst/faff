@@ -29,6 +29,8 @@ bundle_store: local
 # reviewers are adversarial and need backends on the local model gateway: one model reviews, and a
 # different one judges, because a judge never shares a reviewer's backend. The config names the key's
 # environment variable and never holds the key. Spec review gets 540 s a round, inside prep's 600 s call.
+# As in faff's own config, the reviewer answers with reasoning off: with it on, a reasoning model can
+# spend the whole output budget thinking and return an empty review, which faff counts as a blocker.
 REVIEW_BACKENDS = """prep:
   spec_review_turn_budget_secs: 540
 backends:
@@ -38,6 +40,7 @@ backends:
     host: {host}
     api_key_env: LOCAL_API_KEY
     first_byte_timeout: 300
+    reasoning_off: true
   local-judge:
     provider: openai
     model: {judge_model}
@@ -49,10 +52,16 @@ adversarial:
   deadline: 3600
   refs:
     - local-review
+  spec_review:
+    max_tokens: 6000
+  code_review:
+    max_tokens: 6000
   spec_judge:
+    max_tokens: 6000
     refs:
       - local-judge
   build_judge:
+    max_tokens: 6000
     refs:
       - local-judge
 """

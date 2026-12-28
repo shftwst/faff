@@ -66,8 +66,16 @@ for (const dir of ["events", "effects", "commissaire"]) {
   }
 }
 
-// The invalid example of every v0.3 schema must fail (exit 1) through the same CLI.
-const INVALID_PAIRS = PAIRS.filter(([schemaRel]) => schemaRel.startsWith("v0.3/")).map(([schemaRel, exampleRel]) => [schemaRel, exampleRel.replace(".example.json", ".invalid.example.json")]);
+// FAFF-1510: the v0.4 manifest and the review acceptance record and stamp, each with its invalid example.
+const V04_PAIRS = [
+  ["v0.4/schema/anchor-manifest.schema.json", "v0.4/schema/examples/anchor-manifest.example.json"],
+  ["v0.4/schema/review-acceptance.schema.json", "v0.4/schema/examples/review-acceptance.example.json"],
+  ["v0.4/schema/events/review-acceptance-stamp.schema.json", "v0.4/schema/examples/events/review-acceptance-stamp.example.json"],
+];
+PAIRS.push(...V04_PAIRS);
+
+// The invalid example of every v0.3 schema and of each V04_PAIRS schema must fail (exit 1) through the same CLI.
+const INVALID_PAIRS = PAIRS.filter(([schemaRel]) => schemaRel.startsWith("v0.3/") || V04_PAIRS.some(([v04Schema]) => v04Schema === schemaRel)).map(([schemaRel, exampleRel]) => [schemaRel, exampleRel.replace(".example.json", ".invalid.example.json")]);
 
 for (const [schemaRel, exampleRel] of PAIRS) {
   test(`evidence-spec: ${exampleRel} validates against ${schemaRel}`, () => {

@@ -1,6 +1,7 @@
 // FAFF-1260: the v0.3 payload schemas. One closed schema per event type, effect kind and
 // Commissaire record kind; the composed log schemas stay in step with them; the code writers' own
 // records pass; and the evidence schema-3 schemas agree with the Commissaire facade v0.3.
+// FAFF-1510: the per-type coverage and the composer's check cover the v0.4 trees too.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -13,6 +14,7 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCHEMA = join(REPO, "verification", "evidence", "v0.3", "schema");
+const SCHEMA_V04 = join(REPO, "verification", "evidence", "v0.4", "schema");
 const FACADE = join(REPO, "verification", "commissaire-facade", "v0.3", "schema");
 const COMPOSE = join(REPO, "scripts", "evidence-v0.3-compose.mjs");
 const BIN = join(REPO, "plugin", "skills", "faff", "bin", "faff");
@@ -33,7 +35,7 @@ const { gitRemoteBundleStore, publishBundle } = lib("bundle");
 const { mintIssueAnchor } = lib("events");
 
 const readJson = (p) => JSON.parse(readFileSync(p, "utf8"));
-const names = (dir) => readdirSync(join(SCHEMA, dir)).filter((f) => f.endsWith(".schema.json")).map((f) => f.slice(0, -".schema.json".length)).sort();
+const names = (dir, schemaDir = SCHEMA) => readdirSync(join(schemaDir, dir)).filter((f) => f.endsWith(".schema.json")).map((f) => f.slice(0, -".schema.json".length)).sort();
 const runEvent = () => readJson(join(SCHEMA, "run-event.schema.json"));
 const declaredEffect = () => readJson(join(SCHEMA, "declared-effect.schema.json"));
 const lines = (p) => (existsSync(p) ? readFileSync(p, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
@@ -45,12 +47,18 @@ const cli = (args, opts = {}) => {
 // --- coverage -------------------------------------------------------------------------
 
 test("payload coverage: one schema file per event type, effect kind and Commissaire record kind", () => {
-  assert.deepEqual(names("events"), [...DELIVERY_PROFILE.event_types].sort());
-  assert.deepEqual(names("effects"), [...EFFECT_KINDS].sort());
-  assert.deepEqual(names("commissaire"), [...Object.keys(KIND_AUTHOR), LEGACY_CONCLUSION_KIND].sort());
+  // review-acceptance-stamp is a v0.4 event type only; v0.3 stays at the 28 types it had.
+  const v03EventTypes = DELIVERY_PROFILE.event_types.filter((type) => type !== "review-acceptance-stamp");
+  assert.deepEqual(names("events", SCHEMA_V04), [...DELIVERY_PROFILE.event_types].sort());
+  assert.deepEqual(names("events"), [...v03EventTypes].sort());
+  assert.equal(names("events", SCHEMA_V04).length, 29);
   assert.equal(names("events").length, 28);
-  assert.equal(names("effects").length, 16);
-  assert.equal(names("commissaire").length, 8);
+  for (const schemaDir of [SCHEMA, SCHEMA_V04]) {
+    assert.deepEqual(names("effects", schemaDir), [...EFFECT_KINDS].sort());
+    assert.deepEqual(names("commissaire", schemaDir), [...Object.keys(KIND_AUTHOR), LEGACY_CONCLUSION_KIND].sort());
+    assert.equal(names("effects", schemaDir).length, 16);
+    assert.equal(names("commissaire", schemaDir).length, 8);
+  }
 });
 
 test("payload coverage: each Commissaire schema's author is the one KIND_AUTHOR gives its kind", () => {
@@ -112,19 +120,22 @@ test("compose: the committed composed schemas and bundled copy are a fresh compo
 });
 
 test("compose: hand-editing a composed schema makes --check exit 1 naming the file", () => {
-  const root = mkdtempSync(join(tmpdir(), "faff-compose-"));
-  try {
-    for (const rel of ["scripts/evidence-v0.3-compose.mjs", "verification/evidence/v0.3", "plugin/skills/faff/contracts/evidence-v0.3", "plugin/skills/faff/bin"]) {
-      cpSync(join(REPO, rel), join(root, rel), { recursive: true });
-    }
-    const composed = join(root, "verification/evidence/v0.3/schema/run-event.schema.json");
-    const doc = readJson(composed);
-    doc.discriminator.mapping["2"].discriminator.mapping.park.properties.data.properties.mood = { type: "string" };
-    writeFileSync(composed, JSON.stringify(doc, null, 2) + "\n");
-    const r = spawnSync(process.execPath, [join(root, "scripts/evidence-v0.3-compose.mjs"), "--check"], { encoding: "utf8" });
-    assert.equal(r.status, 1, r.stdout + r.stderr);
-    assert.match(r.stderr, /verification\/evidence\/v0\.3\/schema\/run-event\.schema\.json/);
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  for (const version of ["v0.3", "v0.4"]) {
+    const root = mkdtempSync(join(tmpdir(), "faff-compose-"));
+    try {
+      for (const rel of ["scripts/evidence-v0.3-compose.mjs", "verification/evidence/v0.3", "verification/evidence/v0.4", "plugin/skills/faff/contracts/evidence-v0.3", "plugin/skills/faff/contracts/evidence-v0.4", "plugin/skills/faff/bin"]) {
+        cpSync(join(REPO, rel), join(root, rel), { recursive: true });
+      }
+      const edited = `verification/evidence/${version}/schema/run-event.schema.json`;
+      const composed = join(root, edited);
+      const doc = readJson(composed);
+      doc.discriminator.mapping["2"].discriminator.mapping.park.properties.data.properties.mood = { type: "string" };
+      writeFileSync(composed, JSON.stringify(doc, null, 2) + "\n");
+      const r = spawnSync(process.execPath, [join(root, "scripts/evidence-v0.3-compose.mjs"), "--check"], { encoding: "utf8" });
+      assert.equal(r.status, 1, `${version}: ${r.stdout}${r.stderr}`);
+      assert.ok(r.stderr.includes(edited), `${version}: ${r.stderr}`);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  }
 });
 
 // --- sentry verdicts --------------------------------------------------------------------

@@ -80,6 +80,11 @@
       "schema": "schema/delivery-scope.schema.json",
       "format": "json",
       "versioned_by": "field"
+    },
+    "review-acceptance.json": {
+      "schema": "schema/review-acceptance.schema.json",
+      "format": "json",
+      "versioned_by": "field"
     }
   }
 }

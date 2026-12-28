@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.48.1",
+  "issue": "FAFF-1",
+  "decision": "accept-risk",
+  "subject": {
+    "kind": "review-verdict",
+    "sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+  },
+  "accepted": [
+    {
+      "finding_id": "src/example.js::missing null check",
+      "severity": "major",
+      "title": "Missing null check"
+    }
+  ],
+  "threshold": [
+    "critical",
+    "major"
+  ],
+  "decided_by": "Ada Lovelace <ada@example.com>",
+  "role": "operator",
+  "authentication": "signed",
+  "reason": "The caller never passes a null value in this release.",
+  "decision_ref": null,
+  "recorded_at": "2026-01-01T00:00:00.000Z"
+}

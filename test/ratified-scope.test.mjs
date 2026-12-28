@@ -353,7 +353,7 @@ test("ratified-scope.js reuses admissibility's exported sectionBody (no copied s
 });
 
 test("admissibility.js is unmodified by this ticket (its selftests still pass)", () => {
-  for (const cmd of ["admissible", "dod", "prd"]) {
+  for (const cmd of ["admissible", "dod"]) {
     const r = spawnSync(process.execPath, [BIN, cmd, "--selftest"], { cwd: REPO, encoding: "utf8" });
     assert.equal(r.status, 0, `${cmd} --selftest: ${r.stdout}${r.stderr}`);
   }

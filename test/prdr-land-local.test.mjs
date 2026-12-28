@@ -1,6 +1,6 @@
 // FAFF-875 — `faff prdr land --local` CLI-boundary tests (the git-only PRDR landing gate).
 //
-// prdrSelftest() (prdr.js) already drives `prdrLand`/`landBaseFfOnly` in-process against real
+// The land tests in test/prdr.test.mjs already drive `prdrLand`/`landBaseFfOnly` in-process against real
 // scaffolded git repos; this file is the CLI-BOUNDARY sibling — it spawns the REAL `faff`
 // entrypoint (runCli) against real git repos on disk, exercising arg parsing / dispatch / exit
 // codes / --json shape exactly as an operator or an L4 git-only run would invoke it. Mirrors
@@ -41,7 +41,7 @@ function scaffoldRepo({ withRemote = false } = {}) {
 }
 
 // Author a PRDR (never committed to base — the realistic "stranded, coverage 0/5" repro shape,
-// see prdrSelftest's own FAFF-875 block for why this is the load-bearing scenario) and accept it,
+// see the FAFF-875 land tests in test/prdr.test.mjs for why this scenario matters) and accept it,
 // via the REAL CLI (spawned), so this file never reaches into prdr.js internals.
 function authorAndAccept(repo, { title = "Ship booking flow", goal = "ship booking" } = {}) {
   const r = runCli(["prdr", "new", title, "--container", "portal", "--prd-goal", goal, "--root", repo]);

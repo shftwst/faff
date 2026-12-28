@@ -54,6 +54,7 @@ const { normaliseFindingTitle, resolveRoundChain } = require("./finding-id");
 const { assembleBuildCaseFiles, admitBuildRollup, sha256Text } = require("./build-judge-casefile");
 const { parseVerdictBlock, validateReconstruction, imperativeScrub } = require("./adversarial-judge-scrub");
 const { findRoot, dig } = require("./shared-infra");
+const { redactKnownSecrets, resolveKnownSecretValues } = require("./redact");
 const { loadConfig } = require("./config");
 const { assembleAdversarialBackends } = require("./adversarial-backends");
 
@@ -565,13 +566,16 @@ function adjudicationIdentity(ledger) {
 }
 
 // dispatchJudgeRulings(ledger, caseFiles, judgeDir, { runReviewCall, judgeDispatchDisposition,
-//   retryLimit, backendsChain, clock: { deadline, timeout }, budget, persistLedger }) -> { stopped }.
+//   retryLimit, backendsChain, clock: { deadline, timeout }, budget, persistLedger, secrets }) -> { stopped }.
+//   Each ruling is redacted against `secrets` (default: the configured secret values) before it is stored,
+//   so the judge-admitted collation, which replays with no secret values, copies the same bytes (FAFF-1500).
 //   Mutates ledger.entries[*].{ruling,resolution,park_cause,park_class,judge_progress} in place, persisting the ledger
 //   after every attempt and outcome, then writes ruling-<case_id>.json (after the ledger holding the same
 //   ruling inline). Ruled and parked entries are skipped, so a resumed ledger only judges what is left;
 //   stopped is true when the call budget ran out before every entry was decided. Every dependency is
 //   injectable so a test never spawns review-call.mjs.
 async function dispatchJudgeRulings(ledger, caseFiles, judgeDir, deps) {
+  const secrets = deps.secrets || resolveKnownSecretValues(findRoot());
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "faff-build-judge-dispatch-"));
   const persistLedger = deps.persistLedger || (() => {});
   const budget = deps.budget || { attemptsStarted: 0, allows: () => true };
@@ -589,7 +593,7 @@ async function dispatchJudgeRulings(ledger, caseFiles, judgeDir, deps) {
       // A `binding` key the model put in its verdict is dropped from the inline copy too, so the
       // ledger and the ruling file carry the same verdict fields (only the file is stamped).
       let verdict = result.ruling;
-      if (verdict && typeof verdict === "object") { const { binding: _modelBinding, ...rest } = verdict; verdict = rest; }
+      if (verdict && typeof verdict === "object") { const { binding: _modelBinding, ...rest } = verdict; verdict = redactKnownSecrets(rest, secrets); }
       entry.ruling = verdict;
       entry.resolution = result.resolution;
       if (result.cause) {
@@ -924,6 +928,7 @@ function cmdAssemble(values, deps = {}) {
     clock,
     budget,
     persistLedger,
+    secrets: deps.secrets,
   };
 
   return dispatchJudgeRulings(ledger, caseFiles, outDir, dispatchDeps).then((outcome) => {

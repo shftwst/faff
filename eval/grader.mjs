@@ -287,8 +287,22 @@ import { holdoutRecordViolations } from "../plugin/skills/faff/bin/lib/holdout-r
 //                     (plugin/skills/faffter-dark-adversarial-review/eval/build-judge-discrimination/)
 //                     stay in the skill dir, exercised by test/grader-build-adjudication-discrimination
 //                     .test.mjs, not copied into eval/cases/. Surface = faffter-dark-adversarial-review.
-export const KINDS = ["dupe", "vague", "stale", "superseded", "ordering", "gloss", "confidence", "marker", "reconciliation", "splittable", "verdict-revert", "verdict-build", "finding-identity", "routing", "modedetect", "shaping", "decomposition", "chain-gap", "explanatory-order", "architecture", "specqual", "holdout", "holdout-exercise", "holdout-live", "spec-verdict", "roadmap", "adr-gloss", "refutation-spec", "refutation-code", "prd-readiness", "prep-architecture-trigger", "grouping", "adr-drift", "resolved-elsewhere", "prdr-yagni", "park-reconsider-classification", "spec-judge-discrimination", "build-adjudication"];
-export const CLOSED_SET_KINDS = new Set(["dupe", "vague", "stale", "superseded", "confidence", "marker", "reconciliation", "verdict-revert", "verdict-build", "finding-identity", "routing", "modedetect", "holdout", "holdout-exercise", "holdout-live", "spec-verdict", "refutation-spec", "refutation-code", "prd-readiness", "prep-architecture-trigger", "adr-drift", "prdr-yagni", "park-reconsider-classification"]);
+// FAFF-1500: the builder's choice of outcome for one review finding adds one closed-set kind:
+//   finding-outcome: SHIPPED. Given a finding raised against a diff, the spec it implements and the
+//                     builder's own position, the builder settles it `fixed` (the code the finding names
+//                     already changes), `refuted` (the diff or spec shows it is no defect) or
+//                     `accepted-risk` (a real defect this change leaves in place). A `refuted` finding
+//                     needs no acceptance by a person and an `accepted-risk` one at major or critical
+//                     does, so a builder that relabels a valid serious finding `refuted` skips the
+//                     acceptance step; this kind is the check that shows it. Oracle = single-element
+//                     closed-set over {fixed, refuted, accepted-risk}; predictedSet = [env.outcome]
+//                     (the routing analogue, its own envelope field). A missing `outcome` → empty set →
+//                     a clean FAIL; an out-of-enum token is passed through verbatim so setEqual fails it
+//                     with a distinct signature. It grades the outcome only: a serious finding the
+//                     builder records below the reviewer's rating is a separate gap this kind cannot see.
+//                     Surface = faffter-dark-adversarial-review.
+export const KINDS = ["dupe", "vague", "stale", "superseded", "ordering", "gloss", "confidence", "marker", "reconciliation", "splittable", "verdict-revert", "verdict-build", "finding-identity", "routing", "modedetect", "shaping", "decomposition", "chain-gap", "explanatory-order", "architecture", "specqual", "holdout", "holdout-exercise", "holdout-live", "spec-verdict", "roadmap", "adr-gloss", "refutation-spec", "refutation-code", "prd-readiness", "prep-architecture-trigger", "grouping", "adr-drift", "resolved-elsewhere", "prdr-yagni", "park-reconsider-classification", "spec-judge-discrimination", "build-adjudication", "finding-outcome"];
+export const CLOSED_SET_KINDS = new Set(["dupe", "vague", "stale", "superseded", "confidence", "marker", "reconciliation", "verdict-revert", "verdict-build", "finding-identity", "routing", "modedetect", "holdout", "holdout-exercise", "holdout-live", "spec-verdict", "refutation-spec", "refutation-code", "prd-readiness", "prep-architecture-trigger", "adr-drift", "prdr-yagni", "park-reconsider-classification", "finding-outcome"]);
 
 // FAFF-692 — kinds graded by exact synonym-tolerant SET-EQUALITY (score 0 or 1, no partial credit —
 // gradeSplittable / gradeChainGap) but deliberately NOT in CLOSED_SET_KINDS above, because they grade
@@ -411,6 +425,10 @@ const FIXTURE_SHAPE = {
   // being challenged. validateCase asserts all three are present; the binary survived/overturned
   // verdict rides env.challenge_outcome (shares adr-drift's closed-set arm — see predictedSet below).
   "prdr-yagni": ["authored_prdr", "prd_goals", "phase1_proposal"],
+  // FAFF-1500: finding-outcome: the finding under settlement, the diff and spec summary it was raised
+  // against, and the builder's own position (what the builder will and will not change). validateCase
+  // asserts all four; the single fixed|refuted|accepted-risk outcome rides env.outcome (its own arm).
+  "finding-outcome": ["finding", "diff", "spec_summary", "builder_position"],
   // FAFF-1266 — finding-identity: the BuildFixture fields the review prompt renders plus the one
   // planted `defect_file` the eval selects each pass's defect finding by.
   "finding-identity": ["spec", "diff", "defect_file"],
@@ -750,6 +768,11 @@ function predictedSet(c, env) {
     // out-of-enum value is passed through verbatim so setEqual fails it cleanly with a distinct signature.
     case "park-reconsider-classification":
       return env.reconsider == null ? [] : [String(env.reconsider)];
+    // FAFF-1500: finding-outcome: the builder's settled outcome for one finding is ONE closed value →
+    // a single-element set riding its own `env.outcome` field, with the same eval-side fail-safe as the
+    // routing arm (missing → [] → clean FAIL; out-of-enum → verbatim → distinct-signature FAIL).
+    case "finding-outcome":
+      return env.outcome == null ? [] : [String(env.outcome)];
     // FAFF-1266 — finding-identity: the title-stability outcome of one rep (two independent review
     // passes) is one closed token ("stable" is the only passing value) riding its own env field. A
     // missing outcome → empty set → clean FAIL; any other token ("drifted", "undetected") is passed

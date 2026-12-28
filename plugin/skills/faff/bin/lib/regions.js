@@ -652,6 +652,9 @@ const REGION_MAP = {
   // FAFF-1276: review-prior lists the previous review round's findings by handle for the
   // reviewer — reads the same round directories as the build-review resolvers → factory.
   "review-prior": "factory",
+  // FAFF-1500: review-acceptance records a person's acceptance of a serious accepted risk and reports whether a
+  // review pass stands. It requires the merge reader (factory) and the standing rule (governance) → factory.
+  "review-acceptance": "factory",
   // FAFF-1314: resume-store stashes and restores a held build's per-issue state and reads
   // the build-review round counter through spec-review-window (factory→factory, ADR-0042).
   "resume-store": "factory",
@@ -858,6 +861,7 @@ const REGION_SELFTEST_ARGV = {
   // test/build-judge-evidence.test.mjs, declared in lint-cli-coverage's TEST_FILE_COVERAGE).
   "build-judge-evidence": null,
   "review-prior": null,
+  "review-acceptance": null, // FAFF-1500: no selftest by design; covered by test/faff-1500-review-acceptance.test.mjs (TEST_FILE_COVERAGE)
   "resume-store": null,
   "tier": null,
   "dispatch": ["dispatch", "--selftest"],

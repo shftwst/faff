@@ -33,6 +33,7 @@ const { EvidenceRefusal, collateReviewRounds, parseSpecReviewComment, resolvedRo
 const { redactKnownSecrets, resolveKnownSecretValues } = require("./redact");
 const { isDeepStrictEqual } = require("node:util");
 const { assignFindingIds, normaliseFindingPath, normaliseFindingTitle } = require("./finding-id");
+const { unsettledFindings } = require("./review-standing");
 const { parseAcId } = require("./ac-id");
 const { codeSpan, exceptionViolations, renderExceptions } = require("./ac-exception");
 const { resolveFaffVersion, stampFaffVersion } = require("./faff-version");
@@ -642,8 +643,10 @@ function validateAnchorDir(anchorDir, opts = {}) {
 
 // Anchor file names are PR-authored. Control characters (CR and LF included) become a space and "::"
 // becomes ": :", so no rendered line can be read as a GitHub Actions workflow command.
+const stripControl = (value) => String(value).replace(/[\u0000-\u001f\u007f-\u009f]/g, " ");
+
 function sanitiseDisplay(value) {
-  return String(value).replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replaceAll("::", ": :");
+  return stripControl(value).replaceAll("::", ": :");
 }
 
 const SCHEMA_UNAVAILABLE_PREFIX = "schema-unavailable";
@@ -1117,6 +1120,10 @@ function writeTerminalReviewVerdict(runDir, issue, text, secrets) {
   const doc = anchoredTerminalReview(redactKnownSecrets(block, secrets));
   const violations = validateAgainstSchema(doc, schemaFor("review-verdict.json")).map(tidy);
   if (violations.length > 0) return { refused: violations };
+  if (doc.signal === "pass") {
+    const unsettled = unsettledRefusals(doc.findings);
+    if (unsettled.length > 0) return { refused: unsettled };
+  }
   const realRunDir = path.dirname(issueDir);
   if (!fs.existsSync(path.join(realRunDir, "events.jsonl"))) throw new WriterFault("--run-dir has no events.jsonl to record the evidence-terminal-only event in");
   try {
@@ -1326,10 +1333,11 @@ function writeExclusive(dir, name, document) {
   return target;
 }
 
-// recordReviewRound(runDir, issue, text, secrets, priorDir) -> { written, warnings } | { refused }.
-// Throws WriterFault (exit 2) on a path, IO or existing-round fault. Nothing is written unless every
-// check passes. A supplied finding_id is ignored: resolveRoundChain decides every id.
-function recordReviewRound(runDir, issue, text, secrets, priorDir, pinned) {
+// planReviewRound(runDir, issue, text, secrets, priorDir, pinned) -> { refused } | { issueDir, doc, existing, warnings }.
+// Every check recordReviewRound makes, with nothing written. A pass whose collated view still has a defect
+// finding without a settled outcome is refused here (FAFF-1500), so the dialogue recorder can ask before it
+// writes its own round file.
+function planReviewRound(runDir, issue, text, secrets, priorDir, pinned) {
   const issueDir = guardWriterPaths(runDir, issue);
   const input = parseStdinObject(text);
   if (input === null) return { refused: [NOT_AN_OBJECT] };
@@ -1369,14 +1377,77 @@ function recordReviewRound(runDir, issue, text, secrets, priorDir, pinned) {
   findings.forEach((f, i) => { f.finding_id = ids[i]; });
   const violations = validateAgainstSchema(doc, roundSchema()).map(tidy);
   if (violations.length > 0) return { refused: violations };
+  if (doc.signal === "pass") {
+    const unsettled = unsettledRefusals(collateReviewRounds([...earlier, doc], "pass", false));
+    if (unsettled.length > 0) return { refused: unsettled };
+  }
+  return { issueDir, doc, existing, warnings };
+}
+
+// recordReviewRound(runDir, issue, text, secrets, priorDir) -> { written, warnings } | { refused }.
+// Throws WriterFault (exit 2) on a path, IO or existing-round fault. Nothing is written unless every
+// check passes. A supplied finding_id is ignored: resolveRoundChain decides every id.
+function recordReviewRound(runDir, issue, text, secrets, priorDir, pinned) {
+  const plan = planReviewRound(runDir, issue, text, secrets, priorDir, pinned);
+  if (plan.refused) return plan;
+  const { issueDir, doc, existing, warnings } = plan;
   const dir = path.join(issueDir, "review-rounds");
-  const name = `round-${n}.json`;
-  const recorded = pinned && existing.find((r) => r.round === n);
+  const name = `round-${doc.round}.json`;
+  const recorded = pinned && existing.find((r) => r.round === doc.round);
   if (recorded) {
     if (!isDeepStrictEqual({ ...recorded, faff_version: doc.faff_version }, doc)) throw new WriterFault("pinned review-round conflicts with existing evidence");
     return { written: path.join(dir, name), warnings };
   }
   return { written: writeExclusive(dir, name, doc), warnings };
+}
+
+// checkReviewRound(runDir, issue, text, secrets, priorDir, pinned) -> {} | { refused }. The refusals
+// recordReviewRound would make, with nothing written: the dialogue recorder asks it before it writes
+// its own round file.
+function checkReviewRound(runDir, issue, text, secrets, priorDir, pinned) {
+  const plan = planReviewRound(runDir, issue, text, secrets, priorDir, pinned);
+  return plan.refused ? { refused: plan.refused } : {};
+}
+
+// FAFF-1500: one refusal per defect finding a pass leaves without a settled outcome. The id is the normalised
+// title, so the message carries both; control characters become spaces, "::" stays as the id spells it.
+function unsettledRefusals(findings) {
+  return unsettledFindings(findings).map((b) => {
+    const named = [b.severity ?? "no severity", ...(b.title === null ? [] : [JSON.stringify(b.title)])].join(", ");
+    return stripControl(`unsettled finding ${b.finding_id ?? "(no id)"} (${named}): settle it as fixed, refuted or accepted-risk before a pass is recorded`);
+  });
+}
+
+const JUDGE_FILE_DIR = path.join("build-review", "judge");
+const CASE_ID_RE = /^[A-Za-z0-9._-]+$/;
+
+// A JSON file of the build judge's directory, or null when it is missing, unreadable or resolves outside the issue directory.
+function readJudgeFile(issueDir, name) {
+  const real = realpathOrNull(path.join(issueDir, JUDGE_FILE_DIR, name));
+  const realIssueDir = realpathOrNull(issueDir);
+  if (real === null || realIssueDir === null || !within(realIssueDir, real)) return null;
+  try { return JSON.parse(fs.readFileSync(real, "utf8")); } catch { return null; }
+}
+
+// judgeOverturns(issueDir, secrets) -> { overturned: Map<finding id, { caseId, rationale }> } | { refused }.
+// The findings the build judge overturned: each case in admit-result.json's `resolved` list, matched to a
+// finding through the judge ledger's finding_id. The ruling's rationale is redacted with the secrets given.
+function judgeOverturns(issueDir, secrets) {
+  const admitted = readJudgeFile(issueDir, "admit-result.json");
+  const resolved = isObject(admitted) && Array.isArray(admitted.resolved) ? admitted.resolved.filter((cid) => typeof cid === "string" && CASE_ID_RE.test(cid)) : [];
+  const overturned = new Map();
+  if (resolved.length === 0) return { overturned };
+  const ledger = readJudgeFile(issueDir, "ledger.json");
+  if (!isObject(ledger) || !isObject(ledger.entries)) return { refused: [`${path.join(JUDGE_FILE_DIR, "ledger.json")} is missing or unreadable, so the findings the judge overturned cannot be matched`] };
+  for (const caseId of resolved) {
+    const entry = ledger.entries[caseId];
+    if (!isObject(entry) || typeof entry.finding_id !== "string") continue;
+    const ruling = isObject(entry.ruling) ? entry.ruling : readJudgeFile(issueDir, `ruling-${caseId}.json`);
+    if (isObject(ruling) && typeof ruling.outcome === "string" && ruling.outcome !== "OVERTURN") continue;
+    const rationale = isObject(ruling) && typeof ruling.rationale === "string" && ruling.rationale.trim() !== "" ? redactKnownSecrets(ruling.rationale, secrets) : null;
+    overturned.set(entry.finding_id, { caseId, rationale });
+  }
+  return { overturned };
 }
 
 function judgeAdmitRefusal(issueDir) {
@@ -1410,6 +1481,10 @@ function writeCollatedReviewVerdict(runDir, issue, secrets, mode) {
   const result = prepareCollatedReview(issueDir, secrets, mode);
   if (result.refused) return result;
   const { doc } = result;
+  if (doc.signal === "pass") {
+    const unsettled = unsettledRefusals(doc.findings);
+    if (unsettled.length > 0) return { refused: unsettled };
+  }
   if (mode.recordedRound !== undefined) {
     // A retry can acknowledge identical evidence. It cannot replace a later
     // park or judgement, even when the last numbered round has not changed.
@@ -1466,6 +1541,14 @@ function prepareCollatedReview(issueDir, secrets, mode, local = mode.recordedRou
   doc.rounds_total = rounds.length;
   doc.round_history = "recorded";
   doc.findings = collateReviewRounds(rounds, signal, park);
+  if (mode.judgeAdmitted) {
+    const judged = judgeOverturns(issueDir, secrets);
+    if (judged.refused) return { refused: judged.refused };
+    doc.findings = doc.findings.map((f) => {
+      const hit = judged.overturned.get(f.finding_id);
+      return hit === undefined ? f : { ...f, disposition: "refuted", refutation: hit.rationale, disposition_rationale: `build judge OVERTURN, case ${hit.caseId}` };
+    });
+  }
   const violations = [
     ...validateAgainstSchema(doc, schemaFor("review-verdict.json")).map(tidy),
     ...collatedReviewViolations(doc, terminal === null ? 0 : terminal.round),
@@ -1848,7 +1931,7 @@ function cmdEvidence(args) {
 module.exports = {
   evidenceReturn, claimFromStdin, claimFromLedgerDocument, verifyReturn, CAPABILITIES, EVIDENCE_SPEC, SCHEMA_UNAVAILABLE_MARKER, SchemaUnavailable, WriterFault, acChecklistWriterViolations, announceSchemaUnavailable, anchoredAcChecklist,
   anchoredTerminalReview, checkAnchorDir, classifySchemaChange, cmdEvidence, eventDataKeys, evaluateRunDirEventsSchema, evidenceSelftest, exitCodeFor,
-  recordReviewRound, recordedPassSource, writeCollatedReviewVerdict,
+  recordReviewRound, checkReviewRound, recordedPassSource, writeCollatedReviewVerdict,
   runWriter, guardWriterPaths, introducedViolations, logRecordChecker, evidenceDocumentFiles, manifestFileNames, noteSchemaUnavailable, preloadEvidenceSchemas,
   renderAcChecklist, renderAcChecklistDocument, renderDeliveryScopeDocument, resetEvidenceSchemaCache, sanitiseDisplay, validateAnchorDir, validateEvidenceDocument, writeAcChecklist, writeEvidenceFile,
   writeSpecReviewVerdict, writeSpecReviewVerdictTo, placeSpecReviewEvidence, writeTerminalReviewVerdict, writeHumanOnlyAcs,

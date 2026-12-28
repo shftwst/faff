@@ -700,6 +700,7 @@ test("a stable tree's snapshot is unchanged by the leaf read: plain, events, sym
       "FAFF-9/review-verdict.json": { present: false },
       "FAFF-9/holdout.json": { present: false },
       "FAFF-9/human-only-acs.json": { present: false },
+      "FAFF-9/review-acceptance.json": { present: false },
       "FAFF-9/ac-tool-evidence.json": { present: false },
       "FAFF-9/merge-record.json": { present: false },
       "FAFF-9/post-merge-verification.json": { present: false },

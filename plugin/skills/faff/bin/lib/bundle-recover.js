@@ -412,7 +412,7 @@ function reconstructProjection(targetRoot, identity, memberBytes, written = { fi
     fs.copyFileSync(landingSrc, target(path.join(issueDir, "landing-progress.json")));
   }
   const hasScopedEvidence = ["ac-tool-evidence.json", "delivery-scope.json"].some(name => fs.existsSync(path.join(anchorDir, name)));
-  for (const name of hasScopedEvidence ? ["ac-checklist.json", "ac-tool-evidence.json", "review-verdict.json", "human-only-acs.json", "spec-commit.json", "delivery-scope.json"] : []) {
+  for (const name of hasScopedEvidence ? ["ac-checklist.json", "ac-tool-evidence.json", "review-verdict.json", "human-only-acs.json", "review-acceptance.json", "spec-commit.json", "delivery-scope.json"] : []) {
     const src = path.join(anchorDir, name);
     if (!fs.existsSync(src)) continue;
     const issueDir = path.join(runDir, boundaryKey);

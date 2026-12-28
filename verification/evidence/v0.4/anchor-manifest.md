@@ -32,8 +32,8 @@ a file whose version is set by this manifest (the two logs, the chain heads and 
 | `ac-exception-ratification.json` | `schema/ac-exception-ratification.schema.json` | json | field |
 | `build-decisions.json` | `schema/build-decisions.schema.json` | json | field |
 
-The manifest names 19 files, and the per-PR mint can place 16 of them in an anchor today. The mint
-does not copy `review-acceptance.json` until FAFF-1500 adds its writer,
+The manifest names 19 files, and the per-PR mint can place 17 of them in an anchor today. It copies
+`review-acceptance.json` when the issue directory holds one. The mint does not copy
 `ac-exception-ratification.json` until FAFF-1624 adds its writer, or `build-decisions.json` until
 FAFF-1621 adds its writer. `review-round.schema.json`
 is published but has no entry: round records are never anchored.

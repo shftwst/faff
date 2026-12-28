@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const node_util_1 = require("node:util");
 const { parseArgs, usageError } = require("./argv");
-const { guardWriterPaths, recordReviewRound } = require("./evidence");
+const { guardWriterPaths, recordReviewRound, checkReviewRound } = require("./evidence");
 const { computeChurn } = require("./build-review-churn");
 const { computeConvergence } = require("./build-review-convergence");
 const { collectAdjudicationSet } = require("./build-judge-evidence");
@@ -271,6 +271,13 @@ function recordReturn(options, input, dir, history, secrets, config) {
         evidence_round: nextRoundNumber(path.join(dir, "..", "review-rounds")),
         verdict, counts, decision: decide(history, current, counts, dir, config, verdict),
     };
+    if (signal === "pass") {
+        // Ask the evidence recorder first: this round file is written before the evidence round, and a resend
+        // with different content is refused once it exists, so a pass it would refuse must not leave one behind.
+        const checked = checkReviewRound(options.runDir, options.issue, JSON.stringify(record.receipt.verdict), secrets, round === 1 ? undefined : dir, { round: record.receipt.evidence_round, priorRound: round - 1 });
+        if (checked.refused)
+            throw new Refused(checked.refused.join("\nfaff build-review-round: "));
+    }
     writeOwnerOnlyJson(roundPath(dir, round), record);
     persistEvidence(options, dir, current, secrets);
     return resultFor(current, dir);

@@ -34,7 +34,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { auditLedger, TERMINAL_STATES } = require("./runcheck");
-const { readAcFloor, readReviewVerdict, resolveHoldoutLeg } = require("./merge-gate");
+const { readAcFloor, readReviewState, resolveHoldoutLeg } = require("./merge-gate");
 const { buildReconstruction, readEvents } = require("./audit");
 const { FLOOR_LEVELS } = require("./contract-defs");
 const { verifyAuthLeg, hasGovernanceContext, expectedRunIdForDir } = require("./commissaire");
@@ -137,14 +137,17 @@ function evaluateLivenessLeg(ledger, nowMs) {
 // FAFF-1475: `humanOnly` is the anchored human-only set ({ unattended, ids }) or null. Only the anchor
 // leg passes one; the live-run-dir leg passes none and so blocks on a pending human criterion as before.
 // `options.prBody` is the published pull request body for the narrative reader alone; undefined means none.
+// FAFF-1500: `options.stampIssue` is the anchored issue the review acceptance's stamp event names. Only the anchor
+// leg passes it, because it hands `"."` in as the issue directory.
 function evaluateMergeFloorLeg(runDir, issue, level, humanOnly = null, options = {}) { // `level` retained for signature parity; the holdout leg is level-agnostic
   const narrative = options.prBody === undefined ? undefined : { body: options.prBody, published: true };
   const acFloor = readAcFloor(runDir, issue, humanOnly, undefined, narrative);
   const acComplete = acFloor.complete;
-  const reviewVerdict = readReviewVerdict(runDir, issue);
+  const review = readReviewState(runDir, issue, { stampIssue: options.stampIssue });
+  const reviewVerdict = review.signal;
   const reasons = [];
   if (!acComplete) reasons.push(typeof acFloor.reason === "string" && acFloor.reason ? `ac-checklist.json incomplete: ${sanitiseDisplay(acFloor.reason)}` : "ac-checklist.json missing/incomplete");
-  if (reviewVerdict !== "pass") reasons.push(`review-verdict ${reviewVerdict}`);
+  if (reviewVerdict !== "pass") reasons.push(`review-verdict ${reviewVerdict}`, ...review.lines);
   const holdoutLeg = resolveHoldoutLeg(runDir, issue);
   if (holdoutLeg.holdout_posture === "strict" && holdoutLeg.holdout !== "meets-spec") reasons.push(`holdout ${holdoutLeg.holdout}`);
   return { issue, pass: reasons.length === 0, ac_complete: acComplete, review_verdict: reviewVerdict, holdout: holdoutLeg.holdout, reasons, ac_called_out: acFloor.called_out };
@@ -315,7 +318,7 @@ function evaluateAnchorDir(dir, legacyPolicy = "pass", level = "L3", { requireEv
   // per-issue evaluateMergeFloorLeg result (no `issues` array) must never be assigned directly.
   const floorResult = isNonShipped
     ? { issue, pass: true, ac_complete: null, review_verdict: null, holdout: null, reasons: [] }
-    : { ...evaluateMergeFloorLeg(dir, ".", level, readAnchorDirHumanOnly(dir, issue, anchorLedger), { prBody }), issue };
+    : { ...evaluateMergeFloorLeg(dir, ".", level, readAnchorDirHumanOnly(dir, issue, anchorLedger), { prBody, stampIssue: issue }), issue };
   const merge_floor = isNonShipped
     ? { pass: true, issues: [floorResult], detail: `n/a — non-shipped run-level issue (outcome: ${JSON.stringify(outcome)})` }
     : { pass: floorResult.pass, issues: [floorResult] };

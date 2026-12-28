@@ -31,9 +31,10 @@ function levelAllowsUnattended(level: string, unattended: boolean): boolean {
   return true;
 }
 
-// The data.sha256 of the last stamp event for the issue, or null. An unparseable line other than a
-// torn final segment (no trailing newline, as the events readers tolerate) makes the log untrustworthy.
-function lastStampSha(eventsText: string, issue: string): string | null {
+// The data.sha256 of the last stamp event of `stampType` for the issue, or null. An unparseable line other
+// than a torn final segment (no trailing newline, as the events readers tolerate) makes the log untrustworthy.
+// The review acceptance reader uses it with its own stamp type.
+function lastStampSha(eventsText: string, issue: string, stampType: string = STAMP_TYPE): string | null {
   const lines = eventsText.split("\n");
   let sha: string | null = null;
   for (let i = 0; i < lines.length; i++) {
@@ -46,7 +47,7 @@ function lastStampSha(eventsText: string, issue: string): string | null {
       if (i === lines.length - 1) continue;
       return null;
     }
-    if (!isRecord(event) || event["type"] !== STAMP_TYPE) continue;
+    if (!isRecord(event) || event["type"] !== stampType) continue;
     const data = event["data"];
     const eventIssue = event["issue"];
     if (typeof eventIssue !== "string" || eventIssue.toLowerCase() !== issue.toLowerCase()) continue;
@@ -88,4 +89,4 @@ function readHumanOnlyAcs(fileBytes: Uint8Array, eventsBytes: Uint8Array, issue:
   }
 }
 
-module.exports = { readHumanOnlyAcs };
+module.exports = { readHumanOnlyAcs, lastStampSha };

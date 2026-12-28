@@ -324,7 +324,12 @@ The helper fetches the default (local in git-only mode), runs `faff adr finalize
 
 - **Both modes.** Use the reviewer's single complete `faff-contract:review-verdict` fence or JSON. Only when absent, extract `signal:` and `## Findings` into that JSON. Keep the Phase-2 exit from `review-call.mjs` verbatim. Never switch `needs-human` and `chain-outage-skipped`.
 - **Outside dialogue**, pipe it directly to `faff graft settle-review --run-dir "$run_dir" --issue <ISSUE> --round N`. Use the next recorded round, starting at 1. This one command validates, records and writes final `pass` or `needs-human` evidence. Skip separate validation. Read `signal` even on exit 0. An outage adds no round.
-- Exit 1 → log malformed input and write `--park needs-human`. Exit 2 (writer fault) or 3 (round saved, collation failed) → retry once with identical input and round, then park with cause "review-round record failed: <stderr line>". Never open on error.
+- Exit 1 with `unsettled finding` lines → settle each named finding and send the settled verdict once, with the same round number. A second refusal, or any other exit 1 (malformed input) → log it and write `--park needs-human`. Exit 2 (writer fault) or 3 (round saved, collation failed) → retry once with identical input and round, then park with cause "review-round record failed: <stderr line>". Never open on error.
+
+**Standing check.** On a recorded terminal `pass`, run `faff review-acceptance status --json --run-dir "$run_dir" --issue <ISSUE>`. A pass that stands continues to Step 9b. A pass blocked only by `needs-acceptance` or `stale-acceptance` waits for a person: graft never runs `faff review-acceptance record` or writes `review-acceptance.json`. Any `unsettled` finding takes the `needs-human` park.
+
+- **Interactive:** stop. Show each blocking finding (id, severity, title, rationale) as `faff review-acceptance status` prints it without `--json`, and the `record` command built from the exact ids in the JSON, each id in single quotes with an inner quote written `'\''`. On the operator's word, run `status` again. A fix instead needs a new run, because a recorded pass takes no further round.
+- **Automated:** run `status` before any park write, then park `needs-human` before opening a PR. The park comment names each finding as `status` prints it without `--json` and tells the operator to re-run `/faff-graft <ISSUE>` interactively. That run mints a new run, reuses the parked build's checkout and starts again at Step 5, so the gates, this check and the review run again; if the risk is accepted again, it stops as above.
 
 | Signal | Meaning | Autonomous action |
 |---|---|---|

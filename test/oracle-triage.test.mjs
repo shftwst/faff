@@ -49,7 +49,11 @@ const FAFF_1007_KINDS = new Set(["park-reconsider-classification"]);
 // oracle triage deferred to FAFF-614, like FAFF-1007). Declared so the not-stale check does not fire on
 // a newly-covered-but-ungated kind; its deferral is priced in meta.remaining_kinds + follow_ups.
 const FAFF_1095_KINDS = new Set(["prd-readiness"]);
-const TARGET_KINDS = new Set([...FAFF_319_KINDS, ...FAFF_670_KINDS, ...FAFF_816_KINDS, ...FAFF_1007_KINDS, ...FAFF_1095_KINDS]);
+// FAFF-1500: the case-backed finding-outcome grader adds one more ungated kind (the builder's choice of
+// outcome for a review finding; its frontier baseline + oracle triage wait for the operator's re-baseline
+// sweep, like FAFF-1007 and FAFF-1095). Its deferral is priced the same way.
+const FAFF_1500_KINDS = new Set(["finding-outcome"]);
+const TARGET_KINDS = new Set([...FAFF_319_KINDS, ...FAFF_670_KINDS, ...FAFF_816_KINDS, ...FAFF_1007_KINDS, ...FAFF_1095_KINDS, ...FAFF_1500_KINDS]);
 
 const CLASSES = new Set(["oracle-defect", "needs-evidence", "suspected-genuine-miss", "sound"]);
 // The FAFF-321 deferral signature — a rationale must never read like a generic punt.

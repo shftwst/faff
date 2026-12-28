@@ -16,6 +16,7 @@ const { sha256: custodyHashBytes } = require("./integrity-digest");
 const { classifyCiObservation } = require("./merge-gate-classify");
 const { runGh, resolveRunnerIdentityMemoised, ghJson, headCheckRuns } = require("./merge-gate-gh");
 const { committedDeclarationBlockers, committedDeclarationField } = require("./merge-gate-declaration"); // FAFF-1490
+const { blockerLine, readReviewAcceptance, reviewStanding } = require("./review-standing"); // FAFF-1500
 
 // Impure git helper mirroring ghJson's shape: run `git <args>` in cwd.
 function gitRun(cwd, args, timeout = 15000) {
@@ -137,8 +138,8 @@ function alreadyMergedReconcile(emit, runDir, issue, pr, headSha, level, integri
   const reasons = [];
   const acFloor = readAcFloor(runDir, issue, humanOnly, specContext);
   if (!acFloor.complete) reasons.push("ACs not all verified");
-  const rv = readReviewVerdict(runDir, issue);
-  if (rv !== "pass") reasons.push(`review verdict is ${rv}`);
+  const review = readReviewState(runDir, issue);
+  if (review.signal !== "pass") reasons.push(`review verdict is ${review.signal}`, ...review.lines);
   // FAFF-1040: the retrospective floor re-derives the SAME posture-based holdout leg as the live floor
   // (resolveHoldoutLeg), never a divergent `level === "L4"` test — otherwise an already-merged no-SUT
   // run that the live floor passed through would be refused retrospectively (no success evidence).
@@ -458,28 +459,74 @@ function hasTerminalOnlyEvent(runDir, issue) {
 // through the SAME computeReviewVerdict rule (never a forked check). Missing/unreadable/fail-loud →
 // "missing" (fail-closed). A conformant block yields its own signal (pass|fail|needs-human|unavailable —
 // FAFF-405; decideFloor's `!== "pass"` check already blocks the new value with no change here).
-function readReviewVerdict(runDir, issue, { forPublication = false } = {}) {
-  let block;
-  try { block = JSON.parse(fs.readFileSync(path.join(runDir, issue, "review-verdict.json"), "utf8")); }
-  catch { return "missing"; }
+// FAFF-1500: a `pass` is returned only when review_standing says it stands (every defect finding settled,
+// every serious accepted risk covered by an acceptance a person recorded for these exact bytes), in both
+// modes and for a verified judge admission too; otherwise `needs-human`. `stampIssue` names the issue the
+// acceptance's stamp event carries, for a caller whose `issue` is "." (the anchor leg of governance-check).
+// readReviewState returns the signal, the Standing behind a pass and one sanitised blocker line per blocking
+// finding; readReviewVerdict and readReviewStanding return one part of it.
+const NO_ACCEPTANCE = { state: "absent" };
+
+function readOrNull(file) {
+  try { return fs.readFileSync(file); } catch { return null; }
+}
+
+function standingOf(runDir, issue, stampIssue, bytes, block) {
+  const bare = reviewStanding(block, NO_ACCEPTANCE);
+  if (!bare.blocking.some((b) => b.reason === "needs-acceptance")) return bare;
+  const acceptance = readReviewAcceptance({
+    fileBytes: readOrNull(path.join(runDir, issue, "review-acceptance.json")),
+    eventsBytes: readOrNull(path.join(runDir, "events.jsonl")),
+    verdictBytes: bytes,
+    issue: stampIssue,
+  });
+  return reviewStanding(block, acceptance);
+}
+
+function readReviewState(runDir, issue, { forPublication = false, stampIssue = issue } = {}) {
+  const missing = { signal: "missing", standing: null, lines: [], verdict: null };
+  let bytes, block;
+  try {
+    bytes = fs.readFileSync(path.join(runDir, issue, "review-verdict.json"));
+    block = JSON.parse(bytes.toString("utf8"));
+  } catch { return missing; }
   // History can contain resolved findings from earlier rounds. For publication
   // validate the actual source of a pass, keeping historical landing reads intact.
+  let signal;
+  let judgeAdmitted = false;
+  let checked = block;
   if (forPublication && block?.signal === "pass") {
     if (block.round_history === "recorded") {
       try {
         const source = require("./evidence").recordedPassSource(path.join(runDir, issue), block);
-        if (!source) return "missing";
-        if (source.judgeAdmitted) return "pass";
-        block = source.terminal;
-      } catch { return "missing"; }
+        if (!source) return missing;
+        if (source.judgeAdmitted) judgeAdmitted = true;
+        else checked = source.terminal;
+      } catch { return missing; }
     } else if (block.round_history !== "terminal-only" || hasRoundFiles(path.join(runDir, issue)) || !hasTerminalOnlyEvent(runDir, issue)) {
-      return "unrecorded";
+      return { signal: "unrecorded", standing: null, lines: [], verdict: block };
     }
   }
-  const { contractData, failLoud } = forPublication ? contractReviewVerdict(block) : computeReviewVerdict(block);
-  if (failLoud || !contractData) return "missing";
-  if (forPublication && contractData.signal === "pass" && !contractData.conformant) return "needs-human";
-  return contractData.signal;
+  if (judgeAdmitted) {
+    signal = "pass";
+  } else {
+    const { contractData, failLoud } = forPublication ? contractReviewVerdict(checked) : computeReviewVerdict(checked);
+    if (failLoud || !contractData) return missing;
+    signal = forPublication && contractData.signal === "pass" && !contractData.conformant ? "needs-human" : contractData.signal;
+  }
+  if (signal !== "pass") return { signal, standing: block?.signal === "pass" ? null : reviewStanding(block, NO_ACCEPTANCE), lines: [], verdict: block };
+  const standing = standingOf(runDir, issue, stampIssue, bytes, block);
+  if (standing.standing) return { signal: "pass", standing, lines: [], verdict: block };
+  const { sanitiseDisplay } = require("./evidence");
+  return { signal: "needs-human", standing, lines: standing.blocking.map((b) => sanitiseDisplay(blockerLine(b))), verdict: block };
+}
+
+function readReviewVerdict(runDir, issue, options) {
+  return readReviewState(runDir, issue, options).signal;
+}
+
+function readReviewStanding(runDir, issue, options) {
+  return readReviewState(runDir, issue, options).standing;
 }
 
 // FAFF-420: pure freshness check — the holdout verdict must STRICTLY postdate the build-complete
@@ -695,4 +742,4 @@ function resolveHoldoutLeg(runDir, issue) {
   return { holdout, holdout_posture: posture, holdout_missing: missing, holdout_fault: fault };
 }
 
-module.exports = { gitRun, anchorHttpStatus, resolveAnchorLevel, readAnchoredBytes, anchorRefusal, alreadyMergedReconcile, observeCi, mergeRecordPath, mergeRecordConflict, writeMergeRecord, resolveIntegrity, resolveUnattended, readAcFloor, readAnchoredHumanOnly, buildMergeFloorDigestVerify, readAcComplete, readReviewVerdict, holdoutIsFresh, readLaneBoundaryFacts, laneBoundaryPromisesCage, laneBoundaryDispatchState, evaluateCustody, readHoldout, readCanRun, readCaged, readLedgerSutEnvStood, resolveCanRun, resolveHoldoutLeg };
+module.exports = { gitRun, anchorHttpStatus, resolveAnchorLevel, readAnchoredBytes, anchorRefusal, alreadyMergedReconcile, observeCi, mergeRecordPath, mergeRecordConflict, writeMergeRecord, resolveIntegrity, resolveUnattended, readAcFloor, readAnchoredHumanOnly, buildMergeFloorDigestVerify, readAcComplete, readReviewVerdict, readReviewState, readReviewStanding, holdoutIsFresh, readLaneBoundaryFacts, laneBoundaryPromisesCage, laneBoundaryDispatchState, evaluateCustody, readHoldout, readCanRun, readCaged, readLedgerSutEnvStood, resolveCanRun, resolveHoldoutLeg };

@@ -800,6 +800,7 @@ const READ_FIELD = {
   "prdr-yagni": "challenge_outcome",
   "park-reconsider-classification": "reconsider",
   "prd-readiness": "verdict",
+  "finding-outcome": "outcome",
 };
 
 // The kinds that LEGITIMATELY ride the fall-through, because their read field genuinely appears as a
@@ -820,7 +821,7 @@ const caseBackedKinds = [...new Set(readdirSync(CASES_DIR)
   .map((f) => readCase(f).kind))].sort();
 
 test("FAFF-669 every case-backed kind's instruction declares the key eval/grader.mjs reads for it", () => {
-  assert.equal(caseBackedKinds.length, 32, "32 of the 37 registered kinds are case-backed");
+  assert.equal(caseBackedKinds.length, 33, "33 of the 38 registered kinds are case-backed");
   for (const k of caseBackedKinds) {
     // (1) No row is a hard failure, never a skip — this is what turns the suite red on the day a new
     //     kind's first case file lands, instead of it quietly scoring nothing for four tickets running.
@@ -959,6 +960,8 @@ const ANCHOR_REGISTRY = {
   PARK_RECONSIDER_PROSE_START: { skill: "faff", file: "references/park.md", end: "PARK_RECONSIDER_PROSE_END" },
   // FAFF-1095 — the prd-readiness rubric lives in faffter-noon-prd/SKILL.md's own "## The rubric" section.
   PRD_READINESS_PROSE_START: { skill: "faffter-noon-prd", end: "PRD_READINESS_PROSE_END" },
+  // FAFF-1500: the finding-outcome settlement rules sit in the adversarial review skill's "How findings are handled".
+  FINDING_OUTCOME_PROSE_START: { skill: "faffter-dark-adversarial-review", end: "FINDING_OUTCOME_PROSE_END" },
 };
 const anchorValue = (name) => {
   const m = DRIVER_SRC.match(new RegExp(`const ${name} = ("(?:[^"\\\\]|\\\\.)*");`));
@@ -982,7 +985,7 @@ test("FAFF-669 every registered start anchor occurs exactly once in the file its
 // A hand-maintained registry with no forcing function is a list that goes stale on the next commit.
 test("FAFF-669 the anchor registry covers every start-anchor constant declared in the driver", () => {
   const declared = [...DRIVER_SRC.matchAll(/const (\w+_START) = /g)].map((m) => m[1]);
-  assert.equal(declared.length, 31, "FAFF-731 removed REFUTATION_SPEC_PROSE_START (the collapsed refutation-spec prose loader); FAFF-1266 added FINDING_RUBRIC_START");
+  assert.equal(declared.length, 32, "FAFF-731 removed REFUTATION_SPEC_PROSE_START (the collapsed refutation-spec prose loader); FAFF-1266 added FINDING_RUBRIC_START; FAFF-1500 added FINDING_OUTCOME_PROSE_START");
   for (const name of declared) {
     assert.ok(name in ANCHOR_REGISTRY, `${name} is declared in the driver but missing from the anchor registry`);
   }
@@ -1050,7 +1053,7 @@ test("FAFF-687 a duplicate end-anchor spliced inside a section is caught (demons
 // the end-anchor mirror of the start-anchor coverage test above.
 test("FAFF-687 the anchor registry covers every end-anchor constant declared in the driver", () => {
   const declaredEnds = [...DRIVER_SRC.matchAll(/const (\w+_END) = /g)].map((m) => m[1]);
-  assert.equal(declaredEnds.length, 30, "one END const per START const, minus the sole extractSectionToEnd loader (FAFF-731 removed REFUTATION_SPEC_PROSE_END); FAFF-1266 added FINDING_RUBRIC_END");
+  assert.equal(declaredEnds.length, 31, "one END const per START const, minus the sole extractSectionToEnd loader (FAFF-731 removed REFUTATION_SPEC_PROSE_END); FAFF-1266 added FINDING_RUBRIC_END; FAFF-1500 added FINDING_OUTCOME_PROSE_END");
   const registered = Object.values(ANCHOR_REGISTRY).map((row) => row.end).filter((end) => end !== null);
   assert.deepEqual(new Set(registered), new Set(declaredEnds),
     "every *_END const declared in the driver must be on exactly one registry row, and vice versa");

@@ -31,10 +31,12 @@ const { parseArgs, usageError }: {
   parseArgs(args: string[], spec: unknown): { values: Record<string, string | undefined>; errors: unknown[] };
   usageError(errors: unknown[], usage: string): number;
 } = require("./argv");
-const { guardWriterPaths, recordReviewRound }: {
+const { guardWriterPaths, recordReviewRound, checkReviewRound }: {
   guardWriterPaths(runDir: string, issue: string): string;
   recordReviewRound(runDir: string, issue: string, input: string, secrets: string[], prior: string | undefined,
     pinned: { round: number; priorRound: number }): { refused?: string[]; warnings?: string[] };
+  checkReviewRound(runDir: string, issue: string, input: string, secrets: string[], prior: string | undefined,
+    pinned: { round: number; priorRound: number }): { refused?: string[] };
 } = require("./evidence");
 const { computeChurn }: {
   computeChurn(prev: Round | null, curr: Round, prevRound: number | null, round: number, earlier: Entry[]):
@@ -321,6 +323,13 @@ function recordReturn(options: Options, input: unknown, dir: string, history: En
     evidence_round: nextRoundNumber(path.join(dir, "..", "review-rounds")),
     verdict, counts, decision: decide(history, current, counts, dir, config, verdict),
   };
+  if (signal === "pass") {
+    // Ask the evidence recorder first: this round file is written before the evidence round, and a resend
+    // with different content is refused once it exists, so a pass it would refuse must not leave one behind.
+    const checked = checkReviewRound(options.runDir, options.issue, JSON.stringify(record.receipt.verdict), secrets,
+      round === 1 ? undefined : dir, { round: record.receipt.evidence_round, priorRound: round - 1 });
+    if (checked.refused) throw new Refused(checked.refused.join("\nfaff build-review-round: "));
+  }
   writeOwnerOnlyJson(roundPath(dir, round), record);
   persistEvidence(options, dir, current, secrets);
   return resultFor(current, dir);

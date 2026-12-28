@@ -40,7 +40,7 @@ const WRITER_PROOF_FILES = ["spec-review-verdict.json", "holdout.json"];
 // Occasional files are whatever the bundled manifest names beyond the routine and writer-proof sets.
 
 const EVIDENCE_READINESS_SPEC = { flags: {
-  "--since": { arity: 1 }, "--anchors-root": { arity: 1 }, "--json": { arity: 0 }, "--selftest": { arity: 0 },
+  "--since": { arity: 1 }, "--anchors-root": { arity: 1 }, "--json": { arity: 0 },
 }, positionals: { min: 0, max: 0 } };
 
 class ReadinessFault extends Error {}
@@ -275,13 +275,12 @@ function renderHuman(report) {
 
 // --- command -----------------------------------------------------------------
 
-const USAGE = "usage: faff evidence-readiness --since <rev> [--anchors-root DIR] [--json]\n       faff evidence-readiness --selftest";
+const USAGE = "usage: faff evidence-readiness --since <rev> [--anchors-root DIR] [--json]";
 
 function cmdEvidenceReadiness(args) {
   const parsed = parseArgs(args, EVIDENCE_READINESS_SPEC);
   if (parsed.errors.length) return usageError(parsed.errors, USAGE);
   const values = parsed.values;
-  if (values["--selftest"]) return evidenceReadinessSelftest();
   try {
     const report = evaluate(collect(process.cwd(), values));
     process.stdout.write(values["--json"] ? JSON.stringify(report) + "\n" : renderHuman(report));
@@ -295,52 +294,4 @@ function cmdEvidenceReadiness(args) {
   }
 }
 
-// --- selftest ----------------------------------------------------------------
-
-function evidenceReadinessSelftest() {
-  const failures = [];
-  const check = (label, ok) => { if (!ok) failures.push(label); };
-  const writers = WRITER_TICKETS.map((issue, i) => ({ issue, commit: String(i).repeat(40), before_since: true }));
-  const files = [...ROUTINE_FILES, ...WRITER_PROOF_FILES];
-  const anchor = (run, issue, over = {}) => ({ anchor: `${run}/${issue}`, run, issue, status: "pass", files: [], present: files, bound: true, commit: "c", ...over });
-  const base = { since: "s".repeat(40), head: "h".repeat(40), writers, occasional: ["landing-progress.json"], dropped: [], ignored: [], unbound: [] };
-  const run = "run-20261014-000000-beepboop-list-aaaaaa";
-  const ready = (over) => evaluate({ ...base, anchors: [anchor(run, "FAFF-1")], ...over }).ready;
-
-  check("a clean qualifying window is ready", ready({}));
-  check("an empty window is not ready", !ready({ anchors: [] }));
-  check("a legacy anchor is one warning", evaluate({ ...base, anchors: [anchor(run, "FAFF-1"), anchor(run, "FAFF-2", { status: "legacy" })] }).warnings === 1);
-  check("a failing anchor with several bad files is one warning", evaluate({ ...base, anchors: [anchor(run, "FAFF-1", { status: "fail", files: ["a", "b", "c"] })] }).warnings === 1);
-  check("no beep-boop run is not ready", !ready({ anchors: [anchor("run-20261014-000000-graft-FAFF-1", "FAFF-1")] }));
-  check("an unbound anchor does not qualify its run", !ready({ anchors: [anchor(run, "FAFF-1", { bound: false })] }));
-  check("a missing routine file blocks", !ready({ anchors: [anchor(run, "FAFF-1", { present: files.filter((f) => f !== "build-progress.json") })] }));
-  check("a missing writer-proof file blocks", !ready({ anchors: [anchor(run, "FAFF-1", { present: ROUTINE_FILES })] }));
-  check("a dropped path blocks", !ready({ dropped: [{ path: "x", reason: "y" }] }));
-  check("a writer merged after --since blocks", !ready({ writers: writers.map((w, i) => (i === 0 ? { ...w, before_since: false } : w)) }));
-  check("a writer with no commit blocks", !ready({ writers: writers.map((w, i) => (i === 0 ? { ...w, commit: null } : w)) }));
-  check("an ignored path does not block", ready({ ignored: [{ path: "README.md", reason: "shallow" }] }));
-  check("an occasional file never blocks", ready({}) && Object.values(evaluate({ ...base, anchors: [anchor(run, "FAFF-1")] }).occasional_files).every((v) => v.observed === false));
-  check("whole-token binding rejects a longer number", wholeToken("feat (FAFF-90)", "FAFF-9") === false && wholeToken("feat (FAFF-9) (#1)", "FAFF-9") === true);
-  const P = "a".repeat(40), NEWER = "b".repeat(40), OTHER = "c".repeat(40);
-  const pinOnly = (pin) => ({ "FAFF-1266": pin });
-  const lines = [`${NEWER}\tfix: follow-up (FAFF-1266) (#9)`, `${OTHER}\tdocs: unrelated`, `${P}\tfeat: writer (FAFF-1266) (#1)`];
-  check("a verified pin wins over a newer matching line", resolveWriterCommits(lines, ["FAFF-1266"], pinOnly(P))["FAFF-1266"] === P);
-  check("a pin absent from the log falls back to the newest match", resolveWriterCommits(lines, ["FAFF-1266"], pinOnly("d".repeat(40)))["FAFF-1266"] === NEWER);
-  check("a pin whose subject does not name the ticket falls back", resolveWriterCommits(lines, ["FAFF-1266"], pinOnly(OTHER))["FAFF-1266"] === NEWER);
-  check("an unpinned ticket with no match is null", resolveWriterCommits(lines, ["FAFF-1267"], { "FAFF-1267": null })["FAFF-1267"] === null);
-  check("the subject match is the literal parenthesised ticket", resolveWriterCommits([`${P}\tfeat (FAFF-12660)`, `${OTHER}\tfeat for FAFF-1266`], ["FAFF-1266"], {})["FAFF-1266"] === null);
-  check("WRITER_MERGES has exactly the writer tickets, each null or a full sha",
-    Object.isFrozen(WRITER_MERGES)
-      && JSON.stringify(Object.keys(WRITER_MERGES).sort()) === JSON.stringify([...WRITER_TICKETS].sort())
-      && Object.values(WRITER_MERGES).every((v) => v === null || /^[0-9a-f]{40}$/.test(v)));
-  check("unsafe path characters are recognised", UNSAFE_PATH.test("a|b") && UNSAFE_PATH.test("a\nb") && !UNSAFE_PATH.test("a/b"));
-
-  if (failures.length) {
-    process.stderr.write(`evidence-readiness selftest FAILED:\n${failures.map((f) => `  - ${f}`).join("\n")}\n`);
-    return 1;
-  }
-  process.stdout.write("evidence-readiness selftest: OK\n");
-  return 0;
-}
-
-module.exports = { EVIDENCE_READINESS_SPEC, ROUTINE_FILES, WRITER_PROOF_FILES, WRITER_MERGES, WRITER_TICKETS, cmdEvidenceReadiness, evaluate, evidenceReadinessSelftest, resolveWriterCommits, resolveWriters };
+module.exports = { EVIDENCE_READINESS_SPEC, ROUTINE_FILES, UNSAFE_PATH, WRITER_PROOF_FILES, WRITER_MERGES, WRITER_TICKETS, cmdEvidenceReadiness, evaluate, resolveWriterCommits, resolveWriters, wholeToken };

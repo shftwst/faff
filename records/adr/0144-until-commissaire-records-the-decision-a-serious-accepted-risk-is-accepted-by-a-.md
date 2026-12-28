@@ -1,6 +1,6 @@
 # ADR 0144 — Until Commissaire records the decision, a serious accepted risk is accepted by a person running a terminal command that writes a self-declared, anchored record
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Provenance:** human
 - **Date:** 2026-12-28
 - **Issue:** FAFF-1500

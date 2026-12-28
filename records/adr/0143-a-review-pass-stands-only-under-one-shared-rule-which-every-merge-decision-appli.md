@@ -1,6 +1,6 @@
 # ADR 0143 — A review pass stands only under one shared rule, which every merge decision applies
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Provenance:** human
 - **Date:** 2026-12-28
 - **Issue:** FAFF-1500

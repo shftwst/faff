@@ -23,6 +23,8 @@ const { CORRECTIVE_OPS, foldCorrectiveAuthority, foldCorrectiveConstraints, vali
 // module under test here is corrective.js, which imports only diffAgainstManifest).
 const require = createRequire(import.meta.url);
 const { buildManifest } = require("../plugin/skills/faff/bin/lib/integrity-digest.js");
+const { payloadViolations } = require("../plugin/skills/faff/bin/lib/corrective.js");
+const { DERAILMENT_SIGNALS } = require("../plugin/skills/faff/bin/lib/sentry.js");
 
 function tmp() { return mkdtempSync(join(tmpdir(), "faff326-")); }
 function mkRun(dir, id) {
@@ -34,11 +36,6 @@ function mkRun(dir, id) {
   }, null, 2) + "\n");
   return rd;
 }
-
-test("corrective --selftest passes", () => {
-  const r = runCli(["corrective", "--selftest"]);
-  assert.equal(r.code, 0, r.stdout + r.stderr);
-});
 
 // --- closed subtractive enum: additive is inexpressible -----------------------------
 
@@ -564,4 +561,196 @@ test("check --manifest -: a BASIS TRANSITION re-records even when mandate/constr
     const consumedCount = finalEvents.filter((e) => e.type === "corrective-consumed").length;
     assert.equal(consumedCount, 2, "two distinct corrective-consumed events: the original custody-trusted record, and the re-recorded one after the simulated basis transition");
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ---------------------------------------------------------------------------
+// The pure cores over in-memory objects: no filesystem, no child process, one test per case.
+// ---------------------------------------------------------------------------
+
+// --- closed op enum: additive is inexpressible ---
+
+test("closed op enum has exactly the four subtractive ops", () => {
+  assert.equal(CORRECTIVE_OPS.length, 4);
+  assert.ok(["park-with-cause", "forbid-surface", "tighten-threshold", "descope-to-subset"].every((o) => CORRECTIVE_OPS.includes(o)));
+});
+
+test("an additive-shaped op is rejected", () => {
+  assert.ok(validateCorrectiveInput({
+    schema: 1, run_id: "r", issue: "X", op: "grant-surface", payload: {}, cites: { signal: "fix-review-thrash" },
+  }).some((m) => m.includes("closed subtractive enum")));
+});
+
+test("an unknown op is rejected the same way (no special-casing)", () => {
+  assert.ok(validateCorrectiveInput({
+    schema: 1, run_id: "r", issue: "X", op: "add-scope", payload: { surfaces: ["x"] }, cites: { signal: "fix-review-thrash" },
+  }).length > 0);
+});
+
+// --- required citation: no un-cited input ever validates ---
+
+test("missing cites.signal is rejected", () => {
+  assert.ok(validateCorrectiveInput({
+    schema: 1, run_id: "r", issue: "X", op: "forbid-surface", payload: { surfaces: ["a"] },
+  }).some((m) => m.includes("cites.signal")));
+});
+
+test("empty cites.signal is rejected", () => {
+  assert.ok(validateCorrectiveInput({
+    schema: 1, run_id: "r", issue: "X", op: "forbid-surface", payload: { surfaces: ["a"] }, cites: { signal: "" },
+  }).some((m) => m.includes("cites.signal")));
+});
+
+test("a cites.signal not in DERAILMENT_SIGNALS is rejected (a real citation must trace to an actual trigger)", () => {
+  assert.ok(validateCorrectiveInput({
+    schema: 1, run_id: "r", issue: "X", op: "forbid-surface", payload: { surfaces: ["a"] }, cites: { signal: "banana" },
+  }).some((m) => m.includes("derailment signal vocabulary")));
+});
+
+test("every DERAILMENT_SIGNALS member is itself a valid citation", () => {
+  assert.ok([...DERAILMENT_SIGNALS].every((sig) =>
+    validateCorrectiveInput({ schema: 1, run_id: "r", issue: "X", op: "forbid-surface", payload: { surfaces: ["a"] }, cites: { signal: sig } }).length === 0));
+});
+
+// --- per-op payload shape ---
+
+test("forbid-surface requires a non-empty surfaces array", () => {
+  assert.ok(payloadViolations("forbid-surface", {}).length > 0);
+});
+
+test("forbid-surface with surfaces passes shape", () => {
+  assert.equal(payloadViolations("forbid-surface", { surfaces: ["a/b"] }).length, 0);
+});
+
+test("descope-to-subset accepts an EMPTY subset (shape-valid; semantically the empty mandate)", () => {
+  assert.equal(payloadViolations("descope-to-subset", { subset: [] }).length, 0);
+});
+
+test("park-with-cause requires a non-empty cause", () => {
+  assert.ok(payloadViolations("park-with-cause", { cause: "" }).length > 0);
+});
+
+test("tighten-threshold requires {key,value}", () => {
+  assert.ok(payloadViolations("tighten-threshold", { threshold: { key: "thrash_n" } }).length > 0);
+});
+
+test("tighten-threshold rejects an undecidable key", () => {
+  assert.ok(payloadViolations("tighten-threshold", { threshold: { key: "not_a_real_knob", value: 1 } }).length > 0);
+});
+
+// --- subtractive-width: strictly tighter only ---
+
+const th = { thrash_n: 3, failure_k: 3, stall_window_secs: 900, run_elapsed_ceiling_secs: 14400 };
+const mkTighten = (value) => ({ schema: 1, run_id: "r", issue: "X", op: "tighten-threshold", payload: { threshold: { key: "thrash_n", value } }, cites: { signal: "fix-review-thrash" } });
+
+test("tighten-threshold strictly SMALLER than effective config → valid", () => {
+  assert.equal(validateCorrectiveInput(mkTighten(2), th).length, 0);
+});
+
+test("tighten-threshold EQUAL to effective config → rejected (not strictly tighter)", () => {
+  assert.ok(validateCorrectiveInput(mkTighten(3), th).length > 0);
+});
+
+test("tighten-threshold LOOSER than effective config → rejected", () => {
+  assert.ok(validateCorrectiveInput(mkTighten(5), th).length > 0);
+});
+
+// --- fold: empty mandate detection (decidable core) ---
+
+const cites = { signal: "fix-review-thrash", event_seq: 1, evidence: "e" };
+const descopeEmpty = { op: "descope-to-subset", issue: "X", authored_at: "t", payload: { subset: [] }, cites };
+
+test("explicit empty descope-to-subset → mandate empty", () => {
+  assert.equal(foldCorrectiveConstraints([descopeEmpty]).mandate, "empty");
+});
+
+const descopeA = { op: "descope-to-subset", issue: "X", authored_at: "t", payload: { subset: ["a", "b"] }, cites };
+const forbidBoth = { op: "forbid-surface", issue: "X", authored_at: "t", payload: { surfaces: ["a", "b"] }, cites };
+
+test("descope retains {a,b}, forbid EXACTLY removes both → mandate empty (decidable contradiction)", () => {
+  assert.equal(foldCorrectiveConstraints([descopeA, forbidBoth]).mandate, "empty");
+});
+
+const forbidA = { op: "forbid-surface", issue: "X", authored_at: "t", payload: { surfaces: ["a"] }, cites };
+
+test("descope retains {a,b}, forbid removes only 'a' → mandate narrowed (b survives)", () => {
+  assert.equal(foldCorrectiveConstraints([descopeA, forbidA]).mandate, "narrowed");
+});
+
+test("forbid-surface alone (no descope baseline) → mandate narrowed, never a guessed empty", () => {
+  assert.equal(foldCorrectiveConstraints([forbidA]).mandate, "narrowed");
+});
+
+test("no inputs at all → mandate narrowed with empty constraints (a no-op)", () => {
+  const r = foldCorrectiveConstraints([]);
+  assert.equal(r.mandate, "narrowed");
+  assert.equal(r.constraints.forbid_surfaces.length, 0);
+  assert.equal(r.constraints.descope, null);
+});
+
+const descopeNested = { op: "descope-to-subset", issue: "X", authored_at: "t", payload: { subset: ["src/foo.js"] }, cites };
+const forbidPrefix = { op: "forbid-surface", issue: "X", authored_at: "t", payload: { surfaces: ["src"] }, cites };
+
+test("a forbidden surface that is only a PATH-PREFIX (not exact) of the sole retained entry → indeterminate (semantic emptiness the CLI can't decide)", () => {
+  assert.equal(foldCorrectiveConstraints([descopeNested, forbidPrefix]).mandate, "indeterminate");
+});
+
+// --- fold: multiple corrective inputs, order-independent (intersection) ---
+
+const tighten5 = { op: "tighten-threshold", issue: "X", authored_at: "t", payload: { threshold: { key: "thrash_n", value: 2 } }, cites };
+const tighten1 = { op: "tighten-threshold", issue: "X", authored_at: "t", payload: { threshold: { key: "thrash_n", value: 1 } }, cites };
+
+test("fold keeps the STRICTEST threshold value across multiple inputs, order-independent", () => {
+  const foldedAB = foldCorrectiveConstraints([tighten5, tighten1]);
+  const foldedBA = foldCorrectiveConstraints([tighten1, tighten5]);
+  assert.equal(foldedAB.constraints.thresholds.thrash_n, 1);
+  assert.equal(foldedBA.constraints.thresholds.thrash_n, 1);
+});
+
+// --- park-with-cause never reaches the fold ---
+
+const parkInput = { op: "park-with-cause", issue: "X", authored_at: "t", payload: { cause: "budget" }, cites };
+
+test("park-with-cause is filtered out of the fold (executed as a park at authoring time, not a constraint)", () => {
+  assert.ok(foldCorrectiveConstraints([parkInput, forbidA]).applied.every((a) => a.op !== "park-with-cause"));
+});
+
+// --- adversarial-review follow-up: never-throws on a malformed payload reaching
+// the fold (a hand-forged artifact that slipped past validation via some future
+// code path; the module's own claim must hold at the fold too, not just at
+// readCorrectiveArtifacts' JSON-parse boundary) ---
+
+test("a forbid-surface payload with a non-array surfaces field degrades to empty, never throws", () => {
+  assert.equal(foldCorrectiveConstraints([{ op: "forbid-surface", issue: "X", authored_at: "t", payload: { surfaces: null }, cites }]).constraints.forbid_surfaces.length, 0);
+});
+
+test("a descope-to-subset payload with subset:null is SKIPPED (never throws, and never manufactures a false mandate:empty from garbage input; that would be a DoS vector: a forged malformed artifact forcing a park)", () => {
+  const r = foldCorrectiveConstraints([{ op: "descope-to-subset", issue: "X", authored_at: "t", payload: { subset: null }, cites }]);
+  assert.equal(r.mandate, "narrowed");
+  assert.equal(r.constraints.descope, null);
+});
+
+test("a malformed descope-to-subset input is skipped even alongside a REAL, valid descope constraint (the garbage input contributes nothing; the real one still governs)", () => {
+  const s2 = foldCorrectiveConstraints([
+    { op: "descope-to-subset", issue: "X", authored_at: "t1", payload: { subset: null }, cites },
+    { op: "descope-to-subset", issue: "X", authored_at: "t2", payload: { subset: ["a", "b"] }, cites },
+  ]);
+  assert.equal(s2.mandate, "narrowed");
+  assert.equal(JSON.stringify(s2.constraints.descope.sort()), JSON.stringify(["a", "b"]));
+});
+
+test("a tighten-threshold payload with a malformed threshold object is skipped, never throws", () => {
+  assert.notEqual(foldCorrectiveConstraints([{ op: "tighten-threshold", issue: "X", authored_at: "t", payload: { threshold: "not-an-object" }, cites }]).constraints.thresholds, undefined);
+});
+
+// --- adversarial-review follow-up: tighten-threshold FAILS CLOSED when the
+// strictness baseline can't be verified, rather than silently skipping the check ---
+
+const mkTightenPartial = (value) => ({ schema: 1, run_id: "r", issue: "X", op: "tighten-threshold", payload: { threshold: { key: "thrash_n", value } }, cites: { signal: "fix-review-thrash" } });
+
+test("tighten-threshold with a PARTIAL effectiveThresholds missing the target key → rejected (fail closed, never a silent skip)", () => {
+  assert.ok(validateCorrectiveInput(mkTightenPartial(1), { failure_k: 3 }).length > 0);
+});
+
+test("tighten-threshold with effectiveThresholds OMITTED ENTIRELY (undefined) → shape-only validation, no strictness claim made", () => {
+  assert.equal(validateCorrectiveInput(mkTightenPartial(1)).length, 0);
 });

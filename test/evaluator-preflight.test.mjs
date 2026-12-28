@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runCli, repoRoot } from "./helpers/run-cli.mjs";
 import { evaluatorPreflight } from "../plugin/skills/faff/bin/lib/evaluator-preflight.js";
+import { realFsq } from "../plugin/skills/faff/bin/lib/container-check.js";
 
 // An injectable fsq matching container-check's realFsq shape.
 const mkFsq = (present, dirs) => ({
@@ -52,12 +53,6 @@ test("evaluatorPreflight: an absent/non-directory repoPath passes the repo-absen
 });
 
 // --- CLI seam (the real entrypoint) ---
-
-test("evaluator-preflight --selftest: the fixture table passes (exit 0)", () => {
-  const { stdout, code } = runCli(["evaluator-preflight", "--selftest"]);
-  assert.equal(code, 0, stdout);
-  assert.match(stdout, /RESULT: PASS/);
-});
 
 test("evaluator-preflight --repo-path <real dir> in a container marker → exit 1, refusals name repo-absent", () => {
   // Force the in-container leg to pass via k8s marker so the repo-absent leg is isolated.
@@ -176,3 +171,57 @@ test("evaluatorPreflight: the isolation leg is strictly ADDITIVE — a matching 
   assert.equal(r.holds, false);
   assert.deepEqual(r.refusals.map((x) => x.leg), ["repo-absent"]);
 });
+
+// --- The module's former --selftest: two fixture tables and the real-adapter check, one test per case ---
+
+const CASES = [
+  // [container-present, dirs, repoPath, want-holds, want-legs (sorted), label]
+  [CONTAINED, new Set(), "/gone", true, [], "contained + repo absent → holds"],
+  [CONTAINED, new Set(["/repo"]), "/repo", false, ["repo-absent"], "contained + repo readable → refuse repo-absent"],
+  [NOSIGNAL, new Set(), "/gone", false, ["in-container"], "not contained + repo absent → refuse in-container"],
+  [NOSIGNAL, new Set(["/repo"]), "/repo", false, ["in-container", "repo-absent"], "both fail → both refusals (reports every leg)"],
+  [CONTAINED, new Set(["/other"]), "/repo", true, [], "contained + repoPath not a dir → holds (blind state)"],
+];
+
+for (const [present, dirs, repoPath, wantHolds, wantLegs, label] of CASES) {
+  test(label, () => {
+    const { holds, refusals } = evaluatorPreflight({}, mkFsq(present, dirs), repoPath);
+    const legs = refusals.map((r) => r.leg).sort();
+    const want = [...wantLegs].sort();
+    assert.equal(holds, wantHolds);
+    assert.deepEqual(legs, want);
+  });
+}
+
+test("never-throws (real adapter): an absent repo path does not throw and is not a repo-absent refusal", () => {
+  const r = evaluatorPreflight({}, realFsq(), "/no/such/repo/xyz");
+  assert.equal(r.refusals.some((x) => x.leg === "repo-absent"), false);
+});
+
+// FAFF-859, the isolation-mismatch leg (declaredBoundary passed by the caller). Additive:
+// it raises a refusal on declared-vs-observed divergence, never suppresses a physical refusal.
+// [container-present, dirs, repoPath, declaredBoundary, want-holds, want-legs (sorted), label]
+const ISO_CASES = [
+  // no declared boundary → byte-for-byte the two-leg behaviour (guards the SHIP-NOT-WIRE default).
+  [CONTAINED, new Set(), "/gone", undefined, true, [], "no declared boundary → skipped, holds"],
+  // declared own + physically contained (own) → match, no isolation refusal.
+  [CONTAINED, new Set(), "/gone", { container: "own", host: "local" }, true, [], "declared own + observed own → holds (match)"],
+  // declared own but physically NOT contained (observed shared) → isolation-mismatch refusal (additive to in-container).
+  [NOSIGNAL, new Set(), "/gone", { container: "own", host: "local" }, false, ["in-container", "isolation-mismatch"], "declared own + observed shared → isolation-mismatch + in-container (both, none suppressed)"],
+  // declared shared but physically contained (observed own) → over-provisioned isolation is still a mismatch.
+  [CONTAINED, new Set(), "/gone", { container: "shared", host: "local" }, false, ["isolation-mismatch"], "declared shared + observed own → isolation-mismatch (over-provisioned still refuses)"],
+  // declared host: remote → NOT evaluated on the host axis (no refusal, no hold change); container still matches.
+  [CONTAINED, new Set(), "/gone", { container: "own", host: "remote" }, true, [], "declared host remote → host axis not evaluated (deferred), container matches → holds"],
+  // additivity: a declared boundary NEVER suppresses the physical repo-absent refusal.
+  [CONTAINED, new Set(["/repo"]), "/repo", { container: "own", host: "local" }, false, ["repo-absent"], "declared own matches, but repo readable → repo-absent still refuses (declaration never relaxes)"],
+];
+
+for (const [present, dirs, repoPath, declared, wantHolds, wantLegs, label] of ISO_CASES) {
+  test(label, () => {
+    const { holds, refusals } = evaluatorPreflight({}, mkFsq(present, dirs), repoPath, declared);
+    const legs = refusals.map((r) => r.leg).sort();
+    const want = [...wantLegs].sort();
+    assert.equal(holds, wantHolds);
+    assert.deepEqual(legs, want);
+  });
+}

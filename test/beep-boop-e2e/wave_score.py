@@ -83,18 +83,22 @@ def rendered_lines(body):
 
 
 def spec_comment(body, issue):
-    """Match the staged tracker stamp and a populated acceptance section outside code fences."""
+    """Match the staged tracker stamp and a populated acceptance section, subsections included, outside code fences."""
     if not isinstance(body, str):
         return False
     lines = list(rendered_lines(body))
     stamp_re = r"^> Spec:\s+\S+.*\bconfidence:\s*high\b.*\bFull spec on\s+.+?\s+" + re.escape(issue) + r"\.(?:\s|$)"
     if not any(re.search(stamp_re, line, re.I) for line in lines):
         return False
-    in_ac = False
+    ac_level = None
     for line in lines:
-        if re.match(r"^#{1,6}\s+", line):
-            in_ac = bool(re.match(r"^#{1,6}\s+(?:(?:4\.\s+)?DONE\b|definition of done\s*$|acceptance (?:checks|criteria)\b)", line, re.I))
-        elif in_ac and re.search(r"\w+.*\s+.*\w+", line) and not re.match(r"^\s*(?:confidence:|>)", line, re.I):
+        heading = re.match(r"^(#{1,6})\s+(.*)", line)
+        if heading:
+            level = len(heading.group(1))
+            if ac_level is None or level <= ac_level:
+                done = re.match(r"(?:\d+\.\s+)?DONE\b|definition of done\s*$|acceptance (?:checks|criteria)\b", heading.group(2), re.I)
+                ac_level = level if done else None
+        elif ac_level is not None and re.search(r"\w+.*\s+.*\w+", line) and not re.match(r"^\s*(?:confidence:|>)", line, re.I):
             return True
     return False
 

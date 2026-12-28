@@ -171,11 +171,6 @@ test("engine call: usage without required flags exits 2", () => {
   assert.equal(r.code, 2);
 });
 
-test("engine --selftest passes (request/parse/preflight/orchestration table, no network)", () => {
-  const r = runCli(["engine", "--selftest"]);
-  assert.equal(r.code, 0, r.stdout + r.stderr);
-});
-
 // --- pure resolution seam (direct import) ---
 
 test("v1 allowlist is exactly the pure-data-in producers", () => {

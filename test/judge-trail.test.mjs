@@ -697,3 +697,196 @@ test("FAFF-1132: an empty in-window corpus stages \"[]\\n\" with truncated:false
     assert.equal(rec.tamper_suspect, false);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+// ===========================================================================
+// The module's helpers called directly: no git repository and no child process.
+// collectObjections and collectObjectionsByRound read scratch round files.
+
+test("judgeTrailRefName", () => {
+  assert.equal(jt.judgeTrailRefName("run-abc-123"), "refs/faff/judge-trail/run-abc-123");
+});
+
+test("validIdentityToken rejects ..", () => {
+  assert.ok(!jt.validIdentityToken("run-..-evil"));
+});
+
+test("validIdentityToken rejects empty", () => {
+  assert.ok(!jt.validIdentityToken(""));
+});
+
+test("validIdentityToken accepts a normal run id", () => {
+  assert.ok(jt.validIdentityToken("run-20260904-095513-beepboop-list-72ed27"));
+});
+
+// determineOutcome returns no-judge, error, admit or park.
+test("determineOutcome: no ledger -> no-judge", () => {
+  assert.equal(jt.determineOutcome(false, null), "no-judge");
+});
+
+test("determineOutcome: ledger, no admit-result -> error", () => {
+  assert.equal(jt.determineOutcome(true, null), "error");
+});
+
+test("determineOutcome: ledger, admit:true -> admit", () => {
+  assert.equal(jt.determineOutcome(true, { admit: true }), "admit");
+});
+
+test("determineOutcome: ledger, admit:false -> park", () => {
+  assert.equal(jt.determineOutcome(true, { admit: false }), "park");
+});
+
+test("determineOutcome: ledger, malformed admit-result -> error", () => {
+  assert.equal(jt.determineOutcome(true, { admit: "yes" }), "error");
+});
+
+// witnessSha ignores key order, and a changed manifest core changes it. readManifestRecord
+// recomputes it on every read.
+const core1 = { schema_version: 1, issue: "FAFF-1", run_id: "r", built_spec_sha: "abc", outcome: "admit", lenses: ["qa"] };
+
+test("witnessSha is key-order independent", () => {
+  const core2 = { lenses: ["qa"], outcome: "admit", built_spec_sha: "abc", run_id: "r", issue: "FAFF-1", schema_version: 1 };
+  assert.equal(jt.witnessSha(core1), jt.witnessSha(core2));
+});
+
+test("witnessSha changes when the manifest core changes", () => {
+  const core3 = { ...core1, outcome: "park" };
+  assert.ok(jt.witnessSha(core1) !== jt.witnessSha(core3));
+});
+
+test("OBJECTIONS_BLOB_WRITE_CAP is the measured 256 KiB", () => {
+  assert.equal(jt.OBJECTIONS_BLOB_WRITE_CAP, 262144);
+});
+
+// fitObjectionsByRound drops whole rounds from the front and keeps the last one.
+const fitRound = (n, size) => ({ round: n, window_start: 1, objections: [{ lens: "QA", claim: "x".repeat(size) }] });
+
+test("fitObjectionsByRound: empty in, empty out, nothing dropped", () => {
+  const fitEmpty = jt.fitObjectionsByRound([], jt.OBJECTIONS_BLOB_WRITE_CAP);
+  assert.equal(fitEmpty.fitted.length, 0);
+  assert.equal(fitEmpty.dropped, 0);
+});
+
+test("fitObjectionsByRound: an under-cap corpus is untouched", () => {
+  const fitUnder = [1, 2].map((n) => fitRound(n, 10));
+  const underRes = jt.fitObjectionsByRound(fitUnder, jt.OBJECTIONS_BLOB_WRITE_CAP);
+  assert.equal(underRes.dropped, 0);
+  assert.equal(underRes.fitted.length, 2);
+});
+
+test("fitObjectionsByRound: an over-cap corpus front-drops", () => {
+  const fitOver = [1, 2, 3, 4].map((n) => fitRound(n, 100000));
+  const overRes = jt.fitObjectionsByRound(fitOver, jt.OBJECTIONS_BLOB_WRITE_CAP);
+  assert.ok(overRes.dropped > 0);
+});
+
+test("fitObjectionsByRound: the fitted set meets the cap", () => {
+  const fitOver = [1, 2, 3, 4].map((n) => fitRound(n, 100000));
+  const overRes = jt.fitObjectionsByRound(fitOver, jt.OBJECTIONS_BLOB_WRITE_CAP);
+  assert.ok(Buffer.byteLength(jt.serializeObjectionsByRound(overRes.fitted), "utf8") <= jt.OBJECTIONS_BLOB_WRITE_CAP);
+});
+
+test("fitObjectionsByRound: the standing residue is retained", () => {
+  const fitOver = [1, 2, 3, 4].map((n) => fitRound(n, 100000));
+  const overRes = jt.fitObjectionsByRound(fitOver, jt.OBJECTIONS_BLOB_WRITE_CAP);
+  assert.equal(overRes.fitted[overRes.fitted.length - 1], fitOver[fitOver.length - 1]);
+});
+
+test("fitObjectionsByRound: a sole over-cap residue round is kept whole", () => {
+  const soleOver = jt.fitObjectionsByRound([fitRound(9, jt.OBJECTIONS_BLOB_WRITE_CAP + 1000)], jt.OBJECTIONS_BLOB_WRITE_CAP);
+  assert.equal(soleOver.fitted.length, 1);
+  assert.equal(soleOver.dropped, 0);
+});
+
+// collectObjections reads the latest round-<n>.json in a folder. The ledger fixture carries
+// contested_source under p-01, which matches the first objection by index.
+const ledgerFixture = { order: ["p-01"], entries: { "p-01": { lens: "infosec", severity: "major", contested_source: true } } };
+
+function makeObjectionsDir(t) {
+  const tmpDir = mkdtempSync(join(tmpdir(), "faff-judge-trail-"));
+  t.after(() => rmSync(tmpDir, { recursive: true, force: true }));
+  writeFileSync(join(tmpDir, "round-1.json"), JSON.stringify({
+    verdict: "reject-approach",
+    objections: [
+      { lens: "infosec", severity: "major", claim: "leak", evidence: "see config.txt", predicted_consequence: "exfiltration", spec_anchor: "the-guard" },
+    ],
+  }));
+  return tmpDir;
+}
+
+test("collectObjections: one objection", (t) => {
+  const tmpDir = makeObjectionsDir(t);
+  const objs = jt.collectObjections(tmpDir, ledgerFixture);
+  assert.equal(objs.length, 1);
+});
+
+test("collectObjections: claim/evidence verbatim", (t) => {
+  const tmpDir = makeObjectionsDir(t);
+  const objs = jt.collectObjections(tmpDir, ledgerFixture);
+  assert.ok(objs[0]);
+  assert.equal(objs[0].claim, "leak");
+  assert.equal(objs[0].evidence, "see config.txt");
+});
+
+test("collectObjections: contested_source carried through from the ledger", (t) => {
+  const tmpDir = makeObjectionsDir(t);
+  const objs = jt.collectObjections(tmpDir, ledgerFixture);
+  assert.ok(objs[0]);
+  assert.equal(objs[0].contested_source, true);
+});
+
+test("collectObjections: no ledger -> contested_source defaults false", (t) => {
+  const tmpDir = makeObjectionsDir(t);
+  const objsNoLedger = jt.collectObjections(tmpDir, null);
+  assert.ok(objsNoLedger[0]);
+  assert.equal(objsNoLedger[0].contested_source, false);
+});
+
+// collectObjectionsByRound reads every round-<n>.json in a folder and filters on its window.json marker.
+function makeByRoundDir(t) {
+  const tmpDirBR = mkdtempSync(join(tmpdir(), "faff-judge-trail-byround-"));
+  t.after(() => rmSync(tmpDirBR, { recursive: true, force: true }));
+  for (const n of [1, 2, 3]) {
+    writeFileSync(join(tmpDirBR, `round-${n}.json`), JSON.stringify({
+      verdict: "revise",
+      objections: [{ lens: "qa", severity: "minor", claim: `r${n}`, evidence: "e", predicted_consequence: null, spec_anchor: "a" }],
+    }));
+  }
+  return tmpDirBR;
+}
+
+test("collectObjectionsByRound: no window marker -> all rounds (window_start=1)", (t) => {
+  const tmpDirBR = makeByRoundDir(t);
+  const all = jt.collectObjectionsByRound(tmpDirBR);
+  assert.equal(all.length, 3);
+  assert.equal(all[0].round, 1);
+  assert.equal(all[2].round, 3);
+});
+
+test("collectObjectionsByRound: objections verbatim per round", (t) => {
+  const tmpDirBR = makeByRoundDir(t);
+  const all = jt.collectObjectionsByRound(tmpDirBR);
+  assert.ok(all[0].objections[0]);
+  assert.equal(all[0].objections[0].claim, "r1");
+  assert.equal(all[2].objections[0].claim, "r3");
+});
+
+test("collectObjectionsByRound: window_start stamped on every entry", (t) => {
+  const tmpDirBR = makeByRoundDir(t);
+  const all = jt.collectObjectionsByRound(tmpDirBR);
+  assert.ok(all.every((r) => r.window_start === 1));
+});
+
+test("collectObjectionsByRound: window_start=2 excludes round 1", (t) => {
+  const tmpDirBR = makeByRoundDir(t);
+  writeFileSync(join(tmpDirBR, "window.json"), JSON.stringify({ window_start: 2 }));
+  const windowed = jt.collectObjectionsByRound(tmpDirBR);
+  assert.equal(windowed.length, 2);
+  assert.equal(windowed[0].round, 2);
+  assert.ok(windowed.every((r) => r.window_start === 2));
+});
+
+test("collectObjectionsByRound: empty dir -> []", (t) => {
+  const empty = mkdtempSync(join(tmpdir(), "faff-jt-byround-empty-"));
+  t.after(() => rmSync(empty, { recursive: true, force: true }));
+  assert.equal(jt.collectObjectionsByRound(empty).length, 0);
+});

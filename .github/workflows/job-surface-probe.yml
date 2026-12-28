@@ -130,7 +130,7 @@ jobs:
           done
           [ "$missing" -eq 0 ] || { echo "FAIL: incomplete probe bundle (hosted-direct)"; exit 1; }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: probe-hosted-direct
@@ -255,7 +255,7 @@ jobs:
           echo "staged $count/3 probe outputs into $stage"
           [ "$missing" -eq 0 ] && [ "$count" -eq 3 ] || { echo "FAIL: incomplete probe bundle ($count/3)"; exit 1; }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: probe-hosted-container

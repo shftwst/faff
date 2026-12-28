@@ -21,27 +21,25 @@ test("graft Step 9 sends one settled resend after an unsettled-finding refusal, 
 });
 
 test("graft Step 9 asks status whether the recorded pass stands, and never records an acceptance itself", () => {
-  assert.match(step9, /run `faff review-acceptance status --json --run-dir "\$run_dir" --issue <ISSUE>`/);
-  assert.match(step9, /graft never runs `faff review-acceptance record` or writes `review-acceptance\.json`/);
-  assert.match(step9, /Any `unsettled` finding takes the `needs-human` park/);
+  assert.match(step9, /After a recorded terminal `pass`, run `faff review-acceptance status --json --run-dir "\$run_dir" --issue <ISSUE>`/);
+  assert.match(step9, /A standing pass continues to Step 9b; an `unsettled` blocker takes the `needs-human` park/);
+  assert.match(step9, /Otherwise a person must accept: graft never runs `faff review-acceptance record` or writes `review-acceptance\.json`/);
 });
 
-test("graft Step 9 stops for the operator in an interactive run, with each finding as status prints it and the exact ids quoted for the shell", () => {
-  assert.match(step9, /\*\*Interactive:\*\* stop\. Show each blocking finding \(id, severity, title, rationale\) as `faff review-acceptance status` prints it without `--json`/);
-  assert.match(step9, /the `record` command built from the exact ids in the JSON, each id in single quotes with an inner quote written `'\\''`/);
-  assert.match(step9, /On the operator's word, run `status` again/);
+test("graft Step 9 stops for the operator in an interactive run with the JSON's text and record command", () => {
+  assert.match(step9, /\*\*Interactive:\*\* stop and show the JSON's `text` and `record_command`\. Run `status` again on the operator's word/);
 });
 
-test("graft Step 9 parks an automated build before any pull request and says how the operator finishes it", () => {
-  assert.match(step9, /\*\*Automated:\*\* run `status` before any park write, then park `needs-human` before opening a PR/);
-  assert.match(step9, /The park comment names each finding as `status` prints it without `--json` and tells the operator to re-run `\/faff-graft <ISSUE>` interactively/);
-  assert.match(step9, /mints a new run, reuses the parked build's checkout and starts again at Step 5, so the gates, this check and the review run again; if the risk is accepted again, it stops as above/);
+test("graft Step 9 parks an automated build before any pull request, after the status run, and says how the operator finishes it", () => {
+  assert.match(step9, /\*\*Automated:\*\* park `needs-human` before opening a PR; the park comment quotes the JSON's `text` and tells the operator to re-run `\/faff-graft <ISSUE>` interactively/);
+  assert.match(step9, /That re-run reviews the change again in a new run and, if the risk is accepted again, stops as above/);
+  assert.ok(step9.indexOf("run `faff review-acceptance status --json") < step9.indexOf("park `needs-human` before opening a PR"), "status runs before any park write");
 });
 
 test("the kernel states when a pass stands, and the review skills no longer say outcomes never gate", () => {
   const kernel = flat(skill("faff", "references", "kernel.md"));
-  assert.match(kernel, /A `pass` stands only when every defect finding \(any severity but `observation`\) is settled as `fixed`, `refuted` or `accepted-risk`, and every `major` or `critical` finding settled `accepted-risk`, or one with no valid severity, is covered by an acceptance a person recorded for this exact verdict/);
-  assert.match(kernel, /read a pass that does not stand as `needs-human`/);
+  assert.match(kernel, /A `pass` stands only when every defect finding \(any severity but `observation`\) is `fixed`, `refuted` or `accepted-risk`, and each `accepted-risk` rated `major`, `critical` or with no valid severity has an acceptance a person recorded for this exact verdict/);
+  assert.match(kernel, /Readers treat any other pass as `needs-human`/);
   const adversarial = flat(skill("faffter-dark-adversarial-review", "SKILL.md"));
   const noon = flat(skill("faffter-noon-review", "SKILL.md"));
   for (const [name, text] of [["adversarial", adversarial], ["noon", noon]]) {
@@ -49,8 +47,8 @@ test("the kernel states when a pass stands, and the review skills no longer say 
       assert.ok(!text.includes(stale), `${name} still says: ${stale}`);
     }
   }
-  assert.match(adversarial, /Settle each defect finding before a `pass`, interactive or automated: `fixed`, `refuted` with the evidence, or `accepted-risk` with the rationale\. Only an `observation` may stay `open`/);
-  assert.match(adversarial, /never relabel a valid serious finding `refuted` to avoid it/);
+  assert.match(adversarial, /Settle each defect finding before a `pass`, in both modes; only an `observation` may stay `open`/);
+  assert.match(adversarial, /An `accepted-risk` rated `major`, `critical` or with no valid severity also needs a person's acceptance; never relabel a valid serious finding `refuted` to avoid it/);
   assert.match(adversarial, /Retain them and settle each `accepted-risk` with the cap evidence as its rationale; a cap is not a refutation/);
   assert.ok(!adversarial.includes("Retain them with disposition `open`"));
 });
@@ -69,6 +67,8 @@ test("the CLI guide documents both subcommands and says the record is self-decla
   const cli = flat(readFileSync(join(REPO, "docs", "guide", "cli.md"), "utf8"));
   assert.match(cli, /`review-acceptance record --run-dir DIR --issue ID --finding ID \[--finding ID \.\.\.\] --reason TEXT \[--decision-ref REF\] \[--json\]`/);
   assert.match(cli, /`review-acceptance status --run-dir DIR --issue ID \[--json\]`/);
+  assert.match(cli, /`--json` also carries `record_command`, the `record` command for the accepted risks with each exact id single-quoted and an empty `--reason=''` for the person to fill in/);
+  assert.match(cli, /and `text`, the plain output, which for a pass that does not stand ends with a line saying that a fix needs a new graft run/);
   assert.match(cli, /The record is self-declared: the name comes from the repository's git settings, nothing verifies it and nothing is signed/);
   const governance = flat(readFileSync(join(REPO, "docs", "guide", "governance-check.md"), "utf8"));
   assert.match(governance, /`review-verdict needs-human` with `review finding` lines \| The pass does not stand\./);

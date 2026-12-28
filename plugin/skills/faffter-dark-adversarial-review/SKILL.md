@@ -63,11 +63,11 @@ Verify every finding against code/spec/tests. Record evidence disproving it, the
 
 Record dispositions in the graft log, the single terminal comment located by gateway **Review-findings comment identity**, and the terminal anchored `review-verdict.json` findings. Never post per-finding comments.
 
-Settle each defect finding before a `pass`, interactive or automated: `fixed`, `refuted` with the evidence, or `accepted-risk` with the rationale. Only an `observation` may stay `open`. A `major` or `critical` finding settled `accepted-risk`, or one with no valid severity, also needs a person's acceptance (`faff review-acceptance record`, never run by the build); never relabel a valid serious finding `refuted` to avoid it. Unattended criticals also follow **Autonomous-run escalation** despite implementor dismissal. Vague dismissal is not evidence.
+Settle each defect finding before a `pass`, in both modes; only an `observation` may stay `open`. An `accepted-risk` rated `major`, `critical` or with no valid severity also needs a person's acceptance; never relabel a valid serious finding `refuted` to avoid it. Unattended criticals also follow **Autonomous-run escalation** despite implementor dismissal. Vague dismissal is not evidence.
 
 ## Folding both passes into one `findings` array
 
-Fold both passes into the final array. Outcomes decide whether a `pass` stands (see **How findings are handled**); the other enrichment is audit data.
+Fold both passes into the final array.
 
 | Field | Standard finding | Adversarial finding |
 |---|---|---|
@@ -78,7 +78,7 @@ Fold both passes into the final array. Outcomes decide whether a `pass` stands (
 | `disposition` | `fixed`, `refuted` or `accepted-risk` for a defect; `open` only for an `observation` | `refuted` for auto-refutation; otherwise as for a standard finding |
 | `disposition_rationale` | Include reasoning for non-open dispositions | Include evidence or accepted-risk rationale for non-open dispositions |
 
-A `pass` with an open defect finding is refused before it is recorded. A missing or out-of-enum severity counts as a defect, and as serious if accepted; invalid enrichment enums are data-quality violations (exit 1).
+Invalid enrichment enums are data-quality violations (exit 1).
 
 ## LLM provider integration
 

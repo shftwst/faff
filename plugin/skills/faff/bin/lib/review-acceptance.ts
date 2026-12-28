@@ -3,8 +3,9 @@
 // `record` writes review-acceptance.json and its stamp event for one exact review-verdict.json, and only when
 // standard input is a terminal. The record is self-declared: the name comes from the repository's git
 // settings and nothing verifies it, which `authentication: "self-declared"` says. `status` reports whether the
-// recorded pass stands and what blocks it, through the same reader the merge gates use. The rule itself is
-// review-standing.ts, shared with the evidence writers.
+// recorded pass stands and what blocks it, through the same reader the merge gates use; with `--json` it also
+// returns the plain output (`text`) and the `record` command that accepts the risks (`record_command`). The rule
+// itself is review-standing.ts, shared with the evidence writers.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -38,11 +39,12 @@ const { guardWriterPaths, sanitiseDisplay, validateEvidenceDocument, writeEviden
   writeEvidenceFile(issueDir: string, name: string, doc: unknown): string;
   WriterFault: new (...args: never[]) => Error;
 } = require("./evidence");
-const { REVIEW_ACCEPTANCE_THRESHOLD, atThreshold, blockerLine, blockingRecords }: {
+const { REVIEW_ACCEPTANCE_THRESHOLD, atThreshold, blockerLine, blockingRecords, seriousRiskIds }: {
   REVIEW_ACCEPTANCE_THRESHOLD: readonly string[];
   atThreshold(severity: string | null): boolean;
   blockerLine(b: Blocking): string;
   blockingRecords(verdict: unknown, blocking: Blocking[]): Array<Json | null>;
+  seriousRiskIds(verdict: unknown): Array<string | null>;
 } = require("./review-standing");
 const { readReviewState }: { readReviewState(runDir: string, issue: string): ReviewState } = require("./merge-gate-floor");
 
@@ -52,6 +54,8 @@ const USAGE = "usage: faff review-acceptance record --run-dir DIR --issue ID --f
   + "       faff review-acceptance status --run-dir DIR --issue ID [--json]";
 const ISSUE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const URL_RE = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//;
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
+const FIX_LINE = "A fix needs a new graft run: a recorded pass takes no further review round.";
 
 const RECORD_SPEC = { flags: {
   "--run-dir": { arity: 1 }, "--issue": { arity: 1 }, "--finding": { arity: 1, repeatable: true },
@@ -62,6 +66,7 @@ const STATUS_SPEC = { flags: { "--run-dir": { arity: 1 }, "--issue": { arity: 1 
 const isRecord = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
 const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
 const quoted = (value: string): string => JSON.stringify(sanitiseDisplay(value));
+const shellQuote = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`;
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
 function fail(code: number, message: string): number {
@@ -218,7 +223,23 @@ function statusText(issue: string, state: ReviewState): string {
     ];
   });
   const count = standing.blocking.length;
-  return [`${name}: the review pass does not stand: ${count} blocking finding${count === 1 ? "" : "s"}`, ...lines].join("\n");
+  return [`${name}: the review pass does not stand: ${count} blocking finding${count === 1 ? "" : "s"}`, ...lines, FIX_LINE].join("\n");
+}
+
+// The `record` command for every accepted risk at the threshold, including those an earlier acceptance covers,
+// because `record` replaces that acceptance. Each value is exact and single-quoted for a POSIX shell, joined to its
+// flag with `=` so a value starting with `--` is not read as a flag; the empty --reason is for the person to fill in.
+// null when nothing waits on an acceptance, a finding is unsettled or has no id, or a value holds a control character.
+function recordCommand(runDir: string, issue: string, state: ReviewState): string | null {
+  const standing = state.standing;
+  if (standing === null || standing.signal !== "pass" || standing.standing) return null;
+  if (standing.blocking.some((b) => b.reason === "unsettled")) return null;
+  const ids = seriousRiskIds(state.verdict);
+  const named = ids.filter((id): id is string => id !== null);
+  if (named.length === 0 || named.length !== ids.length) return null;
+  if ([runDir, issue, ...named].some((value) => CONTROL_CHARS.test(value))) return null;
+  const findings = named.map((id) => `--finding=${shellQuote(id)}`).join(" ");
+  return `faff review-acceptance record --run-dir=${shellQuote(runDir)} --issue=${shellQuote(issue)} ${findings} --reason=''`;
 }
 
 function status(args: string[]): number {
@@ -230,11 +251,13 @@ function status(args: string[]): number {
   if (!ISSUE_RE.test(issue) || issue.includes("..")) return fail(2, "--issue is not a valid issue id");
   const state = readReviewState(runDir, issue);
   if (state.signal === "missing") return fail(2, "review-verdict.json is missing, unreadable or fails the review contract");
+  const plain = `${statusText(issue, state)}\n`;
   if (values["--json"] === true) {
-    process.stdout.write(`${JSON.stringify({ issue, ...(state.standing ?? { signal: state.signal, standing: false, blocking: [] }) })}\n`);
+    const standing = state.standing ?? { signal: state.signal, standing: false, blocking: [] };
+    process.stdout.write(`${JSON.stringify({ issue, ...standing, record_command: recordCommand(runDir, issue, state), text: plain })}\n`);
     return 0;
   }
-  process.stdout.write(`${statusText(issue, state)}\n`);
+  process.stdout.write(plain);
   return 0;
 }
 

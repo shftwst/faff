@@ -123,6 +123,12 @@ function blockingRecords(verdict, blocking) {
     }
     return records;
 }
+// The ids of the accepted risks at or above the threshold, each once, in verdict order. A person's acceptance
+// must name every one of them, since a new record replaces the one before. A finding with no id reads as null.
+function seriousRiskIds(verdict) {
+    const { list } = findingList(isRecord(verdict) ? verdict["findings"] : undefined);
+    return [...new Set(list.map(identify).filter(isSeriousRisk).map((f) => f.id))];
+}
 // One line per blocking finding, unsanitised: callers pass it through sanitiseDisplay before printing.
 function blockerLine(b) {
     const id = b.finding_id ?? (b.title === null ? "(no id)" : `(no id) ${b.title}`);
@@ -169,4 +175,4 @@ function readReviewAcceptance(input) {
         return ABSENT;
     }
 }
-module.exports = { REVIEW_ACCEPTANCE_THRESHOLD: THRESHOLD, atThreshold, blockerLine, blockingRecords, readReviewAcceptance, reviewStanding, unsettledFindings };
+module.exports = { REVIEW_ACCEPTANCE_THRESHOLD: THRESHOLD, atThreshold, blockerLine, blockingRecords, readReviewAcceptance, reviewStanding, seriousRiskIds, unsettledFindings };

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -24,7 +24,17 @@ const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const finding = (title, location, extra = {}) => ({ title, location, action: "fix it", location_present: true, action_present: true, severity: "major", source: "adversarial", ...extra });
 const RISK = finding("Missing null check", "src/a.js:3", { disposition: "accepted-risk", disposition_rationale: "the caller never passes null" });
 const RISK_ID = "src/a.js::missing null check";
+const RISK2 = finding("Unchecked length", "src/b.js:8", { disposition: "accepted-risk", disposition_rationale: "the input is capped upstream" });
+const RISK2_ID = "src/b.js::unchecked length";
 const NEEDS_TERMINAL = { skip: ptyAvailable() ? false : "no pseudo-terminal: Python's pty module is not available" };
+const FIX_LINE = "A fix needs a new graft run: a recorded pass takes no further review round.";
+const STANDS = (extra = {}) => ({ issue: ISSUE, signal: "pass", standing: true, blocking: [], record_command: null, text: `${ISSUE}: the review pass stands\n`, ...extra });
+const shellQuote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
+// The command `status --json` gives ends in an empty --reason=''; the person writes the reason between those quotes.
+const withReason = (command, reason) => {
+  assert.ok(command.endsWith(" --reason=''"), command);
+  return `${command.slice(0, -1)}${reason}'`;
+};
 
 function fixture(t, { identity = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), "faff-1500-acceptance-"));
@@ -58,7 +68,16 @@ function fixture(t, { identity = true } = {}) {
   const events = () => readFileSync(join(runDir, "events.jsonl"), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
   const stamps = () => events().filter((e) => e.type === "review-acceptance-stamp");
   const doc = () => JSON.parse(readFileSync(acceptancePath, "utf8"));
-  return { root, runDir, issueDir, cli, verdictPath, acceptancePath, round, collate, pass, status, standing, record, events, stamps, doc };
+  // Runs a command line in a shell on a terminal, with `faff` on the path pointing at the CLI under test.
+  const shell = (command) => {
+    const bin = join(root, "bin");
+    mkdirSync(bin, { recursive: true });
+    const launcher = join(bin, "faff");
+    writeFileSync(launcher, `#!/bin/sh\nexec ${shellQuote(process.execPath)} ${shellQuote(faffBin)} "$@"\n`);
+    chmodSync(launcher, 0o755);
+    return runInTerminal(["sh", "-c", command], { cwd: root, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  };
+  return { root, runDir, issueDir, cli, verdictPath, acceptancePath, round, collate, pass, status, standing, record, events, stamps, doc, shell };
 }
 
 test("record without a terminal exits 2, names the remedy and writes nothing", (t) => {
@@ -71,7 +90,7 @@ test("record without a terminal exits 2, names the remedy and writes nothing", (
   assert.equal(f.stamps().length, 0);
 });
 
-test("status reports a major accepted risk with no acceptance, with the exact finding id in the JSON", (t) => {
+test("status reports a major accepted risk with no acceptance, with the exact finding id, the record command and the plain output in the JSON", (t) => {
   const f = fixture(t);
   f.pass([RISK]);
   const r = f.status("--json");
@@ -79,6 +98,8 @@ test("status reports a major accepted risk with no acceptance, with the exact fi
   assert.deepEqual(JSON.parse(r.stdout), {
     issue: ISSUE, signal: "pass", standing: false,
     blocking: [{ finding_id: RISK_ID, severity: "major", title: "Missing null check", reason: "needs-acceptance" }],
+    record_command: `faff review-acceptance record --run-dir='${f.runDir}' --issue='${ISSUE}' --finding='${RISK_ID}' --reason=''`,
+    text: f.status().stdout,
   });
 });
 
@@ -108,7 +129,8 @@ test("status shows a finding with no id and no severity the way the blocker line
 
 const NEEDS_ACCEPTANCE = "accepted risk with no acceptance by someone other than the builder";
 const legacy = (title, extra = {}) => ({ title, severity: "major", disposition: "accepted-risk", location_present: true, action_present: true, ...extra });
-const writeLegacyVerdict = (f, findings) => writeFileSync(f.verdictPath, JSON.stringify({ schema_version: 1, signal: "pass", rounds_total: 1, round_history: "terminal-only", findings }));
+const legacyVerdict = (findings) => JSON.stringify({ schema_version: 1, signal: "pass", rounds_total: 1, round_history: "terminal-only", findings });
+const writeLegacyVerdict = (f, findings) => writeFileSync(f.verdictPath, legacyVerdict(findings));
 
 test("status prints each blocking finding's own rationale: two with no id and one with an id, sanitised", (t) => {
   const f = fixture(t);
@@ -131,6 +153,7 @@ test("status prints each blocking finding's own rationale: two with no id and on
     `  review finding (no id) Second legacy risk (critical): ${NEEDS_ACCEPTANCE}`,
     "    title: Second legacy risk",
     "    rationale: agreed in review [31m with the lead",
+    FIX_LINE,
   ]);
   assert.deepEqual(JSON.parse(f.status("--json").stdout), {
     issue: ISSUE, signal: "pass", standing: false,
@@ -139,6 +162,8 @@ test("status prints each blocking finding's own rationale: two with no id and on
       { finding_id: "src/a.js::kept risk", severity: "major", title: "Kept risk", reason: "needs-acceptance" },
       { finding_id: null, severity: "critical", title: "Second legacy risk", reason: "needs-acceptance" },
     ],
+    record_command: null,
+    text: r.stdout,
   });
 });
 
@@ -163,6 +188,7 @@ test("status shows (none recorded) for a blank or missing rationale and never bo
     `  review finding (no id) No rationale (major): ${NEEDS_ACCEPTANCE}`,
     "    title: No rationale",
     "    rationale: (none recorded)",
+    FIX_LINE,
   ]);
 });
 
@@ -171,12 +197,12 @@ test("status exits 0 for a standing pass and for a verdict that is not a pass, a
   assert.equal(f.status("--json").code, 2, "no review-verdict.json");
   assert.match(f.status().stderr, /review-verdict\.json is missing, unreadable or fails the review contract/);
   f.pass([]);
-  assert.deepEqual(f.standing(), { issue: ISSUE, signal: "pass", standing: true, blocking: [] });
+  assert.deepEqual(f.standing(), STANDS());
   assert.match(f.status().stdout, /the review pass stands/);
   f.round("fail", [finding("Broken", "b.js:1")]);
   rmSync(f.verdictPath);
   f.collate("--park", "needs-human");
-  assert.deepEqual(f.standing(), { issue: ISSUE, signal: "needs-human", standing: false, blocking: [] });
+  assert.deepEqual(f.standing(), { issue: ISSUE, signal: "needs-human", standing: false, blocking: [], record_command: null, text: `${ISSUE}: the review verdict is needs-human; there is no pass to accept\n` });
   assert.match(f.status().stdout, /the review verdict is needs-human; there is no pass to accept/);
   writeFileSync(f.verdictPath, "not json");
   assert.equal(f.status("--json").code, 2);
@@ -206,7 +232,7 @@ test("record writes a self-declared acceptance bound to the verdict bytes and on
   assert.equal(more.length, 0);
   assert.deepEqual([stamp.issue, stamp.data], [ISSUE, { issue: ISSUE, sha256: sha256(readFileSync(f.acceptancePath)) }]);
   assert.match(r.output, /review acceptance recorded by Ada Lovelace <ada@example\.com> \(self-declared/);
-  assert.deepEqual(f.standing(), { issue: ISSUE, signal: "pass", standing: true, blocking: [] });
+  assert.deepEqual(f.standing(), STANDS());
 });
 
 test("record --json prints the record it wrote", NEEDS_TERMINAL, (t) => {
@@ -337,6 +363,164 @@ test("an acceptance goes stale when a later round collates the verdict again", N
   assert.match(f.status().stdout, /accepted risk whose acceptance was recorded for a different version of the verdict/);
   assert.equal(f.record(["--finding", RISK_ID, "--reason", "accepted again"]).code, 0, "recording again binds the new verdict");
   assert.equal(f.standing().standing, true);
+});
+
+// --- status --json: the record command and the plain output ----------------------------------------------------------
+
+const recordCommandOf = (f) => f.standing().record_command;
+
+test("record_command names every accepted risk at the threshold, in verdict order, and leaves out the ones below it", (t) => {
+  const f = fixture(t);
+  f.pass([RISK, finding("Minor leak", "src/c.js:9", { severity: "minor", disposition: "accepted-risk" }), RISK2, finding("Fixed bug", "src/d.js:2", { disposition: "fixed" })]);
+  assert.equal(recordCommandOf(f), `faff review-acceptance record --run-dir='${f.runDir}' --issue='${ISSUE}' --finding='${RISK_ID}' --finding='${RISK2_ID}' --reason=''`);
+});
+
+test("record_command quotes an id holding an apostrophe as '\\'' and keeps an id holding :: exact, while the plain output shows the display form", (t) => {
+  const f = fixture(t);
+  f.pass([finding("Don't check null", "src/a.js:3", { disposition: "accepted-risk" }), RISK2]);
+  const json = f.standing();
+  assert.deepEqual(json.blocking.map((b) => b.finding_id), ["src/a.js::don't check null", RISK2_ID]);
+  assert.equal(json.record_command, `faff review-acceptance record --run-dir='${f.runDir}' --issue='${ISSUE}' --finding='src/a.js::don'\\''t check null' --finding='${RISK2_ID}' --reason=''`);
+  assert.ok(!json.record_command.includes(": :"), "not the display form");
+  assert.match(json.text, /review finding src\/a\.js: :don't check null \(major\)/);
+});
+
+test("record_command quotes the run directory exactly as status was given it, apostrophe included", (t) => {
+  const f = fixture(t);
+  const odd = join(f.root, "it's here");
+  mkdirSync(join(odd, ISSUE), { recursive: true });
+  writeFileSync(join(odd, ISSUE, "review-verdict.json"), legacyVerdict([legacy("Kept risk", { finding_id: "src/a.js::kept risk" })]));
+  const r = f.cli(["review-acceptance", "status", "--run-dir", odd, "--issue", ISSUE, "--json"]);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(JSON.parse(r.stdout).record_command, `faff review-acceptance record --run-dir='${f.root}/it'\\''s here' --issue='${ISSUE}' --finding='src/a.js::kept risk' --reason=''`);
+});
+
+test("record_command is null for a standing pass and for a verdict that is not a pass", (t) => {
+  const standing = fixture(t);
+  standing.pass([]);
+  assert.equal(recordCommandOf(standing), null);
+  const parked = fixture(t);
+  parked.round("fail", [RISK]);
+  parked.collate("--park", "needs-human");
+  assert.equal(recordCommandOf(parked), null);
+});
+
+test("record_command is null while any finding is unsettled, even when other accepted risks wait for a person", (t) => {
+  const f = fixture(t);
+  const risk = legacy("Kept risk", { finding_id: "src/a.js::kept risk" });
+  writeLegacyVerdict(f, [legacy("Open defect", { disposition: "open", finding_id: "src/o.js::open defect" }), risk]);
+  const blocked = f.standing();
+  assert.deepEqual(blocked.blocking.map((b) => b.reason), ["unsettled", "needs-acceptance"]);
+  assert.equal(blocked.record_command, null);
+  writeLegacyVerdict(f, [risk]);
+  assert.match(recordCommandOf(f), /^faff review-acceptance record /);
+});
+
+test("record_command is null when a finding it must name has no id", (t) => {
+  const f = fixture(t);
+  const withId = legacy("With id", { finding_id: "src/a.js::with id" });
+  writeLegacyVerdict(f, [withId, legacy("Without id")]);
+  assert.equal(recordCommandOf(f), null);
+  writeLegacyVerdict(f, [withId]);
+  assert.equal(recordCommandOf(f), `faff review-acceptance record --run-dir='${f.runDir}' --issue='${ISSUE}' --finding='src/a.js::with id' --reason=''`);
+});
+
+test("record_command is null when a value it would quote holds a control character, and the text stays sanitised", (t) => {
+  const f = fixture(t);
+  const risk = legacy("Kept risk", { finding_id: "src/a.js::kept risk" });
+  writeLegacyVerdict(f, [legacy("Escaped id", { finding_id: "src/a.js::red\u001b[31m" })]);
+  const escaped = f.standing();
+  assert.equal(escaped.record_command, null);
+  assert.ok(!/[\u0000-\u0008\u000b-\u001f\u007f]/.test(escaped.text), "no control character in the text");
+  const statusIn = (dir) => {
+    mkdirSync(join(dir, ISSUE), { recursive: true });
+    writeFileSync(join(dir, ISSUE, "review-verdict.json"), legacyVerdict([risk]));
+    const r = f.cli(["review-acceptance", "status", "--run-dir", dir, "--issue", ISSUE, "--json"]);
+    assert.equal(r.code, 0, r.stderr);
+    return JSON.parse(r.stdout).record_command;
+  };
+  assert.equal(statusIn(join(f.root, "runs\twith a tab")), null, "a tab in the run directory");
+  assert.equal(statusIn(join(f.root, "runs-plain")), `faff review-acceptance record --run-dir='${f.root}/runs-plain' --issue='${ISSUE}' --finding='src/a.js::kept risk' --reason=''`, "the same verdict under a plain name");
+});
+
+test("text equals the plain output byte for byte for a standing pass, a blocked pass and a verdict that is not a pass", (t) => {
+  const standing = fixture(t);
+  standing.pass([]);
+  const blocked = fixture(t);
+  blocked.pass([RISK, RISK2]);
+  const parked = fixture(t);
+  parked.round("fail", [RISK]);
+  parked.collate("--park", "needs-human");
+  for (const f of [standing, blocked, parked]) {
+    const plain = f.status();
+    assert.equal(plain.code, 0, plain.stderr);
+    assert.ok(plain.stdout.endsWith("\n"));
+    assert.equal(JSON.parse(f.status("--json").stdout).text, plain.stdout);
+  }
+  assert.equal(standing.status().stdout, `${ISSUE}: the review pass stands\n`);
+  assert.equal(parked.status().stdout, `${ISSUE}: the review verdict is needs-human; there is no pass to accept\n`);
+  assert.equal(blocked.status().stdout.split("\n").length, 1 + 2 * 3 + 1 + 1, "a header, three lines per finding, the fix line and the final newline");
+});
+
+test("the plain output ends with the line saying a fix needs a new graft run when the pass does not stand, and has no such line otherwise", (t) => {
+  const blocked = fixture(t);
+  blocked.pass([RISK]);
+  const lines = blocked.status().stdout.trimEnd().split("\n");
+  assert.equal(lines.at(-1), FIX_LINE);
+  assert.match(lines.at(-2), /^    rationale: /, "after the blocking findings");
+  assert.equal(lines.filter((line) => line === FIX_LINE).length, 1);
+  const unsettled = fixture(t);
+  writeLegacyVerdict(unsettled, [legacy("Open defect", { disposition: "open", finding_id: "src/o.js::open defect" })]);
+  assert.equal(unsettled.status().stdout.trimEnd().split("\n").at(-1), FIX_LINE, "a blocker nobody can accept gets the line too");
+  const standing = fixture(t);
+  standing.pass([]);
+  const parked = fixture(t);
+  parked.round("fail", [RISK]);
+  parked.collate("--park", "needs-human");
+  for (const f of [standing, parked]) assert.ok(!f.status().stdout.includes(FIX_LINE));
+});
+
+test("the record command, run through a shell with a reason written in, records an id holding an apostrophe, a double quote and a dollar sign, and the pass then stands", NEEDS_TERMINAL, (t) => {
+  const f = fixture(t);
+  f.pass([finding(`Don't trust "$HOME"; run`, "src/a.js:3", { disposition: "accepted-risk", disposition_rationale: "the caller never passes it" })]);
+  const before = f.standing();
+  const id = `src/a.js::don't trust "$home"; run`;
+  assert.deepEqual(before.blocking.map((b) => b.finding_id), [id]);
+  const unedited = f.shell(before.record_command);
+  assert.equal(unedited.code, 1, unedited.output);
+  assert.match(unedited.output, /a reason is required/);
+  assert.equal(f.standing().standing, false, "the command as printed records nothing");
+  const r = f.shell(withReason(before.record_command, "Ada accepts it"));
+  assert.equal(r.code, 0, r.output);
+  assert.deepEqual(f.doc().accepted.map((a) => a.finding_id), [id]);
+  assert.equal(f.doc().reason, "Ada accepts it");
+  assert.deepEqual(f.standing(), STANDS());
+});
+
+test("an id that starts with -- is given as --finding='...' so the parser does not read it as a flag, and the command run through a shell records it", NEEDS_TERMINAL, (t) => {
+  const f = fixture(t);
+  f.pass([finding("Weak check", "--odd/a.js:3", { disposition: "accepted-risk", disposition_rationale: "the caller never passes it" })]);
+  const id = "--odd/a.js::weak check";
+  const before = f.standing();
+  assert.deepEqual(before.blocking.map((b) => b.finding_id), [id]);
+  assert.equal(before.record_command, `faff review-acceptance record --run-dir='${f.runDir}' --issue='${ISSUE}' --finding='${id}' --reason=''`);
+  const r = f.shell(withReason(before.record_command, "Ada accepts it"));
+  assert.equal(r.code, 0, r.output);
+  assert.deepEqual(f.doc().accepted.map((a) => a.finding_id), [id]);
+  assert.deepEqual(f.standing(), STANDS());
+});
+
+test("with an earlier acceptance covering one of two serious findings, the record command names both, and running it covers both", NEEDS_TERMINAL, (t) => {
+  const f = fixture(t);
+  f.pass([RISK, RISK2]);
+  assert.equal(f.record(["--finding", RISK_ID, "--reason", "first"]).code, 0);
+  const after = f.standing();
+  assert.deepEqual(after.blocking.map((b) => [b.finding_id, b.reason]), [[RISK2_ID, "needs-acceptance"]], "only the second is blocking");
+  assert.equal(after.record_command, `faff review-acceptance record --run-dir='${f.runDir}' --issue='${ISSUE}' --finding='${RISK_ID}' --finding='${RISK2_ID}' --reason=''`);
+  const r = f.shell(withReason(after.record_command, "both accepted"));
+  assert.equal(r.code, 0, r.output);
+  assert.deepEqual(f.doc().accepted.map((a) => a.finding_id), [RISK_ID, RISK2_ID]);
+  assert.deepEqual(f.standing(), STANDS());
 });
 
 test("usage: an unknown subcommand, an unknown flag and a missing flag exit 2", (t) => {

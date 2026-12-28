@@ -227,7 +227,7 @@ test("--judge-admitted collates the finding of a resolved OVERTURN case as refut
   assert.deepEqual([only.disposition, only.refutation, only.disposition_rationale], ["refuted", "the fd is closed in finally", "build judge OVERTURN, case f-01"]);
   assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass");
   const status = f.cli(["review-acceptance", "status", "--run-dir", f.runDir, "--issue", ISSUE, "--json"]);
-  assert.deepEqual(JSON.parse(status.stdout), { issue: ISSUE, signal: "pass", standing: true, blocking: [] });
+  assert.deepEqual(JSON.parse(status.stdout), { issue: ISSUE, signal: "pass", standing: true, blocking: [], record_command: null, text: `${ISSUE}: the review pass stands\n` });
 });
 
 test("an OVERTURN with no rationale stores a null refutation, and a finding no resolved case matches keeps its recorded outcome and blocks the pass", (t) => {

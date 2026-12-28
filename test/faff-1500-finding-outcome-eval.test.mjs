@@ -81,7 +81,7 @@ test("the instruction names the field the grader reads, and the prompt carries t
 test("the loader slices the adversarial review skill's findings section and nothing else", () => {
   const prose = loadFindingOutcomeProse(DEFAULT_PLUGIN_DIR);
   assert.match(prose, /Settle each defect finding before a `pass`/);
-  assert.match(prose, /Only an `observation` may stay `open`/);
+  assert.match(prose, /only an `observation` may stay `open`/);
   assert.doesNotMatch(prose, /Folding both passes/);
   assert.doesNotMatch(prose, /## Two phases/);
 });

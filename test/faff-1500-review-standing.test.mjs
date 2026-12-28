@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
 const standingModule = require("../plugin/skills/faff/bin/lib/review-standing.js");
-const { REVIEW_ACCEPTANCE_THRESHOLD, atThreshold, blockerLine, blockingRecords, readReviewAcceptance, reviewStanding, unsettledFindings } = standingModule;
+const { REVIEW_ACCEPTANCE_THRESHOLD, atThreshold, blockerLine, blockingRecords, readReviewAcceptance, reviewStanding, seriousRiskIds, unsettledFindings } = standingModule;
 
 const ISSUE = "FAFF-1";
 const ABSENT = { state: "absent" };
@@ -60,6 +60,15 @@ test("an accepted risk at minor or observation never needs an acceptance, and a 
 test("a legacy finding with no id cannot be covered by any acceptance", () => {
   const v = verdict([{ title: "Old", severity: "major", disposition: "accepted-risk" }]);
   assert.deepEqual(reviewStanding(v, { state: "valid", accepted: ["Old", "", "null"] }).blocking, [{ finding_id: null, severity: "major", title: "Old", reason: "needs-acceptance" }]);
+});
+
+test("seriousRiskIds lists each accepted risk at the threshold once, in verdict order, with null for a finding that has no id", () => {
+  const v = verdict([
+    f("a", "major", "accepted-risk"), f("b", "minor", "accepted-risk"), f("c", "critical", "fixed"), f("d", null, "accepted-risk"),
+    f("a", "major", "accepted-risk"), { title: "No id", severity: "critical", disposition: "accepted-risk" }, f("e", "major", "open"), f("g", "blocker", "accepted-risk"),
+  ]);
+  assert.deepEqual(seriousRiskIds(v), ["a", "d", null, "g"]);
+  for (const none of [{ signal: "pass" }, { findings: "not a list" }, null, "text"]) assert.deepEqual(seriousRiskIds(none), []);
 });
 
 test("blocking findings come in verdict order, each with its own reason", () => {

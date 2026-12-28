@@ -447,7 +447,7 @@ function captureEnvValue(s) {
 }
 
 // ===========================================================================
-// The lint. Every dependency is injectable so the selftest exercises every
+// The lint. Every dependency is injectable so a test can exercise every
 // finding kind with zero real filesystem / module / network I/O.
 // ===========================================================================
 const SWEEP_GLOBS = ["plugin/skills/faff/bin/lib", "eval"];
@@ -469,8 +469,8 @@ function realDeps(root) {
       return out;
     },
     // Never called on the check path (the floor check reads COMMANDS in process,
-    // never re-derives a container verdict via a child). Threaded only so the
-    // selftest can assert zero invocations.
+    // never re-derives a container verdict via a child). Threaded only so a
+    // test can assert zero invocations.
     spawnFn: () => { throw new Error("harness check must spawn no child process"); },
   };
 }
@@ -696,7 +696,7 @@ function resolveHarnessIdentity(opts = {}) {
 // why sibling-module requires are lazy, not load-time) and never lets a
 // config-load fault (e.g. a malformed .faffrc) propagate — `faff harness
 // identify` cannot hard-fail (spec §4 Edge cases). `opts.loadConfig` is
-// injectable so the selftest can exercise the fault path with zero real I/O.
+// injectable so a test can exercise the fault path with zero real I/O.
 function harnessIdentify(opts = {}) {
   const root = opts.root || ".";
   const env = opts.env || process.env;
@@ -719,12 +719,11 @@ function harnessIdentify(opts = {}) {
 // CLI
 // ===========================================================================
 const HARNESS_SPEC = { flags: {
-  "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--root": { arity: 1 },
+  "--json": { arity: 0 }, "--root": { arity: 1 },
 }, positionals: { min: 0, max: 1, name: "verb" } };
 const HARNESS_USAGE = "usage: faff harness <seams|check|identify> [--json] [--root DIR]";
 
 function cmdHarness(args, COMMANDS) {
-  if (args.includes("--selftest")) return harnessSelftest();
   const { values, positionals, errors } = parseArgs(args, HARNESS_SPEC);
   if (errors.length) return usageError(errors, HARNESS_USAGE);
   const verb = positionals[0];
@@ -769,368 +768,9 @@ function cmdHarness(args, COMMANDS) {
   return usageError([`unknown harness verb: ${verb ?? "(none)"}`], HARNESS_USAGE);
 }
 
-// ===========================================================================
-// Selftest — exercises every finding kind with injected readers, an injected
-// module resolver, an injected COMMANDS map and an injected spawn function.
-// Zero real filesystem / module / network I/O.
-// ===========================================================================
-function harnessSelftest() {
-  let fail = 0;
-  const ok = (name, cond) => { if (!cond) { console.log(`FAIL harness: ${name}`); fail++; } else console.log(`ok   harness: ${name}`); };
-
-  const DOC_OK = [
-    "## Disposition vocabulary",
-    "| Term | Definition |",
-    "| **portable** | works everywhere |",
-    "",
-    "## The seams",
-    "| Seam | Today | Disposition | Evidence |",
-    "|---|---|---|---|",
-    "| **Subagent dispatch** | x | adapter | y |",
-    "| **Skills + frontmatter** | x | portable | y |",
-    "| **Headless session entry** | x | adapter | y |",
-    "| **Concurrent build fan-out** | x | adapter | y |",
-    "| **Tracker MCP access** | x | adapter | y |",
-    "| **Skill-to-skill chaining handoff** | x | drop | y |",
-    "| **Session context file** | x | adapter | y |",
-    "| **Deterministic CLI** | x | portable | y |",
-    "",
-    "## Next",
-  ].join("\n");
-
-  const spawnSpy = { calls: 0 };
-  const baseDeps = (over = {}) => Object.assign({
-    readFile: (rel) => {
-      if (rel === DISPOSITION_DOC) return DOC_OK;
-      if (rel === "plugin/skills/faff/SKILL.md") return "---\nname: faff\n---\n## Chaining pattern\n";
-      if (rel === "plugin/skills/faffter-dark-concurrency-parallel/SKILL.md") return "## Concurrency cap\n";
-      if (rel === "AGENTS.md") return "## Product names\n";
-      // Registered credential-scope files (forward-check: the site symbol must appear).
-      if (rel === "plugin/skills/faff/bin/lib/engine-codex.js") return "function runCodexCall() {}";
-      if (rel === "eval/cli-driver.mjs") return "function makeCliDriver() {} export function forwardCredentials() {}";
-      if (rel === "eval/live-driver.mjs") return "function makeLiveModel() {}";
-      throw new Error("ENOENT " + rel);
-    },
-    requireModule: (mod) => {
-      if (mod === "engine") return { runEngineCall() {}, cmdEngine() {} };
-      if (mod === "engine-codex") return { runCodexCall() {} };
-      throw new Error("MODULE_NOT_FOUND " + mod);
-    },
-    listSweepFiles: () => [],
-    spawnFn: () => { spawnSpy.calls++; return {}; },
-  }, over);
-
-  const cleanCOMMANDS = { "container-check": () => 0 };
-
-  // 1. All bindings resolve → exit 0, no findings.
-  let r = harnessCheck({ root: ".", COMMANDS: cleanCOMMANDS, register: REGISTER, ...baseDeps() });
-  ok("clean tree → exit 0, zero findings", r.exit === 0 && r.findings.length === 0);
-  ok("clean tree → 'Deterministic CLI' reported informational", r.informational.some((f) => f.kind === "unregistered" && f.detail === "Deterministic CLI"));
-
-  // 2. export-missing.
-  r = harnessCheck({ root: ".", COMMANDS: cleanCOMMANDS, register: REGISTER, ...baseDeps({
-    requireModule: (mod) => (mod === "engine" ? { cmdEngine() {} } : { runCodexCall() {} }),
-  }) });
-  ok("renamed export → export-missing naming runEngineCall, exit 1",
-    r.exit === 1 && r.findings.some((f) => f.kind === "export-missing" && f.detail === "runEngineCall"));
-
-  // 3. module-missing.
-  r = harnessCheck({ root: ".", COMMANDS: cleanCOMMANDS, register: REGISTER, ...baseDeps({
-    requireModule: (mod) => { if (mod === "engine-codex") return { runCodexCall() {} }; throw new Error("gone"); },
-  }) });
-  ok("absent module → module-missing, exit 1", r.exit === 1 && r.findings.some((f) => f.kind === "module-missing"));
-
-  // 4. section-missing (prose reword) — and no code-binding finding raised for it.
-  r = harnessCheck({ root: ".", COMMANDS: cleanCOMMANDS, register: REGISTER, ...baseDeps({
-    readFile: (rel) => {
-      if (rel === DISPOSITION_DOC) return DOC_OK;
-      if (rel === "plugin/skills/faff/SKILL.md") return "---\nname: faff\n---\n## Chain handoff\n"; // reworded
-      if (rel === "plugin/skills/faffter-dark-concurrency-parallel/SKILL.md") return "## Concurrency cap\n";
-      if (rel === "AGENTS.md") return "## Product names\n";
-      throw new Error("ENOENT " + rel);
-    },
-  }) });
-  ok("reworded section → section-missing for skill-chaining-handoff, exit 1",
-    r.exit === 1 && r.findings.some((f) => f.kind === "section-missing" && f.seam === "skill-chaining-handoff")
-    && !r.findings.some((f) => f.seam === "skill-chaining-handoff" && (f.kind === "module-missing" || f.kind === "export-missing")));
-
-  // 5. file-missing.
-  r = harnessCheck({ root: ".", COMMANDS: cleanCOMMANDS, register: REGISTER, ...baseDeps({
-    readFile: (rel) => {
-      if (rel === DISPOSITION_DOC) return DOC_OK;
-      if (rel === "plugin/skills/faff/SKILL.md") return "---\nname: faff\n---\n## Chaining pattern\n";
-      if (rel === "AGENTS.md") return "## Product names\n";
-      throw new Error("ENOENT " + rel); // concurrency SKILL.md gone
-    },
-  }) });
-  ok("missing prose file → file-missing, exit 1", r.exit === 1 && r.findings.some((f) => f.kind === "file-missing"));
-
-  // 6. no-doc-row (a FAFF-482 row absent).
-  r = harnessCheck({ root: ".", COMMANDS: cleanCOMMANDS, register: REGISTER, ...baseDeps({
-    readFile: (rel) => {
-      if (rel === DISPOSITION_DOC) return DOC_OK.replace("| **Tracker MCP access** | x | adapter | y |\n", "");
-      if (rel === "plugin/skills/faff/SKILL.md") return "---\nname: faff\n---\n## Chaining pattern\n";
-      if (rel === "plugin/skills/faffter-dark-concurrency-parallel/SKILL.md") return "## Concurrency cap\n";
-      if (rel === "AGENTS.md") return "## Product names\n";
-      throw new Error("ENOENT " + rel);
-    },
-  }) });
-  ok("removed seam row → no-doc-row for tracker-access, exit 1",
-    r.exit === 1 && r.findings.some((f) => f.kind === "no-doc-row" && f.seam === "tracker-access"));
-
-  // 7. seam-table-missing (heading gone).
-  r = harnessCheck({ root: ".", COMMANDS: cleanCOMMANDS, register: REGISTER, ...baseDeps({
-    readFile: (rel) => { if (rel === DISPOSITION_DOC) return "# doc\nno seams heading here\n"; throw new Error("ENOENT " + rel); },
-  }) });
-  ok("no '## The seams' heading → seam-table-missing, exit 1", r.exit === 1 && r.findings.some((f) => f.kind === "seam-table-missing"));
-
-  // 8. collision — a disposition-vocab label equal to a doc_row must NOT satisfy it.
-  const collideDoc = [
-    "## Disposition vocabulary",
-    "| **Tracker MCP access** | not the real row |", // collision in the WRONG table
-    "## The seams",
-    "| Seam | x |", "|---|---|",
-    "| **Subagent dispatch** | x |",
-    "| **Skills + frontmatter** | x |",
-    "| **Headless session entry** | x |",
-    "| **Concurrent build fan-out** | x |",
-    "| **Skill-to-skill chaining handoff** | x |",
-    "| **Session context file** | x |",
-    "## Next",
-  ].join("\n");
-  r = harnessCheck({ root: ".", COMMANDS: cleanCOMMANDS, register: REGISTER, ...baseDeps({
-    readFile: (rel) => {
-      if (rel === DISPOSITION_DOC) return collideDoc;
-      if (rel === "plugin/skills/faff/SKILL.md") return "---\nname: faff\n---\n## Chaining pattern\n";
-      if (rel === "plugin/skills/faffter-dark-concurrency-parallel/SKILL.md") return "## Concurrency cap\n";
-      if (rel === "AGENTS.md") return "## Product names\n";
-      throw new Error("ENOENT " + rel);
-    },
-  }) });
-  ok("vocab-table label collision → still no-doc-row for tracker-access",
-    r.findings.some((f) => f.kind === "no-doc-row" && f.seam === "tracker-access"));
-
-  // 9. floor-contract-missing.
-  r = harnessCheck({ root: ".", COMMANDS: {}, register: REGISTER, ...baseDeps() });
-  ok("floor contract not in COMMANDS → floor-contract-missing, exit 1",
-    r.exit === 1 && r.findings.some((f) => f.kind === "floor-contract-missing"));
-
-  // 10. reverse sweep — a NEW forwarding spawn via a parameter default (spawnFn =
-  // spawnSync) forwarding process.env, in no credential_scope → unregistered.
-  const NEWMOD = [
-    'const { spawnSync } = require("node:child_process");',
-    "function doThing(spawnFn = spawnSync) {",
-    '  return spawnFn("x", [], { env: process.env });',
-    "}",
-  ].join("\n");
-  r = harnessCheck({ root: ".", COMMANDS: cleanCOMMANDS, register: REGISTER, ...baseDeps({
-    listSweepFiles: () => ["plugin/skills/faff/bin/lib/newmod.js"],
-    readFile: (rel) => {
-      if (rel === "plugin/skills/faff/bin/lib/newmod.js") return NEWMOD;
-      return baseDeps().readFile(rel);
-    },
-  }) });
-  ok("new forwarding spawn (param-default callee) → credential-site-unregistered naming file:fn",
-    r.exit === 1 && r.findings.some((f) => f.kind === "credential-site-unregistered" && f.detail === "plugin/skills/faff/bin/lib/newmod.js:doThing"));
-
-  // 11. constant sanitized-env spawn raises NO finding (the hasher shape).
-  const HASHER = [
-    'const { spawnSync } = require("node:child_process");',
-    'const SANITIZED_ENV = { PATH: "/usr/bin:/bin" };',
-    "function sha256(bytes) {",
-    '  return spawnSync("shasum", ["-a", "256"], { input: bytes, env: SANITIZED_ENV });',
-    "}",
-  ].join("\n");
-  r = harnessCheck({ root: ".", COMMANDS: cleanCOMMANDS, register: REGISTER, ...baseDeps({
-    listSweepFiles: () => ["plugin/skills/faff/bin/lib/hasher.js"],
-    readFile: (rel) => {
-      if (rel === "plugin/skills/faff/bin/lib/hasher.js") return HASHER;
-      return baseDeps().readFile(rel);
-    },
-  }) });
-  ok("sanitized-env spawn (module const literal) → no finding, exit 0",
-    r.exit === 0 && !r.findings.some((f) => f.kind === "credential-site-unregistered"));
-
-  // 12. an env value the classifier cannot resolve → forwarding (reported).
-  const COMPUTED = [
-    'const { spawnSync } = require("node:child_process");',
-    "function run(base) {",
-    '  return spawnSync("x", [], { env: Object.assign({}, base) });',
-    "}",
-  ].join("\n");
-  r = harnessCheck({ root: ".", COMMANDS: cleanCOMMANDS, register: REGISTER, ...baseDeps({
-    listSweepFiles: () => ["plugin/skills/faff/bin/lib/computed.js"],
-    readFile: (rel) => {
-      if (rel === "plugin/skills/faff/bin/lib/computed.js") return COMPUTED;
-      return baseDeps().readFile(rel);
-    },
-  }) });
-  ok("undecidable env (computed) → treated as forwarding, reported",
-    r.exit === 1 && r.findings.some((f) => f.kind === "credential-site-unregistered" && f.detail.endsWith(":run")));
-
-  // 13. a default-less injected spawnFn is NOT spawn-family (claude-config-isolation shape).
-  const INJECTED = [
-    "async function withIsolated(spawnFn, opts = {}) {",
-    "  const env = { CLAUDE_CONFIG_DIR: opts.dir };",
-    "  return await spawnFn({ env, cwd: opts.dir });",
-    "}",
-  ].join("\n");
-  r = harnessCheck({ root: ".", COMMANDS: cleanCOMMANDS, register: REGISTER, ...baseDeps({
-    listSweepFiles: () => ["plugin/skills/faff/bin/lib/injected.js"],
-    readFile: (rel) => {
-      if (rel === "plugin/skills/faff/bin/lib/injected.js") return INJECTED;
-      return baseDeps().readFile(rel);
-    },
-  }) });
-  ok("default-less injected spawnFn is not spawn-family → no finding",
-    r.exit === 0 && !r.findings.some((f) => f.kind === "credential-site-unregistered"));
-
-  // 14. credential-site-missing (a registered site's symbol disappears).
-  r = harnessCheck({ root: ".", COMMANDS: cleanCOMMANDS, register: REGISTER, ...baseDeps({
-    readFile: (rel) => {
-      if (rel === DISPOSITION_DOC) return DOC_OK;
-      if (rel === "plugin/skills/faff/SKILL.md") return "---\nname: faff\n---\n## Chaining pattern\n";
-      if (rel === "plugin/skills/faffter-dark-concurrency-parallel/SKILL.md") return "## Concurrency cap\n";
-      if (rel === "AGENTS.md") return "## Product names\n";
-      if (rel === "plugin/skills/faff/bin/lib/engine-codex.js") return "// the symbol was renamed away\n";
-      if (rel === "eval/cli-driver.mjs") return "makeCliDriver forwardCredentials";
-      if (rel === "eval/live-driver.mjs") return "makeLiveModel";
-      throw new Error("ENOENT " + rel);
-    },
-  }) });
-  ok("registered credential site symbol gone → credential-site-missing, exit 1",
-    r.exit === 1 && r.findings.some((f) => f.kind === "credential-site-missing"));
-
-  // 15. closed-enum: an unknown harness id in a register is a hard load error.
-  let threw = false;
-  try { validateRegister([{ id: "x", binding: "code", doc_row: "d", driver: { "borg": { module: "m", exports: ["e"] } } }]); }
-  catch { threw = true; }
-  ok("unknown harness id → hard error (closed enum)", threw);
-
-  // 16. closed-enum: an unbound seam with a non-empty driver / no open_question is a hard error.
-  threw = false;
-  try { validateRegister([{ id: "x", binding: "unbound", doc_row: "d", driver: { "claude-code": {} }, open_question: "Q" }]); }
-  catch { threw = true; }
-  ok("unbound seam with non-empty driver → hard error", threw);
-  threw = false;
-  try { validateRegister([{ id: "x", binding: "unbound", doc_row: "d", driver: {} }]); }
-  catch { threw = true; }
-  ok("unbound seam with no open_question → hard error", threw);
-
-  // 17. the real register: tracker-access is unbound, empty driver, open_question FAFF-479.
-  const tracker = REGISTER.find((s) => s.id === "tracker-access");
-  ok("tracker-access is unbound / empty driver / open_question FAFF-479",
-    tracker.binding === "unbound" && Object.keys(tracker.driver).length === 0 && tracker.open_question === "FAFF-479");
-  ok("register declares exactly the seven named seams", REGISTER.length === 7);
-
-  // 18. no child process spawned across the whole selftest's check runs.
-  ok("harness check spawned zero child processes", spawnSpy.calls === 0);
-
-  // --- FAFF-703: resolveHarnessIdentity / harnessIdentify -------------------
-
-  // 19. bare env, no config, no engine ctx → the honest floor (spec §5 scenario 1).
-  {
-    const id = resolveHarnessIdentity({ env: {}, cfgData: null, engineCtx: null });
-    ok("identity: bare env → {claude-code, unknown, default}",
-      id.harness === CURRENT_HARNESS && id.model === "unknown" && id.source === "default");
-  }
-
-  // 20. engine-dispatch context resolves model, regardless of the harness axis
-  // (spec §5 scenario 2) — the stronger (engine) signal wins the reported source.
-  {
-    const id = resolveHarnessIdentity({ env: {}, cfgData: null, engineCtx: { model: "gpt-5.6-sol" } });
-    ok("identity: engine ctx → model resolved, source engine",
-      id.model === "gpt-5.6-sol" && id.source === "engine" && id.harness === CURRENT_HARNESS);
-  }
-
-  // 21. env signal detection: CODEX_HOME present, no config → harness codex/env.
-  {
-    const id = resolveHarnessIdentity({ env: { CODEX_HOME: "/x" }, cfgData: null, engineCtx: null });
-    ok("identity: CODEX_HOME env signal → harness codex, source env",
-      id.harness === "codex" && id.source === "env" && id.model === "unknown");
-  }
-
-  // 22. env signal detection: CLAUDE_CODE_SESSION_ID present → harness claude-code/env.
-  {
-    const id = resolveHarnessIdentity({ env: { CLAUDE_CODE_SESSION_ID: "s1" }, cfgData: null, engineCtx: null });
-    ok("identity: CLAUDE_CODE_SESSION_ID env signal → harness claude-code, source env",
-      id.harness === "claude-code" && id.source === "env");
-  }
-
-  // 23. declared model via env var FAFF_HARNESS_MODEL.
-  {
-    const id = resolveHarnessIdentity({ env: { FAFF_HARNESS_MODEL: "opus-4.8" }, cfgData: null, engineCtx: null });
-    ok("identity: FAFF_HARNESS_MODEL declaration → model resolved, source declared",
-      id.model === "opus-4.8" && id.source === "declared");
-  }
-
-  // 24. config provenance.harness / provenance.model — the strongest signal on
-  // each axis; config outranks every other source (spec §5 scenario 3 setup).
-  {
-    const id = resolveHarnessIdentity({ env: {}, cfgData: { provenance: { harness: "codex", model: "gpt-5.6-sol" } }, engineCtx: null });
-    ok("identity: config provenance.* → harness+model from config, source config",
-      id.harness === "codex" && id.model === "gpt-5.6-sol" && id.source === "config");
-  }
-
-  // 25. anti-pattern guard: a models.<lane> config value must NEVER leak into
-  // `model` — only provenance.model / FAFF_HARNESS_MODEL / an engine ctx do.
-  {
-    const id = resolveHarnessIdentity({ env: {}, cfgData: { models: { build: "opus" } }, engineCtx: null });
-    ok("identity: models.<lane> never leaks into model (stays unknown)", id.model === "unknown");
-  }
-
-  // 26. harness is never empty; model is unknown or a concrete id (the RECORD
-  // constraints from spec §3), across a spread of resolutions.
-  {
-    const cases = [
-      resolveHarnessIdentity({ env: {} }),
-      resolveHarnessIdentity({ env: { CODEX_HOME: "/x" } }),
-      resolveHarnessIdentity({ env: {}, engineCtx: { model: "m" } }),
-      resolveHarnessIdentity({ env: {}, cfgData: { provenance: { harness: "codex" } } }),
-    ];
-    ok("identity: harness never empty across resolutions", cases.every((c) => c.harness && c.harness.length > 0));
-    ok("identity: model is 'unknown' or a concrete id across resolutions", cases.every((c) => c.model === "unknown" || c.model.length > 0));
-    ok("identity: source is always one of the closed 5-value enum", cases.every((c) => IDENTITY_SOURCES.includes(c.source)));
-  }
-
-  // 27. harnessIdentify (the CLI-facing wrapper) fail-quiets a broken config
-  // loader — `faff harness identify` cannot hard-fail (spec §4 Edge cases).
-  {
-    const id = harnessIdentify({ env: {}, loadConfig: () => { throw new Error("broken .faffrc"); } });
-    ok("harnessIdentify: a throwing config loader still resolves (fail-quiet)",
-      id.harness === CURRENT_HARNESS && id.model === "unknown" && id.source === "default");
-  }
-
-  // 28. harnessIdentify with an injected clean config loader threads cfgData
-  // through to the same resolver (no divergent logic in the CLI wrapper).
-  {
-    const id = harnessIdentify({ env: {}, loadConfig: () => [{ provenance: { harness: "codex", model: "m1" } }] });
-    ok("harnessIdentify: threads loaded config through to the resolver",
-      id.harness === "codex" && id.model === "m1" && id.source === "config");
-  }
-
-  // 29. cmdHarness('identify') always exits 0 and, under --json, prints a
-  // JSON-parseable {harness, model, source} — the CLI surface from spec §3.
-  {
-    const origLog = console.log;
-    let printed = "";
-    console.log = (s) => { printed = s; };
-    let exit;
-    try { exit = cmdHarness(["identify", "--json"], {}); } finally { console.log = origLog; }
-    let parsed = null;
-    try { parsed = JSON.parse(printed); } catch { parsed = null; }
-    ok("cmdHarness identify --json: exits 0", exit === 0);
-    ok("cmdHarness identify --json: prints parseable {harness,model,source}",
-      parsed && typeof parsed.harness === "string" && typeof parsed.model === "string" && IDENTITY_SOURCES.includes(parsed.source));
-  }
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 module.exports = {
   HARNESS_IDS, BINDING_KINDS, CURRENT_HARNESS, DISPOSITION_DOC, REGISTER, BOUNDED_CLAIM,
-  validateRegister, harnessCheck, seamsView, cmdHarness, harnessSelftest,
+  validateRegister, harnessCheck, seamsView, cmdHarness,
   maskSource, spawnFamilyBindings, forwardingSpawnSites, classifyEnvValue, parseSeamTableRows,
   IDENTITY_SOURCES, detectHarnessFromEnv, resolveHarnessIdentity, harnessIdentify,
 };

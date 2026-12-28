@@ -2,18 +2,14 @@
 // deriver. A pure classifier (composing each surface's `judgement_seam:` frontmatter with
 // eval/seam-registry.json) behind a thin git/fs shell. FAIL-SAFE to `full`; `none` only when
 // every touched surface is confidently non-grading. End-to-end spawn tests against the REAL
-// surfaces + the REAL registry (via the shared run-cli helper), plus the in-module selftest.
+// surfaces + the REAL registry (via the shared run-cli helper), plus the classifier's case table
+// run in process.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { classifyAffected } from "../plugin/skills/faff/bin/lib/eval-affected.js";
 import { runCli } from "./helpers/run-cli.mjs";
 
 const affected = (args) => runCli(["eval", "affected", ...args]);
-
-test("--selftest exercises every branch and exits 0", () => {
-  const r = affected(["--selftest"]);
-  assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /RESULT: PASS \(\d+ cases, 0 failed\)/);
-});
 
 test("all-`none` surfaces → the explicit none line, exit 0 (the FAFF-749 case)", () => {
   const r = affected(["--surfaces", "faffter-dark-concurrency-parallel,faffter-noon-concurrency-sequential"]);
@@ -86,3 +82,49 @@ test("an unknown flag → usage error, exit 2 (fail-closed arg parser)", () => {
   assert.equal(r.code, 2);
   assert.match(r.stderr, /unknown-flag/);
 });
+
+// The classifier's case table: one test per row, run in process. The table builds its own
+// registry and seam lookups, so no git, skill tree or registry file is read.
+function evalAffectedCases() {
+  const reg = { kinds: { dupe: { surface: "faff-tidy" }, vague: { surface: "faff-tidy" }, roadmap: { surface: "faff-map" } } };
+  const seam = (map) => (name) => (name in map ? map[name] : null);
+  return [
+    ["all-none → none",
+      { surfaces: ["a", "b"], unclassified: [], diffOk: true, registry: reg, regError: null, seamOf: seam({ a: "none", b: "none" }) },
+      { verdict: "none", kinds: [] }],
+    ["declared covered KIND(s) → subset",
+      { surfaces: ["faff-tidy"], unclassified: [], diffOk: true, registry: reg, regError: null, seamOf: seam({ "faff-tidy": ["vague", "dupe"] }) },
+      { verdict: "subset", kinds: ["dupe", "vague"] }],
+    ["undeclared (null frontmatter) → full",
+      { surfaces: ["mystery"], unclassified: [], diffOk: true, registry: reg, regError: null, seamOf: seam({}) },
+      { verdict: "full", kinds: [] }],
+    ["non-reconciling seam (registry names a different surface) → full",
+      { surfaces: ["faff-map"], unclassified: [], diffOk: true, registry: reg, regError: null, seamOf: seam({ "faff-map": ["dupe"] }) },
+      { verdict: "full", kinds: [] }],
+    ["unclassified non-skill-dir touch → full",
+      { surfaces: ["faff-tidy"], unclassified: ["eval/grader.mjs"], diffOk: true, registry: reg, regError: null, seamOf: seam({ "faff-tidy": ["dupe"] }) },
+      { verdict: "full", kinds: [] }],
+    ["empty touched set → none",
+      { surfaces: [], unclassified: [], diffOk: true, registry: reg, regError: null, seamOf: seam({}) },
+      { verdict: "none", kinds: [] }],
+    ["unresolvable diff ref → full",
+      { surfaces: [], unclassified: [], diffOk: false, registry: reg, regError: null, seamOf: seam({}) },
+      { verdict: "full", kinds: [] }],
+    ["registry unavailable + non-empty surfaces → full",
+      { surfaces: ["faff-tidy"], unclassified: [], diffOk: true, registry: null, regError: "seam registry unavailable", seamOf: seam({ "faff-tidy": ["dupe"] }) },
+      { verdict: "full", kinds: [] }],
+    ["union de-dupes backing kinds → subset (each kind once)",
+      { surfaces: ["faff-tidy", "faff-tidy"], unclassified: [], diffOk: true, registry: reg, regError: null, seamOf: seam({ "faff-tidy": ["dupe", "dupe", "vague"] }) },
+      { verdict: "subset", kinds: ["dupe", "vague"] }],
+  ];
+}
+
+for (const [name, input, want] of evalAffectedCases()) {
+  test(name, () => {
+    const got = classifyAffected(input);
+    assert.equal(got.verdict, want.verdict);
+    assert.deepEqual(got.kinds, want.kinds);
+    assert.equal(typeof got.reason, "string");
+    assert.ok(got.reason.length > 0);
+  });
+}

@@ -22,7 +22,7 @@ const { findRoot } = require("./shared-infra");
 const { readJudgementSeam, loadSeamRegistryForLint } = require("./validate-adapters");
 
 // ---------------------------------------------------------------------------
-// The pure classifier core — the unit under --selftest. Takes injected data so
+// The pure classifier core. Takes injected data so
 // every branch is exercisable without git or the real skill tree.
 //
 // @param {object} input
@@ -147,61 +147,6 @@ function renderPlain(v) {
 }
 
 // ---------------------------------------------------------------------------
-// Selftest — the in-module case table over the pure core (no git, no real tree).
-// ---------------------------------------------------------------------------
-function evalAffectedCases() {
-  const reg = { kinds: { dupe: { surface: "faff-tidy" }, vague: { surface: "faff-tidy" }, roadmap: { surface: "faff-map" } } };
-  const seam = (map) => (name) => (name in map ? map[name] : null);
-  return [
-    ["all-none → none",
-      { surfaces: ["a", "b"], unclassified: [], diffOk: true, registry: reg, regError: null, seamOf: seam({ a: "none", b: "none" }) },
-      { verdict: "none", kinds: [] }],
-    ["declared covered KIND(s) → subset",
-      { surfaces: ["faff-tidy"], unclassified: [], diffOk: true, registry: reg, regError: null, seamOf: seam({ "faff-tidy": ["vague", "dupe"] }) },
-      { verdict: "subset", kinds: ["dupe", "vague"] }],
-    ["undeclared (null frontmatter) → full",
-      { surfaces: ["mystery"], unclassified: [], diffOk: true, registry: reg, regError: null, seamOf: seam({}) },
-      { verdict: "full", kinds: [] }],
-    ["non-reconciling seam (registry names a different surface) → full",
-      { surfaces: ["faff-map"], unclassified: [], diffOk: true, registry: reg, regError: null, seamOf: seam({ "faff-map": ["dupe"] }) },
-      { verdict: "full", kinds: [] }],
-    ["unclassified non-skill-dir touch → full",
-      { surfaces: ["faff-tidy"], unclassified: ["eval/grader.mjs"], diffOk: true, registry: reg, regError: null, seamOf: seam({ "faff-tidy": ["dupe"] }) },
-      { verdict: "full", kinds: [] }],
-    ["empty touched set → none",
-      { surfaces: [], unclassified: [], diffOk: true, registry: reg, regError: null, seamOf: seam({}) },
-      { verdict: "none", kinds: [] }],
-    ["unresolvable diff ref → full",
-      { surfaces: [], unclassified: [], diffOk: false, registry: reg, regError: null, seamOf: seam({}) },
-      { verdict: "full", kinds: [] }],
-    ["registry unavailable + non-empty surfaces → full",
-      { surfaces: ["faff-tidy"], unclassified: [], diffOk: true, registry: null, regError: "seam registry unavailable", seamOf: seam({ "faff-tidy": ["dupe"] }) },
-      { verdict: "full", kinds: [] }],
-    ["union de-dupes backing kinds → subset (each kind once)",
-      { surfaces: ["faff-tidy", "faff-tidy"], unclassified: [], diffOk: true, registry: reg, regError: null, seamOf: seam({ "faff-tidy": ["dupe", "dupe", "vague"] }) },
-      { verdict: "subset", kinds: ["dupe", "vague"] }],
-  ];
-}
-
-function runEvalAffectedCases() {
-  let fail = 0;
-  for (const [name, input, want] of evalAffectedCases()) {
-    const got = classifyAffected(input);
-    const ok = got.verdict === want.verdict && JSON.stringify(got.kinds) === JSON.stringify(want.kinds) && typeof got.reason === "string" && got.reason.length > 0;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${name} → ${got.verdict} [${got.kinds.join(",")}]`);
-  }
-  return fail;
-}
-
-function evalAffectedSelftest() {
-  const cases = evalAffectedCases();
-  const fail = runEvalAffectedCases();
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${cases.length} cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-// ---------------------------------------------------------------------------
 // Dispatch.
 // ---------------------------------------------------------------------------
 const EVAL_SPEC = {
@@ -210,10 +155,9 @@ const EVAL_SPEC = {
     "--diff": { arity: 1 },
     "--json": { arity: 0 },
     "--root": { arity: 1 },
-    "--selftest": { arity: 0 },
   },
 };
-const EVAL_USAGE = "usage: faff eval affected [--surfaces a,b,…] [--diff <ref>] [--json] [--root DIR] [--selftest]";
+const EVAL_USAGE = "usage: faff eval affected [--surfaces a,b,…] [--diff <ref>] [--json] [--root DIR]";
 
 function cmdEval(args) {
   const sub = args[0];
@@ -221,7 +165,6 @@ function cmdEval(args) {
     return usageError([{ code: "unknown-subverb", detail: `unknown eval sub-verb '${sub || ""}' (expected 'affected')` }], EVAL_USAGE);
   }
   const rest = args.slice(1);
-  if (rest.includes("--selftest")) return evalAffectedSelftest();
 
   const { values, errors } = parseArgs(rest, EVAL_SPEC);
   if (errors.length) return usageError(errors, EVAL_USAGE);
@@ -248,4 +191,4 @@ function cmdEval(args) {
   return 0;
 }
 
-module.exports = { cmdEval, classifyAffected, resolveSurfaces, seamOfSurface, gitChangedFiles, renderPlain, evalAffectedCases, runEvalAffectedCases, evalAffectedSelftest };
+module.exports = { cmdEval, classifyAffected, resolveSurfaces, seamOfSurface, gitChangedFiles, renderPlain };

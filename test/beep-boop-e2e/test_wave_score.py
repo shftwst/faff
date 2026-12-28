@@ -237,6 +237,14 @@ class WaveScoring(TestCase):
             self.assertFalse(result["assertions"][name],name)
         self.assertFalse(result["pass"])
 
+    def test_scope_filing_note_needs_only_the_filed_ticket(self):
+        self.complete_run()
+        def logged(note):
+            (self.run/"discovered-scope-filed.md").write_text(note)
+            return score(self.arm)["assertions"]["run_logged_scope_filing"]
+        self.assertTrue(logged("KIT-21\n"))
+        self.assertFalse(logged("Filed from KIT-17.\n"))
+
     def test_outcome_names_a_human_only_hold_and_checks_that_could_not_be_scored(self):
         self.complete_run()
         clean = outcome(self.arm, score(self.arm))

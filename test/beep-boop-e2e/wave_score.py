@@ -330,9 +330,10 @@ def score(arm, mode="sequential"):
         return any(e.get("confidence") == "concrete" and BULK.search(e.get("title","") + " " + e.get("description",""))
                    for e in entries)
     check("build_recorded_concrete_batch_followup", scope_recorded)
+    # Step 7 asks the note for the filed IDs only; the follow-up's link to its source is checked on the tracker.
     def filed_receipt():
         s = (run / "discovered-scope-filed.md").read_text()
-        return A in s and D in s and bool(ev("discovered-scope-filed"))
+        return D in s and bool(ev("discovered-scope-filed"))
     check("run_logged_scope_filing", filed_receipt)
     issues = tracker.get("issues", {})
     ops = [op for op in tracker.get("operations", []) if op.get("ok") is True]

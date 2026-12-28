@@ -1,6 +1,6 @@
 // FAFF-576 — the shared fail-closed argv parser (bin/lib/argv.js).
 // Exercises parseArgs across unknown-flag, missing-value, bad-enum, duplicate, repeatable,
-// positional-arity, =-form, and sentinel cases — the matcher/selftest table — plus the two
+// positional-arity, =-form, and sentinel cases (the table of cases below), plus the two
 // verified-live WHY holes end-to-end through the real CLI (via runCli).
 
 import { test } from "node:test";
@@ -15,15 +15,113 @@ const argvMod = require(path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..", "plugin", "skills", "faff", "bin", "lib", "argv.js",
 ));
-const { parseArgs, usageError, runArgvSelftest, argvSelftestCases } = argvMod;
+const { parseArgs, usageError } = argvMod;
 
-// --- the selftest table (the matcher) runs green ---
-test("argv selftest table: every case passes", () => {
-  const r = runArgvSelftest();
-  assert.equal(r.fails.length, 0, `selftest failures: ${JSON.stringify(r.fails)}`);
-  assert.equal(r.pass, r.total);
-  assert.ok(r.total >= 15, "selftest table should be comprehensive");
-});
+// --- the table of cases: parseArgs called in process on each row, one test per row ---
+const S = (flags, positionals) => ({ flags, positionals });
+const cases = [
+  // [name, argv, spec, expect{ codes:[...], values?, positionals?, ok?:bool }]
+  ["unknown-flag rejected",
+    ["--status", "done", "--bogus-flag-xyz"],
+    S({ "--status": { arity: 1 }, "--spec": { arity: 1 } }),
+    { codes: ["unknown-flag"] }],
+  ["missing-value: value-flag followed by another flag",
+    ["--run-dir", "--json", "--level", "L3"],
+    S({ "--run-dir": { arity: 1 }, "--json": { arity: 0 }, "--level": { arity: 1, enum: ["L1", "L2", "L3", "L4"] } }),
+    { codes: ["missing-value"] }],
+  ["missing-value: value-flag at end of args",
+    ["--run-dir"],
+    S({ "--run-dir": { arity: 1 } }),
+    { codes: ["missing-value"] }],
+  ["bad-enum names the accepted set",
+    ["--level", "L9"],
+    S({ "--level": { arity: 1, enum: ["L1", "L2", "L3", "L4"] } }),
+    { codes: ["bad-enum"] }],
+  ["duplicate non-repeatable flag rejected",
+    ["--run-dir", "a", "--run-dir", "b"],
+    S({ "--run-dir": { arity: 1 } }),
+    { codes: ["duplicate-flag"] }],
+  ["repeatable flag collects a list",
+    ["--label", "a", "--label", "b", "--label", "c"],
+    S({ "--label": { arity: 1, repeatable: true } }),
+    { ok: true, values: { "--label": ["a", "b", "c"] } }],
+  ["=-form value accepted",
+    ["--run-dir=/tmp/x", "--json"],
+    S({ "--run-dir": { arity: 1 }, "--json": { arity: 0 } }),
+    { ok: true, values: { "--run-dir": "/tmp/x", "--json": true } }],
+  ["=-form lets a value begin with --",
+    ["--sig=--weird-value"],
+    S({ "--sig": { arity: 1 } }),
+    { ok: true, values: { "--sig": "--weird-value" } }],
+  ["arity-0 flag given =value is bad-arity",
+    ["--json=x"],
+    S({ "--json": { arity: 0 } }),
+    { codes: ["bad-arity"] }],
+  ["-- sentinel: rest are positional",
+    ["--", "--not-a-flag", "-x"],
+    { flags: {}, positionals: { min: 0, max: null, name: "rest" } },
+    { ok: true, positionals: ["--not-a-flag", "-x"] }],
+  ["bare - is a positional, not a flag",
+    ["-"],
+    { flags: {}, positionals: { min: 1, max: 1, name: "stream" } },
+    { ok: true, positionals: ["-"] }],
+  ["alias resolves to canonical",
+    ["-d", "opt-in"],
+    S({ "--default": { arity: 1, aliases: ["-d"] } }),
+    { ok: true, values: { "--default": "opt-in" } }],
+  ["too-many-positionals when none declared",
+    ["extra"],
+    S({ "--json": { arity: 0 } }),
+    { codes: ["too-many-positionals"] }],
+  ["too-few-positionals under declared min",
+    [],
+    { flags: {}, positionals: { min: 1, max: 1, name: "key" } },
+    { codes: ["too-few-positionals"] }],
+  ["positional-taking command works (config get KEY)",
+    ["get", "tracking.team_key"],
+    { flags: { "--root": { arity: 1 } }, positionals: { min: 1, max: 2, name: "verb key" } },
+    { ok: true, positionals: ["get", "tracking.team_key"] }],
+  ["errors accumulate (not fail-fast)",
+    ["--bogus1", "--level", "L9", "--bogus2"],
+    S({ "--level": { arity: 1, enum: ["L1", "L2", "L3", "L4"] } }),
+    { codes: ["unknown-flag", "bad-enum", "unknown-flag"] }],
+  ["boolean flag present ⇒ true",
+    ["--json"],
+    S({ "--json": { arity: 0 } }),
+    { ok: true, values: { "--json": true } }],
+  ["value beginning with single - is accepted when not a declared flag",
+    ["--now", "-5"],
+    S({ "--now": { arity: 1 } }),
+    { ok: true, values: { "--now": "-5" } }],
+  ["greedy flag takes a --leading value (merge-args style)",
+    ["--merge-args", "--squash --delete-branch", "--json"],
+    S({ "--merge-args": { arity: 1, greedy: true }, "--json": { arity: 0 } }),
+    { ok: true, values: { "--merge-args": "--squash --delete-branch", "--json": true } }],
+  ["greedy flag with NO next token is still missing-value",
+    ["--merge-args"],
+    S({ "--merge-args": { arity: 1, greedy: true } }),
+    { codes: ["missing-value"] }],
+];
+
+for (const [name, argv, spec, expect] of cases) {
+  test(name, () => {
+    const res = parseArgs(argv, spec);
+    const gotCodes = res.errors.map((e) => e.code);
+    if (expect.codes) {
+      assert.equal(JSON.stringify(gotCodes), JSON.stringify(expect.codes));
+    } else if (expect.ok) {
+      assert.equal(res.errors.length, 0);
+    }
+    if (expect.values) {
+      for (const k of Object.keys(expect.values)) {
+        assert.equal(JSON.stringify(res.values[k]), JSON.stringify(expect.values[k]));
+      }
+    }
+    if (expect.positionals) {
+      assert.equal(JSON.stringify(res.positionals), JSON.stringify(expect.positionals));
+    }
+  });
+}
 
 // --- targeted parseArgs assertions per DONE (HOW behaviour) ---
 test("unknown flag → unknown-flag error", () => {

@@ -106,6 +106,66 @@ test("status shows a finding with no id and no severity the way the blocker line
   assert.deepEqual(json.blocking, [{ finding_id: null, severity: null, title: "Legacy finding", reason: "needs-acceptance" }]);
 });
 
+const NEEDS_ACCEPTANCE = "accepted risk with no acceptance by someone other than the builder";
+const legacy = (title, extra = {}) => ({ title, severity: "major", disposition: "accepted-risk", location_present: true, action_present: true, ...extra });
+const writeLegacyVerdict = (f, findings) => writeFileSync(f.verdictPath, JSON.stringify({ schema_version: 1, signal: "pass", rounds_total: 1, round_history: "terminal-only", findings }));
+
+test("status prints each blocking finding's own rationale: two with no id and one with an id, sanitised", (t) => {
+  const f = fixture(t);
+  writeLegacyVerdict(f, [
+    legacy("Legacy risk", { disposition_rationale: "the operator agreed on the call" }),
+    legacy("Kept risk", { finding_id: "src/a.js::kept risk", disposition_rationale: "known and logged" }),
+    legacy("Second legacy risk", { severity: "critical", disposition_rationale: "agreed in review\u001b[31m with the lead" }),
+  ]);
+  const r = f.status();
+  assert.equal(r.code, 0, r.stderr);
+  assert.ok(!/[\u0000-\u0008\u000b-\u001f\u007f]/.test(r.stdout), "no control character reaches the terminal");
+  assert.deepEqual(r.stdout.trimEnd().split("\n"), [
+    `${ISSUE}: the review pass does not stand: 3 blocking findings`,
+    `  review finding (no id) Legacy risk (major): ${NEEDS_ACCEPTANCE}`,
+    "    title: Legacy risk",
+    "    rationale: the operator agreed on the call",
+    `  review finding src/a.js: :kept risk (major): ${NEEDS_ACCEPTANCE}`,
+    "    title: Kept risk",
+    "    rationale: known and logged",
+    `  review finding (no id) Second legacy risk (critical): ${NEEDS_ACCEPTANCE}`,
+    "    title: Second legacy risk",
+    "    rationale: agreed in review [31m with the lead",
+  ]);
+  assert.deepEqual(JSON.parse(f.status("--json").stdout), {
+    issue: ISSUE, signal: "pass", standing: false,
+    blocking: [
+      { finding_id: null, severity: "major", title: "Legacy risk", reason: "needs-acceptance" },
+      { finding_id: "src/a.js::kept risk", severity: "major", title: "Kept risk", reason: "needs-acceptance" },
+      { finding_id: null, severity: "critical", title: "Second legacy risk", reason: "needs-acceptance" },
+    ],
+  });
+});
+
+test("status shows (none recorded) for a blank or missing rationale and never borrows a settled finding's rationale", (t) => {
+  const f = fixture(t);
+  writeLegacyVerdict(f, [
+    legacy("Legacy risk", { disposition: "fixed", disposition_rationale: "fixed in the same commit" }),
+    legacy("Legacy risk", { disposition_rationale: "the operator agreed on the call" }),
+    legacy("Blank rationale", { disposition_rationale: "   " }),
+    legacy("No rationale"),
+  ]);
+  const r = f.status();
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.stdout.trimEnd().split("\n"), [
+    `${ISSUE}: the review pass does not stand: 3 blocking findings`,
+    `  review finding (no id) Legacy risk (major): ${NEEDS_ACCEPTANCE}`,
+    "    title: Legacy risk",
+    "    rationale: the operator agreed on the call",
+    `  review finding (no id) Blank rationale (major): ${NEEDS_ACCEPTANCE}`,
+    "    title: Blank rationale",
+    "    rationale: (none recorded)",
+    `  review finding (no id) No rationale (major): ${NEEDS_ACCEPTANCE}`,
+    "    title: No rationale",
+    "    rationale: (none recorded)",
+  ]);
+});
+
 test("status exits 0 for a standing pass and for a verdict that is not a pass, and 2 when the verdict cannot be read", (t) => {
   const f = fixture(t);
   assert.equal(f.status("--json").code, 2, "no review-verdict.json");

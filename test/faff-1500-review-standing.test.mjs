@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
 const standingModule = require("../plugin/skills/faff/bin/lib/review-standing.js");
-const { REVIEW_ACCEPTANCE_THRESHOLD, atThreshold, blockerLine, readReviewAcceptance, reviewStanding, unsettledFindings } = standingModule;
+const { REVIEW_ACCEPTANCE_THRESHOLD, atThreshold, blockerLine, blockingRecords, readReviewAcceptance, reviewStanding, unsettledFindings } = standingModule;
 
 const ISSUE = "FAFF-1";
 const ABSENT = { state: "absent" };
@@ -94,6 +94,25 @@ test("blockerLine names the id, or no id and the title, the severity or no sever
   assert.equal(line({ finding_id: "x", severity: "major", reason: "stale-acceptance" }), "review finding x (major): accepted risk whose acceptance was recorded for a different version of the verdict");
   assert.equal(line({ title: "Old thing", reason: "unsettled" }), "review finding (no id) Old thing (no severity): no settled outcome");
   assert.equal(line({ reason: "unsettled" }), "review finding (no id) (no severity): no settled outcome");
+});
+
+test("blockingRecords gives each blocking entry the verdict's own record, findings with no id and settled twins included", () => {
+  const old = (disposition, note) => ({ title: "Same", severity: "major", disposition, disposition_rationale: note });
+  const v = verdict([
+    old("fixed", "settled twin"), old("accepted-risk", "first"),
+    f("x", "major", "accepted-risk", { disposition_rationale: "covered" }), f("x", "major", "open", { disposition_rationale: "reopened twin" }),
+    old("accepted-risk", "second"), "not a record",
+  ]);
+  const notes = (acceptance) => {
+    const { blocking } = reviewStanding(v, acceptance);
+    return blockingRecords(v, blocking).map((record) => (record === null ? null : record.disposition_rationale));
+  };
+  assert.deepEqual(notes({ state: "valid", accepted: ["x"] }), ["first", "reopened twin", "second", null]);
+  assert.deepEqual(notes(ABSENT), ["first", "covered", "reopened twin", "second", null]);
+  assert.deepEqual(notes({ state: "stale" }), ["first", "covered", "reopened twin", "second", null]);
+  assert.deepEqual(blockingRecords({ signal: "pass", findings: "oops" }, reviewStanding({ signal: "pass", findings: "oops" }, ABSENT).blocking), [null]);
+  assert.deepEqual(blockingRecords(null, []), []);
+  assert.deepEqual(blockingRecords("pass", [{ finding_id: null, severity: null, title: null, reason: "unsettled" }]), [null]);
 });
 
 // --- reading the acceptance file ---------------------------------------------------------------------------------

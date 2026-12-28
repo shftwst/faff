@@ -60,6 +60,10 @@ function blockingOf(f, reason) {
 function isUnsettled(f) {
     return isDefect(f.severity) && !SETTLED.includes(String(f.disposition));
 }
+// An accepted risk at the threshold: the one outcome an acceptance can cover.
+function isSeriousRisk(f) {
+    return f.disposition === ACCEPTED_RISK && atThreshold(f.severity);
+}
 function findingList(findings) {
     if (findings === undefined)
         return { list: [], malformed: false };
@@ -89,7 +93,7 @@ function reviewStanding(verdict, acceptance) {
         if (isUnsettled(f)) {
             blocking.push(blockingOf(f, "unsettled"));
         }
-        else if (f.disposition === ACCEPTED_RISK && atThreshold(f.severity)) {
+        else if (isSeriousRisk(f)) {
             if (acceptance.state === "stale")
                 blocking.push(blockingOf(f, "stale-acceptance"));
             else if (acceptance.state === "absent" || f.id === null || !acceptance.accepted.includes(f.id))
@@ -97,6 +101,27 @@ function reviewStanding(verdict, acceptance) {
         }
     }
     return { signal, standing: blocking.length === 0, blocking };
+}
+// Whether `b` is the entry the rule built for `f`: the same id, severity and title, and a reason `f` can have.
+function isEntryFor(b, f) {
+    const canHaveReason = b.reason === "unsettled" ? isUnsettled(f) : isSeriousRisk(f);
+    return canHaveReason && f.id === b.finding_id && f.severity === b.severity && f.title === b.title;
+}
+// The verdict's own record behind each entry of `blocking`, in the same order, or null where there is none.
+// The entries are the findings that blocked, in verdict order, so one walk pairs them. The id cannot pair
+// them, since a legacy finding has none. An earlier finding with the same id, severity and title but a
+// settled outcome cannot have the entry's reason, so the walk passes over it.
+function blockingRecords(verdict, blocking) {
+    const records = blocking.map(() => null);
+    let next = 0;
+    for (const finding of findingList(isRecord(verdict) ? verdict["findings"] : undefined).list) {
+        const b = blocking[next];
+        if (b === undefined)
+            break;
+        if (isEntryFor(b, identify(finding)))
+            records[next++] = isRecord(finding) ? finding : null;
+    }
+    return records;
 }
 // One line per blocking finding, unsanitised: callers pass it through sanitiseDisplay before printing.
 function blockerLine(b) {
@@ -144,4 +169,4 @@ function readReviewAcceptance(input) {
         return ABSENT;
     }
 }
-module.exports = { REVIEW_ACCEPTANCE_THRESHOLD: THRESHOLD, atThreshold, blockerLine, readReviewAcceptance, reviewStanding, unsettledFindings };
+module.exports = { REVIEW_ACCEPTANCE_THRESHOLD: THRESHOLD, atThreshold, blockerLine, blockingRecords, readReviewAcceptance, reviewStanding, unsettledFindings };

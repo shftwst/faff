@@ -14,7 +14,7 @@ type Json = Record<string, unknown>;
 type Blocking = { finding_id: string | null; severity: string | null; title: string | null; reason: string };
 type Standing = { signal: string; standing: boolean; blocking: Blocking[] };
 type ReviewState = { signal: string; standing: Standing | null; verdict: unknown };
-type Finding = { finding_id: unknown; severity: unknown; title: unknown; disposition: unknown; disposition_rationale: unknown };
+type Finding = { finding_id: unknown; severity: unknown; title: unknown; disposition: unknown };
 
 const { parseArgs, usageError }: {
   parseArgs(argv: string[], spec: unknown): { values: Record<string, unknown>; errors: unknown[] };
@@ -38,10 +38,11 @@ const { guardWriterPaths, sanitiseDisplay, validateEvidenceDocument, writeEviden
   writeEvidenceFile(issueDir: string, name: string, doc: unknown): string;
   WriterFault: new (...args: never[]) => Error;
 } = require("./evidence");
-const { REVIEW_ACCEPTANCE_THRESHOLD, atThreshold, blockerLine }: {
+const { REVIEW_ACCEPTANCE_THRESHOLD, atThreshold, blockerLine, blockingRecords }: {
   REVIEW_ACCEPTANCE_THRESHOLD: readonly string[];
   atThreshold(severity: string | null): boolean;
   blockerLine(b: Blocking): string;
+  blockingRecords(verdict: unknown, blocking: Blocking[]): Array<Json | null>;
 } = require("./review-standing");
 const { readReviewState }: { readReviewState(runDir: string, issue: string): ReviewState } = require("./merge-gate-floor");
 
@@ -76,7 +77,7 @@ function findingsOf(verdict: unknown): Finding[] {
   const list = isRecord(verdict) && Array.isArray(verdict["findings"]) ? verdict["findings"] : [];
   return list.map((f: unknown) => {
     const r = isRecord(f) ? f : {};
-    return { finding_id: r["finding_id"], severity: r["severity"], title: r["title"], disposition: r["disposition"], disposition_rationale: r["disposition_rationale"] };
+    return { finding_id: r["finding_id"], severity: r["severity"], title: r["title"], disposition: r["disposition"] };
   });
 }
 
@@ -207,11 +208,9 @@ function statusText(issue: string, state: ReviewState): string {
   const name = sanitiseDisplay(issue);
   if (standing === null || standing.signal !== "pass") return `${name}: the review verdict is ${sanitiseDisplay(state.signal)}; there is no pass to accept`;
   if (standing.standing) return `${name}: the review pass stands`;
-  const byId = new Map<string, Finding>();
-  for (const f of findingsOf(state.verdict)) if (typeof f.finding_id === "string") byId.set(f.finding_id, f);
-  const lines = standing.blocking.flatMap((b) => {
-    const found = b.finding_id === null ? undefined : byId.get(b.finding_id);
-    const rationale = text(found?.disposition_rationale);
+  const records = blockingRecords(state.verdict, standing.blocking);
+  const lines = standing.blocking.flatMap((b, i) => {
+    const rationale = text(records[i]?.["disposition_rationale"]);
     return [
       `  ${sanitiseDisplay(blockerLine(b))}`,
       `    title: ${b.title === null ? "(none)" : sanitiseDisplay(b.title)}`,

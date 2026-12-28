@@ -19,7 +19,7 @@ const { appendEventRecord } = require("./events");
 const { resolveFaffVersion, stampFaffVersion } = require("./faff-version");
 const { redactKnownSecrets, resolveKnownSecretValues } = require("./redact");
 const { guardWriterPaths, sanitiseDisplay, validateEvidenceDocument, writeEvidenceFile, WriterFault } = require("./evidence");
-const { REVIEW_ACCEPTANCE_THRESHOLD, atThreshold, blockerLine } = require("./review-standing");
+const { REVIEW_ACCEPTANCE_THRESHOLD, atThreshold, blockerLine, blockingRecords } = require("./review-standing");
 const { readReviewState } = require("./merge-gate-floor");
 const LABEL = "faff review-acceptance";
 const ACCEPTANCE_FILE = "review-acceptance.json";
@@ -47,7 +47,7 @@ function findingsOf(verdict) {
     const list = isRecord(verdict) && Array.isArray(verdict["findings"]) ? verdict["findings"] : [];
     return list.map((f) => {
         const r = isRecord(f) ? f : {};
-        return { finding_id: r["finding_id"], severity: r["severity"], title: r["title"], disposition: r["disposition"], disposition_rationale: r["disposition_rationale"] };
+        return { finding_id: r["finding_id"], severity: r["severity"], title: r["title"], disposition: r["disposition"] };
     });
 }
 function gitSetting(key) {
@@ -199,13 +199,9 @@ function statusText(issue, state) {
         return `${name}: the review verdict is ${sanitiseDisplay(state.signal)}; there is no pass to accept`;
     if (standing.standing)
         return `${name}: the review pass stands`;
-    const byId = new Map();
-    for (const f of findingsOf(state.verdict))
-        if (typeof f.finding_id === "string")
-            byId.set(f.finding_id, f);
-    const lines = standing.blocking.flatMap((b) => {
-        const found = b.finding_id === null ? undefined : byId.get(b.finding_id);
-        const rationale = text(found?.disposition_rationale);
+    const records = blockingRecords(state.verdict, standing.blocking);
+    const lines = standing.blocking.flatMap((b, i) => {
+        const rationale = text(records[i]?.["disposition_rationale"]);
         return [
             `  ${sanitiseDisplay(blockerLine(b))}`,
             `    title: ${b.title === null ? "(none)" : sanitiseDisplay(b.title)}`,

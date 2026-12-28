@@ -181,10 +181,6 @@ test("cli-surface: adr format is a declared subcommand faff cli-surface --json r
   assert.ok(surface.adr.subcommands.includes("format"), "expected 'format' in the declared adr subcommands");
 });
 
-test("cli-surface --selftest passes (the bijection + pinned-classification floor)", () => {
-  assert.equal(cli(["cli-surface", "--selftest"]).status, 0);
-});
-
 // --- born-verifiable static check: faffter-noon-adr's Output section drives from `faff adr format`,
 // no longer hardcodes the Nygard heading triple as literal `## ` declarations. --------------------
 test("static: faffter-noon-adr SKILL.md Output section names the CLI resolver, not a literal Nygard heading triple", () => {

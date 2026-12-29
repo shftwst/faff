@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.48.1",
+  "signal": "pass",
+  "rounds_total": 3,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "plugin/skills/faff-graft/references/review-exceptions.md::step 9 standing check skipped by the dialogue and judge routes",
+      "title": "Step 9 standing check skipped by the dialogue and judge routes",
+      "location": "plugin/skills/faff-graft/references/review-exceptions.md:8",
+      "action": "Send a dialogue pass and a judge admission through the Step 9 standing check before Step 9b, so an automated build blocked only by an acceptance parks with the comment the spec requires.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Step 9 standing check skipped by the dialogue and judge routes",
+          "location": "plugin/skills/faff-graft/references/review-exceptions.md:8",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate.js::untested remote merge-gate refusal for a pass that does not stand",
+      "title": "Untested remote merge-gate refusal for a pass that does not stand",
+      "location": "plugin/skills/faff/bin/lib/merge-gate.js:261",
+      "action": "Add a test that runs faff merge-gate --pr with the stubbed gh from test/faff-1475-ac-floor.test.mjs and asserts the refusal with one line per blocking finding, then merge-ok once an acceptance covers it.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Untested remote merge-gate refusal for a pass that does not stand",
+          "location": "plugin/skills/faff/bin/lib/merge-gate.js:261",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/evidence.js::missing ruling treated as an overturn",
+      "title": "Missing ruling treated as an OVERTURN",
+      "location": "plugin/skills/faff/bin/lib/evidence.js",
+      "action": "Collate a resolved case as refuted only when its ruling reads outcome OVERTURN; refuse or leave the finding as recorded otherwise.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "major",
+      "source": "adversarial",
+      "model": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Missing ruling treated as an OVERTURN",
+          "location": "plugin/skills/faff/bin/lib/evidence.js",
+          "severity": "major",
+          "disposition": "open"
+        }
+      ]
+    }
+  ]
+}

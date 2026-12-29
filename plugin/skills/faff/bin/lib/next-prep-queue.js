@@ -29,10 +29,17 @@ function routeRows(input, prefix, names, nextStep, discovered, mode) {
     for (const [index, row] of input.issues.entries()) {
         if (!object(row) || typeof row.id !== "string" || row.id === "" || row.id !== row.id.trim() ||
             typeof row.status !== "string" || typeof row.spec !== "string" ||
-            !strings(row.labels) || typeof row.blocked !== "boolean" ||
-            (row.open_blockers !== undefined && (!strings(row.open_blockers) || row.blocked !== (row.open_blockers.length > 0))) ||
+            !strings(row.labels) || (row.open_blockers !== undefined && !strings(row.open_blockers)) ||
             (row.awaiting_spec_review !== undefined && typeof row.awaiting_spec_review !== "boolean")) {
             throw new Error(`issues[${index}] has missing or invalid routing facts`);
+        }
+        const blockers = row.open_blockers;
+        const blocked = mode === "prep-queue" && row.blocked === undefined && blockers !== undefined
+            ? blockers.length > 0 : row.blocked;
+        if (typeof blocked !== "boolean")
+            throw new Error(`issues[${index}] has missing or invalid routing facts`);
+        if (blockers !== undefined && blocked !== (blockers.length > 0)) {
+            throw new Error(`issues[${index}]: blocked disagrees with open_blockers`);
         }
         const key = row.id.toLowerCase();
         if (ids.has(key))
@@ -41,7 +48,7 @@ function routeRows(input, prefix, names, nextStep, discovered, mode) {
         const normal = eligible.normalizeEligibilityLabels(row.labels, prefix, automate);
         const labelEligible = eligible.automationEligible(normal, "opt-in", true);
         const state = {
-            status: row.status, spec: row.spec, blocked: mode === "prep-queue" ? false : row.blocked,
+            status: row.status, spec: row.spec, blocked: mode === "prep-queue" ? false : blocked,
             eligible: labelEligible || discovered.has(row.id),
             parked: row.labels.includes(parked), ifEligible: false,
             awaitingSpecReview: row.labels.includes(awaitingReview) || row.awaiting_spec_review === true,
@@ -49,7 +56,7 @@ function routeRows(input, prefix, names, nextStep, discovered, mode) {
         const [step, reason] = nextStep(state);
         if (step === "error" && mode === "prep-queue")
             throw new Error(`issues[${index}]: ${reason}`);
-        routes.push({ id: row.id, state, step, reason, normal, labelEligible, blocked: row.blocked, blockers: strings(row.open_blockers) ? row.open_blockers : undefined });
+        routes.push({ id: row.id, state, step, reason, normal, labelEligible, blocked, blockers });
     }
     return routes;
 }

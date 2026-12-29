@@ -26,12 +26,14 @@ import {
   captureNoLensServed,
   captureReadFailure,
   specReviewDir,
-  specReviewPinSelftest,
-  specReviewDirSelftest,
+  cmdSpecReviewPin,
+  cmdSpecReviewDir,
   scrub,
   isWellFormedIdentity,
   readCaptureOutcome,
   readServedIdentity,
+  pinCapturePath,
+  servedIdentityPath,
 } from "../plugin/skills/faff/bin/lib/spec-review-pin.js";
 import { detectSpecReviewConvergence } from "../plugin/skills/faff/bin/lib/spec-review-convergence.js";
 
@@ -575,9 +577,410 @@ test("CLI --dir is required for resolve/capture; exactly one of --resolve/--capt
   assert.notEqual(runCli(["spec-review-pin", "--dir", "/x"]).code, 0); // neither resolve nor capture
 });
 
-test("--selftest reports PASS in-process (both commands)", () => {
-  assert.equal(specReviewPinSelftest(), 0);
-  assert.equal(specReviewDirSelftest(), 0);
+// --- Pin helpers and the two command handlers, one test per case ---
+
+function tempFolder(t, prefix) {
+  const d = mkdtempSync(join(tmpdir(), prefix));
+  t.after(() => rmSync(d, { recursive: true, force: true }));
+  return d;
+}
+
+// Calls a command handler in process and returns its exit code with what it printed through console.log.
+function runInProcess(handler, args) {
+  const origLog = console.log;
+  let stdout = "";
+  console.log = (s) => { stdout += String(s) + "\n"; };
+  try { const code = handler(args); return { code, stdout }; }
+  finally { console.log = origLog; }
+}
+
+// pure resolvePinChain
+
+test("resolve unpinned → pinned:false", (t) => {
+  const res = resolvePinChain(CFG, tempFolder(t, "faff-srp-unpinned-"), undefined);
+  assert.equal(res.pinned, false);
+});
+
+test("resolve unpinned → full assembled chain (3)", (t) => {
+  const res = resolvePinChain(CFG, tempFolder(t, "faff-srp-unpinned-"), undefined);
+  assert.ok(Array.isArray(res.chain));
+  assert.equal(res.chain.length, 3);
+});
+
+// Pins the second backend (mB): the resolved chain is [mB, mA, mC].
+function resolveWithSecondBackendPinned(t) {
+  const tmp = tempFolder(t, "faff-srp-pinned-");
+  writeFileSync(join(tmp, "pinned-reviewer.json"), JSON.stringify({ provider: "nvidia", model: "mB", host: "https://b/v1", api_key_env: "KB" }));
+  return resolvePinChain(CFG, tmp, undefined);
+}
+
+test("resolve pinned → pinned:true", (t) => {
+  const res = resolveWithSecondBackendPinned(t);
+  assert.equal(res.pinned, true);
+});
+
+test("resolve pinned → pin FIRST", (t) => {
+  const res = resolveWithSecondBackendPinned(t);
+  assert.equal(res.chain[0].model, "mB");
+});
+
+test("resolve pinned → pin de-duped out of tail", (t) => {
+  const res = resolveWithSecondBackendPinned(t);
+  assert.equal(res.chain.filter((b) => b.model === "mB").length, 1);
+});
+
+test("resolve pinned → tail is the rest (mA, mC), pin-first order", (t) => {
+  const res = resolveWithSecondBackendPinned(t);
+  assert.equal(res.chain.length, 3);
+  assert.equal(res.chain[1].model, "mA");
+  assert.equal(res.chain[2].model, "mC");
+});
+
+function resolveWithMalformedPin(t) {
+  const tmp = tempFolder(t, "faff-srp-badpin-");
+  writeFileSync(join(tmp, "pinned-reviewer.json"), "not json at all");
+  return resolvePinChain(CFG, tmp, undefined);
+}
+
+test("malformed pin → error pin-malformed", (t) => {
+  const res = resolveWithMalformedPin(t);
+  assert.equal(res.error, "pin-malformed");
+});
+
+test("malformed pin → NO chain emitted", (t) => {
+  const res = resolveWithMalformedPin(t);
+  assert.equal(res.chain, undefined);
+});
+
+test("unset adversarial → error unset", () => {
+  assert.equal(resolvePinChain({}, "/nonexistent", undefined).error, "unset");
+});
+
+test("malformed config fallbacks → error malformed", () => {
+  const bad = { adversarial: { provider: "nvidia", model: "m1", host: "https://a/v1", fallbacks: "{not json" } };
+  assert.equal(resolvePinChain(bad, "/nonexistent", undefined).error, "malformed");
+});
+
+// capturePin: round is required, and served-<n>.json is written on every served round
+
+function capturedRound1(t) {
+  const tmp = tempFolder(t, "faff-srp-cap-");
+  const r1 = capturePin(tmp, CFG.adversarial.backends, 0, 1);
+  return { tmp, r1 };
+}
+
+// Round 2 is served by chain[1]; the pin write is idempotent and must not overwrite round 1's pin.
+function capturedRounds1And2(t) {
+  const { tmp } = capturedRound1(t);
+  const r2 = capturePin(tmp, CFG.adversarial.backends, 1, 2);
+  return { tmp, r2 };
+}
+
+test("capture first-write → written:true", (t) => {
+  const { r1 } = capturedRound1(t);
+  assert.equal(r1.written, true);
+});
+
+test("capture wrote chain[0] verbatim", (t) => {
+  const { tmp } = capturedRound1(t);
+  assert.equal(JSON.parse(readFileSync(join(tmp, "pinned-reviewer.json"), "utf8")).model, "mA");
+});
+
+test("capture round 1 → pin-capture.json{captured, round:1}", (t) => {
+  const { tmp } = capturedRound1(t);
+  const c = readCaptureOutcome(tmp);
+  assert.ok(c);
+  assert.equal(c.state, "captured");
+  assert.equal(c.round, 1);
+  assert.equal(c.backend_identity, backendIdentity(CFG.adversarial.backends[0]));
+});
+
+test("capture round 1 → served-1.json records the served identity", (t) => {
+  const { tmp } = capturedRound1(t);
+  const s = readServedIdentity(tmp, 1);
+  assert.ok(s);
+  assert.equal(s.served_identity, backendIdentity(CFG.adversarial.backends[0]));
+});
+
+test("capture idempotent second-write → written:false (no overwrite)", (t) => {
+  const { r2 } = capturedRounds1And2(t);
+  assert.equal(r2.written, false);
+});
+
+test("capture idempotent → pin still chain[0]", (t) => {
+  const { tmp } = capturedRounds1And2(t);
+  assert.equal(JSON.parse(readFileSync(join(tmp, "pinned-reviewer.json"), "utf8")).model, "mA");
+});
+
+test("capture idempotent round >= 2 STILL writes served-<n>.json (the round-2 regression fix)", (t) => {
+  const { tmp } = capturedRounds1And2(t);
+  const s = readServedIdentity(tmp, 2);
+  assert.ok(s);
+  assert.equal(s.served_identity, backendIdentity(CFG.adversarial.backends[1]));
+});
+
+// An out-of-range index, then a chain that is not an array, in one folder.
+function failedCaptures(t) {
+  const tmp = tempFolder(t, "faff-srp-cap-oor-");
+  const outOfRange = capturePin(tmp, CFG.adversarial.backends, 9, 1);
+  const nonArray = capturePin(tmp, "nope", 0, 1);
+  return { tmp, outOfRange, nonArray };
+}
+
+test("capture out-of-range index → error bad-capture", (t) => {
+  const { outOfRange } = failedCaptures(t);
+  assert.equal(outOfRange.error, "bad-capture");
+});
+
+test("capture non-array chain → error bad-capture", (t) => {
+  const { nonArray } = failedCaptures(t);
+  assert.equal(nonArray.error, "bad-capture");
+});
+
+test("capture out-of-range wrote NO pin", (t) => {
+  const { tmp } = failedCaptures(t);
+  assert.equal(existsSync(join(tmp, "pinned-reviewer.json")), false);
+});
+
+test("capture failure → pin-capture.json{failed} written before exit (never silent)", (t) => {
+  const { tmp } = failedCaptures(t);
+  const c = readCaptureOutcome(tmp);
+  assert.ok(c);
+  assert.equal(c.state, "failed");
+  assert.equal(typeof c.reason, "string");
+  assert.ok(c.reason.length > 0);
+});
+
+// captureNoLensServed: a legitimate no-op, distinguishable from a silent non-run.
+
+function noLensRound1(t) {
+  const tmp = tempFolder(t, "faff-srp-none-");
+  const r = captureNoLensServed(tmp, 1);
+  return { tmp, r };
+}
+
+test("no-lens-served → state:skipped-no-lens", (t) => {
+  const { r } = noLensRound1(t);
+  assert.equal(r.state, "skipped-no-lens");
+});
+
+test("no-lens-served → no pin file", (t) => {
+  const { tmp } = noLensRound1(t);
+  assert.equal(existsSync(join(tmp, "pinned-reviewer.json")), false);
+});
+
+test("no-lens-served → no served-1.json", (t) => {
+  const { tmp } = noLensRound1(t);
+  assert.ok(!readServedIdentity(tmp, 1));
+});
+
+test("no-lens-served → pin-capture.json{skipped-no-lens, round:1}", (t) => {
+  const { tmp } = noLensRound1(t);
+  const c = readCaptureOutcome(tmp);
+  assert.ok(c);
+  assert.equal(c.state, "skipped-no-lens");
+  assert.equal(c.round, 1);
+});
+
+test("nothing served → resolve is unpinned", (t) => {
+  const { tmp } = noLensRound1(t);
+  assert.equal(resolvePinChain(CFG, tmp, undefined).pinned, false);
+});
+
+// captureReadFailure: fold beside an established capture; fresh-write otherwise.
+
+function readFailureWithNoPrior(t) {
+  const tmp = tempFolder(t, "faff-srp-readfail-");
+  const fresh = captureReadFailure(tmp, 2, "boom");
+  return { tmp, fresh };
+}
+
+// Round 1 is captured over the first failure, then a second failure folds into the captured marker.
+function readFailureOnCapturedPrior(t) {
+  const { tmp } = readFailureWithNoPrior(t);
+  capturePin(tmp, CFG.adversarial.backends, 0, 1);
+  const before = readCaptureOutcome(tmp);
+  const folded = captureReadFailure(tmp, 3, "x".repeat(500));
+  return { tmp, before, folded };
+}
+
+test("read-failure, no prior → {failed} without marker_preserved", (t) => {
+  const { fresh } = readFailureWithNoPrior(t);
+  assert.equal(fresh.state, "failed");
+  assert.equal(fresh.marker_preserved, undefined);
+});
+
+test("read-failure, no prior → pin-capture.json{failed, round:2, reason}", (t) => {
+  const { tmp } = readFailureWithNoPrior(t);
+  const c = readCaptureOutcome(tmp);
+  assert.ok(c);
+  assert.equal(c.state, "failed");
+  assert.equal(c.round, 2);
+  assert.equal(c.reason, "boom");
+});
+
+test("read-failure on captured prior → marker_preserved", (t) => {
+  const { folded } = readFailureOnCapturedPrior(t);
+  assert.equal(folded.state, "failed");
+  assert.equal(folded.marker_preserved, true);
+});
+
+test("read-failure fold keeps state/round/ts and records last_failure_* (reason bounded)", (t) => {
+  const { tmp, before } = readFailureOnCapturedPrior(t);
+  const c = readCaptureOutcome(tmp);
+  assert.equal(c.state, "captured");
+  assert.equal(c.round, 1);
+  assert.equal(c.ts, before.ts);
+  assert.equal(c.backend_identity, before.backend_identity);
+  assert.equal(c.last_failure_round, 3);
+  assert.equal(c.last_failure_reason.length, 200);
+  assert.equal(typeof c.last_failure_ts, "string");
+});
+
+// scrub / isWellFormedIdentity round-trip + tolerance
+
+test("scrub strips control chars", () => {
+  assert.equal(scrub("a\x00b\x1fc"), "abc");
+});
+
+test("scrub bounds to 200 chars", () => {
+  assert.equal(scrub("x".repeat(500)).length, 200);
+});
+
+test("isWellFormedIdentity accepts a well-formed 3-segment identity", () => {
+  assert.equal(isWellFormedIdentity("openai|mA|https://a/v1"), true);
+});
+
+test("isWellFormedIdentity rejects the degenerate backendIdentity(null) '|'", () => {
+  assert.equal(isWellFormedIdentity(backendIdentity(null)), false);
+});
+
+test("isWellFormedIdentity rejects a torn '||' identity", () => {
+  assert.equal(isWellFormedIdentity("||"), false);
+});
+
+test("isWellFormedIdentity rejects a non-string", () => {
+  assert.equal(isWellFormedIdentity(undefined), false);
+  assert.equal(isWellFormedIdentity(null), false);
+});
+
+test("scrub(backendIdentity()) format round-trip stays well-formed", () => {
+  assert.equal(isWellFormedIdentity(scrub(backendIdentity({ provider: "p", model: "m", host: "h" }))), true);
+});
+
+// readCaptureOutcome / readServedIdentity tolerate absent + malformed
+
+test("readCaptureOutcome absent → null", (t) => {
+  assert.equal(readCaptureOutcome(tempFolder(t, "faff-srp-reader-")), null);
+});
+
+test("readServedIdentity absent → null", (t) => {
+  assert.equal(readServedIdentity(tempFolder(t, "faff-srp-reader-"), 1), null);
+});
+
+test("readCaptureOutcome malformed → null (never throws)", (t) => {
+  const tmp = tempFolder(t, "faff-srp-reader-");
+  writeFileSync(pinCapturePath(tmp), "not json");
+  assert.equal(readCaptureOutcome(tmp), null);
+});
+
+test("readServedIdentity malformed → null (never throws)", (t) => {
+  const tmp = tempFolder(t, "faff-srp-reader-");
+  writeFileSync(pinCapturePath(tmp), "not json");
+  writeFileSync(servedIdentityPath(tmp, 3), "{ broken");
+  assert.equal(readServedIdentity(tmp, 3), null);
+});
+
+// CLI cases: the handler runs in process. Each test replays the self-test's round 1 and round 2 captures in a new folder; the later cases then make their own call.
+
+function cliCaptured(t) {
+  const tmp = tempFolder(t, "faff-srp-cli-");
+  const bj = join(tmp, "backends.json");
+  writeFileSync(bj, JSON.stringify(CFG.adversarial.backends));
+  const cap = runInProcess(cmdSpecReviewPin, ["--capture", "--dir", tmp, "--backends-json", bj, "--winner-index", "0", "--round", "1"]);
+  const capAgain = runInProcess(cmdSpecReviewPin, ["--capture", "--dir", tmp, "--backends-json", bj, "--winner-index", "1", "--round", "2"]);
+  return { tmp, bj, cap, capAgain };
+}
+
+test("CLI capture exit 0", (t) => {
+  const { cap } = cliCaptured(t);
+  assert.equal(cap.code, 0);
+  assert.equal(JSON.parse(cap.stdout).written, true);
+});
+
+test("CLI capture idempotent exit 0 written:false", (t) => {
+  const { capAgain } = cliCaptured(t);
+  assert.equal(capAgain.code, 0);
+  assert.equal(JSON.parse(capAgain.stdout).written, false);
+});
+
+test("CLI capture out-of-range → exit 2", (t) => {
+  const { tmp, bj } = cliCaptured(t);
+  const badIdx = runInProcess(cmdSpecReviewPin, ["--capture", "--dir", join(tmp, "fresh"), "--backends-json", bj, "--winner-index", "9", "--round", "1"]);
+  assert.equal(badIdx.code, 2);
+});
+
+test("CLI capture missing --round → exit 2 (usage error)", (t) => {
+  const { tmp, bj } = cliCaptured(t);
+  const noRound = runInProcess(cmdSpecReviewPin, ["--capture", "--dir", tmp, "--backends-json", bj, "--winner-index", "0"]);
+  assert.equal(noRound.code, 2);
+});
+
+test("CLI --no-lens-served exit 0, state:skipped-no-lens", (t) => {
+  const { tmp } = cliCaptured(t);
+  const noLens = runInProcess(cmdSpecReviewPin, ["--capture", "--dir", join(tmp, "empty"), "--no-lens-served", "--round", "1"]);
+  assert.equal(noLens.code, 0);
+  assert.equal(JSON.parse(noLens.stdout).state, "skipped-no-lens");
+});
+
+test("CLI both --no-lens-served and --winner-index → usage error", (t) => {
+  const { tmp, bj } = cliCaptured(t);
+  const both = runInProcess(cmdSpecReviewPin, ["--capture", "--dir", tmp, "--no-lens-served", "--backends-json", bj, "--winner-index", "0", "--round", "1"]);
+  assert.ok(both.code !== 0);
+});
+
+// specReviewDir and the spec-review-dir handler
+
+test("no run-dir → .faff/spec-review/<issue>", () => {
+  assert.equal(specReviewDir("FAFF-886", null), join(".faff", "spec-review", "FAFF-886"));
+});
+
+test("run-dir set → <run-dir>/<issue>/spec-review", () => {
+  assert.equal(specReviewDir("FAFF-886", "/runs/r1"), join("/runs/r1", "FAFF-886", "spec-review"));
+});
+
+test("uses path.sep, no double slash", () => {
+  assert.ok(!specReviewDir("FAFF-886", null).includes(sep + sep));
+});
+
+// Sets $FAFF_RUN_DIR for one test (or clears it, with undefined) and restores it afterwards.
+function setRunDirEnv(t, value) {
+  const saved = process.env.FAFF_RUN_DIR;
+  t.after(() => {
+    if (saved === undefined) delete process.env.FAFF_RUN_DIR; else process.env.FAFF_RUN_DIR = saved;
+  });
+  if (value === undefined) delete process.env.FAFF_RUN_DIR; else process.env.FAFF_RUN_DIR = value;
+}
+
+test("CLI --run-dir wins over $FAFF_RUN_DIR", (t) => {
+  setRunDirEnv(t, "/env/run");
+  const viaFlag = runInProcess(cmdSpecReviewDir, ["--issue", "FAFF-886", "--run-dir", "/flag/run"]);
+  assert.equal(viaFlag.code, 0);
+  assert.equal(viaFlag.stdout.trim(), join("/flag/run", "FAFF-886", "spec-review"));
+});
+
+test("CLI falls back to $FAFF_RUN_DIR when no flag", (t) => {
+  setRunDirEnv(t, "/env/run");
+  const viaEnv = runInProcess(cmdSpecReviewDir, ["--issue", "FAFF-886"]);
+  assert.equal(viaEnv.code, 0);
+  assert.equal(viaEnv.stdout.trim(), join("/env/run", "FAFF-886", "spec-review"));
+});
+
+test("CLI no run-dir at all → interactive .faff path", (t) => {
+  setRunDirEnv(t, undefined);
+  const noneSet = runInProcess(cmdSpecReviewDir, ["--issue", "FAFF-886"]);
+  assert.equal(noneSet.code, 0);
+  assert.equal(noneSet.stdout.trim(), join(".faff", "spec-review", "FAFF-886"));
 });
 
 // --- Prep scratch directory and swap-reset wiring. ---

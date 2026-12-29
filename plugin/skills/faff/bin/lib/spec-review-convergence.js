@@ -34,7 +34,7 @@
 // so a same-lens objection SWAP (shed two `architectural`, add one different `architectural`)
 // reads as convergence. That is bounded by the self-terminating strict-decrease invariant
 // (the count cannot fall forever) and left as an accepted gap — see FAFF-874's spec, HOW
-// -> Failure modes. This module reuses spec-review-churn.js's `lensSet` / `SPEC_REVIEW_LENSES`
+// -> Failure modes. This module reuses spec-review-churn.js's `lensSet`
 // / `readRoundRecord` (single source of truth for the shared shape; factory -> factory is a
 // legal require edge, ADR-0042).
 // ===========================================================================
@@ -44,7 +44,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { parseArgs, usageError } = require("./argv");
-const { SPEC_REVIEW_LENSES, lensSet, readRoundRecord } = require("./spec-review-churn");
+const { lensSet, readRoundRecord } = require("./spec-review-churn");
 
 // blockerCount(objections) -> number of entries whose `severity == "blocker"`. Defensive
 // against a missing/malformed `objections` field, exactly as lensSet is (an absent or
@@ -153,171 +153,6 @@ function roundFilesInDir(dir) {
   return out;
 }
 
-// ---------------------------------------------------------------------------
-// Fixture cases for the pure comparator — exercised both by --selftest and by
-// test/spec-review-convergence.test.mjs directly.
-// [name, rounds, wantConverging, wantStrictlyDecreasing, wantBlockerFreeLatest, wantNoChurn]
-// ---------------------------------------------------------------------------
-function mkObjs(total, lens, blockers = 0) {
-  const arr = [];
-  for (let i = 0; i < total; i++) arr.push({ lens, severity: i < blockers ? "blocker" : "major" });
-  return arr;
-}
-
-const SPEC_REVIEW_CONVERGENCE_CASES = [
-  [
-    "strictly converging 14→13→8, blocker-free latest, no new lens — converging",
-    [
-      { verdict: "reject-approach", objections: mkObjs(14, "architectural", 2) },
-      { verdict: "reject-approach", objections: mkObjs(13, "architectural", 0) },
-      { verdict: "reject-approach", objections: mkObjs(8, "architectural", 0) },
-    ],
-    true,
-    true,
-    true,
-    true,
-  ],
-  [
-    "flat count 13→13→8 — not strictly decreasing, parks",
-    [
-      { verdict: "reject-approach", objections: mkObjs(13, "architectural", 0) },
-      { verdict: "reject-approach", objections: mkObjs(13, "architectural", 0) },
-      { verdict: "reject-approach", objections: mkObjs(8, "architectural", 0) },
-    ],
-    false,
-    false,
-    true,
-    true,
-  ],
-  [
-    "new lens at a step 14→10 (infosec appears) — churn, parks",
-    [
-      { verdict: "reject-approach", objections: mkObjs(14, "architectural", 0) },
-      { verdict: "reject-approach", objections: mkObjs(9, "architectural", 0).concat(mkObjs(1, "infosec", 0)) },
-    ],
-    false,
-    true,
-    true,
-    false,
-  ],
-  [
-    "strictly decreasing 14→11→8 but a blocker remains in the latest round — parks (holdout)",
-    [
-      { verdict: "reject-approach", objections: mkObjs(14, "architectural", 0) },
-      { verdict: "reject-approach", objections: mkObjs(11, "architectural", 0) },
-      { verdict: "reject-approach", objections: mkObjs(8, "architectural", 1) },
-    ],
-    false,
-    true,
-    false,
-    true,
-  ],
-  [
-    "single round (<2) — defensive converging:false",
-    [{ verdict: "reject-approach", objections: mkObjs(5, "architectural", 0) }],
-    false,
-    false,
-    true,
-    true,
-  ],
-  [
-    "verdict-agnostic: mixed revise/reject-approach, converging on objections alone",
-    [
-      { verdict: "revise", objections: mkObjs(6, "QA", 0) },
-      { verdict: "reject-approach", objections: mkObjs(4, "QA", 0) },
-      { verdict: "revise", objections: mkObjs(2, "QA", 0) },
-    ],
-    true,
-    true,
-    true,
-    true,
-  ],
-];
-
-function specReviewConvergenceSelftest() {
-  let fail = 0;
-  const ok = (name, cond) => { if (!cond) { console.log(`FAIL ${name}`); fail++; } else console.log(`ok   ${name}`); };
-
-  for (const [name, rounds, wantConverging, wantSD, wantBFL, wantNC] of SPEC_REVIEW_CONVERGENCE_CASES) {
-    const res = detectSpecReviewConvergence(rounds);
-    ok(`${name} (converging)`, res.converging === wantConverging);
-    ok(`${name} (strictly_decreasing)`, res.strictly_decreasing === wantSD);
-    ok(`${name} (blocker_free_latest)`, res.blocker_free_latest === wantBFL);
-    ok(`${name} (no_churn)`, res.no_churn === wantNC);
-    ok(`${name} (converging == SD && BFL && NC)`, res.converging === (res.strictly_decreasing && res.blocker_free_latest && res.no_churn));
-  }
-
-  // Derived counts, no schema field: total = objections.length, blocker = severity=="blocker".
-  ok("blockerCount counts only blocker-severity", blockerCount([{ severity: "blocker" }, { severity: "major" }, { severity: "blocker" }]) === 2);
-  ok("blockerCount tolerates non-array", blockerCount(undefined) === 0);
-  ok("objectionCount is the length", objectionCount([{ lens: "QA" }, { lens: "infosec" }]) === 2);
-  ok("SPEC_REVIEW_LENSES reused from spec-review-churn", Array.isArray(SPEC_REVIEW_LENSES) && SPEC_REVIEW_LENSES.includes("architectural"));
-
-  // reason names the first failing condition.
-  ok("reason names not-strictly-decreasing", /not strictly decreasing at step 1/.test(detectSpecReviewConvergence(SPEC_REVIEW_CONVERGENCE_CASES[1][1]).reason));
-  ok("reason names a remaining blocker", /blocker\(s\) remain in the latest round/.test(detectSpecReviewConvergence(SPEC_REVIEW_CONVERGENCE_CASES[3][1]).reason));
-  ok("reason names a new lens", /new objecting lens\(es\) at step 1: infosec/.test(detectSpecReviewConvergence(SPEC_REVIEW_CONVERGENCE_CASES[2][1]).reason));
-
-  // --- File-level behaviour: directory read + numeric ordering, malformed fail-loud,
-  //     unreadable dir degrades to converging:false (fail-safe = park as today) ---
-  const os = require("node:os");
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-spec-review-convergence-"));
-  try {
-    fs.writeFileSync(path.join(tmp, "round-1.json"), JSON.stringify({ verdict: "reject-approach", objections: mkObjs(14, "architectural", 2) }));
-    fs.writeFileSync(path.join(tmp, "round-2.json"), JSON.stringify({ verdict: "reject-approach", objections: mkObjs(13, "architectural", 0) }));
-    fs.writeFileSync(path.join(tmp, "round-3.json"), JSON.stringify({ verdict: "reject-approach", objections: mkObjs(8, "architectural", 0) }));
-
-    // Numeric (not lexical) ordering: add a round-10 that would sort before round-2 lexically.
-    // Keep the trend strictly decreasing so the happy-path assertion below is unaffected only
-    // when we do NOT include it — so exercise ordering separately.
-    ok("roundFilesInDir sorts numerically", (() => {
-      const t2 = fs.mkdtempSync(path.join(os.tmpdir(), "faff-src-order-"));
-      try {
-        for (const n of [1, 2, 10]) fs.writeFileSync(path.join(t2, `round-${n}.json`), "{}");
-        fs.writeFileSync(path.join(t2, "notes.txt"), "ignored");
-        const ns = roundFilesInDir(t2).map((f) => f.n);
-        return JSON.stringify(ns) === JSON.stringify([1, 2, 10]);
-      } finally {
-        fs.rmSync(t2, { recursive: true, force: true });
-      }
-    })());
-
-    const cliOk = runSpecReviewConvergenceForSelftest(["--dir", tmp]);
-    const parsed = JSON.parse(cliOk.stdout);
-    ok("CLI: reads+orders round-<n>.json, exit 0", cliOk.code === 0);
-    ok("CLI: converging true for 14→13→8 blocker-free no-churn", parsed.converging === true && parsed.strictly_decreasing === true && parsed.blocker_free_latest === true && parsed.no_churn === true);
-    ok("CLI: totals in round order", JSON.stringify(parsed.totals) === JSON.stringify([14, 13, 8]));
-
-    // Unreadable spec-review dir — degrade to converging:false, exit 0 (fail-safe = park).
-    const cliMissing = runSpecReviewConvergenceForSelftest(["--dir", path.join(tmp, "does-not-exist")]);
-    ok("CLI: unreadable --dir degrades to converging:false, exit 0", cliMissing.code === 0 && JSON.parse(cliMissing.stdout).converging === false);
-
-    // Malformed round-record JSON — fail-loud (exit 2), never silently coerced.
-    fs.writeFileSync(path.join(tmp, "round-4.json"), "not json at all");
-    const cliBad = runSpecReviewConvergenceForSelftest(["--dir", tmp]);
-    ok("CLI: malformed round record exits 2 (fail-loud)", cliBad.code === 2);
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (spec-review-convergence resolver, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-// In-process harness for the selftest's CLI-shaped assertions — captures stdout + the
-// handler's return code without spawning a subprocess (mirrors spec-review-churn.js).
-function runSpecReviewConvergenceForSelftest(args) {
-  const origLog = console.log;
-  let stdout = "";
-  console.log = (s) => { stdout += String(s) + "\n"; };
-  try {
-    const code = cmdSpecReviewConvergence(args);
-    return { code, stdout };
-  } finally {
-    console.log = origLog;
-  }
-}
-
 // `faff spec-review-convergence --dir <spec-review-dir> [--window-start N]` — reads every
 // round-<n>.json in the directory, orders them by <n>, computes a SpecReviewConvergenceResult,
 // prints it as JSON to stdout, exit 0. A missing/unreadable directory DEGRADES to
@@ -333,11 +168,10 @@ function runSpecReviewConvergenceForSelftest(args) {
 // must be an integer `>= 1` (else usage error exit 2); an `N` past the max round leaves fewer
 // than two records in window, so detectSpecReviewConvergence returns `converging:false` with
 // its existing "need >=2 rounds" reason — a park, the fail-safe direction.
-const SPEC_REVIEW_CONVERGENCE_SPEC = { flags: { "--selftest": { arity: 0 }, "--dir": { arity: 1 }, "--window-start": { arity: 1 } } };
+const SPEC_REVIEW_CONVERGENCE_SPEC = { flags: { "--dir": { arity: 1 }, "--window-start": { arity: 1 } } };
 const SPEC_REVIEW_CONVERGENCE_USAGE = "usage: faff spec-review-convergence --dir <spec-review-dir> [--window-start N]";
 
 function cmdSpecReviewConvergence(args) {
-  if (args.includes("--selftest")) return specReviewConvergenceSelftest();
   const { values, errors } = parseArgs(args, SPEC_REVIEW_CONVERGENCE_SPEC);
   if (errors.length) return usageError(errors, SPEC_REVIEW_CONVERGENCE_USAGE);
   if (values["--dir"] == null) {
@@ -396,11 +230,9 @@ function cmdSpecReviewConvergence(args) {
 }
 
 module.exports = {
-  SPEC_REVIEW_CONVERGENCE_CASES,
   cmdSpecReviewConvergence,
   detectSpecReviewConvergence,
   blockerCount,
   objectionCount,
   roundFilesInDir,
-  specReviewConvergenceSelftest,
 };

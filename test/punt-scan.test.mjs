@@ -427,7 +427,7 @@ for (const [name, spec, checks] of PUNT_SCAN_CASES) {
     const result = puntScan(spec);
     const keys = extractOutOfScopeItemKeys(spec);
     // Structural invariant every row must hold.
-    assert.equal(result.eligible_count + result.blocking_open_count, result.punts.length);
+    assert.ok(result.eligible_count + result.blocking_open_count === result.punts.length);
     checks(result, keys);
   });
 }

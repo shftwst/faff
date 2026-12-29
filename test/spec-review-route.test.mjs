@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCli } from "./helpers/run-cli.mjs";
-import { routeRejectApproach, specReviewSelftest } from "../plugin/skills/faff/bin/lib/spec-review.js";
+import { routeRejectApproach } from "../plugin/skills/faff/bin/lib/spec-review.js";
 
 const o = (lens, severity, extra = {}) => ({ lens, severity, ...extra });
 const rv = (objections, extra = {}) => ({ verdict: "reject-approach", objections, ...extra });
@@ -105,10 +105,6 @@ test("routeRejectApproach errors on every malformed or non-reject-approach input
     assert.equal(r.route, undefined);
   }
   assert.match(routeRejectApproach({ verdict: "revise", objections: [] }).error, /reject-approach/);
-});
-
-test("specReviewSelftest() still returns 0", () => {
-  assert.equal(specReviewSelftest(), 0);
 });
 
 // --- CLI wiring ---

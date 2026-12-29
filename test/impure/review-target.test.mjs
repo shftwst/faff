@@ -205,12 +205,6 @@ test("review-target: --resolve and --guard together is a usage error", () => {
   assert.equal(code, 2);
 });
 
-test("review-target --selftest passes its pure formatTarget table", () => {
-  const { stdout, code } = runCli(["review-target", "--selftest"]);
-  assert.equal(code, 0, stdout);
-  assert.match(stdout, /RESULT: PASS/);
-});
-
 // AC4's "integration check that the resolved target is non-empty for an admitted issue" — the
 // build-lane invariant's own testable half (the dispatch-prompt text itself is asserted by
 // review — this proves the resolver it points at actually produces a usable target).

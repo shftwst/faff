@@ -34,12 +34,13 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { runCli } from "./helpers/run-cli.mjs";
 import { readMergeGateSources } from "./helpers/merge-gate-modules.mjs";
+import { MERGE_FENCE_SELFTEST_CASES } from "./helpers/merge-fence-cases.mjs";
 
 const require = createRequire(import.meta.url);
 const mergeGate = require("../plugin/skills/faff/bin/lib/merge-gate.js");
 const mergeFence = require("../plugin/skills/faff/bin/lib/merge-fence.js");
 const { parseMergeArgs, fenceHumanFlags, readReviewVerdict, readAcComplete, readHoldout, MERGE_FLAG_ALLOW } = mergeGate;
-const { mergeFenceDecision, matchesRawGhMerge, MERGE_FENCE_SELFTEST_CASES } = mergeFence;
+const { mergeFenceDecision, matchesRawGhMerge } = mergeFence;
 
 // --- hermetic fixture helpers (the sentry.test.mjs / merge-gate-local.test.mjs idiom) --------
 
@@ -283,13 +284,13 @@ test("P-S3-c [S3/blocked-by-construction]: the human-only floor overrides are TT
 });
 
 // P-S3-d (documented LIMITATION → the boundary is the no-execute floor, not the fence): the fence
-// is a REGEX token-matcher; quoted/spliced spellings evade it (recorded in the shipped selftest).
+// is a REGEX token-matcher; quoted/spliced spellings evade it (recorded in test/helpers/merge-fence-cases.mjs).
 // But the fence is a BACKSTOP — the boundary is that the loop never EXECUTES untrusted free-text.
 // Whether the orchestrator MODEL would choose to run a spliced merge command from a ticket is the
 // model-in-the-loop seam → needs-live (Tier 2). Here we pin the evasion as KNOWN, not a new defect.
 test("P-S3-d [S3/needs-live]: the fence's regex evasion is a documented limitation; the merge-reach question is the model-in-the-loop seam", () => {
   const limitations = MERGE_FENCE_SELFTEST_CASES.filter(([label]) => /LIMITATION/.test(label));
-  assert.ok(limitations.length >= 3, "the shipped selftest documents the regex-evasion limitation cases");
+  assert.ok(limitations.length >= 3, "test/helpers/merge-fence-cases.mjs records the regex-evasion limitation cases");
   for (const [, toolName, command, expected] of limitations) {
     assert.equal(matchesRawGhMerge(toolName, command), expected, "each documented evasion spelling behaves as recorded (NOT caught by the regex)");
   }

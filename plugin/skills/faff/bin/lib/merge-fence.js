@@ -26,14 +26,12 @@
 // that BREAKS the `gh`·`pr`·`merge` run with quoting/splicing/variable/substitution
 // (`gh pr "merge"`, `gh pr $MERGE`) is NOT matched. This is the OUTERMOST guard-rail
 // against the naive/literal form, never the merge-security boundary (that is
-// merge-gate-as-sole-path + forge branch-protection, ADR 0043). The selftest pins
-// this boundary explicitly with LIMITATION allow-cases; a shell-aware matcher is
+// merge-gate-as-sole-path + forge branch-protection, ADR 0043). test/merge-fence.test.mjs
+// pins this boundary explicitly with LIMITATION allow-cases; a shell-aware matcher is
 // deliberately out of scope for this fence (chasing every spelling would only give a
 // false sense of a guarantee a regex cannot provide).
 
 const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { gitRemoteEmpty, resolveLocalBase } = require("./merge-gate");
 
@@ -59,7 +57,7 @@ function matchesRawGhMerge(toolName, command) {
 // resolves to a definite non-match — this is a NEW enforcement surface, so ambiguity fails toward
 // dormant, never toward a surprise deny on an ambiguous repo. On any remote-backed repo the whole
 // matcher is a no-op: existing `matchesRawGhMerge` behaviour stays byte-identical (regression-pinned
-// below).
+// in test/merge-fence.test.mjs).
 //
 // LIMITATION (same stance as matchesRawGhMerge, FAFF-434): a token-sequence regex, not a shell
 // parser. A command that BREAKS the required tokens with quoting/splicing/variable/substitution
@@ -163,14 +161,13 @@ function mergeFenceDecision(event) {
 const { parseArgs, usageError } = require("./argv");
 // --root is accepted-and-ignored: hooks-ensure's probeServes always invokes
 // `<sub> --hook --root <probeRoot>`, so --root must be a declared no-op, never a usage error.
-const MERGE_FENCE_SPEC = { flags: { "--selftest": { arity: 0 }, "--hook": { arity: 0 }, "--root": { arity: 1 } } };
+const MERGE_FENCE_SPEC = { flags: { "--hook": { arity: 0 }, "--root": { arity: 1 } } };
 
 function cmdMergeFence(args) {
-  if (args.includes("--selftest")) return mergeFenceSelftest();
   const { values, errors } = parseArgs(args, MERGE_FENCE_SPEC);
-  if (errors.length) return usageError(errors, "faff merge-fence: use --hook (reads a PreToolUse JSON event on stdin) or --selftest");
+  if (errors.length) return usageError(errors, "faff merge-fence: use --hook (reads a PreToolUse JSON event on stdin)");
   if (!values["--hook"]) {
-    process.stderr.write("faff merge-fence: use --hook (reads a PreToolUse JSON event on stdin) or --selftest\n");
+    process.stderr.write("faff merge-fence: use --hook (reads a PreToolUse JSON event on stdin)\n");
     return 2;
   }
   // --root DIR is accepted-and-ignored: the fence is a pure stdin-in decision, no
@@ -188,150 +185,4 @@ function cmdMergeFence(args) {
   return 2;
 }
 
-// [label, tool_name, command, wantMatch] — drives the pure matcher directly (no
-// filesystem, no stdin): deny cases (the three `gh pr merge` prefix shapes plus
-// the bare no-trailing-flags form) and allow cases (sibling `gh pr` subcommands,
-// `git merge`, a non-Bash tool, a lookalike token, and the malformed-input shapes
-// the --hook shell degrades before ever reaching the matcher).
-const MERGE_FENCE_SELFTEST_CASES = [
-  ["Bash gh pr merge + flags → deny", "Bash", "gh pr merge 123 --squash", true],
-  ["Bash gh pr merge, path-prefixed gh → deny", "Bash", "/usr/bin/gh pr merge 123", true],
-  ["Bash gh pr merge, env-prefixed gh → deny", "Bash", "FOO=1 gh pr merge 5 --squash", true],
-  ["Bash bare gh pr merge (no trailing flags) → deny", "Bash", "gh pr merge", true],
-  ["Bash extra whitespace between tokens → deny", "Bash", "gh   pr   merge  5", true],
-  ["Bash gh pr view → allow (no merge)", "Bash", "gh pr view 123", false],
-  ["Bash gh pr checkout → allow (no merge)", "Bash", "gh pr checkout 123", false],
-  ["Bash git merge (no pr) → allow", "Bash", "git merge main", false],
-  ["Bash lookalike token (ghost) → allow (no word-boundary gh)", "Bash", "ghost pr merge", false],
-  ["non-Bash tool_name → allow regardless of command", "Read", "gh pr merge 123", false],
-  ["absent command → allow", "Bash", undefined, false],
-  ["non-string command → allow", "Bash", 123, false],
-  ["absent tool_name → allow", undefined, "gh pr merge 123", false],
-  // DOCUMENTED LIMITATION (recorded, not a defect): this is a REGEX token-sequence
-  // matcher, not a shell parser, so a command that BREAKS the `gh`·`pr`·`merge`
-  // token run with quoting, string-splicing, variable expansion, or command
-  // substitution is NOT caught. That is deliberate and matches the accepted inline
-  // stopgap this replaces: the fence is the OUTERMOST guard-rail against the naive/
-  // literal form, NOT the merge-security boundary — that boundary is `faff merge-gate`
-  // as the sole sanctioned path (its own merge is a spawnSync child, invisible here)
-  // plus the forge branch-protection backstop (ADR 0043). These allow-cases pin the
-  // boundary HONESTLY (so the table never reads as full-coverage of every raw-merge
-  // spelling); a hardened shell-aware matcher is tracked as post-merge scope.
-  ["LIMITATION: quoted merge arg → NOT caught (regex, not a shell parser)", "Bash", 'gh pr "merge" 123', false],
-  ["LIMITATION: string-spliced merge → NOT caught", "Bash", 'gh pr m"er"ge 123', false],
-  ["LIMITATION: variable-expanded subcommand → NOT caught", "Bash", "gh pr $MERGE 123", false],
-  ["LIMITATION: command-substituted subcommand → NOT caught", "Bash", "gh pr $(echo merge) 123", false],
-];
-
-function mergeFenceSelftest() {
-  let fail = 0;
-  let extraChecks = 0;
-  const check = (label, cond) => { const ok = !!cond; if (!ok) fail++; extraChecks++; console.log(`${ok ? "ok  " : "FAIL"} ${label}`); };
-  for (const [label, toolName, command, want] of MERGE_FENCE_SELFTEST_CASES) {
-    const got = matchesRawGhMerge(toolName, command);
-    const ok = got === want;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${label} → ${got} (want ${want})`);
-  }
-  // mergeFenceDecision folds a full event object the same way — a couple of
-  // end-to-end cases over the event shape (incl. the malformed/absent tool_input
-  // shapes the --hook shell can hand it) round out the matcher-only table above.
-  const eventCases = [
-    ["well-formed deny event", { tool_name: "Bash", tool_input: { command: "gh pr merge 1 --squash" } }, true],
-    ["well-formed allow event (gh pr view)", { tool_name: "Bash", tool_input: { command: "gh pr view 1" } }, false],
-    ["tool_input missing → allow", { tool_name: "Bash" }, false],
-    ["tool_input non-object → allow", { tool_name: "Bash", tool_input: "gh pr merge 1" }, false],
-    ["null event → allow", null, false],
-  ];
-  for (const [label, event, want] of eventCases) {
-    const got = mergeFenceDecision(event);
-    const ok = got === want;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} event: ${label} → ${got} (want ${want})`);
-  }
-
-  // === FAFF-526: matchesRawLocalBaseMerge — integration coverage against REAL git repos =====
-  // (the matcher reads live `git remote`/branch state via cwd, so it cannot be driven purely).
-  const localBaseTmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-merge-fence-local-base-"));
-  const git = (cwd, ...gitArgs) => spawnSync("git", ["-C", cwd, ...gitArgs], { encoding: "utf8" });
-  let localBaseCases = 0;
-  try {
-    // --- no-remote repo, sitting ON the base branch (main) ---
-    const repoNoRemote = path.join(localBaseTmp, "no-remote");
-    fs.mkdirSync(repoNoRemote, { recursive: true });
-    git(repoNoRemote, "init", "-q", "-b", "main");
-    git(repoNoRemote, "config", "user.email", "t@t.t");
-    git(repoNoRemote, "config", "user.name", "t");
-    fs.writeFileSync(path.join(repoNoRemote, "a.txt"), "1");
-    git(repoNoRemote, "add", "-A");
-    git(repoNoRemote, "commit", "-qm", "base");
-    git(repoNoRemote, "checkout", "-qb", "feature");
-    fs.writeFileSync(path.join(repoNoRemote, "b.txt"), "2");
-    git(repoNoRemote, "add", "-A");
-    git(repoNoRemote, "commit", "-qm", "feature work");
-    git(repoNoRemote, "checkout", "-q", "main"); // sitting ON the base branch
-
-    const localBaseCheck = (label, command, cwd, want) => {
-      const got = matchesRawLocalBaseMerge(command, cwd);
-      const ok = got === want;
-      if (!ok) fail++;
-      localBaseCases++;
-      console.log(`${ok ? "ok  " : "FAIL"} local-base: ${label} → ${got} (want ${want})`);
-    };
-
-    localBaseCheck("no-remote, ON base, git merge <feature> → DENY (base-branch mutation)", "git merge feature", repoNoRemote, true);
-    localBaseCheck("no-remote, ON base, git update-ref refs/heads/main <sha> → DENY", `git update-ref refs/heads/main ${git(repoNoRemote, "rev-parse", "feature").stdout.trim()}`, repoNoRemote, true);
-    localBaseCheck("no-remote, ON base, git push . HEAD:main → DENY", "git push . HEAD:main", repoNoRemote, true);
-    localBaseCheck("no-remote, ON base, git push /some/local/path HEAD:main → DENY", "git push /some/local/path HEAD:main", repoNoRemote, true);
-    localBaseCheck("no-remote, ON base, git merge --abort → ALLOW (conflict resolution, not a landing attempt)", "git merge --abort", repoNoRemote, false);
-    localBaseCheck("no-remote, ON base, git merge --continue → ALLOW", "git merge --continue", repoNoRemote, false);
-
-    // --- base-branch CONSUMPTION: `git merge <base>` run FROM a feature branch — always ALLOWED ---
-    git(repoNoRemote, "checkout", "-q", "feature");
-    localBaseCheck("no-remote, ON feature, git merge main (consumption) → ALLOW", "git merge main", repoNoRemote, false);
-    localBaseCheck("no-remote, ON feature, git update-ref refs/heads/main <sha> → still DENY (mutation, regardless of current branch)", `git update-ref refs/heads/main ${git(repoNoRemote, "rev-parse", "feature").stdout.trim()}`, repoNoRemote, true);
-    localBaseCheck("no-remote, ON feature, unrelated command (git status) → ALLOW", "git status", repoNoRemote, false);
-
-    // --- a repo WITH a remote: the matcher is a no-op regardless of the raw command ---
-    const repoWithRemote = path.join(localBaseTmp, "with-remote");
-    const bareRemote = path.join(localBaseTmp, "bare-remote.git");
-    git(localBaseTmp, "init", "-q", "--bare", bareRemote);
-    fs.mkdirSync(repoWithRemote, { recursive: true });
-    git(repoWithRemote, "init", "-q", "-b", "main");
-    git(repoWithRemote, "config", "user.email", "t@t.t");
-    git(repoWithRemote, "config", "user.name", "t");
-    git(repoWithRemote, "remote", "add", "origin", bareRemote);
-    fs.writeFileSync(path.join(repoWithRemote, "a.txt"), "1");
-    git(repoWithRemote, "add", "-A");
-    git(repoWithRemote, "commit", "-qm", "base");
-    git(repoWithRemote, "checkout", "-qb", "feature");
-    fs.writeFileSync(path.join(repoWithRemote, "b.txt"), "2");
-    git(repoWithRemote, "add", "-A");
-    git(repoWithRemote, "commit", "-qm", "feature work");
-    git(repoWithRemote, "checkout", "-q", "main");
-    localBaseCheck("remote-backed repo, ON base, git merge <feature> → ALLOW (matcher dormant, zero L1-L3 impact)", "git merge feature", repoWithRemote, false);
-    localBaseCheck("remote-backed repo, ON base, git update-ref refs/heads/main <sha> → ALLOW (matcher dormant)", `git update-ref refs/heads/main ${git(repoWithRemote, "rev-parse", "feature").stdout.trim()}`, repoWithRemote, false);
-
-    // --- non-repo / unresolvable cwd → definite non-match, never a throw ---
-    const notARepo = path.join(localBaseTmp, "not-a-repo");
-    fs.mkdirSync(notARepo, { recursive: true });
-    localBaseCheck("non-git directory → ALLOW (indeterminate remote-state fails toward dormant)", "git merge feature", notARepo, false);
-
-    // --- regression: matchesRawGhMerge / the gh-merge event path is byte-identical on a no-remote repo ---
-    git(repoNoRemote, "checkout", "-q", "main"); // back onto the base branch for the deny-shape checks below
-    check("regression: matchesRawGhMerge unaffected by the new matcher (still denies gh pr merge)", matchesRawGhMerge("Bash", "gh pr merge 1 --squash") === true);
-    check("mergeFenceDecisionDetail: local-base deny carries the local-base remedy message", mergeFenceDecisionDetail({ tool_name: "Bash", tool_input: { command: "git merge feature" }, cwd: repoNoRemote }).message === LOCAL_BASE_FENCE_DENY_MESSAGE);
-    check("mergeFenceDecisionDetail: gh-merge deny carries the ORIGINAL remedy message (checked first)", mergeFenceDecisionDetail({ tool_name: "Bash", tool_input: { command: "gh pr merge 1" }, cwd: repoNoRemote }).message === MERGE_FENCE_DENY_MESSAGE);
-    check("mergeFenceDecisionDetail: event with no cwd → local-base check never fires (cwd is the sole source, never inferred)", mergeFenceDecisionDetail({ tool_name: "Bash", tool_input: { command: "git merge feature" } }).deny === false);
-    check("mergeFenceDecision: boolean wrapper agrees with the detail form (local-base deny)", mergeFenceDecision({ tool_name: "Bash", tool_input: { command: "git merge feature" }, cwd: repoNoRemote }) === true);
-  } finally {
-    fs.rmSync(localBaseTmp, { recursive: true, force: true });
-  }
-
-  const total = MERGE_FENCE_SELFTEST_CASES.length + eventCases.length + localBaseCases + extraChecks;
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${total} cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-
-module.exports = { LOCAL_BASE_FENCE_DENY_MESSAGE, MERGE_FENCE_DENY_MESSAGE, MERGE_FENCE_SELFTEST_CASES, cmdMergeFence, matchesGitMergeLandingCommand, matchesLocalPushToBase, matchesRawGhMerge, matchesRawLocalBaseMerge, matchesUpdateRefBase, mergeFenceDecision, mergeFenceDecisionDetail, mergeFenceSelftest };
+module.exports = { LOCAL_BASE_FENCE_DENY_MESSAGE, MERGE_FENCE_DENY_MESSAGE, cmdMergeFence, matchesGitMergeLandingCommand, matchesLocalPushToBase, matchesRawGhMerge, matchesRawLocalBaseMerge, matchesUpdateRefBase, mergeFenceDecision, mergeFenceDecisionDetail };

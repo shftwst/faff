@@ -4,7 +4,7 @@
 // (the single authoritative literal source) — it carries no second copy of the 1/3/5/10 map.
 //
 // Covers: the re-exported resolver (all four appetites + case-insensitivity + fail-loud), the CLI
-// subcommand (stdout/exit-code contract, --selftest), and the drift guard — faff-prep/SKILL.md's
+// subcommand (stdout/exit-code contract), and the drift guard — faff-prep/SKILL.md's
 // Loop cap paragraph must NAME the resolver, never carry a bare hardcoded loop-cap integer.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,7 +15,6 @@ import { runCli } from "./helpers/run-cli.mjs";
 import {
   APPETITE_CAP,
   resolveReviewIterationCap,
-  specReviewIterationCapSelftest,
 } from "../plugin/skills/faff/bin/lib/spec-review-iteration-cap.js";
 import { APPETITE_CAP as SOURCE_APPETITE_CAP } from "../plugin/skills/faff/bin/lib/review-iteration-cap.js";
 
@@ -45,8 +44,49 @@ test("unrecognised/absent appetite fails loud, names the legal set", () => {
   assert.match(absent.error, /low \| medium \| high \| full/);
 });
 
-test("in-process selftest passes", () => {
-  assert.equal(specReviewIterationCapSelftest(), 0);
+// --- the re-export, case by case: the same 1/3/5/10 table and the same fail-loud shape must
+// reach through this module, which carries no cap literals of its own ---
+
+const SPEC_REVIEW_ITERATION_CAP_CASES = [
+  ["low", 1],
+  ["medium", 3],
+  ["high", 5],
+  ["full", 10],
+  ["HIGH", 5], // case-insensitive
+];
+
+for (const [appetite, want] of SPEC_REVIEW_ITERATION_CAP_CASES) {
+  test(`appetite=${appetite} → cap ${want}`, () => {
+    const res = resolveReviewIterationCap(appetite);
+    assert.equal(res.cap, want);
+  });
+}
+
+test("APPETITE_CAP is the re-exported single-source map", () => {
+  assert.equal(APPETITE_CAP.low, 1);
+  assert.equal(APPETITE_CAP.medium, 3);
+  assert.equal(APPETITE_CAP.high, 5);
+  assert.equal(APPETITE_CAP.full, 10);
+});
+
+test("unrecognised appetite fails loud", () => {
+  const bad = resolveReviewIterationCap("bogus");
+  assert.ok(bad.error);
+});
+
+test("unrecognised appetite names the legal set", () => {
+  const bad = resolveReviewIterationCap("bogus");
+  assert.ok(bad.error.includes("low | medium | high | full"));
+});
+
+test("absent appetite fails loud", () => {
+  const absent = resolveReviewIterationCap(undefined);
+  assert.ok(absent.error);
+});
+
+test("absent appetite names the legal set", () => {
+  const absent = resolveReviewIterationCap(undefined);
+  assert.ok(absent.error.includes("low | medium | high | full"));
 });
 
 test("faff spec-review-iteration-cap --appetite <x> prints the cap on stdout, exit 0", () => {
@@ -69,12 +109,6 @@ test("faff spec-review-iteration-cap: absent --appetite exits 2, names the legal
   assert.equal(r.code, 2);
   assert.equal(r.stdout.trim(), "");
   assert.match(r.stderr, /low \| medium \| high \| full/);
-});
-
-test("faff spec-review-iteration-cap --selftest exits 0 and reports PASS", () => {
-  const r = runCli(["spec-review-iteration-cap", "--selftest"]);
-  assert.equal(r.code, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /RESULT: PASS/);
 });
 
 // --- Drift guard: faff-prep names the resolver, never a bare hardcoded loop-cap integer -----

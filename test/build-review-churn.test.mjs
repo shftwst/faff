@@ -1,6 +1,6 @@
 // FAFF-996 — build-review-churn: detect a thrashing build-review dialogue loop. Sibling of
 // test/spec-review-churn.test.mjs, ported to the finding-identity comparator: covers the pure
-// comparator (all fixture cases), the CLI subcommand (stdout/exit-code contract, --selftest),
+// comparator (all fixture cases), the CLI subcommand (stdout/exit-code contract),
 // and the missing-vs-malformed --prev/--curr split.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,11 +8,11 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCli } from "./helpers/run-cli.mjs";
+import { BUILD_REVIEW_CHURN_CASES } from "./helpers/build-review-churn-cases.mjs";
 import {
-  BUILD_REVIEW_CHURN_CASES,
+  cmdBuildReviewChurn,
   computeChurn,
   standingCriticalIds,
-  buildReviewChurnSelftest,
 } from "../plugin/skills/faff/bin/lib/build-review-churn.js";
 
 // --- Pure comparator: every fixture case ------------------------------------------------
@@ -63,10 +63,68 @@ test("standingCriticalIds: dedupes, sorts, tolerates malformed input, ignores no
   assert.deepEqual(standingCriticalIds([{ notFinding: 1 }, null, { finding_id: "a", severity: "major" }, { finding_id: "b", severity: "critical" }]), ["b"]);
 });
 
-// --- in-process selftest ------------------------------------------------------------------
+// --- Comparator table: one test per row and field -----------------------------------------
 
-test("in-process selftest passes", () => {
-  assert.equal(buildReviewChurnSelftest(), 0);
+for (const [name, prev, curr, prevRoundNumber, wantChurn, wantNewIds] of BUILD_REVIEW_CHURN_CASES) {
+  const label = name.replace(" \u2014 ", "; ");
+
+  test(`${label} (churn)`, () => {
+    assert.equal(computeChurn(prev, curr, prevRoundNumber).churn, wantChurn);
+  });
+
+  test(`${label} (new_critical_ids)`, () => {
+    assert.deepEqual(computeChurn(prev, curr, prevRoundNumber).new_critical_ids, wantNewIds);
+  });
+}
+
+// --- standingCriticalIds: non-array input, a garbage entry, repeated ids -------------------
+
+test("standingCriticalIds tolerates non-array findings", () => {
+  assert.deepEqual(standingCriticalIds(undefined), []);
+});
+
+test("standingCriticalIds tolerates a garbage entry", () => {
+  assert.deepEqual(standingCriticalIds([{ notFinding: 1 }, { finding_id: "a.js::x", severity: "critical" }]), ["a.js::x"]);
+});
+
+test("standingCriticalIds dedupes + sorts", () => {
+  assert.deepEqual(
+    standingCriticalIds([{ finding_id: "b.js::y", severity: "critical" }, { finding_id: "a.js::x", severity: "critical" }, { finding_id: "b.js::y", severity: "critical" }]),
+    ["a.js::x", "b.js::y"],
+  );
+});
+
+// --- cmdBuildReviewChurn called in-process ------------------------------------------------
+
+function runInProcess(args) {
+  const origLog = console.log;
+  let stdout = "";
+  console.log = (s) => { stdout += String(s) + "\n"; };
+  try {
+    const code = cmdBuildReviewChurn(args);
+    return { code, stdout };
+  } finally {
+    console.log = origLog;
+  }
+}
+
+test("CLI: missing --prev exits 0, degrades to churn:false", (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), "faff-build-review-churn-"));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const currPath = join(tmp, "round-2.json");
+  writeFileSync(currPath, JSON.stringify({ signal: "needs-human", findings: [{ finding_id: "a.js::x", severity: "critical" }] }));
+  const r = runInProcess(["--prev", join(tmp, "round-1.json"), "--curr", currPath]);
+  assert.equal(r.code, 0);
+  assert.equal(JSON.parse(r.stdout).churn, false);
+});
+
+test("CLI: malformed --curr exits 2 (fail-loud)", (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), "faff-build-review-churn-"));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const badCurrPath = join(tmp, "round-2-bad.json");
+  writeFileSync(badCurrPath, "not json at all");
+  const r = runInProcess(["--prev", join(tmp, "round-1.json"), "--curr", badCurrPath]);
+  assert.equal(r.code, 2);
 });
 
 // --- CLI subcommand -------------------------------------------------------------------------
@@ -138,12 +196,6 @@ test("faff build-review-churn: missing both flags exits 2, usage on stderr", () 
   const r = runCli(["build-review-churn"]);
   assert.equal(r.code, 2);
   assert.match(r.stderr, /usage: faff build-review-churn/);
-});
-
-test("faff build-review-churn --selftest exits 0 and reports PASS", () => {
-  const r = runCli(["build-review-churn", "--selftest"]);
-  assert.equal(r.code, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /RESULT: PASS/);
 });
 
 // --- FAFF-1266: ids come from title + location (finding-id.js) ----------------------------------

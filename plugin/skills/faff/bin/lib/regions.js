@@ -360,7 +360,7 @@ const REGION_MAP = {
   "judge-history": "factory",
   "merge-fence": "factory",
   // FAFF-491: the self-backgrounded-gate PreToolUse fence — same family as merge-fence
-  // (a pure matcher + --hook stdin shell + --selftest), factory for the identical reason.
+  // (a pure matcher + --hook stdin shell), factory for the identical reason.
   "background-fence": "factory",
   "validate-adapters": "factory",
   "labels": "factory",
@@ -729,7 +729,7 @@ const REGION_SELFTEST_ARGV = {
   // --selftest fixtures (collectObjections) plus test/judge-trail.test.mjs's full mint ->
   // read git round trip; no separate standalone selftest (non-fatal for factory).
   "judge-history": null,
-  "merge-fence": ["merge-fence", "--selftest"],
+  "merge-fence": null,
   "background-fence": null,
   "validate-adapters": null,
   "labels": null,
@@ -797,7 +797,7 @@ const REGION_SELFTEST_ARGV = {
   "worktree-heal": null,
   "worktree-prune": null,
   "worktree-root": ["worktree-root", "--selftest"],
-  "review-target": ["review-target", "--selftest"],
+  "review-target": null,
   "stage-guard": null,
   "lint-refs": ["lint-refs", "--selftest"],
   "lint-cli-doc": ["lint-cli-doc", "--selftest"],
@@ -837,34 +837,34 @@ const REGION_SELFTEST_ARGV = {
   "evidence-readiness": ["evidence-readiness", "--selftest"],
   "landing-comment": ["landing-comment", "--selftest"],
   "adversarial-backends": ["adversarial-backends", "--selftest"],
-  "review-iteration-cap": ["review-iteration-cap", "--selftest"],
-  "review-fixture-paths": ["review-fixture-paths", "--selftest"],
+  "review-iteration-cap": null,
+  "review-fixture-paths": null,
   "backends": ["backends", "--selftest"],
-  "spec-review-churn": ["spec-review-churn", "--selftest"],
-  "spec-review": ["spec-review", "--selftest"],
-  "spec-review-convergence": ["spec-review-convergence", "--selftest"],
-  "spec-review-pin": ["spec-review-pin", "--selftest"],
+  "spec-review-churn": null,
+  "spec-review": null,
+  "spec-review-convergence": null,
+  "spec-review-pin": null,
   "prep-context": null,
   "build-queue-partition": null,
   "planning-graph": null,
-  "spec-review-dir": ["spec-review-dir", "--selftest"],
+  "spec-review-dir": null,
   "spec-review-reputation": ["spec-review-reputation", "--selftest"],
-  "spec-review-window": ["spec-review-window", "--selftest"],
-  "spec-review-iteration-cap": ["spec-review-iteration-cap", "--selftest"],
+  "spec-review-window": null,
+  "spec-review-iteration-cap": null,
   // spec-judge-evidence has no standalone --selftest (its shelling seam is exercised by
   // test/spec-judge-evidence.test.mjs, declared in lint-cli-coverage's TEST_FILE_COVERAGE).
   "spec-judge-evidence": null,
   // spec-judge-accept-bar has no standalone --selftest either — its coercion + fail-closed
   // seam is exercised by test/spec-judge-accept-bar.test.mjs (lint-cli-coverage TEST_FILE_COVERAGE).
   "spec-judge-accept-bar": null,
-  "build-review-churn": ["build-review-churn", "--selftest"],
+  "build-review-churn": null,
   "build-review-round": null,
   "build-review-convergence": ["build-review-convergence", "--selftest"],
   // build-judge-evidence has no standalone --selftest (--assemble/--admit only; its dispatch
   // loop + admit roll-up are exercised through the real CLI entrypoint by
   // test/build-judge-evidence.test.mjs, declared in lint-cli-coverage's TEST_FILE_COVERAGE).
   "build-judge-evidence": null,
-  "review-prior": ["review-prior", "--selftest"],
+  "review-prior": null,
   "resume-store": ["resume-store", "--selftest"],
   "tier": ["tier", "--selftest"],
   "dispatch": ["dispatch", "--selftest"],

@@ -90,11 +90,10 @@ function readWorkingTreeConfig(root) {
   }
 }
 
-const REVIEW_FIXTURE_PATHS_SPEC = { flags: { "--selftest": { arity: 0 }, "--ref": { arity: 1 } } };
+const REVIEW_FIXTURE_PATHS_SPEC = { flags: { "--ref": { arity: 1 } } };
 const REVIEW_FIXTURE_PATHS_USAGE = "usage: faff review-fixture-paths [--ref <base>]";
 
 function cmdReviewFixturePaths(args, root = findRoot()) {
-  if (args.includes("--selftest")) return reviewFixturePathsSelftest();
   const { values, errors } = parseArgs(args, REVIEW_FIXTURE_PATHS_SPEC);
   if (errors.length) return usageError(errors, REVIEW_FIXTURE_PATHS_USAGE);
   const ref = values["--ref"];
@@ -109,77 +108,11 @@ function cmdReviewFixturePaths(args, root = findRoot()) {
   return 0;
 }
 
-function reviewFixturePathsSelftest() {
-  let fail = 0;
-  const ok = (name, cond) => { if (!cond) { console.log(`FAIL ${name}`); fail++; } else console.log(`ok   ${name}`); };
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-  ok("unset key resolves to the defaults", same(resolveFixturePaths({}), DEFAULT_FIXTURE_PATHS));
-  ok("a configured list replaces the defaults", same(resolveFixturePaths({ review: { fixture_paths: ["eval/cases", "./test/fixtures/"] } }), ["eval/cases/", "test/fixtures/"]));
-  ok("an empty list turns the feature off", same(resolveFixturePaths({ review: { fixture_paths: [] } }), []));
-  ok("non-string entries are ignored", same(resolveFixturePaths({ review: { fixture_paths: ["a/", 7, null, { x: 1 }] } }), ["a/"]));
-  ok("a scalar value resolves to no paths", same(resolveFixturePaths({ review: { fixture_paths: "eval/" } }), []));
-
-  ok("matches a nested fixtures dir", isFixturePath("test/fixtures/x.json", DEFAULT_FIXTURE_PATHS));
-  ok("matches a top-level fixtures dir", isFixturePath("fixtures/x.json", DEFAULT_FIXTURE_PATHS));
-  ok("does not match bridge-fixture.mjs", !isFixturePath("eval/bridge-fixture.mjs", DEFAULT_FIXTURE_PATHS));
-  ok("does not match myfixtures/", !isFixturePath("myfixtures/x", DEFAULT_FIXTURE_PATHS));
-  ok("sibling directory is not matched", !isFixturePath("eval/cases-live/a.json", ["eval/cases/"]));
-
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "faff-fixture-paths-selftest-"));
-  try {
-    const run = (...gitArgs) => spawnSync("git", ["-C", root, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...gitArgs], { encoding: "utf8" });
-    run("init", "-q");
-    run("commit", "-q", "--allow-empty", "-m", "empty");
-    const noFile = readConfigAtRef(root, "HEAD");
-    ok("a ref with no config resolves to the defaults", noFile.cfg && same(resolveFixturePaths(noFile.cfg), DEFAULT_FIXTURE_PATHS));
-    fs.mkdirSync(path.join(root, ".faff"), { recursive: true });
-    fs.writeFileSync(path.join(root, CANONICAL_CONFIG), "review:\n  fixture_paths:\n    - base/data/\n");
-    run("add", CANONICAL_CONFIG);
-    run("commit", "-q", "-m", "base config");
-    fs.writeFileSync(path.join(root, CANONICAL_CONFIG), "review:\n  fixture_paths:\n    - src/\n");
-    const atRef = readConfigAtRef(root, "HEAD");
-    ok("--ref returns the base ref's list, not the working tree's", atRef.cfg && same(resolveFixturePaths(atRef.cfg), ["base/data/"]));
-    ok("without --ref the working tree is read", same(resolveFixturePaths(readWorkingTreeConfig(root).cfg), ["src/"]));
-    ok("an unknown ref is an error", Boolean(readConfigAtRef(root, "no-such-ref").error));
-
-    fs.writeFileSync(path.join(root, CANONICAL_CONFIG), "- not\n- a mapping\n");
-    run("add", CANONICAL_CONFIG);
-    run("commit", "-q", "-m", "malformed config");
-    const malformed = readConfigAtRef(root, "HEAD");
-    ok("a malformed base config is an error", Boolean(malformed.error) && /malformed/.test(malformed.error));
-
-    const stderrWrite = process.stderr.write.bind(process.stderr);
-    let stderr = "";
-    process.stderr.write = (chunk) => { stderr += chunk; return true; };
-    let code;
-    try { code = cmdReviewFixturePaths(["--ref", "HEAD"], root); } finally { process.stderr.write = stderrWrite; }
-    ok("a malformed base config exits 2 with the parse error on stderr", code === 2 && /malformed/.test(stderr));
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-
-  const deprecatedRoot = fs.mkdtempSync(path.join(os.tmpdir(), "faff-fixture-paths-deprecated-"));
-  try {
-    const run = (...gitArgs) => spawnSync("git", ["-C", deprecatedRoot, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...gitArgs], { encoding: "utf8" });
-    run("init", "-q");
-    fs.writeFileSync(path.join(deprecatedRoot, DEPRECATED_CONFIG[0]), "review:\n  fixture_paths:\n    - old/data/\n");
-    run("add", DEPRECATED_CONFIG[0]);
-    run("commit", "-q", "-m", "deprecated-tier base config");
-    ok("--ref reads a base config on the deprecated root tier", same(resolveFixturePaths(readConfigAtRef(deprecatedRoot, "HEAD").cfg), ["old/data/"]));
-  } finally {
-    fs.rmSync(deprecatedRoot, { recursive: true, force: true });
-  }
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (review-fixture-paths, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 module.exports = {
   DEFAULT_FIXTURE_PATHS,
   cmdReviewFixturePaths,
   isFixturePath,
   readConfigAtRef,
+  readWorkingTreeConfig,
   resolveFixturePaths,
-  reviewFixturePathsSelftest,
 };

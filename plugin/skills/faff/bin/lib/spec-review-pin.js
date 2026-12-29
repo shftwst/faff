@@ -304,7 +304,6 @@ function specReviewDir(issue, runDir) {
 // ---------------------------------------------------------------------------
 const SPEC_REVIEW_PIN_SPEC = {
   flags: {
-    "--selftest": { arity: 0 },
     "--resolve": { arity: 0 },
     "--capture": { arity: 0 },
     "--dir": { arity: 1 },
@@ -326,7 +325,6 @@ const SPEC_REVIEW_PIN_USAGE =
   "--capture --dir <scratch> --round <n> (--backends-json <file> --winner-index <i> | --no-lens-served))";
 
 function cmdSpecReviewPin(args) {
-  if (args.includes("--selftest")) return specReviewPinSelftest();
   const { values, errors } = parseArgs(args, SPEC_REVIEW_PIN_SPEC);
   if (errors.length) return usageError(errors, SPEC_REVIEW_PIN_USAGE);
 
@@ -411,11 +409,10 @@ function cmdSpecReviewPin(args) {
   return 0;
 }
 
-const SPEC_REVIEW_DIR_SPEC = { flags: { "--selftest": { arity: 0 }, "--issue": { arity: 1 }, "--run-dir": { arity: 1 } } };
+const SPEC_REVIEW_DIR_SPEC = { flags: { "--issue": { arity: 1 }, "--run-dir": { arity: 1 } } };
 const SPEC_REVIEW_DIR_USAGE = "usage: faff spec-review-dir --issue <ISSUE-XX> [--run-dir <dir>]";
 
 function cmdSpecReviewDir(args) {
-  if (args.includes("--selftest")) return specReviewDirSelftest();
   const { values, errors } = parseArgs(args, SPEC_REVIEW_DIR_SPEC);
   if (errors.length) return usageError(errors, SPEC_REVIEW_DIR_USAGE);
   if (values["--issue"] == null) {
@@ -424,226 +421,6 @@ function cmdSpecReviewDir(args) {
   const runDir = values["--run-dir"] || process.env.FAFF_RUN_DIR || null;
   console.log(specReviewDir(values["--issue"], runDir));
   return 0;
-}
-
-// ---------------------------------------------------------------------------
-// Selftests
-// ---------------------------------------------------------------------------
-function specReviewPinSelftest() {
-  let fail = 0;
-  const ok = (label, cond) => { console.log(`${cond ? "ok  " : "FAIL"} ${label}`); if (!cond) fail++; };
-  const os = require("node:os");
-
-  // --- pure resolvePinChain ---
-  const cfg = {
-    adversarial: { backends: [
-      { provider: "openai", model: "mA", host: "https://a/v1", api_key_env: "KA" },
-      { provider: "nvidia", model: "mB", host: "https://b/v1", api_key_env: "KB" },
-      { provider: "openai", model: "mC", host: "https://c/v1", api_key_env: "KC" },
-    ] },
-  };
-
-  // unpinned dir → full chain, pinned:false
-  {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srp-unpinned-"));
-    try {
-      const res = resolvePinChain(cfg, tmp, undefined);
-      ok("resolve unpinned → pinned:false", res.pinned === false);
-      ok("resolve unpinned → full assembled chain (3)", Array.isArray(res.chain) && res.chain.length === 3);
-    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  }
-
-  // pinned dir → [pin, ...rest] with pin de-duped out of the tail
-  {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srp-pinned-"));
-    try {
-      // pin the SECOND backend (mB): resolved chain must be [mB, mA, mC] — pin first, mB not repeated
-      fs.writeFileSync(path.join(tmp, "pinned-reviewer.json"), JSON.stringify({ provider: "nvidia", model: "mB", host: "https://b/v1", api_key_env: "KB" }));
-      const res = resolvePinChain(cfg, tmp, undefined);
-      ok("resolve pinned → pinned:true", res.pinned === true);
-      ok("resolve pinned → pin FIRST", res.chain[0].model === "mB");
-      ok("resolve pinned → pin de-duped out of tail", res.chain.filter((b) => b.model === "mB").length === 1);
-      ok("resolve pinned → tail is the rest (mA, mC), pin-first order", res.chain.length === 3 && res.chain[1].model === "mA" && res.chain[2].model === "mC");
-    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  }
-
-  // malformed pin file → pin-malformed (fail-loud), NEVER a bare full chain
-  {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srp-badpin-"));
-    try {
-      fs.writeFileSync(path.join(tmp, "pinned-reviewer.json"), "not json at all");
-      const res = resolvePinChain(cfg, tmp, undefined);
-      ok("malformed pin → error pin-malformed", res.error === "pin-malformed");
-      ok("malformed pin → NO chain emitted", res.chain === undefined);
-    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  }
-
-  // unset / malformed config passthrough
-  ok("unset adversarial → error unset", resolvePinChain({}, "/nonexistent", undefined).error === "unset");
-  {
-    const bad = { adversarial: { provider: "nvidia", model: "m1", host: "https://a/v1", fallbacks: "{not json" } };
-    ok("malformed config fallbacks → error malformed", resolvePinChain(bad, "/nonexistent", undefined).error === "malformed");
-  }
-
-  // --- capturePin (FAFF-1052: round is now required; served-<n>.json on every served round) ---
-  {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srp-cap-"));
-    try {
-      const chain = cfg.adversarial.backends;
-      const r1 = capturePin(tmp, chain, 0, 1);
-      ok("capture first-write → written:true", r1.written === true);
-      ok("capture wrote chain[0] verbatim", JSON.parse(fs.readFileSync(path.join(tmp, "pinned-reviewer.json"), "utf8")).model === "mA");
-      ok("capture round 1 → pin-capture.json{captured, round:1}", (() => {
-        const c = readCaptureOutcome(tmp); return c && c.state === "captured" && c.round === 1 && c.backend_identity === backendIdentity(chain[0]);
-      })());
-      ok("capture round 1 → served-1.json records the served identity", (() => {
-        const s = readServedIdentity(tmp, 1); return s && s.served_identity === backendIdentity(chain[0]);
-      })());
-      const r2 = capturePin(tmp, chain, 1, 2); // idempotent on the pin — must NOT overwrite
-      ok("capture idempotent second-write → written:false (no overwrite)", r2.written === false);
-      ok("capture idempotent → pin still chain[0]", JSON.parse(fs.readFileSync(path.join(tmp, "pinned-reviewer.json"), "utf8")).model === "mA");
-      ok("capture idempotent round >= 2 STILL writes served-<n>.json (the round-2 regression fix)", (() => {
-        const s = readServedIdentity(tmp, 2); return s && s.served_identity === backendIdentity(chain[1]);
-      })());
-    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  }
-  {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srp-cap-oor-"));
-    try {
-      ok("capture out-of-range index → error bad-capture", capturePin(tmp, cfg.adversarial.backends, 9, 1).error === "bad-capture");
-      ok("capture non-array chain → error bad-capture", capturePin(tmp, "nope", 0, 1).error === "bad-capture");
-      ok("capture out-of-range wrote NO pin", !fs.existsSync(path.join(tmp, "pinned-reviewer.json")));
-      ok("capture failure → pin-capture.json{failed} written before exit (never silent)", (() => {
-        const c = readCaptureOutcome(tmp); return c && c.state === "failed" && typeof c.reason === "string" && c.reason.length > 0;
-      })());
-    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  }
-
-  // captureNoLensServed: a legitimate no-op, distinguishable from a silent non-run.
-  {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srp-none-"));
-    try {
-      const r = captureNoLensServed(tmp, 1);
-      ok("no-lens-served → state:skipped-no-lens", r.state === "skipped-no-lens");
-      ok("no-lens-served → no pin file", !fs.existsSync(path.join(tmp, "pinned-reviewer.json")));
-      ok("no-lens-served → no served-1.json", !readServedIdentity(tmp, 1));
-      ok("no-lens-served → pin-capture.json{skipped-no-lens, round:1}", (() => {
-        const c = readCaptureOutcome(tmp); return c && c.state === "skipped-no-lens" && c.round === 1;
-      })());
-      ok("nothing served → resolve is unpinned", resolvePinChain(cfg, tmp, undefined).pinned === false);
-    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  }
-
-  // captureReadFailure: fold beside an established capture; fresh-write otherwise.
-  {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srp-readfail-"));
-    try {
-      const fresh = captureReadFailure(tmp, 2, "boom");
-      ok("read-failure, no prior → {failed} without marker_preserved", fresh.state === "failed" && fresh.marker_preserved === undefined);
-      ok("read-failure, no prior → pin-capture.json{failed, round:2, reason}", (() => {
-        const c = readCaptureOutcome(tmp); return c && c.state === "failed" && c.round === 2 && c.reason === "boom";
-      })());
-      capturePin(tmp, cfg.adversarial.backends, 0, 1);
-      const before = readCaptureOutcome(tmp);
-      const folded = captureReadFailure(tmp, 3, "x".repeat(500));
-      ok("read-failure on captured prior → marker_preserved", folded.state === "failed" && folded.marker_preserved === true);
-      ok("read-failure fold keeps state/round/ts and records last_failure_* (reason bounded)", (() => {
-        const c = readCaptureOutcome(tmp);
-        return c.state === "captured" && c.round === 1 && c.ts === before.ts && c.backend_identity === before.backend_identity
-          && c.last_failure_round === 3 && c.last_failure_reason.length === 200 && typeof c.last_failure_ts === "string";
-      })());
-    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  }
-
-  // scrub / isWellFormedIdentity round-trip + tolerance
-  ok("scrub strips control chars", scrub("a\x00b\x1fc") === "abc");
-  ok("scrub bounds to 200 chars", scrub("x".repeat(500)).length === 200);
-  ok("isWellFormedIdentity accepts a well-formed 3-segment identity", isWellFormedIdentity("openai|mA|https://a/v1") === true);
-  ok("isWellFormedIdentity rejects the degenerate backendIdentity(null) '|'", isWellFormedIdentity(backendIdentity(null)) === false);
-  ok("isWellFormedIdentity rejects a torn '||' identity", isWellFormedIdentity("||") === false);
-  ok("isWellFormedIdentity rejects a non-string", isWellFormedIdentity(undefined) === false && isWellFormedIdentity(null) === false);
-  ok("scrub(backendIdentity()) format round-trip stays well-formed", isWellFormedIdentity(scrub(backendIdentity({ provider: "p", model: "m", host: "h" }))) === true);
-
-  // readCaptureOutcome / readServedIdentity tolerate absent + malformed
-  {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srp-reader-"));
-    try {
-      ok("readCaptureOutcome absent → null", readCaptureOutcome(tmp) === null);
-      ok("readServedIdentity absent → null", readServedIdentity(tmp, 1) === null);
-      fs.writeFileSync(pinCapturePath(tmp), "not json");
-      ok("readCaptureOutcome malformed → null (never throws)", readCaptureOutcome(tmp) === null);
-      fs.writeFileSync(servedIdentityPath(tmp, 3), "{ broken");
-      ok("readServedIdentity malformed → null (never throws)", readServedIdentity(tmp, 3) === null);
-    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  }
-
-  // --- CLI round-trip via the in-process harness (FAFF-1052: --round required, --no-lens-served) ---
-  {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srp-cli-"));
-    try {
-      const bj = path.join(tmp, "backends.json");
-      fs.writeFileSync(bj, JSON.stringify(cfg.adversarial.backends));
-      const cap = runSpecReviewPinForSelftest(["--capture", "--dir", tmp, "--backends-json", bj, "--winner-index", "0", "--round", "1"]);
-      ok("CLI capture exit 0", cap.code === 0 && JSON.parse(cap.stdout).written === true);
-      const capAgain = runSpecReviewPinForSelftest(["--capture", "--dir", tmp, "--backends-json", bj, "--winner-index", "1", "--round", "2"]);
-      ok("CLI capture idempotent exit 0 written:false", capAgain.code === 0 && JSON.parse(capAgain.stdout).written === false);
-      const badIdx = runSpecReviewPinForSelftest(["--capture", "--dir", path.join(tmp, "fresh"), "--backends-json", bj, "--winner-index", "9", "--round", "1"]);
-      ok("CLI capture out-of-range → exit 2", badIdx.code === 2);
-      const noRound = runSpecReviewPinForSelftest(["--capture", "--dir", tmp, "--backends-json", bj, "--winner-index", "0"]);
-      ok("CLI capture missing --round → exit 2 (usage error)", noRound.code === 2);
-      const noLens = runSpecReviewPinForSelftest(["--capture", "--dir", path.join(tmp, "empty"), "--no-lens-served", "--round", "1"]);
-      ok("CLI --no-lens-served exit 0, state:skipped-no-lens", noLens.code === 0 && JSON.parse(noLens.stdout).state === "skipped-no-lens");
-      const both = runSpecReviewPinForSelftest(["--capture", "--dir", tmp, "--no-lens-served", "--backends-json", bj, "--winner-index", "0", "--round", "1"]);
-      ok("CLI both --no-lens-served and --winner-index → usage error", both.code !== 0);
-    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  }
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (spec-review-pin, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-function specReviewDirSelftest() {
-  let fail = 0;
-  const ok = (label, cond) => { console.log(`${cond ? "ok  " : "FAIL"} ${label}`); if (!cond) fail++; };
-  const sep = path.sep;
-
-  ok("no run-dir → .faff/spec-review/<issue>", specReviewDir("FAFF-886", null) === path.join(".faff", "spec-review", "FAFF-886"));
-  ok("run-dir set → <run-dir>/<issue>/spec-review", specReviewDir("FAFF-886", "/runs/r1") === path.join("/runs/r1", "FAFF-886", "spec-review"));
-  ok("uses path.sep, no double slash", !specReviewDir("FAFF-886", null).includes(sep + sep));
-
-  // flag-wins-over-env: --run-dir arg beats $FAFF_RUN_DIR (asserted at the CLI layer)
-  const savedEnv = process.env.FAFF_RUN_DIR;
-  try {
-    process.env.FAFF_RUN_DIR = "/env/run";
-    const viaFlag = runSpecReviewDirForSelftest(["--issue", "FAFF-886", "--run-dir", "/flag/run"]);
-    ok("CLI --run-dir wins over $FAFF_RUN_DIR", viaFlag.code === 0 && viaFlag.stdout.trim() === path.join("/flag/run", "FAFF-886", "spec-review"));
-    const viaEnv = runSpecReviewDirForSelftest(["--issue", "FAFF-886"]);
-    ok("CLI falls back to $FAFF_RUN_DIR when no flag", viaEnv.code === 0 && viaEnv.stdout.trim() === path.join("/env/run", "FAFF-886", "spec-review"));
-    delete process.env.FAFF_RUN_DIR;
-    const noneSet = runSpecReviewDirForSelftest(["--issue", "FAFF-886"]);
-    ok("CLI no run-dir at all → interactive .faff path", noneSet.code === 0 && noneSet.stdout.trim() === path.join(".faff", "spec-review", "FAFF-886"));
-  } finally {
-    if (savedEnv === undefined) delete process.env.FAFF_RUN_DIR; else process.env.FAFF_RUN_DIR = savedEnv;
-  }
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (spec-review-dir, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-// In-process harnesses capturing stdout + return code (mirrors spec-review-churn.js).
-function runSpecReviewPinForSelftest(args) {
-  const origLog = console.log;
-  let stdout = "";
-  console.log = (s) => { stdout += String(s) + "\n"; };
-  try { const code = cmdSpecReviewPin(args); return { code, stdout }; }
-  finally { console.log = origLog; }
-}
-function runSpecReviewDirForSelftest(args) {
-  const origLog = console.log;
-  let stdout = "";
-  console.log = (s) => { stdout += String(s) + "\n"; };
-  try { const code = cmdSpecReviewDir(args); return { code, stdout }; }
-  finally { console.log = origLog; }
 }
 
 module.exports = {
@@ -655,8 +432,6 @@ module.exports = {
   specReviewDir,
   cmdSpecReviewPin,
   cmdSpecReviewDir,
-  specReviewPinSelftest,
-  specReviewDirSelftest,
   // FAFF-1052 — shared with spec-review-window.js's --govern (factory->factory require).
   scrub,
   isWellFormedIdentity,

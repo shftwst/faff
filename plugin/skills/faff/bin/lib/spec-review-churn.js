@@ -103,131 +103,6 @@ function readRoundRecord(p) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Fixture cases for the pure comparator — exercised both by --selftest and by
-// test/spec-review-churn.test.mjs directly.
-// [name, prev, curr, prevRoundNumber, wantChurn, wantNewLenses]
-// ---------------------------------------------------------------------------
-const SPEC_REVIEW_CHURN_CASES = [
-  [
-    "identical lens-sets — no churn",
-    { verdict: "revise", objections: [{ lens: "architectural", severity: "major" }] },
-    { verdict: "revise", objections: [{ lens: "architectural", severity: "minor" }] },
-    1,
-    false,
-    [],
-  ],
-  [
-    "strict-subset shrink — no churn",
-    { verdict: "revise", objections: [{ lens: "architectural", severity: "major" }, { lens: "QA", severity: "minor" }, { lens: "infosec", severity: "minor" }] },
-    { verdict: "revise", objections: [{ lens: "architectural", severity: "minor" }] },
-    1,
-    false,
-    [],
-  ],
-  [
-    "a genuinely new lens appears alongside the old — churn",
-    { verdict: "revise", objections: [{ lens: "architectural", severity: "major" }] },
-    { verdict: "revise", objections: [{ lens: "architectural", severity: "major" }, { lens: "infosec", severity: "blocker" }] },
-    1,
-    true,
-    ["infosec"],
-  ],
-  [
-    "a fully disjoint lens-set swap — churn",
-    { verdict: "revise", objections: [{ lens: "architectural", severity: "major" }] },
-    { verdict: "revise", objections: [{ lens: "QA", severity: "minor" }] },
-    2,
-    true,
-    ["QA"],
-  ],
-  [
-    "missing prior round — degrades to no-churn, never crashes",
-    null,
-    { verdict: "revise", objections: [{ lens: "infosec", severity: "blocker" }] },
-    null,
-    false,
-    [],
-  ],
-  [
-    "empty objections both rounds — no churn (e.g. two non-approve edge records)",
-    { verdict: "revise", objections: [] },
-    { verdict: "revise", objections: [] },
-    1,
-    false,
-    [],
-  ],
-];
-
-function specReviewChurnSelftest() {
-  let fail = 0;
-  const ok = (name, cond) => { if (!cond) { console.log(`FAIL ${name}`); fail++; } else console.log(`ok   ${name}`); };
-
-  for (const [name, prev, curr, prevRoundNumber, wantChurn, wantNewLenses] of SPEC_REVIEW_CHURN_CASES) {
-    const res = detectSpecReviewChurn(prev, curr, prevRoundNumber);
-    ok(`${name} (churn)`, res.churn === wantChurn);
-    ok(`${name} (new_lenses)`, JSON.stringify(res.new_lenses) === JSON.stringify(wantNewLenses));
-  }
-
-  // Lens-set derivation tolerates a malformed/absent `objections` array rather than throwing.
-  ok("lensSet tolerates non-array objections", JSON.stringify(lensSet(undefined)) === "[]");
-  ok("lensSet tolerates a garbage entry", JSON.stringify(lensSet([{ notLens: 1 }, { lens: "QA", severity: "minor" }])) === '["QA"]');
-  ok("lensSet dedupes + sorts", JSON.stringify(lensSet([{ lens: "QA" }, { lens: "architectural" }, { lens: "QA" }])) === '["QA","architectural"]');
-
-  // roundNumberFromPath: filename-derived, never a body field (WHAT decision (b) — no shape extension).
-  ok("roundNumberFromPath parses round-<n>.json", roundNumberFromPath("/x/y/round-3.json") === 3);
-  ok("roundNumberFromPath returns null for a non-matching name", roundNumberFromPath("/x/y/prev.json") === null);
-
-  // --- File-level behaviour: missing --prev degrades, malformed --prev/--curr fail loud ---
-  const os = require("node:os");
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-spec-review-churn-"));
-  try {
-    const currPath = path.join(tmp, "round-2.json");
-    fs.writeFileSync(currPath, JSON.stringify({ verdict: "revise", objections: [{ lens: "infosec", severity: "blocker" }] }));
-
-    // Missing --prev (never written, e.g. faff-prep round 1) — degrade, no crash.
-    const missingPrevPath = path.join(tmp, "round-1.json");
-    const readMissing = readRoundRecord(missingPrevPath);
-    ok("readRoundRecord reports missing (not malformed) for an absent file", readMissing.missing === true && !readMissing.malformed);
-
-    // Malformed --prev — fail-loud signal, never silently treated as "no prior round".
-    fs.writeFileSync(missingPrevPath, "{ not valid json");
-    const readMalformed = readRoundRecord(missingPrevPath);
-    ok("readRoundRecord reports malformed (not missing) for corrupt JSON", !!readMalformed.malformed && !readMalformed.missing);
-
-    // Round-trip through the CLI wrapper: missing --prev degrades cleanly to churn:false.
-    fs.rmSync(missingPrevPath, { force: true });
-    const cliMissing = runSpecReviewChurnForSelftest(["--prev", missingPrevPath, "--curr", currPath]);
-    ok("CLI: missing --prev exits 0, degrades to churn:false", cliMissing.code === 0 && JSON.parse(cliMissing.stdout).churn === false);
-
-    // Round-trip: malformed --curr fails loud (exit 2), never silently coerced.
-    const badCurrPath = path.join(tmp, "round-2-bad.json");
-    fs.writeFileSync(badCurrPath, "not json at all");
-    const cliBadCurr = runSpecReviewChurnForSelftest(["--prev", missingPrevPath, "--curr", badCurrPath]);
-    ok("CLI: malformed --curr exits 2 (fail-loud)", cliBadCurr.code === 2);
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (spec-review-churn resolver, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-// In-process harness for the selftest's CLI-shaped assertions above — captures stdout/stderr
-// + the handler's return code without spawning a subprocess (mirrors the in-repo convention
-// of exercising cmd* handlers directly rather than via child_process in a --selftest path).
-function runSpecReviewChurnForSelftest(args) {
-  const origLog = console.log;
-  let stdout = "";
-  console.log = (s) => { stdout += String(s) + "\n"; };
-  try {
-    const code = cmdSpecReviewChurn(args);
-    return { code, stdout };
-  } finally {
-    console.log = origLog;
-  }
-}
-
 // `faff spec-review-churn --prev <path> --curr <path>` — reads the two round-record JSON
 // files, prints a SpecReviewChurnResult as JSON to stdout, exit 0. `--prev`/`--curr` are
 // both required flags; a missing/malformed `--curr` (the just-computed current round) is
@@ -235,11 +110,10 @@ function runSpecReviewChurnForSelftest(args) {
 // unreadable `--prev` degrades to `churn:false` (see detectSpecReviewChurn); a malformed
 // `--prev` (present but corrupt JSON) is fail-loud (exit 2) — plumbing breakage, not a
 // legitimate degrade case.
-const SPEC_REVIEW_CHURN_SPEC = { flags: { "--selftest": { arity: 0 }, "--prev": { arity: 1 }, "--curr": { arity: 1 } } };
+const SPEC_REVIEW_CHURN_SPEC = { flags: { "--prev": { arity: 1 }, "--curr": { arity: 1 } } };
 const SPEC_REVIEW_CHURN_USAGE = "usage: faff spec-review-churn --prev <path> --curr <path>";
 
 function cmdSpecReviewChurn(args) {
-  if (args.includes("--selftest")) return specReviewChurnSelftest();
   const { values, errors } = parseArgs(args, SPEC_REVIEW_CHURN_SPEC);
   if (errors.length) return usageError(errors, SPEC_REVIEW_CHURN_USAGE);
   if (values["--prev"] == null || values["--curr"] == null) {
@@ -273,11 +147,9 @@ function cmdSpecReviewChurn(args) {
 
 module.exports = {
   SPEC_REVIEW_LENSES,
-  SPEC_REVIEW_CHURN_CASES,
   cmdSpecReviewChurn,
   detectSpecReviewChurn,
   lensSet,
   readRoundRecord,
   roundNumberFromPath,
-  specReviewChurnSelftest,
 };

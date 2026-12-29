@@ -1,8 +1,8 @@
 // FAFF-909 — spec-review-window: persist the spec-review convergence window across a restart
 // or human unpark. Covers the disk-derived round numbering (nextRoundNumber), the window.json
 // sidecar read/write round-trip (readWindowStart / writeWindowStart), the malformed-marker
-// fail-loud path, the CLI subcommand (--next-round / --read / --set N + usage errors), the
-// --selftest, and the faff-prep/SKILL.md rewire (lines 122/165/167) this resolver plugs into.
+// fail-loud path, the CLI subcommand (--next-round / --read / --set N + usage errors), and
+// the faff-prep/SKILL.md rewire (lines 122/165/167) this resolver plugs into.
 //
 // FAFF-1052 — `--govern`: the deterministic window-governance state machine that replaces
 // prep's hand-derived swap comparison. Covers every branch (no-lens / unpinnable-reset with
@@ -22,7 +22,7 @@ import {
   readWindowStart,
   writeWindowStart,
   govern,
-  specReviewWindowSelftest,
+  cmdSpecReviewWindow,
 } from "../plugin/skills/faff/bin/lib/spec-review-window.js";
 import {
   backendIdentity, capturePin, atomicWriteJSON, servedIdentityPath,
@@ -245,22 +245,432 @@ test("CLI: a present-but-malformed window.json on --read is fail-loud (exit 2)",
   }
 });
 
-// --- --selftest -------------------------------------------------------------------------
+// --- Round numbering, window marker, command and --govern cases, one test per case -------
 
-test("CLI: --selftest reports PASS", () => {
-  const r = runCli(["spec-review-window", "--selftest"]);
-  assert.equal(r.code, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /RESULT: PASS/);
+function tmpDir(t, prefix) {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+// Calls the command handler in process: its return value is the exit code, console.log is captured,
+// and what it writes to stderr is held back so the usage errors do not fill the test output.
+function runInProcess(args) {
+  const origLog = console.log;
+  const origErrWrite = process.stderr.write;
+  let stdout = "";
+  let stderr = "";
+  console.log = (s) => { stdout += String(s) + "\n"; };
+  process.stderr.write = (s) => { stderr += String(s); return true; };
+  try { const code = cmdSpecReviewWindow(args); return { code, stdout, stderr }; }
+  finally { console.log = origLog; process.stderr.write = origErrWrite; }
+}
+
+function seedRounds(dir) {
+  for (const n of [1, 2, 3]) writeFileSync(join(dir, `round-${n}.json`), "{}");
+}
+
+// nextRoundNumber
+
+test("nextRoundNumber empty dir → 1", (t) => {
+  const tmp = tmpDir(t, "faff-srw-next-");
+  assert.equal(nextRoundNumber(tmp), 1);
 });
 
-test("specReviewWindowSelftest() returns 0 in-process", () => {
-  const orig = console.log;
-  console.log = () => {};
-  try {
-    assert.equal(specReviewWindowSelftest(), 0);
-  } finally {
-    console.log = orig;
-  }
+test("nextRoundNumber round-1..3 present → 4", (t) => {
+  const tmp = tmpDir(t, "faff-srw-next-");
+  seedRounds(tmp);
+  assert.equal(nextRoundNumber(tmp), 4);
+});
+
+test("nextRoundNumber numeric max (round-10) → 11", (t) => {
+  const tmp = tmpDir(t, "faff-srw-next-");
+  seedRounds(tmp);
+  // Numeric max, not lexical: a round-10 must push next to 11.
+  writeFileSync(join(tmp, "round-10.json"), "{}");
+  assert.equal(nextRoundNumber(tmp), 11);
+});
+
+test("nextRoundNumber absent dir → 1", (t) => {
+  const tmp = tmpDir(t, "faff-srw-next-");
+  assert.equal(nextRoundNumber(join(tmp, "nope")), 1);
+});
+
+// window marker round-trip
+
+test("readWindowStart absent marker → 1 (fail-safe default)", (t) => {
+  const tmp = tmpDir(t, "faff-srw-marker-");
+  assert.equal(readWindowStart(tmp), 1);
+});
+
+test("writeWindowStart persists window_start", (t) => {
+  const tmp = tmpDir(t, "faff-srw-marker-");
+  writeWindowStart(tmp, 3);
+  assert.equal(JSON.parse(readFileSync(join(tmp, "window.json"), "utf8")).window_start, 3);
+});
+
+test("readWindowStart round-trips 3", (t) => {
+  const tmp = tmpDir(t, "faff-srw-marker-");
+  writeWindowStart(tmp, 3);
+  assert.equal(readWindowStart(tmp), 3);
+});
+
+test("readWindowStart round-trips a re-set 6", (t) => {
+  const tmp = tmpDir(t, "faff-srw-marker-");
+  writeWindowStart(tmp, 3);
+  writeWindowStart(tmp, 6);
+  assert.equal(readWindowStart(tmp), 6);
+});
+
+test("readWindowStart tolerates extra fields", (t) => {
+  const tmp = tmpDir(t, "faff-srw-marker-");
+  writeFileSync(join(tmp, "window.json"), JSON.stringify({ window_start: 4, extra: "ignored" }));
+  assert.equal(readWindowStart(tmp), 4);
+});
+
+test("writeWindowStart mkdir -p", (t) => {
+  const tmp = tmpDir(t, "faff-srw-marker-");
+  const fresh = join(tmp, "made", "here");
+  writeWindowStart(fresh, 2);
+  assert.equal(readWindowStart(fresh), 2);
+});
+
+// malformed marker → fail-loud
+
+test("readWindowStart malformed JSON → throws WindowMarkerError", (t) => {
+  const tmp = tmpDir(t, "faff-srw-bad-");
+  writeFileSync(join(tmp, "window.json"), "not json at all");
+  assert.throws(() => readWindowStart(tmp), (e) => e && e.failLoud === true);
+});
+
+test("readWindowStart window_start 0 → throws (must be >= 1)", (t) => {
+  const tmp = tmpDir(t, "faff-srw-bad-");
+  writeFileSync(join(tmp, "window.json"), JSON.stringify({ window_start: 0 }));
+  assert.throws(() => readWindowStart(tmp), (e) => e && e.failLoud === true);
+});
+
+test("readWindowStart non-integer window_start → throws", (t) => {
+  const tmp = tmpDir(t, "faff-srw-bad-");
+  writeFileSync(join(tmp, "window.json"), JSON.stringify({ window_start: "3" }));
+  assert.throws(() => readWindowStart(tmp), (e) => e && e.failLoud === true);
+});
+
+// command handler: --next-round / --read / --set and the usage errors
+
+test("CLI --next-round empty → 1, exit 0", (t) => {
+  const tmp = tmpDir(t, "faff-srw-cli-");
+  const next0 = runInProcess(["--next-round", "--dir", tmp]);
+  assert.equal(next0.code, 0);
+  assert.equal(next0.stdout.trim(), "1");
+});
+
+test("CLI --next-round round-1..3 → 4", (t) => {
+  const tmp = tmpDir(t, "faff-srw-cli-");
+  seedRounds(tmp);
+  const next4 = runInProcess(["--next-round", "--dir", tmp]);
+  assert.equal(next4.code, 0);
+  assert.equal(next4.stdout.trim(), "4");
+});
+
+test("CLI --read absent marker → 1", (t) => {
+  const tmp = tmpDir(t, "faff-srw-cli-");
+  seedRounds(tmp);
+  const read1 = runInProcess(["--read", "--dir", tmp]);
+  assert.equal(read1.code, 0);
+  assert.equal(read1.stdout.trim(), "1");
+});
+
+test("CLI --set 3 exit 0", (t) => {
+  const tmp = tmpDir(t, "faff-srw-cli-");
+  seedRounds(tmp);
+  const set = runInProcess(["--set", "3", "--dir", tmp]);
+  assert.equal(set.code, 0);
+  assert.equal(JSON.parse(set.stdout).window_start, 3);
+});
+
+test("CLI --read after --set 3 → 3", (t) => {
+  const tmp = tmpDir(t, "faff-srw-cli-");
+  seedRounds(tmp);
+  runInProcess(["--set", "3", "--dir", tmp]);
+  const read3 = runInProcess(["--read", "--dir", tmp]);
+  assert.equal(read3.code, 0);
+  assert.equal(read3.stdout.trim(), "3");
+});
+
+test("CLI --set 0 → usage error (exit 2)", (t) => {
+  const tmp = tmpDir(t, "faff-srw-cli-");
+  seedRounds(tmp);
+  runInProcess(["--set", "3", "--dir", tmp]);
+  const badSet = runInProcess(["--set", "0", "--dir", tmp]);
+  assert.equal(badSet.code, 2);
+});
+
+test("CLI --set 1.5 → usage error (exit 2)", (t) => {
+  const tmp = tmpDir(t, "faff-srw-cli-");
+  seedRounds(tmp);
+  runInProcess(["--set", "3", "--dir", tmp]);
+  const badSet2 = runInProcess(["--set", "1.5", "--dir", tmp]);
+  assert.equal(badSet2.code, 2);
+});
+
+test("CLI --read malformed marker → exit 2 (fail-loud)", (t) => {
+  const tmp = tmpDir(t, "faff-srw-cli-");
+  seedRounds(tmp);
+  writeFileSync(join(tmp, "window.json"), "not json");
+  const badRead = runInProcess(["--read", "--dir", tmp]);
+  assert.equal(badRead.code, 2);
+});
+
+test("CLI no mode flag → usage error", (t) => {
+  const tmp = tmpDir(t, "faff-srw-cli-");
+  seedRounds(tmp);
+  writeFileSync(join(tmp, "window.json"), "not json");
+  const noMode = runInProcess(["--dir", tmp]);
+  assert.notEqual(noMode.code, 0);
+});
+
+test("CLI --read without --dir → usage error", () => {
+  const noDir = runInProcess(["--read"]);
+  assert.notEqual(noDir.code, 0);
+});
+
+test("CLI two mode flags → usage error", (t) => {
+  const tmp = tmpDir(t, "faff-srw-cli-");
+  seedRounds(tmp);
+  writeFileSync(join(tmp, "window.json"), "not json");
+  const twoModes = runInProcess(["--read", "--next-round", "--dir", tmp]);
+  assert.notEqual(twoModes.code, 0);
+});
+
+// govern: no-lens writes a governance record and leaves window.json byte-unchanged
+
+function governNoLens(t) {
+  const tmp = tmpDir(t, "faff-srw-gov-nolens-");
+  writeWindowStart(tmp, 1);
+  const before = readFileSync(join(tmp, "window.json"), "utf8");
+  const r = govern(tmp, 1, "no-lens");
+  return { tmp, before, r };
+}
+
+test("govern no-lens → action:no-lens, exit 0", (t) => {
+  const { r } = governNoLens(t);
+  assert.equal(r.code, 0);
+  assert.equal(r.result.action, "no-lens");
+});
+
+test("govern no-lens → window.json byte-unchanged", (t) => {
+  const { tmp, before } = governNoLens(t);
+  assert.equal(readFileSync(join(tmp, "window.json"), "utf8"), before);
+});
+
+test("govern no-lens → governance-1.json written", (t) => {
+  const { tmp } = governNoLens(t);
+  assert.equal(existsSync(join(tmp, "governance-1.json")), true);
+});
+
+// govern: round1-capture-missed vs unpinnable, served but no pin
+
+test("govern served round 1, no pin → unpinnable-reset + round1-capture-missed", (t) => {
+  const tmp = tmpDir(t, "faff-srw-gov-unpin-");
+  const r1 = govern(tmp, 1, "any-served");
+  assert.equal(r1.code, 0);
+  assert.equal(r1.result.action, "unpinnable-reset");
+  assert.equal(r1.result.anomaly, "round1-capture-missed");
+});
+
+test("govern round1-capture-missed → window_start:1", (t) => {
+  const tmp = tmpDir(t, "faff-srw-gov-unpin-");
+  const r1 = govern(tmp, 1, "any-served");
+  assert.equal(r1.result.window_start, 1);
+});
+
+test("govern served round 3, no pin → anomaly:unpinnable (not round1)", (t) => {
+  const tmp = tmpDir(t, "faff-srw-gov-unpin-");
+  govern(tmp, 1, "any-served");
+  const r3 = govern(tmp, 3, "any-served");
+  assert.equal(r3.code, 0);
+  assert.equal(r3.result.action, "unpinnable-reset");
+  assert.equal(r3.result.anomaly, "unpinnable");
+});
+
+// govern: late-pin-advance, swap-reset and unchanged
+
+test("govern late-pin-advance", (t) => {
+  const tmp = tmpDir(t, "faff-srw-gov-late-");
+  capturePin(tmp, BACKENDS, 0, 2); // pin first written at round 2
+  const r = govern(tmp, 2, "any-served");
+  assert.equal(r.code, 0);
+  assert.equal(r.result.action, "late-pin-advance");
+  assert.equal(r.result.window_start, 2);
+});
+
+test("govern swap-reset fires even though pin is chain[0]", (t) => {
+  const tmp = tmpDir(t, "faff-srw-gov-swap-");
+  capturePin(tmp, BACKENDS, 0, 1); // pins BACKENDS[0] at round 1
+  writeWindowStart(tmp, 1);
+  atomicWriteJSON(servedIdentityPath(tmp, 2), { round: 2, served_identity: backendIdentity(BACKENDS[1]), winner_index: 1, ts: new Date().toISOString() });
+  const r = govern(tmp, 2, "any-served");
+  assert.equal(r.code, 0);
+  assert.equal(r.result.action, "swap-reset");
+  assert.equal(r.result.window_start, 2);
+});
+
+test("govern unchanged when served == pin", (t) => {
+  const tmp = tmpDir(t, "faff-srw-gov-unchanged-");
+  capturePin(tmp, BACKENDS, 0, 1);
+  capturePin(tmp, BACKENDS, 0, 2); // idempotent pin, records served-2.json == pin
+  writeWindowStart(tmp, 1);
+  const r = govern(tmp, 2, "any-served");
+  assert.equal(r.code, 0);
+  assert.equal(r.result.action, "unchanged");
+  assert.equal(r.result.window_start, 1);
+});
+
+// govern: soft pin-marker-missing and pin-marker-contradiction (a pin present, the capture marker absent or contradictory)
+
+test("govern pin-marker-missing (soft, non-fatal)", (t) => {
+  const tmp = tmpDir(t, "faff-srw-gov-softpin-");
+  legacyPin(tmp, 3, BACKENDS[0]);
+  const r = govern(tmp, 3, "any-served");
+  assert.equal(r.code, 0);
+  assert.equal(r.result.anomaly, "pin-marker-missing");
+  assert.equal(r.result.action, "unpinnable-reset");
+  assert.equal(r.result.window_start, 3);
+});
+
+test("govern pin-marker-contradiction (soft, non-fatal)", (t) => {
+  const tmp = tmpDir(t, "faff-srw-gov-softpin-");
+  legacyPin(tmp, 3, BACKENDS[0]);
+  govern(tmp, 3, "any-served");
+  atomicWriteJSON(join(tmp, "pin-capture.json"), { state: "failed", round: 1, reason: "x", ts: new Date().toISOString() });
+  writeWindowStart(tmp, 1); // the first govern persisted window_start 3; reset so this run starts from the same state
+  const r2 = govern(tmp, 3, "any-served");
+  assert.equal(r2.code, 0);
+  assert.equal(r2.result.anomaly, "pin-marker-contradiction");
+  assert.equal(r2.result.action, "unpinnable-reset");
+  assert.equal(r2.result.window_start, 3);
+});
+
+// govern: served-path faults (a pin present, no readable served identity for the round)
+
+test("govern pin-present-no-served-identity → exit 2 fault", (t) => {
+  const tmp = tmpDir(t, "faff-srw-gov-fault-");
+  capturePin(tmp, BACKENDS, 0, 1);
+  const r = govern(tmp, 5, "any-served"); // round 5 never served -> no served-5.json
+  assert.equal(r.code, 2);
+  assert.equal(r.result.action, "fault");
+  assert.equal(r.result.anomaly, "served-identity-missing-or-malformed");
+});
+
+test("govern fault still WRITES governance-5.json (records on every path)", (t) => {
+  const tmp = tmpDir(t, "faff-srw-gov-fault-");
+  capturePin(tmp, BACKENDS, 0, 1);
+  govern(tmp, 5, "any-served");
+  assert.equal(existsSync(join(tmp, "governance-5.json")), true);
+});
+
+test("govern fault sets window_start := n (unpinnable fail-safe)", (t) => {
+  const tmp = tmpDir(t, "faff-srw-gov-fault-");
+  capturePin(tmp, BACKENDS, 0, 1);
+  govern(tmp, 5, "any-served");
+  assert.equal(readWindowStart(tmp), 5);
+});
+
+test("govern torn served-<n>.json → fault (never a silent compare)", (t) => {
+  const tmp = tmpDir(t, "faff-srw-gov-tornserved-");
+  capturePin(tmp, BACKENDS, 0, 1);
+  writeFileSync(servedIdentityPath(tmp, 2), "{ broken");
+  const r = govern(tmp, 2, "any-served");
+  assert.equal(r.code, 2);
+  assert.equal(r.result.anomaly, "served-identity-missing-or-malformed");
+});
+
+test("govern torn pinned-reviewer.json → pin-identity-malformed fault", (t) => {
+  const tmp = tmpDir(t, "faff-srw-gov-tornpin-");
+  writeFileSync(join(tmp, "pinned-reviewer.json"), "{ not json");
+  const r = govern(tmp, 1, "any-served");
+  assert.equal(r.code, 2);
+  assert.equal(r.result.anomaly, "pin-identity-malformed");
+});
+
+test("govern ordering-violation (pinned round, no served-<n>.json yet) → same fault, safe over-park", (t) => {
+  const tmp = tmpDir(t, "faff-srw-gov-ordering-");
+  capturePin(tmp, BACKENDS, 0, 1);
+  const r = govern(tmp, 2, "any-served"); // round 2 governed before any served-2.json exists
+  assert.equal(r.code, 2);
+  assert.equal(r.result.anomaly, "served-identity-missing-or-malformed");
+});
+
+// govern: argument-validation errors exit 2, write no record and leave window.json untouched
+
+function governBadArgs(t) {
+  const tmp = tmpDir(t, "faff-srw-gov-argval-");
+  writeWindowStart(tmp, 1);
+  const before = readFileSync(join(tmp, "window.json"), "utf8");
+  const neither = runInProcess(["--govern", "--round", "1", "--dir", tmp]);
+  const both = runInProcess(["--govern", "--round", "1", "--any-served", "--no-lens", "--dir", tmp]);
+  const zero = runInProcess(["--govern", "--round", "0", "--any-served", "--dir", tmp]);
+  const neg = runInProcess(["--govern", "--round", "-1", "--any-served", "--dir", tmp]);
+  const nonInt = runInProcess(["--govern", "--round", "1.5", "--any-served", "--dir", tmp]);
+  const missing = runInProcess(["--govern", "--any-served", "--dir", tmp]);
+  return { tmp, before, neither, both, zero, neg, nonInt, missing };
+}
+
+test("govern neither servedness flag → exit 2", (t) => {
+  assert.equal(governBadArgs(t).neither.code, 2);
+});
+
+test("govern both servedness flags → exit 2", (t) => {
+  assert.equal(governBadArgs(t).both.code, 2);
+});
+
+test("govern --round 0 → exit 2 usage error", (t) => {
+  assert.equal(governBadArgs(t).zero.code, 2);
+});
+
+test("govern --round -1 → exit 2 usage error", (t) => {
+  assert.equal(governBadArgs(t).neg.code, 2);
+});
+
+test("govern --round 1.5 (non-integer) → exit 2 usage error", (t) => {
+  assert.equal(governBadArgs(t).nonInt.code, 2);
+});
+
+test("govern missing --round → exit 2 usage error", (t) => {
+  assert.equal(governBadArgs(t).missing.code, 2);
+});
+
+test("govern arg-validation errors write NO governance record", (t) => {
+  const { tmp } = governBadArgs(t);
+  assert.equal(existsSync(join(tmp, "governance-1.json")), false);
+  assert.equal(existsSync(join(tmp, "governance-0.json")), false);
+});
+
+test("govern arg-validation errors leave window.json byte-unchanged", (t) => {
+  const { tmp, before } = governBadArgs(t);
+  assert.equal(readFileSync(join(tmp, "window.json"), "utf8"), before);
+});
+
+// govern: no --served override flag, and the command handler's --govern round-trip
+
+test("govern does NOT accept a --served override flag", (t) => {
+  const tmp = tmpDir(t, "faff-srw-gov-noserved-flag-");
+  const r = runInProcess(["--govern", "--round", "1", "--any-served", "--served", "openai|x|h", "--dir", tmp]);
+  assert.notEqual(r.code, 0);
+});
+
+test("CLI --govern --no-lens exit 0", (t) => {
+  const tmp = tmpDir(t, "faff-srw-gov-cli-");
+  const cli = runInProcess(["--govern", "--round", "1", "--no-lens", "--dir", tmp]);
+  assert.equal(cli.code, 0);
+});
+
+test("CLI --govern prints the GovernanceResult", (t) => {
+  const tmp = tmpDir(t, "faff-srw-gov-cli-");
+  const cli = runInProcess(["--govern", "--round", "1", "--no-lens", "--dir", tmp]);
+  const parsed = JSON.parse(cli.stdout);
+  assert.equal(parsed.action, "no-lens");
+  assert.equal(parsed.round, 1);
 });
 
 // --- faff-prep/SKILL.md rewire ----------------------------------------------------------

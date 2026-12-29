@@ -38,7 +38,7 @@ const { parseArgs, usageError } = require("./argv");
 const { roundFilesInDir } = require("./spec-review-convergence");
 const {
   backendIdentity, isWellFormedIdentity, readCaptureOutcome, readServedIdentity, atomicWriteJSON,
-  capturePin, captureNoLensServed, servedIdentityPath,
+  captureNoLensServed,
 } = require("./spec-review-pin");
 
 const WINDOW_MARKER = "window.json";
@@ -273,7 +273,6 @@ function govern(dir, n, servedness) {
 // Exactly one of --next-round / --read / --set / --govern is required; --dir is required.
 const SPEC_REVIEW_WINDOW_SPEC = {
   flags: {
-    "--selftest": { arity: 0 },
     "--next-round": { arity: 0 },
     "--read": { arity: 0 },
     "--set": { arity: 1 },
@@ -289,7 +288,6 @@ const SPEC_REVIEW_WINDOW_USAGE =
   "--govern --round N (--any-served | --no-lens)) --dir <scratch>";
 
 function cmdSpecReviewWindow(args) {
-  if (args.includes("--selftest")) return specReviewWindowSelftest();
   const { values, errors } = parseArgs(args, SPEC_REVIEW_WINDOW_SPEC);
   if (errors.length) return usageError(errors, SPEC_REVIEW_WINDOW_USAGE);
 
@@ -374,289 +372,6 @@ function cmdSpecReviewWindow(args) {
   return 0;
 }
 
-// ---------------------------------------------------------------------------
-// Selftest — next-round derivation, marker round-trip, malformed-marker fail-loud.
-// In-process CLI harness mirrors spec-review-pin.js / spec-review-convergence.js.
-// ---------------------------------------------------------------------------
-function runSpecReviewWindowForSelftest(args) {
-  const origLog = console.log;
-  let stdout = "";
-  console.log = (s) => { stdout += String(s) + "\n"; };
-  try { const code = cmdSpecReviewWindow(args); return { code, stdout }; }
-  finally { console.log = origLog; }
-}
-
-function specReviewWindowSelftest() {
-  let fail = 0;
-  const ok = (label, cond) => { console.log(`${cond ? "ok  " : "FAIL"} ${label}`); if (!cond) fail++; };
-  const os = require("node:os");
-
-  // --- nextRoundNumber ---
-  {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srw-next-"));
-    try {
-      ok("nextRoundNumber empty dir → 1", nextRoundNumber(tmp) === 1);
-      for (const n of [1, 2, 3]) fs.writeFileSync(path.join(tmp, `round-${n}.json`), "{}");
-      ok("nextRoundNumber round-1..3 present → 4", nextRoundNumber(tmp) === 4);
-      // Numeric max, not lexical: a round-10 must push next to 11.
-      fs.writeFileSync(path.join(tmp, "round-10.json"), "{}");
-      ok("nextRoundNumber numeric max (round-10) → 11", nextRoundNumber(tmp) === 11);
-      ok("nextRoundNumber absent dir → 1", nextRoundNumber(path.join(tmp, "nope")) === 1);
-    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  }
-
-  // --- window marker round-trip ---
-  {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srw-marker-"));
-    try {
-      ok("readWindowStart absent marker → 1 (fail-safe default)", readWindowStart(tmp) === 1);
-      writeWindowStart(tmp, 3);
-      ok("writeWindowStart persists window_start", JSON.parse(fs.readFileSync(path.join(tmp, WINDOW_MARKER), "utf8")).window_start === 3);
-      ok("readWindowStart round-trips 3", readWindowStart(tmp) === 3);
-      writeWindowStart(tmp, 6);
-      ok("readWindowStart round-trips a re-set 6", readWindowStart(tmp) === 6);
-      // Extra fields tolerated on read.
-      fs.writeFileSync(path.join(tmp, WINDOW_MARKER), JSON.stringify({ window_start: 4, extra: "ignored" }));
-      ok("readWindowStart tolerates extra fields", readWindowStart(tmp) === 4);
-      // writeWindowStart creates a missing dir.
-      const fresh = path.join(tmp, "made", "here");
-      writeWindowStart(fresh, 2);
-      ok("writeWindowStart mkdir -p", readWindowStart(fresh) === 2);
-    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  }
-
-  // --- malformed marker → fail-loud ---
-  {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srw-bad-"));
-    try {
-      fs.writeFileSync(path.join(tmp, WINDOW_MARKER), "not json at all");
-      let threw = false;
-      try { readWindowStart(tmp); } catch (e) { threw = e && e.failLoud === true; }
-      ok("readWindowStart malformed JSON → throws WindowMarkerError", threw);
-
-      fs.writeFileSync(path.join(tmp, WINDOW_MARKER), JSON.stringify({ window_start: 0 }));
-      let threwZero = false;
-      try { readWindowStart(tmp); } catch (e) { threwZero = e && e.failLoud === true; }
-      ok("readWindowStart window_start 0 → throws (must be >= 1)", threwZero);
-
-      fs.writeFileSync(path.join(tmp, WINDOW_MARKER), JSON.stringify({ window_start: "3" }));
-      let threwStr = false;
-      try { readWindowStart(tmp); } catch (e) { threwStr = e && e.failLoud === true; }
-      ok("readWindowStart non-integer window_start → throws", threwStr);
-    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  }
-
-  // --- CLI round-trip via the in-process harness ---
-  {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srw-cli-"));
-    try {
-      const next0 = runSpecReviewWindowForSelftest(["--next-round", "--dir", tmp]);
-      ok("CLI --next-round empty → 1, exit 0", next0.code === 0 && next0.stdout.trim() === "1");
-      for (const n of [1, 2, 3]) fs.writeFileSync(path.join(tmp, `round-${n}.json`), "{}");
-      const next4 = runSpecReviewWindowForSelftest(["--next-round", "--dir", tmp]);
-      ok("CLI --next-round round-1..3 → 4", next4.code === 0 && next4.stdout.trim() === "4");
-
-      const read1 = runSpecReviewWindowForSelftest(["--read", "--dir", tmp]);
-      ok("CLI --read absent marker → 1", read1.code === 0 && read1.stdout.trim() === "1");
-      const set = runSpecReviewWindowForSelftest(["--set", "3", "--dir", tmp]);
-      ok("CLI --set 3 exit 0", set.code === 0 && JSON.parse(set.stdout).window_start === 3);
-      const read3 = runSpecReviewWindowForSelftest(["--read", "--dir", tmp]);
-      ok("CLI --read after --set 3 → 3", read3.code === 0 && read3.stdout.trim() === "3");
-
-      const badSet = runSpecReviewWindowForSelftest(["--set", "0", "--dir", tmp]);
-      ok("CLI --set 0 → usage error (exit 2)", badSet.code === 2);
-      const badSet2 = runSpecReviewWindowForSelftest(["--set", "1.5", "--dir", tmp]);
-      ok("CLI --set 1.5 → usage error (exit 2)", badSet2.code === 2);
-
-      fs.writeFileSync(path.join(tmp, WINDOW_MARKER), "not json");
-      const badRead = runSpecReviewWindowForSelftest(["--read", "--dir", tmp]);
-      ok("CLI --read malformed marker → exit 2 (fail-loud)", badRead.code === 2);
-
-      const noMode = runSpecReviewWindowForSelftest(["--dir", tmp]);
-      ok("CLI no mode flag → usage error", noMode.code !== 0);
-      const noDir = runSpecReviewWindowForSelftest(["--read"]);
-      ok("CLI --read without --dir → usage error", noDir.code !== 0);
-      const twoModes = runSpecReviewWindowForSelftest(["--read", "--next-round", "--dir", tmp]);
-      ok("CLI two mode flags → usage error", twoModes.code !== 0);
-    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  }
-
-  // --- FAFF-1052: --govern deterministic window governance ---
-  {
-    const backends = [
-      { provider: "openai", model: "mA", host: "https://a/v1" },
-      { provider: "nvidia", model: "mB", host: "https://b/v1" },
-    ];
-
-    // no-lens: governance written, window.json byte-unchanged.
-    {
-      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srw-gov-nolens-"));
-      try {
-        writeWindowStart(tmp, 1);
-        const before = fs.readFileSync(path.join(tmp, WINDOW_MARKER), "utf8");
-        const r = govern(tmp, 1, "no-lens");
-        ok("govern no-lens → action:no-lens, exit 0", r.code === 0 && r.result.action === "no-lens");
-        ok("govern no-lens → window.json byte-unchanged", fs.readFileSync(path.join(tmp, WINDOW_MARKER), "utf8") === before);
-        ok("govern no-lens → governance-1.json written", fs.existsSync(path.join(tmp, "governance-1.json")));
-      } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-    }
-
-    // round-1-capture-missed vs unpinnable: served but no pin.
-    {
-      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srw-gov-unpin-"));
-      try {
-        const r1 = govern(tmp, 1, "any-served");
-        ok("govern served round 1, no pin → unpinnable-reset + round1-capture-missed", r1.code === 0 && r1.result.action === "unpinnable-reset" && r1.result.anomaly === "round1-capture-missed");
-        ok("govern round1-capture-missed → window_start:1", r1.result.window_start === 1);
-        const r3 = govern(tmp, 3, "any-served");
-        ok("govern served round 3, no pin → anomaly:unpinnable (not round1)", r3.code === 0 && r3.result.action === "unpinnable-reset" && r3.result.anomaly === "unpinnable");
-      } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-    }
-
-    // late-pin-advance: pin captured round 2 (served-2 == pin).
-    {
-      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srw-gov-late-"));
-      try {
-        capturePin(tmp, backends, 0, 2); // pin first written at round 2
-        const r = govern(tmp, 2, "any-served");
-        ok("govern late-pin-advance", r.code === 0 && r.result.action === "late-pin-advance" && r.result.window_start === 2);
-      } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-    }
-
-    // swap-reset: healthy pin round 1, a DIFFERENT backend serves round 2 (via served-2.json).
-    {
-      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srw-gov-swap-"));
-      try {
-        capturePin(tmp, backends, 0, 1); // pins backends[0] at round 1
-        writeWindowStart(tmp, 1);
-        atomicWriteJSON(servedIdentityPath(tmp, 2), { round: 2, served_identity: backendIdentity(backends[1]), winner_index: 1, ts: new Date().toISOString() });
-        const r = govern(tmp, 2, "any-served");
-        ok("govern swap-reset fires even though pin is chain[0]", r.code === 0 && r.result.action === "swap-reset" && r.result.window_start === 2);
-      } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-    }
-
-    // unchanged: healthy pin, round 2 served by the SAME backend.
-    {
-      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srw-gov-unchanged-"));
-      try {
-        capturePin(tmp, backends, 0, 1);
-        capturePin(tmp, backends, 0, 2); // idempotent pin, records served-2.json == pin
-        writeWindowStart(tmp, 1);
-        const r = govern(tmp, 2, "any-served");
-        ok("govern unchanged when served == pin", r.code === 0 && r.result.action === "unchanged" && r.result.window_start === 1);
-      } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-    }
-
-    // soft pin-marker-missing / pin-marker-contradiction: pin present, capture marker absent/contradictory.
-    {
-      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srw-gov-softpin-"));
-      try {
-        fs.mkdirSync(tmp, { recursive: true });
-        fs.writeFileSync(path.join(tmp, "pinned-reviewer.json"), JSON.stringify(backends[0])); // legacy pin, no marker
-        atomicWriteJSON(servedIdentityPath(tmp, 3), { round: 3, served_identity: backendIdentity(backends[0]), winner_index: 0, ts: new Date().toISOString() });
-        const r = govern(tmp, 3, "any-served");
-        ok("govern pin-marker-missing (soft, non-fatal)", r.code === 0 && r.result.anomaly === "pin-marker-missing" && r.result.action === "unpinnable-reset" && r.result.window_start === 3);
-
-        atomicWriteJSON(path.join(tmp, "pin-capture.json"), { state: "failed", round: 1, reason: "x", ts: new Date().toISOString() });
-        writeWindowStart(tmp, 1); // the first govern persisted window_start 3; reset so the twin starts from the same state
-        const r2 = govern(tmp, 3, "any-served");
-        ok("govern pin-marker-contradiction (soft, non-fatal)", r2.code === 0 && r2.result.anomaly === "pin-marker-contradiction" && r2.result.action === "unpinnable-reset" && r2.result.window_start === 3);
-      } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-    }
-
-    // pin-present-no-served-identity fault: pin exists, served-<n>.json absent for round n.
-    {
-      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srw-gov-fault-"));
-      try {
-        capturePin(tmp, backends, 0, 1);
-        const r = govern(tmp, 5, "any-served"); // round 5 never served -> no served-5.json
-        ok("govern pin-present-no-served-identity → exit 2 fault", r.code === 2 && r.result.action === "fault" && r.result.anomaly === "served-identity-missing-or-malformed");
-        ok("govern fault still WRITES governance-5.json (records on every path)", fs.existsSync(path.join(tmp, "governance-5.json")));
-        ok("govern fault sets window_start := n (unpinnable fail-safe)", readWindowStart(tmp) === 5);
-      } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-    }
-
-    // malformed served-<n>.json -> same fault, never a silent compare.
-    {
-      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srw-gov-tornserved-"));
-      try {
-        capturePin(tmp, backends, 0, 1);
-        fs.writeFileSync(servedIdentityPath(tmp, 2), "{ broken");
-        const r = govern(tmp, 2, "any-served");
-        ok("govern torn served-<n>.json → fault (never a silent compare)", r.code === 2 && r.result.anomaly === "served-identity-missing-or-malformed");
-      } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-    }
-
-    // torn/field-stripped pinned-reviewer.json -> pin-identity-malformed fault.
-    {
-      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srw-gov-tornpin-"));
-      try {
-        fs.mkdirSync(tmp, { recursive: true });
-        fs.writeFileSync(path.join(tmp, "pinned-reviewer.json"), "{ not json");
-        const r = govern(tmp, 1, "any-served");
-        ok("govern torn pinned-reviewer.json → pin-identity-malformed fault", r.code === 2 && r.result.anomaly === "pin-identity-malformed");
-      } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-    }
-
-    // the pinned-round happens-before-violation path: pin present, served-<n>.json absent for
-    // THIS round (the ordering-violation fail-safe named in the spec's Assumes section).
-    {
-      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srw-gov-ordering-"));
-      try {
-        capturePin(tmp, backends, 0, 1);
-        const r = govern(tmp, 2, "any-served"); // round 2 governed before any served-2.json exists
-        ok("govern ordering-violation (pinned round, no served-<n>.json yet) → same fault, safe over-park", r.code === 2 && r.result.anomaly === "served-identity-missing-or-malformed");
-      } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-    }
-
-    // arg-validation combos → exit 2, NO record, window.json byte-unchanged.
-    {
-      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srw-gov-argval-"));
-      try {
-        writeWindowStart(tmp, 1);
-        const before = fs.readFileSync(path.join(tmp, WINDOW_MARKER), "utf8");
-        const neither = runSpecReviewWindowForSelftest(["--govern", "--round", "1", "--dir", tmp]);
-        ok("govern neither servedness flag → exit 2", neither.code === 2);
-        const both = runSpecReviewWindowForSelftest(["--govern", "--round", "1", "--any-served", "--no-lens", "--dir", tmp]);
-        ok("govern both servedness flags → exit 2", both.code === 2);
-        const zero = runSpecReviewWindowForSelftest(["--govern", "--round", "0", "--any-served", "--dir", tmp]);
-        ok("govern --round 0 → exit 2 usage error", zero.code === 2);
-        const neg = runSpecReviewWindowForSelftest(["--govern", "--round", "-1", "--any-served", "--dir", tmp]);
-        ok("govern --round -1 → exit 2 usage error", neg.code === 2);
-        const nonInt = runSpecReviewWindowForSelftest(["--govern", "--round", "1.5", "--any-served", "--dir", tmp]);
-        ok("govern --round 1.5 (non-integer) → exit 2 usage error", nonInt.code === 2);
-        const missing = runSpecReviewWindowForSelftest(["--govern", "--any-served", "--dir", tmp]);
-        ok("govern missing --round → exit 2 usage error", missing.code === 2);
-        ok("govern arg-validation errors write NO governance record", !fs.existsSync(path.join(tmp, "governance-1.json")) && !fs.existsSync(path.join(tmp, "governance-0.json")));
-        ok("govern arg-validation errors leave window.json byte-unchanged", fs.readFileSync(path.join(tmp, WINDOW_MARKER), "utf8") === before);
-      } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-    }
-
-    // no --served override accepted (Rev 8: removed).
-    {
-      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srw-gov-noserved-flag-"));
-      try {
-        const r = runSpecReviewWindowForSelftest(["--govern", "--round", "1", "--any-served", "--served", "openai|x|h", "--dir", tmp]);
-        ok("govern does NOT accept a --served override flag", r.code !== 0);
-      } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-    }
-
-    // CLI round-trip: --govern via the harness matches the pure govern() result.
-    {
-      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-srw-gov-cli-"));
-      try {
-        const cli = runSpecReviewWindowForSelftest(["--govern", "--round", "1", "--no-lens", "--dir", tmp]);
-        ok("CLI --govern --no-lens exit 0", cli.code === 0);
-        const parsed = JSON.parse(cli.stdout);
-        ok("CLI --govern prints the GovernanceResult", parsed.action === "no-lens" && parsed.round === 1);
-      } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-    }
-  }
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (spec-review-window, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 module.exports = {
   nextRoundNumber,
   readWindowStart,
@@ -664,5 +379,4 @@ module.exports = {
   WindowMarkerError,
   govern,
   cmdSpecReviewWindow,
-  specReviewWindowSelftest,
 };

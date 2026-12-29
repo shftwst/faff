@@ -16,6 +16,7 @@ const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
 const lib = require("../plugin/skills/faff/bin/lib/review-fixture-paths.js");
+const { CANONICAL_CONFIG, DEPRECATED_CONFIG } = require("../plugin/skills/faff/bin/lib/shared-infra.js");
 const FAFF = join(root, "plugin/skills/faff/bin/faff");
 const ADVERSARIAL_SKILL = join(root, "plugin/skills/faffter-dark-adversarial-review/SKILL.md");
 
@@ -161,10 +162,127 @@ test("review-fixture-paths CLI: a legacy-named config at the ref exits 2", () =>
   }
 });
 
-test("review-fixture-paths --selftest passes", () => {
-  const r = spawnSync("node", [FAFF, "review-fixture-paths", "--selftest"], { encoding: "utf8" });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /RESULT: PASS/);
+test("unset key resolves to the defaults", () => {
+  assert.deepEqual(lib.resolveFixturePaths({}), lib.DEFAULT_FIXTURE_PATHS);
+});
+
+test("a configured list replaces the defaults", () => {
+  assert.deepEqual(lib.resolveFixturePaths({ review: { fixture_paths: ["eval/cases", "./test/fixtures/"] } }), ["eval/cases/", "test/fixtures/"]);
+});
+
+test("an empty list turns the feature off", () => {
+  assert.deepEqual(lib.resolveFixturePaths({ review: { fixture_paths: [] } }), []);
+});
+
+test("non-string entries are ignored", () => {
+  assert.deepEqual(lib.resolveFixturePaths({ review: { fixture_paths: ["a/", 7, null, { x: 1 }] } }), ["a/"]);
+});
+
+test("a scalar value resolves to no paths", () => {
+  assert.deepEqual(lib.resolveFixturePaths({ review: { fixture_paths: "eval/" } }), []);
+});
+
+test("matches a nested fixtures dir", () => {
+  assert.equal(lib.isFixturePath("test/fixtures/x.json", lib.DEFAULT_FIXTURE_PATHS), true);
+});
+
+test("matches a top-level fixtures dir", () => {
+  assert.equal(lib.isFixturePath("fixtures/x.json", lib.DEFAULT_FIXTURE_PATHS), true);
+});
+
+test("does not match bridge-fixture.mjs", () => {
+  assert.equal(lib.isFixturePath("eval/bridge-fixture.mjs", lib.DEFAULT_FIXTURE_PATHS), false);
+});
+
+test("does not match myfixtures/", () => {
+  assert.equal(lib.isFixturePath("myfixtures/x", lib.DEFAULT_FIXTURE_PATHS), false);
+});
+
+test("sibling directory is not matched", () => {
+  assert.equal(lib.isFixturePath("eval/cases-live/a.json", ["eval/cases/"]), false);
+});
+
+function tempRepo(t, prefix) {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  git(dir, "init", "-q");
+  return dir;
+}
+
+function baseConfigRepo(t) {
+  const dir = tempRepo(t, "faff-fixture-paths-ref-");
+  git(dir, "commit", "-q", "--allow-empty", "-m", "empty");
+  mkdirSync(join(dir, ".faff"), { recursive: true });
+  writeFileSync(join(dir, CANONICAL_CONFIG), "review:\n  fixture_paths:\n    - base/data/\n");
+  git(dir, "add", CANONICAL_CONFIG);
+  git(dir, "commit", "-q", "-m", "base config");
+  return dir;
+}
+
+function widenedWorkingTreeRepo(t) {
+  const dir = baseConfigRepo(t);
+  writeFileSync(join(dir, CANONICAL_CONFIG), "review:\n  fixture_paths:\n    - src/\n");
+  return dir;
+}
+
+function malformedConfigRepo(t) {
+  const dir = baseConfigRepo(t);
+  writeFileSync(join(dir, CANONICAL_CONFIG), "- not\n- a mapping\n");
+  git(dir, "add", CANONICAL_CONFIG);
+  git(dir, "commit", "-q", "-m", "malformed config");
+  return dir;
+}
+
+test("a ref with no config resolves to the defaults", (t) => {
+  const dir = tempRepo(t, "faff-fixture-paths-ref-");
+  git(dir, "commit", "-q", "--allow-empty", "-m", "empty");
+  const noFile = lib.readConfigAtRef(dir, "HEAD");
+  assert.ok(noFile.cfg);
+  assert.deepEqual(lib.resolveFixturePaths(noFile.cfg), lib.DEFAULT_FIXTURE_PATHS);
+});
+
+test("--ref returns the base ref's list, not the working tree's", (t) => {
+  const dir = widenedWorkingTreeRepo(t);
+  const atRef = lib.readConfigAtRef(dir, "HEAD");
+  assert.ok(atRef.cfg);
+  assert.deepEqual(lib.resolveFixturePaths(atRef.cfg), ["base/data/"]);
+});
+
+test("without --ref the working tree is read", (t) => {
+  const dir = widenedWorkingTreeRepo(t);
+  assert.deepEqual(lib.resolveFixturePaths(lib.readWorkingTreeConfig(dir).cfg), ["src/"]);
+});
+
+test("an unknown ref is an error", (t) => {
+  const dir = widenedWorkingTreeRepo(t);
+  assert.ok(lib.readConfigAtRef(dir, "no-such-ref").error);
+});
+
+test("a malformed base config is an error", (t) => {
+  const dir = malformedConfigRepo(t);
+  const malformed = lib.readConfigAtRef(dir, "HEAD");
+  assert.ok(malformed.error);
+  assert.match(malformed.error, /malformed/);
+});
+
+test("a malformed base config exits 2 with the parse error on stderr", (t) => {
+  const dir = malformedConfigRepo(t);
+  const stderrWrite = process.stderr.write.bind(process.stderr);
+  t.after(() => { process.stderr.write = stderrWrite; });
+  let stderr = "";
+  process.stderr.write = (chunk) => { stderr += chunk; return true; };
+  const code = lib.cmdReviewFixturePaths(["--ref", "HEAD"], dir);
+  process.stderr.write = stderrWrite;
+  assert.equal(code, 2);
+  assert.match(stderr, /malformed/);
+});
+
+test("--ref reads a base config on the deprecated root tier", (t) => {
+  const dir = tempRepo(t, "faff-fixture-paths-deprecated-");
+  writeFileSync(join(dir, DEPRECATED_CONFIG[0]), "review:\n  fixture_paths:\n    - old/data/\n");
+  git(dir, "add", DEPRECATED_CONFIG[0]);
+  git(dir, "commit", "-q", "-m", "deprecated-tier base config");
+  assert.deepEqual(lib.resolveFixturePaths(lib.readConfigAtRef(dir, "HEAD").cfg), ["old/data/"]);
 });
 
 test("this repo's .faffrc.yaml sets the configured fixture paths", () => {

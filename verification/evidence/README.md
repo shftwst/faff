@@ -74,6 +74,14 @@ Keep the enforcing check intact.
 
 ## Changelog
 
+- **v0.4, 2026-12-28 (FAFF-1540).** The `decided_by`, `reason` and `decision_ref` patterns of
+  `review-acceptance.schema.json` are rewritten so that matching time grows in proportion to the
+  length of the value, not with its square. The accepted strings are unchanged, and
+  `test/review-acceptance-schema.test.mjs` compares the old and new patterns on generated strings.
+  `classifySchemaChange` calls a changed `pattern` non-additive. The change lands in place in v0.4,
+  not in a new minor version, because no writer emits the record yet, no committed anchor holds one,
+  no release carries the schema, and an older copy of v0.4 and a newer one accept and refuse the same
+  strings. v0.3 is unchanged.
 - **v0.4, 2026-12-28 (FAFF-1510).** Adds the optional `review-acceptance.json`, in which a person
   accepts named accepted-risk findings of one review verdict, as the 17th manifest entry
   (`versioned_by: "field"`) with its closed `review-acceptance` schema, and the

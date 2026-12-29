@@ -109,7 +109,7 @@
     },
     "decided_by": {
       "type": "string",
-      "pattern": "^[^\\r\\n<>]*[^\\s<>][^\\r\\n<>]* <[^\\s<>]+>$"
+      "pattern": "^(?=[^\\r\\n<>]*[^\\s<>])[^\\r\\n<>]* <[^\\s<>]+>$"
     },
     "role": {
       "type": "string",
@@ -125,14 +125,14 @@
     },
     "reason": {
       "type": "string",
-      "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+      "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
     },
     "decision_ref": {
       "type": [
         "string",
         "null"
       ],
-      "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+      "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$",
       "description": "where the decision is recorded; null when there is no pointer"
     },
     "recorded_at": {

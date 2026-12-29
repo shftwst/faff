@@ -1,5 +1,7 @@
 // FAFF-1510: the v0.4 review acceptance record (review-acceptance.json), the review-acceptance-stamp
 // event type, and the composer that keeps the v0.4 event schema in step with its per-type sources.
+// FAFF-1540: the record's decided_by, reason and decision_ref patterns accept the strings they always
+// did and match in linear time.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -51,6 +53,13 @@ function violations(doc, s) {
 function withScratch(fn) {
   const root = mkdtempSync(join(tmpdir(), "faff-review-acceptance-"));
   try { return fn(root); } finally { rmSync(root, { recursive: true, force: true }); }
+}
+
+// The changelog entry that starts with this heading, as one line of text; fails unless exactly one does.
+function changelogEntry(readme, heading) {
+  const entries = readme.slice(readme.indexOf("## Changelog")).split(/\n(?=- \*\*)/).filter((entry) => entry.startsWith(heading));
+  assert.equal(entries.length, 1, `one changelog entry starts with ${heading}`);
+  return entries[0].replace(/\s+/g, " ");
 }
 
 // --- manifest ---------------------------------------------------------------------------
@@ -112,9 +121,7 @@ test("review-acceptance: the v0.4 pages and the evidence README describe the rec
   assert.ok(!logs.includes("evidence-v0.4-compose"));
 
   const readme = readFileSync(join(REPO, "verification", "evidence", "README.md"), "utf8");
-  const [firstEntry] = readme.slice(readme.indexOf("## Changelog")).split("\n").filter((line) => line.startsWith("- **"));
-  assert.match(firstEntry, /^- \*\*v0\.4, 2026-12-28 \(FAFF-1510\)\.\*\*/);
-  const entry = readme.slice(readme.indexOf(firstEntry), readme.indexOf("- **v0.3 and v0.4, 2026-12-23.**")).replace(/\s+/g, " ");
+  const entry = changelogEntry(readme, "- **v0.4, 2026-12-28 (FAFF-1510).**");
   for (const fact of ["optional `review-acceptance.json`", "17th manifest entry", "29 event types", "Schema-first: no writer emits the file or the event yet", "FAFF-1500", "every committed anchor that validated still gives the same result", "v0.3 is unchanged"]) {
     assert.ok(entry.includes(fact), fact);
   }
@@ -259,6 +266,147 @@ for (const [field, put, accepts, rejects] of TABLE) {
     }
   });
 }
+
+// --- the three text patterns: the same strings as before, matched in linear time (FAFF-1540) ----
+
+const TEXT_FIELDS = ["decided_by", "reason", "decision_ref"];
+// The patterns FAFF-1510 shipped. The rewritten ones must give the same result on every string.
+const OLD_PATTERNS = {
+  decided_by: "^[^\\r\\n<>]*[^\\s<>][^\\r\\n<>]* <[^\\s<>]+>$",
+  reason: "^[^\\r\\n]*\\S[^\\r\\n]*$",
+  decision_ref: "^[^\\r\\n]*\\S[^\\r\\n]*$",
+};
+const LINE_ALPHABET = ["a", " ", "\t", "\r", "\n", "\u2028", "\u2029", "\u00a0"];
+const SHORT_ALPHABETS = { decided_by: ["a", " ", "<", ">", "\r", "\n", "\t", "\u2028"], reason: LINE_ALPHABET, decision_ref: LINE_ALPHABET };
+const WIDE_ALPHABET = [
+  "a", "b", "Z", "0", "@", ".", ",", "-", "_", "'", " ", "\t", "\r", "\n", "\v", "\f",
+  "\u2028", "\u2029", "\u00a0", "\u1680", "\u2000", "\u200a", "\u202f", "\u205f", "\u3000", "\ufeff",
+  "\u0085", "\u0000", "\u00e9", "\u{1f600}", "\ud800", "<", ">",
+];
+const RANDOM_STRINGS_PER_FIELD = 20000;
+// Each value with the result both the old and the new pattern give.
+const LINE_EDGE_CASES = [
+  ["", false], [" ", false], [" \t\u00a0", false], ["\r", false], ["\n", false],
+  ["line one\nline two", false], ["line one\rline two", false], ["text\n", false], ["text\r\n", false],
+  ["\u2028", false], ["\u2029", false],
+  ["a\u2028b", true], ["a\u2029b", true], ["one line with a visible character", true],
+];
+const EDGE_CASES = {
+  decided_by: [
+    ["Ada Lovelace <ada@example.com>", true], ["Lovelace, Ada <ada@example.com>", true], ["Ada\u2028Lovelace <ada@example.com>", true],
+    ["", false], ["   ", false], ["Ada Lovelace", false], ["<ada@example.com>", false], ["Ada <>", false],
+    ["Ada<ada@example.com>", false], ["  <ada@example.com>", false], ["Ada <ada @example.com>", false],
+    ["Ada > Lovelace <ada@example.com>", false], ["Ada <a@b> <c@d>", false], ["Ada <ada@example.com> x", false],
+    ["Ada\rLovelace <ada@example.com>", false], ["Ada\nLovelace <ada@example.com>", false],
+    ["Ada Lovelace <ada@example.com>\n", false], ["\u2028 <ada@example.com>", false], ["Ada <ada\u2029@example.com>", false],
+  ],
+  reason: LINE_EDGE_CASES,
+  decision_ref: LINE_EDGE_CASES,
+};
+
+const textSchema = (pattern) => ({ type: "string", pattern });
+
+function* everyString(alphabet, maxLength) {
+  let level = [""];
+  yield "";
+  for (let length = 1; length <= maxLength; length++) {
+    level = level.flatMap((prefix) => alphabet.map((ch) => prefix + ch));
+    yield* level;
+  }
+}
+
+function seededRandom(seed) {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function randomText(random, maxLength) {
+  let text = "";
+  for (let left = Math.floor(random() * (maxLength + 1)); left > 0; left--) text += WIDE_ALPHABET[Math.floor(random() * WIDE_ALPHABET.length)];
+  return text;
+}
+
+// Half of the decided_by values take the shape of a valid one: name, " <", address, ">", then an optional short tail.
+function randomValue(field, random) {
+  if (field !== "decided_by" || random() < 0.5) return randomText(random, 30);
+  const tail = random() < 0.5 ? "" : randomText(random, 3);
+  return `${randomText(random, 12)} <${randomText(random, 8)}>${tail}`;
+}
+
+// Whether the value is accepted. Fails when the old and the new pattern, through either validator copy, do not all agree.
+function acceptedByAll(field, value, before, after) {
+  const results = [validateMjs(value, before), validateCjs(value, before), validateMjs(value, after), validateCjs(value, after)]
+    .map((errors) => errors.length === 0);
+  if (results.some((accepted) => accepted !== results[0])) {
+    assert.fail(`${field} ${JSON.stringify(value)}: accepted by old and new pattern through validate-schema.mjs and contract-engine.js = ${results}`);
+  }
+  return results[0];
+}
+
+test("review-acceptance: the decided_by, reason and decision_ref patterns accept and refuse the same strings as the patterns they replaced", () => {
+  for (const field of TEXT_FIELDS) {
+    const before = textSchema(OLD_PATTERNS[field]);
+    const after = textSchema(schema.properties[field].pattern);
+    const tally = (values) => {
+      const counts = { accepted: 0, refused: 0 };
+      for (const value of values) counts[acceptedByAll(field, value, before, after) ? "accepted" : "refused"]++;
+      return counts;
+    };
+
+    const short = tally(everyString(SHORT_ALPHABETS[field], 6));
+    assert.ok(short.accepted > 0 && short.refused > 0, `${field}: the strings of up to 6 characters give both results`);
+
+    const random = seededRandom(1540 + TEXT_FIELDS.indexOf(field));
+    const wide = tally(Array.from({ length: RANDOM_STRINGS_PER_FIELD }, () => randomValue(field, random)));
+    assert.ok(wide.accepted >= 100 && wide.refused >= 100, `${field}: the random strings give both results, got ${JSON.stringify(wide)}`);
+
+    for (const [value, expected] of EDGE_CASES[field]) {
+      assert.equal(acceptedByAll(field, value, before, after), expected, `${field} ${JSON.stringify(value)}`);
+    }
+  }
+});
+
+test("review-acceptance: both validator copies refuse a 64,000-character value ending in a line feed in under 5 ms, in each text field", () => {
+  const value = `${"a".repeat(64000)}\n`;
+  for (const field of TEXT_FIELDS) {
+    const doc = clone(RECORD);
+    doc[field] = value;
+    for (const [copy, validate] of [["validate-schema.mjs", validateMjs], ["contract-engine.js", validateCjs]]) {
+      const timings = [1, 2, 3].map(() => {
+        const start = performance.now();
+        const errors = validate(doc, schema);
+        const took = performance.now() - start;
+        assert.equal(errors.length, 1, `${field} through ${copy} is refused once`);
+        assert.match(errors[0], new RegExp(`^${field}: does not match pattern `));
+        return took;
+      });
+      assert.ok(Math.min(...timings) < 5, `${field} through ${copy}: the fastest of three took ${Math.min(...timings).toFixed(3)} ms`);
+    }
+  }
+});
+
+test("review-acceptance: the evidence README records the pattern rewrite in a dated FAFF-1540 changelog entry", () => {
+  const readme = readFileSync(join(REPO, "verification", "evidence", "README.md"), "utf8");
+  const entry = changelogEntry(readme, "- **v0.4, 2026-12-28 (FAFF-1540).**");
+  for (const fact of [
+    "The `decided_by`, `reason` and `decision_ref` patterns of `review-acceptance.schema.json` are rewritten",
+    "matching time grows in proportion to the length of the value",
+    "The accepted strings are unchanged",
+    "compares the old and new patterns on generated strings",
+    "`classifySchemaChange` calls a changed `pattern` non-additive",
+    "lands in place in v0.4, not in a new minor version",
+    "no writer emits the record yet",
+    "no committed anchor holds one",
+    "no release carries the schema",
+    "an older copy of v0.4 and a newer one accept and refuse the same strings",
+    "v0.3 is unchanged",
+  ]) assert.ok(entry.includes(fact), fact);
+});
 
 test("review-acceptance: the schema leaves a repeated finding_id and a null or out-of-set severity or title to the writer", () => {
   const [finding] = RECORD.accepted;

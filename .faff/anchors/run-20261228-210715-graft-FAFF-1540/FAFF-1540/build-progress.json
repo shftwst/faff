@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.48.1",
+  "issue": "FAFF-1540",
+  "build": {
+    "status": "complete",
+    "diff_hash": "b45c874e3ea57afc7f82301a630c340fdfd4a916a43f64817b02e74ba3b165b5",
+    "branch": "FAFF-1540-the-review-acceptance-records-three-text-patterns-match-in-linear-time",
+    "pushed_at": "2026-12-28T21:55:07.671Z"
+  },
+  "updated_at": "2026-12-28T21:55:07.671Z"
+}

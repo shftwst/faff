@@ -30,11 +30,6 @@ test("bundle-recover --selftest: pure cores + the local-store discover/verify/re
   assert.equal(code, 0, stdout);
 });
 
-test("contract recovery-disposition --selftest: the fixture table passes", () => {
-  const { code } = runCli(["contract", "recovery-disposition", "--selftest"]);
-  assert.equal(code, 0);
-});
-
 // --- CLI arg validation (fail-loud before any store call) ---
 test("bundle-recover: missing --issue -> exit 2", () => {
   const { code, stderr } = runCli(["bundle-recover"]);

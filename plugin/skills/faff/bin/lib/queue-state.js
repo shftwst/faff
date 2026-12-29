@@ -133,7 +133,7 @@ function readOutcomes(runDir) {
   return { outcomes, malformed: false };
 }
 
-// --- The pure differ core — no I/O. Exercised directly by --selftest. ------
+// --- The pure differ core, no I/O. Exercised directly by test/queue-state.test.mjs. ------
 //
 // Fail-safe toward NOT-empty at every turn:
 //   - zero item-keys at all             -> not empty, reason "no-item-keys"
@@ -168,7 +168,7 @@ function deriveQueueState({ itemKeys, outcomes, terminalStates }) {
 
 const { parseArgs, usageError } = require("./argv");
 const { captureDecision } = require("./decision-capture");
-const QUEUE_STATE_SPEC = { flags: { "--count": { arity: 1 }, "--selftest": { arity: 0 }, "--root": { arity: 1 }, "--run-dir": { arity: 1 } }, positionals: { min: 0, max: 1, name: "verb" } };
+const QUEUE_STATE_SPEC = { flags: { "--count": { arity: 1 }, "--root": { arity: 1 }, "--run-dir": { arity: 1 } }, positionals: { min: 0, max: 1, name: "verb" } };
 
 function readQueueInputs(root, runDir) {
   const itemKeys = collectItemKeys(root);
@@ -209,7 +209,6 @@ function cmdDerive(values) {
 }
 
 function cmdQueueState(args) {
-  if (args.includes("--selftest")) return queueStateSelftest();
   const { values, positionals, errors } = parseArgs(args, QUEUE_STATE_SPEC);
   if (errors.length) return usageError(errors, "usage: faff queue-state <new-key|derive> [--root DIR] [--run-dir DIR]");
   const sub = positionals[0];
@@ -218,115 +217,6 @@ function cmdQueueState(args) {
   if (sub === "derive") return cmdDerive(values);
   process.stderr.write(`faff queue-state: unknown subcommand ${JSON.stringify(sub || "")} (expected new-key|derive)\n`);
   return 2;
-}
-
-// --- Selftest: pure classifier table (no FS) + a mint-format/uniqueness check ---
-// + a filesystem-backed round-trip proving rewording/renaming never changes the
-// resolved key (AC 3/7), plus the missing-vs-malformed-ledger distinction (AC 5).
-function queueStateSelftest() {
-  let fail = 0;
-  const ok = (name, cond) => { if (!cond) { fail++; console.log(`FAIL ${name}`); } else console.log(`ok   ${name}`); };
-  const TERM = ["shipped", "pr-open", "parked", "errored", "routed-out", "unreached-budget"];
-  const d = (itemKeys, outcomes) => deriveQueueState({ itemKeys, outcomes, terminalStates: TERM });
-
-  // --- mint format + uniqueness ---
-  const k1 = mintKey(new Date("2026-07-19T00:00:00Z"));
-  const k2 = mintKey(new Date("2026-07-19T00:00:00Z"));
-  ok("mint: matches gk-<YYYYMMDD>-<6 base36> shape", GITKEY_RE.test(k1));
-  ok("mint: embeds the UTC date segment", k1.startsWith("gk-20260719-"));
-  ok("mint: two successive calls differ", k1 !== k2);
-  ok("mint: filesystem-safe (usable verbatim as a .md filename)", /^[a-z0-9-]+$/.test(k1) && !k1.includes("/"));
-
-  // --- pure differ core: the case table (AC 1-4) ---
-  ok("drained: every item terminal, >=1 shipped -> queue_empty true",
-    (() => { const r = d(["a", "b"], { a: "shipped", b: "parked" }); return r.queue_empty === true && r.all_parked === false && r.reason === "drained"; })());
-  ok("all-parked: every item terminal, all parked -> all_parked true, queue_empty false",
-    (() => { const r = d(["a", "b"], { a: "parked", b: "parked" }); return r.queue_empty === false && r.all_parked === true && r.reason === "all-parked"; })());
-  ok("mixed-terminal: one non-parked terminal among several -> drained",
-    (() => { const r = d(["a", "b", "c"], { a: "shipped", b: "parked", c: "errored" }); return r.queue_empty === true && r.reason === "drained"; })());
-  ok("one-pending: an item absent from outcomes -> queue_empty false, named in items_pending",
-    (() => { const r = d(["a", "b"], { a: "shipped" }); return r.queue_empty === false && r.all_parked === false && r.items_pending.includes("b") && r.reason === "work-remaining"; })());
-  ok("one-pending: an item present with a NON-terminal value -> still pending (fail-safe)",
-    (() => { const r = d(["a"], { a: "in-progress" }); return r.queue_empty === false && r.items_pending.includes("a"); })());
-  ok("empty-set: zero item-keys -> queue_empty false, reason no-item-keys",
-    (() => { const r = d([], {}); return r.queue_empty === false && r.all_parked === false && r.reason === "no-item-keys" && r.items_total === 0; })());
-  ok("de-dupes the item-key set by exact string",
-    (() => { const r = d(["a", "a", "b"], { a: "shipped", b: "shipped" }); return r.items_total === 2; })());
-  ok("items_terminal counts only terminal items",
-    (() => { const r = d(["a", "b"], { a: "shipped" }); return r.items_terminal === 1; })());
-
-  // --- missing vs malformed ledger (AC 5) ---
-  const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "faff-queue-state-selftest-"));
-  try {
-    const missingRunDir = path.join(tmp, "run-missing");
-    fs.mkdirSync(missingRunDir, { recursive: true });
-    const missing = readOutcomes(missingRunDir);
-    ok("missing ledger -> not malformed, empty outcomes (valid, not-drained state)", missing.malformed === false && Object.keys(missing.outcomes).length === 0);
-    ok("no run dir at all -> not malformed, empty outcomes", readOutcomes(null).malformed === false);
-
-    const corruptRunDir = path.join(tmp, "run-corrupt");
-    fs.mkdirSync(corruptRunDir, { recursive: true });
-    fs.writeFileSync(path.join(corruptRunDir, "run-ledger.json"), "{ not: valid json", "utf8");
-    const corrupt = readOutcomes(corruptRunDir);
-    ok("present-but-unparseable ledger -> malformed (loud, never silent)", corrupt.malformed === true);
-
-    const goodRunDir = path.join(tmp, "run-good");
-    fs.mkdirSync(goodRunDir, { recursive: true });
-    fs.writeFileSync(path.join(goodRunDir, "run-ledger.json"), JSON.stringify({ outcomes: { a: "shipped" } }), "utf8");
-    const good = readOutcomes(goodRunDir);
-    ok("readable ledger -> outcomes surfaced verbatim", good.malformed === false && good.outcomes.a === "shipped");
-
-    // --- filesystem round-trip: rewording the visible text / renaming leaves the ---
-    // --- resolved key set unchanged (AC 3/7) ---
-    const root = path.join(tmp, "repo");
-    fs.mkdirSync(path.join(root, ".faff", "intake"), { recursive: true });
-    fs.mkdirSync(path.join(root, ".faff", "specs"), { recursive: true });
-    const key = "gk-20260719-abc123";
-    fs.writeFileSync(path.join(root, ".faff", "intake", "roadmap.md"), `- [ ] Build the auth module <!-- gitkey:${key} -->\n`, "utf8");
-    const before = collectItemKeys(root);
-    ok("intake marker collected", before.includes(key));
-    // reword the visible text; marker (and its trailing position) is untouched
-    fs.writeFileSync(path.join(root, ".faff", "intake", "roadmap.md"), `- [ ] Build the login + auth module (revised) <!-- gitkey:${key} -->\n`, "utf8");
-    const after = collectItemKeys(root);
-    ok("rewording the visible line leaves the resolved key set unchanged", after.length === before.length && after.includes(key));
-
-    const specKey = "gk-20260719-def456";
-    fs.writeFileSync(path.join(root, ".faff", "specs", `${specKey}.md`), "# spec\n", "utf8");
-    ok("spec-store key is the filename stem", collectItemKeys(root).includes(specKey));
-
-    // --- regression guard: MULTIPLE gitkey markers in ONE file are ALL ---
-    // --- collected — GITKEY_RE (the format validator) carries no `g` flag, ---
-    // --- so `.test()` has no stateful lastIndex to leak across candidates ---
-    // --- within a loop; only GITKEY_MARKER_RE (the extractor) is global, ---
-    // --- and its lastIndex is correctly owned by the exec() loop itself. ---
-    const multiRoot = path.join(tmp, "repo-multi");
-    fs.mkdirSync(path.join(multiRoot, ".faff", "intake"), { recursive: true });
-    const k1 = "gk-20260719-111111", k2 = "gk-20260719-222222", k3 = "gk-20260719-333333";
-    fs.writeFileSync(path.join(multiRoot, ".faff", "intake", "roadmap.md"),
-      `- [ ] epic one <!-- gitkey:${k1} -->\n- [ ] epic two <!-- gitkey:${k2} -->\n- [ ] epic three <!-- gitkey:${k3} -->\n`, "utf8");
-    const multi = collectIntakeKeys(multiRoot);
-    ok("all 3 gitkey markers in one file are collected (no cross-candidate lastIndex leak)",
-      multi.length === 3 && multi.includes(k1) && multi.includes(k2) && multi.includes(k3));
-
-    // --- a non-gitkey-shaped marker value / filename is never trusted as an ---
-    // --- item-key (a pasted `<!-- gitkey:shipped -->` must never exact-match ---
-    // --- a ledger outcome string; a stray README.md must never inflate the set) ---
-    fs.writeFileSync(path.join(root, ".faff", "intake", "injected.md"), "- [ ] x <!-- gitkey:shipped -->\n", "utf8");
-    fs.writeFileSync(path.join(root, ".faff", "specs", "README.md"), "# not a gitkey\n", "utf8");
-    const withNoise = collectItemKeys(root);
-    ok("a malformed intake marker value is rejected", !withNoise.includes("shipped"));
-    ok("a non-gitkey-shaped spec filename is rejected", !withNoise.includes("README"));
-    ok("only the two genuine gitkeys survive the noise", withNoise.length === 2 && withNoise.includes(key) && withNoise.includes(specKey));
-
-    // --- purity: no tracker/network access anywhere in this module ---
-    const src = fs.readFileSync(path.join(__dirname, "queue-state.js"), "utf8");
-    ok("purity: module never requires an http/https/network module", !/require\(["'](?:http|https|net)["']\)/.test(src));
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${fail} failed)`);
-  return fail ? 1 : 0;
 }
 
 module.exports = {
@@ -340,6 +230,5 @@ module.exports = {
   collectSpecKeys,
   deriveQueueState,
   mintKey,
-  queueStateSelftest,
   readOutcomes,
 };

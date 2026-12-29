@@ -176,9 +176,3 @@ test("evaluatorPreflight: the isolation leg is strictly ADDITIVE — a matching 
   assert.equal(r.holds, false);
   assert.deepEqual(r.refusals.map((x) => x.leg), ["repo-absent"]);
 });
-
-test("contract lane-boundary --selftest: the fixture table passes (exit 0)", () => {
-  const { stdout, code } = runCli(["contract", "lane-boundary", "--selftest"]);
-  assert.equal(code, 0, stdout);
-  assert.match(stdout, /RESULT: PASS/);
-});

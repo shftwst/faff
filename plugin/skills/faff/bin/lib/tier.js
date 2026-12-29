@@ -139,11 +139,10 @@ function extractSpecFeatures(specText) {
 // features. Missing file / non-numeric --gate-history => exit 2, usage-style stderr.
 // ---------------------------------------------------------------------------
 
-const TIER_SPEC = { flags: { "--selftest": { arity: 0 }, "--gate-history": { arity: 1 }, "--json": { arity: 0 } }, positionals: { min: 0, max: 1, name: "spec-file" } };
+const TIER_SPEC = { flags: { "--gate-history": { arity: 1 }, "--json": { arity: 0 } }, positionals: { min: 0, max: 1, name: "spec-file" } };
 const TIER_USAGE = "usage: faff tier <spec-file> [--gate-history N] [--json]";
 
 function cmdTier(args) {
-  if (args.includes("--selftest")) return tierSelftest();
   const { values, positionals, errors } = parseArgs(args, TIER_SPEC);
   if (errors.length) return usageError(errors, TIER_USAGE);
   const specFile = positionals[0];
@@ -176,39 +175,6 @@ function cmdTier(args) {
   return 0;
 }
 
-// Selftest — a real in-process smoke test: determinism (two calls give the same result),
-// a tiny/high-confidence fixture buckets mechanical, and an unparseable confidence produces
-// the `default` prior, never the `high` prior.
-function tierSelftest() {
-  let fail = 0;
-  const ok = (name, cond) => { if (!cond) { console.log(`FAIL ${name}`); fail++; } else console.log(`ok   ${name}`); };
-
-  const fixture = "# Spec\n\n- [x] one done item\n\nGiven a thing\nWhen it happens\nThen it works\n\nconfidence: high\n";
-  const f1 = extractSpecFeatures(fixture);
-  const f2 = extractSpecFeatures(fixture);
-  ok("extractSpecFeatures is deterministic (same input -> same output)", JSON.stringify(f1) === JSON.stringify(f2));
-  ok("tier is deterministic (same input -> same output)", tier(f1, DEFAULT_PREP_PARAMS) === tier(f2, DEFAULT_PREP_PARAMS));
-  ok("tierScore is deterministic (same input -> same output)", tierScore(f1, DEFAULT_PREP_PARAMS) === tierScore(f2, DEFAULT_PREP_PARAMS));
-  ok("tiny high-confidence fixture buckets mechanical", tier(f1, DEFAULT_PREP_PARAMS) === "mechanical");
-
-  const noConf = { spec_lines: 10, done_items: 0, scenario_count: 0 };
-  const highConf = { spec_lines: 10, done_items: 0, scenario_count: 0, confidence: "high" };
-  ok("unparseable/missing confidence uses the default prior, not the high prior (score differs)",
-    tierScore(noConf, DEFAULT_PREP_PARAMS) !== tierScore(highConf, DEFAULT_PREP_PARAMS));
-  ok("missing confidence == null confidence (both hit the default prior)",
-    tierScore(noConf, DEFAULT_PREP_PARAMS) === tierScore({ ...noConf, confidence: null }, DEFAULT_PREP_PARAMS));
-
-  ok("extractSpecFeatures(null) extracts everything as 0/null",
-    JSON.stringify(extractSpecFeatures(null)) === JSON.stringify({ spec_lines: null, done_items: 0, scenario_count: 0, confidence: null }));
-  // "" is falsy under the analyze.mjs ternary (specText ? … : null) — an empty string
-  // extracts identically to a null/absent specText (spec_lines: null), byte-for-byte.
-  ok("extractSpecFeatures('') matches extractSpecFeatures(null) (byte-identical ternary)",
-    JSON.stringify(extractSpecFeatures("")) === JSON.stringify(extractSpecFeatures(null)));
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (tier classifier, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 module.exports = {
   DEFAULT_PREP_PARAMS,
   cmdTier,
@@ -217,5 +183,4 @@ module.exports = {
   extractSpecFeatures,
   tier,
   tierScore,
-  tierSelftest,
 };

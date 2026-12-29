@@ -42,14 +42,14 @@ const { withFileLock } = require("./fs-lock");
 // decision kernels, no others. Each entry's `required_inputs` is derived from that
 // kernel's CURRENT exported pure-function call contract (top-level option-object keys for
 // an options-object kernel, positional-arg names for a positional kernel), validated
-// against its own `--selftest` cases — never guessed. A decision by any function outside
+// against the cases its entry names — never guessed. A decision by any function outside
 // this registry records coverage=uncovered (spec §4 edge cases); the registry is read-only
 // for the fidelity study and may only be EXPANDED by a later protocol version.
 // ---------------------------------------------------------------------------
 const KERNEL_REGISTRY = {
   // derived from next.js nextStep({status, spec, eligible, parked, blocked, ifEligible,
   // awaitingSpecReview}) — the options-object's SEVEN top-level keys, validated against
-  // nextSelftest's case table. FAFF-956 reconciled this to the full declared signature:
+  // test/next.test.mjs. FAFF-956 reconciled this to the full declared signature:
   // in-kernel capture sources every key from `cmdNext`'s own `state` object, so all seven
   // are present by construction and a captured `next` record is always input-complete.
   next: {
@@ -66,7 +66,7 @@ const KERNEL_REGISTRY = {
   // object's own contract as extracted by extractSpecFeatures (spec_lines, done_items,
   // scenario_count, confidence); `gate_history` is an OPTIONAL cmdTier-merged extra (spec
   // §3: "omitted => no contribution"), so it is deliberately excluded from required_inputs.
-  // Validated against tierSelftest's extractSpecFeatures/tier cases.
+  // Validated against test/tier.test.mjs.
   tier: {
     version: "tier@1",
     required_inputs: ["spec_lines", "done_items", "scenario_count", "confidence"],
@@ -74,14 +74,14 @@ const KERNEL_REGISTRY = {
   // derived from run-done.js computeRunDoneVerdict(rawSignals, policy) via normalizeRunSignals's
   // read set — the seven top-level RunSignals keys the pure core actually consumes (`policy` is
   // a separate, optional second argument — a methodology-supplied ladder override, not part of
-  // the RunSignals bundle itself). Validated against runDoneSelftest's case table.
+  // the RunSignals bundle itself). Validated against test/run-done.test.mjs.
   "run-done": {
     version: "run-done@1",
     required_inputs: ["queue_empty", "all_parked", "ledger_clean", "budget", "prd_satisfied", "inflection", "non_convergence"],
   },
   // derived from queue-state.js deriveQueueState({itemKeys, outcomes, terminalStates}) — the
-  // pure differ core's three option-object keys, validated against queueStateSelftest's case
-  // table (`cmdDerive`'s own itemKeys/outcomes/terminalStates resolution mirrors this exactly).
+  // pure differ core's three option-object keys, validated against test/queue-state.test.mjs
+  // (`cmdDerive`'s own itemKeys/outcomes/terminalStates resolution mirrors this exactly).
   "queue-state": {
     version: "queue-state@1",
     required_inputs: ["itemKeys", "outcomes", "terminalStates"],
@@ -110,14 +110,14 @@ const KERNEL_REGISTRY = {
     required_inputs: ["claimedAtISO", "nowISO", "ttlHours"],
   },
   // derived from park-verdict.js parkVerdict(status, draftPr, parkComment, humanTakeover) —
-  // the four positional argument names, in order; validated against parkVerdictSelftest.
+  // the four positional argument names, in order; validated against test/park-verdict.test.mjs.
   "park-verdict": {
     version: "park-verdict@1",
     required_inputs: ["status", "draftPr", "parkComment", "humanTakeover"],
   },
   // derived from project-next.js projectNext({current, kind, total, active, done, hasDod, dodMet}) —
   // all seven options-object keys (none optional: dodMet/hasDod gate the DoD Done
-  // path, the counts drive the all-done rollup); validated against projectNextSelftest.
+  // path, the counts drive the all-done rollup); validated against test/project-next.test.mjs.
   "project-next": {
     version: "project-next@1",
     required_inputs: ["current", "kind", "total", "active", "done", "hasDod", "dodMet"],
@@ -128,14 +128,14 @@ const KERNEL_REGISTRY = {
   // cannot disambiguate the two references. Each resolved reference is captured whole under
   // its argument name (the eligible/regions positional precedent); normalize* is idempotent
   // on an already-resolved ref, so replay re-normalization is a no-op. Validated against
-  // runOutwardSelftest.
+  // test/run-outward.test.mjs.
   "run-outward": {
     version: "run-outward@1",
     required_inputs: ["targetRaw", "selfRaw"],
   },
   // derived from run-start.js deriveRunTrigger(normalizeRunTriggerSignals(raw)) — the seven
   // flat signal keys the normalize step reads (the run-done normalize-then-derive precedent,
-  // since run-start is its mirror predicate); validated against runStartSelftest.
+  // since run-start is its mirror predicate); validated against test/run-start.test.mjs.
   "run-start": {
     version: "run-start@1",
     required_inputs: ["target_resolved", "outward", "prd_present", "prd_ambiguous", "prd_admissible", "coverage_measurable", "coverage_covered"],
@@ -302,7 +302,7 @@ function isStringOrObject(x) {
 // ADR-0042), and governance must never require factory back, so events.js cannot reuse
 // THIS copy via a require edge. The two copies share the same RULES, kept in sync by
 // hand — see the mirror comment in events.js. This copy is what `record` (below) calls
-// before ever appending, and what `--selftest` unit-tests directly.
+// before ever appending.
 // ---------------------------------------------------------------------------
 function decisionCaptureViolations(data) {
   if (data === null || typeof data !== "object" || Array.isArray(data)) {
@@ -947,11 +947,10 @@ function cmdExportVerb(values, root) {
 }
 
 // ---------------------------------------------------------------------------
-// CLI shell — record | list | export | --selftest.
+// CLI shell — record | decide | action | list | export.
 // ---------------------------------------------------------------------------
 const DECISION_CAPTURE_SPEC = {
   flags: {
-    "--selftest": { arity: 0 },
     "--run": { arity: 1 },
     "--issue": { arity: 1 },
     "--kernel": { arity: 1 },
@@ -972,7 +971,6 @@ const DECISION_CAPTURE_USAGE =
   'usage: faff decision-capture <record --run ID --issue ID --kernel NAME [--action JSON]|decide --issue ID|__run__ --kernel NAME [--run ID] [--wave N] [--export]|action --issue ID|__run__ --kernel NAME --action TOKEN [--correlates ID | --run ID [--wave N]]|list [--run ID|--all-runs] [--coverage replayable|non-replayable|uncovered]|export --out DIR [--include-anchors]> [--root DIR]';
 
 function cmdDecisionCapture(args) {
-  if (args.includes("--selftest")) return decisionCaptureSelftest();
   const { values, positionals, errors } = parseArgs(args, DECISION_CAPTURE_SPEC);
   if (errors.length) return usageError(errors, DECISION_CAPTURE_USAGE);
   const sub = positionals[0];
@@ -1002,172 +1000,8 @@ function cmdDecisionCapture(args) {
   if (sub === "list") return cmdListVerb(values, root);
   if (sub === "export") return cmdExportVerb(values, root);
 
-  process.stderr.write("faff decision-capture: expected one of: record | decide | action | list | export (or --selftest)\n");
+  process.stderr.write("faff decision-capture: expected one of: record | decide | action | list | export\n");
   return 2;
-}
-
-// ---------------------------------------------------------------------------
-// --selftest — in-process pure-core tests (house convention): classifyCoverage's 3
-// branches, buildRecord's shape, decisionCaptureViolations catching each malformed field,
-// the FAFF-956 base-record + action-marker shapes, and the born-verifiable DoD assertion
-// that KERNEL_REGISTRY seeds EXACTLY the ratified 11-name set.
-// ---------------------------------------------------------------------------
-function decisionCaptureSelftest() {
-  let fail = 0;
-  const ok = (name, cond) => { if (!cond) { fail++; console.log(`FAIL ${name}`); } else console.log(`ok   ${name}`); };
-
-  ok("KERNEL_REGISTRY seeds EXACTLY the 11 ratified kernels (claim-verdict/eligible/next/park-verdict/project-next/queue-state/regions/run-done/run-outward/run-start/tier)",
-    JSON.stringify(Object.keys(KERNEL_REGISTRY).sort()) === JSON.stringify(KERNEL_REGISTRY_RATIFIED_NAMES));
-  ok("every registry entry carries a version string and a non-empty required_inputs list",
-    Object.values(KERNEL_REGISTRY).every((s) => typeof s.version === "string" && s.version !== "" && Array.isArray(s.required_inputs) && s.required_inputs.length > 0));
-
-  // --- FAFF-956: every registry entry's required_inputs equals its kernel's declared
-  // signature key-set. Transcribed as literals here (decision-capture.js must NOT require
-  // any kernel module — the purity test enforces that), and asserted set-equal. The
-  // structural, source-derived mirror of this lives in shadow-fidelity.js's
-  // `optionalInputs` (declared − required == [] for every in-scope kernel). ---
-  const DECLARED_SIGNATURES = {
-    next: ["status", "spec", "eligible", "parked", "blocked", "ifEligible", "awaitingSpecReview"],
-    eligible: ["labels", "automationDefault", "trackerPresent"],
-    tier: ["spec_lines", "done_items", "scenario_count", "confidence"],
-    "run-done": ["queue_empty", "all_parked", "ledger_clean", "budget", "prd_satisfied", "inflection", "non_convergence"],
-    "queue-state": ["itemKeys", "outcomes", "terminalStates"],
-    regions: ["files"],
-    "claim-verdict": ["claimedAtISO", "nowISO", "ttlHours"],
-    "park-verdict": ["status", "draftPr", "parkComment", "humanTakeover"],
-    "project-next": ["current", "kind", "total", "active", "done", "hasDod", "dodMet"],
-    "run-outward": ["targetRaw", "selfRaw"],
-    "run-start": ["target_resolved", "outward", "prd_present", "prd_ambiguous", "prd_admissible", "coverage_measurable", "coverage_covered"],
-  };
-  const sortedSet = (a) => JSON.stringify([...a].sort());
-  ok("every registry entry's required_inputs equals its kernel's declared signature key-set",
-    Object.keys(KERNEL_REGISTRY).every((k) => sortedSet(KERNEL_REGISTRY[k].required_inputs) === sortedSet(DECLARED_SIGNATURES[k])));
-  ok("FAFF-956: next.required_inputs is reconciled to the full seven-key signature (incl. awaitingSpecReview)",
-    KERNEL_REGISTRY.next.required_inputs.length === 7 && KERNEL_REGISTRY.next.required_inputs.includes("awaitingSpecReview"));
-
-  // --- classifyCoverage: the 3 branches ---
-  const unc = classifyCoverage("not-a-real-kernel", { a: 1 });
-  ok("classifyCoverage: unknown kernel -> uncovered, kernel_version '', missing_inputs []",
-    unc.coverage === "uncovered" && unc.kernel_version === "" && unc.missing_inputs.length === 0);
-
-  const nonRep = classifyCoverage("next", { status: "todo" });
-  ok("classifyCoverage: known kernel, missing required inputs -> non-replayable + exact missing set",
-    nonRep.coverage === "non-replayable" && nonRep.kernel_version === "next@1"
-    && JSON.stringify(nonRep.missing_inputs.sort()) === JSON.stringify(["awaitingSpecReview", "blocked", "eligible", "ifEligible", "parked", "spec"]));
-
-  const fullNextInputs = { status: "todo", spec: "high", eligible: true, parked: false, blocked: false, ifEligible: false, awaitingSpecReview: false };
-  const rep = classifyCoverage("next", fullNextInputs);
-  ok("classifyCoverage: known kernel, all required inputs present -> replayable",
-    rep.coverage === "replayable" && rep.kernel_version === "next@1" && rep.missing_inputs.length === 0);
-
-  // --- buildRecord shape ---
-  const causation = { seq: 3, sha256: "a".repeat(64) };
-  const rec = buildRecord("next", "next@1", fullNextInputs, "graft", "replayable", [], causation);
-  ok("buildRecord: assembles the DecisionCapture shape verbatim",
-    rec.kernel === "next" && rec.kernel_version === "next@1" && rec.coverage === "replayable"
-    && rec.selected_action === "graft" && Array.isArray(rec.missing_inputs) && rec.missing_inputs.length === 0
-    && rec.causation.seq === 3 && rec.causation.sha256 === causation.sha256
-    && JSON.stringify(rec.normalised_inputs) === JSON.stringify(fullNextInputs));
-
-  // --- decisionCaptureViolations: a well-formed record has none ---
-  ok("decisionCaptureViolations: a well-formed record has no violations", decisionCaptureViolations(rec).length === 0);
-  ok("decisionCaptureViolations: a well-formed record with a STRING selected_action has no violations",
-    decisionCaptureViolations({ ...rec, selected_action: "prep" }).length === 0);
-
-  // --- decisionCaptureViolations: each malformed field is caught ---
-  ok("decisionCaptureViolations: empty kernel rejected", decisionCaptureViolations({ ...rec, kernel: "" }).length > 0);
-  ok("decisionCaptureViolations: non-string kernel_version rejected", decisionCaptureViolations({ ...rec, kernel_version: null }).length > 0);
-  ok("decisionCaptureViolations: coverage outside the enum rejected", decisionCaptureViolations({ ...rec, coverage: "bogus" }).length > 0);
-  ok("decisionCaptureViolations: non-object normalised_inputs rejected", decisionCaptureViolations({ ...rec, normalised_inputs: "nope" }).length > 0);
-  ok("decisionCaptureViolations: array normalised_inputs rejected", decisionCaptureViolations({ ...rec, normalised_inputs: [] }).length > 0);
-  ok("decisionCaptureViolations: null selected_action rejected", decisionCaptureViolations({ ...rec, selected_action: null }).length > 0);
-  ok("decisionCaptureViolations: numeric selected_action rejected", decisionCaptureViolations({ ...rec, selected_action: 5 }).length > 0);
-  ok("decisionCaptureViolations: array selected_action rejected", decisionCaptureViolations({ ...rec, selected_action: ["x"] }).length > 0);
-  ok("decisionCaptureViolations: undefined selected_action rejected", decisionCaptureViolations({ ...rec, selected_action: undefined }).length > 0);
-  ok("decisionCaptureViolations: non-array missing_inputs rejected", decisionCaptureViolations({ ...rec, missing_inputs: "x" }).length > 0);
-  ok("decisionCaptureViolations: non-replayable with EMPTY missing_inputs rejected",
-    decisionCaptureViolations({ ...rec, coverage: "non-replayable", missing_inputs: [] }).length > 0);
-  ok("decisionCaptureViolations: replayable with NON-EMPTY missing_inputs rejected",
-    decisionCaptureViolations({ ...rec, missing_inputs: ["x"] }).length > 0);
-  ok("decisionCaptureViolations: non-object causation rejected", decisionCaptureViolations({ ...rec, causation: "nope" }).length > 0);
-  ok("decisionCaptureViolations: causation.seq non-integer rejected",
-    decisionCaptureViolations({ ...rec, causation: { seq: "3", sha256: "a".repeat(64) } }).length > 0);
-  ok("decisionCaptureViolations: causation.sha256 not 64-lowercase-hex rejected",
-    decisionCaptureViolations({ ...rec, causation: { seq: 3, sha256: "not-hex" } }).length > 0);
-  ok("decisionCaptureViolations: causation.sha256 uppercase hex rejected (lowercase-only)",
-    decisionCaptureViolations({ ...rec, causation: { seq: 3, sha256: "A".repeat(64) } }).length > 0);
-  ok("decisionCaptureViolations: a non-object data payload is one violation, not a crash",
-    decisionCaptureViolations(null).length === 1 && decisionCaptureViolations("x").length === 1);
-
-  // --- coverage-class round trip: an uncovered decision's own record is itself well-formed ---
-  const uncoveredRecord = buildRecord("some-unknown-thing", "", { anything: 1 }, { action: "x" }, "uncovered", [], causation);
-  ok("an uncovered record (unknown kernel) is itself shape-valid", decisionCaptureViolations(uncoveredRecord).length === 0);
-
-  // --- FAFF-956: the base record + action marker both pass THIS copy of the validators
-  // (the born-verifiable contract-single-sourcing DoD; the events.js mirror asserts the
-  // same under its own copy). ---
-  const baseRec = buildBaseRecord("next", "next@1", fullNextInputs, "graft", "replayable", [], "run-x/FAFF-1/next/1", causation);
-  ok("buildBaseRecord: the base shape has verdict + correlation_id and NO selected_action",
-    baseRec.verdict === "graft" && baseRec.correlation_id === "run-x/FAFF-1/next/1" && !("selected_action" in baseRec));
-  ok("decisionCaptureViolations: a well-formed BASE record (verdict + correlation_id, no selected_action) passes",
-    decisionCaptureViolations(baseRec).length === 0);
-  ok("decisionCaptureViolations: a base record with an OBJECT verdict passes",
-    decisionCaptureViolations({ ...baseRec, verdict: { eligible: true } }).length === 0);
-  ok("decisionCaptureViolations: a base record with an EMPTY correlation_id still passes (lands action-uncaptured, safe)",
-    decisionCaptureViolations({ ...baseRec, correlation_id: "" }).length === 0);
-  ok("decisionCaptureViolations: a base record MISSING verdict is rejected",
-    decisionCaptureViolations({ ...baseRec, verdict: undefined }).length > 0);
-  ok("decisionCaptureViolations: a base record with a non-string correlation_id is rejected",
-    decisionCaptureViolations({ ...baseRec, correlation_id: 5 }).length > 0);
-  ok("decisionCaptureViolations: the LEGACY combined record (selected_action, no verdict) still passes",
-    decisionCaptureViolations({ kernel: "next", kernel_version: "next@1", normalised_inputs: fullNextInputs, selected_action: "graft", coverage: "replayable", missing_inputs: [], causation }).length === 0);
-
-  const marker = { kernel: "next", correlation_id: "run-x/FAFF-1/next/1", selected_action: "graft", causation };
-  ok("decisionCaptureActionViolations: a well-formed action marker passes", decisionCaptureActionViolations(marker).length === 0);
-  ok("decisionCaptureActionViolations: an object selected_action passes", decisionCaptureActionViolations({ ...marker, selected_action: { action: "graft" } }).length === 0);
-  ok("decisionCaptureActionViolations: an empty correlation_id is rejected", decisionCaptureActionViolations({ ...marker, correlation_id: "" }).length > 0);
-  ok("decisionCaptureActionViolations: an empty kernel is rejected", decisionCaptureActionViolations({ ...marker, kernel: "" }).length > 0);
-  ok("decisionCaptureActionViolations: a numeric selected_action is rejected", decisionCaptureActionViolations({ ...marker, selected_action: 5 }).length > 0);
-  ok("decisionCaptureActionViolations: a bad causation is rejected", decisionCaptureActionViolations({ ...marker, causation: { seq: "x", sha256: "no" } }).length > 0);
-  ok("decisionCaptureActionViolations: a non-object payload is one violation, not a crash",
-    decisionCaptureActionViolations(null).length === 1 && decisionCaptureActionViolations("x").length === 1);
-
-  // --- dedupeAndOrder (FAFF-960): dedup by run_id+seq (first/live wins), deterministic
-  // source-mix-invariant order, malformed kept, and input never mutated (so the export
-  // default path, which never calls it, leaves its live-only record list unchanged). ---
-  const live = { run_id: "a", seq: 2, mark: "live" };
-  const other = { run_id: "a", seq: 1, mark: "x" };
-  const otherRun = { run_id: "b", seq: 1, mark: "y" };
-  // A live record and its committed anchor are byte-COPIES (mintIssueAnchor byte-copies the
-  // file), so a real duplicate pair is byte-identical — model that here.
-  const dupLive = { run_id: "a", seq: 2, mark: "same" };
-  const dupAnchor = { run_id: "a", seq: 2, mark: "same" };
-  ok("dedupeAndOrder: dedups by run_id+seq, first occurrence wins",
-    (() => { const r = dedupeAndOrder([dupLive, dupAnchor]); return r.length === 1 && r[0].mark === "same"; })());
-  ok("dedupeAndOrder: orders ascending by run_id then seq",
-    (() => {
-      const r = dedupeAndOrder([otherRun, live, other]);
-      return JSON.stringify(r.map((x) => `${x.run_id}:${x.seq}`)) === JSON.stringify(["a:1", "a:2", "b:1"]);
-    })());
-  ok("dedupeAndOrder: output is source-mix-invariant (same logical set of byte-identical copies, different input order -> identical bytes)",
-    (() => {
-      const a = dedupeAndOrder([dupLive, other, otherRun, dupAnchor]);
-      const b = dedupeAndOrder([dupAnchor, otherRun, dupLive, other]);
-      return a.map((r) => JSON.stringify(r)).join("\n") === b.map((r) => JSON.stringify(r)).join("\n");
-    })());
-  ok("dedupeAndOrder: distinct malformed records are all kept, ordered after well-formed by bytes",
-    (() => {
-      const m1 = { no_id: 1 };
-      const m2 = { no_id: 2 };
-      const r = dedupeAndOrder([m2, live, m1]);
-      return r.length === 3 && r[0].mark === "live"
-        && JSON.stringify(r.slice(1)) === JSON.stringify([m1, m2]); // "{"no_id":1}" < "{"no_id":2}"
-    })());
-  ok("dedupeAndOrder: does not mutate its input array (default export path keeps its live-only list unchanged)",
-    (() => { const input = [live, dupLive, other]; const snap = JSON.stringify(input); dedupeAndOrder(input); return JSON.stringify(input) === snap && input.length === 3; })());
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (decision-capture, ${fail} failed)`);
-  return fail ? 1 : 0;
 }
 
 module.exports = {
@@ -1185,7 +1019,6 @@ module.exports = {
   cmdDecisionCapture,
   collectAnchorRecordDirs,
   dedupeAndOrder,
-  decisionCaptureSelftest,
   decisionCaptureViolations,
   decisionCaptureActionViolations,
 };

@@ -719,10 +719,9 @@ const REGION_SELFTEST_ARGV = {
   "run-record-prd": null,
   "run-start": null,
   "hooks-ensure": null,
-  "judge-trail": ["judge-trail", "--selftest"],
-  // judge-history's reader-core logic is exercised transitively by judge-trail's own
-  // --selftest fixtures (collectObjections) plus test/judge-trail.test.mjs's full mint ->
-  // read git round trip; no separate standalone selftest (non-fatal for factory).
+  "judge-trail": null,
+  // judge-history's reader-core logic is exercised by test/judge-trail.test.mjs's full mint ->
+  // read git round trip; it has no standalone selftest (non-fatal for factory).
   "judge-history": null,
   "merge-fence": null,
   "background-fence": null,
@@ -742,8 +741,8 @@ const REGION_SELFTEST_ARGV = {
   "holdout": ["holdout", "--selftest"],
   "spec-review-lenses": ["spec-review-lenses", "--selftest"],
   "verification": ["verification", "--selftest"],
-  "container-check": ["container-check", "--selftest"],
-  "evaluator-preflight": ["evaluator-preflight", "--selftest"],
+  "container-check": null,
+  "evaluator-preflight": null,
   "lane-boundary": null,
   "corrective-integrity": ["corrective-integrity", "--selftest"],
   "integrity-boundary": ["integrity-boundary", "--selftest"],
@@ -763,7 +762,7 @@ const REGION_SELFTEST_ARGV = {
   park: null,
   "park-history": null,
   "gitignore-ensure": null,
-  "harness": ["harness", "--selftest"],
+  "harness": null,
   "adr": null,
   "andon": ["andon", "--selftest"],
   "decisions": null,
@@ -775,11 +774,11 @@ const REGION_SELFTEST_ARGV = {
   "prdr": null,
   "profile": null,
   "manifest": null,
-  "conventions": ["conventions", "--selftest"],
+  "conventions": null,
   "native-map": null,
   "github-templates": null,
-  "fixtures": ["fixtures", "--selftest"],
-  "env": ["env", "--selftest"],
+  "fixtures": null,
+  "env": null,
   "scenario-matrix": ["scenario-matrix", "--selftest"],
   "eval": ["eval", "affected", "--selftest"],
   "engine": ["engine", "--selftest"],
@@ -793,11 +792,11 @@ const REGION_SELFTEST_ARGV = {
   "worktree-root": ["worktree-root", "--selftest"],
   "review-target": null,
   "stage-guard": null,
-  "lint-refs": ["lint-refs", "--selftest"],
-  "lint-cli-doc": ["lint-cli-doc", "--selftest"],
+  "lint-refs": null,
+  "lint-cli-doc": null,
   "lint-cli-coverage": ["lint-cli-coverage", "--selftest"],
   "regions": ["regions", "--selftest"],
-  "cli-surface": ["cli-surface", "--selftest"],
+  "cli-surface": null,
   "merge-gate": ["merge-gate", "--selftest"],
   // FAFF-1118: pr-create opens a real PR (the sole `gh pr create` path) — no host-safe standalone
   // --selftest; its resolvers/andGrants/coattail logic are covered by `merge-gate --selftest` + the

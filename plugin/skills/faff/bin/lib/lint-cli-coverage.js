@@ -87,9 +87,8 @@ const TEST_FILE_COVERAGE = {
   // directions are exercised through the real CLI entrypoint here.
   "spec-judge-accept-bar": "test/spec-judge-accept-bar.test.mjs",
   // judge-history — FAFF-994: the durable judge-trail reader core. No standalone
-  // `--selftest` (its logic is exercised transitively by judge-trail's own
-  // --selftest fixtures); the git-plumbing enumerate/read/witness-recompute/
-  // filter behaviour is exercised through the real CLI entrypoint here.
+  // `--selftest`; the git-plumbing enumerate/read/witness-recompute/filter behaviour is
+  // exercised through the real CLI entrypoint here.
   "judge-history": "test/judge-trail.test.mjs",
   // build-judge-evidence — FAFF-996: a shelling assembler + dispatch loop with no standalone
   // `--selftest` (--assemble/--admit only); its degrade/fail-loud directions and dispatch-loop
@@ -111,23 +110,33 @@ const TEST_FILE_COVERAGE = {
   "build-review-churn": "test/build-review-churn.test.mjs",
   "build-review-convergence": "test/build-review-convergence.test.mjs",
   "claim-verdict": "test/claim-verdict.test.mjs",
+  "cli-surface": "test/cli-surface.test.mjs",
   "contain": "test/contain.test.mjs",
+  "container-check": "test/container-check.test.mjs",
   "contract": "test/contract-defs.test.mjs",
+  "conventions": "test/conventions.test.mjs",
   "decision-capture": "test/decision-capture.test.mjs",
   "decisions": ["test/decisions.test.mjs", "test/impure/decisions-intent-status.test.mjs"],
   "discovered-scope-priority": "test/discovered-scope-priority.test.mjs",
   "disposition": "test/disposition.test.mjs",
   "economics": "test/economics.test.mjs",
   "eligible": "test/eligible.test.mjs",
+  "env": "test/env.test.mjs",
+  "evaluator-preflight": "test/evaluator-preflight.test.mjs",
   "findings-reconcile": "test/findings-reconcile.test.mjs",
+  "fixtures": "test/fixtures.test.mjs",
   "github-templates": "test/github-templates.test.mjs",
   "gitignore-ensure": "test/impure/gitignore-ensure-set.test.mjs",
+  "harness": "test/harness.test.mjs",
   "hooks-ensure": "test/hooks-ensure.test.mjs",
   "intake-record": "test/intakecheck.test.mjs",
   "intakecheck": "test/intakecheck.test.mjs",
+  "judge-trail": "test/judge-trail.test.mjs",
   "label": "test/label.test.mjs",
   "landing-comment": "test/landing-comment.test.mjs",
   "lane-boundary": "test/lane-boundary.test.mjs",
+  "lint-cli-doc": "test/lint-cli-doc.test.mjs",
+  "lint-refs": "test/lint-refs.test.mjs",
   "machine-id": "test/machine-id.test.mjs",
   "manifest": "test/manifest.test.mjs",
   "merge-fence": "test/merge-fence.test.mjs",

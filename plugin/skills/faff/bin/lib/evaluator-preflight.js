@@ -14,8 +14,8 @@
 // different exit contract. The in-container leg reuses containerCheck VERBATIM.
 //
 // PURE given (env, fsq, repoPath) — no tracker, no network (parity with
-// container-check / checkWorktreeIsolation). The `fsq` seam is injectable so the
-// selftest runs synthetic fixtures, and realFsq()'s never-throws guarantee makes
+// container-check / checkWorktreeIsolation). The `fsq` seam is injectable so
+// tests run synthetic fixtures, and realFsq()'s never-throws guarantee makes
 // an unreadable/absent repo path fail-CLOSED to the blind (passing) state rather
 // than crash.
 //
@@ -93,11 +93,10 @@ function evaluatorPreflight(env, fsq, repoPath, declaredBoundary) {
 }
 
 const { parseArgs, usageError } = require("./argv");
-const EVALUATOR_PREFLIGHT_SPEC = { flags: { "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--repo-path": { arity: 1 } } };
-const EVALUATOR_PREFLIGHT_USAGE = "usage: faff evaluator-preflight [--repo-path <path>] [--json] [--selftest]";
+const EVALUATOR_PREFLIGHT_SPEC = { flags: { "--json": { arity: 0 }, "--repo-path": { arity: 1 } } };
+const EVALUATOR_PREFLIGHT_USAGE = "usage: faff evaluator-preflight [--repo-path <path>] [--json]";
 
 function cmdEvaluatorPreflight(args) {
-  if (args.includes("--selftest")) return evaluatorPreflightSelftest();
   const { values, errors } = parseArgs(args, EVALUATOR_PREFLIGHT_SPEC);
   if (errors.length) return usageError(errors, EVALUATOR_PREFLIGHT_USAGE);
   const json = !!values["--json"];
@@ -120,70 +119,4 @@ function cmdEvaluatorPreflight(args) {
   return holds ? 0 : 1;
 }
 
-// In-memory selftest over synthetic (env, fsq) fixtures — mirrors the
-// container-check selftest shape (per-case ok/FAIL + a RESULT line, non-zero on
-// any fail). `present` gates the in-container leg (a /.dockerenv marker fixture),
-// `dirs` gates the repo-absent leg (which paths isDirectory reports true for).
-function evaluatorPreflightSelftest() {
-  const mkFsq = (present, dirs) => ({
-    exists: (p) => present.has(p),
-    readEnviron: () => "",
-    isDirectory: (p) => dirs.has(p),
-  });
-  const CONTAINED = new Set(["/.dockerenv"]);   // a docker marker → containerCheck contained
-  const NOSIGNAL = new Set();                     // no marker → not_confirmed
-  const CASES = [
-    // [container-present, dirs, repoPath, want-holds, want-legs (sorted), label]
-    [CONTAINED, new Set(), "/gone", true, [], "contained + repo absent → holds"],
-    [CONTAINED, new Set(["/repo"]), "/repo", false, ["repo-absent"], "contained + repo readable → refuse repo-absent"],
-    [NOSIGNAL, new Set(), "/gone", false, ["in-container"], "not contained + repo absent → refuse in-container"],
-    [NOSIGNAL, new Set(["/repo"]), "/repo", false, ["in-container", "repo-absent"], "both fail → both refusals (reports every leg)"],
-    [CONTAINED, new Set(["/other"]), "/repo", true, [], "contained + repoPath not a dir → holds (blind state)"],
-  ];
-  let fail = 0;
-  for (const [present, dirs, repoPath, wantHolds, wantLegs, label] of CASES) {
-    const { holds, refusals } = evaluatorPreflight({}, mkFsq(present, dirs), repoPath);
-    const legs = refusals.map((r) => r.leg).sort();
-    const want = [...wantLegs].sort();
-    const ok = holds === wantHolds && JSON.stringify(legs) === JSON.stringify(want);
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${label} → holds=${holds}/legs=[${legs}] (want holds=${wantHolds}/legs=[${want}])`);
-  }
-  // never-throws (real adapter): an absent repo path yields the blind (passing) state, no exception,
-  // and repo-absent is never a refusal for a non-directory path.
-  try {
-    const r = evaluatorPreflight({}, realFsq(), "/no/such/repo/xyz");
-    if (r.refusals.some((x) => x.leg === "repo-absent")) { console.log("FAIL real adapter flagged repo-absent for an absent path"); fail++; }
-  } catch { console.log("FAIL evaluatorPreflight threw on an absent repo path"); fail++; }
-
-  // FAFF-859 — the isolation-mismatch leg (declaredBoundary passed by the caller). Additive:
-  // it raises a refusal on declared-vs-observed divergence, never suppresses a physical refusal.
-  // [container-present, dirs, repoPath, declaredBoundary, want-holds, want-legs (sorted), label]
-  const ISO_CASES = [
-    // no declared boundary → byte-for-byte the two-leg behaviour (guards the SHIP-NOT-WIRE default).
-    [CONTAINED, new Set(), "/gone", undefined, true, [], "no declared boundary → skipped, holds"],
-    // declared own + physically contained (own) → match, no isolation refusal.
-    [CONTAINED, new Set(), "/gone", { container: "own", host: "local" }, true, [], "declared own + observed own → holds (match)"],
-    // declared own but physically NOT contained (observed shared) → isolation-mismatch refusal (additive to in-container).
-    [NOSIGNAL, new Set(), "/gone", { container: "own", host: "local" }, false, ["in-container", "isolation-mismatch"], "declared own + observed shared → isolation-mismatch + in-container (both, none suppressed)"],
-    // declared shared but physically contained (observed own) → over-provisioned isolation is still a mismatch.
-    [CONTAINED, new Set(), "/gone", { container: "shared", host: "local" }, false, ["isolation-mismatch"], "declared shared + observed own → isolation-mismatch (over-provisioned still refuses)"],
-    // declared host: remote → NOT evaluated on the host axis (no refusal, no hold change) — container still matches.
-    [CONTAINED, new Set(), "/gone", { container: "own", host: "remote" }, true, [], "declared host remote → host axis not evaluated (deferred), container matches → holds"],
-    // additivity: a declared boundary NEVER suppresses the physical repo-absent refusal.
-    [CONTAINED, new Set(["/repo"]), "/repo", { container: "own", host: "local" }, false, ["repo-absent"], "declared own matches, but repo readable → repo-absent still refuses (declaration never relaxes)"],
-  ];
-  for (const [present, dirs, repoPath, declared, wantHolds, wantLegs, label] of ISO_CASES) {
-    const { holds, refusals } = evaluatorPreflight({}, mkFsq(present, dirs), repoPath, declared);
-    const legs = refusals.map((r) => r.leg).sort();
-    const want = [...wantLegs].sort();
-    const ok = holds === wantHolds && JSON.stringify(legs) === JSON.stringify(want);
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${label} → holds=${holds}/legs=[${legs}] (want holds=${wantHolds}/legs=[${want}])`);
-  }
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${CASES.length} cases + never-throws + ${ISO_CASES.length} isolation-leg cases, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-module.exports = { cmdEvaluatorPreflight, evaluatorPreflight, evaluatorPreflightSelftest };
+module.exports = { cmdEvaluatorPreflight, evaluatorPreflight };

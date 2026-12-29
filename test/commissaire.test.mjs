@@ -497,9 +497,7 @@ test("audit verify: grammar — `audit verify` routes to the handler; an unknown
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("audit verify: the seven flat verbs and the cli-surface bijection/pinned selftest are unchanged", () => {
-  // the compound `audit verify` SURFACE key does not break the surface selftest
-  assert.equal(runCli(["cli-surface", "--selftest"]).code, 0);
+test("audit verify: the seven flat verbs are unchanged", () => {
   // a representative flat verb still dispatches with its own (legacy exit-3) run-dir contract
   const missing = runCom(["reconcile", "--run-dir", join(tmpdir(), `com-flat-missing-${Date.now()}`), "--unit-id", "FAFF-1"]);
   assert.equal(missing.code, 3, "the flat verbs keep their own exit-3 missing-run-dir convention");

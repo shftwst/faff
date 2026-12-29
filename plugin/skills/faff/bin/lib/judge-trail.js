@@ -418,107 +418,9 @@ function mint(runDirArg, opts = {}) {
   }
 }
 
-// In-process selftest of the pure cores (mirrors the shape of eligible/park-verdict's own
-// --selftest — a plain check() table, no process.exit). The full mint -> judge-history git
-// round trip (including the write-once no-op and tamper-suspect detection) is covered by
-// test/judge-trail.test.mjs, which spins up a scratch bare-repo remote; this selftest stays
-// fast and dependency-free so `faff regions selftest` never needs a git fixture for it.
-function judgeTrailSelftest() {
-  let failed = 0;
-  const ok = (label, cond) => { if (!cond) { process.stderr.write(`judge-trail --selftest FAIL: ${label}\n`); failed++; } };
-
-  ok("judgeTrailRefName", judgeTrailRefName("run-abc-123") === "refs/faff/judge-trail/run-abc-123");
-  ok("validIdentityToken rejects ..", !validIdentityToken("run-..-evil"));
-  ok("validIdentityToken rejects empty", !validIdentityToken(""));
-  ok("validIdentityToken accepts a normal run id", validIdentityToken("run-20260904-095513-beepboop-list-72ed27"));
-
-  // determineOutcome: the four-way coarse disposition.
-  ok("determineOutcome: no ledger -> no-judge", determineOutcome(false, null) === "no-judge");
-  ok("determineOutcome: ledger, no admit-result -> error", determineOutcome(true, null) === "error");
-  ok("determineOutcome: ledger, admit:true -> admit", determineOutcome(true, { admit: true }) === "admit");
-  ok("determineOutcome: ledger, admit:false -> park", determineOutcome(true, { admit: false }) === "park");
-  ok("determineOutcome: ledger, malformed admit-result -> error", determineOutcome(true, { admit: "yes" }) === "error");
-
-  // witness_sha: deterministic across key order, and a mutated core changes the digest —
-  // the recompute-on-read discipline judgeHistory's readManifestRecord relies on.
-  const core1 = { schema_version: 1, issue: "FAFF-1", run_id: "r", built_spec_sha: "abc", outcome: "admit", lenses: ["qa"] };
-  const core2 = { lenses: ["qa"], outcome: "admit", built_spec_sha: "abc", run_id: "r", issue: "FAFF-1", schema_version: 1 };
-  ok("witnessSha is key-order independent", witnessSha(core1) === witnessSha(core2));
-  const core3 = { ...core1, outcome: "park" };
-  ok("witnessSha changes when the manifest core changes", witnessSha(core1) !== witnessSha(core3));
-
-  // fitObjectionsByRound (FAFF-1132): the pure write-cap fit — front-drop only, residue kept.
-  ok("OBJECTIONS_BLOB_WRITE_CAP is the measured 256 KiB", OBJECTIONS_BLOB_WRITE_CAP === 262144);
-  const fitRound = (n, size) => ({ round: n, window_start: 1, objections: [{ lens: "QA", claim: "x".repeat(size) }] });
-  const fitEmpty = fitObjectionsByRound([], OBJECTIONS_BLOB_WRITE_CAP);
-  ok("fitObjectionsByRound: empty in, empty out, nothing dropped", fitEmpty.fitted.length === 0 && fitEmpty.dropped === 0);
-  const fitUnder = [1, 2].map((n) => fitRound(n, 10));
-  const underRes = fitObjectionsByRound(fitUnder, OBJECTIONS_BLOB_WRITE_CAP);
-  ok("fitObjectionsByRound: an under-cap corpus is untouched", underRes.dropped === 0 && underRes.fitted.length === 2);
-  const fitOver = [1, 2, 3, 4].map((n) => fitRound(n, 100000));
-  const overRes = fitObjectionsByRound(fitOver, OBJECTIONS_BLOB_WRITE_CAP);
-  ok("fitObjectionsByRound: an over-cap corpus front-drops", overRes.dropped > 0);
-  ok("fitObjectionsByRound: the fitted set meets the cap",
-    Buffer.byteLength(serializeObjectionsByRound(overRes.fitted), "utf8") <= OBJECTIONS_BLOB_WRITE_CAP);
-  ok("fitObjectionsByRound: the standing residue is retained",
-    overRes.fitted[overRes.fitted.length - 1] === fitOver[fitOver.length - 1]);
-  const soleOver = fitObjectionsByRound([fitRound(9, OBJECTIONS_BLOB_WRITE_CAP + 1000)], OBJECTIONS_BLOB_WRITE_CAP);
-  ok("fitObjectionsByRound: a sole over-cap residue round is kept whole", soleOver.fitted.length === 1 && soleOver.dropped === 0);
-
-  // collectObjections: verbatim triple + ledger-carried contested_source, index-matched by
-  // the same p-01/p-02 scheme spec-judge-casefile.js's assemble() uses.
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "faff-judge-trail-selftest-"));
-  try {
-    fs.writeFileSync(path.join(tmpDir, "round-1.json"), JSON.stringify({
-      verdict: "reject-approach",
-      objections: [
-        { lens: "infosec", severity: "major", claim: "leak", evidence: "see config.txt", predicted_consequence: "exfiltration", spec_anchor: "the-guard" },
-      ],
-    }));
-    const ledgerFixture = { order: ["p-01"], entries: { "p-01": { lens: "infosec", severity: "major", contested_source: true } } };
-    const objs = collectObjections(tmpDir, ledgerFixture);
-    ok("collectObjections: one objection", objs.length === 1);
-    ok("collectObjections: claim/evidence verbatim", objs[0] && objs[0].claim === "leak" && objs[0].evidence === "see config.txt");
-    ok("collectObjections: contested_source carried through from the ledger", objs[0] && objs[0].contested_source === true);
-    const objsNoLedger = collectObjections(tmpDir, null);
-    ok("collectObjections: no ledger -> contested_source defaults false", objsNoLedger[0] && objsNoLedger[0].contested_source === false);
-  } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
-
-  // collectObjectionsByRound (FAFF-1131): per-round verbatim objections + window_start filter.
-  const tmpDirBR = fs.mkdtempSync(path.join(os.tmpdir(), "faff-judge-trail-byround-"));
-  try {
-    for (const n of [1, 2, 3]) {
-      fs.writeFileSync(path.join(tmpDirBR, `round-${n}.json`), JSON.stringify({
-        verdict: "revise",
-        objections: [{ lens: "qa", severity: "minor", claim: `r${n}`, evidence: "e", predicted_consequence: null, spec_anchor: "a" }],
-      }));
-    }
-    const all = collectObjectionsByRound(tmpDirBR);
-    ok("collectObjectionsByRound: no window marker -> all rounds (window_start=1)", all.length === 3 && all[0].round === 1 && all[2].round === 3);
-    ok("collectObjectionsByRound: objections verbatim per round", all[0].objections[0] && all[0].objections[0].claim === "r1" && all[2].objections[0].claim === "r3");
-    ok("collectObjectionsByRound: window_start stamped on every entry", all.every((r) => r.window_start === 1));
-    fs.writeFileSync(path.join(tmpDirBR, "window.json"), JSON.stringify({ window_start: 2 }));
-    const windowed = collectObjectionsByRound(tmpDirBR);
-    ok("collectObjectionsByRound: window_start=2 excludes round 1", windowed.length === 2 && windowed[0].round === 2 && windowed.every((r) => r.window_start === 2));
-  } finally {
-    fs.rmSync(tmpDirBR, { recursive: true, force: true });
-  }
-  {
-    const empty = fs.mkdtempSync(path.join(os.tmpdir(), "faff-jt-byround-empty-"));
-    try { ok("collectObjectionsByRound: empty dir -> []", collectObjectionsByRound(empty).length === 0); }
-    finally { fs.rmSync(empty, { recursive: true, force: true }); }
-  }
-
-  console.log(`\nRESULT: ${failed ? "FAIL" : "PASS"} (judge-trail --selftest, ${failed} failed)`);
-  return failed ? 1 : 0;
-}
-
 const JUDGE_TRAIL_MINT_SPEC = { flags: { "--run-dir": { arity: 1 }, "--root": { arity: 1 }, "--json": { arity: 0 } }, positionals: { min: 0, max: 0 } };
 
 function cmdJudgeTrail(args) {
-  if (args.includes("--selftest")) return judgeTrailSelftest();
   const sub = args[0];
   if (sub === "mint") {
     const { values, errors } = parseArgs(args.slice(1), JUDGE_TRAIL_MINT_SPEC);
@@ -688,6 +590,7 @@ module.exports = {
   listIssueScratchDirs,
   collectObjections,
   collectObjectionsByRound,
+  serializeObjectionsByRound,
   fitObjectionsByRound,
   OBJECTIONS_BLOB_WRITE_CAP,
   collectRulings,
@@ -696,7 +599,6 @@ module.exports = {
   buildIssueSubtree,
   mint,
   cmdJudgeTrail,
-  judgeTrailSelftest,
   enumerateRefs,
   readManifestRecord,
   judgeHistory,

@@ -272,10 +272,10 @@ for (const name of SCAFFOLDERS) {
 }
 
 // Self-test: pin the SURFACES map against a known member of each dispatch verb's live
-// vocabulary + the positional verbs — the same pins `faff cli-surface --selftest` asserts (a
+// vocabulary + the positional verbs — the same pins test/cli-surface.test.mjs asserts (a
 // cheap duplication of pins, not of parsing logic, per the FAFF-628 spec's Layer-3 note). A
 // future SURFACE declaration drift (a verb un-migrated, a subcommand renamed) fails HERE loudly.
-test("SURFACES classifies all live dispatch verbs, matching cli-surface --selftest's pins", () => {
+test("SURFACES classifies all live dispatch verbs, matching the pins in test/cli-surface.test.mjs", () => {
   const expectDispatch = {
     prd: "new",
     prdr: "coverage",
@@ -298,8 +298,8 @@ test("SURFACES classifies all live dispatch verbs, matching cli-surface --selfte
   }
 });
 
-// Bijection: SURFACES covers every live COMMANDS key (mirrors cli-surface --selftest's own
-// assertion — re-asserted here so this test file's own import path is also covered).
+// Bijection: SURFACES covers every live COMMANDS key (mirrors the bijection check in
+// test/cli-surface.test.mjs; re-asserted here so this test file's own import path is also covered).
 test("SURFACES is in bijection with COMMANDS", () => {
   assert.deepStrictEqual(Object.keys(SURFACES).sort(), Object.keys(COMMANDS).sort());
 });

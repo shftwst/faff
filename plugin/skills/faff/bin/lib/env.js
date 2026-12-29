@@ -4,7 +4,6 @@
 //   env up   [--plan FILE | --profile FILE] [--project NAME] [--sla-secs N] [--poll-secs N]   docker: compose up -d + health-wait
 //   env seed [--plan FILE] [--manifest FILE]                                docker: fixtures realise + load per seed_targets
 //   env down [--project NAME]                                               docker: compose down -v (idempotent teardown)
-//   env --selftest                                                          pure compose-gen cases (no docker)
 // compose-gen is the deterministic, docker-FREE core (unit-tested, byte-identical: no wall-clock, no
 // random). The live verbs (up/seed/down) are thin docker orchestration the faffter-noon-env-compose
 // producer calls; their integration tests are docker-gated (skip when docker absent). An unprovisionable
@@ -24,7 +23,7 @@ const { parseArgs, requireFlags, usageError } = require("./argv");
 const { loadConfig } = require("./config");
 const { parseProfileInput } = require("./profile");   // FAFF-840: fence-tolerant profile-file read
 const ENV_SPEC = { flags: {
-  "--selftest": { arity: 0 }, "--root": { arity: 1 },
+  "--root": { arity: 1 },
   "--base-host": { arity: 1 }, "--manifest": { arity: 1 }, "--out": { arity: 1 }, "--plan": { arity: 1 }, "--poll-secs": { arity: 1 },
   "--profile": { arity: 1 }, "--project": { arity: 1 }, "--sla-secs": { arity: 1 },
 }, positionals: { min: 0, max: null, name: "verb" } };
@@ -486,7 +485,7 @@ function envEngineContext() {
 // FAFF-371: teardown resolves the same compose context `up` used when the default generated file
 // exists (composeFile non-null); --remove-orphans covers a stale/other-project file at that path
 // (label-scoped to the project, so it removes exactly what the -p-only form would have). No file →
-// the label-based form, unchanged. Pure (argv only) so --selftest covers both shapes.
+// the label-based form, unchanged. Pure (argv only) so a test can cover both shapes.
 function envDownArgs(root, project, composeFile) {
   if (composeFile) return ["compose", "--project-directory", root, "-p", project, "-f", composeFile, "down", "-v", "--remove-orphans"];
   return ["compose", "-p", project, "down", "-v"];
@@ -659,7 +658,6 @@ function cmdEnv(args) {
   }
   root = root || findRoot();
   const cmd = rest[0];
-  if (cmd === "--selftest" || rest.includes("--selftest")) return envSelftest();
 
   const flag = (name) => { const i = rest.indexOf(name); return i !== -1 ? rest[i + 1] : null; };
 
@@ -803,273 +801,8 @@ function cmdEnv(args) {
     return 0;
   }
 
-  process.stderr.write("faff env: expected one of compose-gen | up | seed | down (or --selftest)\n");
+  process.stderr.write("faff env: expected one of compose-gen | up | seed | down\n");
   return 2;
 }
 
-// In-memory self-test of the pure compose-gen core (no docker). Mirrors the profile/fixtures style.
-function envSelftest() {
-  let failed = 0;
-  const check = (label, cond) => { if (!cond) { process.stderr.write(`env --selftest FAIL: ${label}\n`); failed++; } };
-
-  const p1 = { datastores: [{ kind: "postgres", evidence: "docker-compose.yml" }], deploy_targets: [{ kind: "container-image", evidence: "Dockerfile" }] };
-  const r1 = composeGen(p1, "proj1", "/tmp/x/docker-compose.yml");
-  check("pg+app: 2 services", r1.plan.services.length === 2);
-  check("pg+app: app built_from Dockerfile", r1.plan.services.some(s => s.name === "app" && s.built_from === "Dockerfile"));
-  check("pg+app: postgres sql-load target", r1.plan.seed_targets.some(t => t.kind === "postgres" && t.strategy === "sql-load"));
-  check("pg+app: empty unprovisionable", r1.plan.unprovisionable.length === 0);
-  check("pg+app: health_checks non-empty", r1.plan.health_checks.length === 2);
-  check("pg+app: endpoint is app", r1.plan.endpoint === r1.plan.endpoints["app"]);
-
-  const r1b = composeGen(p1, "proj1", "/tmp/x/docker-compose.yml");
-  check("determinism: compose byte-identical", r1.compose === r1b.compose);
-  check("determinism: plan identical", JSON.stringify(r1.plan) === JSON.stringify(r1b.plan));
-
-  const r3 = composeGen({ datastores: [{ kind: "cassandra", evidence: "x" }], deploy_targets: [] }, "p3", "/tmp/x/dc.yml");
-  check("unknown: cassandra → unprovisionable", r3.plan.unprovisionable.includes("cassandra"));
-  check("unknown: no cassandra service", !r3.plan.services.some(s => s.name === "cassandra"));
-
-  const r4 = composeGen({ datastores: [{ kind: "sqlite", evidence: "x" }], deploy_targets: [] }, "p4", "/tmp/x/dc.yml");
-  check("sqlite: file_based seed target", r4.plan.seed_targets.some(t => t.kind === "sqlite" && t.file_based === true));
-  check("sqlite: no sqlite service", !r4.plan.services.some(s => s.name === "sqlite"));
-
-  const r5 = composeGen({ datastores: [{ kind: "redis", evidence: "x" }], deploy_targets: [] }, "p5", "/tmp/x/dc.yml");
-  check("redis: has service", r5.plan.services.some(s => s.name === "redis"));
-  check("redis: command-replay seed strategy (not mount)", r5.plan.seed_targets.some(t => t.kind === "redis" && t.strategy === "command-replay"));
-  check("redis: no unseeded note", !r5.plan.notes.some(n => /redis/.test(n)));
-  check("endpoint: first datastore when no app", r5.plan.endpoint === r5.plan.endpoints["redis"]);
-
-  const r5b = composeGen({ datastores: [{ kind: "mongo", evidence: "x" }], deploy_targets: [] }, "p5b", "/tmp/x/dc.yml");
-  check("mongo: has service", r5b.plan.services.some(s => s.name === "mongo"));
-  check("mongo: mongoimport seed strategy (not mount)", r5b.plan.seed_targets.some(t => t.kind === "mongo" && t.strategy === "mongoimport"));
-  check("mongo: no unseeded note", !r5b.plan.notes.some(n => /mongo/.test(n)));
-
-  // FAFF-273 — S3-compatible object store (MinIO): provision row + object-upload seed + command: line.
-  const r5c = composeGen({ datastores: [{ kind: "minio", evidence: "x" }], deploy_targets: [] }, "p5c", "/tmp/x/dc.yml");
-  check("minio: has service (Chainguard mirror)", r5c.plan.services.some(s => s.name === "minio" && s.image === MINIO_SERVER_IMAGE));
-  check("minio: object-upload seed strategy (not mount)", r5c.plan.seed_targets.some(t => t.kind === "minio" && t.strategy === "object-upload"));
-  check("minio: no unseeded note", !r5c.plan.notes.some(n => /minio/.test(n)));
-  check("minio: empty unprovisionable", r5c.plan.unprovisionable.length === 0);
-  check("minio: command: server /data emitted in compose", /command: "server \/data --console-address :9001"/.test(r5c.compose));
-  check("minio: http endpoint (S3 API, not tcp)", r5c.plan.endpoints.minio === "http://localhost:9000");
-  // `s3` is an alias for the MinIO store — provisions as `minio`, no unprovisionable entry.
-  const r5d = composeGen({ datastores: [{ kind: "s3", evidence: "x" }], deploy_targets: [] }, "p5d", "/tmp/x/dc.yml");
-  check("s3 alias: provisions minio service", r5d.plan.services.some(s => s.name === "minio"));
-  check("s3 alias: empty unprovisionable", r5d.plan.unprovisionable.length === 0);
-  // The command: line is opt-in — a datastore without a `command` (postgres) never emits one.
-  check("no command: for postgres (byte-identical)", !/command:/.test(r1.compose));
-
-  const r6 = composeGen({ datastores: [{ kind: "mysql", evidence: "x" }, { kind: "sqlite", evidence: "y" }], deploy_targets: [] }, "p6", "/tmp/x/dc.yml");
-  check("mixed: mysql service + sqlite file target", r6.plan.services.some(s => s.name === "mysql") && r6.plan.seed_targets.some(t => t.kind === "sqlite"));
-
-  // FAFF-303 — app-tier reconciliation against a repo compose (pure cases).
-  // (a) appOverride null ⇒ byte-identical to the no-override pg+app render.
-  const rNull = composeGen(p1, "proj1", "/tmp/x/docker-compose.yml", null);
-  check("override: null ⇒ byte-identical to no-arg", rNull.compose === r1.compose);
-  check("override: null ⇒ app keeps curl/:8080 default", /curl -fsS http:\/\/localhost:8080\/health/.test(rNull.compose));
-
-  // (b) an override with port 3000 / env / verbatim healthcheck ⇒ all three reflected, no curl.
-  const ov = {
-    build_context: ".", dockerfile: "Dockerfile", ports: ["3000:3000"],
-    environment: { DATABASE_URL: "postgres://postgres@postgres:5432/app" },
-    healthcheck_test: ["CMD-SHELL", "wget -qO- http://localhost:3000/healthz || exit 1"],
-    health_path: "/healthz", app_service_name: "api", db_service_renames: { db: "postgres" },
-  };
-  const rOv = composeGen(p1, "proj1", "/tmp/x/docker-compose.yml", ov);
-  const appOv = rOv.plan.services.find(s => s.name === "app");
-  check("override: app port from repo (3000)", appOv.ports[0] === "3000:3000");
-  check("override: app endpoint host-port 3000", rOv.plan.endpoints.app === "http://localhost:3000");
-  check("override: DATABASE_URL wired into app env", appOv.env && appOv.env.DATABASE_URL === "postgres://postgres@postgres:5432/app");
-  check("override: healthcheck verbatim, no curl", /wget -qO- http:\/\/localhost:3000\/healthz/.test(rOv.compose) && !/curl/.test(rOv.compose));
-
-  // (b') no repo healthcheck on a node runtime ⇒ synthesized node http probe, never curl.
-  const ovNoHc = { build_context: ".", dockerfile: "Dockerfile", ports: ["3000:3000"], environment: {}, healthcheck_test: null, health_path: null, app_service_name: "api", db_service_renames: {} };
-  const rNoHc = composeGen({ datastores: [], deploy_targets: [{ kind: "container-image", evidence: "Dockerfile" }], runtimes: [{ name: "node", version: "20" }] }, "pn", "/tmp/x/dc.yml", ovNoHc);
-  check("override: no-hc node ⇒ node http probe", /node -e .*require\('http'\)/.test(rNoHc.compose) && !/curl/.test(rNoHc.compose));
-
-  // (c) the extractor lifts the app contract from real compose text + realigns the DB host.
-  const composeText = [
-    "services:",
-    "  api:",
-    "    build:",
-    "      context: .",
-    "      dockerfile: Dockerfile",
-    "    ports:",
-    '      - "3000:3000"',
-    "    environment:",
-    "      - DATABASE_URL=postgres://postgres@db:5432/app",
-    "    healthcheck:",
-    '      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/healthz || exit 1"]',
-    "  db:",
-    "    image: postgres:16-alpine",
-  ].join("\n");
-  const ex = extractAppOverride(composeText);
-  check("extract: single buildable app found", ex && ex.app_service_name === "api");
-  check("extract: ports normalised", ex && ex.ports[0] === "3000:3000");
-  check("extract: db-host realigned db→postgres", ex && ex.environment.DATABASE_URL === "postgres://postgres@postgres:5432/app");
-  check("extract: healthcheck.test verbatim list", ex && Array.isArray(ex.healthcheck_test) && /healthz/.test(ex.healthcheck_test.join(" ")));
-  check("extract: db rename mapped", ex && ex.db_service_renames.db === "postgres");
-
-  // (c') two buildable apps ⇒ out of scope ⇒ null (profile fallback, no crash).
-  const multiApp = ["services:", "  a:", "    build: .", "  b:", "    build: ."].join("\n");
-  check("extract: 0/≥2 buildable apps ⇒ null", extractAppOverride(multiApp) === null);
-  check("extract: unparseable ⇒ null", extractAppOverride("\t- not: valid\nflow: {a: 1}") === null);
-
-  // FAFF-303 (rev 2) — DB-tier auth-env reconcile + service ordering (pure cases).
-  // (d) db_env lifts the repo postgres auth vars onto the generated postgres service, merged over trust.
-  const ovDb = {
-    build_context: ".", dockerfile: "Dockerfile", ports: ["3000:3000"],
-    environment: { DATABASE_URL: "postgres://linkshortener:pw@postgres:5432/linkshortener" },
-    healthcheck_test: ["CMD-SHELL", "wget -qO- http://localhost:3000/healthz || exit 1"],
-    health_path: "/healthz", app_service_name: "api", db_service_renames: { db: "postgres" },
-    db_env: { postgres: { POSTGRES_USER: "linkshortener", POSTGRES_DB: "linkshortener", POSTGRES_PASSWORD: "pw" } },
-  };
-  const rDb = composeGen(p1, "projdb", "/tmp/x/dc.yml", ovDb);
-  const pgSvc = rDb.plan.services.find(s => s.name === "postgres");
-  check("db-env: postgres carries repo POSTGRES_USER", pgSvc.env && pgSvc.env.POSTGRES_USER === "linkshortener");
-  check("db-env: postgres carries repo POSTGRES_DB", pgSvc.env && pgSvc.env.POSTGRES_DB === "linkshortener");
-  check("db-env: postgres carries repo POSTGRES_PASSWORD", pgSvc.env && pgSvc.env.POSTGRES_PASSWORD === "pw");
-  check("db-env: trust default kept (merged, not replaced)", pgSvc.env && pgSvc.env.POSTGRES_HOST_AUTH_METHOD === "trust");
-  check("db-env: rendered postgres environment carries POSTGRES_DB", /POSTGRES_DB/.test(rDb.compose));
-
-  // (e) the same override ⇒ the app is ordered behind postgres with a service_healthy condition.
-  const appDb = rDb.plan.services.find(s => s.name === "app");
-  check("ordering: app depends_on postgres (service_healthy)", appDb.depends_on && appDb.depends_on.postgres && appDb.depends_on.postgres.condition === "service_healthy");
-  check("ordering: rendered long-form depends_on", /depends_on:\n      postgres:\n        condition: service_healthy/.test(rDb.compose));
-
-  // (f) appOverride null ⇒ no depends_on, postgres env is the bare trust default (byte-identical pin).
-  const appNull = rNull.plan.services.find(s => s.name === "app");
-  check("ordering: null ⇒ app has no depends_on", !appNull.depends_on);
-  check("ordering: null ⇒ no depends_on in compose", !/depends_on:/.test(rNull.compose));
-  const pgNull = rNull.plan.services.find(s => s.name === "postgres");
-  check("db-env: null ⇒ postgres env is bare trust", JSON.stringify(pgNull.env) === JSON.stringify({ POSTGRES_HOST_AUTH_METHOD: "trust" }));
-
-  // (g) the extractor lifts the repo datastore service's env into db_env keyed by generated kind.
-  const composeTextDb = [
-    "services:",
-    "  api:",
-    "    build: .",
-    "    environment:",
-    "      - DATABASE_URL=postgres://linkshortener:pw@db:5432/linkshortener",
-    "  db:",
-    "    image: postgres:16-alpine",
-    "    environment:",
-    "      POSTGRES_USER: linkshortener",
-    "      POSTGRES_DB: linkshortener",
-    "      POSTGRES_PASSWORD: pw",
-  ].join("\n");
-  const exDb = extractAppOverride(composeTextDb);
-  check("extract: db_env keyed by generated kind (postgres)", exDb && exDb.db_env.postgres && exDb.db_env.postgres.POSTGRES_USER === "linkshortener");
-  check("extract: db_env captures POSTGRES_DB", exDb && exDb.db_env.postgres.POSTGRES_DB === "linkshortener");
-
-  // FAFF-791 — location-independent endpoint surface: base host resolved at compose-gen (default localhost).
-  // (a) default base ⇒ endpoints byte-identical to the pre-change inline strings; plan carries surfaces + base.
-  const r791def = composeGen(p1, "proj791", "/tmp/x/dc.yml", ov);
-  check("base791: default endpoints[app] localhost byte-identical", r791def.plan.endpoints.app === "http://localhost:3000");
-  check("base791: default endpoints[postgres] tcp localhost byte-identical", r791def.plan.endpoints.postgres === "tcp://localhost:5432");
-  check("base791: plan carries resolved base.host localhost", r791def.plan.base && r791def.plan.base.host === "localhost");
-  check("base791: plan carries per-service surface (app http/3000, no path)",
-    r791def.plan.surfaces.some(s => s.service === "app" && s.scheme === "http" && s.port === "3000" && s.path === ""));
-  check("base791: explicit localhost base ⇒ byte-identical plan to the default",
-    JSON.stringify(composeGen(p1, "proj791", "/tmp/x/dc.yml", ov, { host: "localhost" }).plan) === JSON.stringify(r791def.plan));
-
-  // (b) a non-default base re-bases every service's endpoint; scheme + port unchanged.
-  const r791reb = composeGen(p1, "proj791", "/tmp/x/dc.yml", ov, { host: "10.0.0.5" });
-  check("base791: non-default re-bases app endpoint", r791reb.plan.endpoints.app === "http://10.0.0.5:3000");
-  check("base791: non-default re-bases datastore endpoint (tcp scheme + port kept)", r791reb.plan.endpoints.postgres === "tcp://10.0.0.5:5432");
-  check("base791: re-base swaps only the host (endpoints == default with host replaced)",
-    JSON.stringify(r791reb.plan.endpoints) === JSON.stringify(r791def.plan.endpoints).split("localhost").join("10.0.0.5"));
-  check("base791: bracketed IPv6 literal re-bases app endpoint", composeGen(p1, "proj791", "/tmp/x/dc.yml", ov, { host: "[::1]" }).plan.endpoints.app === "http://[::1]:3000");
-  check("base818: dotted-hyphen host re-bases app endpoint (allowlist accept)", composeGen(p1, "proj791", "/tmp/x/dc.yml", ov, { host: "db-1.example.com" }).plan.endpoints.app === "http://db-1.example.com:3000");
-
-  // (c) a malformed base fails loud (throws) before any endpoint is resolved — no half-formed URL emitted.
-  // FAFF-818: the bare-host branch is a positive charset allowlist ([A-Za-z0-9.-]); non-authority bytes
-  // (space, control chars, %, _) are rejected by construction, not by denylist enumeration.
-  for (const bad of ["http://evil/", "1.2.3.4/admin", "user@host", "host:8080", "", "a?b", "a#b", "[:::]x", "bad host", "a\tb", "a%b", "a_b", "1.2.3.4%eth0"]) {
-    let threw = false, planLeaked = null;
-    try { planLeaked = composeGen(p1, "proj791", "/tmp/x/dc.yml", ov, { host: bad }); } catch { threw = true; }
-    check(`base791: malformed base.host ${JSON.stringify(bad)} fails loud`, threw && planLeaked === null);
-  }
-
-  // FAFF-371 — bounded-engine hardenings (pure cases).
-  // (h) down argv: default compose file present ⇒ full compose context + --remove-orphans.
-  const dArgs = envDownArgs("/r", "proj", "/r/.faff/env/docker-compose.yml");
-  check("down argv: -f form carries --project-directory + -f + --remove-orphans",
-    JSON.stringify(dArgs) === JSON.stringify(["compose", "--project-directory", "/r", "-p", "proj", "-f", "/r/.faff/env/docker-compose.yml", "down", "-v", "--remove-orphans"]));
-  // (h') no default file ⇒ the label-based -p-only form, unchanged.
-  check("down argv: no default file ⇒ -p-only fallback",
-    JSON.stringify(envDownArgs("/r", "proj", null)) === JSON.stringify(["compose", "-p", "proj", "down", "-v"]));
-  // (i) engine context naming: DOCKER_HOST echoed when set, "default socket" when not.
-  const prevDockerHost = process.env.DOCKER_HOST;
-  process.env.DOCKER_HOST = "unix:///tmp/faff371.sock";
-  check("engine context: names DOCKER_HOST when set", envEngineContext() === "DOCKER_HOST=unix:///tmp/faff371.sock");
-  delete process.env.DOCKER_HOST;
-  check("engine context: default socket when unset", envEngineContext() === "default socket");
-  if (prevDockerHost !== undefined) process.env.DOCKER_HOST = prevDockerHost;
-
-  // FAFF-836 — envResolveBase precedence (pure, no validation) + CLI-seam re-base/failure via composeGen.
-  // (j) flag wins over config, config wins over the localhost default, absent-both ⇒ localhost.
-  check("resolveBase: flag wins over config", envResolveBase("10.0.0.7", { base_host: "10.0.0.8" }).host === "10.0.0.7");
-  check("resolveBase: config wins over default", envResolveBase(null, { base_host: "10.0.0.8" }).host === "10.0.0.8");
-  check("resolveBase: default localhost when neither set", envResolveBase(null, {}).host === "localhost");
-  check("resolveBase: default localhost when cfgEnv absent", envResolveBase(null, undefined).host === "localhost");
-  check("resolveBase: empty configured base_host falls through to default", envResolveBase(null, { base_host: "" }).host === "localhost");
-  check("resolveBase: performs no validation (malformed value passed through untouched)", envResolveBase("http://evil/", {}).host === "http://evil/");
-
-  // (k) the resolved base, fed into composeGen, re-bases the endpoint (non-default host, scheme+port kept).
-  const r836base = envResolveBase("10.0.0.5", {});
-  const r836 = composeGen(p1, "proj836", "/tmp/x/dc.yml", ov, r836base);
-  check("base836: --base-host re-bases app endpoint via composeGen", r836.plan.endpoints.app === "http://10.0.0.5:3000");
-  check("base836: --base-host re-bases datastore endpoint (tcp scheme + port kept)", r836.plan.endpoints.postgres === "tcp://10.0.0.5:5432");
-
-  // (l) a malformed --base-host, resolved then fed to composeGen, fails loud — no plan, no endpoint.
-  const r836bad = envResolveBase("http://evil/", {});
-  let r836badThrew = false, r836badPlan = null;
-  try { r836badPlan = composeGen(p1, "proj836", "/tmp/x/dc.yml", ov, r836bad); } catch { r836badThrew = true; }
-  check("base836: malformed --base-host fails loud via composeGen", r836badThrew && r836badPlan === null);
-
-  // (m) with no flag and no configured base, the resolved base + composeGen output stays byte-identical
-  // to today's localhost plan/compose (the regression floor).
-  const r836def = envResolveBase(null, {});
-  const r836defPlan = composeGen(p1, "proj836b", "/tmp/x/docker-compose.yml", ov, r836def);
-  const r836noArg = composeGen(p1, "proj836b", "/tmp/x/docker-compose.yml", ov);
-  check("base836: no flag/config ⇒ byte-identical compose to the no-base-arg default", r836defPlan.compose === r836noArg.compose);
-  check("base836: no flag/config ⇒ byte-identical plan to the no-base-arg default", JSON.stringify(r836defPlan.plan) === JSON.stringify(r836noArg.plan));
-
-  // FAFF-840: the --profile file read is fence-tolerant — a fenced `profile mine` output and its
-  // raw `--json` equivalent parse to the same profile object via the shared parseProfileInput.
-  const p840 = { schema: 1, acquired_at: "t", acquired_by: "x", datastores: [{ kind: "postgres", evidence: "docker-compose.yml" }], deploy_targets: [] };
-  const p840Json = JSON.stringify(p840);
-  const p840Fenced = "```faff-contract:infra-profile\n" + p840Json + "\n```\n";
-  check("FAFF-840: fenced profile parses to same object as raw", JSON.stringify(parseProfileInput(p840Fenced)) === JSON.stringify(parseProfileInput(p840Json)));
-  let p840MalformedThrew = false;
-  try { parseProfileInput("not json at all"); } catch { p840MalformedThrew = true; }
-  check("FAFF-840: malformed (non-fenced) profile input throws", p840MalformedThrew);
-
-  // FAFF-840 (end-to-end): `compose-gen --profile <fenced file>` exits 0 through the real CLI —
-  // the documented `profile mine > profile.json | compose-gen` pipe, exercised for real.
-  const p840Dir = path.join("/tmp", "faff-840-selftest");
-  // Adversarial review finding: a stale file from a prior killed-mid-write run could otherwise
-  // mask a fresh failure (the test would read old content, not what this run just wrote).
-  fs.rmSync(p840Dir, { recursive: true, force: true });
-  fs.mkdirSync(p840Dir, { recursive: true });
-  const p840FencedFile = path.join(p840Dir, "fenced-profile.json");
-  const p840RawFile = path.join(p840Dir, "raw-profile.json");
-  fs.writeFileSync(p840FencedFile, p840Fenced);
-  fs.writeFileSync(p840RawFile, p840Json);
-  const p840Out = path.join(p840Dir, "docker-compose.yml");
-  const runComposeGen = (profileFile) => spawnSync(process.execPath,
-    [ENTRYPOINT, "env", "compose-gen", "--profile", profileFile, "--project", "faff840selftest", "--out", p840Out],
-    { encoding: "utf8" });
-  const p840FencedRun = runComposeGen(p840FencedFile);
-  check("FAFF-840: compose-gen --profile <fenced> exits 0 via the real CLI", p840FencedRun.status === 0);
-  const p840RawRun = runComposeGen(p840RawFile);
-  check("FAFF-840: compose-gen --profile <raw> still exits 0 (no regression)", p840RawRun.status === 0);
-
-  if (failed) return 1;
-  console.log("env --selftest: ok");
-  return 0;
-}
-
-
-module.exports = { DATASTORE_TABLE, ENV_APP_PORT, ENV_DEFAULT_POLL_SECS, ENV_DEFAULT_SLA_SECS, ENV_SPEC, ENV_SURFACE, cmdEnv, composeGen, envAllHealthy, envBuildSql, envDatastoreKindForImage, envDockerAvailable, envDownArgs, envEngineContext, envImageAwareProbe, envMongoImport, envObjectUpload, envParsePs, envRedisLoad, envResolveAppOverride, envResolveBase, envSelftest, envShortHash, envSqlLoad, escapeRegExp, extractAppOverride, healthPathFromTest, normaliseEnv, normalisePorts, parseComposeSubset, parseFlowSeq, realignDbHost, renderCompose, stripYamlInlineComment };
+module.exports = { DATASTORE_TABLE, ENV_APP_PORT, ENV_DEFAULT_POLL_SECS, ENV_DEFAULT_SLA_SECS, ENV_SPEC, ENV_SURFACE, MINIO_SERVER_IMAGE, cmdEnv, composeGen, envAllHealthy, envBuildSql, envDatastoreKindForImage, envDockerAvailable, envDownArgs, envEngineContext, envImageAwareProbe, envMongoImport, envObjectUpload, envParsePs, envRedisLoad, envResolveAppOverride, envResolveBase, envShortHash, envSqlLoad, escapeRegExp, extractAppOverride, healthPathFromTest, normaliseEnv, normalisePorts, parseComposeSubset, parseFlowSeq, realignDbHost, renderCompose, stripYamlInlineComment };

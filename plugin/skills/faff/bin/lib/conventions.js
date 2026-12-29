@@ -20,7 +20,6 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const os = require("node:os");
 const crypto = require("node:crypto");
 const { execFileSync } = require("node:child_process");
 const { loadConfig, resolveAdrDocsPath, resolveAdrSupersededDocsPath, resolvePrdDocsPath, resolvePrdrDocsPath, resolveSpecDocsPath, resolveSpikeDocsPath } = require("./config");
@@ -29,7 +28,7 @@ const { dig, findRoot } = require("./shared-infra");
 
 const CONVENTIONS_SCHEMA = 3;   // FAFF-1068: schema 1 (FAFF-1041) was mine-emitted-only; schema 2 added the persisted cache.
                                  // FAFF-1082: schema 3 adds the `rules` manifest (repository rule-file discovery).
-const CONVENTIONS_SPEC = { flags: { "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--refresh": { arity: 0 }, "--root": { arity: 1 }, "--default": { arity: 1, aliases: ["-d"] } }, positionals: { min: 0, max: null, name: "verb key" } };
+const CONVENTIONS_SPEC = { flags: { "--json": { arity: 0 }, "--refresh": { arity: 0 }, "--root": { arity: 1 }, "--default": { arity: 1, aliases: ["-d"] } }, positionals: { min: 0, max: null, name: "verb key" } };
 const CONVENTIONS_SURFACE = {
   kind: "subcommand_dispatch",
   spec: CONVENTIONS_SPEC,
@@ -312,8 +311,8 @@ function classifyBranchName(name) {
   return null;
 }
 
-// Pure over an already-collected sample array — the seam a selftest exercises directly without
-// needing a real git repo for every threshold case.
+// Pure over an already-collected sample array: tests call it directly, so a threshold case
+// needs no real git repo.
 function dominantScheme(samples, historyDominance) {
   const total = samples.length;
   if (total < HISTORY_SAMPLE_FLOOR) return null;
@@ -799,8 +798,6 @@ function cmdConventions(args) {
   root = root || findRoot();
   const cmd = rest[0];
 
-  if (cmd === "--selftest" || rest.includes("--selftest")) return conventionsSelftest();
-
   const loadCfg = () => {
     try { return loadConfig(root)[0]; }
     catch (e) {
@@ -870,379 +867,18 @@ function cmdConventions(args) {
     return 0;
   }
 
-  process.stderr.write("faff conventions: expected one of mine | get | show (or --selftest)\n");
+  process.stderr.write("faff conventions: expected one of mine | get | show\n");
   return 2;
-}
-
-// ---------------------------------------------------------------------------
-// Self-test — pure-function assertions plus a handful of real (throwaway tmp) git repos, so the
-// history-inference tiering (the one part with a real subprocess boundary) is exercised against
-// real `git log`/`git for-each-ref` output rather than mocked.
-// ---------------------------------------------------------------------------
-function conventionsSelftest() {
-  let failed = 0;
-  const check = (label, cond) => { if (!cond) { process.stderr.write(`conventions --selftest FAIL: ${label}\n`); failed++; } };
-
-  // --- classifyCommitSubject ---
-  check("classify: conventional 'fix(FAFF-1): thing'", classifyCommitSubject("fix(FAFF-1): thing") === "conventional");
-  check("classify: conventional 'docs: add spec'", classifyCommitSubject("docs: add spec") === "conventional");
-  check("classify: conventional with bang 'feat!: breaking'", classifyCommitSubject("feat!: breaking") === "conventional");
-  check("classify: bare-imperative 'Fix widget rendering bug'", classifyCommitSubject("Fix widget rendering bug") === "bare-imperative");
-  check("classify: bare-imperative 'Note: something' (unknown type)", classifyCommitSubject("Note: something") === "bare-imperative");
-
-  // --- classifyBranchName ---
-  check("classify branch: issue-slug 'faff-1041-discover-conventions'", classifyBranchName("faff-1041-discover-conventions") === "issue-slug");
-  check("classify branch: slash-scoped 'feature/widgets'", classifyBranchName("feature/widgets") === "slash-scoped");
-  check("classify branch: unclassifiable 'main' -> null", classifyBranchName("main") === null);
-
-  // --- dominantScheme (the threshold table — pure, no git needed) ---
-  const highConf = dominantScheme(Array(18).fill("bare-imperative").concat(Array(2).fill("conventional")), 0.7);
-  check("dominance: 18/20 (0.9) -> inferred, confidence high", highConf && highConf.value === "bare-imperative" && highConf.confidence === "high");
-  const medConf = dominantScheme(Array(15).fill("conventional").concat(Array(5).fill("bare-imperative")), 0.7);
-  check("dominance: 15/20 (0.75) -> inferred, confidence medium", medConf && medConf.value === "conventional" && medConf.confidence === "medium");
-  const belowThreshold = dominantScheme(Array(10).fill("conventional").concat(Array(10).fill("bare-imperative")), 0.7);
-  check("dominance: 10/20 (0.5, below 0.7) -> no adoption (null)", belowThreshold === null);
-  const belowFloor = dominantScheme(Array(19).fill("conventional"), 0.7);
-  check("dominance: 19 samples (below the 20 floor) -> no adoption (null)", belowFloor === null);
-
-  // --- validateConventionSet ---
-  const validSet = mineConventions(os.tmpdir(), {});   // tmpdir has no docs/git/rules signal -> pure defaults
-  check("validate: a freshly-mined (all-default) set is valid, current schema", validSet.schema === CONVENTIONS_SCHEMA && validateConventionSet(validSet).length === 0);
-  check("validate: a schema-1 set is invalid (stale schema)", validateConventionSet({ ...validSet, schema: 1 }).length > 0);
-  check("validate: a tmpdir mine has an empty rules array (no CLAUDE.md/.claude/rules there)", Array.isArray(validSet.rules) && validSet.rules.length === 0);
-  check("validate: missing convention is invalid", validateConventionSet({ schema: CONVENTIONS_SCHEMA, generated_at: "t", branch_naming: validSet.branch_naming, pr_title: validSet.pr_title }).length > 0);
-  check("validate: out-of-vocabulary value is invalid", validateConventionSet({ ...validSet, branch_naming: { ...validSet.branch_naming, value: "camelCase" } }).length > 0);
-  check("validate: default source with non-low confidence is invalid", validateConventionSet({ ...validSet, branch_naming: { ...validSet.branch_naming, confidence: "high" } }).length > 0);
-  check("validate: not an object is invalid", validateConventionSet([]).length > 0);
-
-  // --- fence round-trip (mine's own emitted shape) ---
-  check("fence constants stay backtick-fenced", CONVENTIONS_FENCE_OPEN.startsWith("```") && CONVENTIONS_FENCE_CLOSE === "```");
-
-  // --- doc parsing (pure string functions — the deterministic doc-parse, no LLM seam) ---
-  const contribBoth = "## Pull requests\n\n- **Conventional Commit PR title.** The repository squash-merges with the PR title as the commit subject.\n";
-  check("doc: 'Conventional Commit PR title' scopes to pr_title only", matchDocForKey(contribBoth, "pr_title") === "conventional" && matchDocForKey(contribBoth, "commit_subject") === null);
-  const commitMsgDoc = "## Commit messages\n\nWe use Conventional Commits for every commit message in this repository.\n";
-  check("doc: 'Conventional Commits' scoped to commit messages -> commit_subject", matchDocForKey(commitMsgDoc, "commit_subject") === "conventional");
-  const ambiguousDoc = "Commit messages should be bare imperative, but we also mention Conventional Commits for commit subjects elsewhere.";
-  check("doc: conflicting statements for the same key -> ambiguous (no adoption)", matchDocForKey(ambiguousDoc, "commit_subject") === "ambiguous");
-  const noSignalDoc = "This project has no rules about commit style.";
-  check("doc: no statement -> null (no signal)", matchDocForKey(noSignalDoc, "commit_subject") === null);
-  const branchDoc = "Branch naming: use <issue>-<slug> for every feature branch.";
-  check("doc: branch naming issue-slug statement", matchDocForKey(branchDoc, "branch_naming") === "issue-slug");
-  const branchSlashDoc = "Branches follow type/scope, e.g. feature/widgets or bugfix/typo.";
-  check("doc: branch naming slash-scoped statement", matchDocForKey(branchSlashDoc, "branch_naming") === "slash-scoped");
-
-  // --- gate-fixed detection (pure string match against a synthetic workflow body) ---
-  check("gate: commitlint action recognised for commit_subject", GATE_SIGNALS.commit_subject.some((re) => re.test("uses: wagoid/commitlint-github-action@v5")));
-  check("gate: semantic-pull-request action recognised for pr_title", GATE_SIGNALS.pr_title.some((re) => re.test("uses: amannn/action-semantic-pull-request@v5")));
-
-  // --- real tmp-repo integration (the one part with a genuine `git` subprocess boundary) ---
-  let tmp;
-  try {
-    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-conventions-"));
-    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: tmp, stdio: "ignore" });
-    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: tmp, stdio: "ignore" });
-    execFileSync("git", ["config", "user.name", "Test"], { cwd: tmp, stdio: "ignore" });
-    execFileSync("git", ["config", "commit.gpgsign", "false"], { cwd: tmp, stdio: "ignore" });
-
-    // Case A — no docs, 18/20 bare-imperative history -> inferred bare-imperative, high confidence.
-    for (let i = 0; i < 18; i++) execFileSync("git", ["commit", "--allow-empty", "--no-verify", "-m", `Do thing number ${i}`], { cwd: tmp, stdio: "ignore" });
-    for (let i = 0; i < 2; i++) execFileSync("git", ["commit", "--allow-empty", "--no-verify", "-m", `fix: thing ${i}`], { cwd: tmp, stdio: "ignore" });
-    const cfgEmpty = {};
-    const caseA = resolveConvention(tmp, "commit_subject", cfgEmpty);
-    check("tmp-repo A: inferred bare-imperative from real git history", caseA.source === "inferred" && caseA.value === "bare-imperative" && caseA.confidence === "high");
-    check("tmp-repo A: evidence cites git-log", caseA.evidence[0] && caseA.evidence[0].kind === "history" && /git-log/.test(caseA.evidence[0].ref));
-
-    // Case B — no docs, no history signal (repo has NO commits at this point already covered by
-    // A having commits; test the "unreadable/empty" fallback on a DIFFERENT, git-less directory).
-    const barren = fs.mkdtempSync(path.join(os.tmpdir(), "faff-conventions-barren-"));
-    const caseB = resolveConvention(barren, "commit_subject", cfgEmpty);
-    check("barren dir (no git at all): falls to default, never crashes", caseB.source === "default" && caseB.value === "conventional" && caseB.confidence === "low");
-    fs.rmSync(barren, { recursive: true, force: true });
-
-    // Case C — explicit config wins over a documented convention (CONTRIBUTING.md says
-    // issue-slug; .faffrc says slash-scoped).
-    fs.writeFileSync(path.join(tmp, "CONTRIBUTING.md"), "Branch naming: use <issue>-<slug> for every feature branch.\n");
-    const cfgExplicit = { conventions: { branch_naming: "slash-scoped" } };
-    const caseC = resolveConvention(tmp, "branch_naming", cfgExplicit);
-    check("tmp-repo C: explicit config beats a documented convention", caseC.source === "explicit" && caseC.value === "slash-scoped");
-    const caseCNoOverride = resolveConvention(tmp, "branch_naming", cfgEmpty);
-    check("tmp-repo C: without the override, the doc statement wins (documented)", caseCNoOverride.source === "documented" && caseCNoOverride.value === "issue-slug");
-
-    // Case D — out-of-vocabulary explicit value falls through to the next tier (never invented).
-    const cfgBogus = { conventions: { branch_naming: "camelCase-branches" } };
-    const caseD = resolveConvention(tmp, "branch_naming", cfgBogus);
-    check("tmp-repo D: out-of-vocabulary explicit value falls through (never invented)", caseD.source !== "explicit" && CONVENTIONS_VOCAB.branch_naming.includes(caseD.value));
-
-    // Case E — a discovered CI gate beats history inference even when history disagrees.
-    fs.mkdirSync(path.join(tmp, ".github", "workflows"), { recursive: true });
-    fs.writeFileSync(path.join(tmp, ".github", "workflows", "lint.yml"), "jobs:\n  lint:\n    steps:\n      - uses: wagoid/commitlint-github-action@v5\n");
-    // Remove the CONTRIBUTING.md commit-subject signal by using a repo path with no such doc but the same bare-imperative-dominant history: reuse tmp (its CONTRIBUTING.md only documents branch_naming, not commit_subject, so this exercises gate > inferred cleanly).
-    const caseE = resolveConvention(tmp, "commit_subject", cfgEmpty);
-    check("tmp-repo E: a discovered CI gate overrides bare-imperative-dominant history", caseE.source === "documented" && caseE.value === "conventional");
-
-    // Case F — pr_title mirrors commit_subject when it carries no signal of its own.
-    // (tmp's CONTRIBUTING.md doesn't mention pr_title; the commitlint gate is scoped to
-    // commit_subject only, so pr_title has no CI-gate/doc signal here and must mirror commit_subject.)
-    const caseF = resolveConvention(tmp, "pr_title", cfgEmpty);
-    check("tmp-repo F: pr_title mirrors commit_subject's resolved value + source", caseF.value === caseE.value && caseF.source === caseE.source);
-  } catch (e) {
-    check(`tmp-repo integration threw unexpectedly: ${e.message}`, false);
-  } finally {
-    if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
-  }
-
-  // --- FAFF-1068 cache round-trip (a fresh tmp dir, no git/docs -> pure-default resolution) ---
-  let ctmp;
-  try {
-    ctmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-conventions-cache-"));
-
-    // mine-writes-file: mine persists a valid schema-2 cache.
-    writeConventionsCacheAtomic(ctmp, mineConventions(ctmp, {}));
-    const onDisk = readConventionsCache(ctmp);
-    check("cache: mine writes a schema-2 .faff/conventions.json that validates",
-      fs.existsSync(conventionsCachePath(ctmp)) && onDisk && onDisk.schema === CONVENTIONS_SCHEMA && validateConventionSet(onDisk).length === 0);
-
-    // get-reads-cache: plant a DIFFERENT value under a MATCHING fingerprint -> get returns the
-    // planted value, proving it read the cache rather than re-deriving (re-derivation would give
-    // the default 'issue-slug').
-    const planted = mineConventions(ctmp, {});
-    planted.branch_naming = { key: "branch_naming", value: "slash-scoped", source: "documented", confidence: "high", evidence: [{ kind: "doc-file", ref: "planted", detail: "planted cache value" }] };
-    planted.source_fingerprint = computeSourceFingerprint(ctmp, {});   // matches current inputs
-    writeConventionsCacheAtomic(ctmp, planted);
-    const hitRes = resolveConventionCached(ctmp, "branch_naming", {});
-    check("cache: get returns the cached value on a fingerprint match (no re-derive)",
-      hitRes.hit === true && hitRes.entry.value === "slash-scoped");
-
-    // fingerprint-mismatch-re-derives: corrupt the stored fingerprint -> get ignores the cache and
-    // re-derives the real default value.
-    const stale = readConventionsCache(ctmp);
-    stale.source_fingerprint = "0".repeat(64);
-    writeConventionsCacheAtomic(ctmp, stale);
-    const missRes = resolveConventionCached(ctmp, "branch_naming", {});
-    check("cache: fingerprint mismatch re-derives (byte-identical default) and refreshes",
-      missRes.hit === false && missRes.entry.value === CONVENTIONS_DEFAULTS.branch_naming);
-    const refreshed = readConventionsCache(ctmp);
-    check("cache: a re-derive refreshes the cache with a matching fingerprint",
-      refreshed && refreshed.source_fingerprint === computeSourceFingerprint(ctmp, {}));
-
-    // torn-file-treated-as-absent: an invalid-JSON (torn) cache re-derives without crashing.
-    fs.writeFileSync(conventionsCachePath(ctmp), "{ not valid json");
-    const tornRes = resolveConventionCached(ctmp, "commit_subject", {});
-    check("cache: a torn (invalid-JSON) file is treated as absent -> re-derives, never crashes",
-      tornRes.hit === false && tornRes.entry.value === CONVENTIONS_DEFAULTS.commit_subject);
-  } catch (e) {
-    check(`cache round-trip threw unexpectedly: ${e.message}`, false);
-  } finally {
-    if (ctmp) fs.rmSync(ctmp, { recursive: true, force: true });
-  }
-
-  // --- FAFF-1069 record-location scan (real tmp dirs; no git needed) ---
-  let rtmp;
-  try {
-    const mk = (base, subs) => {
-      const d = fs.mkdtempSync(path.join(os.tmpdir(), `faff-records-${base}-`));
-      for (const s of subs) fs.mkdirSync(path.join(d, s), { recursive: true });
-      return d;
-    };
-
-    // Co-located current + superseded: docs/adr + docs/adr/archived -> distinct keys, no collision.
-    rtmp = mk("adr", ["docs/adr", "docs/adr/archived"]);
-    let rl = scanRecordLocations(rtmp, {});
-    check("record: docs/adr resolves adr_docs_path to docs/adr (default)", rl.adr_docs_path.value === "docs/adr" && rl.adr_docs_path.source === "default");
-    check("record: co-located docs/adr/archived -> adr_superseded_docs_path synonym-mapped low",
-      rl.adr_superseded_docs_path.value === "docs/adr/archived" && rl.adr_superseded_docs_path.source === "synonym-mapped" && rl.adr_superseded_docs_path.confidence === "low");
-    check("record: co-located dirs map to DISTINCT keys (no collision)", rl.adr_docs_path.value !== rl.adr_superseded_docs_path.value);
-    check("record: a synonym-mapped hit cites doc-file evidence", rl.adr_superseded_docs_path.evidence[0] && rl.adr_superseded_docs_path.evidence[0].kind === "doc-file");
-    check("record: a freshly-mined set with record_locations validates", validateConventionSet(mineConventions(rtmp, {})).length === 0);
-    fs.rmSync(rtmp, { recursive: true, force: true });
-
-    // Current-ADR synonym, non-default: docs/decisions -> adr_docs_path synonym-mapped.
-    rtmp = mk("dec", ["docs/decisions"]);
-    rl = scanRecordLocations(rtmp, {});
-    check("record: docs/decisions -> adr_docs_path synonym-mapped low value docs/decisions",
-      rl.adr_docs_path.value === "docs/decisions" && rl.adr_docs_path.source === "synonym-mapped" && rl.adr_docs_path.confidence === "low");
-    fs.rmSync(rtmp, { recursive: true, force: true });
-
-    // README-stated CUSTOM superseded term (not in the built-in floor): docs/adr/README.md names
-    // graveyard/, docs/adr/graveyard exists -> documented, high (the README override earns 'documented').
-    rtmp = mk("readme", ["docs/adr", "docs/adr/graveyard"]);
-    fs.writeFileSync(path.join(rtmp, "docs/adr/README.md"), "Superseded ADRs: decisions are archived to `graveyard/`.\n");
-    rl = scanRecordLocations(rtmp, {});
-    check("record: README-stated custom 'graveyard' maps adr_superseded_docs_path documented high",
-      rl.adr_superseded_docs_path.value === "docs/adr/graveyard" && rl.adr_superseded_docs_path.source === "documented" && rl.adr_superseded_docs_path.confidence === "high");
-    fs.rmSync(rtmp, { recursive: true, force: true });
-
-    // README naming a nonexistent dir -> no false positive.
-    rtmp = mk("readme-absent", ["docs/adr"]);
-    fs.writeFileSync(path.join(rtmp, "docs/adr/README.md"), "Superseded ADRs move to `graveyard/`.\n");
-    rl = scanRecordLocations(rtmp, {});
-    check("record: README naming a nonexistent dir -> adr_superseded stays default (no false positive)", rl.adr_superseded_docs_path.source === "default");
-    fs.rmSync(rtmp, { recursive: true, force: true });
-
-    // doc/-only ladder: doc/decisions -> synonym-mapped value doc/decisions.
-    rtmp = mk("doconly", ["doc/decisions"]);
-    rl = scanRecordLocations(rtmp, {});
-    check("record: doc/-only ladder maps doc/decisions -> adr_docs_path synonym-mapped value doc/decisions",
-      rl.adr_docs_path.value === "doc/decisions" && rl.adr_docs_path.source === "synonym-mapped");
-    fs.rmSync(rtmp, { recursive: true, force: true });
-
-    // Exact-basename equality: docs/prdr must NOT bleed into prd_docs_path.
-    rtmp = mk("prdr", ["docs/prdr"]);
-    rl = scanRecordLocations(rtmp, {});
-    check("record: docs/prdr does not map to prd_docs_path (exact equality, not substring)", rl.prd_docs_path.value === "docs/prd" && rl.prd_docs_path.source === "default");
-    check("record: docs/prdr IS the prdr ladder default (source default, no offer)", rl.prdr_docs_path.value === "docs/prdr" && rl.prdr_docs_path.source === "default");
-    fs.rmSync(rtmp, { recursive: true, force: true });
-
-    // No-signal repo (no docs/doc at all) -> every key default, no synonym-mapped.
-    rtmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-records-none-"));
-    rl = scanRecordLocations(rtmp, {});
-    check("record: no-signal repo -> every record key source default", RECORD_LOCATION_KEYS.every((k) => rl[k].source === "default"));
-    check("record: no-signal repo -> no synonym-mapped entry", !RECORD_LOCATION_KEYS.some((k) => rl[k].source === "synonym-mapped"));
-    fs.rmSync(rtmp, { recursive: true, force: true });
-    rtmp = undefined;
-  } catch (e) {
-    check(`record-location scan threw unexpectedly: ${e.message}`, false);
-  } finally {
-    if (rtmp) fs.rmSync(rtmp, { recursive: true, force: true });
-  }
-
-  // --- FAFF-1069 record_locations validator (pure) ---
-  {
-    const styleDefault = (k, val) => ({ key: k, value: val, source: "default", confidence: "low", evidence: [] });
-    const base = { schema: CONVENTIONS_SCHEMA, generated_at: "t", rules: [],
-      branch_naming: styleDefault("branch_naming", "issue-slug"),
-      commit_subject: styleDefault("commit_subject", "conventional"),
-      pr_title: styleDefault("pr_title", "conventional") };
-    const rlValid = {};
-    for (const k of RECORD_LOCATION_KEYS) rlValid[k] = { key: k, value: `docs/${k}`, source: "default", confidence: "low", evidence: [] };
-    check("record validate: a set WITHOUT record_locations is valid (back-compat)", validateConventionSet(base).length === 0);
-    check("record validate: a well-formed record_locations passes", validateConventionSet({ ...base, record_locations: rlValid }).length === 0);
-    const badSource = JSON.parse(JSON.stringify(rlValid));
-    badSource.adr_docs_path = { key: "adr_docs_path", value: "docs/adr", source: "inferred", confidence: "high", evidence: [{ kind: "doc-file", ref: "docs/adr" }] };
-    check("record validate: an out-of-vocabulary record source is rejected", validateConventionSet({ ...base, record_locations: badSource }).length > 0);
-    const badConf = JSON.parse(JSON.stringify(rlValid));
-    badConf.adr_docs_path = { key: "adr_docs_path", value: "docs/decisions", source: "synonym-mapped", confidence: "high", evidence: [{ kind: "doc-file", ref: "docs/decisions" }] };
-    check("record validate: synonym-mapped with confidence != low is rejected", validateConventionSet({ ...base, record_locations: badConf }).length > 0);
-    const noEvidence = JSON.parse(JSON.stringify(rlValid));
-    noEvidence.adr_docs_path = { key: "adr_docs_path", value: "docs/decisions", source: "synonym-mapped", confidence: "low", evidence: [] };
-    check("record validate: a non-default record source with no evidence is rejected", validateConventionSet({ ...base, record_locations: noEvidence }).length > 0);
-  }
-
-  // --- FAFF-1082 repository rule-file discovery (real tmp dirs) ---
-  let ruleTmp;
-  try {
-    ruleTmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-conventions-rules-"));
-
-    // No rule files at all -> empty manifest, not a missing field or an error.
-    check("rules: no CLAUDE.md / .claude/rules -> empty array", findRuleFiles(ruleTmp).length === 0 && scanRuleFiles(ruleTmp).length === 0);
-
-    // Capture style-key resolution BEFORE adding rule files, to prove precedence-isolation below.
-    const cfgEmptyRules = {};
-    const styleBefore = {
-      branch_naming: resolveConvention(ruleTmp, "branch_naming", cfgEmptyRules),
-      commit_subject: resolveConvention(ruleTmp, "commit_subject", cfgEmptyRules),
-      pr_title: resolveConvention(ruleTmp, "pr_title", cfgEmptyRules),
-    };
-
-    // Add a root CLAUDE.md and a nested .claude/rules/managed/documentation.md.
-    fs.writeFileSync(path.join(ruleTmp, "CLAUDE.md"), "# rules load automatically\n");
-    fs.mkdirSync(path.join(ruleTmp, ".claude", "rules", "managed"), { recursive: true });
-    fs.writeFileSync(path.join(ruleTmp, ".claude", "rules", "managed", "documentation.md"), "# doc standards\n");
-    fs.writeFileSync(path.join(ruleTmp, ".claude", "rules", "managed", "general.md"), "# general rules\n");
-    // A non-.md file under .claude/rules must never be picked up.
-    fs.writeFileSync(path.join(ruleTmp, ".claude", "rules", "managed", "notes.txt"), "not markdown\n");
-
-    const rels = findRuleFiles(ruleTmp);
-    check("rules: CLAUDE.md discovered", rels.includes("CLAUDE.md"));
-    check("rules: nested .claude/rules/**/*.md discovered at depth", rels.includes(".claude/rules/managed/documentation.md") && rels.includes(".claude/rules/managed/general.md"));
-    check("rules: non-.md file under .claude/rules excluded", !rels.includes(".claude/rules/managed/notes.txt"));
-    check("rules: CLAUDE.md ordered first", rels[0] === "CLAUDE.md");
-    check("rules: .claude/rules entries alphabetically ordered", rels.slice(1).join("|") === [...rels.slice(1)].sort().join("|"));
-
-    const entries = scanRuleFiles(ruleTmp);
-    const docEntry = entries.find((e) => e.key === ".claude/rules/managed/documentation.md");
-    check("rules: entry shape {key,value,source,confidence,evidence}", !!docEntry && docEntry.value === docEntry.key
-      && docEntry.source === "discovered" && docEntry.confidence === "high"
-      && Array.isArray(docEntry.evidence) && docEntry.evidence.length === 1
-      && docEntry.evidence[0].kind === "rule-file" && docEntry.evidence[0].ref === docEntry.key);
-    check("rules: one entry per discovered file, keys unique", entries.length === rels.length && new Set(entries.map((e) => e.key)).size === entries.length);
-
-    // Precedence-isolation: adding rule files must not shift the three style keys at all.
-    const styleAfter = {
-      branch_naming: resolveConvention(ruleTmp, "branch_naming", cfgEmptyRules),
-      commit_subject: resolveConvention(ruleTmp, "commit_subject", cfgEmptyRules),
-      pr_title: resolveConvention(ruleTmp, "pr_title", cfgEmptyRules),
-    };
-    check("rules: branch_naming resolution unchanged by rule files", JSON.stringify(styleBefore.branch_naming) === JSON.stringify(styleAfter.branch_naming));
-    check("rules: commit_subject resolution unchanged by rule files", JSON.stringify(styleBefore.commit_subject) === JSON.stringify(styleAfter.commit_subject));
-    check("rules: pr_title resolution unchanged by rule files", JSON.stringify(styleBefore.pr_title) === JSON.stringify(styleAfter.pr_title));
-    check("rules: findStandardsDocs untouched by rule files", !findStandardsDocs(ruleTmp).some((d) => d.startsWith(".claude/")));
-
-    // A freshly-mined schema-3 set carrying the rules manifest validates.
-    const minedWithRules = mineConventions(ruleTmp, {});
-    check("rules: mineConventions attaches set.rules with the discovered entries", minedWithRules.rules.length === entries.length);
-    check("rules: a freshly-mined set with rules validates (schema 3)", minedWithRules.schema === CONVENTIONS_SCHEMA && validateConventionSet(minedWithRules).length === 0);
-
-    // Symlinked file/dir under .claude/rules is skipped, never followed, never hangs.
-    const outsideTarget = fs.mkdtempSync(path.join(os.tmpdir(), "faff-conventions-rules-outside-"));
-    fs.writeFileSync(path.join(outsideTarget, "escaped.md"), "# should never be discovered\n");
-    try { fs.symlinkSync(outsideTarget, path.join(ruleTmp, ".claude", "rules", "linked-dir")); } catch { /* symlink perms unavailable in this sandbox */ }
-    try { fs.symlinkSync(path.join(ruleTmp, "CLAUDE.md"), path.join(ruleTmp, ".claude", "rules", "managed", "linked.md")); } catch { /* symlink perms unavailable */ }
-    const relsWithSymlinks = findRuleFiles(ruleTmp);
-    check("rules: symlinked dir under .claude/rules skipped", !relsWithSymlinks.some((r) => r.includes("linked-dir")));
-    check("rules: symlinked file under .claude/rules skipped", !relsWithSymlinks.includes(".claude/rules/managed/linked.md"));
-    fs.rmSync(outsideTarget, { recursive: true, force: true });
-  } catch (e) {
-    check(`rule-file discovery threw unexpectedly: ${e.message}`, false);
-  } finally {
-    if (ruleTmp) fs.rmSync(ruleTmp, { recursive: true, force: true });
-  }
-
-  // --- FAFF-1082 validateRuleManifest (pure) ---
-  {
-    check("rules validate: not an array is invalid", validateRuleManifest("nope").length > 0);
-    check("rules validate: empty array is valid", validateRuleManifest([]).length === 0);
-    const goodEntry = { key: "CLAUDE.md", value: "CLAUDE.md", source: "discovered", confidence: "high", evidence: [{ kind: "rule-file", ref: "CLAUDE.md", detail: "CLAUDE.md discovered as a repository rule file" }] };
-    check("rules validate: a well-formed entry passes", validateRuleManifest([goodEntry]).length === 0);
-    check("rules validate: duplicate key rejected", validateRuleManifest([goodEntry, goodEntry]).length > 0);
-    check("rules validate: wrong source rejected", validateRuleManifest([{ ...goodEntry, source: "documented" }]).length > 0);
-    check("rules validate: wrong confidence rejected", validateRuleManifest([{ ...goodEntry, confidence: "low" }]).length > 0);
-    check("rules validate: missing evidence rejected", validateRuleManifest([{ ...goodEntry, evidence: [] }]).length > 0);
-    check("rules validate: wrong evidence.kind rejected", validateRuleManifest([{ ...goodEntry, evidence: [{ kind: "doc-file", ref: "CLAUDE.md" }] }]).length > 0);
-  }
-
-  // --- FAFF-1082 cache-fingerprint invalidation on a rule-file change ---
-  let fptmp;
-  try {
-    fptmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-conventions-rules-fp-"));
-    fs.mkdirSync(path.join(fptmp, ".claude", "rules"), { recursive: true });
-    fs.writeFileSync(path.join(fptmp, ".claude", "rules", "general.md"), "v1\n");
-    const fp1 = computeSourceFingerprint(fptmp, {});
-    // Force a distinct mtime (some filesystems have coarse mtime resolution).
-    const future = new Date(Date.now() + 5000);
-    fs.writeFileSync(path.join(fptmp, ".claude", "rules", "general.md"), "v2, a longer body\n");
-    fs.utimesSync(path.join(fptmp, ".claude", "rules", "general.md"), future, future);
-    const fp2 = computeSourceFingerprint(fptmp, {});
-    check("rules: fingerprint changes when a discovered rule file's content/stat changes", fp1 !== fp2);
-  } catch (e) {
-    check(`rule-file fingerprint check threw unexpectedly: ${e.message}`, false);
-  } finally {
-    if (fptmp) fs.rmSync(fptmp, { recursive: true, force: true });
-  }
-
-  if (failed) return 1;
-  console.log("conventions --selftest: ok");
-  return 0;
 }
 
 module.exports = {
   CONVENTIONS_DEFAULTS, CONVENTIONS_FENCE_CLOSE, CONVENTIONS_FENCE_OPEN, CONVENTIONS_KEYS,
   CONVENTIONS_SCHEMA, CONVENTIONS_SPEC, CONVENTIONS_SURFACE, CONVENTIONS_VOCAB,
   cheapGitSignal, classifyBranchName, classifyCommitSubject, cmdConventions, computeSourceFingerprint,
-  conventionsCachePath, conventionsSelftest, detectGateFixedValue, dominantScheme, findStandardsDocs,
+  conventionsCachePath, detectGateFixedValue, dominantScheme, findStandardsDocs,
   inferConvention, matchDocForKey, mineConventions, readConventionsCache, resolveConvention,
   resolveConventionCached, scanDocs, validateConventionSet, writeConventionsCacheAtomic,
   RECORD_LOCATION_KEYS, RECORD_SOURCES, RECORD_SYNONYMS, scanRecordLocations, recordDirCandidates,
   RULE_SOURCE, RULE_EVIDENCE_KINDS, findRuleFiles, scanRuleFiles, validateRuleManifest,
+  GATE_SIGNALS,
 };

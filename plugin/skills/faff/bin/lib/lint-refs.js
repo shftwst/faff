@@ -14,7 +14,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { parseArgs, usageError } = require("./argv");
-const LINT_REFS_SPEC = { flags: { "--root": { arity: 1 }, "--selftest": { arity: 0 } } };
+const LINT_REFS_SPEC = { flags: { "--root": { arity: 1 } } };
 const { findRoot } = require("./shared-infra");
 
 const REF_PATTERNS = [
@@ -70,7 +70,6 @@ function skillManifestFiles(root) {
 const ENFORCED_SURFACES_LABEL = "docs/guide/ + plugin/skills/*/SKILL.md";
 
 function cmdLintRefs(args) {
-  if (args.includes("--selftest")) return lintRefsSelftest();
   const { values, errors } = parseArgs(args, LINT_REFS_SPEC);
   if (errors.length) return usageError(errors, "usage: faff lint-refs [--root DIR]");
   const root = values["--root"] || findRoot();
@@ -99,34 +98,4 @@ function cmdLintRefs(args) {
   return 0;
 }
 
-// In-memory self-test of the pure matcher (mirrors the `profile` / `contract` selftest style).
-function lintRefsSelftest() {
-  const cases = [
-    ["see FAFF-26 for rationale", 1, "ticket tag"],
-    ["resolves FAFF-1 and FAFF-238 both", 2, "two ticket tags"],
-    ["per ADR 0013 the split", 1, "adr citation (4-digit)"],
-    ["per ADR 013 the split", 1, "adr citation (3-digit)"],
-    ["per ADR-9 the call", 0, "1-2 digit ADR ref is below the canonical form — not flagged"],
-    ["see records/adr/0013-storage-split.md", 1, "numbered adr pointer"],
-    ["see docs/adr/0013-storage-split.md", 1, "numbered default-layout adr pointer"],
-    ["citing ADR 0010 and records/adr/0010-foo.md", 2, "adr cite + numbered pointer"],
-    ["the gateway → Automation eligibility section", 0, "within-prose section anchor"],
-    ["the sibling faff/SKILL.md holds it", 0, "sibling skill name"],
-    ["the faff adr command operates on records/adr/", 0, "bare records/adr dir mention"],
-    ["delegated to faffter-dark-nlspec", 0, "slot skill name (no number)"],
-    ["build the faff-238-foo branch", 0, "lowercase branch name is not a cite"],
-    ["the faffter-dark-nlspec slot still cites FAFF-123", 1, "skills-style prose: slot-skill anchor unflagged, embedded ticket flagged"],
-    ["plain prose with no refs at all", 0, "clean line"],
-  ];
-  let failed = 0;
-  for (const [line, want, label] of cases) {
-    const got = refsInLine(line).length;
-    if (got !== want) { process.stderr.write(`lint-refs --selftest FAIL: ${label} (want ${want}, got ${got})\n`); failed++; }
-  }
-  if (failed) return 1;
-  console.log("lint-refs --selftest: ok");
-  return 0;
-}
-
-
-module.exports = { LINT_REFS_SURFACES, REF_PATTERNS, cmdLintRefs, lintRefsSelftest, markdownFilesUnder, skillManifestFiles, refsInLine };
+module.exports = { LINT_REFS_SURFACES, REF_PATTERNS, cmdLintRefs, markdownFilesUnder, skillManifestFiles, refsInLine };

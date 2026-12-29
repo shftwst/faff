@@ -11,6 +11,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
+import { refsInLine } from "../plugin/skills/faff/bin/lib/lint-refs.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..");
@@ -31,11 +32,32 @@ function runOnTree(files) {
   return r;
 }
 
-test("--selftest passes (matcher table)", () => {
-  const r = run(["--selftest"]);
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /lint-refs --selftest: ok/);
-});
+// The pure matcher: each row gives refsInLine one line of prose and the number of
+// external-artifact refs it must find.
+const cases = [
+  ["see FAFF-26 for rationale", 1, "ticket tag"],
+  ["resolves FAFF-1 and FAFF-238 both", 2, "two ticket tags"],
+  ["per ADR 0013 the split", 1, "adr citation (4-digit)"],
+  ["per ADR 013 the split", 1, "adr citation (3-digit)"],
+  ["per ADR-9 the call", 0, "1-2 digit ADR ref is below the canonical form — not flagged"],
+  ["see records/adr/0013-storage-split.md", 1, "numbered adr pointer"],
+  ["see docs/adr/0013-storage-split.md", 1, "numbered default-layout adr pointer"],
+  ["citing ADR 0010 and records/adr/0010-foo.md", 2, "adr cite + numbered pointer"],
+  ["the gateway → Automation eligibility section", 0, "within-prose section anchor"],
+  ["the sibling faff/SKILL.md holds it", 0, "sibling skill name"],
+  ["the faff adr command operates on records/adr/", 0, "bare records/adr dir mention"],
+  ["delegated to faffter-dark-nlspec", 0, "slot skill name (no number)"],
+  ["build the faff-238-foo branch", 0, "lowercase branch name is not a cite"],
+  ["the faffter-dark-nlspec slot still cites FAFF-123", 1, "skills-style prose: slot-skill anchor unflagged, embedded ticket flagged"],
+  ["plain prose with no refs at all", 0, "clean line"],
+];
+
+for (const [line, want, label] of cases) {
+  test(label.replaceAll(" \u2014 ", "; "), () => {
+    const got = refsInLine(line).length;
+    assert.equal(got, want);
+  });
+}
 
 test("clean docs/guide tree passes", () => {
   const r = runOnTree({ "docs/guide/intro.md": "# Intro\n\nPlain prose, no refs.\n" });

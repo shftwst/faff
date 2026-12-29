@@ -2119,6 +2119,16 @@ test("FAFF-1444: a budget-checkpoint event relaying a BudgetState with spent.unt
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test("price table: 5.6 and Sonnet 5 Claude rows and the OpenAI rows price at the published rates", () => {
+  const row = (m) => economicsPriceForModel(m, PRICE_PER_MTOK);
+  assert.deepEqual(row("claude-opus-5-6"), row("claude-opus-5-5"));
+  assert.deepEqual(row("claude-sonnet-5-6"), row("claude-sonnet-5-5"));
+  assert.deepEqual(row("claude-sonnet-5"), { input: 2, output: 10, cache_write_5m: 2.5, cache_write_1h: 4, cache_read: 0.2 });
+  assert.deepEqual(row("claude-opus-5"), { input: 5, output: 25, cache_write_5m: 6.25, cache_write_1h: 10, cache_read: 0.5 });
+  assert.deepEqual(row("gpt-5.3-codex"), { input: 1.75, output: 14, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0.175 });
+  assert.deepEqual(row("gpt-6.2-sol"), { input: 2, output: 10, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0.1 });
+});
+
 test("FAFF-1199: claude-fable-5-2 and claude-haiku-5-5 price at the published rates", () => {
   assert.deepEqual(economicsPriceForModel("claude-fable-5-2", PRICE_PER_MTOK), { input: 8, output: 40, cache_write_5m: 10, cache_write_1h: 16, cache_read: 0.2 });
   assert.deepEqual(economicsPriceForModel("claude-haiku-5-5", PRICE_PER_MTOK), { input: 0.1, output: 0.5, cache_write_5m: 0.125, cache_write_1h: 0.2, cache_read: 0.01 });

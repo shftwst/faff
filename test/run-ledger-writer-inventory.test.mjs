@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, existsSync, statSync } from "node:fs";
+import { cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, existsSync, statSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { seedFloor } from "./helpers/evidence-anchor-fixtures.mjs";
@@ -141,7 +141,8 @@ test("lights-out.js: the L4 mint and the --resume epoch takeover", () => {
 
 function budgetFixture(root) {
   const sid = "sess-1258";
-  const enc = String(root).replace(/[/.]/g, "-");
+  // The transcript directory is named from the resolved path; tmpdir() is a symlink on macOS.
+  const enc = realpathSync(root).replace(/[/.]/g, "-");
   const projdir = path.join(root, "cfg", "projects", enc);
   mkdirSync(projdir, { recursive: true });
   writeFileSync(path.join(projdir, `${sid}.jsonl`),

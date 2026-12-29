@@ -200,15 +200,17 @@ function classCountsFromUsage(usage) {
 // (`budget.price_per_mtok_by_model`, via resolveEconomicsPriceMap) supersedes
 // these defaults regardless of how stale this anchor gets — reconfirm and bump
 // this date, or set the override, when the nudge fires.
-const PRICE_TABLE_AS_OF = "2026-11-14";
+const PRICE_TABLE_AS_OF = "2026-12-29";
 const PRICE_PER_MTOK = {
   // Current generation (FAFF-1199). Cache reads for these models are priced BELOW
   // the legacy 0.1x-input rule: 0.05x for opus-5-5 / sonnet-5-5, 0.025x for
   // fable-5-1 / fable-5-2 (so $0.20 / $0.10 / $0.25 / $0.20, not a naive 0.1x); cache
   // writes are unchanged at 1.25x (5m) / 2x (1h). Rates from Anthropic's published
-  // pricing page, reconfirmed 2026-11-14. haiku-5-5 is the up-to-100k-token-prompt
+  // pricing page, reconfirmed 2026-12-29. haiku-5-5 is the up-to-100k-token-prompt
   // tier; prompts over 100k cost more ($0.50 / $2.50) and are not modelled.
+  "claude-opus-5-6": { input: 4, output: 20, cache_write_5m: 5, cache_write_1h: 8, cache_read: 0.2 },
   "claude-opus-5-5": { input: 4, output: 20, cache_write_5m: 5, cache_write_1h: 8, cache_read: 0.2 },
+  "claude-sonnet-5-6": { input: 2, output: 10, cache_write_5m: 2.5, cache_write_1h: 4, cache_read: 0.1 },
   "claude-sonnet-5-5": { input: 2, output: 10, cache_write_5m: 2.5, cache_write_1h: 4, cache_read: 0.1 },
   "claude-fable-5-2": { input: 8, output: 40, cache_write_5m: 10, cache_write_1h: 16, cache_read: 0.2 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cache_write_5m: 0.125, cache_write_1h: 0.2, cache_read: 0.01 },
@@ -218,10 +220,27 @@ const PRICE_PER_MTOK = {
   "claude-opus-4-7": { input: 5, output: 25, cache_write_5m: 6.25, cache_write_1h: 10, cache_read: 0.5 },
   "claude-opus-4-6": { input: 5, output: 25, cache_write_5m: 6.25, cache_write_1h: 10, cache_read: 0.5 },
   "claude-opus-4-5": { input: 5, output: 25, cache_write_5m: 6.25, cache_write_1h: 10, cache_read: 0.5 },
-  "claude-sonnet-5": { input: 3, output: 15, cache_write_5m: 3.75, cache_write_1h: 6, cache_read: 0.3 },
+  "claude-opus-5": { input: 5, output: 25, cache_write_5m: 6.25, cache_write_1h: 10, cache_read: 0.5 },
+  "claude-sonnet-5": { input: 2, output: 10, cache_write_5m: 2.5, cache_write_1h: 4, cache_read: 0.2 },
   "claude-sonnet-4-6": { input: 3, output: 15, cache_write_5m: 3.75, cache_write_1h: 6, cache_read: 0.3 },
   "claude-sonnet-4-5": { input: 3, output: 15, cache_write_5m: 3.75, cache_write_1h: 6, cache_read: 0.3 },
   "claude-haiku-4-5": { input: 1, output: 5, cache_write_5m: 1.25, cache_write_1h: 2, cache_read: 0.1 },
+  // OpenAI (Codex engine spend), from developers.openai.com/api/docs/pricing, read
+  // 2026-12-29. Standard tier, prompts up to 272k tokens; longer prompts cost about
+  // 2x input and 1.5x output and are not modelled. OpenAI bills no cache writes
+  // here, so both write classes stay 0.
+  "gpt-5.3-codex": { input: 1.75, output: 14, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0.175 },
+  "gpt-6.3-astra": { input: 8, output: 40, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0.4 },
+  "gpt-6.2-sol": { input: 2, output: 10, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0.1 },
+  "gpt-6.1-terra": { input: 1, output: 5, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0.05 },
+  "gpt-6-luna": { input: 0.1, output: 0.5, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0.01 },
+  "gpt-5.6-sol": { input: 5, output: 30, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0.5 },
+  "gpt-5.6-terra": { input: 2, output: 12, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0.2 },
+  "gpt-5.6-luna": { input: 0.2, output: 1.2, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0.02 },
+  "gpt-5.5": { input: 5, output: 30, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0.5 },
+  "gpt-5.4": { input: 2.5, output: 15, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0.25 },
+  "gpt-5.2": { input: 1.75, output: 14, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0.175 },
+  "gpt-5.1": { input: 1.25, output: 10, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0.125 },
 };
 
 // FAFF-579 item E: non-failing price-table freshness nudge. Guideline threshold —

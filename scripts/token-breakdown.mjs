@@ -42,17 +42,18 @@ const CLASS_LABEL = {
 };
 
 // --- pricing (USD per 1M tokens) -----------------------------------------------
-// Source: Anthropic published pricing page (reconfirmed 2026-11-14). `cache_write`
+// Source: Anthropic published pricing page (reconfirmed 2026-12-29). `cache_write`
 // is the 5-minute (1.25x input) rate. `cache_read` is NOT a universal 0.1x of input:
 // current models read lower — claude-opus-5-5 / claude-sonnet-5-5 at 0.05x and
 // claude-fable-5-1 at 0.025x — so the stored `cache_read` value per row already
 // encodes the correct rate (do not re-derive it from a flat multiplier). CONFIGURABLE
-// — swap when rates change. Sonnet 5 has an intro rate of $2/$10 input/output through
-// 2026-08-31; the standard rate is used here and the intro delta is noted in the report
-// so the figure is a conservative (upper-bound) cost. `unknown` model prices at 0.
+// — swap when rates change. Sonnet 5 stays at $2/$10 input/output; the planned
+// 2026-09-01 increase to $3/$15 was cancelled. `unknown` model prices at 0.
 const PRICE_PER_MTOK = {
   // Current generation (FAFF-1199); cache_read already encodes the 0.05x / 0.025x rate.
+  "claude-opus-5-6": { input: 4, output: 20, cache_write: 5, cache_read: 0.2 },
   "claude-opus-5-5": { input: 4, output: 20, cache_write: 5, cache_read: 0.2 },
+  "claude-sonnet-5-6": { input: 2, output: 10, cache_write: 2.5, cache_read: 0.1 },
   "claude-sonnet-5-5": { input: 2, output: 10, cache_write: 2.5, cache_read: 0.1 },
   "claude-fable-5-1": { input: 10, output: 50, cache_write: 12.5, cache_read: 0.25 },
   "claude-fable-5-2": { input: 8, output: 40, cache_write: 10, cache_read: 0.2 },
@@ -62,7 +63,8 @@ const PRICE_PER_MTOK = {
   "claude-opus-4-7": { input: 5, output: 25, cache_write: 6.25, cache_read: 0.5 },
   "claude-opus-4-6": { input: 5, output: 25, cache_write: 6.25, cache_read: 0.5 },
   "claude-opus-4-5": { input: 5, output: 25, cache_write: 6.25, cache_read: 0.5 },
-  "claude-sonnet-5": { input: 3, output: 15, cache_write: 3.75, cache_read: 0.3 },
+  "claude-opus-5": { input: 5, output: 25, cache_write: 6.25, cache_read: 0.5 },
+  "claude-sonnet-5": { input: 2, output: 10, cache_write: 2.5, cache_read: 0.2 },
   "claude-sonnet-4-6": { input: 3, output: 15, cache_write: 3.75, cache_read: 0.3 },
   "claude-sonnet-4-5": { input: 3, output: 15, cache_write: 3.75, cache_read: 0.3 },
   "claude-haiku-4-5": { input: 1, output: 5, cache_write: 1.25, cache_read: 0.1 },

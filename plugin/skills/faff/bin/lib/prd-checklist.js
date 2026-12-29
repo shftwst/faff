@@ -121,11 +121,9 @@ function buildCoverage(goals) {
 
 // --- Command entry -----------------------------------------------------------
 const { parseArgs, usageError } = require("./argv");
-const PRD_CHECKLIST_SPEC = { flags: { "--selftest": { arity: 0 } }, positionals: { min: 0, max: 1, name: "path" } };
+const PRD_CHECKLIST_SPEC = { flags: {}, positionals: { min: 0, max: 1, name: "path" } };
 
 function cmdPrdChecklist(args) {
-  if (args.includes("--selftest")) return prdChecklistSelftest();
-
   const { positionals, errors } = parseArgs(args, PRD_CHECKLIST_SPEC);
   if (errors.length) return usageError(errors, "usage: faff prd-checklist <path>");
   const path = positionals[0];
@@ -165,80 +163,6 @@ function cmdPrdChecklist(args) {
 
   process.stdout.write(JSON.stringify(verdict) + "\n");
   return 0;
-}
-
-// --- Selftest: pure parse/build-core table (no FS beyond a readFileSync path) ---
-function prdChecklistSelftest() {
-  let fail = 0;
-  const ok = (name, cond) => { if (!cond) { fail++; console.log(`FAIL ${name}`); } else console.log(`ok   ${name}`); };
-
-  // parseChecklist: grammar
-  ok("all checked -> 3 goals, none unchecked", (() => {
-    const g = parseChecklist("- [x] a\n- [X] b\n* [x] c\n");
-    return g.length === 3 && g.every((x) => x.checked);
-  })());
-  ok("mixed checked/unchecked labels preserved in order", (() => {
-    const g = parseChecklist("- [x] a\n- [ ] b\n- [ ] c\n");
-    return g.map((x) => x.label).join(",") === "a,b,c" && g[0].checked && !g[1].checked && !g[2].checked;
-  })());
-  ok("nested task-list items are goals too (flattened)", (() => {
-    const g = parseChecklist("- [x] top\n  - [ ] nested\n");
-    return g.length === 2 && g[1].label === "nested" && !g[1].checked;
-  })());
-  ok("headers and plain bullets are not goals", (() => {
-    const g = parseChecklist("# h\n- plain bullet\n- [x] real\n");
-    return g.length === 1 && g[0].label === "real";
-  })());
-  ok("fenced (```) task-list examples are ignored", (() => {
-    const g = parseChecklist("```\n- [ ] example\n```\n- [x] real\n");
-    return g.length === 1 && g[0].label === "real";
-  })());
-  ok("fenced (~~~) task-list examples are ignored", (() => {
-    const g = parseChecklist("~~~\n- [ ] example\n~~~\n- [x] real\n");
-    return g.length === 1 && g[0].label === "real";
-  })());
-  ok("an unclosed fence at EOF raises a parse error (never silently drops goals below it)", (() => {
-    try { parseChecklist("- [ ] before\n```\n- [ ] swallowed\n"); return false; } catch (e) { return e instanceof PrdChecklistParseError && /unclosed fenced code block/.test(e.message); }
-  })());
-  ok("malformed checkbox tokens are not goals", (() => {
-    const g = parseChecklist("- [y] no\n- [] no\n-[ ] no\n- [x] real\n");
-    return g.length === 1 && g[0].label === "real";
-  })());
-  ok("duplicate labels kept as distinct entries", (() => {
-    const g = parseChecklist("- [ ] dup\n- [ ] dup\n");
-    return g.length === 2 && g[0].label === "dup" && g[1].label === "dup";
-  })());
-  ok("empty label raises a parse error", (() => {
-    try { parseChecklist("- [ ]\n"); return false; } catch (e) { return e instanceof PrdChecklistParseError; }
-  })());
-  ok("whitespace-only label raises a parse error", (() => {
-    try { parseChecklist("- [ ]   \n"); return false; } catch (e) { return e instanceof PrdChecklistParseError; }
-  })());
-  ok("zero goals raises a parse error (empty file)", (() => {
-    try { parseChecklist(""); return false; } catch (e) { return e instanceof PrdChecklistParseError; }
-  })());
-  ok("zero goals raises a parse error (prose only)", (() => {
-    try { parseChecklist("# h\nprose\n- plain\n"); return false; } catch (e) { return e instanceof PrdChecklistParseError; }
-  })());
-
-  // buildCoverage: the verdict shape
-  ok("all-checked -> satisfied true, empty reason, schema-conformant", (() => {
-    const v = buildCoverage([{ checked: true, label: "a" }, { checked: true, label: "b" }]);
-    return v.covered === true && v.uncovered_goals.length === 0 && v.satisfied === true
-      && v.completion.all_met === true && v.completion.unmet_or_unverified.length === 0
-      && v.reason === "" && v.measure.total_goals === 2 && v.measure.covered_goals === 2
-      && schemaCheck(v, "prd-coverage") === null;
-  })());
-  ok("mixed -> satisfied false, non-empty reason naming unchecked, schema-conformant", (() => {
-    const v = buildCoverage([{ checked: true, label: "a" }, { checked: false, label: "b" }]);
-    return v.satisfied === false && v.completion.all_met === false
-      && v.completion.unmet_or_unverified.length === 1 && v.completion.unmet_or_unverified[0] === "b"
-      && v.reason.includes("b") && schemaCheck(v, "prd-coverage") === null;
-  })());
-
-  const failed = fail > 0;
-  console.log(failed ? `prd-checklist --selftest: FAILED (${fail})` : "prd-checklist --selftest: ok");
-  return failed ? 1 : 0;
 }
 
 module.exports = { cmdPrdChecklist, parseChecklist, buildCoverage, PrdChecklistParseError };

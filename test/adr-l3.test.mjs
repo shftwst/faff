@@ -27,13 +27,6 @@ function tmpRepo(adrs = {}) {
 const fullAdr = (n, title, status, decision) =>
   `# ADR ${n} — ${title}\n\n- **Status:** ${status}\n- **Date:** 2026-06-21\n\n## Context\nc\n\n## Decision\n${decision}\n\n## Consequences\nq\n`;
 
-// The CLI selftest is the line-by-line table; this guards the plumbing-table is wired into CI.
-test("adr --selftest passes (includes the L3 input-assembly + offer-routing table)", () => {
-  const r = adr(["--selftest"]);
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /RESULT: PASS/);
-});
-
 test("live-decisions: non-superseded filter, exclude-new, each Decision body read", () => {
   const { root, dir } = tmpRepo({
     "0001-rpc.md": fullAdr("0001", "RPC everywhere", "Accepted", "use RPC for all cross-slice calls"),
@@ -93,9 +86,9 @@ test("smoke: confirmed supersede writes symmetric back-refs and validates clean"
 });
 
 // Hard floor (Locked Decision 3): the supersede WRITE is only ever a CLI op graft runs on an
-// interactive confirm. The selftest's offer-routing table asserts autonomous never returns a
-// supersede action at any appetite; this guards the write primitive itself errors loudly rather
-// than silently re-pointing an already-superseded record (the already-superseded-at-confirm edge).
+// interactive confirm. The route: tests in test/adr.test.mjs assert autonomous routing never sets
+// auto_supersede, at medium and full appetite; this guards the write primitive itself errors loudly
+// rather than silently re-pointing an already-superseded record (the already-superseded-at-confirm edge).
 test("supersede errors loudly when the old ADR is already superseded (no silent re-point)", () => {
   const { root } = tmpRepo({
     "0001-x.md": fullAdr("0001", "x", "Superseded by ADR-0002", "old"),

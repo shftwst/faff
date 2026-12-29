@@ -8,6 +8,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { validateProfile, parseProfileInput } from "../plugin/skills/faff/bin/lib/profile.js";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "skills", "faff", "bin", "faff");
 
@@ -32,12 +33,6 @@ const VALID = {
   runtimes: [{ name: "node", version: "20", evidence: ".github/workflows/ci.yml" }],
   ci: [{ name: "github-actions", evidence: ".github/workflows/ci.yml" }],
 };
-
-test("profile --selftest passes", () => {
-  const dir = tmp();
-  try { assert.equal(run(dir, ["profile", "--selftest"]).code, 0); }
-  finally { rmSync(dir, { recursive: true, force: true }); }
-});
 
 test("validate: valid profile → exit 0", () => {
   const dir = tmp();
@@ -164,4 +159,63 @@ test("config get (non-json) is unchanged for scalar keys", () => {
   try {
     assert.deepEqual(run(dir, ["config", "get", "logging"]), { code: 0, out: "full", err: "" });
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ---------------------------------------------------------------------------
+// The pure cases: validateProfile over in-memory objects and parseProfileInput over strings.
+// No filesystem and no child process; one test per case.
+// ---------------------------------------------------------------------------
+
+const valid = { schema: 1, acquired_at: "2026-06-26T00:00:00Z", acquired_by: "x",
+  runtimes: [{ name: "node", version: "20", evidence: ".github/workflows/ci.yml" }] };
+const cases = [
+  [valid, 0, "valid profile"],
+  [{ schema: 1, acquired_at: "t", acquired_by: "x" }, 0, "sparse but complete"],
+  [{ schema: 2, acquired_at: "t", acquired_by: "x" }, 1, "wrong schema version"],
+  [{ schema: 1, acquired_at: "t" }, 1, "missing acquired_by"],
+  [{ schema: 1, acquired_at: "t", acquired_by: "x", datastores: [{ kind: "mongo" }] }, 1, "datastore missing evidence"],
+  [{ schema: 1, acquired_at: "t", acquired_by: "x", runtimes: [{ version: "20", evidence: "f" }] }, 1, "runtime missing name"],
+  [[], 1, "not an object"],
+];
+
+for (const [obj, wantViol, label] of cases) {
+  test(label, () => {
+    const got = validateProfile(obj).length > 0 ? 1 : 0;
+    assert.equal(got, wantViol);
+  });
+}
+
+// FAFF-840: parseProfileInput: fenced input parses identically to raw, malformed still throws.
+const rawJson = JSON.stringify(valid);
+
+test("parseProfileInput: raw form parses", () => {
+  const fromRaw = parseProfileInput(rawJson);
+  assert.notEqual(fromRaw, undefined);
+  assert.equal(JSON.stringify(fromRaw), rawJson);
+});
+
+test("parseProfileInput: fenced form parses to the same object as raw", () => {
+  const fenced = "```faff-contract:infra-profile\n" + rawJson + "\n```\n";
+  const fromFenced = parseProfileInput(fenced);
+  assert.notEqual(fromFenced, undefined);
+  assert.equal(JSON.stringify(fromFenced), rawJson);
+});
+
+test("parseProfileInput: malformed (non-fenced) input throws", () => {
+  assert.throws(() => parseProfileInput("{ not json"));
+});
+
+test("parseProfileInput: malformed fenced body throws", () => {
+  assert.throws(() => parseProfileInput("```faff-contract:infra-profile\n{ not json\n```\n"));
+});
+
+// A JSON value containing a literal ``` must not truncate the body early; anchor on the
+// trailing closing fence (lastIndexOf), not the first occurrence.
+test("parseProfileInput: a JSON value containing ``` does not truncate the body", () => {
+  const withEmbeddedTicks = { schema: 1, acquired_at: "t", acquired_by: "x", notes: ["contains ``` inline"] };
+  const embeddedJson = JSON.stringify(withEmbeddedTicks);
+  const embeddedFenced = "```faff-contract:infra-profile\n" + embeddedJson + "\n```\n";
+  const fromEmbedded = parseProfileInput(embeddedFenced);
+  assert.notEqual(fromEmbedded, undefined);
+  assert.equal(JSON.stringify(fromEmbedded), embeddedJson);
 });

@@ -38,7 +38,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { parseArgs, usageError } = require("./argv");
 const { findRoot, parseYamlSubset, dig } = require("./shared-infra");
-const { emitScalar, loadConfig, resolveTemplatesPath, resolveTemplatesWritePath, deprecatedTemplatesRel, resetTemplatesDeprecationNotice, TEMPLATES_CANONICAL_REL, TEMPLATES_DEPRECATED_REL, TEMPLATES_DEPRECATED_MSG } = require("./config");
+const { emitScalar, loadConfig, resolveTemplatesPath, resolveTemplatesWritePath, deprecatedTemplatesRel, TEMPLATES_CANONICAL_REL } = require("./config");
 
 // The closed create-taxonomy (create.md:11-18). A `mappings` key outside this set is refused.
 const FAFF_TYPES = ["bug", "feature", "spike", "chore", "epic", "default"];
@@ -64,7 +64,6 @@ const NATIVE_MAP_SPEC = {
     "--force": { arity: 0 },
     "--json": { arity: 0 },
     "--root": { arity: 1 },
-    "--selftest": { arity: 0 },
   },
   positionals: { min: 0, max: 1, name: "verb" },
 };
@@ -396,82 +395,6 @@ function cmdNativeMapGet(values, root) {
 }
 
 // ---------------------------------------------------------------------------
-// In-memory self-test for the encoder + round-trip contract. Mirrors configSetSelftest's
-// shape: per-case ok/FAIL + a RESULT line, non-zero on any fail. The injection cases prove a
-// crafted name/id cannot inject a sibling key or corrupt the file structure.
-// ---------------------------------------------------------------------------
-
-function nativeMapSelftest() {
-  let fail = 0;
-  const check = (label, cond) => { if (!cond) fail++; console.log(`${cond ? "ok  " : "FAIL"} ${label}`); };
-
-  // plain: two entries round-trip exactly, identity only.
-  {
-    const mappings = [{ type: "bug", id: "t1", name: "Bug Report" }, { type: "feature", id: "t2", name: "Feature Request" }];
-    const text = emitNativeMap("linear", "FAFF", mappings);
-    const tree = parseYamlSubset(text);
-    check("plain: round-trip verify passes", verifyRoundTrip(text, "linear", "FAFF", mappings) === null);
-    check("plain: bug name reads back", dig(tree, "mappings.bug.name") === "Bug Report");
-    check("plain: feature id reads back", dig(tree, "mappings.feature.id") === "t2");
-    check("plain: only tracker/team_key/mappings at top", JSON.stringify(Object.keys(tree).sort()) === JSON.stringify(["mappings", "team_key", "tracker"]));
-  }
-
-  // injection: a newline + `key:` and an embedded colon must NOT inject a sibling key.
-  {
-    const mappings = [{ type: "bug", id: "x\nevil: 1", name: "x\nevil: 2" }, { type: "feature", id: "t2", name: "a: b" }];
-    const text = emitNativeMap("linear", "FAFF", mappings);
-    const tree = parseYamlSubset(text);
-    check("injection: round-trip verify passes", verifyRoundTrip(text, "linear", "FAFF", mappings) === null);
-    check("injection: no top-level sibling injected", JSON.stringify(Object.keys(tree).sort()) === JSON.stringify(["mappings", "team_key", "tracker"]));
-    check("injection: mappings has exactly bug+feature", JSON.stringify(Object.keys(tree.mappings).sort()) === JSON.stringify(["bug", "feature"]));
-    check("injection: no `evil` key anywhere", !("evil" in tree) && !("evil" in tree.mappings) && !("evil" in (tree.mappings.bug || {})));
-    check("injection: embedded colon name reads back whole", dig(tree, "mappings.feature.name") === "a: b");
-  }
-
-  // string-concatenation counter-proof: the naive `name: ${name}` writer WOULD inject a sibling.
-  {
-    const naive = `mappings:\n  bug:\n    id: t1\n    name: x\nevil: 1\n`;
-    const tree = parseYamlSubset(naive);
-    check("counter-proof: a string-built writer injects `evil` (this is what emitEntryLines prevents)", "evil" in tree);
-  }
-
-  // FAFF-1300: read honours the deprecated directory (with its notice); write never targets it.
-  {
-    const os = require("node:os");
-    const mkRoot = (...dirs) => {
-      const r = fs.mkdtempSync(path.join(os.tmpdir(), "faff-nm-"));
-      for (const d of dirs) fs.mkdirSync(path.join(r, d), { recursive: true });
-      return r;
-    };
-    const capture = (fn) => {
-      const chunks = [];
-      const orig = process.stderr.write;
-      process.stderr.write = (c) => { chunks.push(String(c)); return true; };
-      try { fn(); } finally { process.stderr.write = orig; }
-      return chunks.join("");
-    };
-    const deprRoot = mkRoot(TEMPLATES_DEPRECATED_REL);
-    let readRel;
-    resetTemplatesDeprecationNotice();
-    const err = capture(() => { readRel = nativeMapReadRel(deprRoot, {}); });
-    check("paths: deprecated-only read resolves the deprecated map, notice on stderr (in-process + reset)",
-      readRel === `${TEMPLATES_DEPRECATED_REL}/${NATIVE_MAP_FILE}` && err === TEMPLATES_DEPRECATED_MSG + "\n");
-    check("paths: write target is canonical even when only the deprecated directory exists",
-      nativeMapWriteRel({}) === `${TEMPLATES_CANONICAL_REL}/${NATIVE_MAP_FILE}`);
-    check("paths: configured key sets both read and write, trailing slash stripped",
-      nativeMapWriteRel({ tracking: { templates_path: "records/tpl/" } }) === `records/tpl/${NATIVE_MAP_FILE}`
-      && nativeMapReadRel(deprRoot, { tracking: { templates_path: "records/tpl/" } }) === `records/tpl/${NATIVE_MAP_FILE}`);
-    check("paths: written header names the path it was written to",
-      emitNativeMap("linear", "FAFF", [{ type: "bug", id: "t1", name: "B" }], "records/tpl/native-templates.yaml").startsWith("# records/tpl/native-templates.yaml "));
-    resetTemplatesDeprecationNotice();
-    fs.rmSync(deprRoot, { recursive: true, force: true });
-  }
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (native-map, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-// ---------------------------------------------------------------------------
 // Dispatch. `native-map <set> [flags]`. --root is consumed here (findRoot default) exactly as
 // the config/conventions verbs do; every other flag is validated by parseArgs against the spec.
 // ---------------------------------------------------------------------------
@@ -481,7 +404,6 @@ function cmdNativeMap(args) {
   if (gate.errors.length) {
     return usageError(gate.errors, "usage: faff native-map set --team <team_key> --tracker <token> [--dry-run] [--force] [--json] [--root DIR]  (mappings JSON on stdin)\n       faff native-map get [--type <faff-type>] [--json] [--root DIR]");
   }
-  if (gate.values["--selftest"]) return nativeMapSelftest();
 
   const root = gate.values["--root"] || findRoot();
   const verb = gate.positionals[0];
@@ -497,12 +419,12 @@ function cmdNativeMap(args) {
   if (verb === "set") return cmdNativeMapSet(gate.values, root);
   if (verb === "get") return cmdNativeMapGet(gate.values, root);
 
-  process.stderr.write("faff native-map: expected the subcommand 'set' or 'get', or 'fields' (or --selftest)\n");
+  process.stderr.write("faff native-map: expected the subcommand 'set' or 'get', or 'fields'\n");
   return 2;
 }
 
 module.exports = {
   FAFF_TYPES, NATIVE_MAP_SPEC, NATIVE_MAP_SURFACE,
   cmdNativeMap, cmdNativeMapGet, emitNativeMap, emitEntryLines, emitNativeMapGetMiss,
-  expectedReadback, validatePayload, verifyRoundTrip, nativeMapSelftest,
+  expectedReadback, validatePayload, verifyRoundTrip, nativeMapReadRel, nativeMapWriteRel,
 };

@@ -2,13 +2,18 @@
 // drive the REAL CLI against throwaway trees and assert the spec's scenarios: type bucketing,
 // the bare-file universal rule, config.yml exclusion, the default-type path, local label
 // normalisation, ordering, and the purity/registration invariants.
+// The cases at the end of the file, which were the module's --selftest, call its functions in process.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, chmodSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, chmodSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  CLASSIFIER_TABLE, UNCLASSIFIED, candidateSetFor, classify, parseFrontMatter, scan as scanInProcess,
+} from "../plugin/skills/faff/bin/lib/github-templates.js";
+import { FAFF_TYPES } from "../plugin/skills/faff/bin/lib/native-map.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BIN = join(HERE, "..", "plugin", "skills", "faff", "bin");
@@ -182,8 +187,206 @@ test("module purity: fixed require set, no literal taxonomy list, one region ban
   assert.equal((src.match(/^\/\/ === region:factory — github-templates — FAFF-1112/gm) || []).length, 1);
 });
 
-test("selftest passes", () => {
-  const r = spawnSync(process.execPath, [CLI, "github-templates", "--selftest"], { encoding: "utf8" });
-  assert.equal(r.status, 0, r.stdout);
-  assert.match(r.stdout, /RESULT: PASS/);
+// --- The module's former --selftest: functions called in process, one test per case ---
+
+// Same shape as fm above. Only the default body differs, so the fixtures stay byte for byte as they were.
+const fmRepro = (lines, body = "## Repro\n") => `---\n${lines.join("\n")}\n---\n${body}`;
+
+// Writes the files under a new folder in the temp directory and removes the folder when the test ends.
+function mk(t, files) {
+  const r = mkdtempSync(join(tmpdir(), "faff-ght-"));
+  t.after(() => rmSync(r, { recursive: true, force: true }));
+  for (const [rel, content] of Object.entries(files)) {
+    const abs = join(r, rel);
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, content);
+  }
+  return r;
+}
+
+const lab = (line) => parseFrontMatter(fmRepro([line])).labels;
+
+const bugScan = (t) => scanInProcess(mk(t, { ".github/ISSUE_TEMPLATE/bug_report.md": fmRepro(["name: Bug report", "about: Report a defect", "labels: [bug, triage]"]) }));
+const bareUniversalScan = (t) => scanInProcess(mk(t, { ".github/ISSUE_TEMPLATE.md": "## Describe\n" }));
+const mixedScan = (t) => scanInProcess(mk(t, {
+  ".github/ISSUE_TEMPLATE/z.md": fmRepro(["name: Bug"]),
+  ".github/ISSUE_TEMPLATE/a.md": fmRepro(["name: Bug"]),
+  ".github/ISSUE_TEMPLATE/form.yml": "name: Form\n",
+  ".github/ISSUE_TEMPLATE/nested/x.md": fmRepro(["name: Bug"]),
+  ".github/ISSUE_TEMPLATE.md": "generic\n",
+}));
+
+test("bug: one candidate, typed bug, not universal", (t) => {
+  const bug = bugScan(t);
+  assert.equal(bug.candidates.length, 1);
+  assert.equal(bug.candidates[0].type, "bug");
+  assert.equal(bug.candidates[0].universal, false);
+});
+
+test("bug: unquoted flow labels normalised", (t) => {
+  const bug = bugScan(t);
+  assert.equal(JSON.stringify(bug.candidates[0].labels), JSON.stringify(["bug", "triage"]));
+});
+
+test("bug: nothing dropped", (t) => {
+  const bug = bugScan(t);
+  assert.equal(bug.dropped.length, 0);
+});
+
+test("none: zero candidates, zero notes", (t) => {
+  const none = scanInProcess(mk(t, { "README.md": "x" }));
+  assert.equal(none.candidates.length, 0);
+  assert.equal(none.notes.length, 0);
+});
+
+test("missing root is a miss, not a throw", () => {
+  assert.equal(scanInProcess(join(tmpdir(), "faff-ght-does-not-exist")).candidates.length, 0);
+});
+
+test("config-only: no candidates, dropped excluded-config", (t) => {
+  const cfg = scanInProcess(mk(t, { ".github/ISSUE_TEMPLATE/config.yml": "blank_issues_enabled: false\n" }));
+  assert.equal(cfg.candidates.length, 0);
+  assert.equal(JSON.stringify(cfg.dropped), JSON.stringify([{ path: ".github/ISSUE_TEMPLATE/config.yml", reason: "excluded-config" }]));
+});
+
+test("config-only + bare: bare arm still runs, universal", (t) => {
+  const cfgBare = scanInProcess(mk(t, { ".github/ISSUE_TEMPLATE/CONFIG.YAML": "x: 1\n", ".github/ISSUE_TEMPLATE.md": "generic\n" }));
+  assert.equal(cfgBare.candidates.length, 1);
+  assert.equal(cfgBare.candidates[0].universal, true);
+});
+
+test("directory unclassified: dropped, no universal fallback", (t) => {
+  const unc = scanInProcess(mk(t, { ".github/ISSUE_TEMPLATE/notes.md": fmRepro(["name: Notes"]) }));
+  assert.equal(unc.candidates.length, 0);
+  assert.equal(JSON.stringify(unc.dropped), JSON.stringify([{ path: ".github/ISSUE_TEMPLATE/notes.md", reason: "unclassified" }]));
+});
+
+test("bare, no fence: universal, type null, form bare", (t) => {
+  const bareU = bareUniversalScan(t);
+  assert.equal(bareU.candidates.length, 1);
+  assert.equal(bareU.candidates[0].type, null);
+  assert.equal(bareU.candidates[0].universal, true);
+  assert.equal(bareU.candidates[0].form, "bare");
+});
+
+test("bare universal appears in all six candidate sets", (t) => {
+  const bareU = bareUniversalScan(t);
+  assert.ok(FAFF_TYPES.every((type) => candidateSetFor(bareU.candidates, type).length === 1));
+});
+
+test("bare, classifies: single-type candidate", (t) => {
+  const bareBug = scanInProcess(mk(t, { ".github/ISSUE_TEMPLATE.md": fmRepro(["name: Bug report"]) }));
+  assert.equal(bareBug.candidates[0].type, "bug");
+  assert.equal(bareBug.candidates[0].universal, false);
+  assert.equal(candidateSetFor(bareBug.candidates, "feature").length, 0);
+});
+
+test("--type default with only typed templates: empty set", (t) => {
+  const typed = scanInProcess(mk(t, { ".github/ISSUE_TEMPLATE/bug.md": fmRepro(["name: Bug"]) }));
+  assert.equal(candidateSetFor(typed.candidates, "default").length, 0);
+});
+
+test("gate never emits default", () => {
+  assert.ok(FAFF_TYPES.every((t) => t !== "default" || classify({ name: "default", about: null, labels: [] }) === UNCLASSIFIED));
+});
+
+test("RFC proposal is a spike, not a feature", (t) => {
+  const rfc = scanInProcess(mk(t, { ".github/ISSUE_TEMPLATE/rfc.md": fmRepro(["name: RFC proposal"]) }));
+  assert.equal(rfc.candidates[0].type, "spike");
+});
+
+test("labels beat name", () => {
+  assert.equal(classify({ labels: ["chore"], name: "Bug report", about: null }), "chore");
+});
+
+test("name beats about", () => {
+  assert.equal(classify({ labels: [], name: "Feature", about: "a bug" }), "feature");
+});
+
+test("same-type templates both kept, sorted by path, universal last", (t) => {
+  const mixed = mixedScan(t);
+  assert.equal(
+    JSON.stringify(mixed.candidates.map((c) => c.path)),
+    JSON.stringify([".github/ISSUE_TEMPLATE/a.md", ".github/ISSUE_TEMPLATE/z.md", ".github/ISSUE_TEMPLATE.md"]),
+  );
+});
+
+test("non-markdown dropped; nested dir silent", (t) => {
+  const mixed = mixedScan(t);
+  assert.equal(JSON.stringify(mixed.dropped), JSON.stringify([{ path: ".github/ISSUE_TEMPLATE/form.yml", reason: "not-markdown" }]));
+});
+
+test("invariants: universal === (type === null), universal => bare", (t) => {
+  const mixed = mixedScan(t);
+  assert.ok(mixed.candidates.every((c) => c.universal === (c.type === null)));
+  assert.ok(mixed.candidates.every((c) => !c.universal || c.form === "bare"));
+});
+
+test("deterministic output", (t) => {
+  const mixed = mixedScan(t);
+  assert.equal(JSON.stringify(scanInProcess(mixed.root)), JSON.stringify(mixed));
+});
+
+test("no fence: body is not read as keys", (t) => {
+  const nofm = scanInProcess(mk(t, { ".github/ISSUE_TEMPLATE/p.md": "# Bug\n## name: Bug\nlabels: [bug]\n" }));
+  assert.equal(nofm.candidates.length, 0);
+});
+
+test("labels: unquoted flow", () => {
+  assert.equal(JSON.stringify(lab("labels: [bug, triage]")), JSON.stringify(["bug", "triage"]));
+});
+
+test("labels: JSON flow", () => {
+  assert.equal(JSON.stringify(lab('labels: ["bug","triage"]')), JSON.stringify(["bug", "triage"]));
+});
+
+test("labels: quoted flow string", () => {
+  assert.equal(JSON.stringify(lab("labels: '[bug, triage]'")), JSON.stringify(["bug", "triage"]));
+});
+
+test("labels: block sequence", () => {
+  assert.equal(JSON.stringify(parseFrontMatter(fmRepro(["labels:", "  - bug", "  - triage"])).labels), JSON.stringify(["bug", "triage"]));
+});
+
+test("labels: scalar", () => {
+  assert.equal(JSON.stringify(lab("labels: bug")), JSON.stringify(["bug"]));
+});
+
+test("labels: empty / boolean / number / absent", () => {
+  assert.equal(JSON.stringify(lab("labels: []")), JSON.stringify([]));
+  assert.equal(JSON.stringify(lab("labels: true")), JSON.stringify([]));
+  assert.equal(JSON.stringify(lab("labels: 3")), JSON.stringify([]));
+  assert.equal(JSON.stringify(parseFrontMatter(fmRepro(["name: x"])).labels), JSON.stringify([]));
+});
+
+test("labels: single-element flow", () => {
+  assert.equal(JSON.stringify(lab("labels: [bug]")), JSON.stringify(["bug"]));
+});
+
+test("labels: unterminated flow is a miss", () => {
+  assert.equal(JSON.stringify(lab("labels: [bug, triage")), JSON.stringify([]));
+});
+
+test("symlinked template is skipped, not read", (t) => {
+  const sl = mk(t, { ".github/ISSUE_TEMPLATE/real.md": fmRepro(["name: Bug"]) });
+  symlinkSync(join(sl, ".github/ISSUE_TEMPLATE/real.md"), join(sl, ".github/ISSUE_TEMPLATE/link.md"));
+  assert.equal(JSON.stringify(scanInProcess(sl).candidates.map((c) => c.path)), JSON.stringify([".github/ISSUE_TEMPLATE/real.md"]));
+});
+
+// The self-test left this case out when run as root (chmod 000 does not stop root) or with no getuid.
+test("unreadable: dropped + noted, scan continues", { skip: !process.getuid || process.getuid() === 0 }, (t) => {
+  const un = mk(t, { ".github/ISSUE_TEMPLATE/ok.md": fmRepro(["name: Bug"]), ".github/ISSUE_TEMPLATE/locked.md": fmRepro(["name: Bug"]) });
+  chmodSync(join(un, ".github/ISSUE_TEMPLATE/locked.md"), 0o000);
+  const r = scanInProcess(un);
+  assert.equal(r.candidates.length, 1);
+  assert.ok(r.dropped.some((d) => d.reason === "unreadable"));
+  assert.equal(r.notes.length, 1);
+  chmodSync(join(un, ".github/ISSUE_TEMPLATE/locked.md"), 0o600);
+});
+
+test("classifier table types are all in the taxonomy", () => {
+  // The five types a template can actually be. `default` is a ticket-type fallback, not a kind of
+  // template a repo ships, so the gate never emits it.
+  const SUBSTANTIVE_TYPES = FAFF_TYPES.filter((t) => t !== "default");
+  assert.ok(CLASSIFIER_TABLE.every(([t]) => SUBSTANTIVE_TYPES.includes(t)));
 });

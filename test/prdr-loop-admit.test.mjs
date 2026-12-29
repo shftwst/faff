@@ -138,11 +138,6 @@ test("park path: yagni admits but the FAFF-257 lower/coverage gate fails → adm
   assert.match(statusOf(file), /^Proposed/, "the coverage-parked PRDR stays Proposed — recoverable, never dropped");
 });
 
-test("the gate CLIs are unchanged — `faff prdr --selftest` still passes (FAFF-495 wires, never edits, the gates)", () => {
-  const r = prdr(["--selftest"]);
-  assert.equal(r.status, 0, r.stderr);
-});
-
 test("Step 5c prose documents the composed sequence and the park-reason vocabulary (FAFF-495 prompt-regression guard)", () => {
   const entry = readFileSync(SKILL, "utf8");
   assert.match(entry, /explicit `--autonomous`:[^\n]*faff-plot\/references\/autonomous\.md/);

@@ -16,7 +16,7 @@ const { adrField } = require("./adr");
 const { selectPrd } = require("./prd-select");
 const { parseArgs, requireFlags, usageError } = require("./argv");
 const PRD_SPEC = { flags: {
-  "--json": { arity: 0 }, "--selftest": { arity: 0 }, "--strict": { arity: 0 },
+  "--json": { arity: 0 }, "--strict": { arity: 0 },
   "--date": { arity: 1 }, "--root": { arity: 1 }, "--status": { arity: 1 }, "--url": { arity: 1 },
 }, positionals: { min: 0, max: null, name: "verb container" } };
 // FAFF-628 — the declared, machine-readable command grammar `faff cli-surface --json`
@@ -160,7 +160,6 @@ function prdValidate(dir, opts) {
 }
 
 function cmdPrd(args) {
-  if (args.includes("--selftest")) return prdSelftest();
   const parsed = parseArgs(args, PRD_SPEC);
   if (parsed.errors.length) return usageError(parsed.errors, "usage: faff prd <path|new|...> [container] [--status S] [--url U] [--date D] [--strict] [--json] [--root DIR]");
   const get = (f) => (parsed.values[f] === undefined ? null : parsed.values[f]);
@@ -252,156 +251,8 @@ function cmdPrd(args) {
     return 0;
   }
 
-  process.stderr.write("faff prd: expected one of: path | new | link | list | select | validate [--strict] (or --selftest)\n");
+  process.stderr.write("faff prd: expected one of: path | new | link | list | select | validate [--strict]\n");
   return 2;
 }
 
-function prdSelftest() {
-  const os = require("node:os");
-  const cases = [];
-  const t = (name, ok) => cases.push([name, !!ok]);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-prd-"));
-  const dir = path.join(tmp, "docs", "prd");
-  fs.mkdirSync(dir, { recursive: true });
-
-  t("slug kebabs + trims", prdSlug("My Project — Foo!") === "my-project-foo");
-  t("slug fallback", prdSlug("***") === "prd");
-  t("resolver default docs/prd", resolvePrdDocsPath(tmp, {}, false) === "docs/prd");
-  t("resolver honours config", resolvePrdDocsPath(tmp, { tracking: { prd_docs_path: "x/y/" } }, false) === "x/y");
-
-  // new: a valid template, listed + parsed
-  fs.writeFileSync(path.join(dir, prdSlug("Alpha Project") + ".md"),
-    prdTemplate({ container: "Alpha Project", date: "2026-06-26", status: "Draft" }));
-  const list1 = listPrds(dir);
-  t("new file listed", list1.length === 1 && list1[0].slug === "alpha-project");
-  t("template metadata parsed", list1[0].container === "Alpha Project" && list1[0].status === "Draft" && list1[0].mode === "authored");
-  t("validate clean", prdValidate(dir).length === 0);
-
-  // FAFF-1156: the `only` slug filter isolates one PRD's problems from the whole-dir sweep.
-  fs.writeFileSync(path.join(dir, "only-bad.md"), "# PRD — OnlyBad\n\n- **Container:** OnlyBad\n- **Date:** 2026-06-26\n\n## Problem\nx\n"); // missing Status
-  t("only filter: whole-dir sees the invalid sibling", prdValidate(dir).some((p) => /^only-bad\.md: missing Status/.test(p)));
-  t("only filter: valid target reports no problems, ignoring the invalid sibling", prdValidate(dir, { only: "alpha-project" }).length === 0);
-  const onlyBadProblems = prdValidate(dir, { only: "only-bad" });
-  t("only filter: invalid target reports only its own problems", onlyBadProblems.length > 0 && onlyBadProblems.every((p) => /^only-bad\.md/.test(p)));
-  fs.unlinkSync(path.join(dir, "only-bad.md"));
-
-  // missing Status flagged
-  fs.writeFileSync(path.join(dir, "beta.md"), "# PRD — Beta\n\n- **Container:** Beta\n- **Date:** 2026-06-26\n\n## Problem\nx\n");
-  t("missing Status flagged", prdValidate(dir).some((p) => /^beta\.md: missing Status/.test(p)));
-  fs.unlinkSync(path.join(dir, "beta.md"));
-
-  // no-body flagged
-  fs.writeFileSync(path.join(dir, "gamma.md"), "# PRD — Gamma\n\n- **Container:** Gamma\n- **Status:** Draft\n- **Date:** 2026-06-26\n");
-  t("no-body flagged", prdValidate(dir).some((p) => /^gamma\.md: no body/.test(p)));
-  fs.unlinkSync(path.join(dir, "gamma.md"));
-
-  // url+body collision flagged
-  fs.writeFileSync(path.join(dir, "delta.md"), "# PRD — Delta\n\n- **Container:** Delta\n- **Status:** Draft\n- **Date:** 2026-06-26\n- **PRD:** https://x/y\n\n## Problem\nx\n");
-  t("collision flagged", prdValidate(dir).some((p) => /^delta\.md: both/.test(p)));
-  fs.unlinkSync(path.join(dir, "delta.md"));
-
-  // linked-as-file (PRD line, no sections) is valid; url parsed
-  fs.writeFileSync(path.join(dir, "epsilon.md"), "# PRD — Epsilon\n\n- **Container:** Epsilon\n- **Status:** Active\n- **Date:** 2026-06-26\n- **Mode:** linked\n- **PRD:** https://x/y\n");
-  t("linked file valid", !prdValidate(dir).some((p) => /^epsilon/.test(p)));
-  t("linked url parsed", listPrds(dir).find((p) => p.slug === "epsilon").url === "https://x/y");
-  fs.unlinkSync(path.join(dir, "epsilon.md"));
-
-  // FAFF-850: a PRESENT-BUT-BLANK metadata field reads back null, never the following line's text.
-  fs.writeFileSync(path.join(dir, "zeta.md"), "# PRD — Zeta\n\n- **Container:** Zeta\n- **Status:** \n\n## Problem\nx\n");
-  {
-    const z = listPrds(dir).find((p) => p.slug === "zeta");
-    t("FAFF-850: blank Status reads back null, not the following heading", z.status === null);
-    t("FAFF-850: blank Status is not captured as '## Problem'", z.status !== "## Problem");
-  }
-  fs.unlinkSync(path.join(dir, "zeta.md"));
-
-  // --- FAFF-254: born-verifiable form-check -------------------------------
-  // Classifier (pure): scenario by Then, assertion by MUST/comparator, else prose.
-  const cls = (s) => classifyAcceptanceCriteria(s).map((c) => c.kind);
-  t("classify scenario by Then", cls("- Given a queue, When a job lands, Then it is picked up")[0] === "scenario");
-  t("classify assertion by MUST", cls("- The API MUST return JSON")[0] === "assertion");
-  t("classify assertion by comparator", cls("- Response p99 < 200ms")[0] === "assertion");
-  t("classify loose prose", cls("- the feature should work well")[0] === "prose");
-  t("placeholder + blanks stripped", classifyAcceptanceCriteria("\n_TODO._\n").length === 0);
-  t("two criteria split", cls("- Given x, When y, Then z\n- The p99 MUST be < 200ms").join(",") === "scenario,assertion");
-  t("multiline GWT block is one scenario", cls("Given x\nWhen y\nThen z").join(",") === "scenario");
-  t("capitalised-Then only — lowercase prose 'then' stays prose", cls("- run it and then it works")[0] === "prose");
-
-  // Section extraction: case-insensitive prefix; null when absent.
-  t("acceptanceSection prefix-matches variant heading",
-    acceptanceSection("## Acceptance Criteria (release)\n- The x MUST be y\n").trim() === "- The x MUST be y");
-  t("acceptanceSection stops at next section",
-    acceptanceSection("## Acceptance criteria\n- a MUST b\n\n## Open questions\n- The x MUST be y\n").includes("a MUST b") &&
-    !acceptanceSection("## Acceptance criteria\n- a MUST b\n\n## Open questions\n- The x MUST be y\n").includes("Open"));
-  t("acceptanceSection null when absent", acceptanceSection("## Problem\nx\n") === null);
-
-  // FAFF-923: acceptanceSection delegates to the shared sectionBody scanner — fence-aware,
-  // equal-or-higher-heading stop. Two edge inputs where this corrects the old hand-rolled scan:
-  {
-    // (a) an h1 (or bigger) heading after the section now stops the body — old scanner only
-    // stopped at the next "## ", so a later "# Appendix" was swallowed into the acceptance body.
-    const withAppendix = "## Acceptance criteria\n- a MUST b\n\n# Appendix\n- loose prose here\n";
-    const bodyA = acceptanceSection(withAppendix);
-    t("acceptanceSection (a) stops at a post-section h1", bodyA.includes("a MUST b") && !bodyA.includes("loose prose here"));
-
-    // (b) a fenced "## ..." line inside the body no longer truncates it — old scanner was not
-    // fence-aware and mistook a fenced "## " line for the next heading, dropping later criteria.
-    const withFence = "## Acceptance criteria\n- a MUST b\n\n```\n## fenced not-a-heading\n```\n- c MUST d\n";
-    const bodyB = acceptanceSection(withFence);
-    t("acceptanceSection (b) fenced '## ' line does not truncate the body", bodyB.includes("a MUST b") && bodyB.includes("c MUST d"));
-  }
-
-  // strictCheck + dispatch: placeholder-only fails; born-verifiable passes; prose fails; Requirements ignored.
-  const bvCriteria = "## Acceptance criteria\n\n- Given a run, When the PRD is admissible, Then the run starts\n- The p99 latency MUST be < 200ms\n";
-  const prosey = "## Acceptance criteria\n\n- the dashboard should look nice\n";
-  const mkPrd = (status, body) => `# PRD — Z\n\n- **Container:** Z\n- **Status:** ${status}\n- **Date:** 2026-06-26\n- **Mode:** authored\n\n${body}`;
-
-  // fresh template: Draft passes lenient, FAILs --strict (placeholder-only)
-  fs.writeFileSync(path.join(dir, "tmpl.md"), prdTemplate({ container: "Tmpl", date: "2026-06-26", status: "Draft" }));
-  t("template lenient-valid", !prdValidate(dir).some((p) => /^tmpl\.md/.test(p)));
-  t("template fails --strict (placeholder-only)", prdValidate(dir, { strict: true }).some((p) => /^tmpl\.md:.*placeholder-only/.test(p)));
-  fs.unlinkSync(path.join(dir, "tmpl.md"));
-
-  fs.writeFileSync(path.join(dir, "bv.md"), mkPrd("Draft", bvCriteria + "\n## Requirements\n\n- anything goes here, totally loose prose\n"));
-  t("born-verifiable passes --strict (Requirements ignored)", !prdValidate(dir, { strict: true }).some((p) => /^bv\.md/.test(p)));
-  fs.unlinkSync(path.join(dir, "bv.md"));
-
-  fs.writeFileSync(path.join(dir, "prose.md"), mkPrd("Draft", prosey));
-  t("prose Draft passes lenient", !prdValidate(dir).some((p) => /^prose\.md/.test(p)));
-  t("prose fails --strict", prdValidate(dir, { strict: true }).some((p) => /^prose\.md:.*not born-verifiable/.test(p)));
-  fs.unlinkSync(path.join(dir, "prose.md"));
-
-  // Frozen freeze precondition: lenient (no --strict) FAILs a Frozen prose PRD; born-verifiable Frozen passes.
-  fs.writeFileSync(path.join(dir, "frozen-bad.md"), mkPrd("Frozen", prosey));
-  t("Frozen prose fails lenient validate (freeze precondition)", prdValidate(dir).some((p) => /^frozen-bad\.md:.*not born-verifiable/.test(p)));
-  fs.unlinkSync(path.join(dir, "frozen-bad.md"));
-
-  fs.writeFileSync(path.join(dir, "frozen-ok.md"), mkPrd("Frozen", bvCriteria));
-  t("Frozen born-verifiable passes lenient validate", !prdValidate(dir).some((p) => /^frozen-ok\.md/.test(p)));
-  fs.unlinkSync(path.join(dir, "frozen-ok.md"));
-
-  // missing section under --strict
-  fs.writeFileSync(path.join(dir, "nosec.md"), mkPrd("Draft", "## Problem\nx\n"));
-  t("missing acceptance-criteria section fails --strict", prdValidate(dir, { strict: true }).some((p) => /^nosec\.md:.*no '## Acceptance criteria'/.test(p)));
-  fs.unlinkSync(path.join(dir, "nosec.md"));
-
-  // FAFF-923 gate-level: the corrected h1 boundary reaches `faff prd validate --strict` end-to-end.
-  // A loose-prose line living under a POST-acceptance "# Appendix" heading is no longer classified
-  // as an acceptance criterion, so it no longer trips --strict (old scanner swallowed it and failed).
-  fs.writeFileSync(path.join(dir, "appendix.md"), mkPrd("Draft",
-    bvCriteria + "\n# Appendix\n\n- this loose prose lives after the acceptance section, not in it\n"));
-  t("gate: --strict ignores prose under a post-acceptance h1 (boundary fix)",
-    !prdValidate(dir, { strict: true }).some((p) => /^appendix\.md/.test(p)));
-  fs.unlinkSync(path.join(dir, "appendix.md"));
-
-  fs.rmSync(tmp, { recursive: true, force: true });
-
-  let failed = 0;
-  for (const [name, ok] of cases) { if (!ok) { process.stderr.write(`prd --selftest FAIL: ${name}\n`); failed++; } }
-  if (failed) { process.stderr.write(`prd --selftest: ${failed}/${cases.length} failed\n`); return 1; }
-  console.log(`prd --selftest: ok (${cases.length} cases)`);
-  return 0;
-}
-
-
-module.exports = { PRD_FILE_RE, PRD_STATUSES, PRD_SPEC, PRD_SURFACE, cmdPrd, listPrds, prdDir, prdHeader, prdSelftest, prdSlug, prdStatusIsFrozen, prdStrictCheck, prdTemplate, prdValidate };
+module.exports = { PRD_FILE_RE, PRD_STATUSES, PRD_SPEC, PRD_SURFACE, cmdPrd, listPrds, prdDir, prdHeader, prdSlug, prdStatusIsFrozen, prdStrictCheck, prdTemplate, prdValidate };

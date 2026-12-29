@@ -4,6 +4,7 @@
 // throughout (a transport failure never turns into a non-zero exit). `faff andon send`
 // is the direct one-shot escape hatch. Covers the spec's five scenarios + the
 // non-functional assertions (payload minimisation, POST cap, zero new dependencies).
+// The last section calls the module in-process: those cases are the module's former --selftest.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -13,8 +14,8 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  andonStatePath, buildNotification, classifyEvent, formatPayload, isSlackShapedUrl, ntfyPriority,
-  realPostRaw, resolveAndonConfig, runPump, slackText,
+  ANDON_DEFAULT_EVENTS, andonStatePath, buildNotification, classifyEvent, formatPayload, isSlackShapedUrl,
+  ntfyPriority, realPostRaw, resolveAndonConfig, runPump, slackText, writeAndonState,
 } from "../plugin/skills/faff/bin/lib/andon.js";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "skills", "faff", "bin", "faff");
@@ -58,14 +59,6 @@ function loopbackServer(t, handler) {
 
 function writeConfig(root, yaml) { writeFileSync(join(root, ".faffrc.yaml"), yaml); }
 function writeEvents(runDir, lines) { writeFileSync(join(runDir, "events.jsonl"), lines.map((l) => JSON.stringify(l)).join("\n") + "\n"); }
-
-// --- --selftest ------------------------------------------------------------
-
-test("andon --selftest passes", async () => {
-  const r = await run(["andon", "--selftest"]);
-  assert.equal(r.code, 0, r.out + r.err);
-  assert.match(r.out, /RESULT: PASS/);
-});
 
 // --- classify / build / format (pure) ---------------------------------------------
 
@@ -729,4 +722,464 @@ test("N3: --check is added to ANDON_SPEC.flags / ANDON_USAGE without touching se
   assert.equal(mod.ANDON_SPEC.flags["--check"].arity, 0);
   assert.deepEqual(mod.ANDON_SURFACE.subcommands.send.required_flags, ["--class", "--title", "--body"],
     "an ordinary (non-check) send still requires class/title/body — unchanged");
+});
+
+// --- in-process: the module's former --selftest, one test per case ---------------------------------
+
+// A temp folder for one test, removed when the test ends.
+function scratch(t, prefix) {
+  const dir = tmp(prefix);
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+// resolveAndonConfig over a fresh folder whose .faffrc.yaml holds `yaml`.
+function resolveFrom(t, yaml) {
+  const root = scratch(t, "faff-andon-cfg-");
+  writeConfig(root, yaml);
+  return resolveAndonConfig(root);
+}
+const resolveDefaults = (t) => resolveFrom(t, "tracking:\n  repo: x/y\n");
+const resolveNtfy = (t) => resolveFrom(t, "andon:\n  url: http://localhost:9/hook\n  format: ntfy\n  token: shh\n  events:\n    - park\n    - run-end\n");
+
+// classifyEvent
+
+test("park classifies with issue+seq dedupe key", () => {
+  assert.equal(
+    JSON.stringify(classifyEvent({ seq: 3, type: "park", issue: "FAFF-1" })),
+    JSON.stringify({ cls: "park", key: "park:FAFF-1:3" }),
+  );
+});
+
+test("park with no issue → unclassifiable", () => {
+  assert.equal(classifyEvent({ seq: 3, type: "park" }), null);
+});
+
+test("sentry-trip keys on sorted signal names", () => {
+  assert.equal(
+    classifyEvent({ seq: 5, type: "sentry-trip", data: { verdicts: [{ signal: "wall-clock-runaway" }, { signal: "budget-breach" }] } }).key,
+    "sentry:budget-breach,wall-clock-runaway",
+  );
+});
+
+test("budget-checkpoint with breached → budget-breach, sorted dims", () => {
+  assert.equal(classifyEvent({ seq: 7, type: "budget-checkpoint", data: { breached: ["tokens", "cost"] } }).key, "budget:cost,tokens");
+});
+
+test("budget-checkpoint unbreached → null (not critical)", () => {
+  assert.equal(classifyEvent({ seq: 8, type: "budget-checkpoint", data: { breached: [] } }), null);
+});
+
+test("run-end classifies, one dedupe key", () => {
+  assert.equal(classifyEvent({ seq: 9, type: "run-end" }).key, "run-end");
+});
+
+test("an ordinary event type → null", () => {
+  assert.equal(classifyEvent({ seq: 10, type: "tidy-done" }), null);
+});
+
+// classifyEvent: FAFF-781 informational lifecycle classes
+
+test("issue-admitted with issue → run-level 'admitted' key", () => {
+  assert.equal(
+    JSON.stringify(classifyEvent({ seq: 11, type: "issue-admitted", issue: "FAFF-1" })),
+    JSON.stringify({ cls: "admitted", key: "admitted" }),
+  );
+});
+
+test("issue-admitted with no issue → unclassifiable", () => {
+  assert.equal(classifyEvent({ seq: 11, type: "issue-admitted" }), null);
+});
+
+test("prep-start with issue → per-issue dedupe key", () => {
+  assert.equal(
+    JSON.stringify(classifyEvent({ seq: 12, type: "prep-start", issue: "FAFF-7" })),
+    JSON.stringify({ cls: "prep-start", key: "prep-start:FAFF-7" }),
+  );
+});
+
+test("prep-start with no issue → unclassifiable", () => {
+  assert.equal(classifyEvent({ seq: 12, type: "prep-start" }), null);
+});
+
+test("build-start with issue → per-issue dedupe key", () => {
+  assert.equal(
+    JSON.stringify(classifyEvent({ seq: 13, type: "build-start", issue: "FAFF-7" })),
+    JSON.stringify({ cls: "build-start", key: "build-start:FAFF-7" }),
+  );
+});
+
+test("build-start with no issue → unclassifiable", () => {
+  assert.equal(classifyEvent({ seq: 13, type: "build-start" }), null);
+});
+
+// buildNotification: minimal-payload assertion
+
+test("park notification names the issue + reason, nothing more", () => {
+  const parkNotif = buildNotification("run-1", 3, "2026-01-01T00:00:00Z", "park", { issue: "FAFF-1", data: { reason: "needs-human" } });
+  assert.ok(parkNotif.title.includes("FAFF-1"));
+  assert.ok(parkNotif.body.includes("needs-human"));
+  assert.equal(Object.keys(parkNotif).sort().join(","), "body,class,issue,run_id,seq,title,ts");
+});
+
+// buildNotification: FAFF-781 informational classes
+
+test("admitted notification has NO issue field, lists every admitted id, seq null", () => {
+  const admittedNotif = buildNotification("run-1", null, "2026-01-01T00:00:00Z", "admitted", { data: { admitted: ["FAFF-1", "FAFF-2", "FAFF-3"] } });
+  assert.ok(!("issue" in admittedNotif));
+  assert.ok(admittedNotif.body.includes("FAFF-1"));
+  assert.ok(admittedNotif.body.includes("FAFF-2"));
+  assert.ok(admittedNotif.body.includes("FAFF-3"));
+  assert.ok(admittedNotif.title.includes("3"));
+  assert.equal(admittedNotif.seq, null);
+});
+
+test("prep-start notification names the run, issue, and stage", () => {
+  const prepStartNotif = buildNotification("run-1", 4, "2026-01-01T00:00:00Z", "prep-start", { issue: "FAFF-7" });
+  assert.equal(prepStartNotif.issue, "FAFF-7");
+  assert.ok(prepStartNotif.title.includes("FAFF-7"));
+  assert.ok(prepStartNotif.body.includes("prep"));
+});
+
+test("build-start notification names the run, issue, and stage", () => {
+  const buildStartNotif = buildNotification("run-1", 5, "2026-01-01T00:00:00Z", "build-start", { issue: "FAFF-7" });
+  assert.equal(buildStartNotif.issue, "FAFF-7");
+  assert.ok(buildStartNotif.title.includes("FAFF-7"));
+  assert.ok(buildStartNotif.body.includes("build"));
+});
+
+test("informational classes get ntfy priority 'default', matching run-end", () => {
+  assert.equal(ntfyPriority("admitted"), "default");
+  assert.equal(ntfyPriority("prep-start"), "default");
+  assert.equal(ntfyPriority("build-start"), "default");
+});
+
+// formatPayload: all four presets
+
+test("generic preset is the JSON record verbatim", () => {
+  const n = { run_id: "r", class: "park", issue: "FAFF-1", title: "T", body: "B", ts: "x", seq: 1 };
+  assert.equal(JSON.parse(formatPayload("generic", n).body).title, "T");
+});
+
+test("ntfy preset is plain-text body + Title/Priority headers", () => {
+  const n = { run_id: "r", class: "park", issue: "FAFF-1", title: "T", body: "B", ts: "x", seq: 1 };
+  const ntfy = formatPayload("ntfy", n);
+  assert.equal(ntfy.body, "B");
+  assert.equal(ntfy.headers.Title, "T");
+  assert.equal(ntfy.headers.Priority, "high");
+});
+
+test("ntfy priority is urgent for sentry-trip/budget-breach", () => {
+  assert.equal(ntfyPriority("sentry-trip"), "urgent");
+  assert.equal(ntfyPriority("budget-breach"), "urgent");
+});
+
+test("slack preset wraps title+body in {text}", () => {
+  const n = { run_id: "r", class: "park", issue: "FAFF-1", title: "T", body: "B", ts: "x", seq: 1 };
+  assert.equal(JSON.parse(formatPayload("slack", n).body).text, "T\nB");
+});
+
+test("discord preset wraps title+body in {content}", () => {
+  const n = { run_id: "r", class: "park", issue: "FAFF-1", title: "T", body: "B", ts: "x", seq: 1 };
+  assert.equal(JSON.parse(formatPayload("discord", n).body).content, "T\nB");
+});
+
+// FAFF-926 D2: slackText is total, never empty/whitespace-only `text`
+
+test("slackText: empty title+body falls back to 'faff <run_id>: <class>'", () => {
+  assert.equal(slackText({ run_id: "run-x", class: "sentry-trip", title: "", body: "" }), "faff run-x: sentry-trip");
+});
+
+test("slackText: no run_id/class either → fixed literal fallback", () => {
+  assert.equal(slackText({ title: "", body: "  " }), "faff andon notification");
+});
+
+test("slackText: whitespace-only title+body treated as empty (falls back)", () => {
+  assert.equal(slackText({ run_id: "r", class: "park", title: "   ", body: "\n" }), "faff r: park");
+});
+
+test("slackText: only body present → body alone (no leading blank line)", () => {
+  assert.equal(slackText({ title: "", body: "B" }), "B");
+});
+
+test("formatPayload slack branch on an all-empty notif never emits whitespace-only text", () => {
+  assert.notEqual(JSON.parse(formatPayload("slack", { title: "", body: "" }).body).text.trim(), "");
+});
+
+// resolveAndonConfig: defaults + disabled-by-default
+
+test("no andon.url configured ⇒ disabled by default", (t) => {
+  const cfgDefault = resolveDefaults(t);
+  assert.equal(cfgDefault.url, null);
+});
+
+test("default format is generic", (t) => {
+  const cfgDefault = resolveDefaults(t);
+  assert.equal(cfgDefault.format, "generic");
+});
+
+test("default events set is park/sentry-trip/budget-breach", (t) => {
+  const cfgDefault = resolveDefaults(t);
+  assert.equal(JSON.stringify(cfgDefault.events), JSON.stringify(ANDON_DEFAULT_EVENTS));
+});
+
+test("andon.url resolves", (t) => {
+  const cfg = resolveNtfy(t);
+  assert.equal(cfg.url, "http://localhost:9/hook");
+});
+
+test("andon.format resolves", (t) => {
+  const cfg = resolveNtfy(t);
+  assert.equal(cfg.format, "ntfy");
+});
+
+test("andon.token resolves", (t) => {
+  const cfg = resolveNtfy(t);
+  assert.equal(cfg.token, "shh");
+});
+
+test("andon.events resolves + filters to the closed class set", (t) => {
+  const cfg = resolveNtfy(t);
+  assert.equal(JSON.stringify(cfg.events), JSON.stringify(["park", "run-end"]));
+});
+
+test("andon.events accepts the three FAFF-781 informational classes, still drops unknown names", (t) => {
+  const cfgInfo = resolveFrom(t,
+    "andon:\n  url: http://localhost:9/hook\n  events:\n    - admitted\n    - prep-start\n    - build-start\n    - bogus-class\n");
+  assert.equal(JSON.stringify(cfgInfo.events), JSON.stringify(["admitted", "prep-start", "build-start"]));
+});
+
+// FAFF-926 D1: unset format + Slack-shaped host ⇒ inferred "slack"
+
+test("isSlackShapedUrl: hooks.slack.com is Slack-shaped", () => {
+  assert.equal(isSlackShapedUrl("https://hooks.slack.com/services/X/Y/Z"), true);
+});
+
+test("isSlackShapedUrl: any *.slack.com host is Slack-shaped", () => {
+  assert.equal(isSlackShapedUrl("https://foo.slack.com/hook"), true);
+});
+
+test("isSlackShapedUrl: a non-Slack host is not", () => {
+  assert.equal(isSlackShapedUrl("https://example.com/hook"), false);
+});
+
+test("isSlackShapedUrl: a malformed URL is not (never throws)", () => {
+  assert.equal(isSlackShapedUrl("not a url"), false);
+});
+
+test("D1: format UNSET + hooks.slack.com URL ⇒ format inferred 'slack' (the live-box bug)", (t) => {
+  const cfgSlackInferred = resolveFrom(t, "andon:\n  url: https://hooks.slack.com/services/T/B/C\n");
+  assert.equal(cfgSlackInferred.format, "slack");
+});
+
+test("D1: an EXPLICIT format (incl. explicit generic) is always obeyed, never overridden by host inference", (t) => {
+  const cfgSlackExplicitGeneric = resolveFrom(t, "andon:\n  url: https://hooks.slack.com/services/T/B/C\n  format: generic\n");
+  assert.equal(cfgSlackExplicitGeneric.format, "generic");
+});
+
+test("D1: format unset + non-Slack URL ⇒ format stays 'generic' (unchanged default)", (t) => {
+  const cfgNonSlackUnset = resolveFrom(t, "andon:\n  url: https://example.com/hook\n");
+  assert.equal(cfgNonSlackUnset.format, "generic");
+});
+
+test("D1: a present-but-garbage format string is NOT treated as unset; falls through to 'generic', no inference", (t) => {
+  const cfgSlackGarbageFormat = resolveFrom(t, "andon:\n  url: https://hooks.slack.com/services/T/B/C\n  format: banana\n");
+  assert.equal(cfgSlackGarbageFormat.format, "generic");
+});
+
+// runPump: disabled short-circuit writes NO state file
+
+async function pumpDisabled(t) {
+  const disabledRoot = scratch(t, "faff-andon-disabled-");
+  const disabledRun = scratch(t, "faff-andon-disabled-run-");
+  writeConfig(disabledRoot, "tracking:\n  repo: x/y\n");
+  writeEvents(disabledRun, [{ schema: 2, run_id: "r", seq: 0, type: "park", issue: "FAFF-1", phase: "prep", data: { reason: "x" } }]);
+  const r = await runPump(disabledRoot, disabledRun);
+  return { r, disabledRun };
+}
+
+test("disabled config → { disabled:true }, zero sends", async (t) => {
+  const { r } = await pumpDisabled(t);
+  assert.equal(r.disabled, true);
+  assert.equal(r.sent, 0);
+});
+
+test("disabled config → no andon-state.json written", async (t) => {
+  const { disabledRun } = await pumpDisabled(t);
+  assert.ok(!existsSync(andonStatePath(disabledRun)));
+});
+
+// runPump: dedupe across repeated checkpoints, flood cap, fail-open cursor-hold.
+// The former self-test ran the six rows up to the recovered endpoint one after another against one run
+// folder. Each of those six tests builds that folder again and runs the pumps up to the one its row asserts.
+
+async function pumpFirst(t) {
+  const pumpRoot = scratch(t, "faff-andon-pump-");
+  const pumpRun = scratch(t, "faff-andon-pump-run-");
+  writeConfig(pumpRoot, "andon:\n  url: http://fixture.invalid/hook\n");
+  // Five budget-checkpoint events, all breached:["tokens"]. Spec scenario: exactly one notification.
+  const lines = [];
+  for (let i = 0; i < 5; i++) lines.push({ schema: 2, run_id: "r", seq: i, type: "budget-checkpoint", phase: "run", data: { breached: ["tokens"] } });
+  writeEvents(pumpRun, lines);
+  let calls = 0;
+  const alwaysOk = async () => { calls++; return { statusCode: 200, body: "" }; };
+  const r1 = await runPump(pumpRoot, pumpRun, alwaysOk);
+  return { pumpRoot, pumpRun, alwaysOk, r1, calls: () => calls };
+}
+
+async function pumpSecond(t) {
+  const first = await pumpFirst(t);
+  const r2 = await runPump(first.pumpRoot, first.pumpRun, first.alwaysOk);
+  return { ...first, r2 };
+}
+
+async function pumpFailing(t) {
+  const second = await pumpSecond(t);
+  // Fail-open: a failing postFn records the failure and HOLDS the cursor.
+  writeEvents(second.pumpRun, [{ schema: 2, run_id: "r", seq: 5, type: "park", issue: "FAFF-9", phase: "build", data: { reason: "y" } }]);
+  const alwaysFail = async () => { throw new Error("refused"); };
+  const r3 = await runPump(second.pumpRoot, second.pumpRun, alwaysFail);
+  return { ...second, r3 };
+}
+
+test("5 persisting budget-checkpoints → exactly ONE send (dedupe)", async (t) => {
+  const { r1, calls } = await pumpFirst(t);
+  assert.equal(r1.sent, 1);
+  assert.equal(calls(), 1);
+});
+
+test("cursor advances past all 5 processed events", async (t) => {
+  const { r1 } = await pumpFirst(t);
+  assert.equal(r1.cursor, 5);
+});
+
+test("second pump, no new events → zero sends", async (t) => {
+  const { r2 } = await pumpSecond(t);
+  assert.equal(r2.sent, 0);
+  assert.equal(r2.skipped, 0);
+});
+
+test("send failure → exit-0 semantics preserved by the caller (runPump itself never throws)", async (t) => {
+  const { r3 } = await pumpFailing(t);
+  assert.equal(r3.failed, 1);
+  assert.equal(r3.sent, 0);
+});
+
+test("send failure → cursor does NOT advance past the failed event", async (t) => {
+  const { r3 } = await pumpFailing(t);
+  assert.equal(r3.cursor, 5);
+});
+
+test("a later pump against a recovered endpoint delivers the held park", async (t) => {
+  const failing = await pumpFailing(t);
+  const r4 = await runPump(failing.pumpRoot, failing.pumpRun, failing.alwaysOk);
+  assert.equal(r4.sent, 1);
+  assert.equal(r4.cursor, 6);
+});
+
+// Flood cap: 15 distinct budget dimension-sets → 10 sends + 1 rollup = 11 total. The former self-test
+// wrote the events file and all three fields of the state file before this pump, so no state from the
+// rows above reaches it.
+async function pumpFlood(t) {
+  const pumpRoot = scratch(t, "faff-andon-pump-");
+  const pumpRun = scratch(t, "faff-andon-pump-run-");
+  writeConfig(pumpRoot, "andon:\n  url: http://fixture.invalid/hook\n");
+  const floodLines = [];
+  for (let i = 0; i < 15; i++) floodLines.push({ schema: 2, run_id: "r", seq: 100 + i, type: "budget-checkpoint", phase: "run", data: { breached: [`dim${i}`] } });
+  writeEvents(pumpRun, floodLines);
+  writeAndonState(pumpRun, { cursor: 100, notified: [], failures: [] });
+  let floodCalls = 0;
+  const countOk = async () => { floodCalls++; return { statusCode: 200, body: "" }; };
+  const r5 = await runPump(pumpRoot, pumpRun, countOk);
+  return { r5, floodCalls };
+}
+
+test("15 pending critical events → 10 sends + 1 rollup = 11 POSTs (flood cap)", async (t) => {
+  const { r5, floodCalls } = await pumpFlood(t);
+  assert.equal(floodCalls, 11);
+  assert.equal(r5.sent, 11);
+});
+
+test("flood cap still advances the cursor past every covered event", async (t) => {
+  const { r5 } = await pumpFlood(t);
+  assert.equal(r5.cursor, 115);
+});
+
+// runPump: FAFF-781 informational classes: admission aggregation, per-issue start dedupe, and the
+// "default config sees zero informational sends" floor.
+
+async function pumpInformationalDefault(t) {
+  const infoRoot = scratch(t, "faff-andon-info-");
+  const infoRun = scratch(t, "faff-andon-info-run-");
+  // Default config (no andon.events override) sees the informational events but sends nothing.
+  writeConfig(infoRoot, "andon:\n  url: http://fixture.invalid/hook\n");
+  writeEvents(infoRun, [
+    { schema: 2, run_id: "r", seq: 0, type: "issue-admitted", issue: "FAFF-1", phase: "run" },
+    { schema: 2, run_id: "r", seq: 1, type: "prep-start", issue: "FAFF-1", phase: "prep" },
+    { schema: 2, run_id: "r", seq: 2, type: "build-start", issue: "FAFF-1", phase: "build" },
+  ]);
+  let defaultCalls = 0;
+  const countOk = async () => { defaultCalls++; return { statusCode: 200, body: "" }; };
+  const rDefault = await runPump(infoRoot, infoRun, countOk);
+  return { infoRoot, infoRun, rDefault, defaultCalls };
+}
+
+// The pump above leaves the cursor past its three events. This helper resets the state, opts into all
+// three informational classes and pumps the same run again with six events: three admissions, one
+// prep-start and two build-starts for the same issue.
+async function pumpInformationalOptedIn(t) {
+  const { infoRoot, infoRun } = await pumpInformationalDefault(t);
+  writeAndonState(infoRun, { cursor: 0, notified: [], failures: [] });
+  writeConfig(infoRoot, "andon:\n  url: http://fixture.invalid/hook\n  events:\n    - admitted\n    - prep-start\n    - build-start\n");
+  writeEvents(infoRun, [
+    { schema: 2, run_id: "r", seq: 0, type: "issue-admitted", issue: "FAFF-1", phase: "run" },
+    { schema: 2, run_id: "r", seq: 1, type: "issue-admitted", issue: "FAFF-2", phase: "run" },
+    { schema: 2, run_id: "r", seq: 2, type: "issue-admitted", issue: "FAFF-3", phase: "run" },
+    { schema: 2, run_id: "r", seq: 3, type: "prep-start", issue: "FAFF-1", phase: "prep" },
+    { schema: 2, run_id: "r", seq: 4, type: "build-start", issue: "FAFF-1", phase: "build" },
+    { schema: 2, run_id: "r", seq: 5, type: "build-start", issue: "FAFF-1", phase: "build" }, // re-dispatch: must dedupe
+  ]);
+  const posted = [];
+  const capture = async (url, body) => { posted.push(JSON.parse(body)); return { statusCode: 200, body: "" }; };
+  const rInfo = await runPump(infoRoot, infoRun, capture);
+  return { rInfo, posted };
+}
+
+test("default andon.events (no informational classes opted in) → zero informational sends", async (t) => {
+  const { rDefault, defaultCalls } = await pumpInformationalDefault(t);
+  assert.equal(rDefault.sent, 0);
+  assert.equal(defaultCalls, 0);
+});
+
+test("3 issue-admitted + 1 prep-start + 2 build-start(dup) → exactly 3 sends (1 admitted summary, deduped build-start)", async (t) => {
+  const { rInfo, posted } = await pumpInformationalOptedIn(t);
+  assert.equal(rInfo.sent, 3);
+  assert.equal(posted.length, 3);
+});
+
+test("admitted summary lists FAFF-1/2/3 and carries no issue field", async (t) => {
+  const { posted } = await pumpInformationalOptedIn(t);
+  const admitted = posted.find((p) => p.class === "admitted");
+  assert.ok(admitted);
+  assert.ok(!("issue" in admitted));
+  for (const id of ["FAFF-1", "FAFF-2", "FAFF-3"]) assert.ok(admitted.body.includes(id), `admitted body should list ${id}`);
+});
+
+test("prep-start notification names the run, issue FAFF-1, and stage", async (t) => {
+  const { posted } = await pumpInformationalOptedIn(t);
+  const prep = posted.find((p) => p.class === "prep-start");
+  assert.ok(prep);
+  assert.equal(prep.issue, "FAFF-1");
+  assert.ok(prep.body.includes("prep"));
+});
+
+test("build-start sent exactly once despite two events (dedupe key build-start:FAFF-1)", async (t) => {
+  const { posted } = await pumpInformationalOptedIn(t);
+  const build = posted.filter((p) => p.class === "build-start");
+  assert.equal(build.length, 1);
+  assert.equal(build[0].issue, "FAFF-1");
+});
+
+test("run-critical classification/behaviour is untouched by the informational additions", () => {
+  assert.equal(JSON.stringify(ANDON_DEFAULT_EVENTS), JSON.stringify(["park", "sentry-trip", "budget-breach"]));
 });

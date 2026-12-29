@@ -5,22 +5,23 @@
 // subscription-seat forwards + chmods it), and the SPAWN_FAMILY_RUNNERS
 // registry that replaced engine.js's hardcoded `if (res.family === "codex")`
 // fork — asserting codex still dispatches through it byte-equivalently and that
-// it declares itself config-dir-free. The registry-driven conformance selftest
+// it declares itself config-dir-free. The registry-driven conformance test
 // (redaction for every runner; CLAUDE_CONFIG_DIR isolation for config-dir-bearing
-// families) and the helper's own end-to-end selftest are exercised via
-// `faff engine --selftest` in test/engine-call.test.mjs; this file covers the
-// pure/direct-import seams those selftests don't re-state.
+// families) is in test/engine.test.mjs. The cases moved here from the helper's
+// in-file self-test (FAFF-1419) are at the end of this file: pure checks of
+// buildIsolatedChildEnv, then the other helpers against a real temp tree and
+// withIsolatedClaudeConfig against spy seams.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readFileSync, readdirSync, statSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, readdirSync, statSync, existsSync, rmSync, chmodSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import isolation from "../plugin/skills/faff/bin/lib/claude-config-isolation.js";
 import engine from "../plugin/skills/faff/bin/lib/engine.js";
 import engineCodex from "../plugin/skills/faff/bin/lib/engine-codex.js";
 
-const { mintIsolatedConfigDir, forwardClaudeCredential, buildIsolatedChildEnv, withIsolatedClaudeConfig, CREDENTIAL_FILENAME, CLAUDE_AUTH_TOKEN_ENV } = isolation;
+const { mintIsolatedConfigDir, forwardClaudeCredential, buildIsolatedChildEnv, withIsolatedClaudeConfig, CREDENTIAL_FILENAME, CLAUDE_AUTH_TOKEN_ENV, REDACTED_MASK } = isolation;
 const { spawnFamilyRunners, SPAWN_FAMILY_CONFIG_DIR_BEARING } = engine;
 const { runCodexCall } = engineCodex;
 
@@ -38,7 +39,7 @@ test("SPAWN_FAMILY_CONFIG_DIR_BEARING: codex declares itself config-dir-free", (
 });
 
 test("registry lookup dispatches codex byte-equivalently to the pre-refactor hardcoded fork", async () => {
-  // Same call shape runCodexCall's own selftest drives — the point is that
+  // Same call shape the runCodexCall tests in test/engine-codex.test.mjs drive: the point is that
   // engine.js's dispatch now reaches it via SPAWN_FAMILY_RUNNERS[family], not a
   // hardcoded `if`, with no behavioural change. FAFF-877: runCodexCall is now
   // async and the exec spawn is a separate async child (spawnAsyncFn) — the seat
@@ -187,4 +188,222 @@ test("withIsolatedClaudeConfig: a mkdtemp failure surfaces (never silently swall
     }),
     /ENOSPC/,
   );
+});
+
+// --- the cases moved from the helper's in-file self-test (FAFF-1419) ---
+
+// buildIsolatedChildEnv: pure
+test("buildIsolatedChildEnv: full ambient inheritance + one override", () => {
+  const { env } = buildIsolatedChildEnv({ HOME: "/home/u", PATH: "/bin" }, "/tmp/iso1");
+  assert.equal(env.HOME, "/home/u");
+  assert.equal(env.PATH, "/bin");
+  assert.equal(env.CLAUDE_CONFIG_DIR, "/tmp/iso1");
+});
+
+test("buildIsolatedChildEnv: no api-key override -> redactedEnv identical to env", () => {
+  const { redactedEnv } = buildIsolatedChildEnv({ HOME: "/home/u", PATH: "/bin" }, "/tmp/iso1");
+  assert.equal(redactedEnv.HOME, "/home/u");
+  assert.ok(!("ANTHROPIC_API_KEY" in redactedEnv));
+});
+
+test("buildIsolatedChildEnv: api-key mode injects the real value into env", () => {
+  const { env } = buildIsolatedChildEnv({ HOME: "/home/u" }, "/tmp/iso2", { name: "ANTHROPIC_API_KEY", value: "sk-real-secret" });
+  assert.equal(env.ANTHROPIC_API_KEY, "sk-real-secret");
+});
+
+test("buildIsolatedChildEnv: redactedEnv masks the same key, never the raw value", () => {
+  const { redactedEnv } = buildIsolatedChildEnv({ HOME: "/home/u" }, "/tmp/iso2", { name: "ANTHROPIC_API_KEY", value: "sk-real-secret" });
+  assert.equal(redactedEnv.ANTHROPIC_API_KEY, REDACTED_MASK);
+  assert.notEqual(redactedEnv.ANTHROPIC_API_KEY, "sk-real-secret");
+});
+
+// Real fs: an ambient dir with a dummy credential + dummy mutable config, and an empty base dir.
+function realTree(t) {
+  const ambientDir = tmp("faff-claude-cfg-ambient-");
+  const baseDir = tmp("faff-claude-cfg-base-");
+  t.after(() => {
+    rmSync(ambientDir, { recursive: true, force: true });
+    rmSync(baseDir, { recursive: true, force: true });
+  });
+  writeFileSync(path.join(ambientDir, CREDENTIAL_FILENAME), JSON.stringify({ token: "seat-oauth-token" }));
+  const mutableConfigPath = path.join(ambientDir, ".claude.json");
+  writeFileSync(mutableConfigPath, JSON.stringify({ mutable: true }));
+  const mutableBefore = readFileSync(mutableConfigPath);
+  return { ambientDir, baseDir, mutableConfigPath, mutableBefore };
+}
+
+// mintIsolatedConfigDir: a fresh dir under baseDir, distinct from ambient, 0700.
+function mintedDir(t) {
+  const { ambientDir, baseDir } = realTree(t);
+  const dir = mintIsolatedConfigDir({ baseDir });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return { dir, ambientDir, baseDir };
+}
+
+test("mintIsolatedConfigDir: fresh dir created under baseDir", (t) => {
+  const { dir, baseDir } = mintedDir(t);
+  assert.ok(dir.startsWith(baseDir));
+});
+
+test("mintIsolatedConfigDir: distinct from the ambient dir", (t) => {
+  const { dir, ambientDir } = mintedDir(t);
+  assert.ok(dir !== ambientDir);
+});
+
+test("mintIsolatedConfigDir: mode 0700, not the platform default", (t) => {
+  const { dir } = mintedDir(t);
+  assert.equal(statSync(dir).mode & 0o777, 0o700);
+});
+
+// forwardClaudeCredential: only the credential file, chmod 0600, nothing else, writes nothing into ambient.
+function forwardedCredential(t) {
+  const { ambientDir, baseDir, mutableConfigPath, mutableBefore } = realTree(t);
+  const dir = mintIsolatedConfigDir({ baseDir });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dst = forwardClaudeCredential(dir, { ambientDir });
+  return { dir, dst, mutableConfigPath, mutableBefore };
+}
+
+test("forwardClaudeCredential: returns the copied path", (t) => {
+  const { dir, dst } = forwardedCredential(t);
+  assert.equal(dst, path.join(dir, CREDENTIAL_FILENAME));
+});
+
+test("forwardClaudeCredential: credential copy exists, mode 0600", (t) => {
+  const { dst } = forwardedCredential(t);
+  assert.ok(existsSync(dst));
+  assert.equal(statSync(dst).mode & 0o777, 0o600);
+});
+
+test("forwardClaudeCredential: mutable .claude.json is NOT copied", (t) => {
+  const { dir } = forwardedCredential(t);
+  assert.ok(!existsSync(path.join(dir, ".claude.json")));
+});
+
+test("forwardClaudeCredential: ambient dir untouched (byte-identical mutable config)", (t) => {
+  const { mutableConfigPath, mutableBefore } = forwardedCredential(t);
+  assert.ok(readFileSync(mutableConfigPath).equals(mutableBefore));
+});
+
+test("forwardClaudeCredential: absent credential file -> null, never throws", (t) => {
+  const isolated = tmp("faff-claude-cfg-nofile-");
+  const ambient = tmp("faff-claude-cfg-empty-ambient-");
+  t.after(() => {
+    rmSync(isolated, { recursive: true, force: true });
+    rmSync(ambient, { recursive: true, force: true });
+  });
+  assert.equal(forwardClaudeCredential(isolated, { ambientDir: ambient }), null);
+});
+
+// withIsolatedClaudeConfig: end to end, injected spy seams recording every touched path.
+async function spiedSeatRun(t) {
+  const ambient2 = tmp("faff-claude-cfg-ambient2-");
+  const base2 = tmp("faff-claude-cfg-base2-");
+  t.after(() => {
+    rmSync(ambient2, { recursive: true, force: true });
+    rmSync(base2, { recursive: true, force: true });
+  });
+  writeFileSync(path.join(ambient2, CREDENTIAL_FILENAME), "cred");
+  writeFileSync(path.join(ambient2, ".claude.json"), "mutable");
+  const touched = [];
+  const spySeams = {
+    mkdtempFn: (p) => { const d = mkdtempSync(p); touched.push({ op: "mkdtemp", path: d }); return d; },
+    chmodFn: (p, mode) => { touched.push({ op: "chmod", path: p }); chmodSync(p, mode); },
+    copyFn: (src, dst) => { touched.push({ op: "copy-src", path: src }); touched.push({ op: "copy-dst", path: dst }); copyFileSync(src, dst); },
+    rmFn: (...a) => rmSync(...a),
+    writeFileFn: (...a) => writeFileSync(...a),
+  };
+  let capturedCwd = null;
+  let capturedEnv = null;
+  const spawnFn = async ({ env, cwd }) => { capturedEnv = env; capturedCwd = cwd; return { stdout: "ok" }; };
+  const result = await withIsolatedClaudeConfig(spawnFn, { authMode: "subscription-seat", ambientDir: ambient2, ambientEnv: { HOME: "/h" }, baseDir: base2, seams: spySeams });
+  return { ambient2, base2, touched, capturedCwd, capturedEnv, result };
+}
+
+test("withIsolatedClaudeConfig: returns spawnFn's result", async (t) => {
+  const { result } = await spiedSeatRun(t);
+  assert.ok(result);
+  assert.equal(result.stdout, "ok");
+});
+
+test("withIsolatedClaudeConfig: child CLAUDE_CONFIG_DIR is fresh, under baseDir, distinct from ambient", async (t) => {
+  const { ambient2, base2, capturedEnv } = await spiedSeatRun(t);
+  assert.ok(capturedEnv.CLAUDE_CONFIG_DIR);
+  assert.ok(capturedEnv.CLAUDE_CONFIG_DIR.startsWith(base2));
+  assert.ok(capturedEnv.CLAUDE_CONFIG_DIR !== ambient2);
+});
+
+test("withIsolatedClaudeConfig: cwd handed to spawnFn is the isolated dir", async (t) => {
+  const { capturedCwd, capturedEnv } = await spiedSeatRun(t);
+  assert.equal(capturedCwd, capturedEnv.CLAUDE_CONFIG_DIR);
+});
+
+test("withIsolatedClaudeConfig: full ambient env inherited (HOME preserved)", async (t) => {
+  const { capturedEnv } = await spiedSeatRun(t);
+  assert.equal(capturedEnv.HOME, "/h");
+});
+
+test("withIsolatedClaudeConfig: isolated dir removed after (the finally ran)", async (t) => {
+  const { capturedCwd } = await spiedSeatRun(t);
+  assert.ok(!existsSync(capturedCwd));
+});
+
+// copy-src is a READ from the ambient dir (fetching the credential), legitimate per spec ("reads from
+// ambientDir but writes NOTHING into ambientDir"); only write-shaped ops (mkdtemp/chmod/copy-dst) must
+// never target a path inside the ambient dir.
+test("withIsolatedClaudeConfig: no WRITE seam call ever targeted a path inside the ambient dir", async (t) => {
+  const { ambient2, touched } = await spiedSeatRun(t);
+  assert.ok(!touched.some((entry) => entry.op !== "copy-src" && entry.path.startsWith(ambient2)));
+});
+
+test("withIsolatedClaudeConfig: the credential WAS forwarded (copy-dst recorded, late, before spawn)", async (t) => {
+  const { touched } = await spiedSeatRun(t);
+  assert.ok(touched.filter((entry) => entry.op === "copy-dst")[0]);
+});
+
+// Cleanup-fault path: a forced rmFn throw is logged loud, the forwarded credential is overwritten on a
+// best-effort basis, and the dispatch result is preserved.
+async function cleanupFaultRun(t) {
+  const ambient3 = tmp("faff-claude-cfg-ambient3-");
+  t.after(() => rmSync(ambient3, { recursive: true, force: true }));
+  writeFileSync(path.join(ambient3, CREDENTIAL_FILENAME), "the-real-secret-token");
+  let warned = "";
+  let overwritten = null;
+  const spawnFn = async ({ cwd }) => ({ stdout: "done", cwd });
+  const result = await withIsolatedClaudeConfig(spawnFn, {
+    authMode: "subscription-seat",
+    ambientDir: ambient3,
+    ambientEnv: {},
+    seams: {
+      rmFn: () => { throw new Error("EACCES: permission denied"); },
+      writeFileFn: (p_, content) => { overwritten = { path: p_, content }; },
+      warnFn: (msg) => { warned += msg; },
+    },
+  });
+  t.after(() => rmSync(result.cwd, { recursive: true, force: true }));
+  return { result, warned, overwritten };
+}
+
+test("cleanup fault: dispatch result is preserved (not masked)", async (t) => {
+  const { result } = await cleanupFaultRun(t);
+  assert.ok(result);
+  assert.equal(result.stdout, "done");
+});
+
+test("cleanup fault: logged loud with the isolated dir path", async (t) => {
+  const { result, warned } = await cleanupFaultRun(t);
+  assert.match(warned, /warning — could not remove isolated CLAUDE_CONFIG_DIR/);
+  assert.ok(warned.includes(result.cwd));
+});
+
+test("cleanup fault: EACCES cause named in the warning", async (t) => {
+  const { warned } = await cleanupFaultRun(t);
+  assert.match(warned, /EACCES/);
+});
+
+test("cleanup fault: forwarded credential best-effort overwritten before abandoning the dir", async (t) => {
+  const { overwritten } = await cleanupFaultRun(t);
+  assert.ok(overwritten);
+  assert.equal(overwritten.content, "");
+  assert.ok(overwritten.path.endsWith(CREDENTIAL_FILENAME));
 });

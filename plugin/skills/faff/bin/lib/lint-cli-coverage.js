@@ -104,6 +104,8 @@ const TEST_FILE_COVERAGE = {
   "drain-filter": "test/drain-filter.test.mjs",
   // FAFF-1419: selftest cases moved into test/; each named file runs its command through the CLI.
   "adr": "test/adr.test.mjs",
+  "andon": "test/andon.test.mjs",
+  "backends": "test/backends.test.mjs",
   "background-fence": "test/background-fence.test.mjs",
   "build-review-churn": "test/build-review-churn.test.mjs",
   "build-review-convergence": "test/build-review-convergence.test.mjs",
@@ -123,6 +125,7 @@ const TEST_FILE_COVERAGE = {
   "disposition": "test/disposition.test.mjs",
   "economics": "test/economics.test.mjs",
   "eligible": "test/eligible.test.mjs",
+  "engine": "test/engine-call.test.mjs",
   "env": "test/env.test.mjs",
   "eval": "test/eval-affected.test.mjs",
   "evaluator-preflight": "test/evaluator-preflight.test.mjs",

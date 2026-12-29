@@ -266,10 +266,9 @@ function integrityBoundaryDeclaration(opts) {
 }
 
 
-const INTEGRITY_BOUNDARY_SPEC = { flags: { "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--events": { arity: 0 }, "--root": { arity: 1 }, "--run-dir": { arity: 1 }, "--issue": { arity: 1 } } };
+const INTEGRITY_BOUNDARY_SPEC = { flags: { "--json": { arity: 0 }, "--events": { arity: 0 }, "--root": { arity: 1 }, "--run-dir": { arity: 1 }, "--issue": { arity: 1 } } };
 
 function cmdIntegrityBoundary(args) {
-  if (args.includes("--selftest")) return integrityBoundarySelftest();
   const parsed = parseArgs(args, INTEGRITY_BOUNDARY_SPEC);
   if (parsed.errors.length) return usageError(parsed.errors, "usage: faff integrity-boundary [--run-dir DIR [--issue ID] [--events]] [--root DIR] [--json]");
   const values = parsed.values;
@@ -301,62 +300,11 @@ function cmdIntegrityBoundary(args) {
   return 0;
 }
 
-// The round-trip property IS the emitter's contract: the default launch print for root R makes a
-// pid-1 environ fixture assert against correctiveIntegrityDirs for a run under R (the ancestor covers
-// the full per-issue, events-on surface); and the per-run print equals the declaration of exactly
-// that set — both sides are the same function, so emitter and reader can never drift.
-function integrityBoundarySelftest() {
-  let total = 0, fail = 0;
-  const ok = (cond, label) => { total++; if (!cond) fail++; console.log(`${cond ? "ok  " : "FAIL"} ${label}`); };
-  const mkFsq = (environText) => ({ readEnviron: () => environText || "" });
-  const R = path.join("/tmp", "faff-ib-root");
-  const runsAncestor = path.join(R, ".faff", "runs");
-
-  // launch grain
-  const launch = integrityBoundaryDeclaration({ root: R });
-  ok(launch.declaration === `v1:${runsAncestor}` && launch.mode === "launch" && launch.dirs.length === 1, "launch: v1:<root>/.faff/runs, single dir");
-
-  // ROUND-TRIP: the launch ancestor asserts against the full per-issue, events-on forge surface
-  const someRun = path.join(runsAncestor, "run-20260716");
-  for (const [iss, ev] of [[null, false], ["FAFF-9", false], ["FAFF-9", true]]) {
-    const req = correctiveIntegrityDirs(someRun, iss, ev ? { events: true } : undefined);
-    ok(correctiveIntegrityProbe({ [INTEGRITY_DECL_ENV]: launch.declaration },
-      mkFsq(`${INTEGRITY_DECL_ENV}=${launch.declaration}`), req).asserted === true,
-      `round-trip: launch ancestor asserts over correctiveIntegrityDirs(issue=${iss}, events=${ev})`);
-  }
-
-  // run-dir grain equals the declaration of exactly that set, for every issue×events combination
-  for (const [iss, ev] of [[null, false], ["FAFF-9", false], ["FAFF-9", true]]) {
-    const d = integrityBoundaryDeclaration({ runDir: someRun, issue: iss, events: ev });
-    const expect = `v1:${correctiveIntegrityDirs(someRun, iss, ev ? { events: true } : undefined).join(",")}`;
-    ok(d.declaration === expect && d.mode === "run-dir", `run-dir grain equals correctiveIntegrityDirs join (issue=${iss}, events=${ev})`);
-  }
-
-  // reader stays version-ungated: an arbitrary token still asserts
-  const weird = `weird-7:${correctiveIntegrityDirs(someRun, "FAFF-9", { events: true }).join(",")}`;
-  ok(correctiveIntegrityProbe({ [INTEGRITY_DECL_ENV]: weird }, mkFsq(`${INTEGRITY_DECL_ENV}=${weird}`),
-    correctiveIntegrityDirs(someRun, "FAFF-9", { events: true })).asserted === true, "reader ungated: arbitrary version token still asserts");
-
-  // NEGATIVE round-trip: a SIBLING of the runs ancestor must NOT assert over a run under .faff/runs
-  // (proves pathCovered's separator-bounding actually bites — the ancestor acceptance isn't a substring match).
-  const siblingDecl = `v1:${path.join(R, ".faff", "runs-other")}`;
-  ok(correctiveIntegrityProbe({ [INTEGRITY_DECL_ENV]: siblingDecl }, mkFsq(`${INTEGRITY_DECL_ENV}=${siblingDecl}`),
-    correctiveIntegrityDirs(someRun, "FAFF-9", { events: true })).asserted === false,
-    "negative round-trip: a sibling `.faff/runs-other` ancestor does NOT assert over a run under `.faff/runs`");
-
-  // comma-in-path fails loud
-  ok(integrityBoundaryDeclaration({ root: path.join("/tmp", "has,comma") }).err != null, "comma in any emitted path -> err (never a corrupt declaration)");
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${total} checks, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 const CONSUMERS = ["corrective", "detection", "merge-floor"];
 
-const CORRECTIVE_INTEGRITY_SPEC = { flags: { "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--consumer": { arity: 1 }, "--run-dir": { arity: 1 }, "--issue": { arity: 1 } } };
+const CORRECTIVE_INTEGRITY_SPEC = { flags: { "--json": { arity: 0 }, "--consumer": { arity: 1 }, "--run-dir": { arity: 1 }, "--issue": { arity: 1 } } };
 
 function cmdCorrectiveIntegrity(args) {
-  if (args.includes("--selftest")) return correctiveIntegritySelftest();
   const { values, errors } = parseArgs(args, CORRECTIVE_INTEGRITY_SPEC);
   if (errors.length) return usageError(errors, "usage: faff corrective-integrity [--consumer NAME] [--run-dir DIR [--issue ID]] [--json]");
   const json = !!values["--json"];
@@ -386,97 +334,9 @@ function cmdCorrectiveIntegrity(args) {
   return 0;
 }
 
-// In-memory selftest over synthetic fixtures — mirrors the container-check shape
-// (per-case ok/FAIL + a RESULT line, non-zero on any fail).
-function correctiveIntegritySelftest() {
-  let total = 0, fail = 0;
-  const ok = (cond, label) => { total++; if (!cond) fail++; console.log(`${cond ? "ok  " : "FAIL"} ${label}`); };
-
-  const mkFsq = (environText) => ({ readEnviron: () => environText || "" });
-  const runDir = path.join("/tmp", "faff-run-xyz");
-  const reqDirs = correctiveIntegrityDirs(runDir, "FAFF-1");
-  const wellFormedDecl = `v1:${path.join(runDir, "corrective")},${path.join(runDir, "run-ledger.json")},${path.join(runDir, "FAFF-1")}`;
-  const narrowDecl = `v1:${path.join(runDir, "corrective")}`; // omits run-ledger.json + the FAFF-1 dir
-
-  // --- probe: honest absence ---
-  ok(correctiveIntegrityProbe({}, mkFsq(""), []).basis === "no-declaration", "probe: bare env/fsq -> no-declaration");
-  ok(correctiveIntegrityProbe({}, mkFsq("HOME=/root"), []).basis === "no-declaration", "probe: pid-1 environ present but no FAFF_INTEGRITY_BOUNDARY key -> no-declaration");
-  ok(correctiveIntegrityProbe({}, mkFsq(""), reqDirs).asserted === false, "probe: no declaration + real required dirs -> still unasserted");
-
-  // --- probe: env-injection (the profile-poison red-team case) ---
-  ok(correctiveIntegrityProbe({ FAFF_INTEGRITY_BOUNDARY: wellFormedDecl }, mkFsq(""), []).basis === "env-injection",
-    "probe: declaration ONLY in inherited env (shell-sourced rc file), absent from pid-1 -> env-injection (SECURITY-CRITICAL: never honoured)");
-  ok(correctiveIntegrityProbe({ FAFF_INTEGRITY_BOUNDARY: narrowDecl }, mkFsq(`X=1\0${INTEGRITY_DECL_ENV}=${wellFormedDecl}`), []).basis === "env-injection",
-    "probe: inherited env disagrees with a genuine pid-1 declaration -> env-injection (mismatch is tamper evidence)");
-  ok(correctiveIntegrityProbe({ FAFF_INTEGRITY_BOUNDARY: wellFormedDecl }, mkFsq(`X=1\0${INTEGRITY_DECL_ENV}=${wellFormedDecl}`), reqDirs).asserted === true,
-    "probe: inherited env AGREES with a genuine pid-1 declaration -> not penalised (still asserted when dirs cover)");
-
-  // --- probe: malformed ---
-  ok(correctiveIntegrityProbe({}, mkFsq(`${INTEGRITY_DECL_ENV}=garbage-no-colon`), []).basis === "malformed", "probe: pid-1 declaration with no colon -> malformed");
-  ok(correctiveIntegrityProbe({}, mkFsq(`${INTEGRITY_DECL_ENV}=v1:`), []).basis === "malformed", "probe: pid-1 declaration with empty dir list -> malformed");
-  ok(correctiveIntegrityProbe({}, mkFsq(`${INTEGRITY_DECL_ENV}=:${runDir}`), []).basis === "malformed", "probe: pid-1 declaration with empty version -> malformed");
-
-  // --- probe: dir-mismatch ---
-  ok(correctiveIntegrityProbe({}, mkFsq(`${INTEGRITY_DECL_ENV}=${narrowDecl}`), reqDirs).basis === "dir-mismatch",
-    "probe: well-formed declaration whose dir set omits required dirs -> dir-mismatch (bypass, not partial pass)");
-  ok(correctiveIntegrityProbe({}, mkFsq(`${INTEGRITY_DECL_ENV}=${narrowDecl}`), [path.join(runDir, "FAFF-1", "review-verdict.json")]).basis === "dir-mismatch",
-    "probe: dir set individually omitting the review-verdict.json path -> dir-mismatch");
-
-  // --- probe: asserted+clean ---
-  ok(correctiveIntegrityProbe({}, mkFsq(`${INTEGRITY_DECL_ENV}=${wellFormedDecl}`), reqDirs).asserted === true,
-    "probe: well-formed pid-1 declaration covering the full forge surface -> asserted:true");
-  ok(correctiveIntegrityProbe({}, mkFsq(`${INTEGRITY_DECL_ENV}=${wellFormedDecl}`), []).asserted === true,
-    "probe: well-formed declaration + no required dirs (vacuously covered) -> asserted:true");
-
-  // --- probe: a garbage requiredDirs param never opens a hole ---
-  ok(correctiveIntegrityProbe({}, mkFsq(""), { asserted: true, source: "shared-fs" }).asserted === false,
-    "probe: non-array requiredDirs degrades to empty, never a trust shortcut");
-  ok(correctiveIntegrityProbe({}, mkFsq(""), "trust-me").asserted === false,
-    "probe: string requiredDirs degrades to empty, never a trust shortcut");
-
-  // --- gate: corrective / detection (unchanged FAFF-373 shape) ---
-  const unasserted = { asserted: false, basis: "no-declaration" };
-  const violated = { asserted: false, basis: "env-injection" };
-  const asserted = { asserted: true, basis: "asserted" };
-  ok(integrityGate(unasserted, "corrective").disposition === "channel-D", "gate corrective/unasserted -> channel-D");
-  ok(integrityGate(unasserted, "detection").disposition === "reconcile-only", "gate detection/unasserted -> reconcile-only");
-  ok(integrityGate(unasserted, "wat").disposition === "channel-D", "gate unknown consumer -> channel-D (fail-safe)");
-  ok(integrityGate(asserted, "corrective").trusted === true && integrityGate(asserted, "corrective").disposition === "trusted", "gate asserted:true -> trusted (any consumer)");
-
-  // --- gate: merge-floor (FAFF-325, the F1 audit fold) ---
-  ok(integrityGate(asserted, "merge-floor").disposition === "trusted", "gate merge-floor + asserted -> trusted");
-  ok(integrityGate(unasserted, "merge-floor").disposition === "unasserted", "gate merge-floor + no-declaration -> unasserted (level-branch is cmdMergeGate's job)");
-  for (const basis of VIOLATION_BASES) {
-    ok(integrityGate({ asserted: false, basis }, "merge-floor").disposition === "refuse", `gate merge-floor + ${basis} -> refuse (violation, never level-graded)`);
-  }
-
-  // --- correctiveIntegrityDirs ---
-  const base = correctiveIntegrityDirs(runDir);
-  ok(base.length === 2, "correctiveIntegrityDirs(runDir): 2 base entries with no issue");
-  ok(base.every((d) => d === runDir || d.startsWith(runDir + path.sep)), "correctiveIntegrityDirs(runDir): all under runDir");
-  ok(base.includes(path.join(runDir, "run-ledger.json")), "correctiveIntegrityDirs(runDir): includes the ledger path");
-  ok(base.includes(path.join(runDir, "corrective")), "correctiveIntegrityDirs(runDir): includes the corrective-artifact dir");
-  const withIssue = correctiveIntegrityDirs(runDir, "FAFF-1");
-  ok(withIssue.includes(path.join(runDir, "FAFF-1", "ac-checklist.json")), "correctiveIntegrityDirs(runDir, issue): includes ac-checklist.json");
-  ok(withIssue.includes(path.join(runDir, "FAFF-1", "review-verdict.json")), "correctiveIntegrityDirs(runDir, issue): includes review-verdict.json");
-  ok(withIssue.includes(path.join(runDir, "FAFF-1", "holdout.json")), "correctiveIntegrityDirs(runDir, issue): includes holdout.json");
-  ok(withIssue.includes(path.join(runDir, "FAFF-1", "merge-record.json")), "correctiveIntegrityDirs(runDir, issue): includes merge-record.json (FAFF-751)");
-  ok(withIssue.includes(path.join(runDir, "FAFF-1", "post-merge-verification.json")), "correctiveIntegrityDirs(runDir, issue): includes post-merge-verification.json (FAFF-751)");
-
-  // --- correctiveIntegrityDirs: additive opts.events extension (FAFF-466) ---
-  ok(correctiveIntegrityDirs(runDir).length === 2, "correctiveIntegrityDirs(runDir) with no opts stays byte-identical (2 entries)");
-  const withEvents = correctiveIntegrityDirs(runDir, null, { events: true });
-  ok(withEvents.length === 3, "correctiveIntegrityDirs(runDir, null, {events:true}): 3 entries (2 base + events.jsonl)");
-  ok(withEvents.includes(path.join(runDir, "events.jsonl")), "correctiveIntegrityDirs with {events:true} includes events.jsonl");
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${total} checks, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-
 module.exports = {
   cmdCorrectiveIntegrity, correctiveIntegrityDirs, correctiveIntegrityProbe,
-  correctiveIntegritySelftest, integrityGate, foldMergeFloorAuthority, parseIntegrityDeclaration, VIOLATION_BASES,
+  integrityGate, foldMergeFloorAuthority, parseIntegrityDeclaration, VIOLATION_BASES,
   INTEGRITY_BOUNDARY_VERSION, cmdIntegrityBoundary, integrityBoundaryDeclaration,
-  integrityBoundaryResolveRoot, integrityBoundarySelftest,
+  integrityBoundaryResolveRoot,
 };

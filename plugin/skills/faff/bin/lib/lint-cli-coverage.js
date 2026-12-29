@@ -50,10 +50,8 @@ const TEST_FILE_COVERAGE = {
   "labels": "test/claim-verdict.test.mjs",
   "state": "test/cli-coverage.test.mjs",
   "doctor": "test/doctor.test.mjs",
-  // pr-body — FAFF-214: also carries a real `--selftest` (selftest-covered on its
-  // own); this declaration is belt-and-braces, explicitly naming the subprocess
-  // stdin/stdout test that exercises the real CLI entrypoint (never an error per
-  // the belt-and-braces rule above).
+  // pr-body — FAFF-214: the subprocess stdin/stdout tests in test/pr-body.test.mjs
+  // exercise the real CLI entrypoint.
   "pr-body": "test/pr-body.test.mjs",
   // spec-judge-evidence — a shelling assembler with no standalone `--selftest`; its bundle
   // shape + degrade/fail-loud directions are exercised through the real CLI entrypoint here.
@@ -109,12 +107,16 @@ const TEST_FILE_COVERAGE = {
   "background-fence": "test/background-fence.test.mjs",
   "build-review-churn": "test/build-review-churn.test.mjs",
   "build-review-convergence": "test/build-review-convergence.test.mjs",
+  "bundle-recover": "test/bundle-recover.test.mjs",
+  "ci-triage": "test/ci-triage.test.mjs",
   "claim-verdict": "test/claim-verdict.test.mjs",
   "cli-surface": "test/cli-surface.test.mjs",
   "contain": "test/contain.test.mjs",
   "container-check": "test/container-check.test.mjs",
   "contract": "test/contract-defs.test.mjs",
   "conventions": "test/conventions.test.mjs",
+  "corrective": "test/corrective.test.mjs",
+  "corrective-integrity": "test/corrective-integrity.test.mjs",
   "decision-capture": "test/decision-capture.test.mjs",
   "decisions": ["test/decisions.test.mjs", "test/impure/decisions-intent-status.test.mjs"],
   "discovered-scope-priority": "test/discovered-scope-priority.test.mjs",
@@ -122,15 +124,20 @@ const TEST_FILE_COVERAGE = {
   "economics": "test/economics.test.mjs",
   "eligible": "test/eligible.test.mjs",
   "env": "test/env.test.mjs",
+  "eval": "test/eval-affected.test.mjs",
   "evaluator-preflight": "test/evaluator-preflight.test.mjs",
+  "evidence-readiness": "test/evidence-readiness.test.mjs",
   "findings-reconcile": "test/findings-reconcile.test.mjs",
   "fixtures": "test/fixtures.test.mjs",
   "github-templates": "test/github-templates.test.mjs",
   "gitignore-ensure": "test/impure/gitignore-ensure-set.test.mjs",
+  "governance-check": "test/governance-check.test.mjs",
   "harness": "test/harness.test.mjs",
   "hooks-ensure": "test/hooks-ensure.test.mjs",
   "intake-record": "test/intakecheck.test.mjs",
   "intakecheck": "test/intakecheck.test.mjs",
+  "integrity-boundary": "test/integrity-boundary.test.mjs",
+  "integrity-digest": "test/integrity-digest.test.mjs",
   "judge-trail": "test/judge-trail.test.mjs",
   "label": "test/label.test.mjs",
   "landing-comment": "test/landing-comment.test.mjs",

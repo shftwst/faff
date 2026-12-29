@@ -15,7 +15,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { parseArgs, usageError } = require("./argv");
 const CI_TRIAGE_SPEC = { flags: {
-  "--json": { arity: 0 }, "--selftest": { arity: 0 },
+  "--json": { arity: 0 },
   "--fault-domain": { arity: 1 }, "--fault-domain-source": { arity: 1 }, "--issue": { arity: 1 },
   "--pr": { arity: 1 }, "--repo": { arity: 1 }, "--root": { arity: 1 }, "--run-dir": { arity: 1 },
   "--transience": { arity: 1 },
@@ -78,7 +78,7 @@ function classifyOrigin(failingNames, mainRuns, history, threshold) {
 
 // FAFF-1050: how many of main's most-recent completed runs of a check to look back over, and how
 // many failures in that window read as `main-was-red`. Module constants (mirrors the existing
-// QUARANTINE_THRESHOLD pattern) — exported for the selftest, not yet a `.faffrc` knob (out of scope,
+// QUARANTINE_THRESHOLD pattern), not yet a `.faffrc` knob (out of scope,
 // see the spec's named extension point).
 const MAIN_HISTORY_WINDOW = 10;
 const MAIN_HISTORY_FAIL_THRESHOLD = 2;
@@ -306,7 +306,6 @@ function writeCiTriageVerdict(runDir, issue, verdict) {
 }
 
 function cmdCiTriage(args) {
-  if (args.includes("--selftest")) return ciTriageSelftest();
   const parsed = parseArgs(args, CI_TRIAGE_SPEC);
   if (parsed.errors.length) return usageError(parsed.errors, "usage: faff ci-triage --pr N --issue ID --run-dir DIR [--repo R] [--transience T] [--fault-domain D] [--fault-domain-source S] [--json] [--root DIR]");
   const get = (f) => (parsed.values[f] === undefined ? null : parsed.values[f]);
@@ -339,110 +338,6 @@ function cmdCiTriage(args) {
     if (verdict.quarantine.length) console.log(`  quarantined: ${verdict.quarantine.map((q) => q.signature).join(", ")}`);
   }
   return 0;
-}
-
-function ciTriageSelftest() {
-  let fail = 0;
-  const check = (label, cond) => { if (!cond) { console.log(`FAIL ${label}`); fail++; } else console.log(`ok   ${label}`); };
-
-  // deriveTriageAction: every axis combination, no network (imported from contract-defs — this
-  // module's own contribution is exercising it through the CI-observation classifiers below).
-  for (const transience of ["transient", "persistent", "unknown"]) {
-    for (const fault_domain of ["infra", "code", "unknown"]) {
-      for (const origin of ["mine", "main-was-red", "unknown"]) {
-        const action = deriveTriageAction(transience, fault_domain, origin);
-        let want;
-        if (origin === "main-was-red" || origin === "unknown") want = "park-needs-human";
-        else if (transience === "transient") want = "proceed-to-merge-gate";
-        else if (transience === "unknown") want = "park-needs-human";
-        else if (fault_domain === "infra") want = "park-errored";
-        else if (fault_domain === "code") want = "fix-attempt";
-        else want = "park-needs-human";
-        check(`deriveTriageAction(${transience},${fault_domain},${origin}) -> ${want}`, action === want);
-      }
-    }
-  }
-
-  // classifyFaultDomainFromMetadata: mechanical-first read, never guesses "code".
-  check("fault-domain metadata: startup_failure -> infra", classifyFaultDomainFromMetadata([{ name: "build", conclusion: "startup_failure" }]) === "infra");
-  check("fault-domain metadata: timed_out -> infra", classifyFaultDomainFromMetadata([{ name: "build", conclusion: "timed_out" }]) === "infra");
-  check("fault-domain metadata: plain failure -> unknown (never guesses code)", classifyFaultDomainFromMetadata([{ name: "build", conclusion: "failure" }]) === "unknown");
-  check("fault-domain metadata: empty set -> unknown", classifyFaultDomainFromMetadata([]) === "unknown");
-
-  // classifyOrigin: per-check, fail-closed on unreadable main. (2-arg calls, no history/threshold —
-  // today's HEAD-only behaviour, unchanged.)
-  check("origin: main unreadable (null) -> unknown, fail-closed", classifyOrigin(["build"], null) === "unknown");
-  check("origin: main failing the SAME check -> main-was-red", classifyOrigin(["build"], [{ name: "build", status: "completed", conclusion: "failure" }]) === "main-was-red");
-  check("origin: main failing a DIFFERENT check -> mine (per-check, not per-repo)", classifyOrigin(["build"], [{ name: "lint", status: "completed", conclusion: "failure" }]) === "mine");
-  check("origin: main all-green -> mine", classifyOrigin(["build"], [{ name: "build", status: "completed", conclusion: "success" }]) === "mine");
-
-  // classifyOrigin (FAFF-1050): history-aware widening. All pure, no network — `history` is a
-  // caller-supplied per-check {failures, window} map, exactly as `fetchMainHistory` would return.
-  const greenHead = [{ name: "validate-macos", status: "completed", conclusion: "success" }];
-  check(
-    "origin+history: intermittent main flake (green HEAD, 3/8 recent failures >= threshold) -> main-was-red",
-    classifyOrigin(["validate-macos"], greenHead, { "validate-macos": { failures: 3, window: 8 } }, 2) === "main-was-red",
-  );
-  check(
-    "origin+history: clean recent history (green HEAD, 0/10) -> mine (a clean history never manufactures main-was-red)",
-    classifyOrigin(["validate-macos"], greenHead, { "validate-macos": { failures: 0, window: 10 } }, 2) === "mine",
-  );
-  check(
-    "origin+history: a single one-off (green HEAD, 1/10, below threshold) -> mine (not too eager)",
-    classifyOrigin(["unit"], [{ name: "unit", status: "completed", conclusion: "success" }], { unit: { failures: 1, window: 10 } }, 2) === "mine",
-  );
-  check(
-    "origin+history: red at HEAD still wins even with history unreadable (today's path preserved)",
-    classifyOrigin(["build"], [{ name: "build", status: "completed", conclusion: "failure" }], null, 2) === "main-was-red",
-  );
-  check(
-    "origin+history: both HEAD and history unreadable -> unknown (fail-closed, never worse than today)",
-    classifyOrigin(["build"], null, null, 2) === "unknown",
-  );
-  check(
-    "origin+history: a flake on a DIFFERENT check than the one failing here -> mine (per-check, not per-repo)",
-    classifyOrigin(["build"], greenHead, { "validate-macos": { failures: 5, window: 8 } }, 2) === "mine",
-  );
-
-  // failingCheckNames: pending never reads as failing; unknown conclusions fail-closed.
-  check("failingCheckNames: pending excluded", failingCheckNames([{ name: "build", status: "in_progress", conclusion: null }]).length === 0);
-  check("failingCheckNames: success/skipped/neutral excluded", failingCheckNames([{ name: "a", status: "completed", conclusion: "success" }, { name: "b", status: "completed", conclusion: "skipped" }]).length === 0);
-  check("failingCheckNames: unrecognised conclusion still counts (fail-closed)", failingCheckNames([{ name: "build", status: "completed", conclusion: "weird" }]).length === 1);
-
-  // recordFlakyEvent: pure in-memory register fold — the quarantine-threshold + never-re-file table.
-  let reg = { entries: [] };
-  const ev = (n) => ({ observed_at: `t${n}`, head_sha: `sha${n}`, run_ref: `pr:${n}` });
-  let r1 = recordFlakyEvent(reg, "build", ev(1));
-  check("register: 1st event -> not yet quarantined", r1.justQuarantined === false && r1.eventsCount === 1);
-  let r2 = recordFlakyEvent(r1.register, "build", ev(2));
-  check("register: 2nd event -> still not quarantined", r2.justQuarantined === false && r2.eventsCount === 2);
-  let r3 = recordFlakyEvent(r2.register, "build", ev(3));
-  check("register: 3rd event -> quarantined (threshold)", r3.justQuarantined === true && r3.eventsCount === 3);
-  const ticketAfterQuarantine = r3.register.entries.find((e) => e.signature === "build").quarantine_ticket;
-  check("register: quarantine_ticket now set (non-null)", !!ticketAfterQuarantine);
-  let r4 = recordFlakyEvent(r3.register, "build", ev(4));
-  check("register: 4th event on an already-quarantined signature -> never re-quarantines", r4.justQuarantined === false);
-  check("register: an already-quarantined signature keeps its ticket (never overwritten)", r4.register.entries.find((e) => e.signature === "build").quarantine_ticket === ticketAfterQuarantine);
-  let r5 = recordFlakyEvent(reg, "other-check", ev(1));
-  check("register: a DIFFERENT signature gets its own independent entry", r5.register.entries.length === 1 && r5.register.entries[0].signature === "other-check");
-
-  // readFlakyRegister/writeFlakyRegister: real fs round-trip (no network).
-  const os = require("node:os");
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-ci-triage-"));
-  try {
-    check("readFlakyRegister: absent file -> empty register (never crash)", readFlakyRegister(tmp).entries.length === 0);
-    writeFlakyRegister(tmp, r3.register);
-    const reread = readFlakyRegister(tmp);
-    check("writeFlakyRegister/readFlakyRegister: round-trips", reread.entries.length === 1 && reread.entries[0].signature === "build" && reread.entries[0].events.length === 3);
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-
-  // cmdCiTriage: usage validation (fail-loud before any gh call — no network needed to reach exit 2).
-  check("cmd: missing --pr/--issue/--run-dir -> exit 2 usage, before any gh call", cmdCiTriage(["--issue", "FAFF-1"]) === 2);
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (ci-triage, ${fail} failed)`);
-  return fail ? 1 : 0;
 }
 
 module.exports = {

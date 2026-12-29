@@ -1,6 +1,6 @@
 // FAFF-363 — governance-check's INTEGRATION SMOKE TEST (spec §8's required "Integration
 // smoke test"). Drives the real `faff governance-check` CLI child process (not the
-// in-process pure cores `governance-check --selftest` already covers) against a fixture
+// in-process pure cores that test/governance-check.test.mjs already covers) against a fixture
 // run dir built from real ledger + events + floor artifacts on disk — the same substrate
 // a `.github/actions/governance-check` composite Action step would hand it.
 //

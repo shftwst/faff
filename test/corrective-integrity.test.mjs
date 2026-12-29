@@ -2,6 +2,8 @@
 // gate over the FAFF-278 forge surface. Exercises the pure functions in-process
 // (injected `fsq`, zero real fs/network) and the CLI seam via runCli. Per ADR 0002 —
 // assert the deterministic seam (returned object / exit / parsed JSON), never prose.
+// The cases at the end of the file, which were the module's --selftest, call the same
+// functions in process.
 //
 // The bin is an extensionless CommonJS file; imported from ESM it exposes only the
 // default export, so we destructure the exported pure functions off it.
@@ -13,6 +15,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { runCli } from "./helpers/run-cli.mjs";
 import faff from "../plugin/skills/faff/bin/faff";
+// VIOLATION_BASES is not on the bin's export list, so it comes from the module.
+import { VIOLATION_BASES } from "../plugin/skills/faff/bin/lib/corrective-integrity.js";
 
 const { correctiveIntegrityProbe, integrityGate, correctiveIntegrityDirs } = faff;
 
@@ -195,13 +199,6 @@ test("Scenario 4 (FAFF-466): a declaration omitting events.jsonl → dir-mismatc
   assert.equal(integrityGate(pCorrective, "corrective").disposition, "trusted");
 });
 
-// CLI seam: the selftest table passes (exit 0).
-test("corrective-integrity --selftest: table passes (exit 0)", () => {
-  const { stdout, code } = runCli(["corrective-integrity", "--selftest"]);
-  assert.equal(code, 0, stdout);
-  assert.match(stdout, /RESULT: PASS/);
-});
-
 // CLI seam: default consumer (corrective), real (non-container, no declaration) host →
 // asserted:false / no-declaration / channel-D, exit 0 (report/degrade, never a hard refuse).
 test("corrective-integrity --json: asserted:false / no-declaration / channel-D, exit 0", () => {
@@ -280,4 +277,176 @@ test('a pid-1 boundary omitting delivery scope or spec custody is incomplete', (
     assert.equal(probe.asserted,false,file);
     assert.equal(probe.basis,'dir-mismatch',file);
   }
+});
+
+// --- in-process: the module's former --selftest, one test per case ----------------------------------
+// The former self-test ran over its own run dir, so its fixtures take an xyz prefix: the runDir, reqDirs,
+// wellFormedDecl and narrowDecl above are built on another run dir. Its mkFsq is the one above.
+
+const INTEGRITY_DECL_ENV = "FAFF_INTEGRITY_BOUNDARY";
+const xyzRunDir = path.join("/tmp", "faff-run-xyz");
+const xyzReqDirs = correctiveIntegrityDirs(xyzRunDir, "FAFF-1");
+const xyzWellFormedDecl = `v1:${path.join(xyzRunDir, "corrective")},${path.join(xyzRunDir, "run-ledger.json")},${path.join(xyzRunDir, "FAFF-1")}`;
+const xyzNarrowDecl = `v1:${path.join(xyzRunDir, "corrective")}`; // omits run-ledger.json + the FAFF-1 dir
+const unasserted = { asserted: false, basis: "no-declaration" };
+const asserted = { asserted: true, basis: "asserted" };
+
+// --- probe: honest absence ---
+test("probe: bare env/fsq -> no-declaration", () => {
+  assert.equal(correctiveIntegrityProbe({}, mkFsq(""), []).basis, "no-declaration");
+});
+
+test("probe: pid-1 environ present but no FAFF_INTEGRITY_BOUNDARY key -> no-declaration", () => {
+  assert.equal(correctiveIntegrityProbe({}, mkFsq("HOME=/root"), []).basis, "no-declaration");
+});
+
+test("probe: no declaration + real required dirs -> still unasserted", () => {
+  assert.equal(correctiveIntegrityProbe({}, mkFsq(""), xyzReqDirs).asserted, false);
+});
+
+// --- probe: env-injection (the profile-poison red-team case) ---
+test("probe: declaration ONLY in inherited env (shell-sourced rc file), absent from pid-1 -> env-injection (SECURITY-CRITICAL: never honoured)", () => {
+  assert.equal(correctiveIntegrityProbe({ FAFF_INTEGRITY_BOUNDARY: xyzWellFormedDecl }, mkFsq(""), []).basis, "env-injection");
+});
+
+test("probe: inherited env disagrees with a genuine pid-1 declaration -> env-injection (mismatch is tamper evidence)", () => {
+  assert.equal(correctiveIntegrityProbe({ FAFF_INTEGRITY_BOUNDARY: xyzNarrowDecl }, mkFsq(`X=1\0${INTEGRITY_DECL_ENV}=${xyzWellFormedDecl}`), []).basis, "env-injection");
+});
+
+test("probe: inherited env AGREES with a genuine pid-1 declaration -> not penalised (still asserted when dirs cover)", () => {
+  assert.equal(correctiveIntegrityProbe({ FAFF_INTEGRITY_BOUNDARY: xyzWellFormedDecl }, mkFsq(`X=1\0${INTEGRITY_DECL_ENV}=${xyzWellFormedDecl}`), xyzReqDirs).asserted, true);
+});
+
+// --- probe: malformed ---
+test("probe: pid-1 declaration with no colon -> malformed", () => {
+  assert.equal(correctiveIntegrityProbe({}, mkFsq(`${INTEGRITY_DECL_ENV}=garbage-no-colon`), []).basis, "malformed");
+});
+
+test("probe: pid-1 declaration with empty dir list -> malformed", () => {
+  assert.equal(correctiveIntegrityProbe({}, mkFsq(`${INTEGRITY_DECL_ENV}=v1:`), []).basis, "malformed");
+});
+
+test("probe: pid-1 declaration with empty version -> malformed", () => {
+  assert.equal(correctiveIntegrityProbe({}, mkFsq(`${INTEGRITY_DECL_ENV}=:${xyzRunDir}`), []).basis, "malformed");
+});
+
+// --- probe: dir-mismatch ---
+test("probe: well-formed declaration whose dir set omits required dirs -> dir-mismatch (bypass, not partial pass)", () => {
+  assert.equal(correctiveIntegrityProbe({}, mkFsq(`${INTEGRITY_DECL_ENV}=${xyzNarrowDecl}`), xyzReqDirs).basis, "dir-mismatch");
+});
+
+test("probe: dir set individually omitting the review-verdict.json path -> dir-mismatch", () => {
+  assert.equal(correctiveIntegrityProbe({}, mkFsq(`${INTEGRITY_DECL_ENV}=${xyzNarrowDecl}`), [path.join(xyzRunDir, "FAFF-1", "review-verdict.json")]).basis, "dir-mismatch");
+});
+
+// --- probe: asserted+clean ---
+test("probe: well-formed pid-1 declaration covering the full forge surface -> asserted:true", () => {
+  assert.equal(correctiveIntegrityProbe({}, mkFsq(`${INTEGRITY_DECL_ENV}=${xyzWellFormedDecl}`), xyzReqDirs).asserted, true);
+});
+
+test("probe: well-formed declaration + no required dirs (vacuously covered) -> asserted:true", () => {
+  assert.equal(correctiveIntegrityProbe({}, mkFsq(`${INTEGRITY_DECL_ENV}=${xyzWellFormedDecl}`), []).asserted, true);
+});
+
+// --- probe: a requiredDirs value that is not an array ---
+test("probe: non-array requiredDirs degrades to empty, never a trust shortcut", () => {
+  assert.equal(correctiveIntegrityProbe({}, mkFsq(""), { asserted: true, source: "shared-fs" }).asserted, false);
+});
+
+test("probe: string requiredDirs degrades to empty, never a trust shortcut", () => {
+  assert.equal(correctiveIntegrityProbe({}, mkFsq(""), "trust-me").asserted, false);
+});
+
+// --- gate: the corrective and detection consumers, an unknown consumer, asserted:true ---
+test("gate corrective/unasserted -> channel-D", () => {
+  assert.equal(integrityGate(unasserted, "corrective").disposition, "channel-D");
+});
+
+test("gate detection/unasserted -> reconcile-only", () => {
+  assert.equal(integrityGate(unasserted, "detection").disposition, "reconcile-only");
+});
+
+test("gate unknown consumer -> channel-D (fail-safe)", () => {
+  assert.equal(integrityGate(unasserted, "wat").disposition, "channel-D");
+});
+
+test("gate asserted:true -> trusted (any consumer)", () => {
+  assert.equal(integrityGate(asserted, "corrective").trusted, true);
+  assert.equal(integrityGate(asserted, "corrective").disposition, "trusted");
+});
+
+// --- gate: merge-floor (FAFF-325, the F1 audit fold) ---
+test("gate merge-floor + asserted -> trusted", () => {
+  assert.equal(integrityGate(asserted, "merge-floor").disposition, "trusted");
+});
+
+test("gate merge-floor + no-declaration -> unasserted (level-branch is cmdMergeGate's job)", () => {
+  assert.equal(integrityGate(unasserted, "merge-floor").disposition, "unasserted");
+});
+
+for (const basis of VIOLATION_BASES) {
+  test(`gate merge-floor + ${basis} -> refuse (violation, never level-graded)`, () => {
+    assert.equal(integrityGate({ asserted: false, basis }, "merge-floor").disposition, "refuse");
+  });
+}
+
+// --- correctiveIntegrityDirs ---
+test("correctiveIntegrityDirs(runDir): 2 base entries with no issue", () => {
+  const base = correctiveIntegrityDirs(xyzRunDir);
+  assert.equal(base.length, 2);
+});
+
+test("correctiveIntegrityDirs(runDir): all under runDir", () => {
+  const base = correctiveIntegrityDirs(xyzRunDir);
+  assert.ok(base.every((d) => d === xyzRunDir || d.startsWith(xyzRunDir + path.sep)));
+});
+
+test("correctiveIntegrityDirs(runDir): includes the ledger path", () => {
+  const base = correctiveIntegrityDirs(xyzRunDir);
+  assert.ok(base.includes(path.join(xyzRunDir, "run-ledger.json")));
+});
+
+test("correctiveIntegrityDirs(runDir): includes the corrective-artifact dir", () => {
+  const base = correctiveIntegrityDirs(xyzRunDir);
+  assert.ok(base.includes(path.join(xyzRunDir, "corrective")));
+});
+
+test("correctiveIntegrityDirs(runDir, issue): includes ac-checklist.json", () => {
+  const withIssue = correctiveIntegrityDirs(xyzRunDir, "FAFF-1");
+  assert.ok(withIssue.includes(path.join(xyzRunDir, "FAFF-1", "ac-checklist.json")));
+});
+
+test("correctiveIntegrityDirs(runDir, issue): includes review-verdict.json", () => {
+  const withIssue = correctiveIntegrityDirs(xyzRunDir, "FAFF-1");
+  assert.ok(withIssue.includes(path.join(xyzRunDir, "FAFF-1", "review-verdict.json")));
+});
+
+test("correctiveIntegrityDirs(runDir, issue): includes holdout.json", () => {
+  const withIssue = correctiveIntegrityDirs(xyzRunDir, "FAFF-1");
+  assert.ok(withIssue.includes(path.join(xyzRunDir, "FAFF-1", "holdout.json")));
+});
+
+test("correctiveIntegrityDirs(runDir, issue): includes merge-record.json (FAFF-751)", () => {
+  const withIssue = correctiveIntegrityDirs(xyzRunDir, "FAFF-1");
+  assert.ok(withIssue.includes(path.join(xyzRunDir, "FAFF-1", "merge-record.json")));
+});
+
+test("correctiveIntegrityDirs(runDir, issue): includes post-merge-verification.json (FAFF-751)", () => {
+  const withIssue = correctiveIntegrityDirs(xyzRunDir, "FAFF-1");
+  assert.ok(withIssue.includes(path.join(xyzRunDir, "FAFF-1", "post-merge-verification.json")));
+});
+
+// --- correctiveIntegrityDirs: additive opts.events extension (FAFF-466) ---
+test("correctiveIntegrityDirs(runDir) with no opts stays byte-identical (2 entries)", () => {
+  assert.equal(correctiveIntegrityDirs(xyzRunDir).length, 2);
+});
+
+test("correctiveIntegrityDirs(runDir, null, {events:true}): 3 entries (2 base + events.jsonl)", () => {
+  const withEvents = correctiveIntegrityDirs(xyzRunDir, null, { events: true });
+  assert.equal(withEvents.length, 3);
+});
+
+test("correctiveIntegrityDirs with {events:true} includes events.jsonl", () => {
+  const withEvents = correctiveIntegrityDirs(xyzRunDir, null, { events: true });
+  assert.ok(withEvents.includes(path.join(xyzRunDir, "events.jsonl")));
 });

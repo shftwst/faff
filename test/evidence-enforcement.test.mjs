@@ -559,8 +559,6 @@ test("module wiring: events.js has no top-level evidence require, evidence.js re
   const { REGION_MAP } = require("../plugin/skills/faff/bin/lib/regions.js");
   assert.equal(REGION_MAP["evidence-readiness"], "factory");
   for (const name of ["holdout-record.js", "evidence.js"]) assert.match(readFileSync(path.join(lib, name), "utf8"), /^\/\/ === region:governance/m, `${name} is governance-region`);
-  const r = runCli(["evidence-readiness", "--selftest"]);
-  assert.equal(r.code, 0, r.stderr);
 });
 
 // --- ac_id writer rule (Scenario 4) ------------------------------------------------------------------

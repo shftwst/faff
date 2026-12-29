@@ -156,114 +156,19 @@ function checkPrBody(body, target, options = {}) {
   return { ok: violations.length === 0, violations };
 }
 
-// --- --selftest ---------------------------------------------------------------
-
-const PR_BODY_SANITIZE_CASES = [
-  {
-    name: "target-only prose, no siblings",
-    target: "FAFF-900",
-    input: "See FAFF-900 for details.\n",
-    expect: "See FAFF‑900 for details.\n\nCloses FAFF-900\n",
-  },
-  {
-    name: "repeated target + siblings, target neutralized everywhere but the closing line",
-    target: "FAFF-900",
-    input: "Fixes FAFF-900. Related: FAFF-19 and FAFF-82. Also FAFF-900 again.\n",
-    expect: "Fixes FAFF‑900. Related: FAFF‑19 and FAFF‑82. Also FAFF‑900 again.\n\nCloses FAFF-900\n",
-  },
-  {
-    name: "sibling inside a Markdown link destination is percent-encoded, label text is not",
-    target: "FAFF-900",
-    input: "See [related](https://linear.app/team/issue/OPS-42/slug) for context.\n",
-    expect: "See [related](https://linear.app/team/issue/OPS%2D42/slug) for context.\n\nCloses FAFF-900\n",
-  },
-  {
-    name: "multiple prefixes across prose and fenced code",
-    target: "FAFF-900",
-    input: "Siblings: FAFF-19, OPS-42, APP7-3.\n\n```\ntest FAFF-19 output\n```\n",
-    expect: "Siblings: FAFF‑19, OPS‑42, APP7‑3.\n\n```\ntest FAFF‑19 output\n```\n\nCloses FAFF-900\n",
-  },
-  {
-    name: "idempotent: re-sanitizing an already-sanitized body is a no-op",
-    target: "FAFF-900",
-    // Fed as a two-step case below (see runSanitizeCases).
-    input: "Body with sibling FAFF-19.\n",
-    expect: null, // computed via double-application in the runner
-  },
-];
-
-function runSanitizeCases() {
-  let fail = 0;
-  for (const c of PR_BODY_SANITIZE_CASES) {
-    if (c.expect === null) {
-      const once = sanitizePrBody(c.input, c.target);
-      const twice = sanitizePrBody(once, c.target);
-      const ok = once === twice;
-      if (!ok) fail++;
-      console.log(`${ok ? "ok  " : "FAIL"} ${c.name}`);
-      continue;
-    }
-    let got;
-    try { got = sanitizePrBody(c.input, c.target); }
-    catch (e) { got = `ERROR(${e.message})`; }
-    const ok = got === c.expect;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${c.name}`);
-  }
-  return fail;
-}
-
-const PR_BODY_CHECK_CASES = [
-  { name: "valid: sanitized single-target body", target: "FAFF-900", input: "Prose FAFF‑900.\n\nCloses FAFF-900\n", ok: true },
-  { name: "invalid: missing target", target: "FAFF-900", input: "No target here.\n", ok: false },
-  { name: "invalid: target appears twice", target: "FAFF-900", input: "FAFF-900 and again FAFF-900.\n", ok: false },
-  { name: "invalid: sibling token remains", target: "FAFF-900", input: "Cites FAFF-19.\n\nCloses FAFF-900\n", ok: false },
-  { name: "invalid: no trailing newline", target: "FAFF-900", input: "Prose.\n\nCloses FAFF-900", ok: false },
-  { name: "invalid: closing line not final", target: "FAFF-900", input: "Closes FAFF-900\n\nmore text\n", ok: false },
-];
-
-function runCheckCases() {
-  let fail = 0;
-  for (const c of PR_BODY_CHECK_CASES) {
-    let got;
-    try { got = checkPrBody(c.input, c.target).ok; }
-    catch (e) { got = `ERROR(${e.message})`; }
-    const ok = got === c.ok;
-    if (!ok) fail++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${c.name}`);
-  }
-  return fail;
-}
-
-function prBodySelftest() {
-  let fail = 0;
-  fail += runSanitizeCases();
-  fail += runCheckCases();
-  // Malformed target is refused by both entrypoints.
-  try { sanitizePrBody("x\n", "not-a-target"); console.log("FAIL malformed target accepted by sanitize"); fail++; }
-  catch (e) { console.log(e instanceof PrBodyError ? "ok   malformed target refused by sanitize" : `FAIL wrong error type: ${e}`); if (!(e instanceof PrBodyError)) fail++; }
-  try { checkPrBody("x\n", "not-a-target"); console.log("FAIL malformed target accepted by check"); fail++; }
-  catch (e) { console.log(e instanceof PrBodyError ? "ok   malformed target refused by check" : `FAIL wrong error type: ${e}`); if (!(e instanceof PrBodyError)) fail++; }
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} — no filesystem, tracker, network, or env consulted`);
-  return fail ? 1 : 0;
-}
-
 // --- CLI -----------------------------------------------------------------------
 
 const fs = require("node:fs");
 const { parseArgs, usageError } = require("./argv");
 
-const PR_BODY_SPEC = { flags: { "--target": { arity: 1 }, "--selftest": { arity: 0 } } };
-const PR_BODY_USAGE = "usage: faff pr-body sanitize|check --target <TARGET-ID> [--selftest]  (body on stdin)";
+const PR_BODY_SPEC = { flags: { "--target": { arity: 1 } } };
+const PR_BODY_USAGE = "usage: faff pr-body sanitize|check --target <TARGET-ID>  (body on stdin)";
 
 function readStdin() {
   return fs.readFileSync(0, "utf8");
 }
 
 function cmdPrBody(args) {
-  if (args.includes("--selftest")) return prBodySelftest();
-
   const [mode, ...rest] = args;
   if (mode !== "sanitize" && mode !== "check") {
     return usageError([{ code: "bad-mode", detail: `unknown mode '${mode}', want sanitize|check` }], PR_BODY_USAGE);
@@ -298,9 +203,4 @@ module.exports = {
   sanitizePrBody,
   checkPrBody,
   cmdPrBody,
-  prBodySelftest,
-  runSanitizeCases,
-  runCheckCases,
-  PR_BODY_SANITIZE_CASES,
-  PR_BODY_CHECK_CASES,
 };

@@ -603,7 +603,7 @@ function cmdGraftAdmit(args: string[]): number {
       if (check) {
         out.capture_check = check;
         const missing = check === "approval-line-absent" ? "approval line" : "readiness block";
-        out.warnings.push(`The capture differs from confirmed prep only by a missing ${missing}. Check the selected live spec before claiming. If the capture matches, keep it. Otherwise recopy that live spec verbatim and repeat admission. Never infer approval.`);
+        out.warnings.push(`The capture differs from confirmed prep only by a missing ${missing}. Check the selected live spec before claiming. If the capture matches, keep it. Otherwise recopy that live spec verbatim, including any approval it contains, then repeat admission. Never infer approval.`);
       }
     }
     if (record && runArg && run && out.disposition === "proceed" && facts.status !== "in-review") {

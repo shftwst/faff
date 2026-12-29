@@ -1431,7 +1431,7 @@ function readJudgeFile(issueDir, name) {
 
 // judgeOverturns(issueDir, secrets) -> { overturned: Map<finding id, { caseId, rationale }> } | { refused }.
 // The findings the build judge overturned: each case in admit-result.json's `resolved` list, matched to a
-// finding through the judge ledger's finding_id. The ruling's rationale is redacted with the secrets given.
+// finding through the judge ledger's finding_id. Only a case whose ruling is present with outcome OVERTURN counts. The ruling's rationale is redacted with the secrets given.
 function judgeOverturns(issueDir, secrets) {
   const admitted = readJudgeFile(issueDir, "admit-result.json");
   const resolved = isObject(admitted) && Array.isArray(admitted.resolved) ? admitted.resolved.filter((cid) => typeof cid === "string" && CASE_ID_RE.test(cid)) : [];
@@ -1443,8 +1443,8 @@ function judgeOverturns(issueDir, secrets) {
     const entry = ledger.entries[caseId];
     if (!isObject(entry) || typeof entry.finding_id !== "string") continue;
     const ruling = isObject(entry.ruling) ? entry.ruling : readJudgeFile(issueDir, `ruling-${caseId}.json`);
-    if (isObject(ruling) && typeof ruling.outcome === "string" && ruling.outcome !== "OVERTURN") continue;
-    const rationale = isObject(ruling) && typeof ruling.rationale === "string" && ruling.rationale.trim() !== "" ? redactKnownSecrets(ruling.rationale, secrets) : null;
+    if (!isObject(ruling) || ruling.outcome !== "OVERTURN") continue;
+    const rationale = typeof ruling.rationale === "string" && ruling.rationale.trim() !== "" ? redactKnownSecrets(ruling.rationale, secrets) : null;
     overturned.set(entry.finding_id, { caseId, rationale });
   }
   return { overturned };

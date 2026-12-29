@@ -917,8 +917,8 @@ test("publication preserves a verified judge admission and refuses a missing dec
   const judge = join(f.issueDir, "build-review", "judge");
   mkdirSync(judge, { recursive: true });
   const proof = join(judge, "admit-result.json");
-  // The judge resolved the case, so its OVERTURN settles the finding; otherwise the writer refuses the open one.
-  writeFileSync(join(judge, "ledger.json"), JSON.stringify({ entries: { "f-01": { finding_id: "a.js::leaks fd" } } }));
+  // The judge resolved the case with an OVERTURN ruling, which settles the finding; otherwise the writer refuses the open one.
+  writeFileSync(join(judge, "ledger.json"), JSON.stringify({ entries: { "f-01": { finding_id: "a.js::leaks fd", ruling: { outcome: "OVERTURN" } } } }));
   writeFileSync(proof, JSON.stringify({ admit: true, resolved: ["f-01"] }));
   assert.equal(f.write(["--judge-admitted"]).code, 0);
   assert.equal(publish(), "pass");

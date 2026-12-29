@@ -245,6 +245,20 @@ test("an OVERTURN with no rationale stores a null refutation, and a finding no r
   assert.equal(g.verdict().findings[0].refutation, null);
 });
 
+for (const [label, ruling] of [["has no ruling at all", undefined], ["has a ruling with no string outcome", { finding_id: "a.js::leaks fd", rationale: "the fd is closed in finally" }]]) {
+  test(`a resolved judge case that ${label} overturns nothing, so --judge-admitted keeps the finding open and refuses the pass`, (t) => {
+    const f = fixture(t);
+    assert.equal(f.record({ signal: "needs-human", findings: [{ ...CRITICAL, disposition: "open" }] }).code, 0);
+    const { ledger, admit } = overturned();
+    ledger.entries["f-01"].ruling = ruling;
+    judgeFiles(f, { ledger, admit });
+    const refused = f.write(["--judge-admitted"]);
+    assert.equal(refused.code, 1, refused.stderr);
+    assert.match(refused.stderr, /refused: unsettled finding a\.js::leaks fd /);
+    assert.ok(!existsSync(f.verdictPath), "no pass is written");
+  });
+}
+
 test("--judge-admitted refuses without the judge's ledger when a case was resolved, and writes the pass when none was", (t) => {
   const f = fixture(t);
   assert.equal(f.record({ signal: "needs-human", findings: [{ ...MINOR, disposition: "fixed" }] }).code, 0);

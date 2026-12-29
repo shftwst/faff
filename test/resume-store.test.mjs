@@ -10,6 +10,7 @@ import { runCli } from "./helpers/run-cli.mjs";
 
 const require = createRequire(import.meta.url);
 const rs = require("../plugin/skills/faff/bin/lib/resume-store.js");
+const { nextRoundNumber } = require("../plugin/skills/faff/bin/lib/spec-review-window.js");
 
 const ISSUE = "FAFF-9";
 
@@ -506,7 +507,91 @@ test("a dialogue-stage record restores without a judge ledger", () => withTmp((t
   assert.equal(ok(runCli(restoreArgs(b, store))).dialogue.stage, "dialogue");
 }));
 
-test("resume-store --selftest passes", () => {
-  const r = runCli(["resume-store", "--selftest"]);
-  assert.equal(r.code, 0, r.stdout + r.stderr);
-});
+// Copies keep mode and mtime on this Node, and a lock taken over mid-stash is busy. Every test below
+// builds a run dir with two build-review rounds, a 0600 judge ledger stamped in the past and a
+// symlink that a stash must skip.
+const past = new Date("2026-01-02T03:04:05Z");
+
+function lstatOrNull(p) {
+  try { return fs.lstatSync(p); } catch (e) { if (e.code === "ENOENT") return null; throw e; }
+}
+
+function ledgerRun(tmp) {
+  const runDir = join(tmp, "run");
+  const storeRoot = join(tmp, "store");
+  const issueDir = join(runDir, "FAFF-9");
+  fs.mkdirSync(join(issueDir, "build-review", "judge"), { recursive: true });
+  fs.writeFileSync(join(issueDir, "build-progress.json"), "{}");
+  fs.writeFileSync(join(issueDir, "build-review", "round-1.json"), "{}");
+  fs.writeFileSync(join(issueDir, "build-review", "round-2.json"), "{}");
+  const ledger = join(issueDir, "build-review", "judge", "ledger.json");
+  fs.writeFileSync(ledger, "{}", { mode: 0o600 });
+  fs.chmodSync(ledger, 0o600);
+  fs.utimesSync(ledger, past, past);
+  fs.symlinkSync("/etc/hostname", join(issueDir, "linked.json"));
+  const base = { runDir, issue: "FAFF-9", cause: "build-review-dialogue", fixRoundsUsed: 1, rebuttalRoundsUsed: 0, storeRoot };
+  return { base, storeRoot };
+}
+
+// ledgerRun with the store root already made and empty. Stash has to publish into an existing root
+// as well as create one.
+function ledgerRunWithEmptyStore(tmp) {
+  const run = ledgerRun(tmp);
+  fs.mkdirSync(run.storeRoot);
+  return run;
+}
+
+// The run dir above, stashed and then restored into a fresh run dir.
+function restoredRun(tmp) {
+  const { base, storeRoot } = ledgerRunWithEmptyStore(tmp);
+  rs.stash(base);
+  const fresh = join(tmp, "fresh");
+  const back = rs.restore({ runDir: fresh, issue: "FAFF-9", storeRoot });
+  const restored = lstatOrNull(join(fresh, "FAFF-9", "build-review", "judge", "ledger.json"));
+  return { fresh, back, restored };
+}
+
+test("a lock taken over before publish exits 4 and publishes nothing", () => withTmp((tmp) => {
+  const { base, storeRoot } = ledgerRun(tmp);
+  const taken = rs.stash({ ...base, beforePublish: (lock) => fs.writeFileSync(join(lock.stage, ".lock"), "someone-else") });
+  assert.equal(taken.code, rs.EXIT.busy);
+  assert.ok(!lstatOrNull(join(storeRoot, "FAFF-9")));
+}));
+
+test("dialogue stash writes next_round 3 and hold_count 1", () => withTmp((tmp) => {
+  const first = rs.stash(ledgerRunWithEmptyStore(tmp).base);
+  assert.equal(first.code, rs.EXIT.ok);
+  assert.equal(first.record.dialogue.next_round, 3);
+  assert.equal(first.record.dialogue.hold_count, 1);
+}));
+
+test("symlinks are skipped", () => withTmp((tmp) => {
+  const first = rs.stash(ledgerRunWithEmptyStore(tmp).base);
+  assert.ok(!first.record.carried.includes("linked.json"));
+}));
+
+test("a stash that finds the judge ledger records stage judge", () => withTmp((tmp) => {
+  const first = rs.stash(ledgerRunWithEmptyStore(tmp).base);
+  assert.equal(first.record.dialogue.stage, "judge");
+}));
+
+test("restore exits 0", () => withTmp((tmp) => {
+  assert.equal(restoredRun(tmp).back.code, rs.EXIT.ok);
+}));
+
+test("a 0600 judge file stays 0600", () => withTmp((tmp) => {
+  const { restored } = restoredRun(tmp);
+  assert.ok(restored);
+  assert.equal(restored.mode & 0o777, 0o600);
+}));
+
+test("mtime survives stash and restore", () => withTmp((tmp) => {
+  const { restored } = restoredRun(tmp);
+  assert.ok(restored);
+  assert.ok(Math.abs(restored.mtimeMs - past.getTime()) < 1);
+}));
+
+test("restored build-review numbers on at round 3", () => withTmp((tmp) => {
+  const { fresh } = restoredRun(tmp);
+  assert.equal(nextRoundNumber(join(fresh, "FAFF-9", "build-review")), 3);
+}));

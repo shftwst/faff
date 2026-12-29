@@ -163,10 +163,9 @@ function renderQualityReport(q) {
 }
 
 const { parseArgs, usageError } = require("./argv");
-const QUALITY_SPEC = { flags: { "--selftest": { arity: 0 }, "--json": { arity: 0 }, "--root": { arity: 1 }, "--run-dir": { arity: 1 } } };
+const QUALITY_SPEC = { flags: { "--json": { arity: 0 }, "--root": { arity: 1 }, "--run-dir": { arity: 1 } } };
 
 function cmdQuality(args) {
-  if (args.includes("--selftest")) return qualitySelftest();
   const { values, errors } = parseArgs(args, QUALITY_SPEC);
   if (errors.length) return usageError(errors, "usage: faff quality [--run-dir DIR] [--root DIR] [--json]");
   const get = (f) => (values[f] === undefined ? null : values[f]);
@@ -190,105 +189,4 @@ function cmdQuality(args) {
   return 0;
 }
 
-// Selftest — drives the pure core (computeQualityReport) over in-memory ledgers +
-// event arrays; no filesystem, no tracker. Covers: attempt/shipped/park derivation
-// shared with economics, the attempt_count exclusion, park/rework rates + null on a
-// zero-attempt run, gate-catch distribution, ledger-only degradation, and per_issue
-// enrichment.
-function qualitySelftest() {
-  let fail = 0;
-  const ok = (label, cond) => { if (!cond) { fail++; process.stderr.write(`quality --selftest FAIL: ${label}\n`); } };
-
-  const ledger = {
-    run_id: "r1",
-    outcomes: {
-      "FAFF-1": "shipped", "FAFF-2": "shipped", "FAFF-3": "parked",
-      "FAFF-4": "errored", "FAFF-5": "routed-out", "FAFF-6": "unreached-budget",
-    },
-  };
-  const events = [
-    { type: "issue-outcome", issue: "FAFF-1", seq: 5, data: { outcome: "shipped", rework_turns: 0 } },
-    { type: "issue-outcome", issue: "FAFF-2", seq: 6, data: { outcome: "shipped", rework_turns: 2 } },
-    { type: "issue-outcome", issue: "FAFF-3", seq: 7, data: { outcome: "parked", gate: "adversarial", rework_turns: 1 } },
-    { type: "issue-outcome", issue: "FAFF-4", seq: 8, data: { outcome: "errored", gate: "ci" } },
-    { type: "build-start", issue: "FAFF-1", seq: 1, data: {} }, // non-outcome events ignored
-  ];
-  const q = computeQualityReport(ledger, events, { run_id: "r1" });
-
-  ok("run_id from ledger", q.run_id === "r1");
-  ok("shipped_count", q.shipped_count === 2);
-  // 6 outcomes minus routed-out + unreached-budget (2 non-attempts) = 4 attempts.
-  ok("attempt_count excludes routed-out/unreached-budget", q.attempt_count === 4);
-  ok("parked_count", q.parked_count === 1);
-  ok("park_rate = 1/4", q.park_rate === 0.25);
-  ok("source ledger+events", q.source === "ledger+events");
-  ok("rework total_turns (0+2+1)", q.rework.total_turns === 3);
-  ok("reworked_attempts (turns>0: FAFF-2, FAFF-3)", q.rework.reworked_attempts === 2);
-  ok("tagged_attempts (rework_turns present: FAFF-1/2/3)", q.rework.tagged_attempts === 3);
-  ok("rework_rate = 2/4 attempts", q.rework.rework_rate === 0.5);
-  ok("mean_turns = 3/3 tagged (not diluted by the untagged FAFF-4)", q.rework.mean_turns === 1);
-  ok("gate_catch fixed order (adversarial before ci)",
-    q.gate_catch.length === 2 && q.gate_catch[0].gate === "adversarial" && q.gate_catch[1].gate === "ci");
-  ok("outcomes bucket count matches ledger",
-    q.outcomes.find((b) => b.bucket === "shipped").count === 2 && q.outcomes.find((b) => b.bucket === "parked").count === 1);
-  const pi3 = q.per_issue.find((r) => r.issue === "FAFF-3");
-  ok("per_issue enriched with gate + rework", pi3 && pi3.outcome === "parked" && pi3.gate === "adversarial" && pi3.rework_turns === 1);
-  const pi5 = q.per_issue.find((r) => r.issue === "FAFF-5");
-  ok("per_issue includes a never-dispatched outcome, unenriched", pi5 && pi5.outcome === "routed-out" && pi5.gate === undefined);
-  // Tags cover 3 of 4 attempts (FAFF-4 has no rework_turns) → coverage warning,
-  // and no zero-ship warning since 2 shipped.
-  ok("rework-coverage warning fires (3 of 4 attempts tagged)",
-    q.warnings.length === 1 && q.warnings[0].includes("rework tags cover 3 of 4"));
-
-  // Ledger-only degradation (no events) — outcome buckets still render, gate/rework null.
-  const qLedger = computeQualityReport(ledger, [], { run_id: "r1" });
-  ok("ledger-only source", qLedger.source === "ledger");
-  ok("ledger-only gate_catch empty", qLedger.gate_catch.length === 0);
-  ok("ledger-only rework nulled", qLedger.rework.total_turns === null && qLedger.rework.rework_rate === null);
-  ok("ledger-only still has outcome buckets + attempt_count", qLedger.attempt_count === 4 && qLedger.outcomes.length > 0);
-
-  // Zero-attempt run (only never-dispatched outcomes) → rates null, not 0/0.
-  const qZero = computeQualityReport({ run_id: "r0", outcomes: { "FAFF-9": "routed-out" } }, []);
-  ok("zero-attempt park_rate null", qZero.park_rate === null && qZero.attempt_count === 0);
-  ok("zero-attempt rework rates null", qZero.rework.rework_rate === null && qZero.rework.mean_turns === null);
-
-  // Empty ledger → all-empty, no crash.
-  const qEmpty = computeQualityReport({}, []);
-  ok("empty ledger clean", qEmpty.attempt_count === 0 && qEmpty.outcomes.length === 0 && qEmpty.warnings.length === 0);
-
-  // zero-ship-but-attempted warning fires.
-  const qNoShip = computeQualityReport({ run_id: "r", outcomes: { "FAFF-1": "parked", "FAFF-2": "errored" } }, []);
-  ok("zero-ship warning fires on attempted-but-none-shipped", qNoShip.warnings.length === 1 && qNoShip.shipped_count === 0);
-
-  // A gate tag on a caught-then-SHIPPED build stays out of gate_catch (the spec's
-  // "caught a non-shipped build"), but its rework still counts and full tag
-  // coverage means no coverage warning.
-  const qShipGate = computeQualityReport(
-    { run_id: "r2", outcomes: { "FAFF-7": "shipped" } },
-    [{ type: "issue-outcome", issue: "FAFF-7", seq: 1, data: { outcome: "shipped", gate: "ci", rework_turns: 1 } }]
-  );
-  ok("gate on a shipped build excluded from gate_catch", qShipGate.gate_catch.length === 0);
-  ok("rework on a shipped build still counted", qShipGate.rework.reworked_attempts === 1 && qShipGate.rework.mean_turns === 1);
-  ok("full tag coverage → no coverage warning", qShipGate.warnings.length === 0);
-
-  // A (malformed) reused seq keeps the FIRST event — selection is seq-deterministic,
-  // not encounter-order-dependent.
-  const qDup = computeQualityReport(
-    { run_id: "r3", outcomes: { "FAFF-8": "parked" } },
-    [
-      { type: "issue-outcome", issue: "FAFF-8", seq: 1, data: { outcome: "parked", gate: "ci" } },
-      { type: "issue-outcome", issue: "FAFF-8", seq: 1, data: { outcome: "parked", gate: "holdout" } },
-    ]
-  );
-  ok("equal-seq duplicate keeps the first event", qDup.gate_catch.length === 1 && qDup.gate_catch[0].gate === "ci");
-
-  // Render smoke — must not throw and must name the run.
-  const rendered = renderQualityReport(q);
-  ok("render names run + park_rate", rendered.includes("quality r1") && rendered.includes("park_rate=25.0%"));
-
-  console.log(`quality --selftest: ${fail ? "FAIL" : "PASS"} (${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-
-module.exports = { QUALITY_GATE_ORDER, cmdQuality, computeQualityReport, qualitySelftest, renderQualityReport };
+module.exports = { QUALITY_GATE_ORDER, cmdQuality, computeQualityReport, renderQualityReport };

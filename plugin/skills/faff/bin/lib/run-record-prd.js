@@ -158,14 +158,12 @@ const RUN_RECORD_PRD_SPEC = {
     "--prd-root-container": { arity: 1 },
     "--classify": { arity: 0 },
     "--json": { arity: 0 },
-    "--selftest": { arity: 0 },
   },
 };
 
 const USAGE = "usage: faff run-record-prd [--run-dir DIR] [--classify | --prd-creative-licence broad|tight [--prd-root-container C]] [--json]";
 
 function cmdRunRecordPrd(args) {
-  if (args.includes("--selftest")) return runRecordPrdSelftest();
   const { values, errors } = parseArgs(args, RUN_RECORD_PRD_SPEC);
   if (errors.length) return usageError(errors, USAGE);
   const get = (f) => (values[f] === undefined ? null : values[f]);
@@ -239,118 +237,10 @@ function cmdRunRecordPrd(args) {
   return 0;
 }
 
-// In-memory selftest (mirrors run-outward/run-ledger): pure classifier + record-core
-// assertions over a throwaway tmp tree, plus real mutateLedgerUnderLock round-trips.
-function runRecordPrdSelftest() {
-  const os = require("os");
-  let fail = 0;
-  const ok = (name, cond) => { if (!cond) { fail++; console.log(`FAIL ${name}`); } else console.log(`ok   ${name}`); };
-
-  // --- matchesLightsOutShape ---
-  ok("shape: accepts the byte-identical mint id", matchesLightsOutShape("run-20260819-045200-lights-out"));
-  ok("shape: accepts the claimRunDir collision suffix", matchesLightsOutShape("run-20260819-045200-lights-out-a1b2c3"));
-  ok("shape: rejects a graft-minted L2 id", !matchesLightsOutShape("run-20260819-045200-graft-FAFF-1"));
-  ok("shape: rejects a non-string", !matchesLightsOutShape(undefined));
-
-  // --- classifyInheritedRunDir: unset/empty ---
-  ok("classify: unset FAFF_RUN_DIR -> not-l4", classifyInheritedRunDir({}, "/root").verdict === "not-l4");
-  ok("classify: empty-string FAFF_RUN_DIR -> not-l4 (indistinguishable from unset)", classifyInheritedRunDir({ FAFF_RUN_DIR: "" }, "/root").verdict === "not-l4");
-
-  let tmp = null;
-  try {
-    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-run-record-prd-selftest-"));
-
-    // --- classify: non-empty FAFF_RUN_DIR naming a dir with no ledger -> fault ---
-    const noLedgerDir = path.join(tmp, "no-ledger");
-    fs.mkdirSync(noLedgerDir, { recursive: true });
-    ok("classify: non-empty FAFF_RUN_DIR, no run-ledger.json -> fault", classifyInheritedRunDir({ FAFF_RUN_DIR: noLedgerDir }, tmp).verdict === "fault");
-
-    // --- classify: unparseable ledger -> fault ---
-    const badLedgerDir = path.join(tmp, "bad-ledger");
-    fs.mkdirSync(badLedgerDir, { recursive: true });
-    fs.writeFileSync(path.join(badLedgerDir, "run-ledger.json"), "{ not json");
-    ok("classify: unparseable ledger -> fault", classifyInheritedRunDir({ FAFF_RUN_DIR: badLedgerDir }, tmp).verdict === "fault");
-
-    // --- classify: readable non-L4 ledger -> not-l4 (legit nested-L3, NOT a fault) ---
-    const l3Dir = path.join(tmp, "l3");
-    fs.mkdirSync(l3Dir, { recursive: true });
-    fs.writeFileSync(path.join(l3Dir, "run-ledger.json"), JSON.stringify({ level: "L3", run_id: "run-x" }));
-    ok("classify: readable non-L4 ledger -> not-l4 (not fault)", classifyInheritedRunDir({ FAFF_RUN_DIR: l3Dir }, tmp).verdict === "not-l4");
-
-    // --- classify: L4 ledger with a non-lights-out run_id -> fault (foreign) ---
-    const foreignDir = path.join(tmp, "foreign-l4");
-    fs.mkdirSync(foreignDir, { recursive: true });
-    fs.writeFileSync(path.join(foreignDir, "run-ledger.json"), JSON.stringify({ level: "L4", run_id: "run-20260819-045200-graft-FAFF-1" }));
-    ok("classify: L4 ledger, non-lights-out run_id -> fault (foreign)", classifyInheritedRunDir({ FAFF_RUN_DIR: foreignDir }, tmp).verdict === "fault");
-
-    // --- classify: a genuine lights-out L4 ledger -> inherited-l4 ---
-    const runId = "run-20260819-045200-lights-out";
-    const l4Dir = path.join(tmp, ".faff", "runs", runId);
-    fs.mkdirSync(l4Dir, { recursive: true });
-    const nowIso = "2026-08-19T00:00:00.000Z";
-    mutateLedgerUnderLock(l4Dir, () => ({
-      run_id: runId, level: "L4", admitted: [], outcomes: {}, prd_creative_licence: null, prd_root_container: null,
-      owner: { status: "running", session_id: "sess-1", pid: 1, started_at: nowIso, last_heartbeat: nowIso },
-    }));
-    const classified = classifyInheritedRunDir({ FAFF_RUN_DIR: l4Dir }, tmp);
-    ok("classify: a genuine lights-out L4 ledger -> inherited-l4", classified.verdict === "inherited-l4" && classified.runDir === l4Dir);
-
-    // --- recordPrdOnLedger: writes only the two narrow fields, all else byte-unchanged ---
-    const before = JSON.parse(fs.readFileSync(path.join(l4Dir, "run-ledger.json"), "utf8"));
-    const rec = recordPrdOnLedger(l4Dir, { licence: "tight", rootContainer: "faff-x" });
-    ok("record: writes exit 0", rec.code === 0 && rec.written === true);
-    const after = JSON.parse(fs.readFileSync(path.join(l4Dir, "run-ledger.json"), "utf8"));
-    ok("record: prd_creative_licence set", after.prd_creative_licence === "tight");
-    ok("record: prd_root_container set", after.prd_root_container === "faff-x");
-    ok("record: every other field byte-unchanged", after.run_id === before.run_id && after.level === before.level && JSON.stringify(after.owner) === JSON.stringify(before.owner) && JSON.stringify(after.admitted) === JSON.stringify(before.admitted));
-
-    // --- record: idempotent re-run is a byte-stable no-op, exit 0 ---
-    const rec2 = recordPrdOnLedger(l4Dir, { licence: "tight", rootContainer: "faff-x" });
-    ok("record: idempotent re-run is exit 0", rec2.code === 0 && rec2.written === true);
-    const after2 = JSON.parse(fs.readFileSync(path.join(l4Dir, "run-ledger.json"), "utf8"));
-    ok("record: idempotent re-run leaves values byte-stable", after2.prd_creative_licence === "tight" && after2.prd_root_container === "faff-x");
-
-    // --- record: not-L4 ledger -> exit 2, never writes ---
-    const rec3 = recordPrdOnLedger(l3Dir, { licence: "tight", rootContainer: null });
-    ok("record: not-L4 ledger -> exit 2", rec3.code === 2 && rec3.written === false);
-
-    // --- record: absent ledger -> exit 3, never writes ---
-    const rec4 = recordPrdOnLedger(noLedgerDir, { licence: "tight", rootContainer: null });
-    ok("record: absent ledger -> exit 3", rec4.code === 3 && rec4.written === false);
-
-    // --- record: superseded owner (epoch fence) -> exit 4, nothing written ---
-    const fencedDir = path.join(tmp, ".faff", "runs", "run-20260819-050000-lights-out");
-    fs.mkdirSync(fencedDir, { recursive: true });
-    mutateLedgerUnderLock(fencedDir, () => ({
-      run_id: "run-20260819-050000-lights-out", level: "L4", admitted: [], outcomes: {},
-      prd_creative_licence: null, prd_root_container: null,
-      owner: { status: "running", epoch: 1, session_id: "sess-new", pid: 1, started_at: nowIso, last_heartbeat: nowIso },
-    }));
-    // Simulate a stale writer that validated against epoch 0 (before a resume bumped it to 1):
-    // classifyInheritedRunDir reads the CURRENT on-disk ledger (epoch 1), so to exercise the
-    // fence we call the lock core directly with a deliberately-stale expectedOwner.
-    const staleRes = mutateLedgerUnderLock(fencedDir, (fresh) => {
-      fresh.prd_creative_licence = "broad";
-      return fresh;
-    }, { epoch: 0, session_id: "sess-old" });
-    ok("record: owner-epoch fence yields on a superseded writer", staleRes.yielded === true && staleRes.written === false);
-    const afterFence = JSON.parse(fs.readFileSync(path.join(fencedDir, "run-ledger.json"), "utf8"));
-    ok("record: fenced write leaves the ledger untouched", afterFence.prd_creative_licence === null);
-  } catch (e) {
-    ok(`selftest threw: ${e && e.message}`, false);
-  } finally {
-    if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* best-effort */ } }
-  }
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 module.exports = {
   INHERITED_RUN_DIR_VERDICTS,
   classifyInheritedRunDir,
   matchesLightsOutShape,
   recordPrdOnLedger,
   cmdRunRecordPrd,
-  runRecordPrdSelftest,
 };

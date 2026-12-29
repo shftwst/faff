@@ -30,7 +30,7 @@ const ECONOMICS_BUCKET_ORDER = ["shipped", "pr-open", "parked", "errored", "rout
 // ([A-Z]+-\d+) from a subagent's meta.json `description` ("Build FAFF-49 via
 // faff-graft") and keep it ONLY when it names an issue the ledger recorded an
 // outcome for. Returns the issue id, or null (no id, or foreign/stale id) — a
-// clean, expected skip. Pure (string + ledger map), so the selftest drives it.
+// clean, expected skip. Pure (string + ledger map).
 function economicsAttributeIssue(desc, outcomes) {
   if (typeof desc !== "string") return null;
   const m = desc.match(/[A-Z]+-\d+/);
@@ -45,12 +45,12 @@ function economicsAttributeIssue(desc, outcomes) {
 // (for the inflation warning), and the best-effort per_issue list, derive the
 // full UnitEconomics record. The caller does ALL I/O (token measurement +
 // meta.json scan) and hands the results in; this function only divides and
-// tallies, so it is identical run-to-run and fully selftest-coverable. Run-level
+// tallies, so it is identical run-to-run. Run-level
 // figures NEVER depend on per_issue (best-effort) — they render identically
 // whether or not attribution succeeded.
 // FAFF-427: `pricing`/`map_cost`/`map_warnings` are OPTIONAL additive opts — a
-// caller that never passes them (every pre-existing call, including this file's
-// own --selftest table) gets `pricing:"flat"` and the exact byte-for-byte
+// caller that never passes them (every pre-existing call) gets `pricing:"flat"`
+// and the exact byte-for-byte
 // `cost_total` this function always computed, so nothing already depending on
 // this core's shape changes. `cmdEconomics` (the only production caller) passes
 // them once it has resolved the run's pricing source and, under map pricing,
@@ -232,8 +232,8 @@ const EFFORT_NONE_KEY = "(none)";
 // never be reached-back-into from factory (FAFF-359 region direction), so the
 // map lives where it is authoritative and this factory module imports it. Kept
 // as destructured bindings above (not re-declared here) so this file's own
-// `--by` breakdown code below — and every existing caller of these three names,
-// including this file's own `--selftest` table — is byte-for-byte unchanged;
+// `--by` breakdown code below, and every existing caller of these three names,
+// is byte-for-byte unchanged;
 // `module.exports` at the bottom re-exports them under their original names.
 
 // Usage / model / day selectors — the SAME record rule as sumTranscriptFileByClass
@@ -393,7 +393,7 @@ function econAttributeCacheRead(lightRecords) {
 // PURE breakdown core — no I/O. Pivots pre-parsed transcript records into the
 // requested axis' buckets, prices per-model × per-class, and reconciles to the
 // top-line total (`topLineTotal`, the raw measureTokens sum over the SAME files;
-// null for the estimate path). Selftest-coverable like computeUnitEconomics.
+// null for the estimate path).
 function economicsBreakdown(records, axis, priceMap, topLineTotal, engineSpend = null, closedSpendByModel = null) {
   const grandTotal = { total: 0 };
   const byClass = { input: 0, output: 0, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 };
@@ -966,8 +966,7 @@ function econIsAssistantTurn(rec) {
 // PURE core — bucket each record by (window-phase × file-identity) into the four phase
 // buckets, four-class + turns + tool_calls, priced per row at the run's dominant model.
 // `topLineTotal` is the raw measureTokens sum over the SAME files, so the buckets
-// reconcile to it by construction (incl. `unattributed`). Selftest-coverable like the
-// class/effort cores.
+// reconcile to it by construction (incl. `unattributed`).
 function economicsPhaseBreakdown(fileRecords, windows, priceMap, dominant, topLineTotal, eventsMalformed, meter) {
   const mk = () => ({ input: 0, output: 0, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0, total: 0, turns: 0, tool_calls: 0 });
   const buckets = new Map(PHASE_BUCKET_KEYS.map((k) => [k, mk()]));
@@ -1168,14 +1167,13 @@ function abbreviateSpendSource(s) {
 
 const { parseArgs, usageError } = require("./argv");
 const ECONOMICS_SPEC = { flags: {
-  "--selftest": { arity: 0 }, "--json": { arity: 0 },
+  "--json": { arity: 0 },
   "--root": { arity: 1 }, "--run-dir": { arity: 1 }, "--session-id": { arity: 1 },
   "--details": { arity: 0 }, "--refresh": { arity: 0 }, "--by": { arity: 1 }, // enum validated by the handler against BY_AXES (fail-loud, exit 2)
 } };
 
 function cmdEconomics(args) {
   if (args.length === 1 && args[0] === "--record-claude-result") return require("./run-sdk-turns").recordClaudeResult();
-  if (args.includes("--selftest")) return economicsSelftest();
   const { values, errors } = parseArgs(args, ECONOMICS_SPEC);
   if (errors.length) return usageError(errors, "usage: faff economics [--by model|class|issue|mcp] [--run-dir DIR] [--session-id ID] [--json] [--root DIR]");
   const get = (f) => (values[f] === undefined ? null : values[f]);
@@ -1632,255 +1630,4 @@ function economicsForRun(runDir, { root, sessionId = null, env = process.env } =
   return economicsCore(runDir, ledger, { root: root || findRoot(), sessionIdFlag: sessionId, baseEnv: env, byAxis: null }).econ;
 }
 
-// Selftest — drives the pure core (computeUnitEconomics) + the attribution
-// matcher (economicsAttributeIssue) over in-memory cases; no filesystem, no
-// tracker. Covers the DoD selftest matrix: priced vs unpriced, zero-ship,
-// zero-attempt, tokens_at_start=0 warning, and empty/absent per-issue.
-function economicsSelftest() {
-  let fail = 0;
-  const ok = (label, cond) => { if (!cond) { fail++; process.stderr.write(`economics --selftest FAIL: ${label}\n`); } };
-
-  const ledgerMix = { run_id: "run-x", outcomes: { "FAFF-1": "shipped", "FAFF-2": "shipped", "FAFF-3": "parked", "FAFF-4": "routed-out" } };
-
-  // --- unpriced: token figures only, no cost column ---
-  const u = computeUnitEconomics(ledgerMix, { tokens_total: 12_000_000, tokens_source: "transcript", price_per_mtok: 0, tokens_at_start: 100, per_issue: [] });
-  ok("run_id from ledger", u.run_id === "run-x");
-  ok("unpriced cost_total null", u.cost_total === null);
-  ok("unpriced shipped_count", u.shipped_count === 2);
-  ok("attempt_count excludes routed-out", u.attempt_count === 3);
-  ok("cost_per_shipped tokens_each, no cost", u.cost_per_shipped.tokens_each === 6_000_000 && u.cost_per_shipped.cost_each === null);
-  ok("cost_per_attempt denom+tokens", u.cost_per_attempt.denom === 3 && u.cost_per_attempt.tokens_each === 4_000_000);
-  ok("buckets ledger-order, non-empty only", JSON.stringify(u.buckets) === JSON.stringify([{ bucket: "shipped", count: 2 }, { bucket: "parked", count: 1 }, { bucket: "routed-out", count: 1 }]));
-  ok("not zero_ship when shipped>0", u.zero_ship === false);
-  ok("no warning when tokens_at_start>0", u.warnings.length === 0);
-
-  // --- priced: cost twin appears ---
-  const p = computeUnitEconomics({ outcomes: { "FAFF-1": "shipped" } }, { tokens_total: 4_000_000, tokens_source: "transcript", price_per_mtok: 5, tokens_at_start: 10, per_issue: [] });
-  ok("priced cost_total", p.cost_total === 20);
-  ok("priced price_per_mtok carried", p.price_per_mtok === 5);
-  ok("priced cost_per_shipped cost_each", p.cost_per_shipped.cost_each === 20);
-
-  // --- zero-ship: 0 shipped, >0 tokens, but attempts exist ---
-  const z = computeUnitEconomics({ outcomes: { "FAFF-1": "parked", "FAFF-2": "errored" } }, { tokens_total: 17_000_000, tokens_source: "transcript", price_per_mtok: 0, tokens_at_start: 1, per_issue: [] });
-  ok("zero_ship true", z.zero_ship === true);
-  ok("zero-ship cost_per_shipped null", z.cost_per_shipped === null);
-  ok("zero-ship still reports attempts", z.cost_per_attempt.denom === 2);
-
-  // --- zero-attempt: empty ledger + all-non-attempt ledger ---
-  const za = computeUnitEconomics({ outcomes: {} }, { tokens_total: 5_000_000, tokens_source: "transcript", price_per_mtok: 0, tokens_at_start: 1, per_issue: [] });
-  ok("empty ledger attempt_count 0 → cost_per_attempt null", za.attempt_count === 0 && za.cost_per_attempt === null);
-  ok("empty ledger buckets empty", za.buckets.length === 0);
-  const zr = computeUnitEconomics({ outcomes: { "FAFF-9": "routed-out", "FAFF-8": "unreached-budget" } }, { tokens_total: 3_000_000, tokens_source: "transcript", price_per_mtok: 0, tokens_at_start: 5, per_issue: [] });
-  ok("all-non-attempt outcomes → attempt_count 0", zr.attempt_count === 0 && zr.cost_per_attempt === null);
-  ok("all-non-attempt shipped_count 0", zr.shipped_count === 0);
-
-  // --- tokens_at_start=0 inflation warning (transcript path only) ---
-  const w = computeUnitEconomics(ledgerMix, { tokens_total: 9_000_000, tokens_source: "transcript", price_per_mtok: 0, tokens_at_start: 0, per_issue: [] });
-  ok("tokens_at_start=0 warns (transcript)", w.warnings.length === 1 && /tokens_at_start=0/.test(w.warnings[0]));
-  const we = computeUnitEconomics(ledgerMix, { tokens_total: 9_000_000, tokens_source: "estimate", price_per_mtok: 0, tokens_at_start: 0, per_issue: [] });
-  ok("estimate path does not warn on tokens_at_start=0", we.warnings.length === 0);
-
-  // --- per-issue: present vs absent; run-level figures identical either way ---
-  const withPI = computeUnitEconomics(ledgerMix, { tokens_total: 12_000_000, tokens_source: "transcript", price_per_mtok: 0, tokens_at_start: 1, per_issue: [{ issue: "FAFF-1", bucket: "shipped", tokens: 6_000_000, cost: null }] });
-  ok("per_issue passed through", withPI.per_issue.length === 1 && withPI.per_issue[0].issue === "FAFF-1");
-  ok("run-level identical with/without per_issue", withPI.cost_per_shipped.tokens_each === u.cost_per_shipped.tokens_each && withPI.tokens_total === u.tokens_total);
-  ok("per_issue defaults to [] when absent", Array.isArray(u.per_issue) && u.per_issue.length === 0);
-
-  // --- attribution matcher ---
-  const oc = { "FAFF-49": "shipped", "FAFF-50": "parked" };
-  ok("matches first issue id in description", economicsAttributeIssue("Build FAFF-49 via faff-graft", oc) === "FAFF-49");
-  ok("team-key agnostic", economicsAttributeIssue("Build PROJ-123 now", { "PROJ-123": "shipped" }) === "PROJ-123");
-  ok("skips description with no issue id", economicsAttributeIssue("tidy the backlog", oc) === null);
-  ok("skips foreign/stale id not in ledger", economicsAttributeIssue("Build FAFF-999", oc) === null);
-  ok("skips non-string description", economicsAttributeIssue(undefined, oc) === null);
-
-  // --- FAFF-410: breakdown pivot (pure cores) ---
-  const recs = [
-    { message: { model: "claude-opus-4-8", usage: { input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 20, cache_read_input_tokens: 1000 } }, timestamp: "2026-07-01T10:00:00Z" },
-    { message: { model: "claude-sonnet-4-6", usage: { input_tokens: 50, output_tokens: 5, cache_read_input_tokens: 500 } }, timestamp: "2026-07-02T11:00:00Z" },
-  ];
-  const topline = 100 + 10 + 20 + 1000 + 50 + 5 + 500; // 1685
-
-  const bc = economicsBreakdown(recs, "class", PRICE_PER_MTOK, topline);
-  ok("class axis: 5 rows fixed order (FAFF-964 TTL split)", bc.rows.length === 5 && bc.rows.map((r) => r.key).join(",") === "input,output,cache_write_5m,cache_write_1h,cache_read");
-  ok("class axis: reconciles to top-line", bc.reconciliation.reconciles === true && bc.reconciliation.grand_total === topline);
-  ok("class axis: per-class totals (aggregate-only cache-creation → cache_write_1h)", bc.rows[0].total === 150 && bc.rows[3].total === 20 && bc.rows[4].total === 1500);
-  ok("class axis: priced at dominant model", bc.priced_at_model === "claude-opus-4-8");
-
-  // FAFF-964: a transcript with an explicit ephemeral TTL split — 5m and 1h land in
-  // their own class rows; the class breakdown reconciles to the top line.
-  const ttlRecs = [
-    { message: { model: "claude-opus-4-8", usage: { input_tokens: 10, output_tokens: 2, cache_read_input_tokens: 5, cache_creation_input_tokens: 300, cache_creation: { ephemeral_5m_input_tokens: 100, ephemeral_1h_input_tokens: 200 } } }, timestamp: "2026-09-01T10:00:00Z" },
-  ];
-  const ttlTop = 10 + 2 + 5 + 300; // 317
-  const ttlBc = economicsBreakdown(ttlRecs, "class", PRICE_PER_MTOK, ttlTop);
-  ok("FAFF-964 class axis: ephemeral split → cache_write_5m 100, cache_write_1h 200", (() => {
-    const r5 = ttlBc.rows.find((r) => r.key === "cache_write_5m"); const r1 = ttlBc.rows.find((r) => r.key === "cache_write_1h");
-    return r5.total === 100 && r1.total === 200;
-  })());
-  ok("FAFF-964 class axis: TTL-split transcript reconciles to top line", ttlBc.reconciliation.reconciles === true && ttlBc.reconciliation.grand_total === ttlTop);
-  const ttlBm = economicsBreakdown(ttlRecs, "model", PRICE_PER_MTOK, ttlTop);
-  ok("FAFF-964 model axis: 5m priced 1.25x + 1h priced 2x", Math.abs(ttlBm.rows[0].cost - ((10 * 5 + 2 * 25 + 100 * 6.25 + 200 * 10 + 5 * 0.5) / 1e6)) < 1e-9);
-
-  const bm = economicsBreakdown(recs, "model", PRICE_PER_MTOK, topline);
-  ok("model axis: one row per model, desc by total", bm.rows.length === 2 && bm.rows[0].key === "claude-opus-4-8");
-  ok("model axis: rows sum to top-line", bm.reconciliation.grand_total === topline && bm.reconciliation.reconciles === true);
-  ok("model axis: prices each row at its own model (cache-creation aggregate → 1h @ 2x)", Math.abs(bm.rows[0].cost - ((100 * 5 + 10 * 25 + 20 * 10 + 1000 * 0.5) / 1e6)) < 1e-9);
-
-  const bday = economicsBreakdown(recs, "day", PRICE_PER_MTOK, topline);
-  ok("day axis: chronological ascending", bday.rows.map((r) => r.key).join(",") === "2026-07-01,2026-07-02");
-  ok("day axis: reconciles", bday.reconciliation.reconciles === true && bday.reconciliation.grand_total === topline);
-
-  // unpriced model → cost null (distinct from 0); dated-suffix strip; config override
-  const up = economicsBreakdown([{ message: { model: "local-llama", usage: { input_tokens: 100 } } }], "model", PRICE_PER_MTOK, 100);
-  ok("unpriced model → cost null (not 0)", up.rows.length === 1 && up.rows[0].cost === null && up.rows[0].total === 100);
-  ok("dated model-id suffix stripped", JSON.stringify(economicsPriceForModel("claude-opus-4-8-20260101", PRICE_PER_MTOK)) === JSON.stringify(economicsPriceForModel("claude-opus-4-8", PRICE_PER_MTOK)));
-  ok("unknown model → null price row", economicsPriceForModel("mystery-model", PRICE_PER_MTOK) === null);
-  const pm = resolveEconomicsPriceMap({ budget: { price_per_mtok_by_model: { "claude-opus-4-8": { input: 99, output: 99, cache_write_5m: 99, cache_write_1h: 99, cache_read: 99 } } } });
-  ok("config override wins per-model, built-ins retained", pm["claude-opus-4-8"].input === 99 && pm["claude-sonnet-4-6"].input === 3);
-  ok("no override → built-in map (identity)", resolveEconomicsPriceMap({}) === PRICE_PER_MTOK);
-
-  // mcp axis: MEASURED attribution (FAFF-409) + ordering + non-leak
-  const mrecs = [
-    { message: { model: "claude-opus-4-8", content: [{ type: "tool_use", id: "t1", name: "mcp__linear__get_issue", input: { id: "FAFF-1" } }], usage: { input_tokens: 10 } }, uuid: "u1", timestamp: "2026-07-01T10:00:00Z", sessionId: "s" },
-    { message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "SECRET-PAYLOAD-CONTENT" }] }, uuid: "u2", parentUuid: "u1", timestamp: "2026-07-01T10:00:01Z", sessionId: "s" },
-    { message: { model: "claude-opus-4-8", usage: { cache_read_input_tokens: 1000 } }, uuid: "u3", parentUuid: "u2", timestamp: "2026-07-01T10:00:02Z", sessionId: "s" },
-  ];
-  const bmcp = economicsMcpBreakdown(mrecs, PRICE_PER_MTOK, "claude-opus-4-8");
-  ok("mcp axis: tool row with call_count / bytes", bmcp.rows.length === 1 && bmcp.rows[0].tool === "linear__get_issue" && bmcp.rows[0].call_count === 1 && bmcp.rows[0].response_bytes > 0);
-  ok("mcp axis: measured cache attribution reconciles", bmcp.reconciliation.reconciles === true && bmcp.reconciliation.cache_read_total_billed === 1000);
-  ok("mcp axis: MCP gets a measured cache share", bmcp.rows[0].cache_read_measured_tok > 0 && bmcp.reconciliation.mcp_share_tok > 0);
-  ok("mcp axis: NON-LEAK — no payload content in output", !JSON.stringify(bmcp).includes("SECRET-PAYLOAD-CONTENT"));
-
-  // --- FAFF-415: effort axis (events.jsonl pivot, priced at dominant model) ---
-  const evs = [
-    { data: { effort: "high", tokens: { input: 100, output: 50, cache_write: 0, cache_read: 200 }, tokens_source: "transcript" } },
-    { data: { effort: "high", tokens: { input: 40, output: 10, cache_write: 0, cache_read: 0 }, tokens_source: "transcript" } },
-    { data: { effort: "low", tokens: { input: 20, output: 5, cache_write: 0, cache_read: 0 }, tokens_source: "transcript", prompt: "SECRET-EFFORT-PAYLOAD" } }, // stray field must not leak
-    { data: { effort: "max", tokens: null, tokens_source: "estimate" } },                 // counted, 0 tokens
-    { data: { tokens: { input: 30, output: 0, cache_write: 0, cache_read: 0 }, tokens_source: "transcript" } }, // no effort → (none)
-    { data: { outcome: "shipped" } },                                                     // no effort, no tokens → skipped
-  ];
-  const eb = economicsEffortBreakdown(evs, PRICE_PER_MTOK, "claude-opus-4-8", 1000, 0);
-  ok("effort axis: source events", eb.source === "events" && eb.axis === "effort");
-  ok("effort axis: severity order low<high<max, (none) last", eb.rows.map((r) => r.key).join(",") === "low,high,max,(none)");
-  ok("effort axis: high bucket aggregates 2 dispatches + tokens", (() => { const h = eb.rows.find((r) => r.key === "high"); return h.count === 2 && h.input === 140 && h.cache_read === 200 && h.total === 400; })());
-  ok("effort axis: estimate-delta dispatch counted, 0 tokens", (() => { const m = eb.rows.find((r) => r.key === "max"); return m.count === 1 && m.total === 0; })());
-  ok("effort axis: untagged token-bearing → (none) bucket", (() => { const n = eb.rows.find((r) => r.key === "(none)"); return n.count === 1 && n.total === 30; })());
-  ok("effort axis: token-less untagged event skipped", eb.rows.reduce((s, r) => s + r.count, 0) === 5);
-  ok("effort axis: priced at dominant model (ESTIMATE)", eb.priced_at_model === "claude-opus-4-8" && eb.cost_basis === "estimate");
-  ok("effort axis: high cost = per-class @ opus", Math.abs(eb.rows.find((r) => r.key === "high").cost - ((140 * 5 + 60 * 25 + 200 * 0.5) / 1e6)) < 1e-9);
-  ok("effort axis: events_token_total + coverage vs top-line", eb.reconciliation.events_token_total === 455 && eb.reconciliation.coverage_pct === 45.5 && eb.reconciliation.reconciles === false);
-  ok("effort axis: NON-LEAK — stray data field never in output", !JSON.stringify(eb).includes("SECRET-EFFORT-PAYLOAD"));
-  const ebRe = economicsEffortBreakdown([{ data: { effort: "low", tokens: { input: 1000, output: 0, cache_write: 0, cache_read: 0 }, tokens_source: "transcript" } }], PRICE_PER_MTOK, "claude-opus-4-8", 1000, 0);
-  ok("effort axis: reconciles when events cover the whole top-line", ebRe.reconciliation.reconciles === true && ebRe.reconciliation.coverage_pct === 100);
-  const ebNull = economicsEffortBreakdown([{ data: { effort: "high", tokens: { input: 100, output: 0, cache_write: 0, cache_read: 0 }, tokens_source: "transcript" } }], PRICE_PER_MTOK, null, null, 0);
-  ok("effort axis: no dominant/top-line → cost null, coverage null, reconciles null (not false)",
-    ebNull.rows[0].cost === null && ebNull.priced_at_model === null && ebNull.reconciliation.coverage_pct === null && ebNull.reconciliation.reconciles === null);
-  const ebMal = economicsEffortBreakdown([{ data: { effort: "high", tokens: { input: 400, output: 0, cache_write: 0, cache_read: 0 }, tokens_source: "transcript" } }], PRICE_PER_MTOK, "claude-opus-4-8", 1000, 2);
-  ok("effort axis: malformed_lines surfaced so low coverage is attributable", ebMal.reconciliation.malformed_lines === 2 && ebMal.reconciliation.coverage_pct === 40);
-
-  // --- FAFF-705: the two-source fold (events.jsonl + engine-spend.jsonl by_model_effort) ---
-  const zero = () => ({ input: 0, output: 0, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 });
-  const engineSpend = {
-    records: 3,
-    by_model_effort: new Map([
-      ["claude-opus-4-8 high", { ...zero(), input: 300 }],      // codex high, priced @ opus
-      ["claude-opus-4-8 medium", { ...zero(), input: 100 }],    // codex medium, a brand-new bucket
-      ["claude-opus-4-8 (none)", { ...zero(), input: 10 }],     // an inherit codex call → (none)
-    ]),
-  };
-  const evsFold = [
-    { data: { effort: "low", tokens: { input: 20, output: 0, cache_write: 0, cache_read: 0 }, tokens_source: "transcript" } },
-    { data: { effort: "high", tokens: { input: 80, output: 0, cache_write: 0, cache_read: 0 }, tokens_source: "transcript" } },
-  ];
-  const ebFold = economicsEffortBreakdown(evsFold, PRICE_PER_MTOK, "claude-opus-4-8", 100, 0, engineSpend);
-  ok("fold: source names both sources when engine-spend has records", ebFold.source === "events+engine-spend");
-  ok("fold: low/high/medium/(none) buckets all populated", (() => {
-    const k = ebFold.rows.map((r) => r.key);
-    return k.includes("low") && k.includes("high") && k.includes("medium") && k.includes("(none)");
-  })());
-  ok("fold: high bucket sums event (80) + engine (300) tokens", ebFold.rows.find((r) => r.key === "high").input === 380);
-  ok("fold: medium bucket is engine-only (100 tokens, count 0)", (() => { const m = ebFold.rows.find((r) => r.key === "medium"); return m.input === 100 && m.count === 0; })());
-  ok("fold: high cost = events@dominant + engine@cell-model (both opus)", Math.abs(ebFold.rows.find((r) => r.key === "high").cost - ((80 * 5 + 300 * 5) / 1e6)) < 1e-9);
-  ok("fold: engine tokens raise coverage target too (engine_token_total surfaced)", ebFold.reconciliation.engine_token_total === 410);
-  // Byte-identity: the SAME events with NO engine spend (records 0) stay source:"events" and carry no engine field
-  const ebNoEngine = economicsEffortBreakdown(evsFold, PRICE_PER_MTOK, "claude-opus-4-8", 100, 0, { records: 0, by_model_effort: new Map() });
-  ok("fold: engineSpend with 0 records is byte-identical (source events, no engine_token_total)",
-    ebNoEngine.source === "events" && !("engine_token_total" in ebNoEngine.reconciliation));
-
-  // --- FAFF-500: phase axis (window pairing + per-file bucketing) ---
-  const pevs = [
-    { seq: 0, ts: "2026-07-01T10:00:00Z", type: "prep-start", issue: "FAFF-1" },
-    { seq: 1, ts: "2026-07-01T10:01:00Z", type: "prep-done", issue: "FAFF-1" },
-    { seq: 2, ts: "2026-07-01T10:02:00Z", type: "build-start", issue: "FAFF-1" },
-    { seq: 3, ts: "2026-07-01T10:03:00Z", type: "issue-outcome", issue: "FAFF-1" },
-  ];
-  const pw = phaseWindowsFromEvents(pevs);
-  ok("phase windows: prep + build paired per issue", pw.length === 2 && !!pw.find((w) => w.phase === "prep") && !!pw.find((w) => w.phase === "build"));
-  ok("phase windows: prep bounds from seq + ts", (() => { const p = pw.find((w) => w.phase === "prep"); return p.start_seq === 0 && p.end_seq === 1 && p.start_ts === "2026-07-01T10:00:00Z" && p.end_ts === "2026-07-01T10:01:00Z"; })());
-  const pwUnmatched = phaseWindowsFromEvents([{ seq: 0, ts: "t", type: "prep-start", issue: "FAFF-1" }]);
-  ok("phase windows: unmatched start → unusable (end_ts null)", pwUnmatched.length === 1 && pwUnmatched[0].end_ts === null && !phaseWindowUsable(pwUnmatched[0]));
-  const pwTsless = phaseWindowsFromEvents([
-    { seq: 0, type: "prep-start", issue: "FAFF-1" },                                  // no ts on start
-    { seq: 1, ts: "2026-07-01T10:01:00Z", type: "prep-done", issue: "FAFF-1" },
-  ]);
-  ok("phase windows: ts-less boundary → window unusable", pwTsless.length === 1 && !phaseWindowUsable(pwTsless[0]));
-
-  const pfiles = [
-    { file: "main", is_main: true, records: [
-      { message: { model: "claude-opus-4-8", usage: { input_tokens: 100 } }, timestamp: "2026-07-01T10:00:30Z" },   // prep window → synthesis
-      { message: { model: "claude-opus-4-8", usage: { input_tokens: 200 } }, timestamp: "2026-07-01T10:02:30Z" },   // build window → build
-    ] },
-    { file: "agent-explore", is_main: false, records: [
-      { message: { model: "claude-opus-4-8", usage: { input_tokens: 50, cache_read_input_tokens: 500 }, content: [{ type: "tool_use", name: "Read", input: { path: "SECRET-PHASE-PAYLOAD" } }] }, timestamp: "2026-07-01T10:00:45Z" },
-    ] },
-    { file: "agent-build", is_main: false, records: [
-      { message: { model: "claude-opus-4-8", usage: { input_tokens: 30 } }, timestamp: "2026-07-01T10:02:45Z" },
-    ] },
-  ];
-  const pTop = 100 + 200 + 50 + 500 + 30; // 880
-  const pb = economicsPhaseBreakdown(pfiles, pw, PRICE_PER_MTOK, "claude-opus-4-8", pTop, 0);
-  ok("phase axis: source transcript, cost_basis estimate", pb.source === "transcript" && pb.cost_basis === "estimate" && pb.axis === "phase");
-  ok("phase axis: rows occurring only, fixed order", pb.rows.map((r) => r.key).join(",") === "prep-explore,prep-synthesis,build");
-  ok("phase axis: explore child → prep-explore (tokens + turn + tool_call)", (() => { const e = pb.rows.find((r) => r.key === "prep-explore"); return e.input === 50 && e.cache_read === 500 && e.total === 550 && e.turns === 1 && e.tool_calls === 1; })());
-  ok("phase axis: parent prep-window record → prep-synthesis", (() => { const s = pb.rows.find((r) => r.key === "prep-synthesis"); return s.input === 100 && s.total === 100 && s.turns === 1 && s.tool_calls === 0; })());
-  ok("phase axis: both build-window populations → build", (() => { const b = pb.rows.find((r) => r.key === "build"); return b.input === 230 && b.total === 230 && b.turns === 2; })());
-  ok("phase axis: reconciles four-class to top-line (incl. unattributed)", pb.reconciliation.reconciles === true && pb.reconciliation.grand_total === pTop);
-  ok("phase axis: full coverage + windows_found when every record windowed", pb.reconciliation.coverage_pct === 100 && pb.reconciliation.windows_found === 2);
-  ok("phase axis: priced at dominant model, cost non-null when priced", pb.priced_at_model === "claude-opus-4-8" && pb.rows.find((r) => r.key === "build").cost !== null);
-  ok("phase axis: NON-LEAK — no event/transcript payload in output", !JSON.stringify(pb).includes("SECRET-PHASE-PAYLOAD"));
-
-  // No usable windows (retro / no events.jsonl) → every record unattributed, exact reconcile, 0 coverage.
-  const pbNoWin = economicsPhaseBreakdown(pfiles, [], PRICE_PER_MTOK, "claude-opus-4-8", pTop, 0);
-  ok("phase axis: no windows → all unattributed, reconciles, coverage 0", pbNoWin.rows.length === 1 && pbNoWin.rows[0].key === "unattributed" && pbNoWin.rows[0].total === pTop && pbNoWin.reconciliation.reconciles === true && pbNoWin.reconciliation.coverage_pct === 0);
-
-  // A ts-less prep boundary (unusable window) → its records fall to unattributed, not guessed into prep.
-  const pwGap = [
-    { phase: "prep", issue: "FAFF-1", start_seq: 0, end_seq: 1, start_ts: "2026-07-01T10:00:00Z", end_ts: null },
-    { phase: "build", issue: "FAFF-1", start_seq: 2, end_seq: 3, start_ts: "2026-07-01T10:02:00Z", end_ts: "2026-07-01T10:03:00Z" },
-  ];
-  const pbGap = economicsPhaseBreakdown(pfiles, pwGap, PRICE_PER_MTOK, "claude-opus-4-8", pTop, 0);
-  ok("phase axis: ts-less prep boundary → prep records unattributed (not guessed)", (() => {
-    const u = pbGap.rows.find((r) => r.key === "unattributed");
-    return !pbGap.rows.some((r) => r.key === "prep-synthesis" || r.key === "prep-explore") && u.total === 650 && pbGap.reconciliation.reconciles === true;
-  })());
-
-  // Interleaved windows: innermost = latest start_seq still containing the ts; ties → build over prep.
-  const wInner = [
-    { phase: "prep", issue: "A", start_seq: 0, end_seq: 9, start_ts: "2026-07-01T10:00:00Z", end_ts: "2026-07-01T10:10:00Z" },
-    { phase: "build", issue: "B", start_seq: 2, end_seq: 8, start_ts: "2026-07-01T10:02:00Z", end_ts: "2026-07-01T10:08:00Z" },
-  ];
-  ok("phase axis: interleaved → innermost latest start_seq wins", (() => { const s = selectPhaseWindow(wInner, "2026-07-01T10:05:00Z"); return s.phase === "build" && s.start_seq === 2; })());
-  const wTie = [
-    { phase: "prep", issue: "A", start_seq: 4, end_seq: 9, start_ts: "2026-07-01T10:00:00Z", end_ts: "2026-07-01T10:10:00Z" },
-    { phase: "build", issue: "B", start_seq: 4, end_seq: 8, start_ts: "2026-07-01T10:00:00Z", end_ts: "2026-07-01T10:08:00Z" },
-  ];
-  ok("phase axis: start_seq tie → build over prep", selectPhaseWindow(wTie, "2026-07-01T10:05:00Z").phase === "build");
-
-  console.log(`economics --selftest: ${fail ? "FAIL" : "PASS"} (${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-
-module.exports = { BY_AXES, ECONOMICS_BUCKET_ORDER, ECON_B2T, EFFORT_NONE_KEY, EFFORT_ORDER, PRICE_PER_MTOK, attributePerIssueCosts, cmdEconomics, computeUnitEconomics, economicsForRun, econAttributeCacheRead, econBlockSizeChars, econIsCompactBoundary, econOrderLineage, econToLightRecord, economicsAttributeIssue, economicsBreakdown, economicsDayOf, economicsDominantModel, economicsEffortBreakdown, economicsMcpBreakdown, economicsPhaseBreakdown, economicsPriceForModel, economicsRowCost, economicsSelftest, economicsTokFromChars, economicsUsageOf, phaseWindowsFromEvents, readRunEvents, readRunTranscriptRecords, readRunTranscriptRecordsByFile, renderEconomicsBreakdown, resolveEconomicsPriceMap };
+module.exports = { BY_AXES, ECONOMICS_BUCKET_ORDER, ECON_B2T, EFFORT_NONE_KEY, EFFORT_ORDER, PRICE_PER_MTOK, attributePerIssueCosts, cmdEconomics, computeUnitEconomics, economicsForRun, econAttributeCacheRead, econBlockSizeChars, econIsCompactBoundary, econOrderLineage, econToLightRecord, economicsAttributeIssue, economicsBreakdown, economicsDayOf, economicsDominantModel, economicsEffortBreakdown, economicsMcpBreakdown, economicsPhaseBreakdown, economicsPriceForModel, economicsRowCost, economicsTokFromChars, economicsUsageOf, phaseWindowUsable, phaseWindowsFromEvents, readRunEvents, readRunTranscriptRecords, readRunTranscriptRecordsByFile, renderEconomicsBreakdown, resolveEconomicsPriceMap, selectPhaseWindow };

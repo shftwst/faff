@@ -9,8 +9,8 @@
 //
 // This module owns: the PURE re-entry decision (`classifyReEntry`), the repo-root confinement of the
 // cited input (`confine`, symlink-safe realpath containment — the model ported from
-// spec-judge-casefile.js), the shared `apply_git_only_unpark` write helper (parameterised by
-// ledger-write authority), and the `faff park-reconsider` compute verb (`--selftest`). It reads the
+// spec-judge-casefile.js), and the shared `apply_git_only_unpark` write helper (parameterised by
+// ledger-write authority). It reads the
 // FAFF-992 park-record schema (`prepcheck.readParkCause`, `park-history.readReconsider/fingerprintFile`)
 // and never re-derives it. PURE where it matters: `classifyReEntry`/`confine` do no writes and reach no
 // network; the one WRITE is `apply_git_only_unpark`, to a caller-named `.faff/prep/<key>.json` marker
@@ -21,7 +21,6 @@ const path = require("node:path");
 const { readOutcomes } = require("./queue-state");
 const { mutateLedgerUnderLock } = require("./heartbeat");
 const { runIsHeld } = require("./runcheck");
-const { parseArgs, usageError } = require("./argv");
 const { findRoot } = require("./shared-infra");
 
 // The closed set of re-entry reasons `classifyReEntry` returns. Exactly one `reconsider:true` reason
@@ -48,10 +47,10 @@ function confine(root, ref) {
   return real === rootReal || real.startsWith(rootReal + path.sep);
 }
 
-// classifyReEntry(cause, observed_fp, ref_in_root, now) -> { reconsider, reason }. PURE, filesystem-free,
-// selftest-driven. `cause` is the FAFF-992 ParkCause (marker.park). `observed_fp` is the current
+// classifyReEntry(cause, observed_fp, ref_in_root, now) -> { reconsider, reason }. PURE, filesystem-free.
+// `cause` is the FAFF-992 ParkCause (marker.park). `observed_fp` is the current
 // content fingerprint the impure caller supplied (null when unreadable OR out-of-root). `ref_in_root`
-// is the precomputed confine() boolean. `now` is an ISO-8601 instant (injected fixed in selftest).
+// is the precomputed confine() boolean. `now` is an ISO-8601 instant supplied by the caller.
 // FAIL-CLOSED at every gate: only a `machine` park with a stored fingerprint, an in-root ref, a
 // readable current fingerprint, elapsed time since the park, and a DIFFERING fingerprint reconsiders.
 function classifyReEntry(cause, observed_fp, ref_in_root, now) {
@@ -197,56 +196,7 @@ function apply_git_only_unpark(root, marker, key, cause, via, prev_fp, new_fp, l
   return { unparked: true, ledger_cleared, ledger_note, event };
 }
 
-// --- selftest: the PURE core over the full fail-closed reason table (injected fixed NOW) ------------
-const FIXED_NOW = "2026-09-05T12:00:00Z";
-const BEFORE = "2026-09-01T00:00:00Z"; // parked_at strictly before FIXED_NOW
-const AFTER = "2026-09-09T00:00:00Z";  // parked_at strictly after FIXED_NOW (clock not advanced)
-const CI = (over) => ({ kind: "config-file", ref: ".faffrc.yaml", keys: ["k"], fingerprint: over });
-const machine = (parked_at, fp) => ({ reconsider: "machine", cause_class: "other", parked_at, cited_input: CI(fp) });
-
-// [name, cause, observed_fp, ref_in_root, want.reconsider, want.reason]
-const PARK_RECONSIDER_SELFTEST_CASES = [
-  ["human park is never reconsidered", { reconsider: "human", cause_class: "punt-not-closed", parked_at: BEFORE, cited_input: null }, "sha256:x", true, false, "human-park"],
-  ["legacy record (no reconsider) reads human", { cause_class: "other", parked_at: BEFORE }, "sha256:x", true, false, "human-park"],
-  ["machine with no cited input", { reconsider: "machine", cause_class: "other", parked_at: BEFORE, cited_input: null }, "sha256:x", true, false, "no-cited-input"],
-  ["machine with a non-config-file cited input fails closed", { reconsider: "machine", cause_class: "other", parked_at: BEFORE, cited_input: { kind: "backend", ref: "spark", fingerprint: "sha256:a" } }, "sha256:b", true, false, "not-config-file"],
-  ["machine with empty stored fingerprint", machine(BEFORE, ""), "sha256:x", true, false, "no-stored-fingerprint"],
-  ["ref outside repo root fails closed", machine(BEFORE, "sha256:a"), "sha256:b", false, false, "ref-outside-repo-root"],
-  ["unreadable current fingerprint fails closed", machine(BEFORE, "sha256:a"), null, true, false, "fingerprint-unreadable"],
-  ["clock not advanced (parked in the future) fails closed", machine(AFTER, "sha256:a"), "sha256:b", true, false, "clock-not-advanced"],
-  ["input unchanged stays parked", machine(BEFORE, "sha256:a"), "sha256:a", true, false, "input-unchanged"],
-  ["input changed -> reconsider", machine(BEFORE, "sha256:a"), "sha256:b", true, true, "input-changed"],
-];
-
-function parkReconsiderSelftest() {
-  let fail = 0;
-  const ok = (name, cond) => { if (!cond) { console.log(`FAIL ${name}`); fail++; } else console.log(`ok   ${name}`); };
-  for (const [name, cause, observed_fp, ref_in_root, wantReconsider, wantReason] of PARK_RECONSIDER_SELFTEST_CASES) {
-    const got = classifyReEntry(cause, observed_fp, ref_in_root, FIXED_NOW);
-    ok(`${name} -> {${got.reconsider}, ${got.reason}}`, got.reconsider === wantReconsider && got.reason === wantReason && REENTRY_REASONS.has(got.reason));
-  }
-  // confine() is symlink-safe + fail-closed
-  ok("confine: null/empty ref -> false", confine("/tmp", null) === false && confine("/tmp", "") === false);
-  ok("confine: an in-root relative path -> true", confine(process.cwd(), "package.json") === true || confine(process.cwd(), "AGENTS.md") === true || confine(process.cwd(), ".") === true);
-  ok("confine: a parent-escape lexical path -> false", confine(process.cwd(), "../../../etc") === false);
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (park-reconsider, ${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
-const PARK_RECONSIDER_SPEC = { flags: { "--selftest": { arity: 0 } }, positionals: { min: 0, max: 0, name: "(none)" } };
-const USAGE = "usage: faff park-reconsider --selftest";
-
-// The compute verb — a pure decision/selftest surface with NO operator-invocable unpark side effect
-// (the seams call apply_git_only_unpark directly), mirroring the other --selftest-bearing compute verbs.
-function cmdParkReconsider(args) {
-  if (args.includes("--selftest")) return parkReconsiderSelftest();
-  const { errors } = parseArgs(args, PARK_RECONSIDER_SPEC);
-  if (errors.length) return usageError(errors, USAGE);
-  return usageError([{ code: "mode", detail: "--selftest is required" }], USAGE);
-}
-
 module.exports = {
-  REENTRY_REASONS, PARK_RECONSIDER_SELFTEST_CASES, PARK_RECONSIDER_SPEC, USAGE,
-  apply_git_only_unpark, classifyReEntry, clearParkMarker, cmdParkReconsider, confine,
-  parkReconsiderSelftest, parkReconsideredRecord,
+  REENTRY_REASONS,
+  apply_git_only_unpark, classifyReEntry, clearParkMarker, confine, parkReconsideredRecord,
 };

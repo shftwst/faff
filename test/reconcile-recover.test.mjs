@@ -4,10 +4,10 @@
 // unclosed run to `shipped`, gated on a fresh `post-merge-check` returning
 // `verified-ok`. Drives the real entrypoint end-to-end over filesystem fixtures
 // (mirrors disposition.test.mjs); the pure `admitRecovery` admission core is
-// additionally covered by `faff reconcile-recover --selftest`. This file adds the
-// INTEGRATION half the spec calls for: a real git repo + a real merge, exercised
-// through the full gate+write pipeline (parity with post-merge.js's own selftest,
-// which builds real git repos the same way).
+// additionally called directly by the table-driven tests at the end of this file. The
+// INTEGRATION tests add the half the spec calls for: a real git repo + a real merge,
+// exercised through the full gate+write pipeline (parity with post-merge.js's own
+// selftest, which builds real git repos the same way).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,6 +16,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { ADMISSIONS, admitRecovery, cmdReconcileRecover, isAlreadyClosed, recoveryPredicate } from "../plugin/skills/faff/bin/lib/reconcile-recover.js";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "skills", "faff", "bin", "faff");
 
@@ -68,8 +69,9 @@ test("not-merged: no merge-record at all → exit 3 no-op, nothing written", () 
 // readMergedMap(runDir, admitted) only ever checks merge-record.json for issues already
 // IN `admitted`, so a non-admitted issue always reads merged:false (→ "not-merged") before
 // admitRecovery's admitted-membership check is ever reached. It stays a defensive branch of
-// the pure core, exercised directly by `--selftest`'s "not-unclosed: issue never admitted"
-// fixture (which drives admitRecovery with a crafted merged:true input) — not duplicated here.
+// the pure core, exercised directly by the "not-unclosed: issue never admitted to this run"
+// test at the end of this file (it drives admitRecovery with a crafted merged:true input),
+// so it is not duplicated here.
 
 test("not-unclosed (already closed) → exit 0 idempotent clean, recovered:false", () => {
   const f = fixture({ ledger: { run_id: "run-t", admitted: ["FAFF-1"], outcomes: { "FAFF-1": "shipped" }, owner: { status: "done", last_heartbeat: STALE_ISO } } });
@@ -231,8 +233,87 @@ test("INTEGRATION: --dry-run reports the would-be recovery without writing", () 
   } finally { f.cleanup(); repoFx.cleanup(); }
 });
 
-test("--selftest runs the pure admitRecovery fixture table and passes", () => {
-  const { code, out } = run(["reconcile-recover", "--selftest"]);
-  assert.equal(code, 0);
-  assert.match(out, /RESULT: PASS/);
+// ---------------------------------------------------------------------------
+// The pure admission core and the shell helpers, called directly with no fixture files or repos.
+// ---------------------------------------------------------------------------
+
+// [name, input, wantAdmission]
+const RECOVERY_SELFTEST_CASES = [
+  ["not-merged: no merge evidence at all",
+    { ledger: { admitted: ["FAFF-1"], outcomes: {} }, issue: "FAFF-1", merged: false, held: false },
+    "not-merged"],
+  ["not-merged: merged evidence explicitly false",
+    { ledger: { admitted: ["FAFF-1"], outcomes: {} }, issue: "FAFF-1", merged: false, held: true },
+    "not-merged"],
+  ["not-unclosed: issue never admitted to this run",
+    { ledger: { admitted: ["FAFF-OTHER"], outcomes: {} }, issue: "FAFF-1", merged: true, held: false },
+    "not-unclosed"],
+  ["not-unclosed: already closed (outcomes carries the issue)",
+    { ledger: { admitted: ["FAFF-1"], outcomes: { "FAFF-1": "shipped" } }, issue: "FAFF-1", merged: true, held: false },
+    "not-unclosed"],
+  ["live: merged + unclosed but the run is still held (fresh heartbeat)",
+    { ledger: { admitted: ["FAFF-1"], outcomes: {} }, issue: "FAFF-1", merged: true, held: true },
+    "live"],
+  ["recoverable: merged + unclosed + verifiably-stale (not held)",
+    { ledger: { admitted: ["FAFF-1"], outcomes: {} }, issue: "FAFF-1", merged: true, held: false },
+    "recoverable"],
+  ["not-merged wins over live: merge evidence absent is checked first regardless of held",
+    { ledger: { admitted: ["FAFF-1"], outcomes: {} }, issue: "FAFF-1", merged: false, held: true },
+    "not-merged"],
+  ["not-unclosed wins over live: an already-closed issue never reads as live even if held",
+    { ledger: { admitted: ["FAFF-1"], outcomes: { "FAFF-1": "shipped" } }, issue: "FAFF-1", merged: true, held: true },
+    "not-unclosed"],
+];
+
+for (const [name, input, want] of RECOVERY_SELFTEST_CASES) {
+  test(name, () => {
+    assert.equal(admitRecovery(input), want);
+  });
+}
+
+// Every ADMISSIONS token is reachable (belt-and-braces over the fixture table above).
+test("every admission token is exercised by the fixture table", () => {
+  const seen = new Set(RECOVERY_SELFTEST_CASES.map(([, input]) => admitRecovery(input)));
+  assert.ok(ADMISSIONS.every((a) => seen.has(a)));
+});
+
+// isAlreadyClosed / recoveryPredicate: the shell-level refinements over the folded token.
+test("isAlreadyClosed: true when outcomes carries the issue", () => {
+  const closedLedger = { admitted: ["FAFF-1"], outcomes: { "FAFF-1": "shipped" } };
+  assert.equal(isAlreadyClosed(closedLedger, "FAFF-1"), true);
+});
+
+test("isAlreadyClosed: false when the issue was never admitted", () => {
+  const neverAdmittedLedger = { admitted: ["FAFF-OTHER"], outcomes: {} };
+  assert.equal(isAlreadyClosed(neverAdmittedLedger, "FAFF-1"), false);
+});
+
+test("recoveryPredicate: recoverable shape is {merged:true, unclosed:true, verifiably_stale:true}", () => {
+  const pred = recoveryPredicate({ ledger: { admitted: ["FAFF-1"], outcomes: {} }, issue: "FAFF-1", merged: true, held: false });
+  assert.equal(pred.merged, true);
+  assert.equal(pred.unclosed, true);
+  assert.equal(pred.verifiably_stale, true);
+});
+
+// cmdReconcileRecover usage-level fail-loud paths (no fixture files needed). The command
+// reports each fault on stderr; these tests keep that text out of the test output.
+function silenceStderr(t) {
+  const write = process.stderr.write;
+  process.stderr.write = () => true;
+  t.after(() => { process.stderr.write = write; });
+}
+
+test("cmd: missing --run-dir/--level → exit 2 usage", async (t) => {
+  silenceStderr(t);
+  assert.equal(await cmdReconcileRecover(["--issue", "FAFF-1"]), 2);
+});
+
+test("cmd: invalid --issue → exit 2 usage", async (t) => {
+  silenceStderr(t);
+  assert.equal(await cmdReconcileRecover(["--run-dir", "/nonexistent-faff-selftest", "--issue", "not-an-id!", "--level", "L3"]), 2);
+});
+
+test("cmd: --run-dir with no run-ledger.json → exit 2", async (t) => {
+  silenceStderr(t);
+  assert.equal(await cmdReconcileRecover(["--run-dir", "/nonexistent-faff-selftest-dir", "--issue", "FAFF-1", "--level", "L3"]), 2);
 });

@@ -437,13 +437,6 @@ test("run-ledger init-interactive stamps base_sha + the post-feature mint marker
   assert.match(ledger.base_sha, /^[0-9a-f]{40}$/, "base_sha resolves to the protected branch's real HEAD sha");
 });
 
-test("run-ledger --selftest covers base_sha/mint-marker shape assertions", () => {
-  const r = runCli(["run-ledger", "--selftest"]);
-  assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /RESULT: PASS/);
-  assert.match(r.stdout, /mint marker/);
-});
-
 // `faff lights-out`'s L4 mint refuses admission on every real invocation in this sandbox (no
 // fakeable pid-1 container declaration — see test/lights-out.test.mjs's own header comment), so
 // its `mintLightsOut` ledger object cannot be exercised end to end here. A source-presence

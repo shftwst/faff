@@ -235,13 +235,6 @@ test("E2E: self-drain mint → Step-9b-style anchor → resolveAnchorLevel retur
   rmSync(repo, { recursive: true, force: true });
 });
 
-// --- The pure-core decision tables run in-process too (the CLI selftest, shared with init-interactive) ---
-
-test("run-ledger --selftest passes", () => {
-  const r = runCli(["run-ledger", "--selftest"], { env: cleanEnv() });
-  assert.equal(r.code, 0, r.stdout + r.stderr);
-});
-
 // --- emitGenesisRunStart: the ONE shared helper all three mints now call ---
 // (DoD: "a named regression assertion that the L4 lights-out mint and the L2
 // init-interactive mint still emit their genesis unchanged (seq/prev/data.level

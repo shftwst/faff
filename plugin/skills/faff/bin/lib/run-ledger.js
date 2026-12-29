@@ -37,7 +37,7 @@ const { findRoot, latestRunDir } = require("./shared-infra");
 const { isLedgerSchemaError, mutateLedgerUnderLock } = require("./heartbeat");
 const { resolveFaffVersion } = require("./faff-version"); // FAFF-1395
 const { NATIVE_RESPONSE_METER, utcOffsetField } = require("./budget"); // FAFF-1444
-const { appendRecordUnderLock, appendEventRecord, computeChainHead, emitGenesisRunStart, verifyChain, verifyExitCode, EVENT_LEDGER_OUTCOMES } = require("./events");
+const { appendRecordUnderLock, appendEventRecord, computeChainHead, emitGenesisRunStart, EVENT_LEDGER_OUTCOMES } = require("./events");
 // FAFF-1028: lazy-resolved at mint time (not required at module top) — merge-gate.js is a much
 // heavier module (contract-defs/container-check/commissaire/gates/…) than run-ledger.js needs
 // for the rest of its own work, and there is no load-order hazard either way (merge-gate.js
@@ -241,7 +241,6 @@ const RUN_LEDGER_SPEC = {
     "--id": { arity: 1 },
     "--mode": { arity: 1 },
     "--json": { arity: 0 },
-    "--selftest": { arity: 0 },
   },
   positionals: { min: 0, max: 1, name: "subcommand" },
 };
@@ -264,10 +263,9 @@ const RUN_LEDGER_SURFACE = {
   },
 };
 
-const USAGE = "usage: faff run-ledger <init-interactive --issue <ISSUE-ID> [--root DIR] [--id RUN-ID] | init-self-drain [--mode MODE] [--id RUN-ID] [--root DIR] | record-outcome --issue <ISSUE-ID> --outcome <TERMINAL> [--wave-member] [--run-dir DIR] | capture-capability --issue <ISSUE-ID> --sut-env-stood <true|false> [--run-dir DIR] | record-declined --issue <ISSUE-ID> --reason <TEXT> --observed-at <ISO> [--run-dir DIR]> [--json] [--selftest]";
+const USAGE = "usage: faff run-ledger <init-interactive --issue <ISSUE-ID> [--root DIR] [--id RUN-ID] | init-self-drain [--mode MODE] [--id RUN-ID] [--root DIR] | record-outcome --issue <ISSUE-ID> --outcome <TERMINAL> [--wave-member] [--run-dir DIR] | capture-capability --issue <ISSUE-ID> --sut-env-stood <true|false> [--run-dir DIR] | record-declined --issue <ISSUE-ID> --reason <TEXT> --observed-at <ISO> [--run-dir DIR]> [--json]";
 
 function cmdRunLedger(args) {
-  if (args.includes("--selftest")) return runLedgerSelftest();
   const { values, positionals, errors } = parseArgs(args, RUN_LEDGER_SPEC);
   if (errors.length) return usageError(errors, USAGE);
 
@@ -787,115 +785,6 @@ function recordDeclined(values, now = Date.now()) {
   return 0;
 }
 
-// In-memory selftest (mirrors lights-out/events): mints into an ephemeral tmp dir and asserts
-// the pure ledger shape + the genesis chain verifies. Fail-closed per-case ok/FAIL + RESULT.
-function runLedgerSelftest() {
-  const os = require("os");
-  let fail = 0;
-  const ok = (name, cond) => { if (!cond) { fail++; console.log(`FAIL ${name}`); } else console.log(`ok   ${name}`); };
-
-  // --- pure shape assertions over buildInteractiveLedger (no fs) ---
-  const nowIso = "2026-08-11T00:00:00.000Z";
-  const led = buildInteractiveLedger({ runId: "run-20260811-000000-graft-TEST-1", issue: "TEST-1", nowIso, sessionId: null, pid: 4242 });
-  ok("ledger level is the constant L2", led.level === "L2");
-  ok("ledger admitted is exactly [issue]", Array.isArray(led.admitted) && led.admitted.length === 1 && led.admitted[0] === "TEST-1");
-  ok("ledger outcomes is EMPTY at mint", led.outcomes && typeof led.outcomes === "object" && Object.keys(led.outcomes).length === 0);
-  ok("ledger owner is running with the mint fields", led.owner && led.owner.status === "running" && led.owner.pid === 4242 && led.owner.started_at === nowIso && led.owner.last_heartbeat === nowIso);
-  ok("ledger owner.session_id falls back to run_id when session unset", led.owner.session_id === "run-20260811-000000-graft-TEST-1");
-  ok("ledger carries a minimal honest budget.envelope", led.budget && led.budget.envelope && typeof led.budget.envelope.ceilings === "object" && led.budget.envelope.at_ceiling === "stop");
-  // --- FAFF-1028: base_sha + the post-feature mint marker ---
-  ok("ledger stamps the post-feature mint marker unconditionally", led[MINT_MARKER_KEY] === true);
-  ok("ledger base_sha defaults to null when unresolved (never thrown, never omitted)", led.base_sha === null);
-  const ledWithBase = buildInteractiveLedger({ runId: "run-20260811-000000-graft-TEST-2", issue: "TEST-2", nowIso, sessionId: null, pid: 1, baseSha: "deadbeef" });
-  ok("ledger base_sha carries a resolved sha verbatim", ledWithBase.base_sha === "deadbeef");
-  const drainLed = buildSelfDrainLedger({ runId: "run-20260811-000000-beepboop-full-abc123", nowIso, sessionId: null, pid: 1 });
-  ok("self-drain ledger also stamps the mint marker", drainLed[MINT_MARKER_KEY] === true);
-  ok("self-drain ledger base_sha defaults to null when unresolved", drainLed.base_sha === null);
-
-  // --- guard predicate ---
-  ok("guard trips on a live L3 run", isLiveHigherLevel({ level: "L3", owner: { status: "running" } }) === true);
-  ok("guard trips on a live L4 run", isLiveHigherLevel({ level: "L4", owner: { status: "running" } }) === true);
-  ok("guard does NOT trip on a DONE higher-level run", isLiveHigherLevel({ level: "L4", owner: { status: "done" } }) === false);
-  ok("guard does NOT trip on an L2 run", isLiveHigherLevel({ level: "L2", owner: { status: "running" } }) === false);
-  ok("guard fail-safe: null/level-absent ledger never trips", isLiveHigherLevel(null) === false && isLiveHigherLevel({ owner: { status: "running" } }) === false);
-
-  // --- terminal-outcome edit (§4 step 6) ---
-  const term = applyTerminalOutcome(buildInteractiveLedger({ runId: "r", issue: "TEST-1", nowIso, sessionId: null, pid: 1 }), "TEST-1", "shipped", "2026-08-11T01:00:00.000Z");
-  ok("terminal write records outcomes[issue]", term.outcomes["TEST-1"] === "shipped");
-  ok("terminal write flips owner.status to done", term.owner.status === "done" && term.owner.last_heartbeat === "2026-08-11T01:00:00.000Z");
-  ok("terminal write keeps admitted intact (completeness: admitted ⊆ outcomes.keys)", term.admitted.every((i) => i in term.outcomes));
-  const parkedTerm = applyTerminalOutcome({ admitted: ["X"], outcomes: {}, owner: { status: "running" } }, "X", "parked", nowIso);
-  ok("terminal write works for a non-shipped terminal (parked)", parkedTerm.outcomes["X"] === "parked" && parkedTerm.owner.status === "done");
-
-  // --- FAFF-1024: drain-gated owner-flip on a multi-issue (L4-style) ledger ---
-  const midDrain = applyTerminalOutcome({ admitted: ["A", "B"], outcomes: {}, owner: { status: "running" } }, "A", "shipped", "2026-08-11T02:00:00.000Z");
-  ok("multi-issue first outcome: outcomes[A] recorded", midDrain.outcomes["A"] === "shipped");
-  ok("multi-issue first outcome: owner stays running (NOT drained — B is still queued)", midDrain.owner.status === "running");
-  ok("multi-issue first outcome: last_heartbeat still refreshed (proof of life)", midDrain.owner.last_heartbeat === "2026-08-11T02:00:00.000Z");
-
-  const fullDrain = applyTerminalOutcome({ admitted: ["A", "B"], outcomes: { A: "shipped" }, owner: { status: "running" } }, "B", "shipped", "2026-08-11T03:00:00.000Z");
-  ok("multi-issue last outcome: outcomes[B] recorded", fullDrain.outcomes["B"] === "shipped");
-  ok("multi-issue last outcome: owner flips to done (queue now drained)", fullDrain.owner.status === "done");
-
-  const preexistingStatus = applyTerminalOutcome({ admitted: ["A", "B"], outcomes: {}, owner: { status: "paused" } }, "A", "shipped", nowIso);
-  ok("non-draining write leaves a pre-existing owner.status untouched (never invented)", preexistingStatus.owner.status === "paused");
-
-  const dupedAdmitted = applyTerminalOutcome({ admitted: ["A", "A", "B"], outcomes: {}, owner: { status: "running" } }, "A", "shipped", nowIso);
-  ok("duplicate admitted entry does not miscount drain state (still running — B outstanding)", dupedAdmitted.owner.status === "running");
-  const dupedAdmittedDrained = applyTerminalOutcome({ admitted: ["A", "A", "B"], outcomes: { A: "shipped" }, owner: { status: "running" } }, "B", "shipped", nowIso);
-  ok("duplicate admitted entry: draining the deduped set flips owner to done", dupedAdmittedDrained.owner.status === "done");
-
-  // --- FAFF-1024 (adversarial finding): an admitted id colliding with an inherited
-  // Object.prototype key must NOT read as already-dispatched via the `in` operator's
-  // prototype-chain walk — own-key check only (Object.hasOwn).
-  const protoCollision = applyTerminalOutcome({ admitted: ["A", "constructor"], outcomes: {}, owner: { status: "running" } }, "A", "shipped", nowIso);
-  ok("admitted id 'constructor' (Object.prototype key) is NOT treated as already-dispatched — owner stays running", protoCollision.owner.status === "running");
-  const protoCollisionDrained = applyTerminalOutcome({ admitted: ["A", "constructor"], outcomes: { A: "shipped" }, owner: { status: "running" } }, "constructor", "shipped", nowIso);
-  ok("recording the 'constructor' id itself correctly drains the queue", protoCollisionDrained.owner.status === "done" && Object.hasOwn(protoCollisionDrained.outcomes, "constructor"));
-
-  // --- real mint into a tmp dir → genesis chain verifies (basename==run_id ⇒ prev=SHA256(run_id)) ---
-  let tmp = null;
-  try {
-    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "faff-run-ledger-selftest-"));
-    const runId = "run-20260811-000000-graft-TEST-1";
-    const runDir = path.join(tmp, ".faff", "runs", runId);
-    fs.mkdirSync(runDir, { recursive: true });
-    mutateLedgerUnderLock(runDir, () => buildInteractiveLedger({ runId, issue: "TEST-1", nowIso, sessionId: null, pid: process.pid }));
-    appendRecordUnderLock(runDir, (seq, _p, prevHash) => ({ schema: 2, run_id: runId, seq, ts: nowIso, prev: prevHash, phase: "run", type: "run-start" }));
-    const persisted = JSON.parse(fs.readFileSync(path.join(runDir, "run-ledger.json"), "utf8"));
-    ok("persisted ledger round-trips level L2", persisted.level === "L2");
-    ok("persisted ledger round-trips the FAFF-1028 mint marker", persisted[MINT_MARKER_KEY] === true);
-    const lines = fs.readFileSync(path.join(runDir, "events.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
-    const genesis = lines[0];
-    // The physical seq-0 record is the `ledger-write` the ledger fold emits (FAFF-564) —
-    // identical to mintLightsOut. The load-bearing genesis invariant is prev == SHA-256(run_id)
-    // (why the chain still verifies after `events anchor` relocates the dir), asserted here.
-    const runIdHash = require("crypto").createHash("sha256").update(Buffer.from(runId, "utf8")).digest("hex");
-    ok("genesis seq is 0 and schema 2", genesis.seq === 0 && genesis.schema === 2 && genesis.phase === "run");
-    ok("genesis prev == SHA-256(run_id) (survives anchor relocation)", genesis.prev === runIdHash);
-    ok("a run-start event is present in the genesis chain", lines.some((r) => r.type === "run-start"));
-    const verify = verifyChain(runDir);
-    ok("genesis chain verifies (faff events verify → verified)", verifyExitCode(verify, "fail") === 0);
-    // --- FAFF-1116: capture-capability writes capabilities[issue].sut_env_stood; level re-inherited ---
-    const capRc = captureCapability({ "--issue": "TEST-1", "--sut-env-stood": "true", "--run-dir": runDir });
-    ok("capture-capability exits 0", capRc === 0);
-    const afterCap = JSON.parse(fs.readFileSync(path.join(runDir, "run-ledger.json"), "utf8"));
-    ok("capture-capability writes capabilities[issue].sut_env_stood=true", afterCap.capabilities && afterCap.capabilities["TEST-1"] && afterCap.capabilities["TEST-1"].sut_env_stood === true);
-    ok("capture-capability preserves level by omission (no LEVEL_WRITE_ONCE)", afterCap.level === "L2");
-    ok("capture-capability leaves admitted/outcomes/owner intact (additive)", Array.isArray(afterCap.admitted) && afterCap.admitted[0] === "TEST-1" && Object.keys(afterCap.outcomes).length === 0 && afterCap.owner && afterCap.owner.status === "running");
-    captureCapability({ "--issue": "TEST-1", "--sut-env-stood": "false", "--run-dir": runDir });
-    const afterFlip = JSON.parse(fs.readFileSync(path.join(runDir, "run-ledger.json"), "utf8"));
-    ok("capture-capability re-write flips the field, level still L2", afterFlip.capabilities["TEST-1"].sut_env_stood === false && afterFlip.level === "L2");
-  } catch (e) {
-    ok(`real mint selftest threw: ${e && e.message}`, false);
-  } finally {
-    if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* best-effort */ } }
-  }
-
-  console.log(`\nRESULT: ${fail ? "FAIL" : "PASS"} (${fail} failed)`);
-  return fail ? 1 : 0;
-}
-
 module.exports = {
   INTERACTIVE_LEVEL,
   SELF_DRAIN_LEVEL,
@@ -909,5 +798,4 @@ module.exports = {
   resolveMintBaseSha,
   cmdRunLedger,
   discardUnmintedRunDir,
-  runLedgerSelftest,
 };

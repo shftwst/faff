@@ -21,6 +21,10 @@
   "schedule": [
     "* 0-5 * * 1"
   ],
+  "updateNotScheduled": false,
+  "vulnerabilityAlerts": {
+    "updateNotScheduled": true
+  },
   "prHourlyLimit": 2,
   "prConcurrentLimit": 5,
   "semanticCommits": "enabled",

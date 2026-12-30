@@ -21,6 +21,8 @@ test("gates --selftest passes (the CI-source unit table)", () => {
 
 const runner = "./scripts/unit-dagger.mjs";
 const portable = "node --import ./test/hermetic-env.mjs --test";
+const integration = portable +
+  " --test-concurrency=3 test/env.test.mjs test/env-postgres.test.mjs test/holdout-evaluate-integration.test.mjs";
 
 function workflowGates() {
   const cfg = readGatesConfig(repoRoot);
@@ -42,7 +44,7 @@ test("faff's reporting, pre-PR and post-merge discovery select one contributor U
     const fallback = selectRunnableRungs(repoRoot, workflowGates(), os);
     assert.deepEqual(selected.rungs.filter(r => r.kind !== "UNIT"), fallback.rungs.filter(r => r.kind !== "UNIT"));
     assert.deepEqual(selected.exclusions.filter(e => e.reason === "runner-covered").map(e => e.command),
-      [portable, portable + " test/env.test.mjs test/holdout-evaluate-integration.test.mjs"]);
+      [portable, integration]);
   }
   for (const set of sets) {
     assert.deepEqual(set.filter(r => r.kind === "UNIT").map(r => [r.command, r.source, r.required]),
@@ -127,8 +129,7 @@ test("normaliseLocalRungCommand strips --test-shard mid-command (expanded i/N fo
 });
 
 test("normaliseLocalRungCommand is a byte-identical no-op for a command without --test-shard", () => {
-  const cmd = "node --import ./test/hermetic-env.mjs --test test/env.test.mjs test/holdout-evaluate-integration.test.mjs";
-  assert.equal(normaliseLocalRungCommand(cmd), cmd);
+  assert.equal(normaliseLocalRungCommand(integration), integration);
   assert.equal(normaliseLocalRungCommand("node plugin/skills/faff/bin/faff validate-adapters"), "node plugin/skills/faff/bin/faff validate-adapters");
 });
 
@@ -177,7 +178,7 @@ test("FAFF-1149: on a Linux host the selected-rung set and discovery are unchang
     // FAFF-1428: the rule-inventory step's literal no-base line is a local rung, beside regions check.
     "node plugin/skills/faff/bin/faff rule-inventory check",
     "node --import ./test/hermetic-env.mjs --test",
-    "node --import ./test/hermetic-env.mjs --test test/env.test.mjs test/holdout-evaluate-integration.test.mjs",
+    integration,
     // FAFF-1171: the Node 24 typecheck job's source-lane checks are discovered as runnable rungs too.
     // FAFF-1200: its suite step now matches the unit lane's command, so the two dedupe to one rung.
     "npx tsc --noEmit -p tsconfig.json",

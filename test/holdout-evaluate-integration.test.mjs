@@ -5,21 +5,23 @@
 // exerciser, validates the assembled verdict through `faff contract holdout-verdict`, and tears the env
 // down. Proves the loop's plumbing closes end-to-end against a real env — incl. the known-broken negative.
 //
-// Gated on docker: skipped when the daemon is unavailable (CI has docker, so it runs there for real).
+// The rootless job requires Docker. Other runs may skip when it is unavailable.
 import { test } from "node:test";
 import assert from "node:assert";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { classifyDoD, buildVerdict } from "./helpers/holdout-exercise.mjs";
+import { dockerGate } from "./helpers/env-fixture.mjs";
 // FAFF-474 — the up/waitReady/down/dangling lifecycle now lives once in eval/docker-fixture.mjs, shared
 // with the live holdout-live driver. This test drives it through http-echo exactly as it always did.
 import { up as upFixture, down, dangling, waitReady } from "../eval/docker-fixture.mjs";
 
 const FAFF = fileURLToPath(new URL("../plugin/skills/faff/bin/faff", import.meta.url));
 const IMAGE = "hashicorp/http-echo";
-const SKIP = spawnSync("docker", ["info"], { stdio: "ignore" }).status === 0 ? false : "docker unavailable";
+const { DOCKER, skipIntegration: SKIP } = dockerGate();
 // http-echo serves one fixed `-text` body on its `-listen` port — the shared up() with echo's launch args.
 function up(name, text, port) {
+  assert.ok(DOCKER, "FAFF_REQUIRE_DOCKER is set but docker is unavailable");
   return upFixture({ name, image: IMAGE, args: ["-listen=:5678", `-text=${text}`], hostPort: port, containerPort: 5678 });
 }
 

@@ -260,10 +260,7 @@ jobs:
 
       - name: Run the node:test suite (shard ${{ matrix.shard }}/8) — with coverage capture
         env:
-          # Docker unreachable: env.test.mjs / holdout-evaluate-integration.test.mjs gate on
-          # `docker info` succeeding, so a dead socket makes them self-skip here (the ~73s sink
-          # leaves the critical path). FAFF_REQUIRE_DOCKER is intentionally NOT set — the real
-          # container stand-ups run for real on the env-rootless lane below.
+          # Reserve live Docker tests for env-rootless. Leave FAFF_REQUIRE_DOCKER unset here.
           DOCKER_HOST: "unix:///nonexistent/faff987.sock"
           NODE_V8_COVERAGE: ${{ runner.temp }}/v8-coverage-shard-${{ matrix.shard }}
         run: |
@@ -526,7 +523,7 @@ jobs:
       - name: Run env + holdout integration suites against the rootless engine
         env:
           FAFF_REQUIRE_DOCKER: "1"
-        run: node --import ./test/hermetic-env.mjs --test test/env.test.mjs test/holdout-evaluate-integration.test.mjs
+        run: node --import ./test/hermetic-env.mjs --test --test-concurrency=3 test/env.test.mjs test/env-postgres.test.mjs test/holdout-evaluate-integration.test.mjs
 
   # Keep a single typecheck status for the whole Node 24 suite. Each shard
   # tests its own clean rebuild, so PRs never share executable artifacts.

@@ -4,14 +4,13 @@ import { readFile, readdir } from "node:fs/promises";
 import type { FolderEntry, RunFile, RunStore, StoreError } from "../../../application/ports/outbound/run-store.ts";
 import { Result } from "../../../kernel/result.ts";
 import { pathOf } from "./run-file-path.ts";
+import { codeOf, messageOf } from "./system-error.ts";
 
 const ABSENT: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR"]);
 
-const codeOf = (thrown: unknown): string => (thrown instanceof Error && "code" in thrown && typeof thrown.code === "string" ? thrown.code : "");
-
 const storeError = (file: RunFile, thrown: unknown): StoreError => {
   if (ABSENT.has(codeOf(thrown))) return { kind: "not-found", path: file.path };
-  return { kind: "unreadable", path: file.path, detail: thrown instanceof Error ? thrown.message : String(thrown) };
+  return { kind: "unreadable", path: file.path, detail: messageOf(thrown) };
 };
 
 const byName = (a: FolderEntry, b: FolderEntry): number => (a.name < b.name ? -1 : 1);

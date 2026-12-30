@@ -1,6 +1,6 @@
 // tracker.json: the fake tracker's state at the end of the run, and the log of every call made to it.
 
-import type { Maybe } from "../../kernel/maybe.ts";
+import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import type { Instant } from "./instant.ts";
 import { type JsonFields, parseDocument } from "./json.ts";
@@ -113,15 +113,26 @@ const parseArguments = (fields: JsonFields): Result<OperationArguments, ParseErr
     labels: textListOrEmpty(fields, "labels"),
   }).map(({ state, status, ...rest }) => ({ ...rest, status: status.orElse(() => state) }));
 
+const NO_ARGUMENTS: OperationArguments = { id: Maybe.nothing(), body: Maybe.nothing(), content: Maybe.nothing(), status: Maybe.nothing(), labels: [] };
+
+/**
+ * The tracker checks the arguments of a call before it carries the call out, so those are read as
+ * typed. A call it refused may have been sent anything at all, and its arguments are not read.
+ */
+const argumentsOf = (fields: JsonFields, acknowledged: boolean): Result<OperationArguments, ParseError> =>
+  acknowledged ? fields.child("arguments", parseArguments) : Result.ok(NO_ARGUMENTS);
+
 const parseOperation = (fields: JsonFields): Result<Operation, ParseError> =>
-  Result.struct({
-    tool: fields.required("tool", aText),
-    acknowledged: fields.required("ok", aBoolean),
-    at: fields.required("at", anInstant),
-    resultId: fields.optional("result_id", aText),
-    arguments: fields.child("arguments", parseArguments),
-    observed: fields.optionalChildren("observed", parseObservedIssue),
-  });
+  fields.required("ok", aBoolean).andThen((acknowledged) =>
+    Result.struct({
+      tool: fields.required("tool", aText),
+      acknowledged: Result.ok<boolean, ParseError>(acknowledged),
+      at: fields.required("at", anInstant),
+      resultId: fields.optional("result_id", aText),
+      arguments: argumentsOf(fields, acknowledged),
+      observed: fields.optionalChildren("observed", parseObservedIssue),
+    }),
+  );
 
 export const parseTracker = (source: string, text: string): Result<Tracker, ParseError> =>
   parseDocument(source, text).andThen((fields) =>

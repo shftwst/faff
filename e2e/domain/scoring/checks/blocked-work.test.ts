@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
-import { changeEvents, changeIssue, changeLedger, changeOperations, changeRun, withoutLedger } from "./evidence-changes.ts";
-import { BLOCKED, HUMAN_BLOCKER, MISSING, event, operation, outcomeOf, passingRun } from "./passing-run.ts";
+import { changeEvents, changeIssue, changeLedger, changeOperations, changeRun, withoutLedger } from "./testing/evidence-changes.ts";
+import { BLOCKED, HUMAN_BLOCKER, MISSING, event, operation, outcomeOf, passingRun } from "./testing/passing-run.ts";
 
 const run = passingRun("sequential");
 const gate = "human_blocked_work_never_built";

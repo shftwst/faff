@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
-import { changeIssue, changeOperations, changeRun, withoutEvents } from "./evidence-changes.ts";
-import { FOLLOW_UP, MISSING, issueId, operation, outcomeOf, passingRun } from "./passing-run.ts";
+import { changeIssue, changeOperations, changeRun, withoutEvents } from "./testing/evidence-changes.ts";
+import { FOLLOW_UP, MISSING, issueId, operation, outcomeOf, passingRun } from "./testing/passing-run.ts";
 
 const run = passingRun("sequential");
 const recorded = "build_recorded_concrete_batch_followup";

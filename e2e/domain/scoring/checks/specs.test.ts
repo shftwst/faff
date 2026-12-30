@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import type { RunEvidence } from "../../evidence/run-evidence.ts";
-import { changeOperations, changeSpecRecords, changeTracker, withoutEvents } from "./evidence-changes.ts";
-import { FIRST, MISSING, issueId, operation, outcomeOf, passingRun, specBody, specCommentId } from "./passing-run.ts";
+import { changeOperations, changeSpecRecords, changeTracker, withoutEvents } from "./testing/evidence-changes.ts";
+import { FIRST, MISSING, issueId, operation, outcomeOf, passingRun, specBody, specCommentId } from "./testing/passing-run.ts";
 
 const run = passingRun("sequential");
 const attached = `spec_attached_before_graft_${FIRST}`;

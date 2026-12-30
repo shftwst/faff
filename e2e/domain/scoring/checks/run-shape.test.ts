@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import type { StopHookCounts } from "../../evidence/invocation.ts";
-import { changeEvents, changeInvocation, changeLedger, changeRun, withoutEvents, withoutLedger, withoutRun } from "./evidence-changes.ts";
-import { MISSING, RUN_NAME, event, outcomeOf, passingRun } from "./passing-run.ts";
+import { changeEvents, changeInvocation, changeLedger, changeRun, withoutEvents, withoutLedger, withoutRun } from "./testing/evidence-changes.ts";
+import { MISSING, RUN_NAME, event, outcomeOf, passingRun } from "./testing/passing-run.ts";
 
 const run = passingRun("sequential");
 const CLEAN_STOP: StopHookCounts = { started: 3, completed: 3, errors: 0, blocks: 0, terminalBlocks: 0 };

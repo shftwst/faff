@@ -42,6 +42,9 @@ const MAY_IMPORT: Readonly<Record<Layer, readonly Layer[]>> = {
   "adapters/outbound": ["kernel", "domain", "application/ports/outbound", "adapters/outbound"],
 };
 
+/** Tests, and helpers kept in a testing/ folder for tests alone, may reach across layers and use what the core may not. */
+const isTestCode = (file: string): boolean => file.endsWith(".test.ts") || file.split("/").includes("testing");
+
 const layerOf = (file: string): Layer | undefined => LAYERS.find((layer) => file.startsWith(layer + "/"));
 
 const importsOf = (text: string): readonly string[] =>
@@ -60,7 +63,7 @@ test("every source file sits in a layer, and each layer imports only the layers 
       if (!isRootFile) breaches.push(`${file}: not in a layer`);
       continue;
     }
-    const isTest = file.endsWith(".test.ts");
+    const isTest = isTestCode(file);
     for (const specifier of importsOf(text)) {
       if (!specifier.startsWith(".")) {
         const pureLayer = layer === "kernel" || layer === "domain" || layer.startsWith("application/");
@@ -69,6 +72,7 @@ test("every source file sits in a layer, and each layer imports only the layers 
       }
       const target = relative(path.resolve(ROOT, path.dirname(file), specifier));
       const targetLayer = layerOf(target);
+      if (!isTest && isTestCode(target)) breaches.push(`${file}: imports test support (${target})`);
       if (targetLayer === undefined) breaches.push(`${file}: imports ${target}, which is in no layer`);
       else if (!isTest && !MAY_IMPORT[layer].includes(targetLayer)) breaches.push(`${file}: ${layer} may not import ${targetLayer} (${target})`);
     }
@@ -89,7 +93,7 @@ const KEPT_OUT: readonly { readonly what: string; readonly pattern: RegExp; read
 test("the core holds no throw, null, undefined, any, type assertion or non-null assertion", () => {
   const breaches: string[] = [];
   for (const { file, text } of FILES) {
-    if (file.endsWith(".test.ts")) continue;
+    if (isTestCode(file)) continue;
     const code = codeOnly(text);
     for (const rule of KEPT_OUT) {
       const subject = rule.what.startsWith("a compiler suppression") ? text : code;

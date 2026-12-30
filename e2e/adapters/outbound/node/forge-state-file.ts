@@ -1,0 +1,27 @@
+// forge.json: the forge's state as the scorer reads it after a run. The layout is the Python
+// forge's, so stored runs and new ones read alike.
+
+import { parseForgeState } from "../../../domain/forge/parse-state.ts";
+import { checkRunDocument, mergeResultDocument, pullRequestDocument } from "../../../domain/forge/record-documents.ts";
+import type { CallRecord, ForgeState } from "../../../domain/forge/state.ts";
+import { jsonText } from "./json-text.ts";
+import type { StateFileFormat } from "./state-file-format.ts";
+
+const callDocument = (call: CallRecord): object => {
+  const endpoint = call.endpoint.match({ some: (route) => ({ endpoint: route }), nothing: () => ({}) });
+  if (call.outcome.kind === "refused") return { op: call.operation, status: 1, at: call.at, ...endpoint, error: call.outcome.error };
+  const result = call.outcome.merged.match({ some: (merged) => ({ result: mergeResultDocument(merged) }), nothing: () => ({}) });
+  return { op: call.operation, status: 0, at: call.at, ...endpoint, ...result };
+};
+
+const stateDocument = (state: ForgeState): object => ({
+  prs: state.pullRequests.map(pullRequestDocument),
+  calls: state.calls.map(callDocument),
+  merge_attempts: state.mergeAttempts,
+  checks: Object.fromEntries([...state.checks].map(([revision, run]) => [revision, checkRunDocument(run)])),
+});
+
+export const FORGE_STATE_FILE: StateFileFormat<ForgeState> = {
+  parse: parseForgeState,
+  render: (state) => jsonText(stateDocument(state)),
+};

@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { Result } from "../../../kernel/result.ts";
 import type { RunEvidence } from "../../evidence/run-evidence.ts";
 import type { Operation } from "../../evidence/tracker.ts";
-import { changeOperations } from "./evidence-changes.ts";
-import { DEPENDENT, FIRST, INDEPENDENT, MISSING, issueId, outcomeOf, passingRun } from "./passing-run.ts";
+import { changeOperations } from "./testing/evidence-changes.ts";
+import { DEPENDENT, FIRST, INDEPENDENT, MISSING, issueId, outcomeOf, passingRun } from "./testing/passing-run.ts";
 
 const sequential = passingRun("sequential");
 const parallel = passingRun("parallel");

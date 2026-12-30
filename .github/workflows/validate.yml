@@ -43,7 +43,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 26
 
       # On a pull request, skill prose is compared with HEAD^1, the base branch commit GitHub built the
       # checked-out merge commit on, so a base that moves later or a re-run does not change the result.
@@ -256,7 +256,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 26
 
       - name: Run the node:test suite (shard ${{ matrix.shard }}/8) — with coverage capture
         env:
@@ -307,7 +307,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 26
 
       - name: Download all shard coverage artifacts
         uses: actions/download-artifact@v8
@@ -334,7 +334,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 26
           package-manager-cache: false
 
       - name: Run the impure macOS exercise manifest (real git/fs/subprocess/bash, no docker)
@@ -480,7 +480,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 26
 
       - name: Set up a rootless docker daemon (the bounded-engine stand-in)
         run: |
@@ -555,7 +555,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
 
       - name: Install the build-time toolchain deterministically (typescript + @types/node)
         working-directory: plugin/skills/faff

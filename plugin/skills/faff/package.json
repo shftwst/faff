@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.json && node scripts/build-manifest.js write"
   },
   "devDependencies": {
-    "@types/node": "^20.19.0",
+    "@types/node": "^26.0.0",
     "smol-toml": "^1.3.0",
     "typescript": "~5.9.0"
   }

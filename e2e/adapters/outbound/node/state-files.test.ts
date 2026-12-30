@@ -8,7 +8,7 @@ import { parseInstant } from "../../../domain/evidence/instant.ts";
 import { describeParseError } from "../../../domain/json/parse-error.ts";
 import { parseTracker } from "../../../domain/evidence/tracker.ts";
 import type { ForgeState } from "../../../domain/forge/state.ts";
-import { AT, SEED, check, commit, forgeWith, pullRequest } from "../../../domain/forge/testing/forge-states.ts";
+import { AT, check, commit, forgeWith, pullRequest, mergedInto } from "../../../domain/forge/testing/forge-states.ts";
 import { afterCalls, request, seededTracker } from "../../../domain/tracker/testing/seeded-tracker.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { FORGE_STATE_FILE } from "./forge-state-file.ts";
@@ -80,7 +80,7 @@ const [OPEN_HEAD, MERGED_HEAD, MERGE_COMMIT] = [commit("a"), commit("b"), commit
 const usedForge = (): ForgeState => ({
   ...forgeWith(
     [
-      pullRequest(1, "kit-17-clamp", MERGED_HEAD, { body: "Fixes KIT-17.\n", merge: Maybe.some({ at: AT, commitOid: MERGE_COMMIT, baseBeforeMerge: SEED }) }),
+      pullRequest(1, "kit-17-clamp", MERGED_HEAD, { body: "Fixes KIT-17.\n", lifecycle: mergedInto(MERGE_COMMIT) }),
       pullRequest(2, "kit-18-predicate", OPEN_HEAD, { isDraft: true, conclusion: "failure" }),
     ],
     [check(MERGED_HEAD), check(MERGE_COMMIT), check(OPEN_HEAD, "failure")],
@@ -134,4 +134,16 @@ test("a state file the fake could not have written is refused with the field tha
   assert.deepEqual(FORGE_STATE_FILE.parse("forge.json", merged).match({ ok: () => ({}), err: (error) => error }), { kind: "missing-field", source: "forge.json", field: "prs[0].baseBeforeMerge" });
   const status = TRACKER_STATE_FILE.render(usedTracker()).replace('"status": "Done"', '"status": "Shipped"');
   assert.deepEqual(TRACKER_STATE_FILE.parse("tracker.json", status).match({ ok: () => ({}), err: (error) => error }), { kind: "wrong-type", source: "tracker.json", field: "issues.KIT-17.status", expected: "a workflow status" });
+});
+
+test("a merge intent and a closed pull request are written and read back, and the file of a state with neither has no field for them", () => {
+  const intent = { number: 1, at: AT, baseRefName: "main", baseBeforeMerge: commit("5"), headRefName: "topic", headOid: commit("a"), mergeCommit: commit("c"), deleteBranch: true };
+  const closed = pullRequest(2, "dropped", commit("b"), { lifecycle: { kind: "closed", at: AT }, mergeable: "CONFLICTING" });
+  const state: ForgeState = { ...forgeWith([pullRequest(1, "topic", commit("a")), closed], [check(commit("a")), check(commit("b"))]), pendingMerge: Maybe.some(intent) };
+  const text = FORGE_STATE_FILE.render(state);
+  assert.deepEqual(FORGE_STATE_FILE.parse("forge.json", text).unwrapOr((error) => assert.fail(describeParseError(error))), state);
+  assert.deepEqual([JSON.parse(text).pending_merge, JSON.parse(text).prs[1].state, JSON.parse(text).prs[1].closedAt, JSON.parse(text).prs[1].mergeStateStatus], [intent, "CLOSED", AT, "DIRTY"]);
+  const plain = JSON.parse(FORGE_STATE_FILE.render(forgeWith([pullRequest(1, "topic", commit("a"))], [check(commit("a"))])));
+  assert.deepEqual([Object.keys(plain), "closedAt" in plain.prs[0]], [["prs", "calls", "merge_attempts", "checks"], false]);
+  assert.equal(parseForge("forge.json", text).isOk(), true, "the scorer still reads a file that holds an intent");
 });

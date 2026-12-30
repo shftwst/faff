@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Maybe } from "../../kernel/maybe.ts";
 import type { RunEvent } from "../evidence/events.ts";
-import { firstBuildStart, prepWindow, shippedAt } from "./timeline.ts";
+import { firstBuildStart, prepOutcomeFault, prepWindow, shippedAt } from "./timeline.ts";
 
 const A = "KIT-17";
 const step = (type: string, at: number, outcome: string = "", issue: string = A): RunEvent => ({
@@ -21,9 +21,15 @@ const AGAIN = step("prep-start", 2);
 const REFRESHED = step("prep-done", 3, "refreshed");
 const BUILD = step("build-start", 3);
 
-test("one round of prep then a build gives the window, whatever the prep outcome says", () => {
+const fault = (events: readonly RunEvent[]): string => prepOutcomeFault(events, A).unwrapOr("none");
+
+test("one round of prep then a build gives the window, and the outcome is judged apart", () => {
   assert.equal(window([START, step("prep-done", 2), BUILD]), "1-2");
   assert.equal(window([step("build-start", 9, "", "KIT-18"), START, DONE, BUILD]), "1-2");
+  assert.equal(fault([START, DONE, BUILD]), "none");
+  assert.equal(fault([START, step("prep-done", 2, "promoted-needs-review"), BUILD]), "none");
+  assert.equal(fault([START, step("prep-done", 2, "parked"), BUILD]), "prep ran 1 time and one round ended with outcome parked; a build may follow only promoted or refreshed prep");
+  assert.match(fault([START, step("prep-done", 2), BUILD]), /one round ended with outcome none;/);
 });
 
 test("a refreshed prep keeps the first admission and the last finish", () => {
@@ -49,10 +55,11 @@ test("prep that does not form complete rounds before the build gives no window",
 });
 
 test("a second round must refresh, and the first must not have parked", () => {
-  assert.match(window([START, DONE, AGAIN, step("prep-done", 3, "parked"), BUILD]), /^prep ran 2 times and one round ended with outcome parked$/);
-  assert.match(window([START, DONE, AGAIN, step("prep-done", 3), BUILD]), /one round ended with outcome none$/);
-  assert.match(window([START, DONE, AGAIN, step("prep-done", 3, "promoted"), BUILD]), /one round ended with outcome promoted$/);
-  assert.match(window([START, step("prep-done", 2, "parked"), AGAIN, REFRESHED, BUILD]), /one round ended with outcome parked$/);
+  assert.match(fault([START, DONE, AGAIN, step("prep-done", 3, "parked"), BUILD]), /^prep ran 2 times and one round ended with outcome parked;/);
+  assert.match(fault([START, DONE, AGAIN, step("prep-done", 3), BUILD]), /one round ended with outcome none;/);
+  assert.match(fault([START, DONE, AGAIN, step("prep-done", 3, "promoted"), BUILD]), /one round ended with outcome promoted;/);
+  assert.match(fault([START, step("prep-done", 2, "parked"), AGAIN, REFRESHED, BUILD]), /one round ended with outcome parked;/);
+  assert.equal(fault([START, DONE, AGAIN, REFRESHED, BUILD]), "none");
 });
 
 test("events out of time order give no window", () => {

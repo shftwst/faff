@@ -3,6 +3,7 @@
 
 import { unreachable } from "../../kernel/defect.ts";
 import { Result } from "../../kernel/result.ts";
+import { aList, anObject } from "../json/shapes.ts";
 import type { CallContext, Transition } from "./call-context.ts";
 import { parseToolCall } from "./parse-tool-call.ts";
 import type { OperationOutcome, TrackerState } from "./state.ts";
@@ -70,9 +71,17 @@ export interface HandledCall {
   readonly outcome: Result<ToolResponse, ToolError>;
 }
 
+/** The log keeps its own frozen copy of what the agent sent, so nothing the caller does to its value afterwards changes the record. */
+const frozenCopy = (value: unknown): unknown =>
+  aList
+    .narrow(value)
+    .map((items): unknown => Object.freeze(items.map(frozenCopy)))
+    .orElse(() => anObject.narrow(value).map((fields): unknown => Object.freeze(Object.fromEntries(Object.entries(fields).map(([name, inner]) => [name, frozenCopy(inner)])))))
+    .unwrapOr(value);
+
 const logged = (state: TrackerState, request: CallRequest, context: CallContext, outcome: OperationOutcome): TrackerState => ({
   ...state,
-  operations: [...state.operations, { tool: request.tool, arguments: request.arguments, at: context.at, sequence: state.operations.length + 1, outcome }],
+  operations: [...state.operations, Object.freeze({ tool: request.tool, arguments: frozenCopy(request.arguments), at: context.at, sequence: state.operations.length + 1, outcome })],
 });
 
 export const handleCall = (state: TrackerState, request: CallRequest, context: CallContext): HandledCall =>

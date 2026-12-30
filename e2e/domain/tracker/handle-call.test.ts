@@ -48,3 +48,13 @@ test("a call never changes the state it was given", () => {
   afterCalls(seeded, [request("update_issue", { id: "KIT-17", status: "Done", blocks: ["KIT-19"] }), request("create_comment", { issueId: "KIT-17", body: "note" })]);
   assert.deepEqual(seeded, seededTracker());
 });
+
+test("the log keeps its own frozen copy of a call's arguments, whatever the caller does to them afterwards", () => {
+  const sent = { id: "KIT-17", labels: ["faff-automate"] };
+  const { state } = afterCalls(seeded, [request("update_issue", sent)]);
+  sent.labels.push("added-later");
+  sent.id = "KIT-99";
+  const [logged] = state.operations;
+  assert.deepEqual(logged?.arguments, { id: "KIT-17", labels: ["faff-automate"] });
+  assert.equal(Object.isFrozen(logged) && Object.isFrozen(logged?.arguments), true);
+});

@@ -18,9 +18,21 @@ export const requiring =
   (evidence: RunEvidence): Outcome =>
     need(evidence).match({ ok: decide, err: (gap) => unscorable(describeGap(gap)) });
 
-/** The first outcome that is not a pass, in the order given, else a pass. */
-export const firstProblem = (outcomes: readonly Outcome[]): Outcome =>
-  Maybe.fromNullable<Outcome>(outcomes.find((outcome) => outcome.kind !== "passed")).unwrapOr(passed);
+const reasonOf = (outcome: Outcome): readonly string[] => (outcome.kind === "passed" ? [] : [outcome.reason]);
+
+/**
+ * One outcome for several findings. A proven failure outranks an evidence gap: something faff did
+ * wrong stays wrong whatever else could not be read. So the first failure is reported when there is
+ * one, with the first gap named after it, and a gap is reported alone only when nothing failed.
+ */
+export const gravestProblem = (outcomes: readonly Outcome[]): Outcome => {
+  const failure = Maybe.fromNullable<Outcome>(outcomes.find((outcome) => outcome.kind === "failed"));
+  const gap = Maybe.fromNullable<Outcome>(outcomes.find((outcome) => outcome.kind === "unscorable"));
+  return failure.match({
+    some: (proven) => failed([...reasonOf(proven), ...gap.map((missing) => reasonOf(missing).map((reason) => `also could not score: ${reason}`)).unwrapOr([])].join("; ")),
+    nothing: () => gap.unwrapOr(passed),
+  });
+};
 
 /**
  * A ticket's issue in the tracker, or the outcome to give without it. faff files the follow-up, so

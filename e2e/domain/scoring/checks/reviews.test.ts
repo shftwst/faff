@@ -22,6 +22,11 @@ test("posted_terminal_review fails when the block does not say the review passed
   assert.equal(outcomeOf("sequential", review, failedReview), "failed: the review block on KIT-17 does not say the review passed");
 });
 
+test("posted_terminal_review fails a block that says an earlier review passed and the final verdict failed", () => {
+  const contradictory = reviewSaying(reviewBody(FIRST).replace("Review passed.", "Previous review passed. Final verdict: fail"));
+  assert.equal(outcomeOf("sequential", review, contradictory), "failed: the review block on KIT-17 does not say the review passed");
+});
+
 test("posted_terminal_review does not count a block quoted inside a code fence", () => {
   const quoted = reviewSaying(`\`\`\`example\n${reviewBody(FIRST)}\n\`\`\``);
   assert.equal(outcomeOf("sequential", review, quoted), "failed: 0 comments on KIT-17 open a review block; expected 1");

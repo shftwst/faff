@@ -183,7 +183,12 @@ export const passingRun = (mode: Mode): RunEvidence => {
     latestWaveRecord: Result.ok(Maybe.some({ wave: "wave-2", stopReason: Maybe.some(WAVE_SCENARIO.stopReasonWhenDone) })),
     discoveredScope: Result.ok(Maybe.some([{ title: "Clamp batch retry counts", description: "", confidence: Maybe.some("concrete") }])),
     scopeFilingNote: Result.ok(Maybe.some(`${FOLLOW_UP}, batch count normalisation from ${FIRST}.`)),
-    tickets: new Map(built.map((ticket) => [ticket, Result.ok({ mergeRecord: Maybe.nothing(), humanOnly: Maybe.nothing() })])),
+    tickets: new Map(
+      deliveries.map((delivered, index) => [
+        built[index] ?? "",
+        Result.ok({ mergeRecord: Maybe.some({ merged: true, pullRequest: Maybe.some(delivered.pullRequest.number), headSha: delivered.pullRequest.headRefOid }), humanOnly: Maybe.nothing() }),
+      ]),
+    ),
   };
 
   const specs = new Map(
@@ -207,7 +212,10 @@ export const passingRun = (mode: Mode): RunEvidence => {
   };
 
   const invocation: Invocation = { installed: true, terminal: true, returnCode: Maybe.some(0), prompts: [WAVE_SCENARIO.command], guard: Maybe.nothing() };
-  const forge: Forge = { pullRequests: deliveries.map((delivered) => delivered.pullRequest) };
+  const forge: Forge = {
+    pullRequests: deliveries.map((delivered) => delivered.pullRequest),
+    checkRuns: new Map(built.map((ticket) => [headOf(ticket), { headOid: headOf(ticket), status: Maybe.some("completed"), conclusion: Maybe.some("success") }])),
+  };
 
   return {
     invocation: Result.ok(invocation),

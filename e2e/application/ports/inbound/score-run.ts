@@ -22,7 +22,9 @@ export interface ScoredRun {
 /** The request could not be served at all. Anything missing inside a run folder is not an error: it is scored as unscorable evidence. */
 export type ScoreRunError =
   | { readonly kind: "run-folder-not-found"; readonly runFolder: string }
-  | { readonly kind: "run-folder-unreadable"; readonly runFolder: string; readonly detail: string };
+  | { readonly kind: "run-folder-unreadable"; readonly runFolder: string; readonly detail: string }
+  /** Scoring runs code the run's agent wrote, and there is nowhere it may run. `reason` says why and what to do. */
+  | { readonly kind: "untrusted-code-refused"; readonly reason: string };
 
 export const describeScoreRunError = (error: ScoreRunError): string => {
   switch (error.kind) {
@@ -30,6 +32,8 @@ export const describeScoreRunError = (error: ScoreRunError): string => {
       return `${error.runFolder} is not a folder`;
     case "run-folder-unreadable":
       return `${error.runFolder} could not be read (${error.detail})`;
+    case "untrusted-code-refused":
+      return error.reason;
     default:
       return unreachable(error, "describeScoreRunError");
   }

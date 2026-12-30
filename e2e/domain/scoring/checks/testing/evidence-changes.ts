@@ -34,6 +34,7 @@ export const changeForge = (evidence: RunEvidence, change: Change<Forge>): RunEv
 /** Changes the pull request whose branch names the ticket. */
 export const changePullRequest = (evidence: RunEvidence, ticket: TicketKey, change: Change<PullRequest>): RunEvidence =>
   changeForge(evidence, (forge) => ({
+    ...forge,
     pullRequests: forge.pullRequests.map((pullRequest) => (pullRequest.headRefName.unwrapOr("").startsWith(ticket.toLowerCase()) ? change(pullRequest) : pullRequest)),
   }));
 

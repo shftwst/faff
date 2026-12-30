@@ -66,4 +66,6 @@ test("review markers are found outside fences and indented blocks", () => {
 test("a review region states a pass in the forms faff writes", () => {
   for (const text of ["Review passed.", "**Verdict:** pass", "Review \u2014 PASS", "verdict - `passed`"]) assert.equal(statesPass(text), true, text);
   for (const text of ["Review failed after one pass.", "No findings.", "review: passing soon"]) assert.equal(statesPass(text), false, text);
+  for (const text of ["Previous review passed. Final verdict: fail", "Review: pass\nAdversarial review: needs-human", "Review: unavailable. Earlier review passed."]) assert.equal(statesPass(text), false, text);
+  assert.equal(statesPass("**Pre-PR review: pass.** 0 findings resolved across 1 pass."), true);
 });

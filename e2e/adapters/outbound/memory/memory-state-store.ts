@@ -2,7 +2,7 @@
 // turns, as they do on disk.
 
 import type { RunFile } from "../../../application/ports/outbound/run-store.ts";
-import type { Change, StateStore, StateStoreError } from "../../../application/ports/outbound/state-store.ts";
+import type { Change, SaveNow, StateStore, StateStoreError } from "../../../application/ports/outbound/state-store.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 
@@ -23,7 +23,7 @@ export class MemoryStateStore<State> implements StateStore<State> {
     return Result.ok(state);
   }
 
-  update<Value>(file: RunFile, change: (state: State) => Promise<Change<State, Value>>): Promise<Result<Value, StateStoreError>> {
+  update<Value>(file: RunFile, change: (state: State, save: SaveNow<State>) => Promise<Change<State, Value>>): Promise<Result<Value, StateStoreError>> {
     const takeTurn = (): Promise<Result<Value, StateStoreError>> => this.#change(file, change);
     // The next change runs whether the one before it finished or failed.
     const turn = this.#lastChange.then(takeTurn, takeTurn);
@@ -31,10 +31,13 @@ export class MemoryStateStore<State> implements StateStore<State> {
     return turn;
   }
 
-  async #change<Value>(file: RunFile, change: (state: State) => Promise<Change<State, Value>>): Promise<Result<Value, StateStoreError>> {
+  async #change<Value>(file: RunFile, change: (state: State, save: SaveNow<State>) => Promise<Change<State, Value>>): Promise<Result<Value, StateStoreError>> {
     const held = this.stateOf(file);
     if (held.isNothing()) return Result.err({ kind: "state-missing", path: keyOf(file) });
-    const changed = await change(held.value);
+    const changed = await change(held.value, async (state) => {
+      this.#states.set(keyOf(file), state);
+      return Result.ok(state);
+    });
     this.#states.set(keyOf(file), changed.state);
     return Result.ok(changed.value);
   }

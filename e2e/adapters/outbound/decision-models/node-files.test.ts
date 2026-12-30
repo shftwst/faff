@@ -1,7 +1,6 @@
 // The study's files, run files and arm sources on a real disk, in a scratch folder.
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -12,6 +11,7 @@ import { newRunRecord, withAttemptStarted, withDecision } from "../../../domain/
 import { decision, errorOf, valueOf } from "../../../domain/decision-models/testing/samples.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { NodeArmSources } from "./node-arm-sources.ts";
+import { ENDED_PROCESS, plantLock } from "../node/testing/planted-lock.ts";
 import { NodeRunRecordStore, lockPathFor } from "./node-run-record-store.ts";
 import { NodeStudyFiles } from "./node-study-files.ts";
 
@@ -47,7 +47,7 @@ test("a run file that is not there yet reads as nothing; once written it reads b
   const store = new NodeRunRecordStore();
   const seen = await store.holding(runPath, async (file) => {
     assert.ok(existsSync(lockPathFor(runPath)));
-    assert.equal(readFileSync(lockPathFor(runPath), "utf8"), String(process.pid));
+    assert.ok(readdirSync(lockPathFor(runPath)).every((owner) => owner.startsWith(`${process.pid}.`)));
     const before = valueOf(await file.read());
     valueOf(await file.write(RECORD));
     return [before, valueOf(await file.read())];
@@ -74,9 +74,7 @@ test("a run file held by a running process is refused at once and its session ne
 
 test("a lock left by a process that has ended is taken over", async (t) => {
   const runPath = path.join(scratch(t), "arm.json");
-  const ended = spawn(process.execPath, ["-e", ""]);
-  await new Promise((resolve) => ended.on("close", resolve));
-  writeFileSync(lockPathFor(runPath), String(ended.pid));
+  plantLock(lockPathFor(runPath), ENDED_PROCESS);
   assert.equal(valueOf(await new NodeRunRecordStore().holding(runPath, async () => "held")), "held");
   assert.equal(existsSync(lockPathFor(runPath)), false);
 });

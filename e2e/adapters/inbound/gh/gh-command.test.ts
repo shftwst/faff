@@ -5,17 +5,18 @@ import { test } from "node:test";
 import type { AnswerForgeCommand, ForgeCommandError } from "../../../application/ports/inbound/answer-forge-command.ts";
 import type { ProcessRunner } from "../../../application/ports/outbound/process.ts";
 import type { ForgeOutput } from "../../../domain/forge/output.ts";
-import { AT, SEED, check, commit, pullRequest } from "../../../domain/forge/testing/forge-states.ts";
+import { AT, SEED, check, commit, pullRequest, mergedInto } from "../../../domain/forge/testing/forge-states.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import { NodeProcessRunner } from "../../outbound/node/node-process-runner.ts";
+import { selectionOf } from "../../../domain/forge/graphql-selection.ts";
 import { GhCommand } from "./gh-command.ts";
 import { RUN_FOLDER_USAGE, runFolderFrom } from "./run-folder.ts";
 import { selectFields } from "./select-fields.ts";
 
 const [HEAD, MERGED] = [commit("a"), commit("c")];
 const OPEN = pullRequest(1, "topic", HEAD, { body: "A body." });
-const DONE = pullRequest(2, "done", HEAD, { merge: Maybe.some({ at: AT, commitOid: MERGED, baseBeforeMerge: SEED }) });
+const DONE = pullRequest(2, "done", HEAD, { lifecycle: mergedInto(MERGED) });
 
 const processes = new NodeProcessRunner();
 const answering = (output: ForgeOutput): AnswerForgeCommand => ({ execute: async () => Result.ok(output) });
@@ -37,11 +38,23 @@ test("--json prints only the fields asked for, of one pull request or of each in
   assert.equal((await printed({ kind: "pull-request", pullRequest: DONE }, "pr", "view", "2", "--json", "state,mergeCommit")).stdout, `{"state": "MERGED", "mergeCommit": {"oid": "${MERGED}"}}\n`);
   assert.equal((await printed({ kind: "pull-requests", pullRequests: [OPEN, DONE] }, "pr", "list", "--json", "number,state")).stdout, '[{"number": 1, "state": "OPEN"}, {"number": 2, "state": "MERGED"}]\n');
   assert.equal((await printed({ kind: "repository" }, "repo", "view", "--json", "nameWithOwner")).stdout, '{"nameWithOwner": "fixture/timer-kit"}\n');
-  assert.equal((await printed({ kind: "check-rows", conclusion: "failure" }, "pr", "checks", "1", "--json", "name,bucket,link")).stdout, '[{"name": "unit", "bucket": "fail"}]\n');
+  const rows: ForgeOutput = { kind: "check-rows", conclusion: "failure", pullRequest: OPEN };
+  assert.equal((await printed(rows, "pr", "checks", "1", "--json", "name,bucket,link")).stdout, '[{"name": "unit", "bucket": "fail", "link": "https://fixture.invalid/fixture/timer-kit/pull/1/checks"}]\n');
+  assert.equal((await printed({ kind: "pull-request", pullRequest: OPEN }, "pr", "view", "1", "--json=number")).stdout, '{"number": 1}\n');
 });
 
-test("a field the stand-in does not hold is left out, and a value that is not an object is left alone", () => {
-  assert.deepEqual(selectFields({ number: 1, state: "OPEN" }, ["state", "closedAt"]), { state: "OPEN" });
+test("--json refuses a field gh does not offer in gh's words, and a field gh offers that the stand-in does not hold as not supported", async () => {
+  const unknown = await printed({ kind: "pull-request", pullRequest: OPEN }, "pr", "view", "1", "--json", "state,testedHeadOid");
+  assert.deepEqual([unknown.exitCode, unknown.stdout], [1, ""]);
+  assert.match(unknown.stderr, /^Unknown JSON field: "testedHeadOid"\nAvailable fields:\n  additions\n  assignees\n/);
+  assert.deepEqual(await printed({ kind: "pull-requests", pullRequests: [OPEN] }, "pr", "list", "--json", "number,additions"), { exitCode: 1, stdout: "", stderr: "the faff test forge does not support the JSON field additions\n" });
+  assert.equal((await printed({ kind: "check-rows", conclusion: "success", pullRequest: OPEN }, "pr", "checks", "1", "--json", "workflow")).stderr, "the faff test forge does not support the JSON field workflow\n");
+  assert.match((await printed({ kind: "repository" }, "repo", "view", "--json", "default_branch")).stderr, /^Unknown JSON field: "default_branch"/);
+  assert.match((await printed({ kind: "pull-requests", pullRequests: [] }, "pr", "list", "--json", "nosuch")).stderr, /^Unknown JSON field: "nosuch"/);
+});
+
+test("selecting fields leaves a value that is not an object alone", () => {
+  assert.deepEqual(selectFields({ number: 1, state: "OPEN" }, ["state"]), { state: "OPEN" });
   assert.deepEqual(selectFields([{ a: 1, b: 2 }, "text", Maybe.nothing()], ["b"]), [{ b: 2 }, "text", Maybe.nothing()]);
 });
 
@@ -79,11 +92,16 @@ test("the answers that are not pull requests print as the REST API or the comman
   assert.equal(await stdoutOf({ kind: "merged", result: { number: 1, sha: MERGED, headSha: HEAD } }), `{"merged": true, "sha": "${MERGED}", "head_sha": "${HEAD}", "number": 1}\n`);
 });
 
-test("the landing query's answer names the live base tip, and the head branch only while the pull request is open", async () => {
+const LANDING = "query FaffLanding($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){nameWithOwner pullRequest(number:$number){number state headRef{name target{... on Commit{oid}}} baseRef{name target{... on Commit{oid}}} mergeable}}}";
+
+test("the landing query's answer holds the fields the query selects and no others, with the live base tip, and the head branch only while the pull request is open", async () => {
+  const selection = selectionOf(LANDING).unwrapOr((error) => assert.fail(error));
   const landing = async (output: ForgeOutput) => JSON.parse((await printed(output, "api", "graphql")).stdout).data.repository;
-  const open = await landing({ kind: "landing-view", pullRequest: OPEN, baseTip: MERGED });
-  assert.deepEqual([open.nameWithOwner, open.pullRequest.baseRef, open.pullRequest.headRef], ["fixture/timer-kit", { name: "main", target: { oid: MERGED } }, { name: "topic", target: { oid: HEAD } }]);
-  assert.equal((await landing({ kind: "landing-view", pullRequest: DONE, baseTip: MERGED })).pullRequest.headRef, null);
+  assert.deepEqual(await landing({ kind: "landing-view", pullRequest: OPEN, baseTip: MERGED, selection }), {
+    nameWithOwner: "fixture/timer-kit",
+    pullRequest: { number: 1, state: "OPEN", headRef: { name: "topic", target: { oid: HEAD } }, baseRef: { name: "main", target: { oid: MERGED } }, mergeable: "MERGEABLE" },
+  });
+  assert.equal((await landing({ kind: "landing-view", pullRequest: DONE, baseTip: MERGED, selection })).pullRequest.headRef, null);
 });
 
 test("a contents read prints the file in base64, with the status line first when headers are asked for", async () => {
@@ -91,8 +109,6 @@ test("a contents read prints the file in base64, with the status line first when
   assert.equal((await printed(file, "api", "repos/fixture/timer-kit/contents/a")).stdout, '{"content": "aGkK", "encoding": "base64"}\n');
   assert.equal((await printed(file, "api", "-i", "repos/fixture/timer-kit/contents/a")).stdout, 'HTTP/1.1 200 OK\n\n{"content": "aGkK", "encoding": "base64"}\n');
   assert.equal((await printed({ kind: "folder-listing" }, "api", "--include", "repos/fixture/timer-kit/contents")).stdout, "HTTP/1.1 200 OK\n\n[]\n");
-  // FAFF-1504: -I is answered as -i for now.
-  assert.equal((await printed(file, "api", "-I", "repos/fixture/timer-kit/contents/a")).stdout, 'HTTP/1.1 200 OK\n\n{"content": "aGkK", "encoding": "base64"}\n');
   assert.equal((await printed({ kind: "viewer" }, "api", "-i", "user")).stdout, '{"login": "fixture-runner", "id": 1, "type": "User"}\n');
 });
 
@@ -106,7 +122,7 @@ test("a refusal prints its words on standard error and exits 1", async () => {
 
 test("a file that is not found prints the 404 status line when headers are asked for, and still exits 1", async () => {
   const missing: ForgeCommandError = { kind: "content-not-found", path: "a", ref: "main" };
-  assert.deepEqual(await new GhCommand(refusing(missing), processes).run(["api", "-I", "repos/fixture/timer-kit/contents/a"]), { exitCode: 1, stdout: "HTTP/1.1 404 Not Found\n\n", stderr: "Not Found\n" });
+  assert.deepEqual(await new GhCommand(refusing(missing), processes).run(["api", "-i", "repos/fixture/timer-kit/contents/a"]), { exitCode: 1, stdout: "HTTP/1.1 404 Not Found\n\n", stderr: "Not Found\n" });
   assert.deepEqual(await new GhCommand(refusing(missing), processes).run(["api", "repos/fixture/timer-kit/contents/a"]), { exitCode: 1, stdout: "", stderr: "Not Found\n" });
 });
 

@@ -23,21 +23,14 @@ export type ForgeCommandError =
   | { readonly kind: "forge-not-initialised" }
   | { readonly kind: "forge-state-failed"; readonly detail: string };
 
+/** Each kind this port adds is answered here; what is left is a ForgeError, which the compiler checks. */
 export const describeForgeCommandError = (error: ForgeCommandError): string => {
-  switch (error.kind) {
-    case "repository-failed":
-      return error.said.trim() === "" ? "Git operation failed" : error.said.trim();
-    case "tests-not-run":
-      return `the tests could not be run at ${error.revision}: ${error.detail}`;
-    case "input-unreadable":
-      return error.detail;
-    case "forge-not-initialised":
-      return "the forge has no state: the fixture has not been built in this run folder";
-    case "forge-state-failed":
-      return `the forge's state could not be used: ${error.detail}`;
-    default:
-      return describeForgeError(error);
-  }
+  if (error.kind === "repository-failed") return error.said.trim() === "" ? "Git operation failed" : error.said.trim();
+  if (error.kind === "tests-not-run") return `the tests could not be run at ${error.revision}: ${error.detail}`;
+  if (error.kind === "input-unreadable") return error.detail;
+  if (error.kind === "forge-not-initialised") return "the forge has no state: the fixture has not been built in this run folder";
+  if (error.kind === "forge-state-failed") return `the forge's state could not be used: ${error.detail}`;
+  return describeForgeError(error);
 };
 
 export interface AnswerForgeCommand {

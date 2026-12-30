@@ -22,7 +22,8 @@ const run = (name: string) => {
   assert.equal(built.status, 0, built.stderr);
   const report = JSON.parse(built.stdout);
   const repo = path.join(runFolder, "repo");
-  const env = { ...process.env, ...report.environment, PATH: `${report.bin_folder}${path.delimiter}${process.env["PATH"] ?? ""}` };
+  // The commits tested here are this test's own, so their tests run on this machine: the variable is the one the installed-run driver sets.
+  const env = { ...process.env, ...report.environment, PATH: `${report.bin_folder}${path.delimiter}${process.env["PATH"] ?? ""}`, FAFF_E2E_UNTRUSTED_CODE: "host" };
   const start = (program: string, args: readonly string[], input = "") => spawnSync(program, [...args], { cwd: repo, env, encoding: "utf8", input, timeout: 120_000 });
   const git = (...args: readonly string[]): string => {
     const ended = start("git", args);
@@ -99,12 +100,36 @@ test("a merge is refused for a stale head and for failing checks, and main stays
 test("the contents API answers the anchor probe with a status line, for a file that is there and one that is not", () => {
   const { start, publish } = run("contents");
   const head = publish("anchored", ".faff/anchors/run-1/KIT-17/run-ledger.json", '{"level":"L3"}\n');
-  const probe = (file: string) => start("gh", ["api", "-I", `repos/fixture/timer-kit/contents/${file}?ref=${head}`]);
+  const probe = (file: string) => start("gh", ["api", "-i", `repos/fixture/timer-kit/contents/${file}?ref=${head}`]);
   const found = probe(".faff/anchors/run-1/KIT-17/run-ledger.json");
   assert.deepEqual([found.status, found.stdout.split("\n")[0]], [0, "HTTP/1.1 200 OK"]);
   assert.equal(Buffer.from(JSON.parse(found.stdout.split("\n\n")[1] ?? "{}").content, "base64").toString("utf8"), '{"level":"L3"}\n');
   const missing = probe(".faff/anchors/run-1/KIT-18/run-ledger.json");
   assert.deepEqual([missing.status, missing.stdout, missing.stderr], [1, "HTTP/1.1 404 Not Found\n\n", "Not Found\n"]);
+});
+
+test("the -I that faff's merge gate sends is refused as the real gh refuses it: no status line, exit 1, gh's first line on standard error", () => {
+  const { start, publish } = run("no-capital-i");
+  const head = publish("anchored", ".faff/anchors/run-1/KIT-17/run-ledger.json", '{"level":"L3"}\n');
+  const probe = start("gh", ["api", "-I", `repos/fixture/timer-kit/contents/.faff/anchors/run-1/KIT-17/run-ledger.json?ref=${head}`]);
+  assert.deepEqual([probe.status, probe.stdout, probe.stderr], [1, "", "unknown shorthand flag: 'I' in -I\n"]);
+});
+
+test("a forge.json left between the two steps of a merge is settled by the next command against the origin's refs", () => {
+  const intent = (head: string, seed: string) => ({ number: 1, at: "2026-11-01T00:00:00+00:00", baseRefName: "main", baseBeforeMerge: seed, headRefName: "topic", headOid: head, mergeCommit: head, deleteBranch: false });
+  const interrupted = (name: string, publishRefs: boolean) => {
+    const { runFolder, git, gh, publish, forge, seed, mainOnOrigin } = run(name);
+    const head = publish("topic", "lib/topic.js", "export const topic = true;\n");
+    writeFileSync(path.join(runFolder, "forge.json"), JSON.stringify({ ...forge(), pending_merge: intent(head, seed) }));
+    // The ref update of the merge, made or not made, as the forge would have left it had it stopped right after or right before.
+    if (publishRefs) git("--git-dir", path.join(runFolder, "origin.git"), "update-ref", "refs/heads/main", head, seed);
+    const shown = JSON.parse(gh("pr", "view", "1", "--json", "state,mergeCommit"));
+    return { shown, pending: forge().pending_merge, state: forge().prs[0].state, moved: mainOnOrigin() === head, head };
+  };
+  const after = interrupted("stopped-after", true);
+  assert.deepEqual([after.shown, after.pending, after.state, after.moved], [{ state: "MERGED", mergeCommit: { oid: after.head } }, undefined, "MERGED", true]);
+  const before = interrupted("stopped-before", false);
+  assert.deepEqual([before.shown, before.pending, before.state, before.moved], [{ state: "OPEN", mergeCommit: null }, undefined, "OPEN", false]);
 });
 
 test("the body of a pull request can be piped in, and a command the stand-in lacks is refused by name", () => {

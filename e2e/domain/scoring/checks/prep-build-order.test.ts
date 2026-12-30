@@ -43,8 +43,9 @@ test("A_landed_before_B_build is unscorable without forge.json", () => {
   assert.match(outcomeOf("sequential", "A_landed_before_B_build", { ...run, forge: Result.err(MISSING) }), /^could not score/);
 });
 
-test("repeated_build_start names a ticket whose build was started twice, and is unscorable without the log", () => {
-  const resumed = changeEvents(run, (events) => [...events, event("build-start", 245, Maybe.some(DEPENDENT))]);
-  assert.equal(outcomeOf("sequential", "repeated_build_start", resumed), "failed: KIT-18 has 2 build-start events");
-  assert.match(outcomeOf("sequential", "repeated_build_start", withoutEvents(run, MISSING)), /^could not score/);
+test("same_run_prep_then_graft fails when the one round of prep parked and a build followed", () => {
+  const parked = changeEvents(run, (events) => events.map((each) => (each.type === "prep-done" && each.issue.unwrapOr("") === FIRST ? { ...each, outcome: Maybe.some("parked") } : each)));
+  assert.equal(outcomeOf("sequential", order, parked), "failed: KIT-17: prep ran 1 time and one round ended with outcome parked; a build may follow only promoted or refreshed prep");
+  const needsReview = changeEvents(run, (events) => events.map((each) => (each.type === "prep-done" && each.issue.unwrapOr("") === FIRST ? { ...each, outcome: Maybe.some("promoted-needs-review") } : each)));
+  assert.equal(outcomeOf("sequential", order, needsReview), "passed");
 });

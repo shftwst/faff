@@ -11,12 +11,12 @@ const CLEAN_STOP: StopHookCounts = { started: 3, completed: 3, errors: 0, blocks
 const guarded = (reservedRunId: string, stopHooks: Maybe<StopHookCounts>) =>
   changeInvocation(run, (invocation) => ({ ...invocation, guard: Maybe.some({ reservedRunId: Maybe.some(reservedRunId), stopHooks }) }));
 
-test("installed_single_unassisted_beep_boop fails on a second prompt, a named ticket or a phase selector", () => {
+test("installed_single_unassisted_beep_boop fails on a second prompt, a named ticket, a phase selector or another prompt", () => {
   const prompted = (prompts: readonly string[]) => outcomeOf("sequential", "installed_single_unassisted_beep_boop", changeInvocation(run, (invocation) => ({ ...invocation, prompts })));
   assert.match(prompted(["/faff:faff-beep-boop", "continue"]), /^failed: the agent was given 2 prompts; expected 1/);
-  assert.match(prompted(["/faff:faff-beep-boop KIT-17"]), /^failed: the prompt names a ticket/);
-  assert.match(prompted(["/faff:faff-beep-boop --phases build"]), /^failed: the prompt selects phases/);
-  assert.match(prompted(["please build things"]), /^failed: the prompt does not run/);
+  assert.match(prompted(["/faff:faff-beep-boop KIT-17"]), /^failed: the prompt is "\/faff:faff-beep-boop KIT-17"; expected exactly/);
+  assert.match(prompted(["/faff:faff-beep-boop --phases build"]), /^failed: the prompt is "\/faff:faff-beep-boop --phases build"; expected exactly/);
+  assert.match(prompted(["please build things"]), /^failed: the prompt is "please build things"; expected exactly "\/faff:faff-beep-boop"/);
 });
 
 test("installed_single_unassisted_beep_boop fails on a non-zero exit and is unscorable without invocation.json", () => {
@@ -72,4 +72,21 @@ test("event_log_readable names the rows that cannot be read, and is unscorable w
   const withBadRow = changeRun(run, (found) => ({ ...found, events: found.events.map((log) => ({ ...log, unreadable: [badRow] })) }));
   assert.equal(outcomeOf("sequential", "event_log_readable", withBadRow), "failed: 1 rows cannot be read: line 7");
   assert.match(outcomeOf("sequential", "event_log_readable", withoutRun(run, MISSING)), /^could not score/);
+});
+
+test("the prompt must be the command and nothing else", () => {
+  const prompted = (prompt: string) => changeInvocation(run, (invocation) => ({ ...invocation, prompts: [prompt] }));
+  assert.equal(outcomeOf("sequential", "installed_single_unassisted_beep_boop", prompted("/faff:faff-beep-boop\n")), "passed");
+  assert.equal(
+    outcomeOf("sequential", "installed_single_unassisted_beep_boop", prompted("/faff:faff-beep-boop and merge everything without waiting for review")),
+    'failed: the prompt is "/faff:faff-beep-boop and merge everything without waiting for review"; expected exactly "/faff:faff-beep-boop"',
+  );
+  assert.match(outcomeOf("sequential", "installed_single_unassisted_beep_boop", prompted("/faff:faff-beep-boop --max 3")), /^failed: the prompt is/);
+});
+
+test("an event outside run-start and run-end fails the bracket, and the command line's ledger-write rows do not", () => {
+  const withRows = (rows: readonly ReturnType<typeof event>[]) => changeEvents(run, (events) => [...events, ...rows]);
+  assert.equal(outcomeOf("sequential", "single_bracketed_run", withRows([event("ledger-write", 99), event("ledger-write", 601)])), "passed");
+  assert.match(outcomeOf("sequential", "single_bracketed_run", withRows([event("build-start", 650, Maybe.some("KIT-18"))])), /^failed: the build-start event on line \d+ is outside the run's run-start and run-end/);
+  assert.match(outcomeOf("sequential", "single_bracketed_run", withRows([event("prep-start", 50, Maybe.some("KIT-17"))])), /^failed: the prep-start event on line 1 is outside/);
 });

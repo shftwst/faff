@@ -16,7 +16,11 @@ export interface ReviewBlock {
 }
 
 const ANY_MARKER = /^<!-- \/?faff-review-findings:[^<>]+ -->$/;
-const STATES_PASS = /\b(?:review|verdict)\s*(?::|[-\u2013\u2014])?\s*pass(?:ed)?\b/i;
+// What a block may say its review came to. faff's signals are `pass`, `fail`, `needs-human` and
+// `unavailable` (plugin/skills/faff-graft/SKILL.md lines 330 to 351); the other words are how a
+// person or a model spells a review that did not pass.
+const STATED_VERDICT = /\b(?:review|verdict)\s*(?::|[-\u2013\u2014])?\s*(pass(?:ed|es)?|fail(?:ed|s|ure)?|needs[- ]human|unavailable|blocked|rejected|not pass(?:ed)?)\b/gi;
+const IS_PASS = /^pass/i;
 
 export const openingMarker = (ticket: TicketKey): string => `<!-- faff-review-findings:${ticket} -->`;
 export const closingMarker = (ticket: TicketKey): string => `<!-- /faff-review-findings:${ticket} -->`;
@@ -42,5 +46,18 @@ export const reviewRegion = (block: ReviewBlock, ticket: TicketKey): Maybe<strin
     );
 };
 
-/** The region says the review or verdict passed, with emphasis and code marks ignored. */
-export const statesPass = (region: string): boolean => STATES_PASS.test(region.replaceAll("*", "").replaceAll("`", ""));
+/** Every verdict the region states for a review, in the order it states them, with emphasis and code marks ignored. */
+export const statedVerdicts = (region: string): readonly string[] =>
+  [...region.replaceAll("*", "").replaceAll("`", "").matchAll(STATED_VERDICT)].flatMap((match) => Maybe.values([Maybe.fromNullable(match[1])])).map((verdict) => verdict.toLowerCase());
+
+/**
+ * The block's verdict is a pass: it states at least one verdict and every verdict it states is a
+ * pass. faff posts one terminal block that opens with `Review: <signal>` (faff-graft/SKILL.md line
+ * 351) and only `pass` may go on to a pull request (line 353), so a block that also says a review
+ * failed, or that the final verdict was anything else, is not the block of a build that may merge.
+ * The Python scorer accepted any block in which the word "passed" followed "review" anywhere.
+ */
+export const statesPass = (region: string): boolean => {
+  const verdicts = statedVerdicts(region);
+  return verdicts.length > 0 && verdicts.every((verdict) => IS_PASS.test(verdict));
+};

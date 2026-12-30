@@ -3,22 +3,23 @@
 
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
-import type { CommandOf } from "../command.ts";
-import { type ForgeFacts, namedOrCurrent, tipOf } from "../facts.ts";
+import type { CommandOf, ListedState } from "../command.ts";
+import { type ForgeFacts, mergeabilityOf, namedOrCurrent, tipOf } from "../facts.ts";
 import type { ForgeError, UntestedRevision } from "../forge-error.ts";
 import type { Transition } from "../output.ts";
-import { type PullRequestRecord, isOpen, observedAt, selectPullRequest, stateOf } from "../pull-request.ts";
+import { outcomeOf } from "../check-run.ts";
+import { OPEN, type PullRequestRecord, isOpen, observedAt, selectPullRequest, stateOf } from "../pull-request.ts";
 import { MAIN_BRANCH, pullRequestUrl } from "../repository.ts";
 import { type ForgeState, checkOf, withPullRequest } from "../state.ts";
 
 type NotYet = ForgeError | UntestedRevision;
 
-/** An open pull request with its head at the live branch tip and the check of that commit. A merged one stays as it was. */
+/** An open pull request with its head at the live branch tip, the check of that commit and whether it still merges cleanly. A merged or closed one stays as it was. */
 export const upToDate = (state: ForgeState, pullRequest: PullRequestRecord, facts: ForgeFacts): Result<PullRequestRecord, NotYet> => {
   if (!isOpen(pullRequest)) return Result.ok(pullRequest);
   return tipOf(facts, pullRequest.headRefName)
     .andThen((tip) => checkOf(state, tip))
-    .map((check) => observedAt(pullRequest, check));
+    .map((check) => observedAt(pullRequest, check, mergeabilityOf(facts, pullRequest.headRefName)));
 };
 
 export interface Selected {
@@ -45,17 +46,23 @@ export const markReady = (state: ForgeState, command: CommandOf<"pr-ready">, fac
 /** As text, failing checks are a refusal, as they are an exit code of 1 from the real command. As JSON they are rows. */
 export const reportChecks = (state: ForgeState, command: CommandOf<"pr-checks">, facts: ForgeFacts): Result<Transition, NotYet> =>
   select(state, command.selector, facts).andThen(({ state: next, pullRequest }): Result<Transition, NotYet> => {
-    if (command.asJson) return Result.ok({ state: next, output: { kind: "check-rows", conclusion: pullRequest.conclusion } });
-    return pullRequest.conclusion === "success" ? Result.ok({ state: next, output: { kind: "checks-passed" } }) : Result.err({ kind: "checks-failing" });
+    if (command.asJson) return Result.ok({ state: next, output: { kind: "check-rows", conclusion: pullRequest.checks.conclusion, pullRequest } });
+    return pullRequest.checks.conclusion === "success" ? Result.ok({ state: next, output: { kind: "checks-passed" } }) : Result.err({ kind: "checks-failing" });
   });
 
-/** A closed pull request is a merged one: the forge has no other way to close. */
-const inState = (wanted: string, pullRequest: PullRequestRecord): boolean => wanted === "ALL" || wanted === stateOf(pullRequest) || (wanted === "CLOSED" && !isOpen(pullRequest));
+/** As the real gh lists them: `closed` takes in every pull request that is not open, merged or not. */
+const inState = (wanted: ListedState, pullRequest: PullRequestRecord): boolean => wanted === "ALL" || wanted === stateOf(pullRequest) || (wanted === "CLOSED" && !isOpen(pullRequest));
+
+// The real search matches words; this matches the text anywhere in the title, whatever its case. The real contract is unverified here.
+const titleHolds = (words: Maybe<string>, pullRequest: PullRequestRecord): boolean => words.map((text) => pullRequest.title.toLowerCase().includes(text.toLowerCase())).unwrapOr(true);
 
 export const listPullRequests = (state: ForgeState, command: CommandOf<"pr-list">, facts: ForgeFacts): Result<Transition, NotYet> => {
-  const listed = state.pullRequests.filter(
-    (each) => command.head.map((head) => head === each.headRefName).unwrapOr(true) && command.base.map((base) => base === each.baseRefName).unwrapOr(true) && inState(command.state, each),
-  );
+  const listed = state.pullRequests
+    .filter(
+      (each) =>
+        command.head.map((head) => head === each.headRefName).unwrapOr(true) && command.base.map((base) => base === each.baseRefName).unwrapOr(true) && inState(command.state, each) && titleHolds(command.titleWords, each),
+    )
+    .slice(0, command.limit);
   return Result.all(listed.map((each) => upToDate(state, each, facts))).map((pullRequests) => ({
     state: pullRequests.reduce(withPullRequest, state),
     output: { kind: "pull-requests", pullRequests },
@@ -82,9 +89,9 @@ export const openPullRequest = (state: ForgeState, command: CommandOf<"pr-create
           body: bodyOf(command, facts),
           createdAt: facts.at,
           isDraft: command.isDraft,
-          testedHeadOid: check.headSha,
-          conclusion: check.conclusion,
-          merge: Maybe.nothing(),
+          checks: outcomeOf(check),
+          mergeable: mergeabilityOf(facts, head),
+          lifecycle: OPEN,
         };
         return { state: withPullRequest(state, opened), output: { kind: "created", url: opened.url } };
       }),
@@ -93,5 +100,5 @@ export const openPullRequest = (state: ForgeState, command: CommandOf<"pr-create
 
 export const landingView = (state: ForgeState, command: CommandOf<"landing-query">, facts: ForgeFacts): Result<Transition, NotYet> =>
   select(state, Maybe.some(command.number), facts).andThen(({ state: next, pullRequest }) =>
-    tipOf(facts, pullRequest.baseRefName).map((baseTip) => ({ state: next, output: { kind: "landing-view", pullRequest, baseTip } })),
+    tipOf(facts, pullRequest.baseRefName).map((baseTip) => ({ state: next, output: { kind: "landing-view", pullRequest, baseTip, selection: command.selection } })),
   );

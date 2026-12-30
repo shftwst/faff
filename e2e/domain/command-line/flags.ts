@@ -13,3 +13,6 @@ export const hasFlag = (args: readonly string[], ...names: readonly string[]): b
 /** The first argument that starts with `prefix`, without the prefix: the value of a `key=value` field. */
 export const fieldValue = (args: readonly string[], prefix: string): Maybe<string> =>
   Maybe.fromNullable(args.find((arg) => arg.startsWith(prefix))).map((arg) => arg.slice(prefix.length));
+
+/** The arguments without a switch, wherever it stands. */
+export const withoutFlag = (args: readonly string[], name: string): readonly string[] => args.filter((arg) => arg !== name);

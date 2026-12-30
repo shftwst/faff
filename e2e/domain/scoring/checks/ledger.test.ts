@@ -40,9 +40,14 @@ test("the ledger's stop reason is compared with the latest wave record's", () =>
   assert.equal(outcomeOf("sequential", agreement, waveSays("budget-hit(tokens)")), 'failed: the ledger\'s stop reason is "converged/both-dry" and wave-2 recorded "budget-hit(tokens)"');
 });
 
-test("the stop reason comparison is unscorable with no wave record, or one that gives no reason", () => {
+test("the stop reason comparison fails with no wave record, or one that gives no reason", () => {
   const noWave = changeRun(run, (found) => ({ ...found, latestWaveRecord: Result.ok(Maybe.nothing()) }));
-  assert.match(outcomeOf("sequential", agreement, noWave), /^could not score: the run has no wave record/);
+  assert.equal(outcomeOf("sequential", agreement, noWave), 'failed: the ledger\'s stop reason is "converged/both-dry" and no wave of the run wrote a run-done.json that records it');
   const noReason = changeRun(run, (found) => ({ ...found, latestWaveRecord: Result.ok(Maybe.some({ wave: "wave-1", stopReason: Maybe.nothing() })) }));
-  assert.match(outcomeOf("sequential", agreement, noReason), /^could not score: wave-1\/run-done.json gives no stop reason/);
+  assert.equal(outcomeOf("sequential", agreement, noReason), "failed: wave-1/run-done.json gives no stop reason");
+});
+
+test("one_converged_reconciled_ledger fails on an outcome for a ticket the run never admitted", () => {
+  const stray = changeLedger(run, (ledger) => ({ ...ledger, outcomes: new Map([...ledger.outcomes, ["KIT-19", "shipped"]]) }));
+  assert.equal(outcomeOf("sequential", ledgerCheck, stray), "failed: the ledger holds an outcome for KIT-19, which it never admitted");
 });

@@ -21,12 +21,13 @@ const SWITCHES = ["--run-metrics", "--guarded-run"];
 
 export const INSTALLED_RUN_USAGE =
   `usage: installed-run {${MODES.join(",")}} [--snapshot <repository>] [--ref <commit or tag>] [--output <new folder>] [--model <model>]\n` +
-  "                     [--review-model <model>] [--judge-model <model>] [--run-metrics] [--guarded-run]\n" +
+  "                     [--review-model <model>] [--judge-model <model>] [--run-metrics] [--guarded-run] [--run-untrusted-code-on-host]\n" +
   "Runs faff's unattended run once, as installed, in a fresh run folder, then scores the folder.\n" +
   "  --review-model  the model the default reviewers use on the gateway at LOCAL_BASE_URL (default: $LOCAL_MODEL)\n" +
   "  --judge-model   a different model on the same gateway for the spec and build judges (default: $LOCAL_JUDGE_MODEL)\n" +
   "  --run-metrics   let the harness keep transcripts in its temporary home, so faff can collect run metrics\n" +
-  "  --guarded-run   reserve the run's folder name and require evidence from the three installed Stop checks\n";
+  "  --guarded-run   reserve the run's folder name and require evidence from the three installed Stop checks\n" +
+  "  --run-untrusted-code-on-host  the run's forge and scorer run code the agent wrote; without a container runtime it is run on this machine only with this flag\n";
 
 /** As `score` exits for the verdict, with two more: the run could not be made at all, and its folder is not safe to keep. */
 export const INSTALLED_RUN_EXIT_CODES = { ...EXIT_CODES, notRun: 4, unsafeToKeep: 5 } as const;

@@ -40,9 +40,16 @@ export interface Change<State, Value> {
   readonly value: Value;
 }
 
+/**
+ * Stores a state part-way through a change, while the change still holds the store to itself. A
+ * change that is about to act outside the store saves what it intends first, so that a later change
+ * can tell an act that was interrupted from one that never began.
+ */
+export type SaveNow<State> = (state: State) => Promise<Result<State, StateStoreError>>;
+
 export interface StateStore<State> {
   /** Stores a first state. Fails when the file already holds one. */
   create(file: RunFile, state: State): Promise<Result<State, StateStoreError>>;
   /** Loads the state, hands it to `change` and stores the state `change` gives back, with no other writer in between. */
-  update<Value>(file: RunFile, change: (state: State) => Promise<Change<State, Value>>): Promise<Result<Value, StateStoreError>>;
+  update<Value>(file: RunFile, change: (state: State, save: SaveNow<State>) => Promise<Change<State, Value>>): Promise<Result<Value, StateStoreError>>;
 }

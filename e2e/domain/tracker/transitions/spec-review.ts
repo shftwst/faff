@@ -1,4 +1,4 @@
-// submit_spec_review: the tracker's scripted spec reviewer. It approves any attachment that has
+// submit_spec_review: a tool of this fixture alone (no real tracker has it), the tracker's scripted spec reviewer. It approves any attachment that has
 // content, asks for a revision of an empty one, and gives the same review again for the same content.
 
 import { Maybe } from "../../../kernel/maybe.ts";

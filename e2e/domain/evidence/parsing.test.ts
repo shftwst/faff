@@ -57,4 +57,7 @@ test("a time is read with its zone, to the microsecond", () => {
   assert.equal(parseInstant("2026-10-31T19:30:00-0430").unwrapOr(0), Date.UTC(2026, 10, 1) / 1000);
   assert.equal(parseInstant("2026-11-01T00:00:01").isNothing(), true);
   assert.equal(parseInstant("unknown").isNothing(), true);
+  // A date or time of day that does not exist names no moment; it must not roll into the next one.
+  for (const text of ["2026-02-30T00:00:00Z", "2026-13-01T00:00:00Z", "2026-11-01T25:00:00Z", "2026-11-01T00:61:00Z"]) assert.equal(parseInstant(text).isNothing(), true, text);
+  assert.equal(parseInstant("2028-02-29T00:00:00Z").isSome(), true);
 });

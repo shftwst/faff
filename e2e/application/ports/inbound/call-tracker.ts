@@ -12,16 +12,12 @@ export type TrackerCallError =
   | { readonly kind: "tracker-not-initialised" }
   | { readonly kind: "tracker-state-failed"; readonly detail: string };
 
+/** Each kind this port adds is answered here; what is left is a ToolError, which the compiler checks. */
 export const describeTrackerCallError = (error: TrackerCallError): string => {
-  switch (error.kind) {
-    case "tracker-not-initialised":
-      // The Python tracker's words, in its spelling.
-      return "Tracker not initialized";
-    case "tracker-state-failed":
-      return `The tracker's state could not be used: ${error.detail}`;
-    default:
-      return describeToolError(error);
-  }
+  // The Python tracker's words, in its spelling.
+  if (error.kind === "tracker-not-initialised") return "Tracker not initialized";
+  if (error.kind === "tracker-state-failed") return `The tracker's state could not be used: ${error.detail}`;
+  return describeToolError(error);
 };
 
 export interface CallTracker {

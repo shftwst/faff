@@ -46,3 +46,11 @@ test("peak_claims reports the count, and is unscorable when no ticket shows a co
   const noClaims = changeOperations(sequential, (operations) => operations.filter((each) => each.tool !== "update_issue"));
   assert.match(outcomeOf("sequential", "peak_claims", noClaims), /^could not score: the tracker shows no complete claim/);
 });
+
+test("observed_claim_concurrency fails a sequential run that claims a ticket a second time while another is in progress", () => {
+  const claimedAgain = changeOperations(sequential, (operations) => [
+    ...operations,
+    ...operations.filter((each) => isMoveOf(FIRST, each) && each.arguments.status.unwrapOr("") === "In Progress").map((each) => ({ ...each, at: 245 })),
+  ]);
+  assert.equal(outcomeOf("sequential", gate, claimedAgain), "failed: KIT-17 was moved back to In Progress after it had been handed off");
+});

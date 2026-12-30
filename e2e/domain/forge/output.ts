@@ -2,6 +2,7 @@
 // command prints.
 
 import type { CheckConclusion, CheckRun } from "./check-run.ts";
+import type { SelectedField } from "./graphql-selection.ts";
 import type { PullRequestRecord } from "./pull-request.ts";
 import type { ForgeState, MergeResult } from "./state.ts";
 
@@ -34,11 +35,11 @@ export type ForgeOutput =
   | { readonly kind: "file-content"; readonly bytes: Uint8Array }
   | { readonly kind: "folder-listing" }
   /** One pull request with the live tip of its base branch. */
-  | { readonly kind: "landing-view"; readonly pullRequest: PullRequestRecord; readonly baseTip: string }
+  | { readonly kind: "landing-view"; readonly pullRequest: PullRequestRecord; readonly baseTip: string; readonly selection: readonly SelectedField[] }
   | { readonly kind: "created"; readonly url: string }
   | { readonly kind: "pull-request"; readonly pullRequest: PullRequestRecord }
   | { readonly kind: "pull-requests"; readonly pullRequests: readonly PullRequestRecord[] }
-  | { readonly kind: "check-rows"; readonly conclusion: CheckConclusion }
+  | { readonly kind: "check-rows"; readonly conclusion: CheckConclusion; readonly pullRequest: PullRequestRecord }
   | { readonly kind: "checks-passed" }
   | { readonly kind: "merged"; readonly result: MergeResult };
 

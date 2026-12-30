@@ -40,8 +40,9 @@ const upToFirstBuildStart = (steps: readonly RunEvent[]): readonly RunEvent[] =>
 
 /**
  * The prep window, when the ticket's events are one or more complete rounds of prep-start then
- * prep-done, in time order, followed by build-start. With more than one round, the first must have
- * promoted or refreshed the spec and each later one must have refreshed it. The error says what was seen.
+ * prep-done, in time order, followed by build-start. The error says what was seen. What the rounds
+ * ended with is judged apart, by `prepOutcomeFault`, so a check that needs only the times does not
+ * fail on an outcome.
  */
 export const prepWindow = (events: readonly RunEvent[], ticket: TicketKey): Result<PrepWindow, string> => {
   const steps = upToFirstBuildStart(events.filter((event) => PREP_STEPS.has(event.type) && event.issue.unwrapOr("") === ticket));
@@ -58,13 +59,27 @@ export const prepWindow = (events: readonly RunEvent[], ticket: TicketKey): Resu
     dones.every((done) => done.type === "prep-done");
   if (!wellFormed) return Result.err(`saw ${seen}; expected rounds of prep-start then prep-done, followed by build-start`);
   if (!isAscending(steps.map((step) => step.at))) return Result.err(`its prep and build events are out of time order (${seen})`);
-  const allowedIn = (round: number): ReadonlySet<string> => (round === 0 ? FIRST_ROUND_OUTCOMES : LATER_ROUND_OUTCOMES);
-  const outcomeOf = (done: RunEvent): string => done.outcome.unwrapOr("none");
-  const refused = dones.length > 1 ? Maybe.fromNullable(dones.find((done, round) => !allowedIn(round).has(outcomeOf(done)))) : Maybe.nothing<RunEvent>();
-  if (refused.isSome()) return Result.err(`prep ran ${dones.length} times and one round ended with outcome ${outcomeOf(refused.value)}`);
   return Maybe.first(starts)
     .andThen((first) => Maybe.fromNullable(dones.at(-1)).map((last) => ({ admittedAt: first.at, preparedAt: last.at })))
     .toResult(() => `saw ${seen}; expected at least one round of prep`);
+};
+
+/**
+ * What is wrong with the outcomes of a ticket's rounds of prep, or Nothing. Only a prep that
+ * reconciled as promoted, refreshed or promoted-needs-review left a spec attached and the ticket in
+ * Todo; parked, errored, ineligible and the review holds never go on to a build, and the command
+ * that closes a round of prep records its outcome in the row (plugin/skills/faff-beep-boop/SKILL.md
+ * lines 136 to 142; plugin/skills/faff/bin/lib/run-prep-transition.js line 104). The Python scorer
+ * looked at the outcome only when prep ran more than once, so one parked prep followed by a build passed.
+ */
+export const prepOutcomeFault = (events: readonly RunEvent[], ticket: TicketKey): Maybe<string> => {
+  const dones = eventsFor(events, "prep-done", ticket);
+  const allowedIn = (round: number): ReadonlySet<string> => (round === 0 ? FIRST_ROUND_OUTCOMES : LATER_ROUND_OUTCOMES);
+  const outcomeOf = (done: RunEvent): string => done.outcome.unwrapOr("none");
+  return Maybe.fromNullable(dones.find((done, round) => !allowedIn(round).has(outcomeOf(done)))).map(
+    (refused) =>
+      `prep ran ${dones.length} ${dones.length === 1 ? "time" : "times"} and one round ended with outcome ${outcomeOf(refused)}; a build may follow only promoted or refreshed prep`,
+  );
 };
 
 /** The first issue-outcome time, when every issue-outcome event for the ticket reports the same shipped outcome in time order. */

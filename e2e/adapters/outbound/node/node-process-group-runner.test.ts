@@ -57,3 +57,13 @@ test("a command Node refuses to start, such as one with a NUL in an argument, is
   const ran = await new NodeProcessGroupRunner(new AbortController().signal).run({ ...node("0"), args: ["-e", "0", "an argument with a \0 in it"] });
   assert.deepEqual(ran.match({ ok: () => "started", err: (error) => error.kind }), "could-not-start");
 });
+
+test("a working folder that is not there is its own error", async () => {
+  const ran = await new NodeProcessGroupRunner(never).run({ ...node("0"), cwd: Maybe.some("/faff-e2e/no-such-folder") });
+  assert.deepEqual(ran.match({ ok: () => ({}), err: (error) => error }), { kind: "working-folder-missing", program: process.execPath, folder: "/faff-e2e/no-such-folder" });
+});
+
+test("standard input reaches the program, as it does through the other runner", async () => {
+  const ran = await new NodeProcessGroupRunner(never).run({ ...node("process.stdin.on('data', (d) => console.log(String(d)))"), stdin: Maybe.some("typed") });
+  assert.equal(ran.match({ ok: (exit) => exit.stdout, err: (error) => error.kind }), "typed\n");
+});

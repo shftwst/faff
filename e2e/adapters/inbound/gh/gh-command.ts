@@ -3,7 +3,10 @@
 import { type AnswerForgeCommand, type ForgeCommandError, describeForgeCommandError } from "../../../application/ports/inbound/answer-forge-command.ts";
 import { type ProcessRunner, describeProcessError } from "../../../application/ports/outbound/process.ts";
 import type { ForgeOutput } from "../../../domain/forge/output.ts";
-import { Maybe } from "../../../kernel/maybe.ts";
+import { isList } from "../../../domain/json/document.ts";
+import { Maybe, Nothing, Some } from "../../../kernel/maybe.ts";
+import { Result } from "../../../kernel/result.ts";
+import { CHECK_FIELDS, PULL_REQUEST_FIELDS, REPOSITORY_FIELDS, checkedFields } from "./json-fields.ts";
 import type { CommandOutput } from "../cli/command.ts";
 import { WIRE, jsonText } from "../../../domain/json/json-text.ts";
 import { type Printed, printedFor } from "./output-document.ts";
@@ -16,6 +19,13 @@ const JQ_TIMEOUT_MS = 30_000;
 
 const FOUND = "HTTP/1.1 200 OK\n\n";
 const NOT_FOUND = "HTTP/1.1 404 Not Found\n\n";
+
+/** The fields the real gh offers under --json for the command that gave this output. */
+const offeredFor = (output: ForgeOutput): readonly string[] => {
+  if (output.kind === "pull-request" || output.kind === "pull-requests") return PULL_REQUEST_FIELDS;
+  if (output.kind === "check-rows") return CHECK_FIELDS;
+  return output.kind === "repository" ? REPOSITORY_FIELDS : [];
+};
 
 const isContents = (output: ForgeOutput): boolean => output.kind === "file-content" || output.kind === "folder-listing";
 
@@ -46,17 +56,22 @@ export class GhCommand {
   async #print(output: ForgeOutput, presentation: Presentation): Promise<CommandOutput> {
     const statusLine = presentation.statusLine && isContents(output) ? FOUND : "";
     const printed = printedFor(output);
-    const json = this.#json(printed, presentation);
+    const json = this.#json(output, printed, presentation);
+    if (json.isErr()) return { exitCode: GH_EXIT_CODES.refused, stdout: "", stderr: `${json.error}\n` };
     if (presentation.jqFilter.isSome()) {
-      const filtered = await this.#filter(presentation.jqFilter.value, json);
+      const filtered = await this.#filter(presentation.jqFilter.value, json.value);
       return { ...filtered, stdout: statusLine + filtered.stdout };
     }
-    return { exitCode: GH_EXIT_CODES.answered, stdout: `${statusLine}${printed.kind === "text" ? printed.text : json}\n`, stderr: "" };
+    return { exitCode: GH_EXIT_CODES.answered, stdout: `${statusLine}${printed.kind === "text" ? printed.text : json.value}\n`, stderr: "" };
   }
 
-  #json(printed: Printed, presentation: Presentation): string {
-    if (printed.kind === "text") return jsonText(printed.text, WIRE);
-    return jsonText(presentation.jsonFields.map((fields) => selectFields(printed.document, fields)).unwrapOr(printed.document), WIRE);
+  /** The answer as JSON, with only the fields `--json` names once they are known to be fields gh offers and the stand-in holds. */
+  #json(output: ForgeOutput, printed: Printed, presentation: Presentation): Result<string, string> {
+    if (printed.kind === "text") return Result.ok(jsonText(printed.text, WIRE));
+    const { document } = printed;
+    if (presentation.jsonFields.isNothing()) return Result.ok(jsonText(document, WIRE));
+    const held = (isList(document) ? document : [document]).flatMap((each) => (typeof each === "object" && !isList(each) && !(each instanceof Some) && !(each instanceof Nothing) ? [each] : []));
+    return checkedFields(presentation.jsonFields.value, offeredFor(output), held).map((fields) => jsonText(selectFields(document, fields), WIRE));
   }
 
   /** `--jq` is answered by the jq on this machine, which prints strings raw as gh does. */

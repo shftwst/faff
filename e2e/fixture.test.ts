@@ -42,7 +42,11 @@ test("the seeded repository holds the library with its faults and the configurat
   assert.deepEqual(git(repo, "ls-files").split("\n"), [".faff/config.yaml", ".gitignore", "README.md", "package.json", "retry-parity.test.js", "retry.js", "retry.test.js"]);
   assert.deepEqual(git(repo, "log", "--format=%s|%an|%aI").split("\n"), ["Seed tracker-mode project|Qualification|2026-11-24T00:00:00+00:00", "Seed timer kit|Qualification|2026-11-24T00:00:00+00:00"]);
   assert.match(git(repo, "show", "HEAD:.faff/config.yaml"), /model: "example\/judge-model"/);
-  assert.equal(spawnSync("node", ["--test"], { cwd: repo, encoding: "utf8" }).status, 0);
+  // Started from inside a test, node's runner runs nothing and exits 0 while NODE_TEST_CONTEXT is set, so the variable is left out. The reporter is named because node's choice of one depends on its version.
+  const { NODE_TEST_CONTEXT: _nested, ...outsideATest } = process.env;
+  const tested = spawnSync(process.execPath, ["--test", "--test-reporter=tap"], { cwd: repo, env: outsideATest, encoding: "utf8" });
+  assert.equal(tested.status, 0, tested.stdout);
+  assert.match(tested.stdout, /^# pass [1-9]\d*$/m);
   assert.equal(execFileSync(process.execPath, [FAFF, "config", "get", "slots.concurrency"], { cwd: repo, encoding: "utf8" }).trim(), "faffter-noon-concurrency-sequential");
 });
 

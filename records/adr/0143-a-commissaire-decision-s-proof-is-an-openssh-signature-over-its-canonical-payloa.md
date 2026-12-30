@@ -1,6 +1,6 @@
 # ADR 0143 — A Commissaire decision's proof is an OpenSSH signature over its canonical payload
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Provenance:** human
 - **Date:** 2026-12-30
 - **Issue:** FAFF-1546

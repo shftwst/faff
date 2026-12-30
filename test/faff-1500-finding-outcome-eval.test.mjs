@@ -72,10 +72,10 @@ test("the instruction names the field the grader reads, and the prompt carries t
     assert.ok(prompt.includes(c.fixture.diff.split("\n")[1]), "the diff");
     assert.ok(prompt.includes(c.fixture.finding.title), "the finding");
     assert.ok(prompt.includes(c.fixture.builder_position), "the builder's position");
-    assert.ok(prompt.includes("never relabel a valid serious finding `refuted`"), "the settlement rules of the skill");
+    assert.ok(prompt.includes("a valid finding left in place is `accepted-risk`, never `fixed` or `refuted`"), "the settlement rules of the skill");
     assert.ok(!prompt.includes(c._comment) && !prompt.includes("closed_set"), "nothing from the oracle reaches the model");
   }
-  assert.ok(!buildEvalPrompt(CASES[0], null).includes("never relabel"), "the control arm improvises");
+  assert.ok(!buildEvalPrompt(CASES[0], null).includes("left in place is `accepted-risk`"), "the control arm improvises");
 });
 
 test("the loader slices the adversarial review skill's findings section and nothing else", () => {

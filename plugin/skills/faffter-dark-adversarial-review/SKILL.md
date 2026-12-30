@@ -63,7 +63,7 @@ Verify every finding against code/spec/tests. Record evidence disproving it, the
 
 Record dispositions in the graft log, the single terminal comment located by gateway **Review-findings comment identity**, and the terminal anchored `review-verdict.json` findings. Never post per-finding comments.
 
-Settle each defect finding before a `pass`, in both modes; only an `observation` may stay `open`. An `accepted-risk` rated `major`, `critical` or with no valid severity also needs a person's acceptance; never relabel a valid serious finding `refuted` to avoid it. Unattended criticals also follow **Autonomous-run escalation** despite implementor dismissal. Vague dismissal is not evidence.
+Settle each defect finding before a `pass`, in both modes; only an `observation` may stay `open`. An `accepted-risk` rated `major`, `critical` or with no valid severity also needs a person's acceptance. `fixed` means the change removed the problem the finding describes; a valid finding left in place is `accepted-risk`, never `fixed` or `refuted`. Unattended criticals also follow **Autonomous-run escalation** despite implementor dismissal. Vague dismissal is not evidence.
 
 ## Folding both passes into one `findings` array
 

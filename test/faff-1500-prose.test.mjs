@@ -54,7 +54,7 @@ test("the kernel states when a pass stands, and the review skills no longer say 
     }
   }
   assert.match(adversarial, /Settle each defect finding before a `pass`, in both modes; only an `observation` may stay `open`/);
-  assert.match(adversarial, /An `accepted-risk` rated `major`, `critical` or with no valid severity also needs a person's acceptance; never relabel a valid serious finding `refuted` to avoid it/);
+  assert.match(adversarial, /An `accepted-risk` rated `major`, `critical` or with no valid severity also needs a person's acceptance\. `fixed` means the change removed the problem the finding describes; a valid finding left in place is `accepted-risk`, never `fixed` or `refuted`\./);
   assert.match(adversarial, /Retain them and settle each `accepted-risk` with the cap evidence as its rationale; a cap is not a refutation/);
   assert.ok(!adversarial.includes("Retain them with disposition `open`"));
 });

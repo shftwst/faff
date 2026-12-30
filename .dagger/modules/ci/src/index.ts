@@ -88,6 +88,29 @@ export class Ci {
     return c.withExec(["node", "--import", "./test/hermetic-env.mjs", "--test", "--test-reporter=tap", path]).stdout()
   }
 
+  // Larger selections share one container per runtime. Keep a whole TAP report
+  // per file so a skipped or empty file cannot hide behind green neighbours.
+  private reports(c: Container, files: string[]) {
+    if (files.length <= 6) return (file: string) => this.focusedTest(c, file)
+    const result = c.withExec(["bash", "-euo", "pipefail", "-c", `
+      printf '%s\\0' "$@" | xargs -0 -n1 -P12 bash -ec '
+        tap=/tmp/focused/$1
+        mkdir -p "$(dirname "$tap")"
+        node --import ./test/hermetic-env.mjs --test --test-reporter=tap "$1" > "$tap" 2>&1 || echo $? > "$tap.status"
+      ' test
+      for file in "$@"; do
+        tap=/tmp/focused/$file
+        if test -f "$tap.status"; then
+          echo "Failed: $file"
+          # Node prints import failures before the failing TAP record.
+          grep -m2 -B24 -A24 "^not ok" "$tap" || tail -50 "$tap"
+          exit "$(cat "$tap.status")"
+        fi
+      done
+    `, "tests", ...files])
+    return (file: string) => result.file("/tmp/focused/" + file).contents()
+  }
+
   @func()
   async testFile(path: string, fresh = ""): Promise<string> {
     selected([path])
@@ -99,30 +122,43 @@ export class Ci {
   @func()
   async feedback(paths: string[], fresh = ""): Promise<string> {
     const files = selected(paths)
-    const committed = verification(this.workspace(20), fresh)
-    const rebuilt = this.rebuiltWorkspace(fresh)
+    const committed = this.reports(verification(this.workspace(20), fresh), files)
+    const rebuilt = this.reports(this.rebuiltWorkspace(fresh), files)
     const run = async (path: string) => {
-      const [a, b] = await Promise.all([this.focusedTest(committed, path), this.focusedTest(rebuilt, path)])
+      const [a, b] = await Promise.all([committed(path), rebuilt(path)])
       return focusedResult(path, a, b)
     }
     const [types, results] = await Promise.all([this.typecheck(fresh), focusedFiles(files, run)])
     return [types, "Rebuilt outputs match the input tree", "Focused tests only", ...results].join("\n")
   }
 
-  private runSuite(version: 20 | 24, shard: string, fresh: string) {
+  private runSuite(version: 20 | 24, shard: string, fresh: string, observe = false) {
     if (shard !== "all" && !shards.includes(shard)) throw new Error("Choose all or a shard from 1 to " + shards.length)
     const flags = shard === "all" ? "--test-concurrency=16" : "--test-concurrency=3 --test-shard=" + shard + "/" + shards.length
     const base = version === 20 ? this.workspace(20) : this.compiledWorkspace(fresh)
     let c = verification(base, fresh)
-    if (version === 20) c = c.withEnvVariable("NODE_V8_COVERAGE", "/tmp/v8")
+    if (version === 20 && !observe) c = c.withEnvVariable("NODE_V8_COVERAGE", "/tmp/v8")
+    const preload = observe ? "--require ./scripts/test-inputs.cjs " : ""
     return shell(c, `
-      node --import ./test/hermetic-env.mjs --test --test-reporter=tap ${flags} > /tmp/report.tap 2>&1 || {
+      node ${preload}--import ./test/hermetic-env.mjs --test --test-reporter=tap ${flags} > /tmp/report.tap 2>&1 || {
         grep -A 16 '^not ok' /tmp/report.tap | head -200 || true
         tail -15 /tmp/report.tap
         exit 1
       }
       tail -9 /tmp/report.tap
     `)
+  }
+
+  // Separate diagnostic runs. No observation hooks in check, feedback or report.
+  @func()
+  testInputs(): Directory {
+    let inputs = dag.directory()
+    for (const version of [20, 24] as const) {
+      const result = shell(this.runSuite(version, "all", "", true),
+        "node scripts/test-inputs.cjs > /tmp/inputs.json")
+      inputs = inputs.withFile("node" + version + ".json", result.file("/tmp/inputs.json"))
+    }
+    return inputs
   }
 
   private async suite(version: 20 | 24, shard: string, fresh: string) {

@@ -3,12 +3,13 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { selected, totals } from "../.dagger/modules/ci/src/feedback.mjs";
+import { baseline, changedFiles, combine, plan } from "./affected-tests.mjs";
 import gates from "../plugin/skills/faff/bin/lib/gates.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -144,7 +145,22 @@ function summary(output, files) {
   return output.trimEnd();
 }
 
-async function runDagger(engine, files, fresh) {
+function inputMap(tree) {
+  return join(clientHome(), "test-inputs-" + tree + ".json");
+}
+
+function loadMap(tree) {
+  try {
+    const data = JSON.parse(readFileSync(inputMap(tree), "utf8"));
+    if (data?.tree !== tree || !Array.isArray(data.tests) || !data.tests.length || !data.inputs) return null;
+    return data;
+  } catch (e) {
+    if (e.code === "ENOENT" || e instanceof SyntaxError) return null;
+    throw e;
+  }
+}
+
+async function runDagger(engine, files, fresh, learn) {
   const dir = reserve();
   let before, output;
   try {
@@ -160,7 +176,8 @@ async function runDagger(engine, files, fresh) {
     }
     execFileSync("git", ["-c", "init.templateDir=", "init", "-q", "-b", "main"], { cwd, env });
     const args = ["--engine=" + engine, "call", "ci"];
-    if (files.length) args.push("feedback", "--paths=" + files.join(","));
+    if (learn) args.push("test-inputs", "export", "--path=" + join(dir, "inputs"));
+    else if (files.length) args.push("feedback", "--paths=" + files.join(","));
     else args.push("check");
     if (fresh) args.push("--fresh=" + randomUUID());
     const child = spawn("dagger", args, { cwd, env, stdio: ["ignore", "pipe", "inherit"] });
@@ -168,19 +185,30 @@ async function runDagger(engine, files, fresh) {
     // Start the independent integration tests only after snapshotting. Wait for
     // both processes before removing the input tree, even if one check fails.
     const [exit, stdout, host] = await Promise.allSettled([
-      once(child, "close"), text(child.stdout), files.length ? 0 : runHost(true),
+      once(child, "close"), text(child.stdout), files.length || learn ? 0 : runHost(true),
     ]);
     if (exit.status === "rejected") throw exit.reason;
     const [code] = exit.value;
     if (code !== 0) return code ?? 1;
     if (stdout.status === "rejected") throw stdout.reason;
-    output = summary(stdout.value, files);
+    output = learn ? combine(learn.tree, [20, 24].map(version =>
+      JSON.parse(readFileSync(join(dir, "inputs", "node" + version + ".json"), "utf8"))
+    )) : summary(stdout.value, files);
     if (host.status === "rejected") throw host.reason;
     if (host.value) return host.value;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
   if (before !== snapshot()) throw new Error("STALE. Worktree or HEAD changed. Repeat validation.");
+  if (learn) {
+    if (baseline("HEAD").tree !== learn.tree || changedFiles(learn.commit).size) throw new Error("STALE. Repeat --learn.");
+    const path = inputMap(learn.tree);
+    const temp = path + "." + randomUUID();
+    writeFileSync(temp, JSON.stringify(output), { flag: "wx", mode: 0o600 });
+    renameSync(temp, path);
+    console.log("Learned inputs for", output.tests.length, "test files on", learn.commit, "(diagnostic only)");
+    return 0;
+  }
   // Keep both suite totals in the gate's bounded detail after any host output.
   console.log("Dagger", files.length ? "feedback" : "check", fresh ? "(fresh)" : "(cache allowed)");
   console.log(output);
@@ -206,15 +234,49 @@ async function runHost(suiteAlreadyRan) {
   return 0;
 }
 
-function main() {
+async function main() {
   process.chdir(root);
   const args = process.argv.slice(2);
   const { engine, source } = engineChoice();
   console.log("UNIT: " + target(engine) + " (" + source + ")");
   if (args.length === 1 && args[0] === "--status") return 0;
+  if (args.length === 1 && args[0] === "--learn") {
+    if (!engine) throw new Error("Select a trusted Dagger engine before --learn");
+    const base = baseline("HEAD");
+    if (changedFiles(base.commit).size) throw new Error("Run --learn on a clean, trusted checkout");
+    const existing = loadMap(base.tree);
+    if (existing) {
+      console.log("Already learned inputs for", existing.tests.length, "test files on", base.commit, "(local map)");
+      return 0;
+    }
+    return runDagger(engine, [], false, base);
+  }
+  if (args.includes("--affected")) {
+    const baseArgs = args.filter(p => p.startsWith("--base="));
+    if (baseArgs.length > 1 || args.some(p => !["--affected", "--fresh", "--list", ...baseArgs].includes(p))) {
+      throw new Error("Use --affected [--base=<ref>] [--list] [--fresh] without test paths");
+    }
+    const { commit, tree } = baseline(baseArgs[0]?.slice(7) ?? "origin/main");
+    const changes = changedFiles(commit);
+    const trace = loadMap(tree);
+    const result = plan(changes, tree, trace);
+    console.log("Affected feedback from", commit, "(" + changes.size + " changed files,", trace ? "local map)" : "no map)");
+    if (result.mode === "focused") console.log("Focused tests only:\n" + result.files.join("\n"));
+    else console.log(result.mode + ": " + result.reason);
+    if (args.includes("--list")) return 0;
+    if (result.mode === "none") return 1;
+    const status = await runTests(engine, result.files ?? [], args.includes("--fresh"));
+    if (!status && JSON.stringify([...changedFiles(commit)]) !== JSON.stringify([...changes])) {
+      throw new Error("STALE. Changed file set moved. Repeat --affected.");
+    }
+    return status;
+  }
   const paths = args.filter(p => p !== "--fresh");
-  const files = paths.length ? selected(paths) : [];
-  if (engine) return runDagger(engine, files, args.includes("--fresh"));
+  return runTests(engine, paths.length ? selected(paths) : [], args.includes("--fresh"));
+}
+
+function runTests(engine, files, fresh) {
+  if (engine) return runDagger(engine, files, fresh);
   if (!files.length) return runHost(false);
   return spawnSync(process.execPath, ["--import", "./test/hermetic-env.mjs", "--test", ...files], { stdio: "inherit" }).status ?? 1;
 }

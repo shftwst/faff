@@ -151,6 +151,12 @@ async function invoke(
           return __result
         }
 
+        case "testInputs": {
+          const __parent = rebuildCi(parentJson)
+          const __result = await __parent.testInputs()
+          return await (__result).id()
+        }
+
         case "typecheck": {
           const __parent = rebuildCi(parentJson)
           const __arg_fresh = args["fresh"]

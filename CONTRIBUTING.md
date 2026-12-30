@@ -145,6 +145,48 @@ local faff configuration, retaining any existing exclusions. This restores
 the workflow-derived unit commands for `gates run`. Discovery still lists
 the script. GitHub checks remain unchanged.
 
+### Tests affected by an edit
+
+For repeated edits on a trusted branch, learn the test inputs once on a
+clean checkout of the base with Dagger selected. The first call runs both
+Linux suites with tracing and can take several minutes. The engine can
+reuse that result for other clients. The local map is keyed by the base
+Git tree, so another checkout on the same machine can use it. A repeated
+call for that tree reads the local map without contacting the engine.
+Remove the matching `~/.cache/faff-dagger/test-inputs-<tree>.json` to
+download it again.
+
+```sh
+./scripts/unit-dagger.mjs --status
+./scripts/unit-dagger.mjs --learn
+```
+
+In the working checkout, review all inputs and the selected target again.
+
+```sh
+./scripts/unit-dagger.mjs --affected --list
+./scripts/unit-dagger.mjs --affected
+```
+
+The preview works offline. It compares the current files with the common
+ancestor of HEAD and the local `origin/main` ref. Fetch first if that ref
+is stale. Use `--base=HEAD` for uncommitted edits only, or `--base=<ref>`
+to compare with another branch. Both commands include staged, unstaged
+and nonignored untracked files. The working bytes take precedence.
+An unchanged tree runs nothing and the execution command exits nonzero.
+
+The map joins file reads and modules loaded by tests and their Node
+children on both runtimes. It includes indirect imports. A changed test
+selects itself even without a map. For TypeScript edits the runner also
+looks up consumers of the committed JavaScript. Unknown inputs, deletions,
+shared configuration, live integration tests and selections above 80 files
+use the full runner. The preview explains which mode it chose.
+
+This is feedback for editing. Dynamic paths, branches the last run missed,
+non-Node processes and platform differences can escape observation.
+Use an explicit test path for a suspected dependency. A focused result
+never replaces `faff gates run --resume --json` or GitHub validation.
+
 ## Dependency updates
 
 [Renovate configuration](renovate.json) covers the plugin build tooling and

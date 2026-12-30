@@ -21,8 +21,12 @@ including new files. Never send untrusted code or secrets to a shared engine.
 - Run `./scripts/unit-dagger.mjs --status` before testing. Check the target
   against the operator's choice. Never opt a branch into a shared engine
   without approval.
-- While editing, run `./scripts/unit-dagger.mjs test/ci-feedback.test.mjs`
-  with the affected test paths. Check failures and skips. Repeat after edits.
+- For repeated edits, run `./scripts/unit-dagger.mjs --learn` once on a clean,
+  trusted base with Dagger selected. Skip this step if the map is available.
+- Preview `./scripts/unit-dagger.mjs --affected --list` and run
+  `./scripts/unit-dagger.mjs --affected` after edits. Check the base,
+  selection, failures and skips. Pass explicit test paths instead for
+  known cases the [map](CONTRIBUTING.md#tests-affected-by-an-edit) misses.
 - Before a PR, use the normal faff gates. `faff gates discover --json` lists
   that script as UNIT. `faff graft verify-build` already runs the full gate.
   Outside graft, run `faff gates run --resume --json` and repeat on exit 3.

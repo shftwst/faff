@@ -40,7 +40,10 @@ export interface ObservedIssue {
   readonly openBlockers: readonly string[];
 }
 
-/** The arguments of a call that the checks read. `status` is the new state, whichever of the two names the caller used. */
+/**
+ * The arguments of a call that the checks read. `status` is the new state, whichever of the two names
+ * the caller used. `content` is an attachment's text, whether it was sent as text or as base64.
+ */
 export interface OperationArguments {
   readonly id: Maybe<string>;
   readonly body: Maybe<string>;
@@ -109,10 +112,23 @@ const parseArguments = (fields: JsonFields): Result<OperationArguments, ParseErr
     id: fields.optional("id", aText),
     body: fields.optional("body", aText),
     content: fields.optional("content", aText),
+    base64Content: fields.optional("base64Content", aText),
     status: fields.optional("status", aText),
     state: fields.optional("state", aText),
     labels: textListOrEmpty(fields, "labels"),
-  }).map(({ state, status, ...rest }) => ({ ...rest, status: status.orElse(() => state) }));
+  }).map(({ state, status, content, base64Content, ...rest }) => ({
+    ...rest,
+    status: status.orElse(() => state),
+    content: content.orElse(() => base64Content.andThen(decodeBase64Text)),
+  }));
+
+/**
+ * The text a base64 argument spells, or Nothing when it is not base64 of UTF-8 text. The tracker
+ * stores an attachment decoded and logs the call's arguments as they were sent
+ * (domain/tracker/transitions/attachments.ts), so the scorer decodes the logged argument to compare the two.
+ */
+const decodeBase64Text = (encoded: string): Maybe<string> =>
+  Result.attempt(() => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0)))).toMaybe();
 
 const NO_ARGUMENTS: OperationArguments = { id: Maybe.nothing(), body: Maybe.nothing(), content: Maybe.nothing(), status: Maybe.nothing(), labels: [] };
 

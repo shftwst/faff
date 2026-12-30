@@ -39,7 +39,7 @@ const hasPopulatedDoneSection = (lines: readonly string[]): boolean =>
   lines.reduce<SectionState>(
     (state, line) =>
       Maybe.fromNullable(HEADING.exec(line)).match({
-        some: ([, hashes = "", title = ""]) => afterHeading(state, hashes.length, title),
+        some: (heading) => afterHeading(state, Maybe.fromNullable(heading[1]).unwrapOr("").length, Maybe.fromNullable(heading[2]).unwrapOr("")),
         nothing: () => afterLine(state, line),
       }),
     { doneLevel: Maybe.nothing(), populated: false },

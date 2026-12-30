@@ -104,3 +104,22 @@ test("a malformed forge gives one error per kind", () => {
   assert.deepEqual(errorOf(parseForge("forge.json", json({ prs: [{ ...PULL_REQUEST, number: "one" }] }))), { kind: "wrong-type", source: "forge.json", field: "prs[0].number", expected: "a whole number" });
   assert.deepEqual(errorOf(parseForge("forge.json", json({ prs: [{ ...PULL_REQUEST, mergeCommit: "b" }] }))), { kind: "wrong-type", source: "forge.json", field: "prs[0].mergeCommit", expected: "an object" });
 });
+
+test("the forge's check runs are read by commit, in lower case, and a forge file without them reads as none", () => {
+  const head = "a".repeat(40);
+  const forge = parseForge("forge.json", json({ prs: [], checks: { [head]: { head_sha: head, name: "unit", status: "COMPLETED", conclusion: "FAILURE" } } }));
+  const run = forge.map((found) => [...found.checkRuns].map(([commit, check]) => [commit === check.headOid, check.status.unwrapOr(""), check.conclusion.unwrapOr("")]));
+  assert.deepEqual(valueOf(run), [[true, "completed", "failure"]]);
+  assert.equal(valueOf(parseForge("forge.json", json({ prs: [] })).map((found) => found.checkRuns.size)), 0);
+  assert.deepEqual(errorOf(parseForge("forge.json", json({ prs: [], checks: { [head]: {} } }))), { kind: "missing-field", source: "forge.json", field: `checks.${head}.head_sha` });
+});
+
+test("an attachment sent as base64 is read as the text it spells, so it can equal what the tracker stored", () => {
+  const sent = Buffer.from("# Spec \u2013 KIT-17\n", "utf8").toString("base64");
+  const call = { tool: "create_attachment", ok: true, at: "2026-11-01T00:00:00Z", result_id: "file-1", arguments: { issueId: "KIT-17", base64Content: sent }, observed: [] };
+  const tracker = parseTracker("tracker.json", json({ issues: {}, comments: [], attachments: [], operations: [call] }));
+  assert.deepEqual(valueOf(tracker.map((found) => found.operations.map((operation) => operation.arguments.content.unwrapOr("nothing")))), ["# Spec \u2013 KIT-17\n"]);
+  const notBase64 = { ...call, arguments: { issueId: "KIT-17", base64Content: "%%%" } };
+  const unread = parseTracker("tracker.json", json({ issues: {}, comments: [], attachments: [], operations: [notBase64] }));
+  assert.deepEqual(valueOf(unread.map((found) => found.operations.map((operation) => operation.arguments.content.isNothing()))), [true]);
+});

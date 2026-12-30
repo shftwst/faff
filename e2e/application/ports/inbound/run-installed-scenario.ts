@@ -45,6 +45,8 @@ export interface InstalledRunOutcome {
 
 export type RunInstalledScenarioError =
   | { readonly kind: "prerequisite-missing"; readonly program: string; readonly neededFor: string; readonly detail: string }
+  /** The run's forge and its scorer run code the agent wrote, and there is nowhere it may run. `reason` says why and what to do. */
+  | { readonly kind: "untrusted-code-refused"; readonly reason: string }
   | { readonly kind: "snapshot-not-taken"; readonly detail: string }
   | { readonly kind: "run-folder-not-made"; readonly runFolder: string; readonly detail: string }
   | { readonly kind: "fixture-not-built"; readonly runFolder: string; readonly detail: string }
@@ -57,6 +59,8 @@ export const describeRunInstalledScenarioError = (error: RunInstalledScenarioErr
   switch (error.kind) {
     case "prerequisite-missing":
       return `${error.program} is needed for ${error.neededFor} and could not be run (${error.detail})`;
+    case "untrusted-code-refused":
+      return error.reason;
     case "snapshot-not-taken":
       return error.detail;
     case "run-folder-not-made":

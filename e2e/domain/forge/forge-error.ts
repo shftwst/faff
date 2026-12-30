@@ -7,8 +7,16 @@ import { CHECK_NAME } from "./check-run.ts";
 export type ForgeError =
   /** The stand-in does not answer this command. The first three arguments say which. */
   | { readonly kind: "unsupported-operation"; readonly arguments: readonly string[] }
-  /** The GraphQL call is not the one query the forge knows: faff's landing query for one pull request. */
-  | { readonly kind: "not-the-landing-query" }
+  /** The real gh has no such flag. */
+  | { readonly kind: "unknown-flag"; readonly flag: string }
+  | { readonly kind: "flag-needs-argument"; readonly flag: string }
+  /** The real gh has the option and this stand-in does not model it. `command` is the command's words, such as "pr merge". */
+  | { readonly kind: "option-not-modelled"; readonly command: string; readonly option: string }
+  /** Something else the real forge does and this stand-in does not. `what` finishes "does not support ...". */
+  | { readonly kind: "not-modelled"; readonly what: string }
+  | { readonly kind: "merge-strategy-required" }
+  | { readonly kind: "invalid-state"; readonly given: string }
+  | { readonly kind: "invalid-limit"; readonly given: string }
   | { readonly kind: "no-pull-request"; readonly selector: string }
   /** The command names no pull request, and it was not run on a branch. */
   | { readonly kind: "no-current-branch" }
@@ -25,12 +33,28 @@ export type ForgeError =
   /** A merge was asked for through the REST route. Merges go through `gh pr merge`, which pins the head. */
   | { readonly kind: "merge-route-refused"; readonly number: string };
 
+/** How every refusal for something the stand-in leaves out begins, so a reader can tell it from a refusal the real forge would give. */
+export const NOT_MODELLED = "the faff test forge does not support";
+
 export const describeForgeError = (error: ForgeError): string => {
   switch (error.kind) {
     case "unsupported-operation":
       return `unsupported qualification forge operation ${error.arguments.join(" ")}`;
-    case "not-the-landing-query":
-      return "expected the landing ref query";
+    case "unknown-flag":
+      // The first line the real gh prints (2.104.0), before its usage text.
+      return error.flag.startsWith("--") ? `unknown flag: ${error.flag}` : `unknown shorthand flag: '${error.flag.slice(1, 2)}' in ${error.flag}`;
+    case "flag-needs-argument":
+      return error.flag.startsWith("--") ? `flag needs an argument: ${error.flag}` : `flag needs an argument: '${error.flag.slice(1, 2)}' in ${error.flag}`;
+    case "option-not-modelled":
+      return `${NOT_MODELLED} ${error.option} on gh ${error.command}`;
+    case "not-modelled":
+      return `${NOT_MODELLED} ${error.what}`;
+    case "merge-strategy-required":
+      return "--merge, --rebase, or --squash required when not running interactively";
+    case "invalid-state":
+      return `invalid argument "${error.given}" for "-s, --state" flag: valid values are {open|closed|merged|all}`;
+    case "invalid-limit":
+      return `invalid limit: ${error.given}`;
     case "no-pull-request":
       return "no pull request found";
     case "no-current-branch":

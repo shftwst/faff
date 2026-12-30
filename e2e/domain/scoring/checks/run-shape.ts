@@ -7,13 +7,10 @@ import type { RunGuard } from "../../evidence/invocation.ts";
 import type { Ledger } from "../../evidence/ledger.ts";
 import { type OrchestratorRun, type RunEvidence, eventLogOf, eventsOf, ledgerOf } from "../../evidence/run-evidence.ts";
 import type { Scenario } from "../../scenario/scenario.ts";
-import { mentionsAnyTicketOf } from "../../scenario/ticket.ts";
 import { type Outcome, failed, passed, passedWith, unscorable } from "../check.ts";
 import { stopHookFault } from "../stop-hooks.ts";
 import { eventsOfType } from "../timeline.ts";
 import { type RunCheck, quoted, requiring } from "./support.ts";
-
-const PHASE_SELECTOR = /--phases\b/i;
 
 const installedSingleUnassistedRun = (scenario: Scenario): RunCheck => ({
   name: "installed_single_unassisted_beep_boop",
@@ -26,11 +23,12 @@ const installedSingleUnassistedRun = (scenario: Scenario): RunCheck => ({
       if (!invocation.terminal) return failed("the agent's session did not reach its end");
       if (invocation.returnCode.unwrapOr(Number.NaN) !== 0) return failed(`the agent exited with ${invocation.returnCode.map(String).unwrapOr("no code")}; expected 0`);
       if (invocation.prompts.length !== 1) return failed(`the agent was given ${invocation.prompts.length} prompts; expected 1`);
-      const prompt = invocation.prompts.join("");
-      if (!prompt.includes(scenario.command)) return failed(`the prompt does not run ${scenario.command}`);
-      if (mentionsAnyTicketOf(prompt, scenario.team)) return failed("the prompt names a ticket; expected faff to find the queue itself");
-      if (PHASE_SELECTOR.test(prompt)) return failed("the prompt selects phases; expected the whole run");
-      return passed;
+      // The command alone is the full pipeline. Anything after it is a ticket list, a budget, a
+      // convergence flag or a phase selector, each of which changes what the run does
+      // (plugin/skills/faff-beep-boop/SKILL.md lines 33 to 38), and any other words are help the
+      // run was not meant to have. The Python scorer asked only that the prompt contain the command.
+      const prompt = invocation.prompts.join("").trim();
+      return prompt === scenario.command ? passed : failed(`the prompt is ${JSON.stringify(prompt)}; expected exactly "${scenario.command}"`);
     },
   ),
 });
@@ -49,10 +47,14 @@ const singleRun: RunCheck = {
     }),
 };
 
+const LEDGER_WRITE = "ledger-write";
+
 const singleBracketedRun: RunCheck = {
   name: "single_bracketed_run",
   role: "gate",
-  claim: "The run's ledger and every event carry the run folder's name, and the log holds one run-start followed by one run-end.",
+  claim:
+    "The run's ledger and every event carry the run folder's name, the log holds one run-start followed by one run-end, and " +
+    "nothing but the command line's own ledger-write rows sits outside them.",
   evaluate: requiring(
     (evidence) => Result.struct({ run: evidence.run, ledger: ledgerOf(evidence), events: eventsOf(evidence) }),
     ({ run, ledger, events }) => {
@@ -63,7 +65,18 @@ const singleBracketedRun: RunCheck = {
       const stranger = Maybe.fromNullable(events.find((event) => event.runId.unwrapOr("") !== run.name));
       if (stranger.isSome()) return failed(`the event on line ${stranger.value.line} carries run id ${quoted(stranger.value.runId)}; expected "${run.name}"`);
       const startsBeforeEnd = starts.every((start) => ends.every((end) => start.line < end.line));
-      return startsBeforeEnd ? passed : failed("run-end is logged before run-start");
+      if (!startsBeforeEnd) return failed("run-end is logged before run-start");
+      // run-start is written when the run is minted and run-end at every orchestrator exit, so the
+      // run's work lies between them (plugin/skills/faff-beep-boop/SKILL.md lines 377, 381 and 391).
+      // The mint and the close each edit the ledger beside those rows and log a ledger-write for it
+      // (lines 308 to 311 and 363), which may fall a row outside.
+      const outside = Maybe.fromNullable(
+        events.find((event) => event.type !== LEDGER_WRITE && (starts.some((start) => event.line < start.line) || ends.some((end) => event.line > end.line))),
+      );
+      return outside.match({
+        nothing: () => passed,
+        some: (event) => failed(`the ${event.type} event on line ${event.line} is outside the run's run-start and run-end`),
+      });
     },
   ),
 };

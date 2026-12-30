@@ -3,7 +3,7 @@
 // fails, the end of what it wrote to standard error is kept with the failure.
 
 import type { DecisionModel, DecisionRequest } from "../../../application/ports/outbound/decision-model.ts";
-import type { ProcessError, ProcessRunner } from "../../../application/ports/outbound/process.ts";
+import { type ProcessError, type ProcessRunner, describeProcessError } from "../../../application/ports/outbound/process.ts";
 import { type Decision, parseDecision } from "../../../domain/decision-models/decision.ts";
 import { type DecisionFailure, stderrExcerpt } from "../../../domain/decision-models/decision-failure.ts";
 import { envelopeText } from "../../../domain/decision-models/providers/external-protocol.ts";
@@ -22,6 +22,11 @@ const notRun = (error: ProcessError): DecisionFailure => {
       return { kind: "program-failed", program: error.program, ending: error.signal, stderr: "" };
     case "could-not-start":
       return { kind: "program-not-started", program: error.program, detail: error.detail };
+    case "working-folder-missing":
+      return { kind: "program-not-started", program: error.program, detail: describeProcessError(error) };
+    // No limit is set on what these programs write, so this is not expected here.
+    case "output-too-large":
+      return { kind: "program-failed", program: error.program, ending: describeProcessError(error), stderr: "" };
   }
 };
 

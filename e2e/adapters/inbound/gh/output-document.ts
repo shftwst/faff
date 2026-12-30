@@ -9,6 +9,7 @@ import { MAIN_BRANCH, OWNER, REPOSITORY_NAME, REPOSITORY_URL, SLUG, VIEWER } fro
 import type { Document, DocumentValue } from "../../../domain/json/document.ts";
 import { unreachable } from "../../../kernel/defect.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
+import { selectTree } from "./select-fields.ts";
 
 export type Printed = { readonly kind: "text"; readonly text: string } | { readonly kind: "document"; readonly document: DocumentValue };
 
@@ -71,7 +72,8 @@ export const printedFor = (output: ForgeOutput): Printed => {
       const { pullRequest, baseTip } = output;
       // The head branch of a merged pull request may be gone, so only an open one names it.
       const headRef = isOpen(pullRequest) ? Maybe.some(ref(pullRequest.headRefName, pullRequest.headRefOid)) : Maybe.nothing<Document>();
-      return document({ data: { repository: { nameWithOwner: SLUG, pullRequest: { ...pullRequestDocument(pullRequest), baseRef: ref(pullRequest.baseRefName, baseTip), headRef } } } });
+      const held: Document = { repository: { nameWithOwner: SLUG, pullRequest: { ...pullRequestDocument(pullRequest), baseRef: ref(pullRequest.baseRefName, baseTip), headRef } } };
+      return document({ data: selectTree(held, output.selection) });
     }
     case "created":
       return text(output.url);
@@ -80,7 +82,7 @@ export const printedFor = (output: ForgeOutput): Printed => {
     case "pull-requests":
       return document(output.pullRequests.map(pullRequestDocument));
     case "check-rows":
-      return document([{ name: CHECK_NAME, state: output.conclusion.toUpperCase(), bucket: output.conclusion === "success" ? "pass" : "fail" }]);
+      return document([{ name: CHECK_NAME, state: output.conclusion.toUpperCase(), bucket: output.conclusion === "success" ? "pass" : "fail", link: `${output.pullRequest.url}/checks` }]);
     case "checks-passed":
       return text(`${CHECK_NAME}\tpass\t0s`);
     case "merged":

@@ -15,20 +15,23 @@ for (const mode of MODES) {
   });
 }
 
-test("the four assertions the old verdict ignored, and the context fields, are observations", () => {
+test("only the checks that report context are observations; the four the old verdict ignored are gates or gone", () => {
   const observations = installedRunChecks(WAVE_SCENARIO, "sequential")
     .filter((check) => check.role === "observation")
     .map((check) => check.name);
   assert.deepEqual(observations.toSorted(), [
     "event_log_readable",
-    "fresh_unblocked_read_between_A_merge_and_B_prep",
     "held_on_human_only_check",
-    "ledger_stop_reason_agrees_with_latest_wave_record",
     "peak_claims",
-    "permanent_blocker_never_built",
-    "repeated_build_start",
-    "seed_and_discovery_are_discriminating",
   ]);
+  const gates = installedRunChecks(WAVE_SCENARIO, "sequential").filter((check) => check.role === "gate").map((check) => check.name);
+  for (const name of [
+    "seed_lacks_built_behavior",
+    "first_delivery_leaves_followup_unbuilt",
+    "ledger_stop_reason_agrees_with_latest_wave_record",
+    "fresh_unblocked_read_between_A_merge_and_B_claim",
+    "human_blocked_work_left_untouched",
+  ]) assert.ok(gates.includes(name), name);
 });
 
 test("parallel mode adds the per-ticket checks for the independent tickets", () => {

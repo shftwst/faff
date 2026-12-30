@@ -28,6 +28,24 @@ export interface CallRecord {
   readonly outcome: CallOutcome;
 }
 
+/**
+ * A merge the forge has decided on and may not have finished. It is written to the state before the
+ * origin's refs are touched and cleared once they have moved, so a state that still holds one says
+ * the forge stopped in between: the next command settles it against what the origin shows.
+ */
+export interface MergeIntent {
+  readonly number: number;
+  readonly at: Timestamp;
+  readonly baseRefName: string;
+  /** Where the base branch pointed when the merge commit was built. */
+  readonly baseBeforeMerge: string;
+  readonly headRefName: string;
+  readonly headOid: string;
+  /** The commit the base branch is to point at. */
+  readonly mergeCommit: string;
+  readonly deleteBranch: boolean;
+}
+
 export interface ForgeState {
   /** In the order they were opened: the pull request numbered n is at index n - 1. */
   readonly pullRequests: readonly PullRequestRecord[];
@@ -35,9 +53,11 @@ export interface ForgeState {
   readonly mergeAttempts: number;
   /** By the commit tested. */
   readonly checks: ReadonlyMap<string, CheckRun>;
+  /** Nothing except between the two steps of a merge. */
+  readonly pendingMerge: Maybe<MergeIntent>;
 }
 
-export const EMPTY_FORGE_STATE: ForgeState = { pullRequests: [], calls: [], mergeAttempts: 0, checks: new Map() };
+export const EMPTY_FORGE_STATE: ForgeState = Object.freeze({ pullRequests: Object.freeze([]), calls: Object.freeze([]), mergeAttempts: 0, checks: new Map(), pendingMerge: Maybe.nothing() });
 
 export const withCheck = (state: ForgeState, check: CheckRun): ForgeState => ({ ...state, checks: new Map(state.checks).set(check.headSha, check) });
 
@@ -56,3 +76,5 @@ export const withPullRequest = (state: ForgeState, pullRequest: PullRequestRecor
 /** The check run of a commit, or the request to test it first. */
 export const checkOf = (state: ForgeState, revision: string): Result<CheckRun, UntestedRevision> =>
   Maybe.fromNullable(state.checks.get(revision)).toResult(() => ({ kind: "revision-not-tested", revision }));
+
+export const withPendingMerge = (state: ForgeState, pendingMerge: Maybe<MergeIntent>): ForgeState => ({ ...state, pendingMerge });

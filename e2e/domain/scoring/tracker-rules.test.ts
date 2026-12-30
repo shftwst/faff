@@ -5,7 +5,7 @@ import type { PullRequest } from "../evidence/forge.ts";
 import type { StopHookCounts } from "../evidence/invocation.ts";
 import type { MergeRecord } from "../evidence/ticket-records.ts";
 import type { Issue, Operation, Tracker } from "../evidence/tracker.ts";
-import { claimOf, peakClaims } from "./claims.ts";
+import { claimsOf, peakClaims } from "./claims.ts";
 import { describeLink, linkDelivery } from "./deliveries.ts";
 import { stopHookFault } from "./stop-hooks.ts";
 import { ANY_READ, LISTING, isBlockedBy, isUnblocked, readsOf } from "./tracker-reads.ts";
@@ -26,7 +26,12 @@ const read = (tool: string, at: number, key: string, openBlockers: readonly stri
   observed: [{ key, status: "Backlog", openBlockers }],
 });
 const tracker = (operations: readonly Operation[]): Tracker => ({ issues: new Map([["KIT-17", ISSUE]]), comments: [], attachments: [], operations });
-const claim = (operations: readonly Operation[]): string => claimOf(tracker(operations), ISSUE).match({ ok: (found) => `${found.from}-${found.until}`, err: (why) => why });
+const claim = (operations: readonly Operation[]): string =>
+  claimsOf(tracker(operations), ISSUE).match({ ok: (found) => found.map((each) => `${each.from}-${each.until}`).join(" "), err: (why) => why });
+
+test("a ticket moved back to In Progress after its hand-off is a fault, not a second claim to ignore", () => {
+  assert.equal(claim([move(2, "In Progress"), move(5, "In Review"), move(7, "In Progress"), move(9, "Done")]), "was moved back to In Progress after it had been handed off");
+});
 
 test("a claim runs from the first move to In Progress to the next hand-off", () => {
   assert.equal(claim([move(1, "Todo"), move(2, "In Progress"), move(3, "In Progress"), move(5, "In Review"), move(9, "Done")]), "2-5");
@@ -36,7 +41,7 @@ test("a claim runs from the first move to In Progress to the next hand-off", () 
 test("a claim ignores other issues and calls the tracker refused", () => {
   assert.equal(claim([move(2, "In Progress", true, "id-18"), move(9, "Done")]), "was never moved to In Progress");
   assert.equal(claim([move(2, "In Progress"), move(9, "Done", false)]), "was moved to In Progress and never to In Review or Done");
-  assert.equal(claim([move(1, "Done"), move(2, "In Progress")]), "was moved to In Progress and never to In Review or Done");
+  assert.equal(claim([move(1, "Done"), move(2, "In Progress")]), "was moved back to In Progress after it had been handed off");
   assert.equal(claim([move(2, "In Progress"), move(2, "Done")]), "was handed off no later than it was claimed");
 });
 

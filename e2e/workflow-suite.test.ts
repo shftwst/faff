@@ -119,7 +119,7 @@ test("an installed scenario starts this harness's own driver from the harness sn
   program(bin, "claude", RUNS_A_SHORT_SESSION);
   program(bin, "jq", "exit 0");
   const key = "gateway-key-that-must-not-be-kept";
-  const env = { PATH: `${bin}:${process.env["PATH"] ?? ""}`, TMPDIR: tmpdir(), LOCAL_BASE_URL: "https://gateway.invalid", LOCAL_API_KEY: key, LOCAL_MODEL: "env/review-model", LOCAL_JUDGE_MODEL: "env/judge-model" };
+  const env = { PATH: `${bin}:${process.env["PATH"] ?? ""}`, TMPDIR: tmpdir(), LOCAL_BASE_URL: "https://gateway.invalid", LOCAL_API_KEY: key, LOCAL_MODEL: "env/review-model", LOCAL_JUDGE_MODEL: "env/judge-model", FAFF_E2E_UNTRUSTED_CODE: "host" };
 
   const ended = spawnSync(process.execPath, [RUN_TS, "workflow-suite", "--source", work, "--catalogue", catalogue, "--output", path.join(folder, "run"), "--scenario", "wave", "--model", "stand-in-model"], { env, encoding: "utf8" });
 

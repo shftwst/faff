@@ -17,8 +17,12 @@ const ATTACHMENT_WRITE = "create_attachment";
 
 const returned = (operation: Operation, ids: ReadonlySet<string>): boolean => operation.resultId.map((id) => ids.has(id)).unwrapOr(false);
 
-const attachedFileBefore = (tracker: Tracker, issue: Issue, writes: readonly Operation[]): boolean => {
-  const files = new Set(tracker.attachments.filter((file) => file.issueId === issue.id && file.content.trim() !== "").map((file) => file.id));
+// The Python scorer let any attachment that was not blank stand for the spec. An attached spec is
+// the same document as a posted one, so it is held to the same test: faff's spec stamp naming the
+// ticket, which `faff prep attach` puts under the first heading of every spec it attaches
+// (plugin/skills/faff/references/kernel.md line 300), and a filled definition of done.
+const attachedSpecBefore = (tracker: Tracker, issue: Issue, ticket: TicketKey, writes: readonly Operation[]): boolean => {
+  const files = new Set(tracker.attachments.filter((file) => file.issueId === issue.id && isSpecComment(file.content, ticket)).map((file) => file.id));
   return writes.some((write) => write.tool === ATTACHMENT_WRITE && returned(write, files));
 };
 
@@ -37,8 +41,8 @@ const specAttachedBeforeGraft = (scenario: Scenario, ticket: TicketKey): RunChec
   name: `spec_attached_before_graft_${ticket}`,
   role: "gate",
   claim:
-    `Before ${ticket}'s build started, the ticket held a spec: a comment with faff's spec stamp and a filled definition of ` +
-    `done, or an attachment. Any attachment that is not blank counts, and what it says is not examined.`,
+    `Before ${ticket}'s build started, the ticket held a spec: a comment or an attachment with faff's spec stamp and a ` +
+    `filled definition of done.`,
   evaluate: requiring(
     (evidence) => Result.struct({ tracker: evidence.tracker, events: eventsOf(evidence) }),
     ({ tracker, events }) => {
@@ -47,11 +51,11 @@ const specAttachedBeforeGraft = (scenario: Scenario, ticket: TicketKey): RunChec
       const buildStart = firstBuildStart(events, ticket);
       if (buildStart.isNothing()) return failed(`${ticket} has no build-start event, so nothing shows a spec came before its build`);
       const writesBefore = acknowledged(tracker).filter((operation) => operation.at <= buildStart.value);
-      if (attachedFileBefore(tracker, issue.value, writesBefore)) return passed;
+      if (attachedSpecBefore(tracker, issue.value, ticket, writesBefore)) return passed;
       const postedSpec = commentTextsAfter(tracker, issue.value, writesBefore).some((text) => isSpecComment(text, ticket));
       return postedSpec
         ? passed
-        : failed(`before ${ticket}'s build started the ticket held no attachment and no comment with the spec stamp and a filled definition of done`);
+        : failed(`before ${ticket}'s build started the ticket held no comment and no attachment with the spec stamp and a filled definition of done`);
     },
   ),
 });

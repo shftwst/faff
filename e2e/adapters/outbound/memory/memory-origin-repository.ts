@@ -17,6 +17,8 @@ export interface MemoryOrigin {
   readonly files: ReadonlyMap<string, string>;
   /** The answer to every comparison. */
   readonly comparison: Comparison;
+  /** The commits that do not merge cleanly into any base. */
+  readonly conflicting: ReadonlySet<string>;
 }
 
 const refused = (query: string, stderr: string): GitError => ({ kind: "git-failed", query, exitCode: 128, stderr });
@@ -48,6 +50,11 @@ export class MemoryOriginRepository implements OriginRepository {
     if (!known) return Result.ok(Maybe.nothing());
     if (path === "") return Result.ok(Maybe.some({ kind: "root" }));
     return Result.ok(Maybe.fromNullable(this.#origin.files.get(`${revision}:${path}`)).map((text): TreeEntry => ({ kind: "file", bytes: new TextEncoder().encode(text) })));
+  }
+
+  /** A head conflicts when the origin was described as holding it in `conflicting`. */
+  async mergesCleanly(_origin: RunFile, _base: string, head: string): Promise<Result<boolean, GitError>> {
+    return Result.ok(!this.#origin.conflicting.has(head));
   }
 
   /** The commit is named after what it merges, so a test can tell a squash from a merge. */

@@ -10,10 +10,13 @@ import { ScriptedCommitTester } from "../../adapters/outbound/memory/scripted-co
 import type { ForgeOutput } from "../../domain/forge/output.ts";
 import { EMPTY_FORGE_STATE, type ForgeState } from "../../domain/forge/state.ts";
 import { SEED, commit } from "../../domain/forge/testing/forge-states.ts";
+import { Defect } from "../../kernel/defect.ts";
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import { describeForgeCommandError } from "../ports/inbound/answer-forge-command.ts";
 import type { TestError } from "../ports/outbound/commit-tester.ts";
+import type { GitError } from "../ports/outbound/git-repository.ts";
+import type { OriginRepository } from "../ports/outbound/origin-repository.ts";
 import { AnswerGhCommand } from "./answer-gh-command.ts";
 
 const RUN_FOLDER = "/run";
@@ -28,17 +31,52 @@ interface Rig {
   readonly seeded: boolean;
   /** Called as each commit is tested, with the origin, so a test can move a branch meanwhile. */
   readonly whileTesting: (revision: string, origin: MemoryOriginRepository) => void;
+  /** The commits that conflict with main. */
+  readonly conflicting: readonly string[];
+  /** The merge base every comparison reports. */
+  readonly mergeBase: string;
+  /** Puts faults between the forge and its origin. */
+  readonly through: (origin: MemoryOriginRepository) => OriginRepository;
 }
+
+type Fault = "refs-move-then-the-call-fails" | "refs-do-not-move" | "refs-move-then-the-forge-dies";
+
+/** An origin whose next ref update goes wrong in the way named, and whose branch tips cannot be read for the next `blindFor` asks after it. */
+const faulty = (origin: MemoryOriginRepository, fault: Fault, blindFor: number): OriginRepository => {
+  const down: GitError = { kind: "git-not-run", cause: { kind: "timed-out", program: "git", afterMs: 30_000, stdout: "", stderr: "" } };
+  let pending = true;
+  let blind = 0;
+  return {
+    compare: () => origin.compare(),
+    read: (...args) => origin.read(...args),
+    mergesCleanly: (...args) => origin.mergesCleanly(...args),
+    createMergeCommit: (...args) => origin.createMergeCommit(...args),
+    branchTips: async () => {
+      if (blind === 0) return origin.branchTips();
+      blind -= 1;
+      return Result.err(down);
+    },
+    updateRefs: async (file, updates) => {
+      if (!pending) return origin.updateRefs(file, updates);
+      pending = false;
+      blind = blindFor;
+      if (fault !== "refs-do-not-move") await origin.updateRefs(file, updates);
+      if (fault === "refs-move-then-the-forge-dies") throw new Defect("the forge stopped here");
+      return Result.err(down);
+    },
+  };
+};
 
 /** A forge over an origin with three branches: one green, one red, and one whose commit cannot be checked out. */
 const forge = async (rig: Partial<Rig> = {}) => {
-  const { seeded = true, whileTesting = () => {} } = rig;
+  const { seeded = true, whileTesting = () => {}, conflicting = [], mergeBase = SEED, through = (plain: MemoryOriginRepository): OriginRepository => plain } = rig;
   const store = new MemoryStateStore<ForgeState>();
   if (seeded) await store.create(FORGE_FILE, EMPTY_FORGE_STATE);
   const origin = new MemoryOriginRepository({
     tips: new Map([["main", SEED], ["good", GOOD], ["red", RED], ["broken", BROKEN]]),
     files: new Map([[`${GOOD}:retry.js`, "export {};\n"]]),
-    comparison: { base: SEED, mergeBase: SEED, aheadBy: 1, behindBy: 0, commits: [GOOD] },
+    comparison: { base: SEED, mergeBase, aheadBy: 1, behindBy: 0, commits: [GOOD] },
+    conflicting: new Set(conflicting),
   });
   const tested: string[] = [];
   const tester = new ScriptedCommitTester((revision) => {
@@ -47,11 +85,11 @@ const forge = async (rig: Partial<Rig> = {}) => {
     return revision === BROKEN ? Result.err(NO_CHECKOUT) : Result.ok(revision === RED ? "failure" : "success");
   });
   const workspace = new MemoryCallerWorkspace({ branch: Maybe.some("good"), files: new Map([["body.md", "From a file.\n"]]), standardInput: "From standard input.\n" });
-  const useCase = new AnswerGhCommand({ runFolder: RUN_FOLDER, store, origin, tester, workspace, clock: new FixedClock(Date.UTC(2026, 10, 1)) });
+  const useCase = new AnswerGhCommand({ runFolder: RUN_FOLDER, store, origin: through(origin), tester, workspace, clock: new FixedClock(Date.UTC(2026, 10, 1)) });
   const gh = async (...args: readonly string[]): Promise<ForgeOutput | string> => (await useCase.execute({ arguments: args })).match({ ok: (output): ForgeOutput | string => output, err: describeForgeCommandError });
   const state = (): ForgeState => store.stateOf(FORGE_FILE).unwrapOr(EMPTY_FORGE_STATE);
   const tipOf = async (branch: string): Promise<string> => (await origin.branchTips()).unwrapOr(() => new Map<string, string>()).get(branch) ?? "no such branch";
-  return { gh, state, tested, tipOf };
+  return { gh, state, tested, tipOf, origin, useCase };
 };
 
 test("a pull request is opened at the branch tip, and its head is tested once however often it is read", async () => {
@@ -80,7 +118,8 @@ test("a merge builds the merge commit, tests it, moves main and deletes the bran
   assert.deepEqual(merged, { kind: "merged", result: { number: 1, sha: SQUASHED, headSha: GOOD } });
   assert.deepEqual(tested, [GOOD, SQUASHED]);
   assert.deepEqual([await tipOf("main"), await tipOf("good")], [SQUASHED, "no such branch"]);
-  assert.deepEqual(state().pullRequests[0]?.merge.unwrapOr({ at: "", commitOid: "", baseBeforeMerge: "" }), { at: AT, commitOid: SQUASHED, baseBeforeMerge: SEED });
+  assert.deepEqual(state().pullRequests[0]?.lifecycle, { kind: "merged", at: AT, commitOid: SQUASHED, baseBeforeMerge: SEED });
+  assert.equal(state().pendingMerge.isNothing(), true);
   assert.equal(state().mergeAttempts, 1);
 });
 
@@ -108,7 +147,7 @@ test("a merge is refused when the head moves while the merged tree is tested", a
   await gh("pr", "create", "--head", "good");
   assert.equal(await gh("pr", "merge", "1", "--squash", "--match-head-commit", GOOD), "head changed while checking merge");
   assert.equal(await tipOf("main"), SEED);
-  assert.equal(state().pullRequests[0]?.merge.isNothing(), true);
+  assert.equal(state().pullRequests[0]?.lifecycle.kind, "open");
 });
 
 test("a comparison and a file come from the repository, and a file that is not there is not found", async () => {
@@ -147,4 +186,83 @@ test("a forge whose state the fixture never created says so, and logs nothing", 
   const { gh, state } = await forge({ seeded: false });
   assert.equal(await gh("api", "user"), "the forge has no state: the fixture has not been built in this run folder");
   assert.deepEqual(state(), EMPTY_FORGE_STATE);
+});
+
+const MERGE_ARGS = ["pr", "merge", "1", "--squash", "--match-head-commit", GOOD] as const;
+const lifecycleOf = (state: ForgeState): string => state.pullRequests[0]?.lifecycle.kind ?? "no pull request";
+const GIT_DOWN = "git did not finish within 30000 ms";
+
+test("a merge that stopped after the refs moved is finished by the next command, from what the origin shows", async () => {
+  const { gh, state, tipOf } = await forge({ through: (origin) => faulty(origin, "refs-move-then-the-call-fails", 1) });
+  await gh("pr", "create", "--head", "good");
+  assert.equal(await gh(...MERGE_ARGS), GIT_DOWN);
+  assert.deepEqual([lifecycleOf(state()), state().pendingMerge.map((intent) => intent.mergeCommit).unwrapOr("none"), await tipOf("main")], ["open", SQUASHED, SQUASHED], "the two records disagree, and the intent says so");
+  await gh("api", "user");
+  assert.deepEqual(state().pullRequests[0]?.lifecycle, { kind: "merged", at: AT, commitOid: SQUASHED, baseBeforeMerge: SEED });
+  assert.equal(state().pendingMerge.isNothing(), true);
+});
+
+test("a merge that stopped before the refs moved is rolled back by the next command, and can be made again", async () => {
+  const { gh, state, tipOf } = await forge({ through: (origin) => faulty(origin, "refs-do-not-move", 1) });
+  await gh("pr", "create", "--head", "good");
+  assert.equal(await gh(...MERGE_ARGS), GIT_DOWN);
+  assert.equal(state().pendingMerge.isSome(), true);
+  assert.deepEqual(await gh(...MERGE_ARGS), { kind: "merged", result: { number: 1, sha: SQUASHED, headSha: GOOD } }, "the retry first drops the old intent, then merges");
+  assert.deepEqual([lifecycleOf(state()), state().pendingMerge.isNothing(), await tipOf("main"), state().mergeAttempts], ["merged", true, SQUASHED, 2]);
+});
+
+test("a ref update whose outcome is unknown is settled at once when the origin can be asked", async () => {
+  const moved = await forge({ through: (origin) => faulty(origin, "refs-move-then-the-call-fails", 0) });
+  await moved.gh("pr", "create", "--head", "good");
+  assert.deepEqual(await moved.gh(...MERGE_ARGS), { kind: "merged", result: { number: 1, sha: SQUASHED, headSha: GOOD } });
+  assert.deepEqual([lifecycleOf(moved.state()), moved.state().pendingMerge.isNothing()], ["merged", true]);
+  const unmoved = await forge({ through: (origin) => faulty(origin, "refs-do-not-move", 0) });
+  await unmoved.gh("pr", "create", "--head", "good");
+  assert.equal(await unmoved.gh(...MERGE_ARGS), GIT_DOWN);
+  assert.deepEqual([lifecycleOf(unmoved.state()), unmoved.state().pendingMerge.isNothing(), await unmoved.tipOf("main")], ["open", true, SEED]);
+});
+
+test("a forge that dies between the two steps leaves the intent on record, and the next command finishes the merge", async () => {
+  const { gh, state, useCase } = await forge({ through: (origin) => faulty(origin, "refs-move-then-the-forge-dies", 0) });
+  await gh("pr", "create", "--head", "good");
+  await assert.rejects(useCase.execute({ arguments: MERGE_ARGS }), /the forge stopped here/);
+  assert.deepEqual([lifecycleOf(state()), state().pendingMerge.isSome(), state().calls.length], ["open", true, 1], "only what was saved before the refs moved survives");
+  assert.deepEqual(await gh("pr", "view", "1"), { kind: "pull-request", pullRequest: state().pullRequests[0] });
+  assert.deepEqual([lifecycleOf(state()), state().pendingMerge.isNothing()], ["merged", true]);
+});
+
+test("when the base has moved on since, the merge counts as published only if its commit is in the base's history", async () => {
+  for (const [mergeBase, expected] of [[SQUASHED, "merged"], [SEED, "open"]] as const) {
+    const { gh, state, origin } = await forge({ mergeBase, through: (plain) => faulty(plain, "refs-move-then-the-call-fails", 1) });
+    await gh("pr", "create", "--head", "good");
+    await gh(...MERGE_ARGS);
+    origin.push("main", RED);
+    await gh("api", "user");
+    assert.deepEqual([lifecycleOf(state()), state().pendingMerge.isNothing()], [expected, true]);
+  }
+});
+
+test("an unfinished merge that cannot be settled refuses the command and keeps the intent", async () => {
+  const { gh, state } = await forge({ through: (origin) => faulty(origin, "refs-move-then-the-call-fails", 2) });
+  await gh("pr", "create", "--head", "good");
+  await gh(...MERGE_ARGS);
+  assert.equal(await gh("pr", "view", "1"), GIT_DOWN);
+  assert.equal(state().pendingMerge.isSome(), true);
+});
+
+test("a pull request whose head conflicts with main says so and cannot merge", async () => {
+  const { gh, state } = await forge({ conflicting: [GOOD] });
+  await gh("pr", "create", "--head", "good");
+  assert.deepEqual([state().pullRequests[0]?.mergeable, state().pullRequests[0]?.checks], ["CONFLICTING", { headOid: GOOD, conclusion: "success" }]);
+  assert.equal(await gh(...MERGE_ARGS), "PR is closed, draft, or has failing checks");
+});
+
+test("an option the real gh lacks, or one the stand-in does not model, is refused and changes nothing", async () => {
+  const { gh, state } = await forge();
+  await gh("pr", "create", "--head", "good");
+  assert.equal(await gh("api", "-I", "repos/fixture/timer-kit/contents/retry.js"), "unknown shorthand flag: 'I' in -I");
+  assert.equal(await gh("pr", "merge", "1", "--rebase", "--match-head-commit", GOOD), "the faff test forge does not support --rebase on gh pr merge");
+  assert.equal(await gh("pr", "merge", "1", "--match-head-commit", GOOD), "--merge, --rebase, or --squash required when not running interactively");
+  assert.equal(await gh("pr", "view", "1", "--repo", "someone/else"), "the faff test forge does not support a repository other than fixture/timer-kit (--repo someone/else)");
+  assert.deepEqual([lifecycleOf(state()), state().mergeAttempts], ["open", 0]);
 });

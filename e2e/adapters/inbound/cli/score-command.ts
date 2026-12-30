@@ -9,7 +9,9 @@ import { renderReport } from "./report.ts";
 
 export const EXIT_CODES = { passed: 0, failed: 1, usage: 2, unscorable: 3, runFolderUnusable: 4 } as const;
 
-export const SCORE_USAGE = `usage: score {${MODES.join(",")}} <run folder>\nScores the saved records of one finished installed run.\n`;
+export const SCORE_USAGE =
+  `usage: score {${MODES.join(",")}} <run folder> [--run-untrusted-code-on-host]\nScores the saved records of one finished installed run.\n` +
+  "  --run-untrusted-code-on-host  scoring loads code the run's agent wrote; without a container runtime it is run on this machine only with this flag\n";
 
 const exitCodeFor: Readonly<Record<Verdict, number>> = { passed: EXIT_CODES.passed, failed: EXIT_CODES.failed, unscorable: EXIT_CODES.unscorable };
 

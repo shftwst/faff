@@ -20,11 +20,13 @@ const closes = (candidate: string, open: string): boolean => candidate.startsWit
 
 const step = (state: FenceState, line: string): FenceState =>
   Maybe.fromNullable(FENCE.exec(line)).match({
-    some: ([, candidate = ""]) =>
-      state.open.match({
+    some: (fence) => {
+      const candidate = Maybe.fromNullable(fence[1]).unwrapOr("");
+      return state.open.match({
         nothing: () => ({ open: Maybe.some(candidate), rendered: state.rendered }),
         some: (open) => (closes(candidate, open) ? { open: Maybe.nothing(), rendered: state.rendered } : state),
-      }),
+      });
+    },
     nothing: () => (state.open.isSome() ? state : { open: state.open, rendered: [...state.rendered, line] }),
   });
 

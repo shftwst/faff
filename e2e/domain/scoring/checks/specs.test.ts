@@ -27,7 +27,7 @@ const withAttachment = (evidence: RunEvidence, content: string, writtenAt: numbe
 
 test("spec_attached_before_graft fails when the spec comment was written after the build started", () => {
   const late = changeOperations(run, (operations) => operations.map((each) => (isSpecWrite(each.resultId) ? { ...each, at: 141 } : each)));
-  assert.match(outcomeOf("sequential", attached, late), /^failed: before KIT-17's build started the ticket held no attachment and no comment with the spec stamp/);
+  assert.match(outcomeOf("sequential", attached, late), /^failed: before KIT-17's build started the ticket held no comment and no attachment with the spec stamp/);
 });
 
 test("spec_attached_before_graft fails when the comment before the build was not yet a spec", () => {
@@ -35,10 +35,11 @@ test("spec_attached_before_graft fails when the comment before the build was not
   assert.match(outcomeOf("sequential", attached, draft), /^failed: before KIT-17's build started/);
 });
 
-test("spec_attached_before_graft accepts any attachment that is not blank, without reading it", () => {
-  assert.equal(outcomeOf("sequential", attached, withAttachment(run, "not a spec at all", 125)), "passed");
+test("spec_attached_before_graft accepts an attached spec, and not an attachment that is no spec", () => {
+  assert.equal(outcomeOf("sequential", attached, withAttachment(run, specBody(FIRST), 125)), "passed");
+  assert.match(outcomeOf("sequential", attached, withAttachment(run, "not a spec at all", 125)), /^failed/);
   assert.match(outcomeOf("sequential", attached, withAttachment(run, "  \n", 125)), /^failed/);
-  assert.match(outcomeOf("sequential", attached, withAttachment(run, "not a spec at all", 141)), /^failed/);
+  assert.match(outcomeOf("sequential", attached, withAttachment(run, specBody(FIRST), 141)), /^failed/);
 });
 
 test("spec_attached_before_graft is unscorable without tracker.json or the event log", () => {

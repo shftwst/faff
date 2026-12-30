@@ -5,12 +5,14 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { describeHarnessError } from "../../../application/ports/outbound/agent-harness.ts";
 import { HOME_SETTINGS_ONLY, type LaunchPlan } from "../../../domain/installed-run/launch-plan.ts";
 import type { ObservedEntry } from "../../../domain/session/session-entry.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import { NodeProcessRunner } from "../node/node-process-runner.ts";
+import { isRunning } from "../node/running-process.ts";
 import { ClaudeCodeHarness } from "./claude-code-harness.ts";
 
 const scratch = mkdtempSync(path.join(tmpdir(), "faff-e2e-harness-"));
@@ -88,7 +90,39 @@ test("a session that outlasts its time limit is stopped, and what it had reporte
 
 test("a session whose program is not there is an error that says so", async () => {
   const ended = await harness.launch(plan(path.join(scratch, "no-such-folder")), keepAll);
-  assert.match(ended.match({ ok: () => "", err: describeHarnessError }), /^the session could not be started \(.*ENOENT/);
+  assert.equal(ended.match({ ok: () => "", err: describeHarnessError }), "the session could not be started (claude is not installed)");
+});
+
+test("a session whose working folder is not there says that, and not that the program is missing", async () => {
+  const searchPath = standIn("nowhere", "exit 0");
+  const ended = await harness.launch(plan(searchPath, { workingFolder: path.join(scratch, "no-such-folder") }), keepAll);
+  assert.equal(ended.match({ ok: () => "", err: describeHarnessError }), `the session could not be started (claude could not start: its working folder ${path.join(scratch, "no-such-folder")} is not there)`);
+});
+
+test("at the time limit everything the session started is stopped with it, even a program that ignores SIGTERM", async () => {
+  const pidFile = path.join(scratch, "tool.pid");
+  // The session starts a tool in the background that ignores SIGTERM, as a server an agent started might.
+  const searchPath = standIn("tree", `(trap '' TERM; echo $$ > "${pidFile}.part"; mv "${pidFile}.part" "${pidFile}"; while :; do sleep 1; done) &\nprintf '{"type":"assistant","message":{"id":"early"}}\\n'; wait`);
+  const running = harness.launch(plan(searchPath, { timeLimitMs: 1500 }), keepAll);
+  for (let tries = 0; tries < 100 && !existsSync(pidFile); tries += 1) await sleep(50);
+  const tool = Number(readFileSync(pidFile, "utf8"));
+  assert.equal(isRunning(tool), true);
+  const ended = await running;
+  assert.ok(ended.isOk());
+  assert.deepEqual([ended.value.ending, ended.value.entries.length], [{ kind: "timed-out", afterMs: 1500 }, 1]);
+  for (let tries = 0; tries < 40 && isRunning(tool); tries += 1) await sleep(50);
+  assert.equal(isRunning(tool), false);
+});
+
+test("a tool the session left running is stopped once the session has ended, and the session's own ending is kept", async () => {
+  const pidFile = path.join(scratch, "left.pid");
+  const searchPath = standIn("left", `(echo $$ > "${pidFile}.part"; mv "${pidFile}.part" "${pidFile}"; exec sleep 60) > /dev/null 2>&1 &\nwhile [ ! -f "${pidFile}" ]; do sleep 0.05; done; exit 4`);
+  const ended = await harness.launch(plan(searchPath), keepAll);
+  assert.ok(ended.isOk());
+  assert.deepEqual(ended.value.ending, { kind: "exited", code: 4 });
+  const tool = Number(readFileSync(pidFile, "utf8"));
+  for (let tries = 0; tries < 40 && isRunning(tool); tries += 1) await sleep(50);
+  assert.equal(isRunning(tool), false);
 });
 
 test("the isolated home is a fresh folder the harness is pointed at, and closing it removes everything in it", async () => {

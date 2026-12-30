@@ -1,6 +1,17 @@
 // The tools the fake tracker offers: their names, the descriptions an agent reads, and the
 // arguments each one takes. The order is the order the Python tracker listed them in.
 
+//
+// The real contract is unverified. The repository holds no recorded tool list of a real tracker
+// connector, so nothing here has been checked against one, and where the real connector is
+// stricter this stand-in lets through what it would refuse. What is known to differ or is unchecked:
+//   - faff's own instructions name `save_issue` and `save_comment` (one tool to create or update),
+//     where this catalogue has create_issue, update_issue, create_comment and update_comment.
+//   - a write may name its issue by identifier (KIT-17) or by id (state.ts, findIssue); whether the
+//     real connector takes both for every write is unchecked.
+//   - `labels` on an issue takes any names, created or not, and create_issue_label takes any name.
+//   - submit_spec_review exists only in this fixture: no tracker has it. It stands in for a spec reviewer.
+
 import { Maybe } from "../../kernel/maybe.ts";
 
 export type ParameterKind = "text" | "flag" | "whole-number" | "text-list" | "priority";

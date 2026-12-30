@@ -34,6 +34,7 @@ const withFields = (issue: IssueRecord, changes: IssueChanges, at: Timestamp): R
     ...issue,
     title: changes.title.unwrapOr(issue.title),
     description: changes.description.unwrapOr(issue.description),
+    // Any label names are taken, whether or not the team has them. The real contract is unverified (see tool-catalogue.ts).
     labels: changes.labels.unwrapOr(issue.labels),
     priority,
     status,

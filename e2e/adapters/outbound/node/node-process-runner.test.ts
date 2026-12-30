@@ -48,3 +48,10 @@ test("a command Node refuses to start, such as one with a NUL in an argument, is
   const ran = await runner.run(node("", { args: ["-e", "0", "an argument with a \0 in it"] }));
   assert.deepEqual(ran.match({ ok: () => "started", err: (error) => error.kind }), "could-not-start");
 });
+
+test("a working folder that is not there is its own error, and is not mistaken for a missing program", async () => {
+  const ran = await runner.run(node("0", { cwd: Maybe.some("/faff-e2e/no-such-folder") }));
+  assert.deepEqual(ran.match({ ok: () => ({}), err: (error) => error }), { kind: "working-folder-missing", program: process.execPath, folder: "/faff-e2e/no-such-folder" });
+  const both = await runner.run({ ...node("0", { cwd: Maybe.some("/faff-e2e/no-such-folder") }), program: "faff-e2e-no-such-program" });
+  assert.equal(both.match({ ok: () => "", err: (error) => error.kind }), "working-folder-missing");
+});

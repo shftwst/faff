@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -40,12 +40,13 @@ const installedRun = (name: string, claude: string, ...args: readonly string[]):
   program(bin, "jq", "exit 0");
   mkdirSync(temp, { recursive: true });
   const env = { PATH: `${bin}:${process.env["PATH"] ?? ""}`, TMPDIR: temp, LOCAL_BASE_URL: "https://gateway.invalid", LOCAL_API_KEY: KEY, LOCAL_MODEL: "env/review-model", LOCAL_JUDGE_MODEL: "env/judge-model" };
-  const ended = spawnSync(process.execPath, [RUN_TS, "installed-run", ...args, "--snapshot", source, "--output", runFolder], { env, encoding: "utf8" });
+  // The code a run here tests and scores is the fixture's own, so it runs on this machine.
+  const ended = spawnSync(process.execPath, [RUN_TS, "installed-run", ...args, "--snapshot", source, "--output", runFolder, "--run-untrusted-code-on-host"], { env, encoding: "utf8" });
   return { status: ended.status, stdout: ended.stdout, stderr: ended.stderr, runFolder, temp };
 };
 
 const json = (folder: string, file: string) => JSON.parse(readFileSync(path.join(folder, file), "utf8"));
-const score = (mode: string, folder: string) => spawnSync(process.execPath, [RUN_TS, "score", mode, folder], { encoding: "utf8" });
+const score = (mode: string, folder: string) => spawnSync(process.execPath, [RUN_TS, "score", mode, folder, "--run-untrusted-code-on-host"], { encoding: "utf8" });
 
 const everyFile = (folder: string): readonly string[] =>
   readdirSync(folder, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? (entry.name.endsWith(".git") ? [] : everyFile(path.join(folder, entry.name))) : entry.isFile() ? [path.join(folder, entry.name)] : []));
@@ -116,4 +117,23 @@ test("a run does not start in a folder that is already there, or without the rev
   const bare = spawnSync(process.execPath, [RUN_TS, "installed-run", "sequential", "--output", path.join(scratch, "never")], { env: { PATH: process.env["PATH"] ?? "" }, encoding: "utf8" });
   assert.deepEqual([bare.status, existsSync(path.join(scratch, "never"))], [2, false]);
   assert.match(bare.stderr, /LOCAL_BASE_URL, LOCAL_API_KEY/);
+});
+
+test("with no container runtime and no word for the host, neither command runs anything, and each says why", () => {
+  // A PATH that holds node alone, so no container runtime is found whatever this machine has installed.
+  const bin = path.join(scratch, "node-only-bin");
+  mkdirSync(bin);
+  symlinkSync(process.execPath, path.join(bin, "node"));
+  const env = { PATH: bin, LOCAL_BASE_URL: "https://gateway.invalid", LOCAL_API_KEY: KEY, LOCAL_MODEL: "m", LOCAL_JUDGE_MODEL: "j" };
+  const refused = /will not run it on this machine unasked\.\nNeither docker nor podman is on the PATH\. Install one, or pass --run-untrusted-code-on-host /;
+  const run = spawnSync(process.execPath, [RUN_TS, "installed-run", "sequential", "--snapshot", source, "--output", path.join(scratch, "unasked")], { env, encoding: "utf8" });
+  assert.deepEqual([run.status, run.stdout, existsSync(path.join(scratch, "unasked"))], [4, "", false]);
+  assert.match(run.stderr, refused);
+  const scored = spawnSync(process.execPath, [RUN_TS, "score", "sequential", scratch], { env, encoding: "utf8" });
+  assert.deepEqual([scored.status, scored.stdout], [4, ""]);
+  assert.match(scored.stderr, refused);
+  // Wrong arguments are still answered with the usage, which names the flag.
+  const usage = spawnSync(process.execPath, [RUN_TS, "score", "sequential"], { env, encoding: "utf8" });
+  assert.equal(usage.status, 2);
+  assert.match(usage.stderr, /--run-untrusted-code-on-host/);
 });

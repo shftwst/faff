@@ -2,7 +2,7 @@
 // forge's, so stored runs and new ones read alike.
 
 import { parseForgeState } from "../../../domain/forge/parse-state.ts";
-import { checkRunDocument, mergeResultDocument, pullRequestDocument } from "../../../domain/forge/record-documents.ts";
+import { checkRunDocument, mergeIntentDocument, mergeResultDocument, pullRequestDocument } from "../../../domain/forge/record-documents.ts";
 import type { CallRecord, ForgeState } from "../../../domain/forge/state.ts";
 import type { Document } from "../../../domain/json/document.ts";
 import { jsonFile } from "../../../domain/json/json-text.ts";
@@ -20,6 +20,8 @@ const stateDocument = (state: ForgeState): Document => ({
   calls: state.calls.map(callDocument),
   merge_attempts: state.mergeAttempts,
   checks: Object.fromEntries([...state.checks].map(([revision, run]) => [revision, checkRunDocument(run)])),
+  // Present only between the two steps of a merge, so the file of a finished command is as it always was.
+  ...state.pendingMerge.match({ some: (intent) => ({ pending_merge: mergeIntentDocument(intent) }), nothing: () => ({}) }),
 });
 
 export const FORGE_STATE_FILE: StateFileFormat<ForgeState> = {

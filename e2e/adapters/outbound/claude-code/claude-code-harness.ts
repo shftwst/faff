@@ -1,18 +1,21 @@
 // Runs faff under Claude Code: an isolated home in a scratch folder, the plugin installed through
 // `claude plugin`, and one unattended session whose stream is read line by line as it is written.
 
-import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import type { AgentHarness, EntryObserver, HarnessError, HarnessHome, InstalledPlugin, PluginInstallRequest, SessionEnd, SessionEnding } from "../../../application/ports/outbound/agent-harness.ts";
 import type { Clock } from "../../../application/ports/outbound/clock.ts";
 import { type Command, type ProcessRunner, describeProcessError } from "../../../application/ports/outbound/process.ts";
 import type { LaunchPlan } from "../../../domain/installed-run/launch-plan.ts";
 import type { ObservedEntry } from "../../../domain/session/session-entry.ts";
 import type { ToolVocabulary } from "../../../domain/session/tool-vocabulary.ts";
+import { unreachable } from "../../../kernel/defect.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
+import { GRACE_MS } from "../node/node-process-group-runner.ts";
+import { type ChildEnding, type Supervision, superviseChild } from "../node/supervise-child.ts";
 import { claudeCodeLaunch } from "./launch-command.ts";
 import { enabledFaff, installCommand, listCommand } from "./plugin-commands.ts";
 import { parseStreamLine } from "./stream-json.ts";
@@ -21,6 +24,25 @@ import { messageOf } from "../../../kernel/thrown.ts";
 
 /** How much of what a failed plugin command printed is kept for the error. */
 const SAID_LIMIT = 500;
+
+const SESSION_SUPERVISION: Supervision = { group: "own", graceMs: GRACE_MS, interrupted: Maybe.nothing(), reapGroup: true };
+
+const sessionEnding = (ending: ChildEnding, timeLimitMs: number): SessionEnding => {
+  switch (ending.kind) {
+    case "exited":
+      return { kind: "exited", code: ending.code };
+    case "timed-out":
+      return { kind: "timed-out", afterMs: timeLimitMs };
+    case "signalled":
+      return { kind: "killed", signal: ending.signal };
+    // Neither is asked for here: the session is given no interruption to listen for and no output limit.
+    case "interrupted":
+    case "output-over-limit":
+      return { kind: "killed", signal: ending.kind };
+    default:
+      return unreachable(ending, "sessionEnding");
+  }
+};
 
 export class ClaudeCodeHarness implements AgentHarness {
   readonly credentialVariables = ["CLAUDE_CODE_OAUTH_TOKEN"];
@@ -68,59 +90,43 @@ export class ClaudeCodeHarness implements AgentHarness {
       .andThen((exit) => (exit.code === 0 ? Result.ok(exit.stdout) : Result.err(failed(exit.stderr === "" ? exit.stdout : exit.stderr))));
   }
 
-  launch<ObserverError>(plan: LaunchPlan, observe: EntryObserver<ObserverError>): Promise<Result<SessionEnd<ObserverError>, HarnessError>> {
+  /**
+   * The session leads a process group of its own. At the time limit the whole group is stopped, so
+   * the tools and servers the session started end with it, and whatever is left of the group is
+   * killed once the session itself has ended.
+   */
+  async launch<ObserverError>(plan: LaunchPlan, observe: EntryObserver<ObserverError>): Promise<Result<SessionEnd<ObserverError>, HarnessError>> {
     const command = claudeCodeLaunch(plan);
-    return new Promise((resolve) => {
-      // Standard error is not read: nothing in the run's records comes from it.
-      const spawned = Result.attempt(() => spawn(command.program, [...command.args], { cwd: plan.workingFolder, env: command.env.unwrapOr({}), stdio: ["pipe", "pipe", "ignore"] }));
-      if (spawned.isErr()) {
-        resolve(Result.err({ kind: "session-not-started", detail: messageOf(spawned.error) }));
-        return;
-      }
-      const child = spawned.value;
-      const entries: ObservedEntry[] = [];
-      let linesRead = 0;
-      let observerError: Maybe<ObserverError> = Maybe.nothing();
-      let observing: Promise<void> = Promise.resolve();
-      let unfinished = "";
-      let timedOut = false;
+    const entries: ObservedEntry[] = [];
+    const decoder = new StringDecoder("utf8");
+    let linesRead = 0;
+    let observerError: Maybe<ObserverError> = Maybe.nothing();
+    let observing: Promise<void> = Promise.resolve();
+    let unfinished = "";
 
-      const read = (line: string): void => {
-        linesRead += 1;
-        if (line.trim() === "") return;
-        const observed: ObservedEntry = { line: linesRead, at: this.#clock.now(), entry: parseStreamLine(line) };
-        entries.push(observed);
-        observing = observing.then(async () => {
-          if (observerError.isSome()) return;
-          observerError = (await observe(observed)).match({ ok: () => observerError, err: (error) => Maybe.some(error) });
-        });
-      };
-
-      child.stdout.setEncoding("utf8");
-      child.stdout.on("data", (chunk: string) => {
-        const lines = (unfinished + chunk).split("\n");
-        unfinished = lines.pop() ?? "";
-        lines.forEach(read);
+    const read = (line: string): void => {
+      linesRead += 1;
+      if (line.trim() === "") return;
+      const observed: ObservedEntry = { line: linesRead, at: this.#clock.now(), entry: parseStreamLine(line) };
+      entries.push(observed);
+      observing = observing.then(async () => {
+        if (observerError.isSome()) return;
+        observerError = (await observe(observed)).match({ ok: () => observerError, err: (error) => Maybe.some(error) });
       });
+    };
+    const readChunk = (chunk: Buffer): "more" => {
+      const lines = (unfinished + decoder.write(chunk)).split("\n");
+      unfinished = lines.pop() ?? "";
+      lines.forEach(read);
+      return "more";
+    };
 
-      const timer = setTimeout(() => {
-        timedOut = true;
-        child.kill("SIGKILL");
-      }, command.timeoutMs);
-
-      child.on("error", (error) => {
-        clearTimeout(timer);
-        resolve(Result.err({ kind: "session-not-started", detail: error.message }));
-      });
-      child.on("close", (code, signal) => {
-        clearTimeout(timer);
-        // A last line with no line end is still a line.
-        read(unfinished);
-        const ending: SessionEnding = timedOut ? { kind: "timed-out", afterMs: command.timeoutMs } : code === null ? { kind: "killed", signal: signal ?? "an unknown signal" } : { kind: "exited", code };
-        void observing.then(() => resolve(Result.ok({ ending, entries, observerError })));
-      });
-      child.stdin.on("error", () => {});
-      child.stdin.end(command.stdin.unwrapOr(""));
-    });
+    // Standard error is not read: nothing in the run's records comes from it.
+    const ended = await superviseChild(command, SESSION_SUPERVISION, { stdout: readChunk, stderr: Maybe.nothing() });
+    if (ended.isErr()) return Result.err({ kind: "session-not-started", detail: describeProcessError(ended.error) });
+    // A last line with no line end is still a line.
+    read(unfinished + decoder.end());
+    await observing;
+    return Result.ok({ ending: sessionEnding(ended.value, command.timeoutMs), entries, observerError });
   }
 }

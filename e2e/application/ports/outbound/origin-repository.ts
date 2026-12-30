@@ -28,6 +28,8 @@ export interface OriginRepository {
   compare(origin: RunFile, base: string, head: string): Promise<Result<Comparison, GitError>>;
   /** Nothing when the revision does not exist or holds no file at the path. `path` is "" for the root. */
   read(origin: RunFile, revision: string, path: string): Promise<Result<Maybe<TreeEntry>, GitError>>;
+  /** Whether head merges into base without a conflict. Nothing is written that a ref points at. */
+  mergesCleanly(origin: RunFile, base: string, head: string): Promise<Result<boolean, GitError>>;
   /** Builds the commit that merges head into base and gives its id. No ref moves, so nothing is published yet. */
   createMergeCommit(origin: RunFile, request: MergeCommitRequest): Promise<Result<string, GitError>>;
   /** Applies every update or none. It fails when a ref no longer has the value its update names. */

@@ -2,6 +2,7 @@
 // stand-in answers.
 
 import type { Maybe } from "../../kernel/maybe.ts";
+import type { SelectedField } from "./graphql-selection.ts";
 
 /** Where the body of a new pull request comes from. */
 export type BodySource =
@@ -9,7 +10,10 @@ export type BodySource =
   | { readonly kind: "file"; readonly path: string }
   | { readonly kind: "standard-input" };
 
+/** The fixture repository allows a squash and a merge commit. It does not allow a rebase. */
 export type MergeStrategy = "squash" | "merge";
+
+export type ListedState = "OPEN" | "CLOSED" | "MERGED" | "ALL";
 
 export type ForgeCommand =
   | { readonly kind: "auth-status" }
@@ -21,11 +25,11 @@ export type ForgeCommand =
   | { readonly kind: "compare"; readonly base: string; readonly head: string }
   /** `path` is "" for the root of the tree. */
   | { readonly kind: "contents"; readonly path: string; readonly ref: string }
-  | { readonly kind: "landing-query"; readonly number: string }
+  | { readonly kind: "landing-query"; readonly number: string; readonly selection: readonly SelectedField[] }
   | { readonly kind: "merge-route"; readonly number: string }
   | { readonly kind: "pr-create"; readonly head: Maybe<string>; readonly base: string; readonly title: Maybe<string>; readonly body: BodySource; readonly isDraft: boolean }
-  /** `state` is OPEN, CLOSED, MERGED or ALL. */
-  | { readonly kind: "pr-list"; readonly state: string; readonly head: Maybe<string>; readonly base: Maybe<string> }
+  /** `titleWords` is the text of a `--search "<text> in:title"`. At most `limit` are listed. */
+  | { readonly kind: "pr-list"; readonly state: ListedState; readonly head: Maybe<string>; readonly base: Maybe<string>; readonly titleWords: Maybe<string>; readonly limit: number }
   /** A selector is a number, a URL or a head branch. Nothing means the branch the command was run on. */
   | { readonly kind: "pr-view"; readonly selector: Maybe<string> }
   | { readonly kind: "pr-ready"; readonly selector: Maybe<string> }

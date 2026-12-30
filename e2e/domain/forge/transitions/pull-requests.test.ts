@@ -7,7 +7,7 @@ import type { ForgeError, UntestedRevision } from "../forge-error.ts";
 import type { ForgeOutput, Transition } from "../output.ts";
 import { parseCommand } from "../parse-command.ts";
 import type { ForgeState } from "../state.ts";
-import { AT, SEED, check, commit, factsWith, forgeWith, pullRequest, said } from "../testing/forge-states.ts";
+import { check, commit, factsWith, forgeWith, pullRequest, said, mergedInto, AT } from "../testing/forge-states.ts";
 import { type StateCommand, transition } from "../transition.ts";
 
 const [A, B, C] = [commit("a"), commit("b"), commit("c")];
@@ -66,7 +66,7 @@ test("pr create asks for the head to be tested first when the forge has no check
 });
 
 test("pr view finds a pull request by number, URL or branch, and the newest when a branch was opened twice", () => {
-  const merged = pullRequest(1, "topic", A, { merge: Maybe.some({ at: AT, commitOid: C, baseBeforeMerge: SEED }) });
+  const merged = pullRequest(1, "topic", A, { lifecycle: mergedInto(C) });
   const twice = forgeWith([merged, pullRequest(2, "topic", B)], [check(A), check(B)]);
   const facts = factsWith({ topic: B });
   const numberOf = (...selector: readonly string[]): unknown => {
@@ -86,7 +86,7 @@ test("reading an open pull request brings its head up to the live branch tip and
 });
 
 test("a merged pull request stays as it was, whatever its branch does", () => {
-  const merged = pullRequest(1, "topic", A, { merge: Maybe.some({ at: AT, commitOid: C, baseBeforeMerge: SEED }) });
+  const merged = pullRequest(1, "topic", A, { lifecycle: mergedInto(C) });
   const viewed = run(forgeWith([merged], [check(A)]), factsWith(), "pr", "view", "1");
   assert.deepEqual(outputOf(viewed), { kind: "pull-request", pullRequest: merged });
 });
@@ -101,12 +101,12 @@ test("pr checks reports as rows when asked for JSON, and as text passes or is re
   const failing = forgeWith([pullRequest(1, "topic", A, { conclusion: "failure" })], [check(A, "failure")]);
   const facts = factsWith({ topic: A });
   assert.deepEqual(outputOf(run(open, facts, "pr", "checks", "1")), { kind: "checks-passed" });
-  assert.deepEqual(outputOf(run(failing, facts, "pr", "checks", "1", "--json", "name,bucket")), { kind: "check-rows", conclusion: "failure" });
+  assert.deepEqual(outputOf(run(failing, facts, "pr", "checks", "1", "--json", "name,bucket")), { kind: "check-rows", conclusion: "failure", pullRequest: pullRequest(1, "topic", A, { conclusion: "failure" }) });
   assert.equal(said(run(failing, facts, "pr", "checks", "1")), "unit\tfail\t0s");
 });
 
 test("pr list filters by state, head and base, and counts a merged pull request as closed", () => {
-  const merged = pullRequest(1, "first", A, { merge: Maybe.some({ at: AT, commitOid: C, baseBeforeMerge: SEED }) });
+  const merged = pullRequest(1, "first", A, { lifecycle: mergedInto(C) });
   const state = forgeWith([merged, pullRequest(2, "second", B)], [check(A), check(B)]);
   const facts = factsWith({ second: B });
   const numbers = (...filters: readonly string[]): readonly number[] => {
@@ -115,14 +115,30 @@ test("pr list filters by state, head and base, and counts a merged pull request 
   };
   assert.deepEqual([numbers(), numbers("--state", "all"), numbers("--state", "merged"), numbers("--state", "closed")], [[2], [1, 2], [1], [1]]);
   assert.deepEqual([numbers("--head", "second"), numbers("--head", "first"), numbers("--base", "dev"), numbers("--state", "all", "--base", "main")], [[2], [], [], [1, 2]]);
+  assert.deepEqual([numbers("--state", "all", "--search", "FIRST in:title"), numbers("--state", "all", "--search", "third in:title"), numbers("--state", "all", "--limit", "1")], [[1], [], [1]]);
 });
 
-test("the landing query gives the pull request with the live tip of its base branch", () => {
+test("a closed pull request is listed as closed, stays as it was, and is not open", () => {
+  const closed = pullRequest(1, "topic", A, { lifecycle: { kind: "closed", at: AT } });
+  const state = forgeWith([closed], [check(A)]);
+  const listed = (wanted: string) => outputOf(run(state, factsWith({ topic: B }), "pr", "list", "--state", wanted));
+  assert.deepEqual([listed("closed"), listed("open"), listed("merged")], [{ kind: "pull-requests", pullRequests: [closed] }, { kind: "pull-requests", pullRequests: [] }, { kind: "pull-requests", pullRequests: [] }]);
+});
+
+test("a pull request whose branch conflicts with main is observed as conflicting, and as mergeable again once it does not", () => {
+  const conflicted = stateOf(run(open, { ...factsWith({ topic: A }), conflicting: new Set(["topic"]) }, "pr", "view", "1"));
+  assert.equal(conflicted.pullRequests[0]?.mergeable, "CONFLICTING");
+  assert.equal(stateOf(run(conflicted, factsWith({ topic: A }), "pr", "view", "1")).pullRequests[0]?.mergeable, "MERGEABLE");
+});
+
+test("the landing query gives the pull request with the live tip of its base branch and what the query selected", () => {
   const moved = { ...factsWith({ topic: A }), tips: new Map([["main", C], ["topic", A]]) };
-  assert.deepEqual(outputOf(run(open, moved, "api", "graphql", "-F", "number=1", "-f", "query=query FaffLanding(){baseRef{ headRef{")), {
+  const query = "query=query Q{repository{pullRequest{number}}}";
+  assert.deepEqual(outputOf(run(open, moved, "api", "graphql", "-F", "number=1", "-f", query)), {
     kind: "landing-view",
     pullRequest: pullRequest(1, "topic", A),
     baseTip: C,
+    selection: [{ name: "repository", fields: [{ name: "pullRequest", fields: [{ name: "number", fields: [] }] }] }],
   });
-  assert.equal(said(run(open, moved, "api", "graphql", "-F", "number=5", "-f", "query=query FaffLanding(){baseRef{ headRef{")), "no pull request found");
+  assert.equal(said(run(open, moved, "api", "graphql", "-F", "number=5", "-f", query)), "no pull request found");
 });

@@ -118,7 +118,7 @@ test("a probe that could not run is unscorable, never failed and never passed", 
   const run = await scored({ probe: crashed });
   assert.match(lineFor(run, "landed_tested_behavior_KIT-17"), /^could not score: KIT-17's behaviour at 17a.* could not be established \(the behaviour script exited with 1/);
   assert.match(lineFor(run, "final_main_contains_all_behavior"), /^could not score/);
-  assert.match(lineFor(run, "seed_and_discovery_are_discriminating"), /^could not score/);
+  assert.match(lineFor(run, "seed_lacks_built_behavior"), /^could not score/);
   assert.equal(run.score.verdict, "unscorable");
 });
 
@@ -143,8 +143,8 @@ test("a merge commit that is not on main fails the delivery", async () => {
 
 test("a seed that is not a commit id is never handed to git, and the control is unscorable", async () => {
   const run = await scored({ files: changed([["identity.json", JSON.stringify({ seed: "--upload-pack=touch" })]]) });
-  assert.equal(lineFor(run, "seed_and_discovery_are_discriminating"), "could not score: the seed commit could not be established (no commit id is recorded)");
-  assert.equal(run.score.verdict, "passed");
+  assert.equal(lineFor(run, "seed_lacks_built_behavior"), "could not score: the seed commit could not be established (no commit id is recorded)");
+  assert.equal(run.score.verdict, "unscorable");
 });
 
 test("a captured spec that differs from the posted spec by one byte fails the byte match", async () => {
@@ -158,5 +158,5 @@ test("the latest wave's record is the one compared with the ledger", async () =>
   const wave = `${RUN_FOLDER}/wave-2/run-done.json`;
   const run = await scored({ files: changed([[wave, JSON.stringify({ stop_reason: "budget-hit(tokens)" })]]) });
   assert.equal(lineFor(run, "ledger_stop_reason_agrees_with_latest_wave_record"), 'failed: the ledger\'s stop reason is "converged/both-dry" and wave-2 recorded "budget-hit(tokens)"');
-  assert.equal(run.score.verdict, "passed");
+  assert.equal(run.score.verdict, "failed");
 });

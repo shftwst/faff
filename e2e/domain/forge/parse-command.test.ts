@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { Nothing, Some } from "../../kernel/maybe.ts";
 import type { ForgeCommand } from "./command.ts";
 import { describeForgeError } from "./forge-error.ts";
+import { selects } from "./graphql-selection.ts";
 import { invocationOf, parseCommand } from "./parse-command.ts";
 
 const shown = (value: unknown): unknown => (value instanceof Some ? value.value : value instanceof Nothing ? "none" : value);
@@ -34,21 +35,63 @@ test("the routes about a commit carry the commit, and a comparison both ends", (
 });
 
 test("a contents route carries the path and the ref, which is main when none is given", () => {
-  assert.deepEqual(parsed("api", "-I", `repos/fixture/timer-kit/contents/.faff/anchors/run/KIT-17/run-ledger.json?ref=${SHA}`), { kind: "contents", path: ".faff/anchors/run/KIT-17/run-ledger.json", ref: SHA });
+  assert.deepEqual(parsed("api", "-i", `repos/fixture/timer-kit/contents/.faff/anchors/run/KIT-17/run-ledger.json?ref=${SHA}`), { kind: "contents", path: ".faff/anchors/run/KIT-17/run-ledger.json", ref: SHA });
   assert.deepEqual(parsed("api", "repos/fixture/timer-kit/contents?ref=topic"), { kind: "contents", path: "", ref: "topic" });
   assert.deepEqual(parsed("api", "repos/fixture/timer-kit/contents/package.json"), { kind: "contents", path: "package.json", ref: "main" });
 });
 
 test("only the REST route that merges a pull request is a merge, not any call that mentions the word", () => {
   assert.deepEqual(parsed("api", "-X", "PUT", "repos/fixture/timer-kit/pulls/3/merge"), { kind: "merge-route", number: "3" });
-  assert.equal(parsed("api", "repos/fixture/timer-kit/merges", "-f", "head=merge-me"), "unsupported qualification forge operation api repos/fixture/timer-kit/merges -f");
+  assert.equal(parsed("api", "repos/fixture/timer-kit/merges"), "unsupported qualification forge operation api repos/fixture/timer-kit/merges");
+  assert.equal(parsed("api", "repos/fixture/timer-kit/merges", "-f", "head=merge-me"), "the faff test forge does not support request fields on a REST route (gh would send them as a POST)");
+  assert.equal(parsed("api", "-X", "DELETE", "repos/fixture/timer-kit/contents/a"), "the faff test forge does not support gh api with the method DELETE");
   assert.equal(parsed("api", "repos/fixture/timer-kit/contentsmerge"), "unsupported qualification forge operation api repos/fixture/timer-kit/contentsmerge");
 });
 
-test("the one GraphQL query is faff's landing query for a numbered pull request", () => {
-  assert.deepEqual(parsed("api", "graphql", "-F", "owner={owner}", "-F", "number=2", "-f", `query=${QUERY}`), { kind: "landing-query", number: "2" });
-  assert.equal(parsed("api", "graphql", "-F", "number=2", "-f", "query=query Other{viewer{login}}"), "expected the landing ref query");
-  assert.equal(parsed("api", "graphql", "-F", "number=two", "-f", `query=${QUERY}`), "expected the landing ref query");
+const SELECTION = [{ name: "repository", fields: [{ name: "pullRequest", fields: [{ name: "headRef", fields: [{ name: "name", fields: [] }] }, { name: "baseRef", fields: [{ name: "name", fields: [] }] }] }] }];
+const FAFF_QUERY =
+  "query FaffLanding($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){nameWithOwner pullRequest(number:$number){" +
+  "number state headRefName headRefOid headRef{name target{... on Commit{oid}}} baseRefName baseRef{name target{... on Commit{oid}}} mergeStateStatus mergeable reviewDecision}}}";
+
+test("a GraphQL query for a numbered pull request is read for what it selects, and what the stand-in does not hold is refused by name", () => {
+  assert.deepEqual(parsed("api", "graphql", "-F", "owner={owner}", "-F", "number=2", "-f", `query=${QUERY}`), { kind: "landing-query", number: "2", selection: SELECTION });
+  const faffs = parseCommand(["api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-F", "number=7", "-f", `query=${FAFF_QUERY}`]).unwrapOr((error) => assert.fail(describeForgeError(error)));
+  assert.equal(faffs.kind === "landing-query" && selects(faffs.selection, ["repository", "pullRequest", "baseRef", "target", "oid"]), true, "the query faff sends (land-record-plan.js) is answered, with the fragment on Commit read through");
+  assert.equal(parsed("api", "graphql", "-F", "number=2", "-f", "query=query Other{viewer{login}}"), "the faff test forge does not support the GraphQL field viewer");
+  assert.equal(parsed("api", "graphql", "-F", "number=2", "-f", "query=query Q{repository{pullRequest{additions}}}"), "the faff test forge does not support the GraphQL field repository.pullRequest.additions");
+  assert.equal(parsed("api", "graphql", "-F", "number=2", "-f", "query=query Q{repository{pullRequest{headRef}}}"), "the faff test forge does not support the GraphQL field repository.pullRequest.headRef without a selection");
+  assert.equal(parsed("api", "graphql", "-F", "number=2", "-f", "query=mutation M{x}"), "the faff test forge does not support a GraphQL operation other than a query");
+  assert.equal(parsed("api", "graphql", "-F", "number=2", "-f", "query=query Q{repository{pullRequest{number}"), "the faff test forge does not support this GraphQL query (a selection is not closed)");
+  assert.equal(parsed("api", "graphql", "-F", "number=two", "-f", `query=${QUERY}`), "the faff test forge does not support a GraphQL query without a whole number in its number variable");
+  assert.equal(parsed("api", "graphql", "-F", "owner=someone", "-F", "number=2", "-f", `query=${QUERY}`), "the faff test forge does not support a GraphQL query about a repository other than fixture/timer-kit");
+  assert.equal(parsed("api", "graphql", "-F", "number=2", "-F", "after=x", "-f", `query=${QUERY}`), "the faff test forge does not support the GraphQL variable in after=x");
+  assert.equal(parsed("api", "graphql", "--paginate", "-F", "number=2", "-f", `query=${QUERY}`), "the faff test forge does not support --paginate on gh api graphql");
+});
+
+test("an option the real gh does not have is refused in gh's words, and one it has that is not modelled is refused by name", () => {
+  assert.equal(parsed("api", "-I", "repos/fixture/timer-kit/contents/a"), "unknown shorthand flag: 'I' in -I");
+  assert.equal(parsed("api", "--json", "x", "user"), "unknown flag: --json");
+  assert.equal(parsed("pr", "view", "1", "--jq"), "flag needs an argument: --jq");
+  assert.equal(parsed("pr", "view", "1", "--comments"), "the faff test forge does not support --comments on gh pr view");
+  assert.equal(parsed("api", "--slurp", "user"), "the faff test forge does not support --slurp on gh api");
+  assert.equal(parsed("pr", "create", "--fill"), "the faff test forge does not support --fill on gh pr create");
+  assert.equal(parsed("pr", "merge", "2", "--rebase"), "the faff test forge does not support --rebase on gh pr merge");
+  assert.equal(parsed("pr", "merge", "2", "--auto", "--squash"), "the faff test forge does not support --auto on gh pr merge");
+  assert.equal(parsed("pr", "merge", "2"), "--merge, --rebase, or --squash required when not running interactively");
+  assert.equal(parsed("pr", "merge", "2", "--squash", "--merge"), "the faff test forge does not support a merge with both --squash and --merge");
+  assert.equal(parsed("pr", "list", "--state", "draft"), 'invalid argument "draft" for "-s, --state" flag: valid values are {open|closed|merged|all}');
+  assert.equal(parsed("pr", "list", "--limit", "0"), "invalid limit: 0");
+  assert.equal(parsed("pr", "list", "--search", "is:open author:me"), 'the faff test forge does not support --search other than "<text> in:title" (is:open author:me)');
+  assert.equal(parsed("pr", "view", "1", "--repo", "someone/else"), "the faff test forge does not support a repository other than fixture/timer-kit (--repo someone/else)");
+  assert.equal(parsed("repo", "view", "someone/else"), "the faff test forge does not support a repository other than fixture/timer-kit (someone/else)");
+  assert.equal(parsed("auth", "status", "--show-token"), "the faff test forge does not support --show-token on gh auth status");
+});
+
+test("an option may be written with = and a repository may be named when it is the fixture's", () => {
+  assert.deepEqual(parsed("pr", "view", "2", "--repo=fixture/timer-kit", "--json=state"), { kind: "pr-view", selector: "2" });
+  assert.deepEqual(parsed("pr", "checks", "2", "--watch", "--interval", "15", "-R", "fixture/timer-kit"), { kind: "pr-checks", selector: "2", asJson: false });
+  assert.deepEqual(parsed("repo", "view", "fixture/timer-kit", "--json", "defaultBranchRef"), { kind: "repository-view" });
+  assert.deepEqual(parsed("pr", "create", "--draft=false", "--title", "T"), { kind: "pr-create", head: "none", base: "main", title: "T", body: { kind: "inline", text: "" }, isDraft: false });
 });
 
 test("pr create reads its flags in long and short form, and where the body comes from", () => {
@@ -78,8 +121,9 @@ test("pr merge reads the head it is pinned to, the strategy and whether the bran
 });
 
 test("pr list reads its filters, with open as the state when none is given", () => {
-  assert.deepEqual(parsed("pr", "list", "--head", "topic", "--state", "all", "--json", "number"), { kind: "pr-list", state: "ALL", head: "topic", base: "none" });
-  assert.deepEqual(parsed("pr", "list", "-B", "main"), { kind: "pr-list", state: "OPEN", head: "none", base: "main" });
+  assert.deepEqual(parsed("pr", "list", "--head", "topic", "--state", "all", "--json", "number"), { kind: "pr-list", state: "ALL", head: "topic", base: "none", titleWords: "none", limit: 30 });
+  assert.deepEqual(parsed("pr", "list", "--search", "KIT-17 in:title", "--state", "all", "-L", "5"), { kind: "pr-list", state: "ALL", head: "none", base: "none", titleWords: "KIT-17", limit: 5 });
+  assert.deepEqual(parsed("pr", "list", "-B", "main"), { kind: "pr-list", state: "OPEN", head: "none", base: "main", titleWords: "none", limit: 30 });
 });
 
 test("anything else is unsupported, named by its first three arguments", () => {

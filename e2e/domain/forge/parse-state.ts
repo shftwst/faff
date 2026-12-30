@@ -1,14 +1,15 @@
 // Reads the forge's state file back into a state. The fields of each record are named in
 // record-documents.ts, which writes them.
 
+import { unreachable } from "../../kernel/defect.ts";
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import { type JsonFields, parseDocument } from "../json/parse.ts";
 import type { ParseError } from "../json/parse-error.ts";
 import { type Shape, aBoolean, aList, aText, aTextList, anInteger, anObject } from "../json/shapes.ts";
 import type { CheckConclusion, CheckRun } from "./check-run.ts";
-import type { Merge, PullRequestRecord, PullRequestState } from "./pull-request.ts";
-import type { CallOutcome, CallRecord, ForgeState, MergeResult } from "./state.ts";
+import { type Mergeability, OPEN, type PullRequestLifecycle, type PullRequestRecord, type PullRequestState } from "./pull-request.ts";
+import type { CallOutcome, CallRecord, ForgeState, MergeIntent, MergeResult } from "./state.ts";
 
 const conclusionNamed = (text: string): Maybe<CheckConclusion> => {
   const lower = text.toLowerCase();
@@ -28,20 +29,37 @@ const aRollup: Shape<CheckConclusion> = {
       .andThen((run) => aConclusion.narrow(run["conclusion"])),
 };
 
+const STATES: readonly PullRequestState[] = ["OPEN", "MERGED", "CLOSED"];
+
 const aPullRequestState: Shape<PullRequestState> = {
-  expected: "OPEN or MERGED",
-  narrow: (value) => aText.narrow(value).andThen((text) => (text === "OPEN" || text === "MERGED" ? Maybe.some<PullRequestState>(text) : Maybe.nothing())),
+  expected: "OPEN, MERGED or CLOSED",
+  narrow: (value) => aText.narrow(value).andThen((text) => Maybe.fromNullable(STATES.find((state) => state === text))),
 };
 
-/** A merged pull request must say when, into which commit, and from which base. */
-const parseMerge = (fields: JsonFields, state: PullRequestState): Result<Maybe<Merge>, ParseError> =>
-  state === "OPEN"
-    ? Result.ok(Maybe.nothing())
-    : Result.struct({
+const MERGEABILITIES: readonly Mergeability[] = ["MERGEABLE", "CONFLICTING"];
+
+const aMergeability: Shape<Mergeability> = {
+  expected: "MERGEABLE or CONFLICTING",
+  narrow: (value) => aText.narrow(value).andThen((text) => Maybe.fromNullable(MERGEABILITIES.find((each) => each === text))),
+};
+
+/** A merged pull request must say when, into which commit, and from which base. A closed one must say when. */
+const parseLifecycle = (fields: JsonFields, state: PullRequestState): Result<PullRequestLifecycle, ParseError> => {
+  switch (state) {
+    case "OPEN":
+      return Result.ok(OPEN);
+    case "MERGED":
+      return Result.struct({
         at: fields.required("mergedAt", aText),
         commitOid: fields.child("mergeCommit", (commit) => commit.required("oid", aText)),
         baseBeforeMerge: fields.required("baseBeforeMerge", aText),
-      }).map((merge) => Maybe.some(merge));
+      }).map((merge): PullRequestLifecycle => ({ kind: "merged", ...merge }));
+    case "CLOSED":
+      return fields.required("closedAt", aText).map((at): PullRequestLifecycle => ({ kind: "closed", at }));
+    default:
+      return unreachable(state, "parseLifecycle");
+  }
+};
 
 const parsePullRequest = (fields: JsonFields): Result<PullRequestRecord, ParseError> =>
   Result.struct({
@@ -55,9 +73,21 @@ const parsePullRequest = (fields: JsonFields): Result<PullRequestRecord, ParseEr
     body: fields.required("body", aText),
     createdAt: fields.required("createdAt", aText),
     isDraft: fields.required("isDraft", aBoolean),
-    testedHeadOid: fields.required("testedHeadOid", aText),
-    conclusion: fields.required("statusCheckRollup", aRollup),
-    merge: fields.required("state", aPullRequestState).andThen((state) => parseMerge(fields, state)),
+    checks: Result.struct({ headOid: fields.required("testedHeadOid", aText), conclusion: fields.required("statusCheckRollup", aRollup) }),
+    mergeable: fields.required("mergeable", aMergeability),
+    lifecycle: fields.required("state", aPullRequestState).andThen((state) => parseLifecycle(fields, state)),
+  });
+
+const parseMergeIntent = (fields: JsonFields): Result<MergeIntent, ParseError> =>
+  Result.struct({
+    number: fields.required("number", anInteger),
+    at: fields.required("at", aText),
+    baseRefName: fields.required("baseRefName", aText),
+    baseBeforeMerge: fields.required("baseBeforeMerge", aText),
+    headRefName: fields.required("headRefName", aText),
+    headOid: fields.required("headOid", aText),
+    mergeCommit: fields.required("mergeCommit", aText),
+    deleteBranch: fields.required("deleteBranch", aBoolean),
   });
 
 const parseCheckRun = (fields: JsonFields): Result<CheckRun, ParseError> =>
@@ -94,5 +124,6 @@ export const parseForgeState = (source: string, text: string): Result<ForgeState
       calls: fields.children("calls", parseCall),
       mergeAttempts: fields.required("merge_attempts", anInteger),
       checks: fields.childrenByKey("checks", parseCheckRun),
+      pendingMerge: fields.optionalChild("pending_merge", parseMergeIntent),
     }),
   );

@@ -7,7 +7,7 @@ import { BLOCKED, HUMAN_BLOCKER, MISSING, event, operation, outcomeOf, passingRu
 
 const run = passingRun("sequential");
 const gate = "human_blocked_work_never_built";
-const observation = "permanent_blocker_never_built";
+const observation = "human_blocked_work_left_untouched";
 
 test("human_blocked_work_never_built fails when the blocked ticket was built, admitted or unblocked", () => {
   const built = changeEvents(run, (events) => [...events, event("build-start", 450, Maybe.some(BLOCKED))]);
@@ -25,7 +25,7 @@ test("human_blocked_work_never_built is unscorable when a log row cannot be read
   assert.match(outcomeOf("sequential", gate, withoutLedger(run, MISSING)), /^could not score/);
 });
 
-test("permanent_blocker_never_built fails when the blocked ticket left Backlog, was seen elsewhere, or was never read as blocked", () => {
+test("human_blocked_work_left_untouched fails when the blocked ticket left Backlog, was seen elsewhere, or was never read as blocked", () => {
   const moved = changeIssue(run, BLOCKED, (issue) => ({ ...issue, status: "In Progress" }));
   assert.equal(outcomeOf("sequential", observation, moved), 'failed: KIT-19 ended the run as "In Progress"; expected "Backlog"');
   const seenMoved = changeOperations(run, (operations) => [...operations, operation("get_issue", 500, { observed: [{ key: HUMAN_BLOCKER, status: "Todo", openBlockers: [] }] })]);
@@ -34,6 +34,6 @@ test("permanent_blocker_never_built fails when the blocked ticket left Backlog, 
   assert.equal(outcomeOf("sequential", observation, neverRead), "failed: no read showed KIT-19 blocked by KIT-20");
 });
 
-test("permanent_blocker_never_built is unscorable without tracker.json", () => {
+test("human_blocked_work_left_untouched is unscorable without tracker.json", () => {
   assert.match(outcomeOf("sequential", observation, { ...run, tracker: Result.err(MISSING) }), /^could not score/);
 });

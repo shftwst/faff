@@ -87,7 +87,7 @@ export interface TrackerState {
   readonly operations: readonly OperationRecord[];
 }
 
-/** The issue with this identifier or this id. */
+/** The issue with this identifier or this id, for reads and writes alike. The real contract is unverified (see tool-catalogue.ts). */
 export const findIssue = (state: TrackerState, reference: string): Result<IssueRecord, ToolError> =>
   Maybe.fromNullable([...state.issues.values()].find((issue) => issue.id === reference || issue.identifier === reference)).toResult(() => ({ kind: "unknown-issue", reference }));
 

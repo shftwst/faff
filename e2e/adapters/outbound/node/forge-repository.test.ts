@@ -11,6 +11,8 @@ import { test } from "node:test";
 import type { RunFile } from "../../../application/ports/outbound/run-store.ts";
 import { Result } from "../../../kernel/result.ts";
 import { NodeCallerWorkspace } from "./node-caller-workspace.ts";
+import { hostEnvironment } from "./host-environment.ts";
+import { HostUntrustedCode, hostSettings } from "./host-untrusted-code.ts";
 import { NodeCommitTester } from "./node-commit-tester.ts";
 import { NodeOriginRepository } from "./node-origin-repository.ts";
 import { NodeProcessRunner } from "./node-process-runner.ts";
@@ -96,7 +98,8 @@ test("ref updates apply together, and none applies when one ref is no longer whe
   assert.equal(valueOf(await repository.branchTips(origin)).has("moved"), false);
 });
 
-const tester = new NodeCommitTester(processes);
+// The commits tested here are this test's own, so they run on this machine.
+const tester = new NodeCommitTester(processes, new HostUntrustedCode(hostSettings(hostEnvironment())));
 
 test("a commit whose tests pass is a success, and one whose tests fail is a failure", async () => {
   assert.equal(valueOf(await tester.test(origin, topic)), "success");
@@ -132,4 +135,24 @@ test("a workspace on no branch has no current branch, and a folder that is no re
   git("checkout", "--quiet", "--detach", topic);
   assert.equal(valueOf(await new NodeCallerWorkspace(processes, work, Readable.from([])).currentBranch()).isNothing(), true);
   assert.equal(failure(await new NodeCallerWorkspace(processes, tmpdir(), Readable.from([])).currentBranch()), "git");
+});
+
+test("a head merges cleanly or conflicts, and a commit that is not there is a failure, not a conflict", async () => {
+  const clashing = publish("clashing", "lib.js", "export const n = 3;\n");
+  git("checkout", "--quiet", "main");
+  assert.equal(valueOf(await repository.mergesCleanly(origin, main, topic)), true);
+  assert.equal(valueOf(await repository.mergesCleanly(origin, valueOf(await repository.branchTips(origin)).get("clash") ?? "", clashing)), false);
+  assert.equal(failure(await repository.mergesCleanly(origin, main, "f".repeat(40))), "git-failed");
+});
+
+test("a repository that cannot be read is a failure and never reads as a file that is not there", async () => {
+  const nowhere: RunFile = { runFolder, path: "no-such-origin.git" };
+  assert.equal(failure(await repository.read(nowhere, "main", "lib.js")), "git-failed");
+  assert.equal(failure(await repository.read(nowhere, "main", "")), "git-failed");
+  assert.equal(failure(await repository.branchTips(nowhere)), "git-failed");
+  const noGit = new NodeOriginRepository({ run: async () => Result.err({ kind: "program-not-found", program: "git" }) }, { name: "Forge", email: "forge@example.invalid" });
+  assert.equal(failure(await noGit.read(origin, "main", "lib.js")), "git-not-run");
+  assert.equal(valueOf(await repository.read(origin, "main", "no-such-file.js")).isNothing(), true);
+  assert.equal(valueOf(await repository.read(origin, "no-such-branch", "lib.js")).isNothing(), true);
+  assert.equal(valueOf(await repository.read(origin, "main", "lib.js/below-a-file")).isNothing(), true);
 });

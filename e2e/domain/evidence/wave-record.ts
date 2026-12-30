@@ -14,7 +14,9 @@ export interface WaveRecord {
 
 const WAVE_FOLDER = /^wave-(\d+)$/;
 
-const waveNumber = (name: string): Maybe<number> => Maybe.fromNullable(WAVE_FOLDER.exec(name)).map(([, digits = "0"]) => Number(digits));
+const waveNumber = (name: string): Maybe<number> => Maybe.fromNullable(WAVE_FOLDER.exec(name))
+    .andThen((match) => Maybe.fromNullable(match[1]))
+    .map(Number);
 
 /** The wave folder with the highest number among the names in a run folder. */
 export const latestWaveFolder = (names: readonly string[]): Maybe<string> => {

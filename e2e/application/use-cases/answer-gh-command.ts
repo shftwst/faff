@@ -2,17 +2,19 @@
 // needs to know from the repository and from where it was run, applies the pure transition, and
 // stores the state it leaves with the call logged, all as one exclusive change.
 
+import { unreachable } from "../../kernel/defect.ts";
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import type { CheckRun } from "../../domain/forge/check-run.ts";
 import type { CommandOf, ForgeCommand } from "../../domain/forge/command.ts";
 import { type ForgeFacts, needsOf, tipOf } from "../../domain/forge/facts.ts";
 import type { ForgeError, UntestedRevision } from "../../domain/forge/forge-error.ts";
-import { admitMerge, settleMerge } from "../../domain/forge/merge.ts";
+import { abandonMerge, admitMerge, completeMerge, planMerge, recoveryOf, resultOf, settleInterrupted } from "../../domain/forge/merge.ts";
 import type { ForgeOutput } from "../../domain/forge/output.ts";
 import { invocationOf, parseCommand } from "../../domain/forge/parse-command.ts";
-import { type CallOutcome, type ForgeState, checkOf, withCall, withCheck, withMergeAttempt } from "../../domain/forge/state.ts";
-import { transition } from "../../domain/forge/transition.ts";
+import { MAIN_BRANCH } from "../../domain/forge/repository.ts";
+import { type CallOutcome, type ForgeState, type MergeIntent, checkOf, withCall, withCheck, withMergeAttempt, withPendingMerge } from "../../domain/forge/state.ts";
+import { type StateCommand, transition } from "../../domain/forge/transition.ts";
 import { select } from "../../domain/forge/transitions/pull-requests.ts";
 import { type Timestamp, timestampOf } from "../../domain/time/timestamp.ts";
 import { type AnswerForgeCommand, type ForgeCommandError, type ForgeCommandRequest, describeForgeCommandError } from "../ports/inbound/answer-forge-command.ts";
@@ -21,7 +23,7 @@ import type { Clock } from "../ports/outbound/clock.ts";
 import { type CommitTester, describeTestError } from "../ports/outbound/commit-tester.ts";
 import { type GitError, describeGitError } from "../ports/outbound/git-repository.ts";
 import type { OriginRepository } from "../ports/outbound/origin-repository.ts";
-import { type StateStore, type StateStoreError, describeStateStoreError } from "../ports/outbound/state-store.ts";
+import { type SaveNow, type StateStore, type StateStoreError, describeStateStoreError } from "../ports/outbound/state-store.ts";
 import { RunLayout } from "./run-layout.ts";
 
 export interface AnswerGhCommandDependencies {
@@ -76,8 +78,8 @@ export class AnswerGhCommand implements AnswerForgeCommand {
   }
 
   async execute(request: ForgeCommandRequest): Promise<Answer> {
-    const answered = await this.#store.update(this.#layout.forge(), async (state) => {
-      const step = await this.#answer(state, request.arguments);
+    const answered = await this.#store.update(this.#layout.forge(), async (state, save) => {
+      const step = await this.#answer(state, request.arguments, save);
       return { state: this.#logged(step, request.arguments), value: step.answer };
     });
     return answered.mapErr(storeFailure).andThen((answer) => answer);
@@ -96,7 +98,11 @@ export class AnswerGhCommand implements AnswerForgeCommand {
     return withCall(step.state, { operation, endpoint, at: this.#now(), outcome });
   }
 
-  async #answer(state: ForgeState, args: readonly string[]): Promise<Step> {
+  /** A merge left unfinished by an earlier command is settled first, so every command starts from a state that agrees with the origin. */
+  async #answer(found: ForgeState, args: readonly string[], save: SaveNow<ForgeState>): Promise<Step> {
+    const recovered = await this.#recovered(found);
+    if (recovered.isErr()) return refused(found, recovered.error);
+    const state = recovered.value;
     const parsed = parseCommand(args);
     if (parsed.isErr()) return refused(state, parsed.error);
     const command = parsed.value;
@@ -106,16 +112,52 @@ export class AnswerGhCommand implements AnswerForgeCommand {
       case "contents":
         return { state, answer: await this.#contents(command) };
       case "pr-merge":
-        return this.#merge(state, command);
+        return this.#merge(state, command, save);
       case "merge-route":
         return refused(withMergeAttempt(state), { kind: "merge-route-refused", number: command.number });
-      default: {
-        const facts = await this.#facts(command);
-        if (facts.isErr()) return refused(state, facts.error);
-        const settled = await this.#settle(state, (current) => transition(current, command, facts.value));
-        return settled.result.match({ ok: (done): Step => ({ state: done.state, answer: Result.ok(done.output) }), err: (error) => refused(settled.state, error) });
-      }
+      case "auth-status":
+      case "repository-view":
+      case "viewer":
+      case "branch-rules":
+      case "commit-status":
+      case "check-runs":
+      case "landing-query":
+      case "pr-create":
+      case "pr-list":
+      case "pr-view":
+      case "pr-ready":
+      case "pr-checks":
+        return this.#transition(state, command);
+      default:
+        return unreachable(command, "answer");
     }
+  }
+
+  async #transition(state: ForgeState, command: StateCommand): Promise<Step> {
+    const facts = await this.#facts(command);
+    if (facts.isErr()) return refused(state, facts.error);
+    const settled = await this.#settle(state, (current) => transition(current, command, facts.value));
+    return settled.result.match({ ok: (done): Step => ({ state: done.state, answer: Result.ok(done.output) }), err: (error) => refused(settled.state, error) });
+  }
+
+  /** The state with any unfinished merge settled by what the origin shows (the rule is in domain/forge/merge.ts). */
+  async #recovered(state: ForgeState): Promise<Result<ForgeState, ForgeCommandError>> {
+    if (state.pendingMerge.isNothing()) return Result.ok(state);
+    const intent = state.pendingMerge.value;
+    const published = await this.#isPublished(intent);
+    return published.map((isPublished) => settleInterrupted(state, intent, isPublished)).mapErr(repositoryFailure);
+  }
+
+  async #isPublished(intent: MergeIntent): Promise<Result<boolean, GitError>> {
+    const origin = this.#layout.origin();
+    const tips = await this.#origin.branchTips(origin);
+    return tips.andThenAsync(async (found): Promise<Result<boolean, GitError>> => {
+      const baseTip = Maybe.fromNullable(found.get(intent.baseRefName));
+      const recovery = recoveryOf(intent, baseTip);
+      if (recovery !== "ask-history" || baseTip.isNothing()) return Result.ok(recovery === "published");
+      // The base has moved on since. The merge was published if its commit is in the base's history.
+      return (await this.#origin.compare(origin, intent.mergeCommit, baseTip.value)).map((comparison) => comparison.mergeBase === intent.mergeCommit);
+    });
   }
 
   async #contents(command: CommandOf<"contents">): Promise<Answer> {
@@ -133,7 +175,22 @@ export class AnswerGhCommand implements AnswerForgeCommand {
     const tips = needs.tips ? (await this.#origin.branchTips(this.#layout.origin())).mapErr(repositoryFailure) : Result.ok(new Map<string, string>());
     const currentBranch = needs.currentBranch ? (await this.#workspace.currentBranch()).mapErr(inputFailure) : Result.ok(Maybe.nothing<string>());
     const bodyFile = needs.bodyFile ? (await this.#bodyFile(command)).mapErr(inputFailure) : Result.ok(Maybe.nothing<string>());
-    return Result.struct({ tips, currentBranch, bodyFile }).map((gathered) => ({ at: this.#now(), ...gathered }));
+    const conflicting = await tips.andThenAsync((found) => this.#conflicting(found));
+    return Result.struct({ tips, conflicting, currentBranch, bodyFile }).map((gathered) => ({ at: this.#now(), ...gathered }));
+  }
+
+  /** The branches that do not merge cleanly into the main branch as it now stands. */
+  async #conflicting(tips: ReadonlyMap<string, string>): Promise<Result<ReadonlySet<string>, ForgeCommandError>> {
+    const main = Maybe.fromNullable(tips.get(MAIN_BRANCH));
+    if (main.isNothing()) return Result.ok(new Set<string>());
+    const conflicting = new Set<string>();
+    for (const [branch, tip] of tips) {
+      if (branch === MAIN_BRANCH) continue;
+      const clean = await this.#origin.mergesCleanly(this.#layout.origin(), main.value, tip);
+      if (clean.isErr()) return Result.err(repositoryFailure(clean.error));
+      if (!clean.value) conflicting.add(branch);
+    }
+    return Result.ok(conflicting);
   }
 
   async #bodyFile(command: ForgeCommand): Promise<Result<Maybe<string>, WorkspaceError>> {
@@ -159,10 +216,11 @@ export class AnswerGhCommand implements AnswerForgeCommand {
   }
 
   /**
-   * A merge is admitted on the forge's state, built and tested in the repository, and published by
-   * moving the refs. A merge that is refused after the pull request was found still counts as an attempt.
+   * A merge is admitted on the forge's state, built and tested in the repository, recorded as an
+   * intent, published by moving the refs, and completed (domain/forge/merge.ts has the steps and
+   * the recovery rule). A merge that is refused after the pull request was found still counts as an attempt.
    */
-  async #merge(state: ForgeState, command: CommandOf<"pr-merge">): Promise<Step> {
+  async #merge(state: ForgeState, command: CommandOf<"pr-merge">, save: SaveNow<ForgeState>): Promise<Step> {
     const origin = this.#layout.origin();
     const facts = await this.#facts(command);
     if (facts.isErr()) return refused(state, facts.error);
@@ -181,11 +239,19 @@ export class AnswerGhCommand implements AnswerForgeCommand {
     if (tested.result.isErr()) return refused(tested.state, tested.result.error);
     const tipsNow = await this.#origin.branchTips(origin);
     if (tipsNow.isErr()) return refused(tested.state, repositoryFailure(tipsNow.error));
-    const settled = settleMerge(tested.state, plan.value, tested.result.value, Maybe.fromNullable(tipsNow.value.get(pullRequest.headRefName)), this.#now());
-    if (settled.isErr()) return refused(tested.state, settled.error);
+    const planned = planMerge(plan.value, tested.result.value, Maybe.fromNullable(tipsNow.value.get(pullRequest.headRefName)), this.#now());
+    if (planned.isErr()) return refused(tested.state, planned.error);
+    const { intent, updates } = planned.value;
 
-    const published = await this.#origin.updateRefs(origin, settled.value.updates);
-    if (published.isErr()) return refused(tested.state, repositoryFailure(published.error));
-    return { state: settled.value.state, answer: Result.ok(settled.value.output) };
+    const intended = withPendingMerge(tested.state, Maybe.some(intent));
+    const recorded = await save(intended);
+    if (recorded.isErr()) return refused(tested.state, storeFailure(recorded.error));
+    const published = await this.#origin.updateRefs(origin, updates);
+    if (published.isOk()) return { state: completeMerge(intended, intent), answer: Result.ok({ kind: "merged", result: resultOf(intent) }) };
+
+    // The update failed, or its outcome is not known. The origin is asked which; if it cannot say, the intent stays for the next command to settle.
+    const isPublished = await this.#isPublished(intent);
+    if (isPublished.isErr()) return refused(intended, repositoryFailure(published.error));
+    return isPublished.value ? { state: completeMerge(intended, intent), answer: Result.ok({ kind: "merged", result: resultOf(intent) }) } : refused(abandonMerge(intended), repositoryFailure(published.error));
   }
 }

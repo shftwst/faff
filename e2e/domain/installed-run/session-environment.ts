@@ -3,8 +3,14 @@
 
 import { Maybe } from "../../kernel/maybe.ts";
 
+/**
+ * What the fake forge needs to run a commit's tests where the operator chose: the choice itself,
+ * the image a container is made from, and where a container runtime's client finds its daemon.
+ */
+const UNTRUSTED_CODE_SETTINGS = ["FAFF_E2E_UNTRUSTED_CODE", "FAFF_E2E_SANDBOX_IMAGE", "DOCKER_HOST", "CONTAINER_HOST", "XDG_RUNTIME_DIR"] as const;
+
 /** Passed on from the operator's environment when set: the locale, the terminal, and the certificates a proxy needs. */
-export const PASSED_ON = ["LANG", "LC_ALL", "TERM", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE"] as const;
+export const PASSED_ON = ["LANG", "LC_ALL", "TERM", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", ...UNTRUSTED_CODE_SETTINGS] as const;
 
 /** The variable the fixture's configuration names for the review gateway's key. The agent's shell must have it, or no review runs. */
 export const GATEWAY_KEY = "LOCAL_API_KEY";

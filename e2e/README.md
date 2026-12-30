@@ -56,7 +56,7 @@ Each command prints its usage when its arguments are wrong.
 
 | Command | Example |
 |---|---|
-| `score` | `node e2e/run.ts score sequential <run folder>` |
+| `score` | `node e2e/run.ts score sequential <run folder> [--run-untrusted-code-on-host]` |
 | `fixture` | `node e2e/run.ts fixture sequential <new folder> --faff <faff program> --review-host <url> --review-model <model> --judge-model <model>` |
 | `installed-run` | `node e2e/run.ts installed-run parallel --ref HEAD --output <new folder>` |
 | `analyse` | `node e2e/run.ts analyse <run folder> [<run folder> ...]` |
@@ -69,13 +69,17 @@ Scores the saved records of a finished installed run. The mode is `sequential` o
 
 The report is JSON. Each check is a gate or an observation, and has one of three outcomes: `passed`, `failed` (faff did not do what the scenario expects) or `unscorable` (the evidence needed is missing or malformed). Only gates decide the verdict.
 
+A run whose seed already has a behaviour it was meant to build is an invalid experiment: the gate `seed_lacks_built_behavior` is `unscorable` and says so, and the run cannot pass. Within one check a proven failure outranks a gap in the evidence, and the gap is named after it.
+
+Each check's comment cites the line of faff's own instructions it rests on.
+
 | Exit code | Meaning |
 |---|---|
 | 0 | passed |
 | 1 | failed |
 | 2 | wrong arguments |
 | 3 | unscorable |
-| 4 | the run folder cannot be read |
+| 4 | the run folder cannot be read, or the run's code may not be run here (see "Code the harness did not write") |
 
 ### fixture
 
@@ -86,7 +90,7 @@ Builds the fixture an installed run starts from, in a fresh run folder. It seeds
 Runs faff's unattended run once, as installed, and scores what it left:
 
 ```
-node e2e/run.ts installed-run {sequential,parallel} [--snapshot <repository>] [--ref <commit or tag>] [--output <new folder>] [--model <model>] [--review-model <model>] [--judge-model <model>] [--run-metrics] [--guarded-run]
+node e2e/run.ts installed-run {sequential,parallel} [--snapshot <repository>] [--ref <commit or tag>] [--output <new folder>] [--model <model>] [--review-model <model>] [--judge-model <model>] [--run-metrics] [--guarded-run] [--run-untrusted-code-on-host]
 ```
 
 It checks out one commit of faff into a scratch folder, builds the fixture in a fresh run folder, installs the plugin into an isolated home of the agent harness, and starts one session on `/faff:faff-beep-boop` against the two fakes. The review gateway comes from `LOCAL_BASE_URL` and `LOCAL_API_KEY`, and the two models from the flags or from `LOCAL_MODEL` and `LOCAL_JUDGE_MODEL`. `jq` must be installed: the fake forge answers `gh --jq` with it.
@@ -106,6 +110,30 @@ The run folder then holds:
 Before the folder is kept, every file outside a git folder is swept for the harness's credential and the gateway key, and the history of the working copy and of its origin is searched for them. The exit code is the verdict's, as for `score`, or 4 when the run could not be made, or 5 when the folder is not safe to keep: a secret is in git history, or the search could not be run. Delete the folder then.
 
 The agent harness is a port (`application/ports/outbound/agent-harness.ts`). Claude Code is the one adapter (`adapters/outbound/claude-code/`); its flags, its settings and its stream format stay in that folder. A session reads the harness's settings from the isolated home only, so it does not load hooks that `faff run open` writes into the project's settings.
+
+### Code the harness did not write
+
+Two parts of the harness run code an agent wrote during a run: the scorer loads each delivered module to see whether it behaves as its ticket asks, and the fake forge runs a commit's own tests. Neither is started through the plain process runner. Both go through one port (`application/ports/outbound/untrusted-code.ts`), and `score`, `installed-run` and the fake forge decide where that code runs before any of it does:
+
+| What is found | Where the code runs |
+|---|---|
+| `--run-untrusted-code-on-host`, or `FAFF_E2E_UNTRUSTED_CODE=host` for a command another program starts | on this machine, hardened but not isolated |
+| otherwise, `docker` or `podman` on the PATH, answering, and holding the image | in a container |
+| otherwise | nowhere: `score` and `installed-run` exit 4 with the reason before doing anything, and the fake forge refuses a command that needs a commit tested |
+
+The image is `node:22-bookworm-slim`, or the one named in `FAFF_E2E_SANDBOX_IMAGE`. It is never pulled by the harness. The installed-run driver puts its choice into the session's environment as `FAFF_E2E_UNTRUSTED_CODE`, which is how it reaches the fake forge.
+
+| | Container | Host with the flag |
+|---|---|---|
+| Environment | none of the host's | emptied, then `LANG`, `LC_ALL`, a fixed `PATH`, and `HOME` and `TMPDIR` in a fresh empty folder |
+| Files | a read-only root and the checkout (read-only for the scorer's script) | everything the user can read, except for the scorer's script, which Node's permission model holds to reading the checkout |
+| Network | none | open |
+| Processes, memory | limited | the user's limits |
+| Time limit, output limit | the container is removed | the whole process group is killed |
+
+Node's permission model (`--permission`) stops the scorer's script from reading outside the checkout, writing, starting a program or a worker, and opening the inspector. On Node 22 it does not cover the network, and Node's documentation says it is not a defence against malicious code. Treat the host as hardening for code you would run anyway.
+
+The scorer does not trust its script's exit code. The script reports its outcome on a line that starts with a token made for that one run, after the last assertion, and only that line is believed (`adapters/outbound/node/probe-script.ts`). A module that ends the process early gives no observation, and the check that needed it is unscorable.
 
 ### analyse
 
@@ -154,7 +182,15 @@ The fakes stand in for the issue tracker and for GitHub during a run. Each call 
 | Fake | Started as | State | Reads from the run |
 |---|---|---|---|
 | tracker | `node e2e/fake-tracker.ts --state <tracker.json>`, an MCP server | `tracker.json`: issues, comments, attachments, spec reviews, and a log of every call | nothing else |
-| forge | `gh ...` with `QUAL_ARM` naming the run folder | `forge.json`: pull requests, the check of every commit tested, and a log of every call | `origin.git`: it tests a commit by running `node --test` on a checkout, and merges by moving the refs |
+| forge | `gh ...` with `QUAL_ARM` naming the run folder | `forge.json`: pull requests, the check of every commit tested, and a log of every call | `origin.git`: it tests a commit by running `node --test --test-reporter=tap` on a checkout, where `FAFF_E2E_UNTRUSTED_CODE` allows, and merges by moving the refs |
+
+The fake forge accepts nothing the real `gh` rejects. An option `gh` does not have is refused in `gh`'s own words (`gh api -I` gives `unknown shorthand flag: 'I' in -I`), an unknown `--json` field likewise, and an option or field `gh` has that the fake does not model is refused with "the faff test forge does not support ...". Nothing is accepted and then ignored.
+
+A merge changes two records, the origin's refs and `forge.json`, so it is made in two steps: the intent is saved in `forge.json` as `pending_merge` before a ref moves and removed once the pull request is marked merged. A `forge.json` that still holds `pending_merge` was left by a forge that stopped in between; the next `gh` command settles it first, completing the merge if the base branch holds the merge commit and dropping the intent if not (`domain/forge/merge.ts`).
+
+A state file is locked by a folder beside it (`forge.lock/`, `tracker.lock/`) that holds one file named after the owning process. `adapters/outbound/node/file-lock.ts` has the rules, which the decision-model run file shares with the policy "refuse" where the fakes use "wait".
+
+The tracker's tool list has not been checked against a real tracker connector (`domain/tracker/tool-catalogue.ts` lists what is unverified).
 
 The text a tool or a `gh` command gives back keeps the layout of the Python fakes, so stored runs stay comparable. The scorer reads the two state files after the run; `adapters/outbound/node/state-files.test.ts` holds the two sides to one layout.
 

@@ -3,9 +3,9 @@
 
 import type { Document } from "../json/document.ts";
 import { CHECK_NAME, type CheckRun } from "./check-run.ts";
-import { type PullRequestRecord, mergeStateOf, stateOf } from "./pull-request.ts";
+import { type PullRequestRecord, mergeOf, mergeStateOf, stateOf } from "./pull-request.ts";
 import { VIEWER } from "./repository.ts";
-import type { MergeResult } from "./state.ts";
+import type { MergeIntent, MergeResult } from "./state.ts";
 
 export const pullRequestDocument = (pullRequest: PullRequestRecord): Document => ({
   number: pullRequest.number,
@@ -19,15 +19,17 @@ export const pullRequestDocument = (pullRequest: PullRequestRecord): Document =>
   state: stateOf(pullRequest),
   author: { login: VIEWER },
   createdAt: pullRequest.createdAt,
-  mergedAt: pullRequest.merge.map((merge) => merge.at),
-  mergeCommit: pullRequest.merge.map((merge): Document => ({ oid: merge.commitOid })),
+  mergedAt: mergeOf(pullRequest).map((merge) => merge.at),
+  mergeCommit: mergeOf(pullRequest).map((merge): Document => ({ oid: merge.commitOid })),
   reviewDecision: "",
   isDraft: pullRequest.isDraft,
-  mergeable: "MERGEABLE",
-  testedHeadOid: pullRequest.testedHeadOid,
-  statusCheckRollup: [{ __typename: "CheckRun", name: CHECK_NAME, status: "COMPLETED", conclusion: pullRequest.conclusion.toUpperCase() }],
+  mergeable: pullRequest.mergeable,
+  testedHeadOid: pullRequest.checks.headOid,
+  statusCheckRollup: [{ __typename: "CheckRun", name: CHECK_NAME, status: "COMPLETED", conclusion: pullRequest.checks.conclusion.toUpperCase() }],
   mergeStateStatus: mergeStateOf(pullRequest),
-  ...pullRequest.merge.match({ some: (merge): Document => ({ baseBeforeMerge: merge.baseBeforeMerge }), nothing: (): Document => ({}) }),
+  ...mergeOf(pullRequest).match({ some: (merge): Document => ({ baseBeforeMerge: merge.baseBeforeMerge }), nothing: (): Document => ({}) }),
+  // Only a pull request closed without merging carries this field, so the file of a run that closed none is as it was.
+  ...(pullRequest.lifecycle.kind === "closed" ? { closedAt: pullRequest.lifecycle.at } : {}),
 });
 
 export const checkRunDocument = (run: CheckRun): Document => ({
@@ -39,3 +41,14 @@ export const checkRunDocument = (run: CheckRun): Document => ({
 });
 
 export const mergeResultDocument = (result: MergeResult): Document => ({ merged: true, sha: result.sha, head_sha: result.headSha, number: result.number });
+
+export const mergeIntentDocument = (intent: MergeIntent): Document => ({
+  number: intent.number,
+  at: intent.at,
+  baseRefName: intent.baseRefName,
+  baseBeforeMerge: intent.baseBeforeMerge,
+  headRefName: intent.headRefName,
+  headOid: intent.headOid,
+  mergeCommit: intent.mergeCommit,
+  deleteBranch: intent.deleteBranch,
+});

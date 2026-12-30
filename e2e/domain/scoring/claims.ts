@@ -1,5 +1,5 @@
-// How long each ticket was claimed in the tracker, from the move to In Progress to the hand-off
-// for review or the move to Done. Overlapping claims show how many builds ran at once.
+// How long each ticket was claimed in the tracker, from each move to In Progress to the hand-off
+// for review or the move to Done that follows it. Overlapping claims show how many builds ran at once.
 
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
@@ -15,18 +15,49 @@ export interface Claim {
 const CLAIMED = "In Progress";
 const HANDED_OFF: ReadonlySet<string> = new Set(["In Review", "Done"]);
 
-/** The error says which end of the claim the tracker's log does not show. */
-export const claimOf = (tracker: Tracker, issue: Issue): Result<Claim, string> => {
+interface Move {
+  readonly status: string;
+  readonly at: Instant;
+}
+
+interface ClaimScan {
+  readonly open: Maybe<Instant>;
+  readonly handedOff: boolean;
+  readonly claims: readonly Claim[];
+  readonly fault: Maybe<string>;
+}
+
+const afterMove = (scan: ClaimScan, move: Move): ClaimScan => {
+  if (scan.fault.isSome()) return scan;
+  if (move.status === CLAIMED) {
+    // A ticket's status only moves forward: once handed off it never goes back to In Progress
+    // (plugin/skills/faff-graft/SKILL.md line 179).
+    if (scan.handedOff) return { ...scan, fault: Maybe.some(`was moved back to ${CLAIMED} after it had been handed off`) };
+    return scan.open.isSome() ? scan : { ...scan, open: Maybe.some(move.at) };
+  }
+  if (!HANDED_OFF.has(move.status)) return scan;
+  return scan.open.match({
+    nothing: () => ({ ...scan, handedOff: true }),
+    some: (from): ClaimScan =>
+      move.at <= from
+        ? { ...scan, fault: Maybe.some("was handed off no later than it was claimed") }
+        : { open: Maybe.nothing(), handedOff: true, claims: [...scan.claims, { from, until: move.at }], fault: scan.fault },
+  });
+};
+
+/**
+ * Every claim of the ticket the tracker's log shows. The Python scorer read only the first move to
+ * In Progress and the first hand-off, so a ticket claimed a second time while another was in
+ * progress went unseen. The error says what is wrong with the ticket's moves.
+ */
+export const claimsOf = (tracker: Tracker, issue: Issue): Result<readonly Claim[], string> => {
   const moves = acknowledged(tracker)
     .filter((operation) => operation.tool === "update_issue" && operation.resultId.unwrapOr("") === issue.id)
-    .flatMap((operation) => operation.arguments.status.match({ some: (status) => [{ status, at: operation.at }], nothing: () => [] }));
-  const claimedAt = moves.findIndex((move) => move.status === CLAIMED);
-  const claim = Maybe.fromNullable(moves[claimedAt]);
-  const handOff = Maybe.fromNullable(moves.slice(claimedAt + 1).find((move) => HANDED_OFF.has(move.status)));
-  if (claim.isNothing()) return Result.err(`was never moved to ${CLAIMED}`);
-  if (handOff.isNothing()) return Result.err(`was moved to ${CLAIMED} and never to In Review or Done`);
-  if (handOff.value.at <= claim.value.at) return Result.err("was handed off no later than it was claimed");
-  return Result.ok({ from: claim.value.at, until: handOff.value.at });
+    .flatMap((operation) => operation.arguments.status.match({ some: (status): readonly Move[] => [{ status, at: operation.at }], nothing: () => [] }));
+  const scan = moves.reduce<ClaimScan>(afterMove, { open: Maybe.nothing(), handedOff: false, claims: [], fault: Maybe.nothing() });
+  if (scan.fault.isSome()) return Result.err(scan.fault.value);
+  if (scan.open.isSome()) return Result.err(`was moved to ${CLAIMED} and never to In Review or Done`);
+  return scan.claims.length === 0 ? Result.err(`was never moved to ${CLAIMED}`) : Result.ok(scan.claims);
 };
 
 /** The most claims open at one moment. A claim that ends at the instant another starts does not overlap it. */

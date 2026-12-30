@@ -53,6 +53,11 @@ test("tool artifact bytes survive actual anchor mint, validation and remint", t 
   writeFileSync(join(renamed,"ac-tool-evidence.json"),JSON.stringify({...JSON.parse(bytes),issue:"EX-2"}));
   assert.equal(readAcComplete(renamed,"."),false,"evidence that names another issue does not pass in this issue's folder");
   assert.deepEqual(readToolEvidenceAgainstSpec(renamed,JSON.parse(readFileSync(join(renamed,"ac-checklist.json"),"utf8")),"."),["tool evidence envelope is malformed or names another issue"]);
+  const respecced=join(root,".faff","anchors","tool-proof-spec","EX-1");
+  cpSync(dest,respecced,{recursive:true});
+  writeFileSync(join(respecced,"spec-commit.json"),JSON.stringify({...JSON.parse(readFileSync(join(dest,"spec-commit.json"),"utf8")),issue:"EX-2"}));
+  assert.equal(readAcComplete(respecced,"."),false,"a spec-commit record that names another issue does not pass in this issue's folder");
+  assert.deepEqual(readToolEvidenceAgainstSpec(respecced,JSON.parse(readFileSync(join(respecced,"ac-checklist.json"),"utf8")),"."),["tool evidence spec-commit binding is malformed"]);
   const remint=cli(args);assert.equal(remint.code,0,remint.stderr);
   const altered=JSON.parse(bytes);altered.entries[0].artifact.base64=Buffer.from("altered").toString("base64");
   writeFileSync(join(dest,"ac-tool-evidence.json"),JSON.stringify(altered));

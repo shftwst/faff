@@ -6,16 +6,16 @@ import { parseDiscoveredScope } from "../../domain/evidence/discovered-scope.ts"
 import { type EventLog, parseEventLog } from "../../domain/evidence/events.ts";
 import type { Evidence, EvidenceGap } from "../../domain/evidence/gap.ts";
 import { parseLedger } from "../../domain/evidence/ledger.ts";
-import type { ParseError } from "../../domain/evidence/parse-error.ts";
+import type { ParseError } from "../../domain/json/parse-error.ts";
 import type { OrchestratorRun } from "../../domain/evidence/run-evidence.ts";
 import { type RunCandidate, selectOrchestratorRun } from "../../domain/evidence/run-selection.ts";
-import { type CapturedSpec, type SpecRecords, parsePrepMarker } from "../../domain/evidence/spec-records.ts";
+import { type CapturedSpec, type SpecRecords, capturedSpecOf, parsePrepMarker } from "../../domain/evidence/spec-records.ts";
 import { type TicketRunRecords, parseHumanOnlyRecord, parseMergeRecord } from "../../domain/evidence/ticket-records.ts";
 import { type WaveRecord, latestWaveFolder, parseWaveRecord } from "../../domain/evidence/wave-record.ts";
 import type { Scenario } from "../../domain/scenario/scenario.ts";
 import type { TicketKey } from "../../domain/scenario/ticket.ts";
 import type { FolderEntry, RunFile, RunStore, StoreError } from "../ports/outbound/run-store.ts";
-import { describeCapturedSpec } from "./captured-spec.ts";
+import type { TextDigest } from "../ports/outbound/text-digest.ts";
 import { everyTicket } from "./every-ticket.ts";
 import type { RunLayout } from "./run-layout.ts";
 
@@ -61,20 +61,18 @@ export class RunRecordsReader {
     );
   }
 
-  async specRecords(layout: RunLayout, tickets: readonly TicketKey[]): Promise<ReadonlyMap<TicketKey, Evidence<SpecRecords>>> {
+  async specRecords(layout: RunLayout, tickets: readonly TicketKey[], digest: TextDigest): Promise<ReadonlyMap<TicketKey, Evidence<SpecRecords>>> {
     return everyTicket(tickets, async (ticket) =>
       Result.struct({
         prepMarker: await this.optional(layout.prepMarker(ticket), parsePrepMarker),
-        capturedSpec: await this.#capturedSpec(layout.capturedSpec(ticket)),
+        capturedSpec: await this.#capturedSpec(layout.capturedSpec(ticket), digest),
       }),
     );
   }
 
-  async #capturedSpec(file: RunFile): Promise<Evidence<Maybe<CapturedSpec>>> {
+  async #capturedSpec(file: RunFile, digest: TextDigest): Promise<Evidence<Maybe<CapturedSpec>>> {
     const bytes = absentAsNothing(await this.#store.readBytes(file));
-    if (bytes.isErr()) return Result.err(bytes.error);
-    if (bytes.value.isNothing()) return Result.ok(Maybe.nothing());
-    return Result.ok(Maybe.some(await describeCapturedSpec(bytes.value.value)));
+    return bytes.map((found) => found.map((present) => capturedSpecOf(present, digest.sha256HexOfBytes(present))));
   }
 
   /** The one folder under .faff/runs that is the orchestrator's run, with the records it holds. */

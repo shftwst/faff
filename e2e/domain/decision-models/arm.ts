@@ -14,8 +14,8 @@
 import { unreachable } from "../../kernel/defect.ts";
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { aText, anInteger, anObject } from "../evidence/shapes.ts";
-import type { Document } from "../wire/document.ts";
+import { aText, anInteger, anObject } from "../json/shapes.ts";
+import type { Document } from "../json/document.ts";
 import { type Hashes, digestOf } from "./hashes.ts";
 
 export const PROVIDERS = ["jev", "opus", "openrouter-decisions", "external"] as const;

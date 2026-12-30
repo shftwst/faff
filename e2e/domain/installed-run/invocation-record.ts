@@ -5,7 +5,7 @@
 import { Maybe } from "../../kernel/maybe.ts";
 import type { StopHookCounts } from "../evidence/invocation.ts";
 import type { Mode } from "../scenario/mode.ts";
-import type { Document } from "../wire/document.ts";
+import type { Document } from "../json/document.ts";
 import { type KeptFilesFault, describeKeptFilesFault } from "./secret-scrub.ts";
 
 /** What the sweep of the kept files did. */

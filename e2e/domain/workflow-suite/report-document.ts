@@ -3,7 +3,7 @@
 
 import type { CaseOutcome } from "./case-outcome.ts";
 import { type CaseResult, type SuiteReport, scenarioVerdicts, statusOf } from "./suite-report.ts";
-import type { Document } from "../wire/document.ts";
+import type { Document } from "../json/document.ts";
 
 export const REPORT_SCHEMA_VERSION = 2;
 

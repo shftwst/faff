@@ -8,8 +8,8 @@ import { type DecisionFailure, describeDecisionFailure } from "../../domain/deci
 import type { Hashes } from "../../domain/decision-models/hashes.ts";
 import { type PacketManifest, parseManifest, suiteDigest } from "../../domain/decision-models/manifest.ts";
 import { type RunRecord, newRunRecord, nextStepFor, withAttemptStarted, withDecision, withFailure } from "../../domain/decision-models/run-record.ts";
-import { parseJson } from "../../domain/evidence/json.ts";
-import { aTextList } from "../../domain/evidence/shapes.ts";
+import { parseJson } from "../../domain/json/parse.ts";
+import { aTextList } from "../../domain/json/shapes.ts";
 import type { ArmProgress, RunArm, RunArmError, RunArmRequest } from "../ports/inbound/run-arm.ts";
 import { type ArmSources, type ArmSourcesError, describeArmSourcesError } from "../ports/outbound/arm-sources.ts";
 import type { Clock } from "../ports/outbound/clock.ts";

@@ -5,7 +5,7 @@ import { Result } from "../../kernel/result.ts";
 import {
   type CaseSource, type HistoryCase, type HistoryError, checkExcerpt, duplicateField, isFullCommitId, pairCasesWithSources, parseHistoryCases, parseHistorySources,
 } from "../../domain/decision-models/history.ts";
-import { parseJson } from "../../domain/evidence/json.ts";
+import { parseJson } from "../../domain/json/parse.ts";
 import type { VerifiedHistory, VerifyHistory, VerifyHistoryError, VerifyHistoryRequest } from "../ports/inbound/verify-history.ts";
 import { type GitHistory, type GitHistoryError, describeGitHistoryError } from "../ports/outbound/git-history.ts";
 import { type StudyFiles, describeStudyFileError } from "../ports/outbound/study-files.ts";

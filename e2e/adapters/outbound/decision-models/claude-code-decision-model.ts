@@ -8,7 +8,7 @@ import { type Decision, withCounter } from "../../../domain/decision-models/deci
 import type { DecisionFailure } from "../../../domain/decision-models/decision-failure.ts";
 import { CLAUDE_CODE, claudeCodeArguments, claudeCodeEnvironment, claudeCodeInput, isVersionedOpusModel, parseClaudeCodeReply } from "../../../domain/decision-models/providers/claude-code.ts";
 import { publicQuestion } from "../../../domain/decision-models/question.ts";
-import { parseJson } from "../../../domain/evidence/json.ts";
+import { parseJson } from "../../../domain/json/parse.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import { type Environment, variable } from "./environment.ts";

@@ -10,7 +10,8 @@ import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import { filesUnder } from "./folder-tree.ts";
 import { pathOf } from "./run-file-path.ts";
-import { codeOf, messageOf } from "./system-error.ts";
+import { codeOf } from "./system-error.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 
 const GIT_TIME_LIMIT_MS = 120_000;
 const FOUND = 0;

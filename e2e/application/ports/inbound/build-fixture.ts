@@ -15,6 +15,9 @@ export interface FixturePrograms {
   readonly faff: string;
 }
 
+/** The entry programs of the two fakes, which the fixture's files start. The faff under test is named for each fixture. */
+export type FakePrograms = Omit<FixturePrograms, "faff">;
+
 export interface BuildFixtureRequest {
   readonly mode: Mode;
   /** A folder that does not hold a fixture yet. */

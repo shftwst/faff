@@ -3,8 +3,8 @@
 // compared, and never added together.
 
 import { Maybe } from "../../kernel/maybe.ts";
-import type { DocumentValue } from "../wire/document.ts";
-import { countOf, fieldOf, fieldsOf } from "./json-value.ts";
+import type { DocumentValue } from "../json/document.ts";
+import { countOf, fieldOf, fieldsOf } from "../json/document-value.ts";
 
 /** The four classes of token, as a response names them. */
 export const TOKEN_CLASSES = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"] as const;

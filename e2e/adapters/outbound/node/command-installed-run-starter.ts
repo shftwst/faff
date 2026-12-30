@@ -1,14 +1,16 @@
 // Starts an installed run as a command and reads back the receipts it leaves. Which command is a
 // setting, so the driver can be replaced without touching the suite.
 
-import { access, constants, readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { FinishedInstalledRun, InstalledRunError, InstalledRunRequest, InstalledRunStarter } from "../../../application/ports/outbound/installed-run-starter.ts";
 import type { ProcessRunner } from "../../../application/ports/outbound/process.ts";
 import { commandLog } from "../../../domain/workflow-suite/test-run.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
-import { codeOf, messageOf } from "./system-error.ts";
+import { programOnPath } from "./program-on-path.ts";
+import { codeOf } from "./system-error.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 
 /**
  * The driver's command line. In `args` and `workingFolder`, {mode}, {model}, {snapshot}, {harness}
@@ -23,13 +25,34 @@ export interface InstalledRunCommand {
   readonly needs: readonly string[];
 }
 
-/** The Python driver in the harness snapshot, which the Python suite used. */
+/**
+ * The driver in the harness snapshot: `node e2e/run.ts installed-run`. It refuses an output folder
+ * that is already there, so nothing may make the artefacts folder before it. `jq` is what its fake
+ * forge answers `gh --jq` with.
+ */
+export const INSTALLED_RUN_DRIVER: InstalledRunCommand = {
+  program: "node",
+  args: ["{harness}/e2e/run.ts", "installed-run", "{mode}", "--snapshot", "{snapshot}", "--ref", "HEAD", "--model", "{model}", "--output", "{artefacts}"],
+  workingFolder: "{harness}",
+  needs: ["claude", "jq"],
+};
+
+/** The Python driver in the harness snapshot, which the Python suite used. Kept while a harness commit may still hold only this one. */
 export const PYTHON_WAVE_DRIVER: InstalledRunCommand = {
   program: "python3",
   args: ["{harness}/test/beep-boop-e2e/waves.py", "{mode}", "--snapshot", "{snapshot}", "--ref", "HEAD", "--model", "{model}", "--output", "{artefacts}"],
   workingFolder: "{harness}",
   needs: ["claude"],
 };
+
+const DRIVERS: Readonly<Record<string, InstalledRunCommand>> = { typescript: INSTALLED_RUN_DRIVER, python: PYTHON_WAVE_DRIVER };
+
+/** The driver an operator asked for by name, and the default when none was named. */
+export const driverNamed = (name: Maybe<string>): Result<InstalledRunCommand, string> =>
+  name.match({
+    nothing: () => Result.ok(INSTALLED_RUN_DRIVER),
+    some: (asked) => Maybe.fromNullable(DRIVERS[asked]).toResult(() => `no installed-run driver is called "${asked}"; choose one of ${Object.keys(DRIVERS).join(", ")}`),
+  });
 
 const filled = (template: string, request: InstalledRunRequest): string =>
   template
@@ -38,21 +61,6 @@ const filled = (template: string, request: InstalledRunRequest): string =>
     .replaceAll("{snapshot}", request.snapshotFolder)
     .replaceAll("{harness}", request.harnessFolder)
     .replaceAll("{artefacts}", request.artefactsFolder);
-
-const isProgram = async (candidate: string): Promise<boolean> => {
-  const found = await Result.attemptAsync(async () => {
-    await access(candidate, constants.X_OK);
-    return (await stat(candidate)).isFile();
-  });
-  return found.unwrapOr(() => false);
-};
-
-const onPath = async (program: string, searchPath: string): Promise<boolean> => {
-  for (const folder of searchPath.split(path.delimiter)) {
-    if (await isProgram(path.join(folder === "" ? "." : folder, program))) return true;
-  }
-  return false;
-};
 
 export class CommandInstalledRunStarter implements InstalledRunStarter {
   readonly #processes: ProcessRunner;
@@ -67,7 +75,7 @@ export class CommandInstalledRunStarter implements InstalledRunStarter {
   async start(request: InstalledRunRequest): Promise<Result<FinishedInstalledRun, InstalledRunError>> {
     const searchPath = request.environment["PATH"] ?? "";
     for (const program of this.#command.needs) {
-      if (!(await onPath(program, searchPath))) return Result.err({ kind: "program-unavailable", program });
+      if ((await programOnPath(program, searchPath)).isNothing()) return Result.err({ kind: "program-unavailable", program });
     }
     const ran = await this.#processes.run({
       program: this.#command.program,

@@ -5,7 +5,7 @@ import type { Result } from "../../../kernel/result.ts";
 import { type AnswerKeyError, describeAnswerKeyError } from "../../../domain/decision-models/answer-key.ts";
 import { type Comparison, type ComparisonError, type SplitChoice, describeComparisonError } from "../../../domain/decision-models/comparison.ts";
 import { type RunRecordError, describeRunRecordError } from "../../../domain/decision-models/run-record.ts";
-import { type ParseError, describeParseError } from "../../../domain/evidence/parse-error.ts";
+import { type ParseError, describeParseError } from "../../../domain/json/parse-error.ts";
 
 export interface CompareArmsRequest {
   readonly keyPath: string;

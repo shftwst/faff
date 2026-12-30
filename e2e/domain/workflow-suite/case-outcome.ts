@@ -2,7 +2,7 @@
 // and held; anything short of that is a failure of faff or an incomplete run, never a pass.
 
 import { Maybe } from "../../kernel/maybe.ts";
-import type { Document } from "../wire/document.ts";
+import type { Document } from "../json/document.ts";
 import type { TestCounts, TestRunReading } from "./test-run.ts";
 
 /** pass: the contract holds. fail: faff did not do what the scenario expects. incomplete: the run did not show either. */

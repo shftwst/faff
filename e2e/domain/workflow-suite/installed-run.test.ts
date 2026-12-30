@@ -53,6 +53,28 @@ test("a missed check, a workflow that did not pass, or a driver that exited non-
   assert.equal(judged({ exitCode: 1 }), "fail");
 });
 
+test("a run the scorer could not score is incomplete, not a failure, and the detail names the gates", () => {
+  const unscorable = { pass: false, verdict: "unscorable", checks: { real_effects: true, single_run: false }, could_not_score: ["single_run"] };
+  const outcome = judgeInstalledRun({ ...PASSING, exitCode: 3, workflow: json(unscorable) });
+  assert.equal(outcome.status, "incomplete");
+  assert.equal(outcome.detail, "the installed run's scorer could not score single_run: the evidence was missing or malformed; inspect score.json");
+  assert.match(judgeInstalledRun({ ...PASSING, exitCode: 3, workflow: json({ ...unscorable, could_not_score: [] }) }).detail, /could not score the run:/);
+});
+
+test("the scorer's verdict is read beside the older pass: failed is a failure, passed is a pass, and the two must agree", () => {
+  assert.equal(judged({ exitCode: 1, workflow: json({ pass: false, verdict: "failed", checks: { a: false } }) }), "fail");
+  assert.equal(judged({ workflow: json({ pass: true, verdict: "passed", checks: { a: true } }) }), "pass");
+  assert.equal(judged({ workflow: json({ pass: true, verdict: "failed", checks: { a: true } }) }), "incomplete");
+  assert.equal(judged({ workflow: json({ pass: false, verdict: "passed", checks: { a: true } }) }), "incomplete");
+  assert.equal(judgeInstalledRun({ ...PASSING, workflow: json({ pass: true, verdict: "fine", checks: { a: true } }) }).detail, "workflow.json: verdict is not one of passed, failed, unscorable");
+});
+
+test("a run whose driver found its folder unsafe to keep is incomplete whatever it scored", () => {
+  const outcome = judgeInstalledRun({ ...PASSING, exitCode: 5, invocation: json({ installed: true, terminal: true, returncode: 0, kept_files_unsafe: "a secret is in the history of repo/.git" }) });
+  assert.equal(outcome.status, "incomplete");
+  assert.match(outcome.detail, /unsafe to keep/);
+});
+
 test("usage, turns and distinct response ids are kept when the run left them", () => {
   const outcome = judgeInstalledRun({
     ...PASSING,

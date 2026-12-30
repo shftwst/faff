@@ -4,6 +4,7 @@
 import { execFile } from "node:child_process";
 import type { GitHistory, GitHistoryError } from "../../../application/ports/outbound/git-history.ts";
 import { Result } from "../../../kernel/result.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 
 const MAX_OUTPUT_BYTES = 2 ** 30;
 
@@ -13,11 +14,15 @@ interface Answer {
 
 const run = (repository: string, query: readonly string[]): Promise<Result<Answer, GitHistoryError>> =>
   new Promise((resolve) => {
-    execFile("git", ["-C", repository, ...query], { encoding: "buffer", maxBuffer: MAX_OUTPUT_BYTES }, (error, stdout, stderr) => {
-      if (error === null) resolve(Result.ok({ stdout }));
-      else if (typeof error.code === "number") resolve(Result.err({ kind: "git-failed", query: query.join(" "), stderr: stderr.toString("utf8") }));
-      else resolve(Result.err({ kind: "git-not-run", detail: error.message }));
-    });
+    // execFile throws, before it starts anything, at an argument it cannot pass on, such as one that holds a NUL.
+    const started = Result.attempt(() =>
+      execFile("git", ["-C", repository, ...query], { encoding: "buffer", maxBuffer: MAX_OUTPUT_BYTES }, (error, stdout, stderr) => {
+        if (error === null) resolve(Result.ok({ stdout }));
+        else if (typeof error.code === "number") resolve(Result.err({ kind: "git-failed", query: query.join(" "), stderr: stderr.toString("utf8") }));
+        else resolve(Result.err({ kind: "git-not-run", detail: error.message }));
+      }),
+    );
+    if (started.isErr()) resolve(Result.err({ kind: "git-not-run", detail: messageOf(started.error) }));
   });
 
 export class NodeGitHistory implements GitHistory {

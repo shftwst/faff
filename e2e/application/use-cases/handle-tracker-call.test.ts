@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { CountingIdSource } from "../../adapters/outbound/memory/counting-id-source.ts";
 import { FixedClock } from "../../adapters/outbound/memory/fixed-clock.ts";
 import { MemoryStateStore } from "../../adapters/outbound/memory/memory-state-store.ts";
-import { NodeTextDigest } from "../../adapters/outbound/node/node-text-digest.ts";
+import { NodeHashes } from "../../adapters/outbound/node/node-hashes.ts";
 import type { TrackerState } from "../../domain/tracker/state.ts";
 import { seededTracker } from "../../domain/tracker/testing/seeded-tracker.ts";
 import type { ToolResponse } from "../../domain/tracker/tool-response.ts";
@@ -17,7 +17,7 @@ const STATE_FILE = { runFolder: "/run", path: "tracker.json" };
 const tracker = async (seeded = true) => {
   const store = new MemoryStateStore<TrackerState>();
   if (seeded) await store.create(STATE_FILE, seededTracker());
-  const useCase = new HandleTrackerCall({ store, stateFile: STATE_FILE, clock: new FixedClock(Date.UTC(2026, 10, 2) + 0.5), ids: new CountingIdSource("id"), digest: new NodeTextDigest() });
+  const useCase = new HandleTrackerCall({ store, stateFile: STATE_FILE, clock: new FixedClock(Date.UTC(2026, 10, 2) + 0.5), ids: new CountingIdSource("id"), digest: new NodeHashes() });
   const call = async (tool: string, sent: unknown = {}): Promise<ToolResponse | string> => (await useCase.execute({ tool, arguments: sent })).match({ ok: (response): ToolResponse | string => response, err: describeTrackerCallError });
   const state = (): TrackerState => store.stateOf(STATE_FILE).unwrapOr(seededTracker());
   return { call, state };

@@ -10,6 +10,7 @@ import { DEFAULT_THRESHOLD, SPLIT_CHOICES, parseSplitChoice } from "../../../dom
 import { DEFAULT_SEED } from "../../../domain/decision-models/prepare.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 
 type Options = Readonly<Record<string, { readonly type: "string" | "boolean" }>>;
 
@@ -21,7 +22,7 @@ interface Parsed {
 
 const parse = (args: readonly string[], options: Options, allowPositionals: boolean): Result<Parsed, string> =>
   Result.attempt(() => parseArgs({ args: [...args], options: { ...options }, allowPositionals, strict: true }))
-    .mapErr((thrown) => (thrown instanceof Error ? thrown.message : String(thrown)))
+    .mapErr(messageOf)
     .map(({ values, positionals }) => {
       const given: Readonly<Record<string, string | boolean | undefined>> = values;
       return {

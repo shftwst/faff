@@ -1,7 +1,7 @@
 // Test support: a harness's tool names, and short ways to build the entries and responses the rules read.
 
 import { Maybe } from "../../../kernel/maybe.ts";
-import type { Document } from "../../wire/document.ts";
+import type { Document } from "../../json/document.ts";
 import type { RecordedResponse } from "../responses.ts";
 import type { AssistantResponse, ToolCall } from "../session-entry.ts";
 import { type TimelineCall, type TimelineRules, markersOf } from "../timeline.ts";

@@ -15,6 +15,7 @@ import { errorOf, valueOf } from "../../../domain/decision-models/testing/sample
 import { Maybe } from "../../../kernel/maybe.ts";
 import { ChatCompletionsDecisionModel } from "./chat-completions-decision-model.ts";
 import type { Environment } from "./environment.ts";
+import { environmentOf } from "./testing/environment.ts";
 import { OpenrouterDecisionModel } from "./openrouter-decision-model.ts";
 import { type Answer, type Received, type StubEndpoint, json, stubEndpoint } from "./testing/stub-endpoint.ts";
 import { TypesafeDecisionModel } from "./typesafe-decision-model.ts";
@@ -30,7 +31,7 @@ const QUESTION = publicQuestion(PACKET);
 const JEV = "jev-1.14.0";
 const HOSTED = "example/decision-1-20260101";
 const CHAT = "fixture-v2";
-const KEYS: Environment = { TYPESAFE_API_KEY: "stub-key-typesafe", OPENROUTER_API_KEY: "stub-key-openrouter", DECISION_CHAT_API_KEY: "stub-key-chat" };
+const KEYS = environmentOf({ TYPESAFE_API_KEY: "stub-key-typesafe", OPENROUTER_API_KEY: "stub-key-openrouter", DECISION_CHAT_API_KEY: "stub-key-chat" });
 
 const verdict = { type: "choice", choice: "supported", confidence: 0.91, probabilities: { supported: 0.85, insufficient: 0.1, contradicted: 0.05 } };
 const REPLIES: Readonly<Record<string, unknown>> = {
@@ -115,7 +116,7 @@ test("TypeSafe and OpenRouter: a missing key is an error that names the variable
   const endpoint = await stub(t);
   const [typesafe, openrouter] = ARMS;
   assert.ok(typesafe !== undefined && openrouter !== undefined);
-  for (const environment of [{}, { TYPESAFE_API_KEY: "", OPENROUTER_API_KEY: "" }, { DECISION_CHAT_API_KEY: "stub-key-chat" }]) {
+  for (const environment of [environmentOf({}), environmentOf({ TYPESAFE_API_KEY: "", OPENROUTER_API_KEY: "" }), environmentOf({ DECISION_CHAT_API_KEY: "stub-key-chat" })]) {
     assert.deepEqual(errorOf(await typesafe.at(endpoint.origin, environment).decide({ model: JEV, packet: PACKET })), { kind: "credential-missing", provider: "TypeSafe", variable: "TYPESAFE_API_KEY" });
     assert.deepEqual(errorOf(await openrouter.at(endpoint.origin, environment).decide({ model: HOSTED, packet: PACKET })), { kind: "credential-missing", provider: "OpenRouter", variable: "OPENROUTER_API_KEY" });
   }
@@ -125,7 +126,7 @@ test("TypeSafe and OpenRouter: a missing key is an error that names the variable
 
 test("Chat Completions: with no key the request carries no Authorization header", async (t) => {
   const endpoint = await stub(t);
-  valueOf(await new ChatCompletionsDecisionModel(`${endpoint.origin}/v1/chat/completions`, {}).decide({ model: CHAT, packet: PACKET }));
+  valueOf(await new ChatCompletionsDecisionModel(`${endpoint.origin}/v1/chat/completions`, new Map()).decide({ model: CHAT, packet: PACKET }));
   assert.equal(endpoint.received()[0]?.headers.authorization, undefined);
 });
 

@@ -8,10 +8,7 @@ import { type KeptFilesFault, describeKeptFilesFault } from "../../../domain/ins
 import type { Mode } from "../../../domain/scenario/mode.ts";
 import type { ReviewBackends } from "../../../domain/scenario/wave-config.ts";
 import type { Verdict } from "../../../domain/scoring/check.ts";
-import type { FixturePrograms } from "./build-fixture.ts";
-
-/** The entry programs of the two fakes, which the fixture's files start. The faff under test comes from the snapshot. */
-export type FakePrograms = Omit<FixturePrograms, "faff">;
+import type { FakePrograms } from "./build-fixture.ts";
 
 export interface RunInstalledScenarioRequest {
   readonly mode: Mode;

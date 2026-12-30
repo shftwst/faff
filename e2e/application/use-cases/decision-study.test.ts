@@ -6,7 +6,7 @@ import { MemoryGitHistory } from "../../adapters/outbound/decision-models/memory
 import { MemoryStudyFiles } from "../../adapters/outbound/decision-models/memory/memory-study-files.ts";
 import { parseAnswerKey } from "../../domain/decision-models/answer-key.ts";
 import type { ArmIdentity } from "../../domain/decision-models/arm.ts";
-import { FILE, jsonText } from "../../domain/decision-models/json-text.ts";
+import { FILE, jsonText } from "../../domain/json/json-text.ts";
 import type { Label } from "../../domain/decision-models/label.ts";
 import { parseManifest } from "../../domain/decision-models/manifest.ts";
 import { runRecordDocument } from "../../domain/decision-models/run-record.ts";

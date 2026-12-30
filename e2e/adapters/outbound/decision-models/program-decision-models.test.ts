@@ -16,6 +16,7 @@ import { NodeProcessRunner } from "../node/node-process-runner.ts";
 import { ClaudeCodeDecisionModel } from "./claude-code-decision-model.ts";
 import { ExternalCommandDecisionModel } from "./external-command-decision-model.ts";
 import { NodeDecisionModels } from "./node-decision-models.ts";
+import { environmentOf } from "./testing/environment.ts";
 import { RecordingProcessRunner } from "./testing/recording-process-runner.ts";
 
 const PACKET: Packet = {
@@ -32,7 +33,7 @@ const answering = (stdout: string, code = 0, stderr = ""): RecordingProcessRunne
 
 test("Claude Code: one run with no tools, in an empty scratch folder that is gone afterwards, with the token and no other credential", async () => {
   const processes = answering(CLAUDE_REPLY);
-  const decision = valueOf(await new ClaudeCodeDecisionModel(processes, { ...INHERITED, CLAUDE_BIN: "/opt/claude/bin/claude" }).decide({ model: OPUS, packet: PACKET }));
+  const decision = valueOf(await new ClaudeCodeDecisionModel(processes, environmentOf({ ...INHERITED, CLAUDE_BIN: "/opt/claude/bin/claude" })).decide({ model: OPUS, packet: PACKET }));
   const [started, ...others] = processes.started();
   assert.ok(started !== undefined && others.length === 0);
   const { command } = started;
@@ -53,21 +54,21 @@ test("Claude Code: one run with no tools, in an empty scratch folder that is gon
 
 test("Claude Code: without CLAUDE_BIN the program is `claude`", async () => {
   const processes = answering(CLAUDE_REPLY);
-  await new ClaudeCodeDecisionModel(processes, INHERITED).decide({ model: OPUS, packet: PACKET });
+  await new ClaudeCodeDecisionModel(processes, environmentOf(INHERITED)).decide({ model: OPUS, packet: PACKET });
   assert.equal(processes.started()[0]?.command.program, "claude");
 });
 
 test("Claude Code: a missing token names the variable, an alias is refused, and no process is started for either", async () => {
   const processes = answering(CLAUDE_REPLY);
-  const withoutToken = new ClaudeCodeDecisionModel(processes, { PATH: "/usr/bin", ANTHROPIC_API_KEY: "stub-other-key" });
+  const withoutToken = new ClaudeCodeDecisionModel(processes, environmentOf({ PATH: "/usr/bin", ANTHROPIC_API_KEY: "stub-other-key" }));
   assert.deepEqual(errorOf(await withoutToken.decide({ model: OPUS, packet: PACKET })), { kind: "credential-missing", provider: "the subscription worker", variable: "CLAUDE_CODE_OAUTH_TOKEN" });
-  const failure = errorOf(await new ClaudeCodeDecisionModel(processes, INHERITED).decide({ model: "opus", packet: PACKET }));
+  const failure = errorOf(await new ClaudeCodeDecisionModel(processes, environmentOf(INHERITED)).decide({ model: "opus", packet: PACKET }));
   assert.equal(failure.kind, "model-not-pinned");
   assert.equal(processes.started().length, 0);
 });
 
 test("Claude Code: a failed run, a missing program, a timeout and an unusable result are each their own failure", async () => {
-  const failureOf = async (processes: RecordingProcessRunner) => errorOf(await new ClaudeCodeDecisionModel(processes, INHERITED).decide({ model: OPUS, packet: PACKET }));
+  const failureOf = async (processes: RecordingProcessRunner) => errorOf(await new ClaudeCodeDecisionModel(processes, environmentOf(INHERITED)).decide({ model: OPUS, packet: PACKET }));
   assert.deepEqual(await failureOf(answering("", 2, "the prompt, echoed")), { kind: "program-failed", program: "Claude Code", ending: "exit code 2", stderr: "" });
   assert.deepEqual(await failureOf(new RecordingProcessRunner((command) => Result.err({ kind: "program-not-found", program: command.program }))), { kind: "program-missing", program: "claude" });
   assert.deepEqual(await failureOf(new RecordingProcessRunner((command) => Result.err({ kind: "timed-out", program: command.program, afterMs: 180_000, stdout: "", stderr: "partial" }))), { kind: "program-timed-out", program: "Claude Code", afterMs: 180_000, stderr: "" });
@@ -79,7 +80,7 @@ test("no key and no token: the three providers as the harness builds them refuse
   // Stands in the way of the network for this test: any request the models tried to send would be counted here and go nowhere.
   const sent = t.mock.method(globalThis, "fetch", async () => new Response("{}"));
   const processes = answering(CLAUDE_REPLY);
-  const models = new NodeDecisionModels(processes, { PATH: "/usr/bin" });
+  const models = new NodeDecisionModels(processes, environmentOf({ PATH: "/usr/bin" }));
   for (const [provider, model] of [["jev", "jev-1.14.0"], ["jev", "jev-latest"], ["openrouter-decisions", "example/decision-1-20260101"], ["openrouter-decisions", "provider/decision-latest"], ["opus", OPUS], ["opus", "opus"]] as const) {
     const failure = errorOf(await models.builtIn(provider).decide({ model, packet: PACKET }));
     assert.ok(failure.kind === "credential-missing" || failure.kind === "model-not-pinned", `${provider} ${model}: ${failure.kind}`);
@@ -153,6 +154,6 @@ console.log(JSON.stringify({ subtype: sound ? "success" : "unsound", is_error: f
 };
 
 test("Claude Code through a real process: a stand-in program sees an empty folder and only the token", async (t) => {
-  const model = new ClaudeCodeDecisionModel(new NodeProcessRunner(), { PATH: process.env["PATH"], CLAUDE_BIN: stubClaude(t), CLAUDE_CODE_OAUTH_TOKEN: "stub-token", ANTHROPIC_API_KEY: "stub-other-key", OPENROUTER_API_KEY: "stub-other-key" });
+  const model = new ClaudeCodeDecisionModel(new NodeProcessRunner(), environmentOf({ PATH: process.env["PATH"] ?? "", CLAUDE_BIN: stubClaude(t), CLAUDE_CODE_OAUTH_TOKEN: "stub-token", ANTHROPIC_API_KEY: "stub-other-key", OPENROUTER_API_KEY: "stub-other-key" }));
   assert.equal(valueOf(await model.decide({ model: OPUS, packet: PACKET })).label, "supported");
 });

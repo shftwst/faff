@@ -63,3 +63,12 @@ test("a failure exits 1 with its reason on standard error, where the harness kee
   const { command } = answering(Result.err({ kind: "http-status", provider: "Chat Completions", status: 429 }));
   assert.deepEqual(await command.run(["--endpoint", "http://127.0.0.1/v1"], () => REQUEST), { exitCode: 1, stdout: "", stderr: "chat-adapter: Chat Completions returned HTTP 429\n" });
 });
+
+test("standard input that cannot be read exits 1 with the reason, and asks nothing", async () => {
+  const { command, asked } = answering(DECIDED);
+  const closed = (): string => {
+    throw new Error("EAGAIN: resource temporarily unavailable, read");
+  };
+  assert.deepEqual(await command.run(["--endpoint", "http://127.0.0.1/v1"], closed), { exitCode: 1, stdout: "", stderr: "chat-adapter: standard input could not be read (EAGAIN: resource temporarily unavailable, read)\n" });
+  assert.equal(asked.length, 0);
+});

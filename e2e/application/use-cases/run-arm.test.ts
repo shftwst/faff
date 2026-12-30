@@ -6,7 +6,7 @@ import { MemoryRunRecordStore } from "../../adapters/outbound/decision-models/me
 import { MemoryStudyFiles } from "../../adapters/outbound/decision-models/memory/memory-study-files.ts";
 import { type Script, ScriptedDecisionModels } from "../../adapters/outbound/decision-models/memory/scripted-decision-models.ts";
 import type { SourceHash } from "../../domain/decision-models/arm.ts";
-import { FILE, jsonText } from "../../domain/decision-models/json-text.ts";
+import { FILE, jsonText } from "../../domain/json/json-text.ts";
 import { manifestDocument } from "../../domain/decision-models/manifest.ts";
 import { prepareStudy } from "../../domain/decision-models/prepare.ts";
 import { HASHES, decision, errorOf, reviewCase, valueOf } from "../../domain/decision-models/testing/samples.ts";

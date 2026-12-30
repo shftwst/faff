@@ -2,12 +2,14 @@
 // described as JSON, out.
 
 import path from "node:path";
-import { type BuildFixture, type BuildFixtureRequest, type BuiltFixture, describeBuildFixtureError } from "../../../application/ports/inbound/build-fixture.ts";
+import { type BuildFixture, type BuildFixtureRequest, type BuiltFixture, type FakePrograms, describeBuildFixtureError } from "../../../application/ports/inbound/build-fixture.ts";
 import { flagValue } from "../../../domain/command-line/flags.ts";
+import { jsonFile } from "../../../domain/json/json-text.ts";
 import { MODES, parseMode } from "../../../domain/scenario/mode.ts";
 import { reviewBackends } from "../../../domain/scenario/wave-config.ts";
 import { Result } from "../../../kernel/result.ts";
-import { type CommandOutput, EXIT_CODES } from "./score-command.ts";
+import type { CommandOutput } from "./command.ts";
+import { EXIT_CODES } from "./score-command.ts";
 
 export const FIXTURE_USAGE =
   `usage: fixture {${MODES.join(",")}} <run folder> --faff <faff program> --review-host <url> --review-model <model> --judge-model <model>\n` +
@@ -15,13 +17,6 @@ export const FIXTURE_USAGE =
   "The judge model must differ from the review model.\n";
 
 export const FIXTURE_EXIT_CODES = { built: 0, notBuilt: 1, usage: EXIT_CODES.usage } as const;
-
-/** The entry programs of the two fakes, which the fixture's files start. */
-export interface FakePrograms {
-  readonly node: string;
-  readonly tracker: string;
-  readonly forge: string;
-}
 
 const parseArguments = (args: readonly string[], fakes: FakePrograms): Result<BuildFixtureRequest, string> => {
   const [mode = "", runFolder = "", ...flags] = args;
@@ -37,7 +32,7 @@ const parseArguments = (args: readonly string[], fakes: FakePrograms): Result<Bu
 };
 
 const report = (built: BuiltFixture): string =>
-  `${JSON.stringify({ run_folder: built.runFolder, seed: built.seed, bin_folder: built.binFolder, environment: Object.fromEntries(built.environment) }, null, 2)}\n`;
+  jsonFile({ run_folder: built.runFolder, seed: built.seed, bin_folder: built.binFolder, environment: Object.fromEntries(built.environment) });
 
 export class FixtureCommand {
   readonly #buildFixture: BuildFixture;

@@ -1,11 +1,10 @@
 // JSON whose layout this harness does not fix (an agent's usage figures, a tool's inputs), carried
-// as a document value: read once from unknown input, and written back as it was.
+// as a document value: read once from unread JSON, looked into field by field, and written back as it was.
 
 import { Maybe, Nothing, Some } from "../../kernel/maybe.ts";
-import { type JsonObject, anObject } from "../evidence/shapes.ts";
-import type { Document, DocumentValue } from "../wire/document.ts";
-
-const isList = (value: DocumentValue): value is readonly DocumentValue[] => Array.isArray(value);
+import { type JsonObject, anObject } from "./shapes.ts";
+import { type Document, type DocumentValue, isList } from "./document.ts";
+import { COMPACT, jsonText } from "./json-text.ts";
 
 export const documentOf = (object: JsonObject): Document => Object.fromEntries(Object.entries(object).map(([key, value]) => [key, documentValueOf(value)]));
 
@@ -45,19 +44,9 @@ export const countOf = (value: DocumentValue): Maybe<number> => {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 ? Maybe.some(value) : Maybe.nothing();
 };
 
-export const compactJson = (value: DocumentValue): string => {
-  if (value instanceof Some) return compactJson(value.value);
-  if (value instanceof Nothing) return "null";
-  if (typeof value !== "object") return JSON.stringify(value);
-  if (isList(value)) return `[${value.map(compactJson).join(",")}]`;
-  return `{${Object.entries(value)
-    .map(([key, member]) => `${JSON.stringify(key)}:${compactJson(member)}`)
-    .join(",")}}`;
-};
-
 /** A value as the text a pattern is matched against: text as it is, anything else as JSON, and an absent value as nothing at all. */
 export const searchableText = (value: Maybe<DocumentValue>): string =>
-  value.match({ nothing: () => "", some: (present) => textOf(present).unwrapOr(compactJson(present)) });
+  value.match({ nothing: () => "", some: (present) => textOf(present).unwrapOr(jsonText(present, COMPACT)) });
 
 /** Applies `change` to every text in a value, keys included. */
 export const mapText = (value: DocumentValue, change: (text: string) => string): DocumentValue => {

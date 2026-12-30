@@ -2,7 +2,7 @@
 
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
-import { type JsonObject, anObject } from "../../evidence/shapes.ts";
+import { type JsonObject, anObject } from "../../json/shapes.ts";
 import { type Decision, type UsageCounter, probabilityOf } from "../decision.ts";
 import { verdictOf, verdictProbabilities, wholeCount } from "./typed-decision.ts";
 

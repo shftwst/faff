@@ -7,9 +7,9 @@
 import { unreachable } from "../../kernel/defect.ts";
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { JsonFields } from "../evidence/json.ts";
-import type { ParseError } from "../evidence/parse-error.ts";
-import { type JsonObject, aBoolean, aText, aTextList, anInteger, anObject } from "../evidence/shapes.ts";
+import { JsonFields } from "../json/parse.ts";
+import type { ParseError } from "../json/parse-error.ts";
+import { type JsonObject, aBoolean, aText, aTextList, anInteger, anObject } from "../json/shapes.ts";
 import type { IssueChanges, IssueFilter, ToolCall } from "./tool-call.ts";
 import { type ParameterKind, type ToolDefinition, type ToolName, definitionOf } from "./tool-catalogue.ts";
 import type { ToolError } from "./tool-error.ts";

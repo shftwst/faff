@@ -1,7 +1,7 @@
 // How each of the tracker's records is written, in the state file and in an answer alike. The field
 // names and their order are the Python tracker's.
 
-import type { Document } from "../wire/document.ts";
+import type { Document } from "../json/document.ts";
 import type { AttachmentRecord, CommentRecord, IssueRecord, ReviewRecord } from "./state.ts";
 import { COMMENT_AUTHOR, PROJECT, TEAM, issueUrl } from "./workspace.ts";
 

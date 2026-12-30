@@ -4,16 +4,12 @@
 import type { Command } from "../../../application/ports/outbound/process.ts";
 import type { LaunchPlan, StopGuard } from "../../../domain/installed-run/launch-plan.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
+import { shellQuoted } from "../node/shell-script.ts";
 import { allowedTools } from "./tool-names.ts";
 
 export const CLAUDE = "claude";
 
-const SAFE_UNQUOTED = /^[\w@%+=:,./-]+$/;
-
-/** A word as the shell reads it literally: a hook is given to Claude Code as one shell command line. */
-const shellQuoted = (word: string): string => (SAFE_UNQUOTED.test(word) ? word : `'${word.replaceAll("'", "'\"'\"'")}'`);
-
-/** Settings that add the guard's checks as Stop hooks. Passed on the command line, they apply whatever the setting sources are. */
+/** Settings that add the guard's checks as Stop hooks, each given to Claude Code as one shell command line. Passed on the command line, they apply whatever the setting sources are. */
 export const stopHookSettings = (guard: StopGuard): string =>
   JSON.stringify({ hooks: { Stop: [{ hooks: guard.stopChecks.map((check) => ({ type: "command", command: check.map(shellQuoted).join(" ") })) }] } });
 

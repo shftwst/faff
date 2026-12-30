@@ -1,17 +1,20 @@
 // The workflow-suite command, run as a program against a scratch repository: real git, real
-// snapshots, real test runs. No model is started.
+// snapshots, real test runs. No model is started: the installed scenario runs this harness's own
+// driver with a small program standing in for `claude`.
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { ACCEPTS_EVERY_COMMAND, RUNS_A_SHORT_SESSION, program } from "./adapters/outbound/claude-code/testing/stand-in-claude.ts";
 import { scratchRepository } from "./adapters/outbound/node/testing/scratch-repository.ts";
 
-const RUN_TS = path.join(path.dirname(fileURLToPath(import.meta.url)), "run.ts");
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const RUN_TS = path.join(HERE, "run.ts");
 
 const PASSING = "import test from 'node:test'; test('holds', () => {});";
 const FAILING = "import test from 'node:test'; test('does not hold', () => { throw new Error('mismatch'); });";
@@ -99,4 +102,38 @@ test("SIGTERM stops the test run and what it started, and the report is written 
   assert.deepEqual(written.results.map((result: { scenario: string; status: string }) => [result.scenario, result.status]), [["long", "incomplete"]]);
   await sleep(1700);
   assert.equal(existsSync(escaped), false);
+});
+
+test("an installed scenario starts this harness's own driver from the harness snapshot and is judged from the records the driver leaves", (t) => {
+  const folder = mkdtempSync(path.join(tmpdir(), "faff-e2e-suite-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  // A checkout that stands in for faff: this harness as it is on disk, and a faff that accepts every command.
+  const work = path.join(folder, "work");
+  const notNeeded = new Set(["ported", "runs", "node_modules"]);
+  cpSync(HERE, path.join(work, "e2e"), { recursive: true, filter: (source) => !notNeeded.has(path.basename(source)) && !source.endsWith(".test.ts") });
+  program(path.join(work, "plugin", "skills", "faff", "bin"), "faff", ACCEPTS_EVERY_COMMAND);
+  scratchRepository(folder, [{ "README.md": "stand-in faff" }]);
+  const catalogue = path.join(folder, "scenarios.json");
+  writeFileSync(catalogue, JSON.stringify({ scenarios: [{ id: "wave", kind: "installed", description: "a whole run", mode: "sequential" }], coverage_gaps: [] }));
+  const bin = path.join(folder, "bin");
+  program(bin, "claude", RUNS_A_SHORT_SESSION);
+  program(bin, "jq", "exit 0");
+  const key = "gateway-key-that-must-not-be-kept";
+  const env = { PATH: `${bin}:${process.env["PATH"] ?? ""}`, TMPDIR: tmpdir(), LOCAL_BASE_URL: "https://gateway.invalid", LOCAL_API_KEY: key, LOCAL_MODEL: "env/review-model", LOCAL_JUDGE_MODEL: "env/judge-model" };
+
+  const ended = spawnSync(process.execPath, [RUN_TS, "workflow-suite", "--source", work, "--catalogue", catalogue, "--output", path.join(folder, "run"), "--scenario", "wave", "--model", "stand-in-model"], { env, encoding: "utf8" });
+
+  const caseFolder = path.join(folder, "run", "cases/wave/0/1/candidate");
+  const kept = (name: string) => JSON.parse(readFileSync(path.join(caseFolder, "artifacts", name), "utf8"));
+  const invocation = kept("invocation.json");
+  assert.deepEqual([invocation.installed, invocation.terminal, invocation.returncode, invocation.model, invocation.mode], [true, true, 0, "stand-in-model", "sequential"], ended.stderr);
+  assert.equal(invocation.revision, JSON.parse(readFileSync(path.join(folder, "run", "report.json"), "utf8")).pins.candidate.sha);
+  assert.equal(Object.keys(kept("score.json").assertions).length > 0, true);
+  // The stand-in agent delivers nothing, so the driver's scorer fails the run, and the suite says what the scorer said.
+  assert.deepEqual([kept("workflow.json").verdict, kept("workflow.json").pass], ["failed", false]);
+  const result = JSON.parse(readFileSync(path.join(caseFolder, "result.json"), "utf8"));
+  assert.deepEqual([result.status, result.detail, ended.status], ["fail", "the installed workflow missed its artefact or behaviour assertions; inspect workflow.json", 1]);
+  assert.deepEqual([result.turns, result.observed_responses], [1, 1]);
+  assert.match(readFileSync(path.join(caseFolder, "command.log"), "utf8"), /"verdict": "failed"/);
+  assert.equal(readFileSync(path.join(caseFolder, "command.log"), "utf8").includes(key), false);
 });

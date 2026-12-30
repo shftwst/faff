@@ -5,8 +5,9 @@ import path from "node:path";
 import { type AnalyseRun, describeAnalyseRunError } from "../../../application/ports/inbound/analyse-run.ts";
 import { analysisDocument } from "../../../domain/session/analysis-document.ts";
 import { Result } from "../../../kernel/result.ts";
-import { indentedJson } from "../json/indented-json.ts";
-import { type CommandOutput, EXIT_CODES } from "./score-command.ts";
+import { jsonFile } from "../../../domain/json/json-text.ts";
+import type { CommandOutput } from "./command.ts";
+import { EXIT_CODES } from "./score-command.ts";
 
 export const ANALYSE_USAGE =
   "usage: analyse <run folder> [<run folder> ...]\n" + "Prints the response and usage figures of each stored installed run, as JSON keyed by the folder's name.\n";
@@ -30,7 +31,7 @@ export class AnalyseCommand {
     const { values, errors } = Result.partition(analysed);
     return {
       exitCode: errors.length === 0 ? ANALYSE_EXIT_CODES.analysed : ANALYSE_EXIT_CODES.someNotAnalysed,
-      stdout: indentedJson(Object.fromEntries(values)),
+      stdout: jsonFile(Object.fromEntries(values)),
       stderr: errors.map((error) => `${describeAnalyseRunError(error)}\n`).join(""),
     };
   }

@@ -1,9 +1,11 @@
 // Writes a file whole: the text goes to a new file beside it, is forced to disk, and is renamed
-// over the old one. The file is readable by its owner alone, as the study's files always were.
+// over the old one, so a reader never sees half a file. The file is readable by its owner alone,
+// as a run folder is. Every record, state and report the harnesses keep is written this way.
 
-import { open, rename, rm } from "node:fs/promises";
+import { open, rename } from "node:fs/promises";
 import path from "node:path";
 import { Result } from "../../../kernel/result.ts";
+import { removeQuietly } from "./remove-quietly.ts";
 
 export const replaceFile = async (filePath: string, text: string): Promise<Result<string, unknown>> => {
   const partial = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${process.pid}.${crypto.randomUUID()}.partial`);
@@ -17,6 +19,6 @@ export const replaceFile = async (filePath: string, text: string): Promise<Resul
     }
     await rename(partial, filePath);
   });
-  if (written.isErr()) await rm(partial, { force: true });
+  if (written.isErr()) await removeQuietly(partial);
   return written.map(() => filePath);
 };

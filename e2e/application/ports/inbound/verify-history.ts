@@ -3,7 +3,7 @@
 
 import type { Result } from "../../../kernel/result.ts";
 import { type HistoryError, describeHistoryError } from "../../../domain/decision-models/history.ts";
-import { type ParseError, describeParseError } from "../../../domain/evidence/parse-error.ts";
+import { type ParseError, describeParseError } from "../../../domain/json/parse-error.ts";
 
 export interface VerifyHistoryRequest {
   /** The folder that holds history-cases.json and history-sources.json. */

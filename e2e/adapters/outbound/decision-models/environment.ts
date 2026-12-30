@@ -1,9 +1,10 @@
-// The environment variables an adapter may read. The composition root hands in the process's own;
-// a test hands in stub values, so no test reads a real credential.
+// Reading a variable from the environment an adapter was handed. The composition root hands in the
+// process's own (adapters/outbound/node/host-environment.ts); a test hands in stub values, so no
+// test reads a real credential.
 
 import { Maybe } from "../../../kernel/maybe.ts";
 
-export type Environment = Readonly<Record<string, string | undefined>>;
+export type Environment = ReadonlyMap<string, string>;
 
 /** A variable's value, when it is set to something. */
-export const variable = (environment: Environment, name: string): Maybe<string> => Maybe.fromNullable(environment[name]).filter((value) => value !== "");
+export const variable = (environment: Environment, name: string): Maybe<string> => Maybe.fromNullable(environment.get(name)).filter((value) => value !== "");

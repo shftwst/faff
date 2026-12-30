@@ -4,10 +4,10 @@
 
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { aText, anObject } from "../evidence/shapes.ts";
-import type { Document } from "../wire/document.ts";
+import { aText, anObject } from "../json/shapes.ts";
+import type { Document } from "../json/document.ts";
 import { type Hashes, digestOf } from "./hashes.ts";
-import { documentOf } from "./json-text.ts";
+import { orderedDocument } from "../json/json-text.ts";
 import { type Label, parseLabel } from "./label.ts";
 
 export const KEY_SCHEMA = 1;
@@ -34,7 +34,7 @@ export interface AnswerKey {
 
 const rowDocument = (row: KeyRow): Document => ({ id: row.caseId, group: row.group, expected: row.expected, basis: row.basis, corpus: row.corpus, split: row.split });
 
-export const keyRowsDocument = (rows: readonly KeyRow[]): Document => documentOf(rows.map((row) => [row.packetId, rowDocument(row)]));
+export const keyRowsDocument = (rows: readonly KeyRow[]): Document => orderedDocument(rows.map((row) => [row.packetId, rowDocument(row)]));
 
 /** The digest the packets file and every run file carry, so a changed key is noticed. */
 export const keyDigest = (rows: readonly KeyRow[], hashes: Hashes): string => digestOf(keyRowsDocument(rows), hashes);

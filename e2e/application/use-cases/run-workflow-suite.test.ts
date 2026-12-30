@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { ScriptedProcessRunner } from "../../adapters/outbound/memory/scripted-process-runner.ts";
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import type { SuiteOptions } from "../../domain/workflow-suite/suite-options.ts";
@@ -8,7 +9,7 @@ import type { WorkflowSuiteError, WorkflowSuiteRequest, WorkflowSuiteRun } from 
 import type { FinishedInstalledRun, InstalledRunError, InstalledRunRequest } from "../ports/outbound/installed-run-starter.ts";
 import type { Command, Exit, ProcessError } from "../ports/outbound/process.ts";
 import { RunWorkflowSuite } from "./run-workflow-suite.ts";
-import { InterruptionAfter, MemoryDisk, RecordedProgress, type ScriptedCheckout, ScriptedInstalledRuns, ScriptedProcesses, ScriptedSnapshots, SteppingClock } from "./testing/suite-doubles.ts";
+import { InterruptionAfter, MemoryDisk, RecordedProgress, type ScriptedCheckout, ScriptedInstalledRuns, ScriptedSnapshots, SteppingClock } from "./testing/suite-doubles.ts";
 
 const CATALOGUE = JSON.stringify({
   scenarios: [
@@ -56,7 +57,7 @@ interface Setup {
 const setUp = (setup: Setup = {}) => {
   const disk = new MemoryDisk({ "/catalogues/scenarios.json": setup.catalogue ?? CATALOGUE }, setup.unwritable);
   const snapshots = new ScriptedSnapshots(setup.checkout ?? CHECKOUT, disk);
-  const processes = new ScriptedProcesses(setup.processes ?? allPass);
+  const processes = new ScriptedProcessRunner(setup.processes ?? allPass);
   const installedRuns = new ScriptedInstalledRuns(setup.installedRuns ?? (() => Result.ok({ receipts: RECEIPTS, log: "driver output\n" })));
   const progress = new RecordedProgress();
   const suite = new RunWorkflowSuite({
@@ -65,7 +66,7 @@ const setUp = (setup: Setup = {}) => {
     snapshots,
     processes,
     installedRuns,
-    digest: { sha256Hex: (text) => `sha256 of ${text.length} characters` },
+    digest: { sha256Hex: (text) => `sha256 of ${text.length} characters`, sha256HexOfBytes: (bytes) => `sha256 of ${bytes.length} bytes` },
     clock: new SteppingClock(Date.UTC(2026, 11, 30, 9, 0, 0), 250),
     interruption: new InterruptionAfter(setup.interruptAfter ?? Number.POSITIVE_INFINITY),
     progress,

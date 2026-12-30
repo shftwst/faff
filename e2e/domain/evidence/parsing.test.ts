@@ -2,11 +2,11 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseInstant } from "./instant.ts";
-import { JsonFields, parseDocument } from "./json.ts";
-import { describeParseError } from "./parse-error.ts";
+import { anInstant, parseInstant } from "./instant.ts";
+import { JsonFields, parseDocument } from "../json/parse.ts";
+import { describeParseError } from "../json/parse-error.ts";
 import { errorOf } from "./testing/parse-results.ts";
-import { aCount, aText, aTextList, aTextMap, anInstant, anInteger } from "./shapes.ts";
+import { aCount, aText, aTextList, aTextMap, anInteger } from "../json/shapes.ts";
 
 
 test("text that is not JSON is an error that names the source", () => {

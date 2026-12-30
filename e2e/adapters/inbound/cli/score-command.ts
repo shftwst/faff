@@ -4,13 +4,8 @@ import { type ScoreRun, type ScoreRunRequest, describeScoreRunError } from "../.
 import { MODES, parseMode } from "../../../domain/scenario/mode.ts";
 import type { Verdict } from "../../../domain/scoring/check.ts";
 import { Result } from "../../../kernel/result.ts";
+import type { CommandOutput } from "./command.ts";
 import { renderReport } from "./report.ts";
-
-export interface CommandOutput {
-  readonly exitCode: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
 
 export const EXIT_CODES = { passed: 0, failed: 1, usage: 2, unscorable: 3, runFolderUnusable: 4 } as const;
 

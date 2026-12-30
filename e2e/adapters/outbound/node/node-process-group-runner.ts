@@ -5,16 +5,12 @@
 import { spawn } from "node:child_process";
 import type { Command, Exit, ProcessError, ProcessRunner } from "../../../application/ports/outbound/process.ts";
 import { Result } from "../../../kernel/result.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
+import { collect } from "./collected-output.ts";
 
 /** How long the group has to end after SIGTERM before it is sent SIGKILL. */
 const GRACE_MS = 5000;
 const INTERRUPTION = "the operator's interruption";
-
-const collect = (stream: NodeJS.ReadableStream): { readonly text: () => string } => {
-  const chunks: Buffer[] = [];
-  stream.on("data", (chunk: Buffer) => chunks.push(chunk));
-  return { text: () => Buffer.concat(chunks).toString("utf8") };
-};
 
 export class NodeProcessGroupRunner implements ProcessRunner {
   readonly #interrupted: AbortSignal;
@@ -28,12 +24,20 @@ export class NodeProcessGroupRunner implements ProcessRunner {
     const { program } = command;
     if (this.#interrupted.aborted) return Promise.resolve(Result.err({ kind: "killed", program, signal: INTERRUPTION }));
     return new Promise((resolve) => {
-      const child = spawn(program, [...command.args], {
-        cwd: command.cwd.match({ some: (cwd) => cwd, nothing: () => process.cwd() }),
-        env: command.env.match({ some: (env) => ({ ...env }), nothing: () => process.env }),
-        stdio: ["ignore", "pipe", "pipe"],
-        detached: true,
-      });
+      // spawn throws, before it starts anything, at an argument it cannot pass on, such as one that holds a NUL.
+      const spawned = Result.attempt(() =>
+        spawn(program, [...command.args], {
+          cwd: command.cwd.match({ some: (cwd) => cwd, nothing: () => process.cwd() }),
+          env: command.env.match({ some: (env) => ({ ...env }), nothing: () => process.env }),
+          stdio: ["ignore", "pipe", "pipe"],
+          detached: true,
+        }),
+      );
+      if (spawned.isErr()) {
+        resolve(Result.err({ kind: "could-not-start", program, detail: messageOf(spawned.error) }));
+        return;
+      }
+      const child = spawned.value;
       const stdout = collect(child.stdout);
       const stderr = collect(child.stderr);
       let stoppedBy: "time limit" | "interruption" | undefined;

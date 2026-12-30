@@ -4,14 +4,15 @@
 // those import. A module of another language, or one named by a package name, is not followed.
 
 import { createHash } from "node:crypto";
-import { access, constants, readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { ArmSources, ArmSourcesError } from "../../../application/ports/outbound/arm-sources.ts";
 import type { Provider, SourceHash } from "../../../domain/decision-models/arm.ts";
 import { isModuleFile, relativeImports } from "../../../domain/decision-models/import-specifiers.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
-import { messageOf } from "../node/system-error.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
+import { isFile, programOnPath } from "../node/program-on-path.ts";
 
 export interface HarnessEntryModules {
   /** The folder the harness's module names are given from. */
@@ -22,8 +23,6 @@ export interface HarnessEntryModules {
   readonly byProvider: Readonly<Record<Provider, readonly string[]>>;
 }
 
-const isFile = async (candidate: string): Promise<boolean> => (await Result.attemptAsync(() => stat(candidate))).match({ ok: (found) => found.isFile(), err: () => false });
-
 const RESOLVED_ENDINGS = ["", ".ts", ".js", ".mjs", ".cjs", ".json"];
 
 const firstFile = async (candidates: readonly string[]): Promise<Maybe<string>> => {
@@ -31,16 +30,10 @@ const firstFile = async (candidates: readonly string[]): Promise<Maybe<string>> 
   return Maybe.nothing();
 };
 
-const isRunnable = async (candidate: string): Promise<boolean> => (await isFile(candidate)) && (await Result.attemptAsync(() => access(candidate, constants.X_OK))).isOk();
-
 /** The file the system would start for a program name: the name itself when it holds a slash, else the first runnable match on PATH. */
 const programFile = async (program: string, searchPath: string): Promise<Maybe<string>> => {
   if (program.includes("/")) return path.isAbsolute(program) && (await isFile(program)) ? Maybe.some(program) : Maybe.nothing();
-  for (const folder of searchPath.split(path.delimiter).filter((entry) => entry !== "")) {
-    const candidate = path.join(folder, program);
-    if (await isRunnable(candidate)) return Maybe.some(candidate);
-  }
-  return Maybe.nothing();
+  return programOnPath(program, searchPath);
 };
 
 interface HashedFile {

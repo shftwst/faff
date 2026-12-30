@@ -1,6 +1,7 @@
 // A moment in a run record, as seconds since the Unix epoch. Records carry ISO 8601 text with a zone.
 
 import { Maybe } from "../../kernel/maybe.ts";
+import { type Shape, aText } from "../json/shapes.ts";
 
 export type Instant = number;
 
@@ -14,3 +15,8 @@ export const parseInstant = (text: string): Maybe<Instant> =>
     const zoneSeconds = (sign === "-" ? -1 : 1) * (Number(zoneHours) * 3600 + Number(zoneMinutes) * 60);
     return utcSeconds - zoneSeconds + (fraction === "" ? 0 : Number(`0.${fraction}`));
   });
+
+export const anInstant: Shape<Instant> = {
+  expected: "an ISO 8601 time with a zone",
+  narrow: (value) => aText.narrow(value).andThen(parseInstant),
+};

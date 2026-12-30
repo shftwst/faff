@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Maybe } from "../../kernel/maybe.ts";
-import { documentValueOf } from "./json-value.ts";
+import { documentValueOf } from "../json/document-value.ts";
 import { type Counted, modelUsageOf, totalsOf, usageCoverage } from "./usage.ts";
 
 const PARENT = { input_tokens: 4, cache_creation_input_tokens: 447, cache_read_input_tokens: 12104, output_tokens: 285 };

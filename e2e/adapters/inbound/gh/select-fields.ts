@@ -1,10 +1,8 @@
 // `--json a,b` prints only the fields a and b of each object, as the real gh does. The Python forge
 // ignored the list and printed every field, which let a caller read a field it had not asked for.
 
-import type { DocumentValue } from "../../../domain/wire/document.ts";
+import { type DocumentValue, isList } from "../../../domain/json/document.ts";
 import { Nothing, Some } from "../../../kernel/maybe.ts";
-
-const isList = (value: DocumentValue): value is readonly DocumentValue[] => Array.isArray(value);
 
 /**
  * The object with only the named fields, or each object of a list so. A field the stand-in does not

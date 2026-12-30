@@ -4,7 +4,7 @@ import { type RunSuite, type WorkflowSuiteRun, describeWorkflowSuiteError } from
 import type { Scenario } from "../../../domain/workflow-suite/catalogue.ts";
 import type { CaseStatus } from "../../../domain/workflow-suite/case-outcome.ts";
 import { type CaseResult, type SuiteStatus, scenarioVerdicts, statusOf } from "../../../domain/workflow-suite/suite-report.ts";
-import type { CommandOutput } from "./score-command.ts";
+import type { CommandOutput } from "./command.ts";
 import { WORKFLOW_SUITE_USAGE, type WorkflowSuiteSettings, parseWorkflowSuiteArguments } from "./workflow-suite-arguments.ts";
 
 export const WORKFLOW_SUITE_EXIT_CODES = { passed: 0, failed: 1, incomplete: 2, notRun: 2, usage: 2 } as const;

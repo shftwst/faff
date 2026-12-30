@@ -1,10 +1,10 @@
 // One line of Claude Code's `--output-format stream-json` as a session entry. A line that is not a
 // JSON object becomes an "unreadable" entry and never an error: the lines after it are still read.
 
-import { type JsonObject, aList, aText, anObject } from "../../../domain/evidence/shapes.ts";
-import { documentValueOf } from "../../../domain/session/json-value.ts";
+import { type JsonObject, aList, aText, anObject } from "../../../domain/json/shapes.ts";
+import { documentValueOf } from "../../../domain/json/document-value.ts";
 import { type AssistantResponse, KEPT_INPUTS, type SessionEntry, type SessionResult, type StopDecision, type StopHookEvent, type ToolCall } from "../../../domain/session/session-entry.ts";
-import type { Document } from "../../../domain/wire/document.ts";
+import type { Document } from "../../../domain/json/document.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 

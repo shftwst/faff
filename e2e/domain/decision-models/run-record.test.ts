@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Maybe } from "../../kernel/maybe.ts";
 import type { ArmIdentity } from "./arm.ts";
-import { FILE, jsonText } from "./json-text.ts";
+import { FILE, jsonText } from "../json/json-text.ts";
 import { decisionFor, newRunRecord, nextStepFor, parseRunRecord, runRecordDocument, withAttemptStarted, withDecision, withFailure } from "./run-record.ts";
 import { decision, errorOf, valueOf } from "./testing/samples.ts";
 

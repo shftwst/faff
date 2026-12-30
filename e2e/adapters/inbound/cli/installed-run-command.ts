@@ -2,7 +2,8 @@
 // short account of the run as JSON, out.
 
 import path from "node:path";
-import { type FakePrograms, type InstalledRunOutcome, type RunInstalledScenario, type RunInstalledScenarioError, type RunInstalledScenarioRequest, describeRunInstalledScenarioError } from "../../../application/ports/inbound/run-installed-scenario.ts";
+import type { FakePrograms } from "../../../application/ports/inbound/build-fixture.ts";
+import { type InstalledRunOutcome, type RunInstalledScenario, type RunInstalledScenarioError, type RunInstalledScenarioRequest, describeRunInstalledScenarioError } from "../../../application/ports/inbound/run-installed-scenario.ts";
 import type { Clock } from "../../../application/ports/outbound/clock.ts";
 import { flagValue, hasFlag } from "../../../domain/command-line/flags.ts";
 import { describeReviewSettingsError, reviewSettings } from "../../../domain/installed-run/review-settings.ts";
@@ -11,8 +12,9 @@ import { MODES, parseMode } from "../../../domain/scenario/mode.ts";
 import type { Verdict } from "../../../domain/scoring/check.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
-import { indentedJson } from "../json/indented-json.ts";
-import { type CommandOutput, EXIT_CODES } from "./score-command.ts";
+import { jsonFile } from "../../../domain/json/json-text.ts";
+import type { CommandOutput } from "./command.ts";
+import { EXIT_CODES } from "./score-command.ts";
 
 const FLAGS_WITH_A_VALUE = ["--snapshot", "--ref", "--output", "--model", "--review-model", "--judge-model"];
 const SWITCHES = ["--run-metrics", "--guarded-run"];
@@ -57,7 +59,7 @@ const strayArgument = (args: readonly string[]): Maybe<string> => {
 };
 
 const report = (outcome: InstalledRunOutcome): string =>
-  indentedJson({
+  jsonFile({
     run_folder: outcome.runFolder,
     revision: outcome.revision,
     verdict: outcome.verdict,

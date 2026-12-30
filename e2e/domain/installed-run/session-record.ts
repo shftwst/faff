@@ -4,7 +4,7 @@
 import { Maybe } from "../../kernel/maybe.ts";
 import { type ObservedEntry, type SessionResult, type ToolCall, responsesIn } from "../session/session-entry.ts";
 import { modelUsageDocument, modelUsageOf } from "../session/usage.ts";
-import type { Document, DocumentValue } from "../wire/document.ts";
+import type { Document, DocumentValue } from "../json/document.ts";
 import { redactDocument, redactText } from "./secret-scrub.ts";
 
 /** The inputs of a tool call that session.json keeps. */

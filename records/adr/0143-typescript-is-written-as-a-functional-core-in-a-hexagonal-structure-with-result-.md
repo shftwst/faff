@@ -28,7 +28,7 @@ New TypeScript follows these rules. They apply to `e2e/` now. Each other area ad
 
    | Layer | Holds | May import |
    |---|---|---|
-   | `kernel/` | `Result`, `Maybe`, `Defect` | nothing |
+   | `kernel/` | `Result`, `Maybe`, `Defect`, and the small helpers that turn a thrown value into an error value | nothing |
    | `domain/` | types and pure rules | `kernel/` |
    | `application/ports/inbound/` | what the application offers: one interface per use case | `kernel/`, `domain/` |
    | `application/ports/outbound/` | what the application needs: processes, files, clock, external services | `kernel/`, `domain/` |

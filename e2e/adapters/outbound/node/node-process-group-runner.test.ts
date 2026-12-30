@@ -52,3 +52,8 @@ test("an interruption stops what is running, and nothing more is started after i
   await sleep(1000);
   assert.equal(existsSync(marker), false);
 });
+
+test("a command Node refuses to start, such as one with a NUL in an argument, is could-not-start and not an exception", async () => {
+  const ran = await new NodeProcessGroupRunner(new AbortController().signal).run({ ...node("0"), args: ["-e", "0", "an argument with a \0 in it"] });
+  assert.deepEqual(ran.match({ ok: () => "started", err: (error) => error.kind }), "could-not-start");
+});

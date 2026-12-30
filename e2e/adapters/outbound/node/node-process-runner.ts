@@ -3,12 +3,8 @@
 import { spawn } from "node:child_process";
 import type { Command, Exit, ProcessError, ProcessRunner } from "../../../application/ports/outbound/process.ts";
 import { Result } from "../../../kernel/result.ts";
-
-const collect = (stream: NodeJS.ReadableStream): { readonly text: () => string } => {
-  const chunks: Buffer[] = [];
-  stream.on("data", (chunk: Buffer) => chunks.push(chunk));
-  return { text: () => Buffer.concat(chunks).toString("utf8") };
-};
+import { messageOf } from "../../../kernel/thrown.ts";
+import { collect } from "./collected-output.ts";
 
 export class NodeProcessRunner implements ProcessRunner {
   constructor() {
@@ -18,11 +14,19 @@ export class NodeProcessRunner implements ProcessRunner {
   run(command: Command): Promise<Result<Exit, ProcessError>> {
     const { program } = command;
     return new Promise((resolve) => {
-      const child = spawn(program, [...command.args], {
-        cwd: command.cwd.match({ some: (cwd) => cwd, nothing: () => process.cwd() }),
-        env: command.env.match({ some: (env) => ({ ...env }), nothing: () => process.env }),
-        stdio: ["pipe", "pipe", "pipe"],
-      });
+      // spawn throws, before it starts anything, at an argument it cannot pass on, such as one that holds a NUL.
+      const spawned = Result.attempt(() =>
+        spawn(program, [...command.args], {
+          cwd: command.cwd.match({ some: (cwd) => cwd, nothing: () => process.cwd() }),
+          env: command.env.match({ some: (env) => ({ ...env }), nothing: () => process.env }),
+          stdio: ["pipe", "pipe", "pipe"],
+        }),
+      );
+      if (spawned.isErr()) {
+        resolve(Result.err({ kind: "could-not-start", program, detail: messageOf(spawned.error) }));
+        return;
+      }
+      const child = spawned.value;
       const stdout = collect(child.stdout);
       const stderr = collect(child.stderr);
       let timedOut = false;

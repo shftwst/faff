@@ -4,9 +4,9 @@
 import { unreachable } from "../../kernel/defect.ts";
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { type JsonObject, anObject } from "../evidence/shapes.ts";
-import type { Document } from "../wire/document.ts";
-import { documentOf } from "./json-text.ts";
+import { type JsonObject, anObject } from "../json/shapes.ts";
+import type { Document } from "../json/document.ts";
+import { orderedDocument } from "../json/json-text.ts";
 import { type Label, LABELS, parseLabel } from "./label.ts";
 
 /** A counter in the provider's own units, such as input_tokens or cost_usd. */
@@ -123,7 +123,7 @@ export const parseDecision = (json: unknown, model: string): Result<Decision, De
         }),
     );
 
-export const usageDocument = (usage: readonly UsageCounter[]): Document => documentOf(usage.map((counter) => [counter.name, counter.value]));
+export const usageDocument = (usage: readonly UsageCounter[]): Document => orderedDocument(usage.map((counter) => [counter.name, counter.value]));
 
 /** The answer as a run file holds it and as an adapter program prints it. */
 export const decisionDocument = (decision: Decision): Document => ({
@@ -132,7 +132,7 @@ export const decisionDocument = (decision: Decision): Document => ({
   confidence: decision.confidence,
   usage: usageDocument(decision.usage),
   ...decision.probabilities.match({
-    some: (probabilities) => ({ probabilities: documentOf(probabilities.map((entry) => [entry.label, entry.probability])) }),
+    some: (probabilities) => ({ probabilities: orderedDocument(probabilities.map((entry) => [entry.label, entry.probability])) }),
     nothing: () => ({}),
   }),
 });

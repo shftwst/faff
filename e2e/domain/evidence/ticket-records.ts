@@ -2,9 +2,9 @@
 
 import type { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { type JsonFields, parseDocument } from "./json.ts";
-import type { ParseError } from "./parse-error.ts";
-import { aBoolean, aList, aText, anInteger } from "./shapes.ts";
+import { type JsonFields, parseDocument } from "../json/parse.ts";
+import type { ParseError } from "../json/parse-error.ts";
+import { aBoolean, aList, aText, anInteger } from "../json/shapes.ts";
 
 /** merge-record.json: what faff's merge step recorded when it merged the ticket's pull request. */
 export interface MergeRecord {

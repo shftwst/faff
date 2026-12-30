@@ -3,7 +3,7 @@
 
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { type JsonObject, aList, aText, anObject } from "../evidence/shapes.ts";
+import { type JsonObject, aList, aText, anObject } from "../json/shapes.ts";
 import { type Label, parseLabel } from "./label.ts";
 
 export interface EvidenceEntry {

@@ -3,9 +3,10 @@
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import type { Instant } from "../evidence/instant.ts";
-import { type JsonFields, parseDocument } from "../evidence/json.ts";
-import type { ParseError } from "../evidence/parse-error.ts";
-import { type Shape, aBoolean, aText, aTextList, anInstant, anObject } from "../evidence/shapes.ts";
+import { type JsonFields, parseDocument } from "../json/parse.ts";
+import type { ParseError } from "../json/parse-error.ts";
+import { anInstant } from "../evidence/instant.ts";
+import { type Shape, aBoolean, aText, aTextList, anObject } from "../json/shapes.ts";
 import type { TimelineCall, VerifiedBuild } from "./timeline.ts";
 
 export interface RecordedRow {

@@ -10,7 +10,7 @@ import { type ProcessRunner, describeProcessError } from "../../../application/p
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import { filesUnder } from "./folder-tree.ts";
-import { messageOf } from "./system-error.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 
 const GIT_TIME_LIMIT_MS = 600_000;
 

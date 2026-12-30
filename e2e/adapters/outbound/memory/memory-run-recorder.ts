@@ -3,10 +3,10 @@
 
 import type { RecordError, RunRecorder } from "../../../application/ports/outbound/run-recorder.ts";
 import type { RunFile } from "../../../application/ports/outbound/run-store.ts";
-import type { Document } from "../../../domain/wire/document.ts";
+import type { Document } from "../../../domain/json/document.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
-import { jsonLine, jsonText } from "../node/json-text.ts";
+import { jsonFile, jsonLine } from "../../../domain/json/json-text.ts";
 
 export class MemoryRunRecorder implements RunRecorder {
   readonly #root: string;
@@ -40,7 +40,7 @@ export class MemoryRunRecorder implements RunRecorder {
   }
 
   async save(file: RunFile, document: Document): Promise<Result<RunFile, RecordError>> {
-    return this.#write(file, () => jsonText(document));
+    return this.#write(file, () => jsonFile(document));
   }
 
   async begin(file: RunFile): Promise<Result<RunFile, RecordError>> {

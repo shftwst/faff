@@ -7,7 +7,7 @@ import path from "node:path";
 import { type TestContext, test } from "node:test";
 import type { InstalledRunRequest } from "../../../application/ports/outbound/installed-run-starter.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
-import { CommandInstalledRunStarter, type InstalledRunCommand, PYTHON_WAVE_DRIVER } from "./command-installed-run-starter.ts";
+import { CommandInstalledRunStarter, INSTALLED_RUN_DRIVER, type InstalledRunCommand, PYTHON_WAVE_DRIVER, driverNamed } from "./command-installed-run-starter.ts";
 import { NodeProcessRunner } from "./node-process-runner.ts";
 
 // Writes what it was given, then the receipts named in RECEIPTS, into the artefacts folder.
@@ -80,11 +80,28 @@ test("a receipt that is there and cannot be read is an error, not a missing rece
   assert.equal(ended.match({ ok: () => "", err: (error) => `${error.kind} ${error.kind === "receipts-unreadable" ? error.path : ""}` }), "receipts-unreadable score.json");
 });
 
-test("the default command is the Python driver in the harness snapshot, and it needs the agent harness", () => {
+test("the default command is the driver in the harness snapshot, with the flags its command reads, and it needs the agent harness and jq", () => {
+  assert.deepEqual(INSTALLED_RUN_DRIVER, {
+    program: "node",
+    args: ["{harness}/e2e/run.ts", "installed-run", "{mode}", "--snapshot", "{snapshot}", "--ref", "HEAD", "--model", "{model}", "--output", "{artefacts}"],
+    workingFolder: "{harness}",
+    needs: ["claude", "jq"],
+  });
+});
+
+test("the Python driver in the harness snapshot can still be chosen", () => {
   assert.deepEqual(PYTHON_WAVE_DRIVER, {
     program: "python3",
     args: ["{harness}/test/beep-boop-e2e/waves.py", "{mode}", "--snapshot", "{snapshot}", "--ref", "HEAD", "--model", "{model}", "--output", "{artefacts}"],
     workingFolder: "{harness}",
     needs: ["claude"],
   });
+});
+
+test("a driver is chosen by name, the default when none is named, and an unknown name is refused", () => {
+  const chosen = (name: Maybe<string>): unknown => driverNamed(name).match<unknown>({ ok: (driver) => driver, err: (reason) => reason });
+  assert.equal(chosen(Maybe.nothing()), INSTALLED_RUN_DRIVER);
+  assert.equal(chosen(Maybe.some("typescript")), INSTALLED_RUN_DRIVER);
+  assert.equal(chosen(Maybe.some("python")), PYTHON_WAVE_DRIVER);
+  assert.equal(chosen(Maybe.some("ruby")), 'no installed-run driver is called "ruby"; choose one of typescript, python');
 });

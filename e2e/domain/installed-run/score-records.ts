@@ -3,7 +3,7 @@
 // reads new ones too, and adds the verdict, which tells a failed run from one that could not be scored.
 
 import type { CheckResult, Outcome, Score } from "../scoring/check.ts";
-import type { Document, DocumentValue } from "../wire/document.ts";
+import type { Document, DocumentValue } from "../json/document.ts";
 
 const hasPassed = (result: CheckResult): boolean => result.outcome.kind === "passed";
 

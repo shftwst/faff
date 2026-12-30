@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { decisionDocument } from "../decision.ts";
-import { COMPACT, jsonText } from "../json-text.ts";
+import { COMPACT, jsonText } from "../../json/json-text.ts";
 import { parsePacket } from "../packet.ts";
 import { publicQuestion, questionDocument } from "../question.ts";
 import { errorOf, valueOf } from "../testing/samples.ts";

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { Maybe } from "../../kernel/maybe.ts";
 import { decisionDocument, parseDecision, withCounter } from "./decision.ts";
 import { STDERR_EXCERPT_LIMIT, describeDecisionFailure, stderrExcerpt } from "./decision-failure.ts";
-import { COMPACT, jsonText } from "./json-text.ts";
+import { COMPACT, jsonText } from "../json/json-text.ts";
 import { decision, distribution, errorOf, valueOf } from "./testing/samples.ts";
 
 const ANSWER = { model: "model-1", label: "supported", confidence: 0.8, usage: { requests: 1, cost_usd: 0.25 }, probabilities: { supported: 0.8, insufficient: 0.05, contradicted: 0.15 } };

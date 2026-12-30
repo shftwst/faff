@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Maybe } from "../../kernel/maybe.ts";
-import { documentValueOf } from "../session/json-value.ts";
+import { documentValueOf } from "../json/document-value.ts";
 import type { ObservedEntry, SessionEntry } from "../session/session-entry.ts";
 import { assistantResponse, toolCall } from "../session/testing/sessions.ts";
 import { sessionDocument } from "./session-record.ts";

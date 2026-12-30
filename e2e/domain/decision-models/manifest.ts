@@ -3,10 +3,10 @@
 
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { aText, anObject } from "../evidence/shapes.ts";
-import type { Document } from "../wire/document.ts";
+import { aText, anObject } from "../json/shapes.ts";
+import type { Document } from "../json/document.ts";
 import { type Hashes, digestOf } from "./hashes.ts";
-import { documentOf } from "./json-text.ts";
+import { orderedDocument } from "../json/json-text.ts";
 import { type IdentifiedPacket, hasOnlyPublicFields, packetDocument, packetId, parsePacket } from "./packet.ts";
 
 export const MANIFEST_SCHEMA = 1;
@@ -20,7 +20,7 @@ export interface PacketManifest {
 export const manifestDocument = (manifest: PacketManifest): Document => ({
   schema: MANIFEST_SCHEMA,
   key_digest: manifest.keyDigest,
-  packets: documentOf(manifest.packets.map(({ id, packet }) => [id, packetDocument(packet)])),
+  packets: orderedDocument(manifest.packets.map(({ id, packet }) => [id, packetDocument(packet)])),
 });
 
 /** The identity of a study's packets: the digest of the whole packets file. Run files and the answer key name it. */

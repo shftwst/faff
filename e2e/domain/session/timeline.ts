@@ -4,8 +4,8 @@
 
 import { Maybe } from "../../kernel/maybe.ts";
 import type { Timestamp } from "../time/timestamp.ts";
-import type { Document } from "../wire/document.ts";
-import { searchableText } from "./json-value.ts";
+import type { Document } from "../json/document.ts";
+import { searchableText } from "../json/document-value.ts";
 import type { AssistantResponse, ToolCall } from "./session-entry.ts";
 import { type ToolVocabulary, isNamed } from "./tool-vocabulary.ts";
 

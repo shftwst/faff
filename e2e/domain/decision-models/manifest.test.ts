@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { answerKeyDocument, parseAnswerKey } from "./answer-key.ts";
-import { FILE, jsonText } from "./json-text.ts";
+import { FILE, jsonText } from "../json/json-text.ts";
 import { manifestDocument, parseManifest } from "./manifest.ts";
 import { prepareStudy } from "./prepare.ts";
 import { HASHES, errorOf, reviewCase, valueOf } from "./testing/samples.ts";

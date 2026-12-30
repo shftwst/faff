@@ -3,7 +3,7 @@
 
 import { unreachable } from "../../../kernel/defect.ts";
 import type { Result } from "../../../kernel/result.ts";
-import { type ParseError, describeParseError } from "../../../domain/evidence/parse-error.ts";
+import { type ParseError, describeParseError } from "../../../domain/json/parse-error.ts";
 import type { RunFile } from "./run-store.ts";
 
 export type StateStoreError =

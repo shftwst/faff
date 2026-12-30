@@ -3,7 +3,7 @@
 
 import { unreachable } from "../../../kernel/defect.ts";
 import type { Result } from "../../../kernel/result.ts";
-import type { Document } from "../../../domain/wire/document.ts";
+import type { Document } from "../../../domain/json/document.ts";
 import type { RunFile } from "./run-store.ts";
 
 export type WorkspaceError =

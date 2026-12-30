@@ -7,7 +7,7 @@ import type { CallerWorkspace, WorkspaceError } from "../../../application/ports
 import type { ProcessRunner } from "../../../application/ports/outbound/process.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
-import { messageOf } from "./system-error.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 
 const TIMEOUT_MS = 30_000;
 

@@ -9,7 +9,7 @@ import type { RunFile } from "../../../application/ports/outbound/run-store.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import { pathOf } from "./run-file-path.ts";
-import { messageOf } from "./system-error.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 
 export interface SnapshotTimeLimits {
   readonly queryMs: number;

@@ -4,8 +4,9 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { StudyFile, StudyFileError, StudyFiles } from "../../../application/ports/outbound/study-files.ts";
 import { Result } from "../../../kernel/result.ts";
-import { codeOf, messageOf } from "../node/system-error.ts";
-import { replaceFile } from "./replace-file.ts";
+import { codeOf } from "../node/system-error.ts";
+import { replaceFile } from "../node/replace-file.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 
 export class NodeStudyFiles implements StudyFiles {
   constructor() {

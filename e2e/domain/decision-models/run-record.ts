@@ -4,11 +4,11 @@
 
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { aList, aText, anInteger, anObject } from "../evidence/shapes.ts";
-import type { Document } from "../wire/document.ts";
+import { aList, aText, anInteger, anObject } from "../json/shapes.ts";
+import type { Document } from "../json/document.ts";
 import { type ArmIdentity, armDocument, parseArm } from "./arm.ts";
 import { type Decision, type DecisionError, decisionDocument, describeDecisionError, parseDecision } from "./decision.ts";
-import { documentOf } from "./json-text.ts";
+import { orderedDocument } from "../json/json-text.ts";
 
 export const ATTEMPT_STATUSES = ["started", "ok", "failed"] as const;
 export type AttemptStatus = (typeof ATTEMPT_STATUSES)[number];
@@ -77,7 +77,7 @@ const attemptDocument = (attempt: Attempt): Document => ({
 
 export const runRecordDocument = (record: RunRecord): Document => ({
   arm: armDocument(record.arm),
-  results: documentOf(record.results.map((result) => [result.packetId, decisionDocument(result.decision)])),
+  results: orderedDocument(record.results.map((result) => [result.packetId, decisionDocument(result.decision)])),
   attempts: record.attempts.map(attemptDocument),
 });
 

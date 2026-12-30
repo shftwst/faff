@@ -7,6 +7,7 @@ import { PROFILES, parseProfile } from "../../../domain/workflow-suite/profile.t
 import { DEFAULT_MODEL, DEFAULT_REVISION, DEFAULT_TIMEOUT_SECONDS } from "../../../domain/workflow-suite/suite-options.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 
 export const WORKFLOW_SUITE_USAGE =
   `usage: workflow-suite [--profile {${PROFILES.join(",")}}] [--scenario ID]... [--ref REVISION] [--baseline REVISION]\n` +
@@ -58,7 +59,7 @@ const wholeNumber = (flag: string, text: string): Result<number, string> =>
 
 export const parseWorkflowSuiteArguments = (args: readonly string[], settings: WorkflowSuiteSettings): Result<WorkflowSuiteArguments, string> =>
   Result.attempt(() => parseArgs({ args: [...args], allowPositionals: false, options: OPTIONS }).values)
-    .mapErr((thrown) => (thrown instanceof Error ? thrown.message : String(thrown)))
+    .mapErr(messageOf)
     .andThen((values) =>
       Result.struct({
         profile: parseProfile(values.profile).toResult(() => `--profile takes one of ${PROFILES.join(", ")}, not "${values.profile}"`),

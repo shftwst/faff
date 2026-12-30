@@ -5,7 +5,7 @@ import { parseAnswerKey } from "../../domain/decision-models/answer-key.ts";
 import { type Comparison, compareArms } from "../../domain/decision-models/comparison.ts";
 import type { Hashes } from "../../domain/decision-models/hashes.ts";
 import { parseRunRecord } from "../../domain/decision-models/run-record.ts";
-import { parseJson } from "../../domain/evidence/json.ts";
+import { parseJson } from "../../domain/json/parse.ts";
 import type { CompareArms, CompareArmsError, CompareArmsRequest } from "../ports/inbound/compare-arms.ts";
 import { type StudyFiles, describeStudyFileError } from "../ports/outbound/study-files.ts";
 

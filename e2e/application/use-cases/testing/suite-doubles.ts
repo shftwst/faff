@@ -1,13 +1,12 @@
 // Test support for the workflow suite: every outbound port held in memory, so a whole run can be
 // played without a disk, a process or git.
 
-import { jsonText } from "../../../adapters/outbound/node/json-text.ts";
-import type { Document } from "../../../domain/wire/document.ts";
+import { jsonFile } from "../../../domain/json/json-text.ts";
+import type { Document } from "../../../domain/json/document.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import type { FinishedInstalledRun, InstalledRunError, InstalledRunRequest, InstalledRunStarter } from "../../ports/outbound/installed-run-starter.ts";
 import type { Interruption } from "../../ports/outbound/interruption.ts";
-import type { Command, Exit, ProcessError, ProcessRunner } from "../../ports/outbound/process.ts";
 import type { Progress } from "../../ports/outbound/progress.ts";
 import type { RevisionSnapshots, SnapshotError } from "../../ports/outbound/revision-snapshots.ts";
 import type { FolderEntry, RunFile, RunStore, StoreError } from "../../ports/outbound/run-store.ts";
@@ -63,7 +62,7 @@ export class MemoryDisk implements RunStore, SuiteWorkspace {
   }
 
   writeJson(file: RunFile, document: Document): Promise<Result<RunFile, WorkspaceError>> {
-    return this.writeText(file, jsonText(document));
+    return this.writeText(file, jsonFile(document));
   }
 
   async copyFolder(from: RunFile, to: RunFile): Promise<Result<RunFile, WorkspaceError>> {
@@ -124,20 +123,6 @@ export class ScriptedSnapshots implements RevisionSnapshots {
 
   #answer<T>(value: T): Result<T, SnapshotError> {
     return this.#checkout.failure.match({ some: (error) => Result.err(error), nothing: () => Result.ok(value) });
-  }
-}
-
-export class ScriptedProcesses implements ProcessRunner {
-  readonly started: Command[] = [];
-  readonly #answer: (command: Command) => Result<Exit, ProcessError>;
-
-  constructor(answer: (command: Command) => Result<Exit, ProcessError>) {
-    this.#answer = answer;
-  }
-
-  async run(command: Command): Promise<Result<Exit, ProcessError>> {
-    this.started.push(command);
-    return this.#answer(command);
   }
 }
 

@@ -2,8 +2,8 @@
 // input, naming the protocol, the model and the packet, and one decision on its standard output.
 
 import { Result } from "../../../kernel/result.ts";
-import { aText, anObject } from "../../evidence/shapes.ts";
-import { WIRE, jsonText } from "../json-text.ts";
+import { aText, anObject } from "../../json/shapes.ts";
+import { WIRE, jsonText } from "../../json/json-text.ts";
 import { type Packet, packetDocument, parsePacket } from "../packet.ts";
 
 export const EXTERNAL_PROTOCOL = 1;

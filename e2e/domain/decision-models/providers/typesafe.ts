@@ -2,7 +2,7 @@
 
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
-import { anObject } from "../../evidence/shapes.ts";
+import { anObject } from "../../json/shapes.ts";
 import { type Decision, inUnitInterval, probabilityOf } from "../decision.ts";
 import { tokenCounts } from "./token-counts.ts";
 import { verdictOf, verdictProbabilities } from "./typed-decision.ts";

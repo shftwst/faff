@@ -4,7 +4,7 @@
 import { unreachable } from "../../kernel/defect.ts";
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { aList, aText, anInteger, anObject } from "../evidence/shapes.ts";
+import { aList, aText, anInteger, anObject } from "../json/shapes.ts";
 
 /** Where one piece of evidence was taken from: lines `first` to `last`, counted from 1, of the file stored as `blob`. */
 export interface SourceExcerpt {

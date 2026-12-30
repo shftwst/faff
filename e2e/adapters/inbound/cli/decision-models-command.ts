@@ -7,12 +7,12 @@ import { describeCompareArmsError } from "../../../application/ports/inbound/com
 import { type PreparePackets, describePreparePacketsError } from "../../../application/ports/inbound/prepare-packets.ts";
 import { type RunArm, describeRunArmError } from "../../../application/ports/inbound/run-arm.ts";
 import { type VerifyHistory, describeVerifyHistoryError } from "../../../application/ports/inbound/verify-history.ts";
-import { PRINTED, jsonText } from "../../../domain/decision-models/json-text.ts";
-import type { DocumentValue } from "../../../domain/wire/document.ts";
+import { PRINTED, jsonText } from "../../../domain/json/json-text.ts";
+import type { DocumentValue } from "../../../domain/json/document.ts";
 import type { Result } from "../../../kernel/result.ts";
 import { comparisonDocument } from "./comparison-report.ts";
 import { compareArguments, prepareArguments, runArguments, verifyHistoryArguments } from "./decision-models-arguments.ts";
-import type { CommandOutput } from "./score-command.ts";
+import type { CommandOutput } from "./command.ts";
 
 export const DECISION_MODELS_EXIT_CODES = { done: 0, failed: 1, usage: 2 } as const;
 

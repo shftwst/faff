@@ -5,9 +5,9 @@
 import { armDocument } from "../../../domain/decision-models/arm.ts";
 import type { Comparison, Panel, SplitReport, Usage } from "../../../domain/decision-models/comparison.ts";
 import { type UsageCounter, usageDocument } from "../../../domain/decision-models/decision.ts";
-import { documentOf } from "../../../domain/decision-models/json-text.ts";
+import { orderedDocument } from "../../../domain/json/json-text.ts";
 import type { Routing, Summary } from "../../../domain/decision-models/statistics.ts";
-import type { Document } from "../../../domain/wire/document.ts";
+import type { Document } from "../../../domain/json/document.ts";
 
 const summaryDocument = (summary: Summary): Document => ({
   cases: summary.cases,
@@ -41,11 +41,11 @@ const routingDocument = (routing: Routing): Document => ({
 const panelDocument = (panel: Panel): Document => ({
   a: summaryDocument(panel.a),
   b: summaryDocument(panel.b),
-  paired_correctness: documentOf(panel.pairedCorrectness.map((count) => [count.outcome, count.cases])),
+  paired_correctness: orderedDocument(panel.pairedCorrectness.map((count) => [count.outcome, count.cases])),
 });
 
 const splitDocument = (report: SplitReport): Document => ({
-  panels: documentOf(report.panels.map((panel) => [panel.name, panelDocument(panel)])),
+  panels: orderedDocument(report.panels.map((panel) => [panel.name, panelDocument(panel)])),
   usage_a: usageReport(report.usageA),
   usage_b: usageReport(report.usageB),
   disagreement_ids: report.disagreementIds,
@@ -57,5 +57,5 @@ export const comparisonDocument = (comparison: Comparison): Document => ({
   a: armDocument(comparison.a),
   b: armDocument(comparison.b),
   threshold: comparison.threshold,
-  splits: documentOf(comparison.splits.map((report) => [report.split, splitDocument(report)])),
+  splits: orderedDocument(comparison.splits.map((report) => [report.split, splitDocument(report)])),
 });

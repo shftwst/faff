@@ -4,7 +4,8 @@ import { readFile, readdir } from "node:fs/promises";
 import type { FolderEntry, RunFile, RunStore, StoreError } from "../../../application/ports/outbound/run-store.ts";
 import { Result } from "../../../kernel/result.ts";
 import { pathOf } from "./run-file-path.ts";
-import { codeOf, messageOf } from "./system-error.ts";
+import { codeOf } from "./system-error.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 
 const ABSENT: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR"]);
 

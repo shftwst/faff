@@ -3,12 +3,13 @@
 
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { parseJson } from "../evidence/json.ts";
-import { describeParseError } from "../evidence/parse-error.ts";
-import { type JsonObject, type Shape, aText, anInteger, anObject } from "../evidence/shapes.ts";
+import { documentOf } from "../json/document-value.ts";
+import { parseJson } from "../json/parse.ts";
+import { describeParseError } from "../json/parse-error.ts";
+import { type JsonObject, type Shape, aText, aTextList, anInteger, anObject } from "../json/shapes.ts";
+import type { Verdict } from "../scoring/check.ts";
 import type { CaseOutcome, CaseStatus, InstalledFigures } from "./case-outcome.ts";
 import { incomplete } from "./case-outcome.ts";
-import { documentOf } from "./json-document.ts";
 
 /** What a finished installed run left behind. A receipt that was not written is Nothing. */
 export interface InstalledReceipts {
@@ -32,6 +33,23 @@ const isSet = (value: unknown): boolean => {
   return anObject.narrow(value).match({ some: (object) => Object.keys(object).length > 0, nothing: () => Boolean(value) });
 };
 
+const VERDICTS: readonly Verdict[] = ["passed", "failed", "unscorable"];
+
+/**
+ * The scorer's verdict, which tells a run that failed from one that could not be scored. A driver
+ * from before the verdict was written left only `pass`, and then this is Nothing.
+ */
+const scorerVerdict = (workflow: JsonObject): Result<Maybe<Verdict>, string> =>
+  Maybe.fromNullable(workflow["verdict"]).match({
+    nothing: () => Result.ok(Maybe.nothing()),
+    some: (written) => Maybe.fromNullable(VERDICTS.find((verdict) => verdict === written)).map((verdict) => Maybe.some(verdict)).toResult(() => `workflow.json: verdict is not one of ${VERDICTS.join(", ")}`),
+  });
+
+const couldNotScore = (workflow: JsonObject): string => {
+  const gates = aTextList.narrow(workflow["could_not_score"]).unwrapOr([]);
+  return gates.length === 0 ? "the run" : gates.join(", ");
+};
+
 const policyVerdict = (receipts: InstalledReceipts): { readonly status: CaseStatus; readonly detail: string } => {
   const read = Result.struct({
     invocation: required("invocation.json", receipts.invocation),
@@ -40,6 +58,9 @@ const policyVerdict = (receipts: InstalledReceipts): { readonly status: CaseStat
   });
   if (read.isErr()) return { status: "incomplete", detail: `the installed run's receipts cannot be read: ${read.error}` };
   const { invocation, workflow, score } = read.value;
+  if (isSet(invocation["kept_files_unsafe"])) {
+    return { status: "incomplete", detail: "the driver found the artefacts folder unsafe to keep; read invocation.json for the reason, then delete the folder" };
+  }
   if (invocation["installed"] !== true || invocation["terminal"] !== true || isSet(invocation["error"]) || invocation["returncode"] !== 0) {
     return { status: "incomplete", detail: "installation, provider or process did not complete; inspect invocation.json" };
   }
@@ -49,6 +70,15 @@ const policyVerdict = (receipts: InstalledReceipts): { readonly status: CaseStat
   }
   if (anObject.narrow(score["assertions"]).filter((assertions) => Object.keys(assertions).length > 0).isNothing()) {
     return { status: "incomplete", detail: "score.json holds no assertions" };
+  }
+  const verdict = scorerVerdict(workflow);
+  if (verdict.isErr()) return { status: "incomplete", detail: verdict.error };
+  const scored = verdict.value.unwrapOr(workflow["pass"] === true ? "passed" : "failed");
+  if (scored === "unscorable") {
+    return { status: "incomplete", detail: `the installed run's scorer could not score ${couldNotScore(workflow)}: the evidence was missing or malformed; inspect score.json` };
+  }
+  if ((scored === "passed") !== (workflow["pass"] === true)) {
+    return { status: "incomplete", detail: `workflow.json contradicts itself: verdict is ${scored} and pass is ${scored === "passed" ? "not true" : "true"}` };
   }
   if (workflow["pass"] !== true || checks.value.some((value) => value !== true) || receipts.exitCode !== 0) {
     return { status: "fail", detail: "the installed workflow missed its artefact or behaviour assertions; inspect workflow.json" };

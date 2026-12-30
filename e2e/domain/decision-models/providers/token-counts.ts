@@ -2,7 +2,7 @@
 // output must be there; the two cache counters are kept when given.
 
 import { Result } from "../../../kernel/result.ts";
-import { anObject } from "../../evidence/shapes.ts";
+import { anObject } from "../../json/shapes.ts";
 import type { UsageCounter } from "../decision.ts";
 import { wholeCount } from "./typed-decision.ts";
 

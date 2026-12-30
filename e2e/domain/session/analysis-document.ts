@@ -2,7 +2,7 @@
 // ones earlier analyses used, so figures from stored runs stay comparable.
 
 import type { Maybe } from "../../kernel/maybe.ts";
-import type { Document, DocumentValue } from "../wire/document.ts";
+import type { Document, DocumentValue } from "../json/document.ts";
 import type { ResponseGroups } from "./analysis.ts";
 import type { RequestMetrics } from "./request-metrics.ts";
 import type { TokenCounts, Totals, UsageCoverage } from "./usage.ts";

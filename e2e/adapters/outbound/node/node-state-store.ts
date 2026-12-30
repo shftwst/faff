@@ -5,15 +5,19 @@
 // place with a hard link, which either succeeds whole or fails. A lock whose owner is no longer
 // running is removed and taken.
 
-import { link, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { RunFile } from "../../../application/ports/outbound/run-store.ts";
 import type { Change, StateStore, StateStoreError } from "../../../application/ports/outbound/state-store.ts";
 import { Result } from "../../../kernel/result.ts";
+import { removeQuietly } from "./remove-quietly.ts";
+import { replaceFile } from "./replace-file.ts";
 import { pathOf } from "./run-file-path.ts";
+import { isRunning } from "./running-process.ts";
 import type { StateFileFormat } from "./state-file-format.ts";
-import { codeOf, messageOf } from "./system-error.ts";
+import { codeOf } from "./system-error.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 
 const RETRY_AFTER_MS = 20;
 /** Longer than any one change: a forge change can run the fixture's tests twice. */
@@ -21,11 +25,6 @@ const GIVE_UP_AFTER_MS = 10 * 60_000;
 
 /** forge.json is locked by forge.lock in the same folder. */
 const lockPathFor = (statePath: string): string => path.join(path.dirname(statePath), `${path.basename(statePath, path.extname(statePath))}.lock`);
-
-const isRunning = (processId: number): boolean => {
-  const signalled = Result.attempt(() => process.kill(processId, 0));
-  return signalled.isOk() || codeOf(signalled.error) === "EPERM";
-};
 
 /** Whether the lock's owner is still running. A lock that vanished while being read is treated as held, so the caller tries again. */
 const isHeld = async (lockPath: string): Promise<boolean> => {
@@ -60,7 +59,7 @@ export class NodeStateStore<State> implements StateStore<State> {
     try {
       return await this.#readChangeWrite(statePath, change);
     } finally {
-      await rm(lockPath, { force: true });
+      await removeQuietly(lockPath);
     }
   }
 
@@ -76,14 +75,9 @@ export class NodeStateStore<State> implements StateStore<State> {
     });
   }
 
-  /** Writes beside the file and renames over it, so a reader never sees half a state. */
   async #replace(statePath: string, text: string): Promise<Result<string, StateStoreError>> {
-    const partial = `${statePath}.partial`;
-    const replaced = await Result.attemptAsync(async () => {
-      await writeFile(partial, text);
-      await rename(partial, statePath);
-    });
-    return replaced.map(() => statePath).mapErr((thrown): StateStoreError => ({ kind: "state-unwritable", path: statePath, detail: messageOf(thrown) }));
+    const replaced = await replaceFile(statePath, text);
+    return replaced.mapErr((thrown): StateStoreError => ({ kind: "state-unwritable", path: statePath, detail: messageOf(thrown) }));
   }
 
   /** Takes the lock, waiting while a running process holds it. A state whose folder is not there has no lock to take: it is missing. */
@@ -100,10 +94,10 @@ export class NodeStateStore<State> implements StateStore<State> {
         if (codeOf(linked.error) !== "EEXIST") return Result.err(unavailable(messageOf(linked.error)));
         if (Date.now() > deadline) return Result.err(unavailable(`still held after ${GIVE_UP_AFTER_MS} ms`));
         if (await isHeld(lockPath)) await sleep(RETRY_AFTER_MS);
-        else await rm(lockPath, { force: true });
+        else await removeQuietly(lockPath);
       }
     } finally {
-      await rm(claim, { force: true });
+      await removeQuietly(claim);
     }
   }
 }

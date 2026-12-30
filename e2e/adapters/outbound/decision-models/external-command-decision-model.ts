@@ -7,7 +7,7 @@ import type { ProcessError, ProcessRunner } from "../../../application/ports/out
 import { type Decision, parseDecision } from "../../../domain/decision-models/decision.ts";
 import { type DecisionFailure, stderrExcerpt } from "../../../domain/decision-models/decision-failure.ts";
 import { envelopeText } from "../../../domain/decision-models/providers/external-protocol.ts";
-import { parseJson } from "../../../domain/evidence/json.ts";
+import { parseJson } from "../../../domain/json/parse.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import { inScratchFolder } from "./scratch-folder.ts";

@@ -3,11 +3,12 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { ACCEPTS_EVERY_COMMAND, REFUSES_TO_INSTALL, RUNS_A_SHORT_SESSION, program } from "./adapters/outbound/claude-code/testing/stand-in-claude.ts";
 
 const RUN_TS = path.join(path.dirname(fileURLToPath(import.meta.url)), "run.ts");
 const KEY = "gateway-key-that-must-not-be-kept";
@@ -15,37 +16,12 @@ const KEY = "gateway-key-that-must-not-be-kept";
 const scratch = mkdtempSync(path.join(tmpdir(), "faff-e2e-installed-"));
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
 
-const program = (folder: string, name: string, body: string): void => {
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(path.join(folder, name), `#!/bin/sh\n${body}\n`);
-  chmodSync(path.join(folder, name), 0o755);
-};
-
 // A repository that stands in for faff: its plugin holds a faff that accepts every command.
 const source = path.join(scratch, "faff");
-program(path.join(source, "plugin", "skills", "faff", "bin"), "faff", "exit 0");
+program(path.join(source, "plugin", "skills", "faff", "bin"), "faff", ACCEPTS_EVERY_COMMAND);
 const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" };
 for (const args of [["init", "--quiet", "--initial-branch=main"], ["add", "--all"], ["commit", "--quiet", "--message", "stand-in faff"]]) execFileSync("git", ["-C", source, ...args], { env: GIT_ENV });
 const REVISION = execFileSync("git", ["-C", source, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-
-const REFUSES_TO_INSTALL = 'echo "Error: marketplace not found" >&2\nexit 1';
-
-/** Installs by copying the plugin into its home, then reports a short session in which the agent quotes the gateway key. */
-const RUNS_A_SHORT_SESSION = `
-if [ "$1" = plugin ] && [ "$2" = install ]; then mkdir -p "$CLAUDE_CONFIG_DIR/plugins" && cp -R "$5/plugin" "$CLAUDE_CONFIG_DIR/plugins/faff" && echo '{}'; exit 0; fi
-if [ "$1" = plugin ]; then printf '[{"id":"faff@faff","enabled":true,"installPath":"%s"}]\\n' "$CLAUDE_CONFIG_DIR/plugins/faff"; exit 0; fi
-session=""
-while [ $# -gt 0 ]; do if [ "$1" = --session-id ]; then session="$2"; fi; shift; done
-read -r prompt
-echo "$LOCAL_API_KEY" > "$QUAL_ARM/note-from-the-agent.txt"
-printf '{"type":"assistant","message":{"id":"r1","model":"stand-in","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"echo %s for KIT-17"}}],"usage":{"input_tokens":1,"output_tokens":2}}}\\n' "$LOCAL_API_KEY"
-echo "Warning: this line is not JSON"
-if [ -n "$session" ]; then
-  for hook in a b c; do printf '{"type":"system","subtype":"hook_started","hook_event":"Stop","hook_id":"%s","session_id":"%s"}\\n' "$hook" "$session"; done
-  for hook in a b c; do printf '{"type":"system","subtype":"hook_response","hook_event":"Stop","hook_id":"%s","session_id":"%s","exit_code":0,"outcome":"success","stdout":""}\\n' "$hook" "$session"; done
-fi
-printf '{"type":"result","subtype":"success","is_error":false,"result":"%s ran with %s","num_turns":1,"usage":{"input_tokens":1},"modelUsage":{}}\\n' "$prompt" "$LOCAL_API_KEY"
-`;
 
 interface Ended {
   readonly status: number | null;

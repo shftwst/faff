@@ -1,13 +1,14 @@
-// Reading unknown JSON into typed values. A parser asks a JsonFields for each field by name and
+// Reading JSON text into typed values. A parser asks a JsonFields for each field by name and
 // shape, and gets back a Result whose error names the source and the field.
 
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import type { ParseError } from "./parse-error.ts";
 import { type JsonObject, type Shape, aList, anObject } from "./shapes.ts";
+import { messageOf } from "../../kernel/thrown.ts";
 
 export const parseJson = (source: string, text: string): Result<unknown, ParseError> =>
-  Result.attempt<unknown>(() => JSON.parse(text)).mapErr((thrown) => ({ kind: "not-json", source, detail: thrown instanceof Error ? thrown.message : String(thrown) }));
+  Result.attempt<unknown>(() => JSON.parse(text)).mapErr((thrown) => ({ kind: "not-json", source, detail: messageOf(thrown) }));
 
 export type FieldsParser<T> = (fields: JsonFields) => Result<T, ParseError>;
 

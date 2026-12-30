@@ -4,9 +4,9 @@
 import { unreachable } from "../../kernel/defect.ts";
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { type JsonFields, parseDocument } from "../evidence/json.ts";
-import { type ParseError, describeParseError } from "../evidence/parse-error.ts";
-import { aText, aTextList } from "../evidence/shapes.ts";
+import { type JsonFields, parseDocument } from "../json/parse.ts";
+import { type ParseError, describeParseError } from "../json/parse-error.ts";
+import { aText, aTextList } from "../json/shapes.ts";
 import { MODES, parseMode } from "../scenario/mode.ts";
 import { type Catalogue, SCENARIO_KINDS, type Scenario } from "./catalogue.ts";
 

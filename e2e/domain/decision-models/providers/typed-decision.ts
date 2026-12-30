@@ -3,9 +3,9 @@
 
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
-import { type JsonObject, anObject } from "../../evidence/shapes.ts";
+import { type JsonObject, anObject } from "../../json/shapes.ts";
 import { type LabelProbability, parseProbabilities } from "../decision.ts";
-import { WIRE, jsonText } from "../json-text.ts";
+import { WIRE, jsonText } from "../../json/json-text.ts";
 import { type Label, parseLabel } from "../label.ts";
 import { type PublicQuestion, questionDocument } from "../question.ts";
 import type { HttpPost } from "./http-post.ts";

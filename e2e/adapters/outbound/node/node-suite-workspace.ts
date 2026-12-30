@@ -1,15 +1,17 @@
 // Writes a workflow suite run's folder on the local disk.
 
-import { cp, mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { RunFile } from "../../../application/ports/outbound/run-store.ts";
 import type { SuiteWorkspace, WorkspaceError } from "../../../application/ports/outbound/suite-workspace.ts";
-import type { Document } from "../../../domain/wire/document.ts";
+import type { Document } from "../../../domain/json/document.ts";
 import { Result } from "../../../kernel/result.ts";
-import { jsonText } from "./json-text.ts";
+import { jsonFile } from "../../../domain/json/json-text.ts";
+import { replaceFile } from "./replace-file.ts";
 import { pathOf } from "./run-file-path.ts";
-import { codeOf, messageOf } from "./system-error.ts";
+import { codeOf } from "./system-error.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 
 const PRIVATE_TO_USER = 0o700;
 
@@ -31,17 +33,13 @@ export class NodeSuiteWorkspace implements SuiteWorkspace {
 
   async writeText(file: RunFile, text: string): Promise<Result<RunFile, WorkspaceError>> {
     const target = pathOf(file);
-    const partial = `${target}.partial`;
-    const written = await Result.attemptAsync(async () => {
-      await mkdir(path.dirname(target), { recursive: true });
-      await writeFile(partial, text);
-      await rename(partial, target);
-    });
+    const folder = await Result.attemptAsync(() => mkdir(path.dirname(target), { recursive: true }));
+    const written = await folder.andThenAsync(() => replaceFile(target, text));
     return written.map(() => file).mapErr((thrown) => unwritable(file.path, thrown));
   }
 
   writeJson(file: RunFile, document: Document): Promise<Result<RunFile, WorkspaceError>> {
-    return this.writeText(file, jsonText(document));
+    return this.writeText(file, jsonFile(document));
   }
 
   async copyFolder(from: RunFile, to: RunFile): Promise<Result<RunFile, WorkspaceError>> {

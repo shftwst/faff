@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Maybe } from "../../kernel/maybe.ts";
-import { digestOf } from "./hashes.ts";
-import { CANONICAL, COMPACT, FILE, PRINTED, READABLE, WIRE, jsonText } from "./json-text.ts";
-import { HASHES } from "./testing/samples.ts";
+import { CANONICAL, COMPACT, FILE, PRINTED, READABLE, WIRE, jsonFile, jsonLine, jsonText } from "./json-text.ts";
 
 const VALUE = { b: [1, "é"], a: { y: Maybe.nothing<number>(), x: Maybe.some(0.5) }, empty: [], none: {} };
 
@@ -22,13 +20,12 @@ test("text is escaped as Python escaped it: control characters always, other cha
   assert.equal(jsonText("\u007f\u2028😀", WIRE), '"\\u007f\\u2028\\ud83d\\ude00"');
 });
 
-test("a whole-valued number is written without a decimal point, and a fraction as JavaScript writes it", () => {
-  assert.equal(jsonText([1, 1.0, 0, 0.065, 1e21, 0.00001], COMPACT), "[1,1,0,0.065,1e+21,0.00001]");
+test("a kept file is the indented text with a newline, and a line of a file of lines is the compact text with one", () => {
+  assert.equal(jsonFile({ a: [Maybe.nothing<string>()] }), '{\n  "a": [\n    null\n  ]\n}\n');
+  assert.equal(jsonFile({ a: [Maybe.nothing<string>()], b: "é" }), `${JSON.stringify({ a: [null], b: "é" }, null, 2)}\n`);
+  assert.equal(jsonLine({ a: 1, b: Maybe.some("x") }), '{"a":1,"b":"x"}\n');
 });
 
-test("a digest is the SHA-256 of the canonical text, so the order of fields does not change it", () => {
-  assert.equal(digestOf({ a: 1, b: "x" }, HASHES), digestOf({ b: "x", a: 1 }, HASHES));
-  // sha256 of the bytes {"a":1,"b":"x"}
-  assert.equal(digestOf({ b: "x", a: 1 }, HASHES), HASHES.sha256Hex('{"a":1,"b":"x"}'));
-  assert.notEqual(digestOf(["a", "b"], HASHES), digestOf(["b", "a"], HASHES));
+test("a whole-valued number is written without a decimal point, and a fraction as JavaScript writes it", () => {
+  assert.equal(jsonText([1, 1.0, 0, 0.065, 1e21, 0.00001], COMPACT), "[1,1,0,0.065,1e+21,0.00001]");
 });

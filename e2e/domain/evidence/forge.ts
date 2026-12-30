@@ -3,9 +3,10 @@
 import type { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import type { Instant } from "./instant.ts";
-import { type JsonFields, parseDocument } from "./json.ts";
-import type { ParseError } from "./parse-error.ts";
-import { aText, anInstant, anInteger } from "./shapes.ts";
+import { type JsonFields, parseDocument } from "../json/parse.ts";
+import type { ParseError } from "../json/parse-error.ts";
+import { anInstant } from "./instant.ts";
+import { aText, anInteger } from "../json/shapes.ts";
 
 export interface PullRequest {
   readonly number: number;

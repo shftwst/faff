@@ -7,7 +7,7 @@ import type { Result } from "../../../kernel/result.ts";
 import { type ArmMismatch, type Provider, describeArmMismatch } from "../../../domain/decision-models/arm.ts";
 import { type DecisionFailure, describeDecisionFailure } from "../../../domain/decision-models/decision-failure.ts";
 import { type ManifestError, describeManifestError } from "../../../domain/decision-models/manifest.ts";
-import { type ParseError, describeParseError } from "../../../domain/evidence/parse-error.ts";
+import { type ParseError, describeParseError } from "../../../domain/json/parse-error.ts";
 
 export interface RunArmRequest {
   readonly packetsPath: string;

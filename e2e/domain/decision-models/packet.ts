@@ -3,8 +3,8 @@
 // canonical JSON text.
 
 import { Maybe } from "../../kernel/maybe.ts";
-import { aList, aText, anObject } from "../evidence/shapes.ts";
-import type { Document } from "../wire/document.ts";
+import { aList, aText, anObject } from "../json/shapes.ts";
+import type { Document } from "../json/document.ts";
 import type { EvidenceEntry, ReviewCase } from "./case.ts";
 import { type Hashes, digestOf } from "./hashes.ts";
 import { type LabelTexts, OPTION_DEFINITIONS, QUESTION } from "./label.ts";

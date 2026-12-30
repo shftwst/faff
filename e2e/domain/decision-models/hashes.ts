@@ -1,8 +1,8 @@
 // The two hash functions the study's rules need. They are passed in, so the rules stay free of the
 // platform; the Node adapter supplies them.
 
-import { CANONICAL, jsonText } from "./json-text.ts";
-import type { DocumentValue } from "../wire/document.ts";
+import { CANONICAL, jsonText } from "../json/json-text.ts";
+import type { DocumentValue } from "../json/document.ts";
 
 export interface Hashes {
   /** SHA-256 of the text's UTF-8 bytes, in lower-case hex. */

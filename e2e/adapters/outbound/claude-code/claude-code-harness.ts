@@ -13,11 +13,11 @@ import type { ObservedEntry } from "../../../domain/session/session-entry.ts";
 import type { ToolVocabulary } from "../../../domain/session/tool-vocabulary.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
-import { messageOf } from "../node/system-error.ts";
 import { claudeCodeLaunch } from "./launch-command.ts";
 import { enabledFaff, installCommand, listCommand } from "./plugin-commands.ts";
 import { parseStreamLine } from "./stream-json.ts";
 import { claudeCodeTools } from "./tool-names.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 
 /** How much of what a failed plugin command printed is kept for the error. */
 const SAID_LIMIT = 500;
@@ -72,7 +72,12 @@ export class ClaudeCodeHarness implements AgentHarness {
     const command = claudeCodeLaunch(plan);
     return new Promise((resolve) => {
       // Standard error is not read: nothing in the run's records comes from it.
-      const child = spawn(command.program, [...command.args], { cwd: plan.workingFolder, env: command.env.unwrapOr({}), stdio: ["pipe", "pipe", "ignore"] });
+      const spawned = Result.attempt(() => spawn(command.program, [...command.args], { cwd: plan.workingFolder, env: command.env.unwrapOr({}), stdio: ["pipe", "pipe", "ignore"] }));
+      if (spawned.isErr()) {
+        resolve(Result.err({ kind: "session-not-started", detail: messageOf(spawned.error) }));
+        return;
+      }
+      const child = spawned.value;
       const entries: ObservedEntry[] = [];
       let linesRead = 0;
       let observerError: Maybe<ObserverError> = Maybe.nothing();

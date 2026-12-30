@@ -2,7 +2,7 @@
 // adapter reads its own stream format into these entries, one for each line.
 
 import type { Maybe } from "../../kernel/maybe.ts";
-import type { Document, DocumentValue } from "../wire/document.ts";
+import type { Document, DocumentValue } from "../json/document.ts";
 
 export interface ToolCall {
   readonly id: Maybe<string>;

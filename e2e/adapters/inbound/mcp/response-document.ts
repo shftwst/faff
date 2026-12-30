@@ -1,7 +1,7 @@
 // A tool's answer as the document an agent reads. Each record is written by the domain's own
 // record documents; this file adds what belongs to an answer and to no stored record.
 
-import type { Document, DocumentValue } from "../../../domain/wire/document.ts";
+import type { Document, DocumentValue } from "../../../domain/json/document.ts";
 import type { IssueReference, IssueView } from "../../../domain/tracker/issue-view.ts";
 import { attachmentDocument, attachmentSummaryDocument, commentDocument, issueDocument, reviewDocument } from "../../../domain/tracker/record-documents.ts";
 import type { ToolResponse } from "../../../domain/tracker/tool-response.ts";

@@ -9,7 +9,7 @@ import { scoreDocument, workflowDocument } from "../../domain/installed-run/scor
 import { type HistorySearch, type KeptFilesFault, historyFault, secretsIn } from "../../domain/installed-run/secret-scrub.ts";
 import { GATEWAY_KEY } from "../../domain/installed-run/session-environment.ts";
 import type { Scenario } from "../../domain/scenario/scenario.ts";
-import type { Document } from "../../domain/wire/document.ts";
+import type { Document } from "../../domain/json/document.ts";
 import { type BuildFixture, type BuiltFixture, describeBuildFixtureError } from "../ports/inbound/build-fixture.ts";
 import type { InstalledRunOutcome, RunInstalledScenario, RunInstalledScenarioError, RunInstalledScenarioRequest } from "../ports/inbound/run-installed-scenario.ts";
 import { type ScoreRun, describeScoreRunError } from "../ports/inbound/score-run.ts";

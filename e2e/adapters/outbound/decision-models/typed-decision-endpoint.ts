@@ -7,7 +7,7 @@ import { type Decision, withCounter } from "../../../domain/decision-models/deci
 import type { DecisionFailure } from "../../../domain/decision-models/decision-failure.ts";
 import { decisionPost } from "../../../domain/decision-models/providers/typed-decision.ts";
 import { publicQuestion } from "../../../domain/decision-models/question.ts";
-import { parseJson } from "../../../domain/evidence/json.ts";
+import { parseJson } from "../../../domain/json/parse.ts";
 import { Result } from "../../../kernel/result.ts";
 import { type Environment, variable } from "./environment.ts";
 import { type PostFailure, postOnce } from "./post-once.ts";

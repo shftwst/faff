@@ -7,16 +7,17 @@ import { parseArgs } from "node:util";
 import type { DecisionModel } from "../../../application/ports/outbound/decision-model.ts";
 import { decisionDocument } from "../../../domain/decision-models/decision.ts";
 import { describeDecisionFailure } from "../../../domain/decision-models/decision-failure.ts";
-import { WIRE, jsonText } from "../../../domain/decision-models/json-text.ts";
+import { WIRE, jsonText } from "../../../domain/json/json-text.ts";
 import { describeEnvelopeError, parseEnvelope } from "../../../domain/decision-models/providers/external-protocol.ts";
-import { parseJson } from "../../../domain/evidence/json.ts";
+import { parseJson } from "../../../domain/json/parse.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
-import type { CommandOutput } from "./score-command.ts";
+import type { CommandOutput } from "./command.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 
 const endpointIn = (args: readonly string[]): Result<string, string> =>
   Result.attempt(() => parseArgs({ args: [...args], options: { endpoint: { type: "string" } }, strict: true }).values.endpoint)
-    .mapErr((thrown) => (thrown instanceof Error ? thrown.message : String(thrown)))
+    .mapErr(messageOf)
     .andThen((endpoint) => Maybe.fromNullable(endpoint).toResult(() => "the following arguments are required: --endpoint"));
 
 const failed = (reason: string): CommandOutput => ({ exitCode: 1, stdout: "", stderr: `chat-adapter: ${reason}\n` });
@@ -34,8 +35,9 @@ export class ChatAdapterCommand {
   async run(args: readonly string[], readStandardInput: () => string): Promise<CommandOutput> {
     const endpoint = endpointIn(args);
     if (endpoint.isErr()) return { exitCode: 2, stdout: "", stderr: `chat-adapter: error: ${endpoint.error}\n` };
-    const envelope = parseJson("standard input", readStandardInput())
-      .mapErr(() => "the request on standard input is not JSON")
+    const envelope = Result.attempt(readStandardInput)
+      .mapErr((thrown) => `standard input could not be read (${messageOf(thrown)})`)
+      .andThen((text) => parseJson("standard input", text).mapErr(() => "the request on standard input is not JSON"))
       .andThen((json) => parseEnvelope(json).mapErr(describeEnvelopeError));
     if (envelope.isErr()) return failed(envelope.error);
     const decided = await this.#modelAt(endpoint.value).decide(envelope.value);

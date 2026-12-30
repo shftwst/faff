@@ -4,8 +4,8 @@
 
 import { unreachable } from "../../kernel/defect.ts";
 import { Maybe } from "../../kernel/maybe.ts";
-import { mapText } from "../session/json-value.ts";
-import type { Document, DocumentValue } from "../wire/document.ts";
+import { mapText } from "../json/document-value.ts";
+import type { Document, DocumentValue } from "../json/document.ts";
 
 export const REDACTED = "[redacted]";
 

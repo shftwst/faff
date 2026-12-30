@@ -4,7 +4,7 @@ import { unreachable } from "../../../kernel/defect.ts";
 import type { Result } from "../../../kernel/result.ts";
 import { type CaseError, describeCaseError } from "../../../domain/decision-models/case.ts";
 import { type PrepareError, describePrepareError } from "../../../domain/decision-models/prepare.ts";
-import { type ParseError, describeParseError } from "../../../domain/evidence/parse-error.ts";
+import { type ParseError, describeParseError } from "../../../domain/json/parse-error.ts";
 
 export interface PreparePacketsRequest {
   /** The case files, in the order their cases are keyed. */

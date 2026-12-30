@@ -1,7 +1,6 @@
-// The shapes the run records use for their fields.
+// The shapes a field of unread JSON can be asked for.
 
 import { Maybe } from "../../kernel/maybe.ts";
-import { type Instant, parseInstant } from "./instant.ts";
 
 export type JsonObject = Readonly<Record<string, unknown>>;
 
@@ -36,11 +35,6 @@ export const anInteger: Shape<number> = {
 export const aCount: Shape<number> = {
   expected: "a whole number of zero or more",
   narrow: (value) => anInteger.narrow(value).filter((count) => count >= 0),
-};
-
-export const anInstant: Shape<Instant> = {
-  expected: "an ISO 8601 time with a zone",
-  narrow: (value) => aText.narrow(value).andThen(parseInstant),
 };
 
 export const aList: Shape<readonly unknown[]> = {

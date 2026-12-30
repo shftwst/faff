@@ -13,16 +13,22 @@ runtime defaults.
 - Preserve the original names in historical records, ticket wording and captured output.
 - Read [Names and language](docs/concept/positioning-and-language.md) before changing product copy. Use the [glossary](docs/reference/GLOSSARY.md) for technical terms.
 
-## Optional Linux feedback
+## Development feedback
 
-When the operator has configured a trusted Dagger engine for this checkout,
-use `dagger call ci feedback --paths=test/ci-feedback.test.mjs` with the
-relevant test paths, then `dagger call ci check` for the Linux suite.
-See [the contributor instructions](.dagger/README.md) for input scope,
-skips and cache behaviour. Keep the normal faff
-gates and GitHub checks. Never send untrusted changes or secrets to a
-shared engine. Without an explicit engine choice, use the conventional
-[contributor commands](CONTRIBUTING.md#run-the-checks).
+Work in the target checkout. Review `git status --short` and the changes,
+including new files. Never send untrusted code or secrets to a shared engine.
+
+- While editing, run `./scripts/unit-dagger.mjs test/ci-feedback.test.mjs`
+  with the affected test paths. Check failures and skips. Repeat after edits.
+- Before a PR, use the normal faff gates. `faff gates discover --json` lists
+  that script as UNIT. `faff graft verify-build` already runs the full gate.
+  Outside graft, run `faff gates run --resume --json` and repeat on exit 3.
+  Focused feedback alone cannot satisfy this step.
+
+The [runner](CONTRIBUTING.md#optional-linux-checks) uses Dagger when the
+operator has set `DAGGER_ENGINE` or the clone's `dagger.engine` Git setting.
+Otherwise it runs the conventional Node tests. Use only an engine approved
+for these inputs. Keep GitHub checks and governance in place.
 
 ## Skill-authoring standard
 

@@ -1,11 +1,7 @@
 // FAFF-533 — the 4th `discoverRungs` detector: a CI-workflow gate source.
 // Encodes the acceptance directly. The `--selftest` table (run via runCli below) covers the
 // classifier / extractor / dedup / false-positive units against tmp fixtures; THIS file adds the
-// real-repo-root acceptance: faff's OWN `.github/workflows/validate.yml` must resolve
-// `discovery: confident` with a re-runnable UNIT rung (`node --import ./test/hermetic-env.mjs
-// --test`, the FAFF-785 hermetic invocation), so the `gates.fallback: advisory` stopgap can be
-// removed from this repo's .faffrc.yaml with no regression, and post-merge verification finds a
-// real UNIT rung instead of "no UNIT rung discovered".
+// real-repo-root acceptance for the contributor runner and its workflow-derived fallback.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
@@ -23,16 +19,35 @@ test("gates --selftest passes (the CI-source unit table)", () => {
   assert.equal(r.code, 0, r.stderr);
 });
 
-test("faff's own repo root resolves discovery:confident with a UNIT rung (the stopgap-removal acceptance)", () => {
+const runner = "./scripts/unit-dagger.mjs";
+const portable = "node --import ./test/hermetic-env.mjs --test";
+
+function workflowGates() {
+  const cfg = readGatesConfig(repoRoot);
+  return { ...cfg, exclude: [...cfg.exclude, runner] };
+}
+
+test("faff's reporting, pre-PR and post-merge discovery select one contributor UNIT runner", { skip: process.platform === "win32" }, () => {
   const { discovery, rungs } = discoverRungs(repoRoot);
-  assert.equal(discovery, "confident", "faff's own repo must now resolve confident via its CI workflow");
-  const unit = rungs.filter((r) => r.kind === "UNIT");
-  assert.equal(unit.length, 1, "exactly one UNIT rung after dedup");
-  // FAFF-987: the CI suite is now sharded (pathless `--test --test-shard=${{ matrix.shard }}/4`);
-  // the derived LOCAL rung strips --test-shard (normaliseLocalRungCommand) back to the unsharded
-  // pathless whole-suite command (pathless is the cross-version-safe form — see the FAFF-987 block).
-  assert.equal(unit[0].command, "node --import ./test/hermetic-env.mjs --test", "the local UNIT rung is the unsharded whole-suite command (FAFF-987: --test-shard stripped)");
-  assert.equal(unit[0].source, "ci_workflow", "sourced from the CI workflow (the only UNIT declarer)");
+  assert.equal(discovery, "confident");
+  const report = runCli(["gates", "discover", "--json"]);
+  assert.equal(report.code, 0, report.stderr);
+  const cfg = readGatesConfig(repoRoot);
+  // Exercise the runner even in a checkout using the local file-by-file resume option.
+  const enabled = { ...cfg, exclude: cfg.exclude.filter(pattern => pattern !== runner) };
+  const sets = [rungs, JSON.parse(report.stdout).rungs];
+  for (const os of ["linux", "macos"]) {
+    const selected = selectRunnableRungs(repoRoot, enabled, os);
+    sets.push(selected.rungs);
+    const fallback = selectRunnableRungs(repoRoot, workflowGates(), os);
+    assert.deepEqual(selected.rungs.filter(r => r.kind !== "UNIT"), fallback.rungs.filter(r => r.kind !== "UNIT"));
+    assert.deepEqual(selected.exclusions.filter(e => e.reason === "runner-covered").map(e => e.command),
+      [portable, portable + " test/env.test.mjs test/holdout-evaluate-integration.test.mjs"]);
+  }
+  for (const set of sets) {
+    assert.deepEqual(set.filter(r => r.kind === "UNIT").map(r => [r.command, r.source, r.required]),
+      [[runner, "runner_file", true]]);
+  }
 });
 
 test("the detector reads validate.yml directly — >=1 UNIT (node --test) and >=1 LINT rung", () => {
@@ -129,7 +144,7 @@ test("FAFF-1149: on a macOS host the validate-macos fragments are excluded not-r
   const platformDesc = Object.getOwnPropertyDescriptor(process, "platform");
   Object.defineProperty(process, "platform", { value: "darwin" });
   try {
-    const { rungs, exclusions } = selectRunnableRungs(repoRoot, readGatesConfig(repoRoot));
+    const { rungs, exclusions } = selectRunnableRungs(repoRoot, workflowGates());
     // No selected rung is a scraped shell fragment: never a comment line, never an undefined var.
     assert.ok(rungs.every((r) => !r.command.trim().startsWith("#")), "no selected rung is a comment line");
     assert.ok(rungs.every((r) => !/\$\{?[A-Za-z_]/.test(r.command)), `no selected rung references a shell var; got ${rungs.map((r) => r.command).join(" | ")}`);
@@ -151,7 +166,7 @@ test("FAFF-1149: on a Linux host the selected-rung set and discovery are unchang
   // $var / fragment lines across all jobs move to not-runnable), so the guard asserts the SELECTED-
   // RUNG SET + discovery classification — which together determine the ladder signal under the
   // default gates.partial=warn policy — never a per-reason exclusion count (brittle by design).
-  const { rungs, discovery } = selectRunnableRungs(repoRoot, readGatesConfig(repoRoot));
+  const { rungs, discovery } = selectRunnableRungs(repoRoot, workflowGates());
   const expected = [
     "node plugin/skills/faff/bin/faff validate-adapters",
     "node plugin/skills/faff/bin/faff lint-refs",
@@ -175,7 +190,7 @@ test("the sharded validate.yml line becomes a RUNNABLE unsharded UNIT rung (not 
   // discoverCiWorkflowsRunnable applies the exclusion filter: a raw `${{ matrix.shard }}` would be
   // dropped as github-context. After stripping --test-shard the command carries no `${{`, so it
   // survives as a runnable UNIT rung — this is the leg that keeps the local ladder able to run tests.
-  const { rungs } = selectRunnableRungs(repoRoot, readGatesConfig(repoRoot));
+  const { rungs } = selectRunnableRungs(repoRoot, workflowGates());
   const unit = rungs.filter((r) => r.kind === "UNIT");
   assert.ok(unit.length >= 1, "at least one runnable UNIT rung survives after sharding");
   const wholeSuite = unit.filter((r) => /\s--test$/.test(r.command));

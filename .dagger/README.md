@@ -33,6 +33,7 @@ its own cache. Never silently fall back when validating a remote deployment.
 | `compiler-tests` | Check that the compiler-dependent tests run and none skip |
 | `source-tests` | Node 24 suite using rebuilt output and the installed compiler |
 | `check` | Start Node 20 with validation, typecheck and emit checks, then start Node 24 once those checks pass |
+| `check --serial` | Run the same Linux checks one at a time with three test workers per shard |
 
 The full check uses Node's pathless discovery with 16 test workers per
 version. Each version schedules its own files as workers become free.
@@ -48,6 +49,13 @@ The full result is cached per Node version. A failing suite retries the
 whole version. The optional `--shard=1` through `--shard=4` diagnostic
 commands use a fixed four-way split with three workers per shard. They have
 separate cache entries and produce separate reports.
+
+For a smaller Docker VM, use `dagger call ci check --serial`. It checks
+types, rebuilds, validates and runs each diagnostic shard in order,
+first on Node 20 and then on Node 24. It stops on the first failure.
+Each runtime must finish all four shards before it reports combined
+totals. Rerunning on unchanged inputs can reuse successful shards. Use
+`report --shard=N` with the same runtime and freshness ID for each shard.
 
 After changing the module interface, run
 `dagger generate --module typescript-sdk -y` and review the generated changes.
@@ -120,8 +128,9 @@ dagger call ci feedback --paths=test/check-no-boundary-cast.test.mjs
 dagger call ci check
 ```
 
-The focused command starts type checking alongside the tests. Each file
-runs on both runtimes, using the committed output on Node 20 and a clean
+The focused command starts type checking alongside the tests. It processes
+up to three files at a time and reports in sorted order. Each file runs
+on both runtimes, using the committed output on Node 20 and a clean
 rebuild on Node 24. It omits the rest of the suite, compiler floor and
 repository checks. If generated files differ, follow the build steps in
 [AGENTS.md](../AGENTS.md) and review the diff. Rerun after any edits made

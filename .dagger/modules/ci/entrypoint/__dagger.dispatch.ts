@@ -105,7 +105,8 @@ async function invoke(
         case "check": {
           const __parent = rebuildCi(parentJson)
           const __arg_fresh = args["fresh"]
-          const __result = await __parent.check(__arg_fresh)
+          const __arg_serial = args["serial"]
+          const __result = await __parent.check(__arg_fresh, __arg_serial)
           return __result
         }
 

@@ -31,3 +31,27 @@ export function focusedResult(path, committed, rebuilt) {
     "  Node " + [20, 24][i] + ": " + r.pass + " passed, " + r.skipped + " skipped, " + r.todo + " todo"
   )].join("\n")
 }
+
+export async function focusedFiles(files, run) {
+  const rows = []
+  for (let i = 0; i < files.length; i += 3) {
+    rows.push(...await Promise.all(files.slice(i, i + 3).map(path => run(path))))
+  }
+  return rows
+}
+
+export const shards = ["1", "2", "3", "4"]
+
+// Keep the diagnostic shards independently cacheable on small engines.
+export async function serialSuite(run) {
+  const sum = { tests: 0, pass: 0, fail: 0, cancelled: 0, skipped: 0, todo: 0 }
+  for (const shard of shards) {
+    const report = await run(shard)
+    const label = "Shard " + shard
+    if (!report.startsWith(label + "\n")) throw new Error("Expected " + label)
+    const counts = totals(report, label)
+    if (!counts.pass) throw new Error("No passing tests in " + label)
+    for (const key of Object.keys(sum)) sum[key] += counts[key]
+  }
+  return Object.entries(sum).map(([key, value]) => "# " + key + " " + value).join("\n")
+}

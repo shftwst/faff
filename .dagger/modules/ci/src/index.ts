@@ -1,7 +1,7 @@
 import { dag, Workspace, File, Directory, Container } from "@dagger.io/core"
 import { object, func } from "@dagger.io/module"
 
-import { focusedResult, selected, totals } from "./feedback.mjs"
+import { focusedFiles, focusedResult, selected, serialSuite, shards, totals } from "./feedback.mjs"
 
 const plugin = "plugin/skills/faff"
 const exclude = [
@@ -94,21 +94,17 @@ export class Ci {
     const files = selected(paths)
     const committed = verification(this.workspace(20), fresh)
     const rebuilt = this.rebuiltWorkspace(fresh)
-    const run = async () => {
-      const results = []
-      for (const path of files) {
-        const [a, b] = await Promise.all([this.focusedTest(committed, path), this.focusedTest(rebuilt, path)])
-        results.push(focusedResult(path, a, b))
-      }
-      return results
+    const run = async (path: string) => {
+      const [a, b] = await Promise.all([this.focusedTest(committed, path), this.focusedTest(rebuilt, path)])
+      return focusedResult(path, a, b)
     }
-    const [types, results] = await Promise.all([this.typecheck(fresh), run()])
+    const [types, results] = await Promise.all([this.typecheck(fresh), focusedFiles(files, run)])
     return [types, "Rebuilt outputs match the input tree", "Focused tests only", ...results].join("\n")
   }
 
   private runSuite(version: 20 | 24, shard: string, fresh: string) {
-    if (!/^(all|[1-4])$/.test(shard)) throw new Error("Choose all or a shard from 1 to 4")
-    const flags = shard === "all" ? "--test-concurrency=16" : "--test-concurrency=3 --test-shard=" + shard + "/4"
+    if (shard !== "all" && !shards.includes(shard)) throw new Error("Choose all or a shard from 1 to " + shards.length)
+    const flags = shard === "all" ? "--test-concurrency=16" : "--test-concurrency=3 --test-shard=" + shard + "/" + shards.length
     const base = version === 20 ? this.workspace(20) : this.compiledWorkspace(fresh)
     let c = verification(base, fresh)
     if (version === 20) c = c.withEnvVariable("NODE_V8_COVERAGE", "/tmp/v8")
@@ -232,7 +228,13 @@ export class Ci {
   }
 
   @func()
-  async check(fresh = ""): Promise<string> {
+  async check(fresh = "", serial = false): Promise<string> {
+    if (serial) {
+      const checks = [await this.typecheck(fresh), await this.verifyEmit(fresh), await this.validate(fresh)]
+      const unit = await serialSuite((shard: string) => this.unit(shard, fresh))
+      const source = await serialSuite((shard: string) => this.sourceTests(shard, fresh))
+      return [...checks, "Node 20", unit, "Node 24", source].join("\n")
+    }
     // Node 20 checks committed JS and does not depend on the Node 24 rebuild.
     const unit = this.unit("all", fresh)
     const source = async () => {

@@ -67,7 +67,15 @@ function writeNodeStub(binDir, argvLog) {
       "#!/usr/bin/env bash",
       `printf '%s\\n' "$*" >> ${JSON.stringify(argvLog)}`,
       'target="${@: -1}"',
-      'if [ -f "${target}.hang" ]; then sleep 999; exit 0; fi',
+      'if [ -f "${target}.hang" ]; then exec sleep 999; fi',
+      'if [ -n "${REQUIRE_OVERLAP:-}" ]; then',
+      '  : > "${target}.started"',
+      '  while :; do',
+      '    started=(test/impure/*.started)',
+      '    [ "${#started[@]}" -ge 2 ] && break',
+      '    sleep 0.05',
+      '  done',
+      'fi',
       'if [ -f "${target}.stdout" ]; then cat "${target}.stdout"; fi',
       "ec=0",
       '[ -f "${target}.exit" ] && ec=$(cat "${target}.exit")',
@@ -163,6 +171,29 @@ test("AC1 (behavioural): node is invoked once per matched file, each call naming
     const fileArgs = line.split(/\s+/).filter((tok) => tok.includes(".test.mjs"));
     assert.equal(fileArgs.length, 1, `each invocation must name exactly one file, got: ${line}`);
   }
+});
+
+test("parallel workers visit every file once and combine their counts on an uneven manifest", () => {
+  // The first stub cannot finish until a second file starts. The watchdog bounds a serial regression.
+  const files = Array.from({ length: 13 }, (_, i) => ({
+    name: `case-${String(i).padStart(2, "0")}.test.mjs`, stdout: "# tests 4\n", exit: 0,
+  }));
+  const result = run(files, { REQUIRE_OVERLAP: "1", PER_FILE_WALL_CLOCK_SECS: "6" });
+  assert.equal(result.code, 0, result.stdout);
+  const paths = result.argv.trim().split("\n").map((line) => line.split(" ").at(-1)).sort();
+  assert.deepEqual(paths, files.map(({ name }) => "test/impure/" + name));
+  assert.deepEqual(annotationLines(result.stdout), []);
+});
+
+test("a failure at the end of the manifest survives a successful first worker", () => {
+  const files = Array.from({ length: 9 }, (_, i) => ({
+    name: `case-${i}.test.mjs`, stdout: "# tests 10\n", exit: i === 8 ? 7 : 0,
+  }));
+  const result = run(files);
+  assert.equal(result.code, 1, result.stdout);
+  assert.equal(result.argv.trim().split("\n").length, files.length);
+  assert.match(result.stdout, /case-8[.]test[.]mjs/);
+  assert.doesNotMatch(result.stdout, /mass-skipped/);
 });
 
 // --- AC2: --test-timeout=120000 on every per-file invocation ---

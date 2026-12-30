@@ -28,7 +28,7 @@ export interface BuildWaveFixtureDependencies {
 }
 
 /** The name an agent harness knows the tracker by. */
-const TRACKER_SERVER = "qualification-tracker";
+export const TRACKER_SERVER = "qualification-tracker";
 
 const notBuilt =
   <E>(part: BuildFixtureError["part"], describe: (error: E) => string) =>

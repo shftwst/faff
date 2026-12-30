@@ -1,0 +1,16 @@
+// The composition root of the chat adapter, a program of its own: the decision-model study starts
+// it once for each packet when an arm is collected with
+//   --provider external --command '["node", "<this file>", "--endpoint", "<Chat Completions URL>"]'
+// It reads one request on standard input and prints one decision. A key for the endpoint, when it
+// needs one, is read from DECISION_CHAT_API_KEY.
+
+import { readFileSync } from "node:fs";
+import { ChatAdapterCommand } from "./adapters/inbound/cli/chat-adapter-command.ts";
+import { ChatCompletionsDecisionModel } from "./adapters/outbound/decision-models/chat-completions-decision-model.ts";
+
+const command = new ChatAdapterCommand((endpoint) => new ChatCompletionsDecisionModel(endpoint, process.env));
+
+const output = await command.run(process.argv.slice(2), () => readFileSync(0, "utf8"));
+process.stdout.write(output.stdout);
+process.stderr.write(output.stderr);
+process.exitCode = output.exitCode;

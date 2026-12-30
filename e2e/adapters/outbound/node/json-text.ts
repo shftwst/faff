@@ -9,3 +9,6 @@ const maybeAsNullable = (_key: string, value: unknown): unknown => {
 };
 
 export const jsonText = (document: unknown): string => `${JSON.stringify(document, maybeAsNullable, 2)}\n`;
+
+/** A document as one line of JSON, for a file that holds one document on each line. */
+export const jsonLine = (document: unknown): string => `${JSON.stringify(document, maybeAsNullable)}\n`;

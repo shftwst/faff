@@ -116,6 +116,14 @@ async function invoke(
           return __result
         }
 
+        case "feedback": {
+          const __parent = rebuildCi(parentJson)
+          const __arg_paths = args["paths"] === undefined || args["paths"] === null ? args["paths"] : (args["paths"] as any[]).map((__v) => __v)
+          const __arg_fresh = args["fresh"]
+          const __result = await __parent.feedback(__arg_paths, __arg_fresh)
+          return __result
+        }
+
         case "report": {
           const __parent = rebuildCi(parentJson)
           const __arg_shard = args["shard"]

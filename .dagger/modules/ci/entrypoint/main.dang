@@ -33,65 +33,71 @@ type Entrypoint implements ModuleEntrypoint {
   pub types: [TypeDef!]! {
     [
       typeDef
-        .withObject("Ci", sourceMap: sourceMap("src/index.ts", 45, 14))
+        .withObject("Ci", sourceMap: sourceMap("src/index.ts", 47, 14))
         .withFunction(
           function("build", typeDef.withObject("Directory"))
-            .withSourceMap(sourceMap("src/index.ts", 150, 3))
-            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 150, 9)),
+            .withSourceMap(sourceMap("src/index.ts", 174, 3))
+            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 174, 9)),
         )
         .withFunction(
           function("check", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withSourceMap(sourceMap("src/index.ts", 207, 9))
-            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 207, 15)),
+            .withSourceMap(sourceMap("src/index.ts", 235, 9))
+            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 235, 15)),
         )
         .withFunction(
           function("compilerTests", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withSourceMap(sourceMap("src/index.ts", 171, 9))
-            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 171, 23)),
+            .withSourceMap(sourceMap("src/index.ts", 199, 9))
+            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 199, 23)),
+        )
+        .withFunction(
+          function("feedback", typeDef.withKind(TypeDefKind.STRING_KIND))
+            .withSourceMap(sourceMap("src/index.ts", 93, 9))
+            .withArg("paths", typeDef.withListOf(typeDef.withKind(TypeDefKind.STRING_KIND)), sourceMap: sourceMap("src/index.ts", 93, 18))
+            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 93, 35)),
         )
         .withFunction(
           function("report", typeDef.withObject("Directory"))
-            .withSourceMap(sourceMap("src/index.ts", 109, 3))
-            .withArg("shard", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"all\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 109, 10))
-            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 109, 25))
-            .withArg("node", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"20\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 109, 37)),
+            .withSourceMap(sourceMap("src/index.ts", 133, 3))
+            .withArg("shard", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"all\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 133, 10))
+            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 133, 25))
+            .withArg("node", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"20\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 133, 37)),
         )
         .withFunction(
           function("sourceTests", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withSourceMap(sourceMap("src/index.ts", 176, 9))
-            .withArg("shard", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"all\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 176, 21))
-            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 176, 36)),
+            .withSourceMap(sourceMap("src/index.ts", 204, 9))
+            .withArg("shard", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"all\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 204, 21))
+            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 204, 36)),
         )
         .withFunction(
           function("testFile", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withSourceMap(sourceMap("src/index.ts", 79, 9))
-            .withArg("path", typeDef.withKind(TypeDefKind.STRING_KIND), sourceMap: sourceMap("src/index.ts", 79, 18))
-            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 79, 32)),
+            .withSourceMap(sourceMap("src/index.ts", 85, 9))
+            .withArg("path", typeDef.withKind(TypeDefKind.STRING_KIND), sourceMap: sourceMap("src/index.ts", 85, 18))
+            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 85, 32)),
         )
         .withFunction(
           function("typecheck", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withSourceMap(sourceMap("src/index.ts", 129, 9))
-            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 129, 19)),
+            .withSourceMap(sourceMap("src/index.ts", 153, 9))
+            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 153, 19)),
         )
         .withFunction(
           function("unit", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withSourceMap(sourceMap("src/index.ts", 117, 9))
-            .withArg("shard", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"all\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 117, 14))
-            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 117, 29)),
+            .withSourceMap(sourceMap("src/index.ts", 141, 9))
+            .withArg("shard", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"all\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 141, 14))
+            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 141, 29)),
         )
         .withFunction(
           function("validate", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withSourceMap(sourceMap("src/index.ts", 181, 9))
-            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 181, 18)),
+            .withSourceMap(sourceMap("src/index.ts", 209, 9))
+            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 209, 18)),
         )
         .withFunction(
           function("verifyEmit", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withSourceMap(sourceMap("src/index.ts", 155, 9))
-            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 155, 20)),
+            .withSourceMap(sourceMap("src/index.ts", 179, 9))
+            .withArg("fresh", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 179, 20)),
         )
         .withConstructor(
           function("", typeDef.withObject("Ci"))
-            .withArg("ws", typeDef.withObject("Workspace"), sourceMap: sourceMap("src/index.ts", 51, 15)),
+            .withArg("ws", typeDef.withObject("Workspace"), sourceMap: sourceMap("src/index.ts", 53, 15)),
         ),
     ]
   }

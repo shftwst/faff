@@ -25,7 +25,8 @@ its own cache. Never silently fall back when validating a remote deployment.
 | --- | --- |
 | `validate` | Adapter, documentation, governance, region, inventory and evaluation checks against the snapshot |
 | `unit --shard=3` | One of four Node 20 shards against the committed JavaScript |
-| `test-file --path=test/faff-1051-diff-kind.test.mjs` | A single Node 20 test file |
+| `test-file --path=test/faff-1051-diff-kind.test.mjs` | A single Node 20 file with full TAP output. Requires a passing test. |
+| `feedback --paths=test/ci-feedback.test.mjs,test/faff-1051-diff-kind.test.mjs` | Check types and the committed emit, then report selected tests on Node 20 and 24 |
 | `report --shard=3 export --path=/tmp/shard3` | TAP and raw V8 coverage from a successful Node 20 shard |
 | `typecheck` | Node 24 compiler check without emitting |
 | `verify-emit` | Delete declared outputs and manifest, run the existing npm build, verify the result |
@@ -45,7 +46,7 @@ for rebuilt-output TAP. Pass the same `--fresh` ID as the original call to
 retrieve that computation, provided its inputs and cache are unchanged.
 The full result is cached per Node version. A failing suite retries the
 whole version. The optional `--shard=1` through `--shard=4` diagnostic
-commands still use the GitHub partition with three workers. They have
+commands use a fixed four-way split with three workers per shard. They have
 separate cache entries and produce separate reports.
 
 After changing the module interface, run
@@ -87,6 +88,14 @@ cache. Use a new, non-secret ID each time. A fresh run still shares
 engine state, network access and mutable package downloads. It cannot
 supply independent evidence.
 
+**Check for preserved timestamps.** Dagger 1.0.0
+[compares file size and modification time](https://github.com/dagger/dagger/blob/v1.0.0/engine/filesync/diff.go#L173-L184)
+when deciding which files to upload. A same-size edit with its old
+timestamp can leave the engine reading old bytes, even with `--fresh`.
+If a tool preserved timestamps, use a new checkout path containing the
+edits or update the affected files' modification times before retrying.
+Use the operator's content-checked input snapshot when available.
+
 | Work | Trusted development | With a unique `--fresh` | Authoritative execution |
 | --- | --- | --- | --- |
 | Image setup, public history, npm installation | Reuse | Reuse | GitHub sets up its own runner |
@@ -101,8 +110,22 @@ supply independent evidence.
 
 Use the operator's explicit engine selection in the current worktree.
 Check `git status --short`, including untracked files, before sending inputs.
-Do not connect an unreviewed branch to a shared engine. Run a focused test
-while editing, then run the Linux check. Report the command, failures,
+Do not connect an unreviewed branch to a shared engine. While editing, pass
+one or more comma-separated test paths. Each file must have at least one
+passing test across the two versions. A compiler-dependent test can skip
+on Node 20. Check the per-version totals to see what ran.
+
+```sh
+dagger call ci feedback --paths=test/check-no-boundary-cast.test.mjs
+dagger call ci check
+```
+
+The focused command starts type checking alongside the tests. Each file
+runs on both runtimes, using the committed output on Node 20 and a clean
+rebuild on Node 24. It omits the rest of the suite, compiler floor and
+repository checks. If generated files differ, follow the build steps in
+[AGENTS.md](../AGENTS.md) and review the diff. Rerun after any edits made
+during a check. Report the command, failures,
 skips and any cached results you rely on. If the connection drops, retry
 with the same inputs or run the conventional checks in
 [CONTRIBUTING.md](../CONTRIBUTING.md#run-the-checks). Keep the regular

@@ -153,6 +153,22 @@ const waive = (payload, waiver = { scope: ["src/example.js::missing null check"]
   payload.meaning = "waive";
   payload.waiver = waiver;
 };
+const MEANINGS = ["approve", "reject", "amend", "waive"];
+const PROOF_METHODS = ["signature", "signature-with-presence"];
+const proofCase = (meaning, method, edit = () => {}) => () => decisionWith((p) => {
+  if (meaning === "waive") waive(p); else p.meaning = meaning;
+  p.authentication.method = method;
+  edit(p.authentication);
+});
+// The schema repeats the proof's shape for each meaning and method, so every proof rule is tried on each.
+const PROOF_ACCEPTS = MEANINGS.flatMap((meaning) => PROOF_METHODS.map((method) => [`${meaning} with ${method} and a proof`, proofCase(meaning, method)]));
+const PROOF_REJECTS = MEANINGS.flatMap((meaning) => PROOF_METHODS.flatMap((method) => [
+  [`${meaning} with ${method}: proof namespace git`, proofCase(meaning, method, (a) => { a.proof.namespace = "git"; })],
+  [`${meaning} with ${method}: proof namespace file`, proofCase(meaning, method, (a) => { a.proof.namespace = "file"; })],
+  [`${meaning} with ${method}: proof format other than sshsig`, proofCase(meaning, method, (a) => { a.proof.format = "pgp"; })],
+  [`${meaning} with ${method}: no proof`, proofCase(meaning, method, (a) => { delete a.proof; })],
+  [`${meaning} with ${method}: proof signature armoured`, proofCase(meaning, method, (a) => { a.proof.signature = `-----BEGIN SSH SIGNATURE-----\n${a.proof.signature}\n-----END SSH SIGNATURE-----`; })],
+]));
 
 const ACCEPTS = [
   ["meaning approve", () => decisionWith((p) => { p.meaning = "approve"; })],
@@ -171,7 +187,7 @@ const ACCEPTS = [
   ...["separate-call", "separate-custody", "diverse-and-qualified", "different-operator"].map((level) => [`independence ${level}`, () => decisionWith((p) => { p.independence = level; })]),
   ["decided_at without fractions", () => decisionWith((p) => { p.context.decided_at = "2026-01-01T00:00:00Z"; })],
   ["a waiver with an expiry", () => decisionWith((p) => waive(p, { scope: ["a"], expires_at: "2026-02-01T00:00:00.000Z" }))],
-  ["required meaning approve with effect-and-verdict and merge", () => requirementWith((p) => { p.holds = "effect-and-verdict"; p.effect_kinds = ["merge"]; })],
+  ["required meaning approve with effect-and-verdict and merge", () => requirementWith((p) => { p.meaning = "approve"; p.holds = "effect-and-verdict"; p.effect_kinds = ["merge"]; })],
   ["required meaning amend", () => requirementWith((p) => { p.meaning = "amend"; })],
   ["required minimum credential", () => requirementWith((p) => { p.minimum_authentication = "credential"; })],
   ["required minimum signature-with-presence", () => requirementWith((p) => { p.minimum_authentication = "signature-with-presence"; })],
@@ -181,6 +197,7 @@ const ACCEPTS = [
   ["a check record with a met requirement", () => checkWith(() => {})],
   ["a check record with a missing requirement", () => checkWith((rs) => { rs[0] = { id: "spec-approved", listed_at_seq: 0, status: "missing", decision_seq: null, decision_sha256: null, achieved_authentication: null }; })],
   ["a check record with no requirements", () => checkWith((rs) => { rs.length = 0; })],
+  ...PROOF_ACCEPTS,
 ];
 
 const REJECTS = [
@@ -232,6 +249,7 @@ const REJECTS = [
   ["a met result rated declared", () => checkWith((rs) => { rs[0].achieved_authentication = "declared"; })],
   ["a missing result that names a decision", () => checkWith((rs) => { rs[0].status = "missing"; })],
   ["a check record without pass", () => { const r = example("conformed_to_contract"); delete r.payload.decision_check.pass; return r; }],
+  ...PROOF_REJECTS,
 ];
 
 test("decision schemas: every accepting row passes under both validators", () => {

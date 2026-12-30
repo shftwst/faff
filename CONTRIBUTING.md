@@ -80,10 +80,43 @@ needs earlier commits.
 
 ### Optional Linux checks
 
-With a trusted Dagger engine configured, run `dagger call ci check` to
-check your working tree before pushing. The [Linux contributor guide](.dagger/README.md)
-covers engine selection, source filtering, individual tests and cache reuse.
-The commands above and the GitHub workflows work without Dagger.
+The faff repository declares [an executable UNIT runner](scripts/unit-dagger.mjs).
+`faff gates discover --json` finds it by name. GitHub still runs its own
+checks. The shipped plugin and adopter workflows need no Dagger setup.
+
+Without an engine selection, the runner uses the existing host suite, including
+the configured pool and serial tests. To use Dagger, review the checkout
+and untracked inputs first. With Dagger 1.0.0 and Docker installed, opt into
+an independent local engine in this shell, or select a trusted endpoint
+as described in the [Linux contributor guide](.dagger/README.md).
+
+```sh
+export DAGGER_ENGINE=image://
+./scripts/unit-dagger.mjs test/ci-feedback.test.mjs
+node plugin/skills/faff/bin/faff gates discover --json
+node plugin/skills/faff/bin/faff gates run --resume --json
+```
+
+For a trusted clone, `git config --local dagger.engine image://` persists
+that choice across its linked worktrees. The runner reads this Git setting
+only when `DAGGER_ENGINE` is unset. Use `DAGGER_ENGINE= faff gates run --resume --json`
+for a host-only run or remove the setting with `git config --local --unset dagger.engine`.
+Keep shared engines away from untrusted branches. Never commit a private endpoint.
+
+With an engine selected, test paths run focused feedback on Node 20 and
+24. Without paths, the runner calls `dagger call ci check` once for the
+Linux suite and retains the separate host integration check. The runner
+stages tracked and nonignored new files in a temporary directory, filters
+common secrets and refuses a pass if the inputs change during the run.
+Pass `--fresh` to the script to rerun verification. If a selected engine fails, fix the
+problem or explicitly deselect it before retrying. A failed run never
+silently retries against a different target.
+
+The gate runs the script as one unit. For file-by-file resume on a
+slower host, add `./scripts/unit-dagger.mjs` to `gates.exclude` in your
+local faff configuration, retaining any existing exclusions. This restores
+the workflow-derived unit commands for `gates run`. Discovery still lists
+the script. GitHub checks remain unchanged.
 
 ## Dependency updates
 

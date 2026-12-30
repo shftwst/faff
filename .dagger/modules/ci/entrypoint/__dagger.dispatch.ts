@@ -91,7 +91,8 @@ async function invoke(
 
         case "": {
           const __arg_ws = args["ws"] === undefined || args["ws"] === null ? args["ws"] : __loadCoreObject(args["ws"], "Workspace")
-          const __result = await new __module0.Ci(__arg_ws) as unknown as Ci
+          const __arg_platform = args["platform"]
+          const __result = await new __module0.Ci(__arg_ws, __arg_platform) as unknown as Ci
           return await serializeCi(__result)
         }
 
@@ -105,7 +106,8 @@ async function invoke(
         case "check": {
           const __parent = rebuildCi(parentJson)
           const __arg_fresh = args["fresh"]
-          const __result = await __parent.check(__arg_fresh)
+          const __arg_serial = args["serial"]
+          const __result = await __parent.check(__arg_fresh, __arg_serial)
           return __result
         }
 
@@ -113,6 +115,14 @@ async function invoke(
           const __parent = rebuildCi(parentJson)
           const __arg_fresh = args["fresh"]
           const __result = await __parent.compilerTests(__arg_fresh)
+          return __result
+        }
+
+        case "feedback": {
+          const __parent = rebuildCi(parentJson)
+          const __arg_paths = args["paths"] === undefined || args["paths"] === null ? args["paths"] : (args["paths"] as any[]).map((__v) => __v)
+          const __arg_fresh = args["fresh"]
+          const __result = await __parent.feedback(__arg_paths, __arg_fresh)
           return __result
         }
 

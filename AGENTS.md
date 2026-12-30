@@ -16,8 +16,10 @@ runtime defaults.
 ## Optional Linux feedback
 
 When the operator has configured a trusted Dagger engine for this checkout,
-follow [the contributor instructions](.dagger/README.md) to run a focused
-test or the Linux suite against uncommitted changes. Keep the normal faff
+use `dagger call ci feedback --paths=test/ci-feedback.test.mjs` with the
+relevant test paths, then `dagger call ci check` for the Linux suite.
+See [the contributor instructions](.dagger/README.md) for input scope,
+skips and cache behaviour. Keep the normal faff
 gates and GitHub checks. Never send untrusted changes or secrets to a
 shared engine. Without an explicit engine choice, use the conventional
 [contributor commands](CONTRIBUTING.md#run-the-checks).

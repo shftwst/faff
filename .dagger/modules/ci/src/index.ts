@@ -1,6 +1,8 @@
 import { dag, Workspace, File, Directory, Container } from "@dagger.io/core"
 import { object, func } from "@dagger.io/module"
 
+import { focusedFiles, focusedResult, linuxPlatform, selected, serialSuite, shards, totals } from "./feedback.mjs"
+
 const plugin = "plugin/skills/faff"
 const exclude = [
   "**/.git", "**/node_modules", "**/.env*", "**/.npmrc", "**/*.pem", "**/*.key",
@@ -22,8 +24,8 @@ function verification(c: Container, fresh: string) {
   return fresh ? c.withEnvVariable("CI_FRESH", fresh) : c
 }
 
-function linux(version: 20 | 24) {
-  return shell(dag.container({platform: "linux/amd64"}).from(images[version]), `
+function linux(version: 20 | 24, platform: string) {
+  return shell(dag.container({platform}).from(images[version]), `
     apt-get update -qq
     apt-get install -qy --no-install-recommends jq ripgrep python3
     mkdir /repo && chown node:node /repo
@@ -43,16 +45,18 @@ function snapshot(c: Container) {
 
 @object()
 export class Ci {
+  platform: string
   links: File
   source: Directory
   packages: Directory
   compiler: Directory
 
-  constructor(ws: Workspace) {
+  constructor(ws: Workspace, platform = "linux/amd64") {
+    this.platform = linuxPlatform(platform)
     this.links = ws.file(".dagger/docs-links.sh")
     this.source = ws.directory("/", {
       include: [
-        "*.md", "LICENSE", "NOTICE", ".gitattributes", ".gitignore", ".githooks", ".github",
+        ".dagger/modules/ci/src/feedback.mjs", "*.md", "LICENSE", "NOTICE", ".gitattributes", ".gitignore", ".githooks", ".github",
         ".mcp.json", ".claude-plugin", ".codex/config.toml", ".release-please-manifest.json",
         "release-please-config.json", "renovate.json", ".faff/config.yaml", ".faff/config.example.yaml",
         ".faff/.gitignore", ".faff/templates", ".faff/anchors", "docs", "eval", "operations", "plugin",
@@ -65,28 +69,49 @@ export class Ci {
   }
 
   private workspace(version: 20 | 24) {
-    // Supply public history for provenance tests without importing the caller's .git.
-    const history = shell(linux(version), `
+    // Both suites use the same public history. Never import the caller's .git.
+    const history = shell(linux(20, this.platform), `
       git init -q -b main
       git remote add origin https://github.com/shftwst/faff.git
-      git fetch --quiet --no-tags origin 19ada650f848c2f7e4780d76214da497aa06bddc
-      git reset --soft FETCH_HEAD
+      ancestor=19ada650f848c2f7e4780d76214da497aa06bddc
+      fetch_ancestor() { git fetch --quiet --no-tags origin "$ancestor"; }
+      fetch_ancestor || { sleep 2; fetch_ancestor; }
+      test "$(git rev-parse --verify 'FETCH_HEAD^{commit}')" = "$ancestor"
+      git reset --soft "$ancestor"
     `)
-    return snapshot(history.withDirectory(".", this.source, {owner:"node:node"}))
+    const base = version === 20 ? history : linux(24, this.platform)
+      .withDirectory(".git", history.directory(".git"), {owner:"node:node"})
+    return snapshot(base.withDirectory(".", this.source, {owner:"node:node"}))
+  }
+
+  private focusedTest(c: Container, path: string) {
+    return c.withExec(["node", "--import", "./test/hermetic-env.mjs", "--test", "--test-reporter=tap", path]).stdout()
   }
 
   @func()
   async testFile(path: string, fresh = ""): Promise<string> {
-    if (!/^test\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+[.]test[.]mjs$/.test(path)) {
-      throw new Error("Expected a test/*.test.mjs path")
+    selected([path])
+    const tap = await this.focusedTest(verification(this.workspace(20), fresh), path)
+    if (!totals(tap, path).pass) throw new Error("No passing Node 20 tests in " + path + ". Try feedback for Node 24.")
+    return tap
+  }
+
+  @func()
+  async feedback(paths: string[], fresh = ""): Promise<string> {
+    const files = selected(paths)
+    const committed = verification(this.workspace(20), fresh)
+    const rebuilt = this.rebuiltWorkspace(fresh)
+    const run = async (path: string) => {
+      const [a, b] = await Promise.all([this.focusedTest(committed, path), this.focusedTest(rebuilt, path)])
+      return focusedResult(path, a, b)
     }
-    const c = verification(this.workspace(20), fresh)
-    return c.withExec(["node", "--import", "./test/hermetic-env.mjs", "--test", "--test-reporter=tap", path]).stdout()
+    const [types, results] = await Promise.all([this.typecheck(fresh), focusedFiles(files, run)])
+    return [types, "Rebuilt outputs match the input tree", "Focused tests only", ...results].join("\n")
   }
 
   private runSuite(version: 20 | 24, shard: string, fresh: string) {
-    if (!/^(all|[1-4])$/.test(shard)) throw new Error("Choose all or a shard from 1 to 4")
-    const flags = shard === "all" ? "--test-concurrency=16" : "--test-concurrency=3 --test-shard=" + shard + "/4"
+    if (shard !== "all" && !shards.includes(shard)) throw new Error("Choose all or a shard from 1 to " + shards.length)
+    const flags = shard === "all" ? "--test-concurrency=16" : "--test-concurrency=3 --test-shard=" + shard + "/" + shards.length
     const base = version === 20 ? this.workspace(20) : this.compiledWorkspace(fresh)
     let c = verification(base, fresh)
     if (version === 20) c = c.withEnvVariable("NODE_V8_COVERAGE", "/tmp/v8")
@@ -102,6 +127,8 @@ export class Ci {
 
   private async suite(version: 20 | 24, shard: string, fresh: string) {
     const output = await this.runSuite(version, shard, fresh).stdout()
+    const label = "Node " + version + " shard " + shard
+    if (!totals(output, label).pass) throw new Error("No passing tests in " + label)
     return shard === "all" ? output : "Shard " + shard + "\n" + output
   }
 
@@ -119,8 +146,9 @@ export class Ci {
   }
 
   private toolchain() {
-    const base = linux(24).withWorkdir("/repo/" + plugin).withDirectory(".", this.packages, {owner:"node:node"})
-    const installed = base.withMountedCache("/home/node/.npm", dag.cacheVolume("faff-npm-linux-amd64-node24"), {owner:"node:node"})
+    const base = linux(24, this.platform).withWorkdir("/repo/" + plugin).withDirectory(".", this.packages, {owner:"node:node"})
+    const cache = dag.cacheVolume("faff-npm-" + this.platform.replace("/", "-") + "-node24")
+    const installed = base.withMountedCache("/home/node/.npm", cache, {owner:"node:node"})
       .withExec(["npm", "ci", "--no-fund", "--no-audit"])
     return installed.withDirectory(".", this.compiler, {owner:"node:node"})
   }
@@ -157,10 +185,14 @@ export class Ci {
     return "Rebuilt outputs match the input tree"
   }
 
-  private compiledWorkspace(fresh: string) {
+  private rebuiltWorkspace(fresh: string) {
     const c = this.workspace(24).withDirectory(plugin, this.build(fresh), {owner:"node:node"})
       .withDirectory(plugin + "/node_modules", this.toolchain().directory("node_modules"), {owner:"node:node"})
-    return shell(verification(c, fresh), `
+    return verification(c, fresh)
+  }
+
+  private compiledWorkspace(fresh: string) {
+    return shell(this.rebuiltWorkspace(fresh), `
       node --test --test-reporter=tap test/check-no-boundary-cast.test.mjs test/ts-equivalence.test.mjs > /tmp/floor.tap || { cat /tmp/floor.tap; exit 1; }
       grep -qx '# skipped 0' /tmp/floor.tap
       grep -Eq '^# pass [1-9][0-9]*$' /tmp/floor.tap
@@ -204,7 +236,13 @@ export class Ci {
   }
 
   @func()
-  async check(fresh = ""): Promise<string> {
+  async check(fresh = "", serial = false): Promise<string> {
+    if (serial) {
+      const checks = [await this.typecheck(fresh), await this.verifyEmit(fresh), await this.validate(fresh)]
+      const unit = await serialSuite((shard: string) => this.unit(shard, fresh))
+      const source = await serialSuite((shard: string) => this.sourceTests(shard, fresh))
+      return [...checks, "Node 20", unit, "Node 24", source].join("\n")
+    }
     // Node 20 checks committed JS and does not depend on the Node 24 rebuild.
     const unit = this.unit("all", fresh)
     const source = async () => {

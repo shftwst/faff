@@ -148,3 +148,31 @@ test("coverage-aggregate with NODE_V8_COVERAGE unset and no --dir: exits 0, n/a"
   assert.equal(r.status, 0);
   assert.match(r.stdout, /n\/a/);
 });
+
+test("coverage unions disjoint hits even when a later process masks a line", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "faff-v8-union-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const source = readFileSync(BIN, "utf8");
+  const split = source.indexOf("\n") + 1;
+  assert.ok(split > 0 && source.slice(split).trim());
+  const full = { startOffset: 0, endOffset: source.length, count: 1 };
+  const masks = [{ startOffset: split, endOffset: source.length }, { startOffset: 0, endOffset: split }];
+  for (const [index, mask] of masks.entries()) {
+    const shard = path.join(dir, "shard-" + index);
+    mkdirSync(shard);
+    const dump = JSON.stringify({ result: [{ url: BIN, functions: [{ ranges: [full, { ...mask, count: 0 }] }] }] });
+    for (const target of [shard, dir]) writeFileSync(path.join(target, "coverage-" + index + ".json"), dump);
+    const r = runAgg(["--dir", shard, "--write-part", path.join(dir, "part-" + (index + 1) + ".json")]);
+    assert.equal(r.status, 0, r.stderr);
+  }
+  const whole = runAgg(["--dir", dir]);
+  assert.match(whole.stdout, /Line coverage: \*\*100\.0%/);
+  assert.match(whole.stdout, /2 V8 dump/);
+  const merged = runAgg(["--dir", dir, "--merge-parts", "2"]);
+  assert.equal(merged.stdout, whole.stdout);
+  const missing = runAgg(["--dir", dir, "--merge-parts", "3"]);
+  assert.equal(missing.status, 0);
+  assert.match(missing.stdout, /n\/a/);
+  writeFileSync(path.join(dir, "part-1.json"), "{");
+  assert.match(runAgg(["--dir", dir, "--merge-parts", "2"]).stdout, /n\/a/);
+});

@@ -11,31 +11,31 @@ on:
 permissions:
   contents: read
 
+# Supersede earlier work on this PR. Pushes and manual reruns keep their own group.
+concurrency:
+  group: validate-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.run_attempt }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+
 jobs:
+  # Keep the required status name. Run the policy checks alongside the unit matrix.
   validate:
-    runs-on: ubuntu-latest
-    # FAFF-987: `validate` is the branch-protection-required check, and the node:test suite now lives
-    # in the sharded `unit` matrix job below rather than inside `validate`. To keep the suite a
-    # REQUIRED gate without adding four brittle `unit (N)` names to branch protection, `validate`
-    # depends on `unit` and fails if any shard failed — so the single existing required check
-    # transitively gates the whole sharded suite. `if: !cancelled()` makes `validate` RUN (and its
-    # guard step below fail it) even when a shard is red, rather than being skipped (a skipped
-    # required check is ambiguous to branch protection). Cost: `validate`'s own fast gate steps run
-    # after `unit` completes (~40s serialized behind the ~170s shards), still far below the ~517s
-    # single-run baseline.
-    needs: [unit]
+    needs: [unit, contracts]
     if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every unit shard and the repository checks
+        env:
+          UNIT: ${{ needs.unit.result }}
+          CONTRACTS: ${{ needs.contracts.result }}
+        run: |
+          echo "unit=$UNIT contracts=$CONTRACTS"
+          [[ "$UNIT" == success && "$CONTRACTS" == success ]]
+
+  contracts:
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Require every unit test shard to have passed (gate the sharded suite through this required check)
-        run: |
-          result='${{ needs.unit.result }}'
-          if [ "$result" != "success" ]; then
-            echo "::error::the sharded node:test suite did not all pass (unit matrix result: $result) — see the unit (N) jobs"
-            exit 1
-          fi
-          echo "all unit test shards passed"
-
       - uses: actions/checkout@v4
         with:
           # Depth 2 fetches both parents of a pull request's merge commit, for the prose comparison below.
@@ -242,26 +242,15 @@ jobs:
           # flip to enforcing once the post-lean floor is calibrated:
           #   node eval/size-census.mjs --gate --against eval/baselines/prompt-size.json --enforce
 
-  # FAFF-987: the node:test suite is split off the `validate` job (above) into its own matrixed
-  # `unit` job, sharded 4-way via `--test-shard` so it runs across 4 parallel runners instead of at
-  # the tail of the validate gate steps. The invocation is PATHLESS (Node's default test-file
-  # discovery) — deliberately NOT `--test test/`: a bare `test/` directory positional works on the
-  # pinned Node 20 but FAILS on Node 22 (it tries to import the directory as a module), and a
-  # `test/**/*.test.mjs` glob is the exact opposite (works on Node 22, matches nothing on Node 20),
-  # so pathless is the sole form that is cross-version safe AND shardable. Docker is made unreachable
-  # here (dead DOCKER_HOST, FAFF_REQUIRE_DOCKER unset) so the two real-container files self-skip —
-  # env-rootless below is the SOLE required home of real stand-ups, keeping the FAFF-274 fail-loud
-  # guarantee. The `validate` job no longer runs the suite, nor asserts docker present (no remaining
-  # validate step needs it — the assert existed only for the suite step). The two archived spike test
-  # files under records/spikes/2026-07-10-faff-411/ were renamed to *.spike.mjs so pathless discovery
-  # no longer sweeps them in (they are not maintained suite members).
+  # Use pathless discovery on both Node versions. Keep the test command on
+  # one line so faff discovers a single unsharded UNIT command locally.
   unit:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false          # one red shard must not cancel the other shards' signal
       matrix:
-        shard: [1, 2, 3, 4]     # N = 4 (matches the 4-vCPU ubuntu-latest standard runner)
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
 
@@ -269,7 +258,7 @@ jobs:
         with:
           node-version: 20
 
-      - name: Run the node:test suite (shard ${{ matrix.shard }}/4) — with coverage capture
+      - name: Run the node:test suite (shard ${{ matrix.shard }}/8) — with coverage capture
         env:
           # Docker unreachable: env.test.mjs / holdout-evaluate-integration.test.mjs gate on
           # `docker info` succeeding, so a dead socket makes them self-skip here (the ~73s sink
@@ -279,23 +268,35 @@ jobs:
           NODE_V8_COVERAGE: ${{ runner.temp }}/v8-coverage-shard-${{ matrix.shard }}
         run: |
           mkdir -p "$NODE_V8_COVERAGE"
-          # Keep the invocation below on ONE physical line: faff gates' extractRunCommands discovers
-          # per `run:` body line, and a backslash-continued command would be seen in fragments. The
-          # derived local gates UNIT rung strips the shard flag (gates.js normaliseLocalRungCommand)
-          # to run the whole suite unsharded. --import the hermetic-env preload as before (FAFF-785).
-          node --import ./test/hermetic-env.mjs --test --test-shard=${{ matrix.shard }}/4
+          node --import ./test/hermetic-env.mjs --test --test-shard=${{ matrix.shard }}/8
+
+      - name: Compress raw V8 dumps for inspection
+        if: always()
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/reports"
+          cd "$RUNNER_TEMP/v8-coverage-shard-$SHARD"
+          tar --zstd -cf "$RUNNER_TEMP/reports/raw-$SHARD.tar.zst" .
+
+      - name: Summarise CLI coverage on this runner
+        if: always()
+        continue-on-error: true
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          node scripts/coverage-aggregate.mjs --dir "$RUNNER_TEMP/v8-coverage-shard-$SHARD" --write-part "$RUNNER_TEMP/reports/part-$SHARD.json"
 
       - name: Upload this shard's V8 coverage
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: coverage-shard-${{ matrix.shard }}
-          path: ${{ runner.temp }}/v8-coverage-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/reports
+          compression-level: 0
           if-no-files-found: ignore
 
-  # FAFF-987: aggregate the per-shard V8 coverage dirs into the single advisory number FAFF-581
-  # published (scripts/coverage-aggregate.mjs already rolls up a whole directory of V8 JSONs, so the
-  # shards compose cleanly). Advisory only — never gates; runs even if a shard failed (if: always()).
+  # Publish only when all shards supplied a summary. Retain raw dumps for inspection.
   coverage-report:
     runs-on: ubuntu-latest
     needs: unit
@@ -316,41 +317,25 @@ jobs:
           merge-multiple: true
 
       - name: Publish CLI coverage number (advisory — never gates — FAFF-581/FAFF-987)
-        run: node scripts/coverage-aggregate.mjs --dir "${{ runner.temp }}/v8-coverage-all" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: node scripts/coverage-aggregate.mjs --dir "${{ runner.temp }}/v8-coverage-all" --merge-parts 8 | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # FAFF-762: re-targeted at the IMPURE, OS-divergent surface — real `git worktree`
-  # provisioning, path resolution, and the bundled bash scripts calling POSIX utils, the
-  # layer that can actually behave differently on macOS vs Linux (BSD vs GNU userland).
-  # Pure `--selftest` cores are OS-invariant by construction and stay covered once, on the
-  # Linux `validate` lane above — re-running them here re-proves nothing (FAFF-580 created
-  # this lane on that pure surface; FAFF-762 is the retarget, not a duplicate).
-  #
-  # Docker-free by hard constraint (macos-latest has no daemon): FAFF_REQUIRE_DOCKER stays
-  # unset so any docker-gated `node --test` case self-skips rather than hard-failing; the
-  # env/holdout integration stays on the Linux `env-rootless` lane below, untouched.
-  #
-  # The manifest is every file under test/impure/ — real-git/real-fs/real-subprocess/bundled-
-  # bash exercises (setup-worktree.sh's worktree+config-copy lifecycle, a real `git worktree
-  # add` + `faff worktree-root --assert`, a genuinely dangling admin dir pruned via `faff
-  # worktree-prune`, `faff state`/`config spec-docs-path`/`gitignore-ensure` over seeded
-  # trees, and the 17-external-binary PATH checklist). Two sanity floors guard against silent
-  # shrinkage the same way the old `count < 40` selftest guard did: a file-count floor catches
-  # a broken glob, a test-count floor catches mass self-skip that a file-count floor alone
-  # can't see (the glob can still match a file whose tests all bail out).
+  # FAFF-762 exercises real Git worktrees, Bash and the BSD utilities.
+  # Use the Intel pool for PRs after repeated ARM capacity cancellations.
+  # Pushes to main keep the Apple Silicon check on macos-latest.
   validate-macos:
-    runs-on: macos-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'macos-26-intel' || 'macos-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
-          # FAFF-1117: full history so the driver commits the impure commissaire-bare-claude test
-          # needs are already local — its in-test `git fetch --unshallow origin` never fires on the
-          # default shallow checkout, which is what tipped one subtest past the 120s per-subtest ceiling.
-          fetch-depth: 0
+          # The driver fixture that needs earlier commits runs on Linux (FAFF-1117).
+          fetch-depth: 1
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
           node-version: 20
+          package-manager-cache: false
 
       - name: Run the impure macOS exercise manifest (real git/fs/subprocess/bash, no docker)
         run: |
@@ -371,76 +356,108 @@ jobs:
           : "${PER_FILE_WALL_CLOCK_SECS:=300}"
           test_timeout_ms=120000
           test_floor=50
+          # macOS Bash lacks wait -n. Keep per-worker output separate
+          # and announce each file before starting it.
+          workers=3
+          results=$(mktemp -d)
+          trap 'rm -rf "$results"' EXIT
+          run_files() {
+            local worker=$1 assigned index=0 tests_total=0 overall_status=0
+            for f in "${matched[@]}"; do
+              index=$((index + 1))
+              # One file takes about as long as half the remaining suite.
+              if [ "$f" = test/impure/spec-review-dispatch.test.mjs ]; then
+                assigned=0
+              else
+                assigned=$((1 + index % (workers - 1)))
+              fi
+              if [ "$assigned" -ne "$worker" ]; then continue; fi
+              # FAFF-1117: commissaire-bare-claude is a ~43-subtest / ~17-worktree-spawn impure test
+              # whose macOS runtime swings from ~107s to >240s under runner load — an unfixable-by-
+              # timeout flake (raising the per-test ceiling only moved where it tips). It still runs on
+              # the Linux `validate` lane (fast, reliable), so skip it on the macOS lane only. The
+              # file-count floor uses the full matched[] and the test-count floor still clears with
+              # margin (≈95 tests / 16 files) without it.
+              if [ "$(basename "$f")" = "commissaire-bare-claude.test.mjs" ]; then
+                echo "===== ${f} ===== SKIPPED on macOS (FAFF-1117; covered on the Linux validate lane)"
+                continue
+              fi
+              echo "Starting $f" >&3
+              filelog=$(mktemp)
+              killflag="${filelog}.timeout"
+
+              set +e
+              node --import ./test/hermetic-env.mjs --test-reporter=tap --test-timeout=${test_timeout_ms} --test "$f" 3>&- > "$filelog" 2>&1 &
+              node_pid=$!
+              (
+                sleep "$PER_FILE_WALL_CLOCK_SECS" &
+                timer=$!
+                trap 'kill "$timer" 2>/dev/null || true; wait "$timer" 2>/dev/null; exit 0' TERM
+                wait "$timer" || exit 0
+                if kill -0 "$node_pid" 2>/dev/null; then
+                  # The waiter may stop this watchdog as soon as node exits.
+                  : > "$killflag"
+                  kill -9 "$node_pid" 2>/dev/null
+                fi
+              ) 3>&- < /dev/null > /dev/null 2>&1 &
+              watchdog_pid=$!
+              wait "$node_pid"
+              file_status=$?
+              # Stop the watchdog cleanly when node finished on its own — it never fires, so no
+              # killflag is written and this file is judged on its own exit status below.
+              kill "$watchdog_pid" 2>/dev/null
+              wait "$watchdog_pid" 2>/dev/null
+              set -e
+
+              echo "===== ${f} ====="
+              cat "$filelog"
+
+              if [ "$file_status" -eq 137 ] && [ -f "$killflag" ]; then
+                rm -f "$killflag" "$filelog"
+                echo "::error::validate-macos: ${f} exceeded the ${PER_FILE_WALL_CLOCK_SECS}s per-file wall-clock and was killed (SIGKILL) — likely hang in or before this file"
+                overall_status=1
+                continue
+              fi
+
+              # `|| true` neutralises the pipefail-derived non-zero from an empty grep match (no
+              # "# tests N" line — node died before the runner emitted its summary), so the assignment
+              # itself never trips errexit and every line below stays reachable [FAFF-1038, per file].
+              summary_line=$(grep -oE '^# tests [0-9]+' "$filelog" | tail -1 || true)
+              rm -f "$filelog" "$killflag"
+              if [ -z "$summary_line" ]; then
+                # No summary line at all for this file — a crash/kill/truncation, not a mass-skip.
+                echo "::error::validate-macos: ${f} — node exited before the test runner emitted its summary line (no '# tests N' line in the log) — not a mass-skip; node exit status ${file_status}; see the log above"
+                overall_status=1
+                continue
+              fi
+
+              tests_ran=$(printf '%s' "$summary_line" | grep -oE '[0-9]+$' || true)
+              tests_ran=${tests_ran:-0}
+              tests_total=$((tests_total + tests_ran))
+
+              if [ "$file_status" -ne 0 ]; then
+                overall_status=1
+              fi
+            done
+            printf '%s\n' "$tests_total" > "$results/$worker.count"
+            return "$overall_status"
+          }
+
+          for ((i=0; i<workers; i++)); do
+            run_files "$i" 3>&1 > "$results/$i.log" 2>&1 &
+            pids[$i]=$!
+          done
           tests_total=0
           overall_status=0
-
-          # Per-file loop [FAFF-1049]: a single whole-manifest invocation buffers TAP output until a
-          # test resolves, so a hang before the first test names no file. Running the manifest one
-          # file per `node --test` invocation means a hang always has a "last file started, never
-          # finished" line in the job log, even when the hang is in module load.
-          for f in "${matched[@]}"; do
-            # FAFF-1117: commissaire-bare-claude is a ~43-subtest / ~17-worktree-spawn impure test
-            # whose macOS runtime swings from ~107s to >240s under runner load — an unfixable-by-
-            # timeout flake (raising the per-test ceiling only moved where it tips). It still runs on
-            # the Linux `validate` lane (fast, reliable), so skip it on the macOS lane only. The
-            # file-count floor uses the full matched[] and the test-count floor still clears with
-            # margin (≈95 tests / 16 files) without it.
-            if [ "$(basename "$f")" = "commissaire-bare-claude.test.mjs" ]; then
-              echo "===== ${f} ===== SKIPPED on macOS (FAFF-1117; covered on the Linux validate lane)"
-              continue
-            fi
-            filelog=$(mktemp)
-            killflag="${filelog}.timeout"
-
-            set +e
-            node --import ./test/hermetic-env.mjs --test-reporter=tap --test-timeout=${test_timeout_ms} --test "$f" > "$filelog" 2>&1 &
-            node_pid=$!
-            (
-              sleep "$PER_FILE_WALL_CLOCK_SECS"
-              if kill -0 "$node_pid" 2>/dev/null; then
-                # The waiter may stop this watchdog as soon as node exits.
-                : > "$killflag"
-                kill -9 "$node_pid" 2>/dev/null
-              fi
-            ) < /dev/null > /dev/null 2>&1 &
-            watchdog_pid=$!
-            wait "$node_pid"
-            file_status=$?
-            # Stop the watchdog cleanly when node finished on its own — it never fires, so no
-            # killflag is written and this file is judged on its own exit status below.
-            kill "$watchdog_pid" 2>/dev/null
-            wait "$watchdog_pid" 2>/dev/null
-            set -e
-
-            echo "===== ${f} ====="
-            cat "$filelog"
-
-            if [ "$file_status" -eq 137 ] && [ -f "$killflag" ]; then
-              rm -f "$killflag" "$filelog"
-              echo "::error::validate-macos: ${f} exceeded the ${PER_FILE_WALL_CLOCK_SECS}s per-file wall-clock and was killed (SIGKILL) — likely hang in or before this file"
+          for ((i=0; i<workers; i++)); do
+            wait "${pids[$i]}" || overall_status=1
+            cat "$results/$i.log"
+            if ! read -r n < "$results/$i.count" || ! [[ "$n" =~ ^[0-9]+$ ]]; then
+              echo "::error::validate-macos worker $i ended without a total"
               overall_status=1
               continue
             fi
-
-            # `|| true` neutralises the pipefail-derived non-zero from an empty grep match (no
-            # "# tests N" line — node died before the runner emitted its summary), so the assignment
-            # itself never trips errexit and every line below stays reachable [FAFF-1038, per file].
-            summary_line=$(grep -oE '^# tests [0-9]+' "$filelog" | tail -1 || true)
-            rm -f "$filelog" "$killflag"
-            if [ -z "$summary_line" ]; then
-              # No summary line at all for this file — a crash/kill/truncation, not a mass-skip.
-              echo "::error::validate-macos: ${f} — node exited before the test runner emitted its summary line (no '# tests N' line in the log) — not a mass-skip; node exit status ${file_status}; see the log above"
-              overall_status=1
-              continue
-            fi
-
-            tests_ran=$(printf '%s' "$summary_line" | grep -oE '[0-9]+$' || true)
-            tests_ran=${tests_ran:-0}
-            tests_total=$((tests_total + tests_ran))
-
-            if [ "$file_status" -ne 0 ]; then
-              overall_status=1
-            fi
+            tests_total=$((tests_total + n))
           done
 
           if [ "$tests_total" -lt "$test_floor" ]; then
@@ -511,17 +528,28 @@ jobs:
           FAFF_REQUIRE_DOCKER: "1"
         run: node --import ./test/hermetic-env.mjs --test test/env.test.mjs test/holdout-evaluate-integration.test.mjs
 
-  # FAFF-1171: the source-lane freshness gate. The Node 20 lanes above stay byte-identical and keep
-  # testing the committed .js emit exactly as adopters run it; this job runs on Node 24 (direct .ts
-  # execution needs 22.18+), type-checks the .ts source, proves the committed emit is fresh
-  # (remove-then-rebuild + a path-less `git diff --exit-code` — POSITIVE proof, never a vacuous
-  # noEmit build), and runs the node:test suite against source with an un-skip floor for the
-  # TS-compiler-API tests. `typecheck` is a DISTINCT branch-protection-required context per ADR-0132;
-  # adding it to the required set is an out-of-band repo-admin step the PR cannot self-apply. See the
-  # FAFF-1171 spec under records/specs/.
+  # Keep a single typecheck status for the whole Node 24 suite. Each shard
+  # tests its own clean rebuild, so PRs never share executable artifacts.
   typecheck:
+    needs: [source]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every rebuilt source shard
+        env:
+          SOURCE: ${{ needs.source.result }}
+        run: |
+          echo "source=$SOURCE"
+          [[ "$SOURCE" == success ]]
+
+  source:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
 
@@ -610,7 +638,7 @@ jobs:
           fi
           echo "un-skip floor cleared: # skipped 0, # pass ${passed}"
 
-      - name: Run the full node:test suite on Node 24 against the fresh build (source-lane coverage)
+      - name: Test the fresh Node 24 build (shard ${{ matrix.shard }}/6)
         env:
           # Docker unreachable so the docker-gated tests self-skip (mirrors the Node 20 unit job);
           # FAFF_REQUIRE_DOCKER stays unset — real-container stand-ups stay on the env-rootless lane.
@@ -618,4 +646,4 @@ jobs:
         # FAFF-1200: the .ts compiler-API fixtures live in testdata/typescript/, outside Node's default
         # test glob, and test/no-typescript-under-test.test.mjs keeps .ts files out of test/, so this
         # is the same pathless command developers and the Node 20 unit lane run.
-        run: node --import ./test/hermetic-env.mjs --test
+        run: node --import ./test/hermetic-env.mjs --test --test-shard=${{ matrix.shard }}/6

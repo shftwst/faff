@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runBash, toolPath, worktreeTools } from "../helpers/worktree-tools.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(HERE, "..", "..");
@@ -46,23 +47,24 @@ function setupRepo(versionA, versionB) {
 
 const BASE_ENV = { SKIP_NPM_PACKAGES_INSTALL: "1", CLAUDE_PLUGIN_ROOT: PLUGIN_ROOT };
 
-// Run the script in DIRECT mode: name + repo-root as positional args, no stdin.
 function runDirect(repo, wtRoot, extraEnv = {}) {
-  const r = spawnSync("bash", [SCRIPT, "feat-x", repo], {
-    encoding: "utf8",
-    env: { ...process.env, ...BASE_ENV, FAFF_WORKTREE_ROOT: wtRoot, ...extraEnv },
-  });
-  return r;
+  return runBash([SCRIPT, "feat-x", repo], { ...process.env, ...BASE_ENV, FAFF_WORKTREE_ROOT: wtRoot, ...extraEnv });
 }
 
-// Run the script in HOOK mode: JSON on stdin, no args.
-function runHook(repo, wtRoot) {
-  const r = spawnSync("bash", [SCRIPT], {
-    input: JSON.stringify({ name: "feat-x", cwd: repo }),
-    encoding: "utf8",
-    env: { ...process.env, ...BASE_ENV, FAFF_WORKTREE_ROOT: wtRoot },
-  });
-  return r;
+function runHook(repo, wtRoot, extraEnv = {}) {
+  const input = JSON.stringify({ name: "feat-x", cwd: repo });
+  return runBash([SCRIPT], { ...process.env, ...BASE_ENV, FAFF_WORKTREE_ROOT: wtRoot, ...extraEnv }, input);
+}
+
+function pathWithoutJq(parent) {
+  const bin = path.join(parent, "bin");
+  mkdirSync(bin);
+  for (const cmd of worktreeTools) symlinkSync(toolPath(cmd), path.join(bin, cmd));
+  const env = { PATH: bin };
+  const probe = runBash(["-c", 'printf "%s" "$PATH" && ! command -v jq'], env);
+  assert.equal(probe.status, 0, "test setup invalid: jq is still reachable via the sandbox PATH");
+  assert.equal(probe.stdout, bin, "Bash changed the sandbox PATH");
+  return env;
 }
 
 function lastLine(stdout) {
@@ -140,27 +142,8 @@ test("hook mode and direct mode produce identical config-copy outcomes; both pri
 test("direct mode succeeds with jq absent from PATH — the direct path never invokes jq (FAFF-595)", () => {
   const { parent, repo } = setupRepo("faff_base: A\n", "faff_base: B\n");
   const wtRoot = path.join(parent, "wt");
-  // Build a sandbox bin with every command the script's body needs EXCEPT jq, then pin PATH to it.
-  const sandboxBin = path.join(parent, "bin");
-  mkdirSync(sandboxBin);
-  const needed = [
-    "bash", "git", "node", "env", "sh",
-    "basename", "dirname", "tr", "date", "mkdir", "cp", "cat", "grep",
-    "rm", "head", "find", "sed", "uname",
-  ];
-  for (const cmd of needed) {
-    const found = spawnSync("bash", ["-c", `command -v ${cmd}`], { encoding: "utf8" }).stdout.trim();
-    if (found) symlinkSync(found, path.join(sandboxBin, cmd));
-  }
-  // Sanity: jq must NOT be resolvable through the sandbox PATH.
-  const jqProbe = spawnSync("bash", ["-c", "command -v jq || true"], {
-    encoding: "utf8",
-    env: { PATH: sandboxBin },
-  });
-  assert.equal(jqProbe.stdout.trim(), "", "test setup invalid: jq is still reachable via the sandbox PATH");
-
   try {
-    const r = runDirect(repo, wtRoot, { PATH: sandboxBin });
+    const r = runDirect(repo, wtRoot, pathWithoutJq(parent));
     assert.equal(r.status, 0, `direct mode with no jq exited non-zero: ${r.stderr}`);
     const wt = lastLine(r.stdout);
     assert.ok(wt.startsWith(wtRoot) && existsSync(wt), `must print an existing worktree path; got: ${wt}`);
@@ -178,33 +161,8 @@ test("direct mode succeeds with jq absent from PATH — the direct path never in
 test("hook mode succeeds with jq absent from PATH — hook mode parses stdin JSON with node, not jq (FAFF-1046)", () => {
   const { parent, repo } = setupRepo("faff_base: A\n", "faff_base: B\n");
   const wtRoot = path.join(parent, "wt");
-  // Build a sandbox bin with every command the script's body needs EXCEPT jq, then pin PATH to it —
-  // the same 17-binary checklist the direct-mode jq-absence test uses (jq deliberately excluded).
-  const sandboxBin = path.join(parent, "bin");
-  mkdirSync(sandboxBin);
-  const needed = [
-    "bash", "git", "node", "env", "sh",
-    "basename", "dirname", "tr", "date", "mkdir", "cp", "cat", "grep",
-    "rm", "head", "find", "sed", "uname",
-  ];
-  for (const cmd of needed) {
-    const found = spawnSync("bash", ["-c", `command -v ${cmd}`], { encoding: "utf8" }).stdout.trim();
-    if (found) symlinkSync(found, path.join(sandboxBin, cmd));
-  }
-  // Sanity: jq must NOT be resolvable through the sandbox PATH.
-  const jqProbe = spawnSync("bash", ["-c", "command -v jq || true"], {
-    encoding: "utf8",
-    env: { PATH: sandboxBin },
-  });
-  assert.equal(jqProbe.stdout.trim(), "", "test setup invalid: jq is still reachable via the sandbox PATH");
-
   try {
-    // HOOK mode: JSON on stdin, no args, PATH pinned to the jq-less sandbox.
-    const r = spawnSync("bash", [SCRIPT], {
-      input: JSON.stringify({ name: "feat-x", cwd: repo }),
-      encoding: "utf8",
-      env: { ...process.env, ...BASE_ENV, FAFF_WORKTREE_ROOT: wtRoot, PATH: sandboxBin },
-    });
+    const r = runHook(repo, wtRoot, pathWithoutJq(parent));
     assert.equal(r.status, 0, `hook mode with no jq exited non-zero: ${r.stderr}`);
     const wt = lastLine(r.stdout);
     assert.ok(wt.startsWith(wtRoot) && existsSync(wt), `must print an existing worktree path; got: ${wt}`);

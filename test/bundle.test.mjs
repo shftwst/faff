@@ -293,28 +293,30 @@ test("classifyBundle: an anchors.files key that escapes via '..' -> MALFORMED, c
   const { root, run_id, runDir } = fixtureRootWithLedger({});
   const fsMod = require("node:fs");
   const originalMkdtempSync = fsMod.mkdtempSync;
+  // Other test workers verify valid bundles at the same time. Give this call
+  // its own empty temp root so a sibling's scratch directory cannot count as ours.
+  const tmpKey = process.platform === "win32" ? "TEMP" : "TMPDIR";
+  const originalTemp = process.env[tmpKey];
+  const tmpRoot = path.join(root, "verify-tmp");
   let tempDirCreated = false;
-  // The guard must reject before withTempDir ever runs — assert no scratch dir is even
-  // created, the strongest form of "nothing was written outside the intended dir".
-  fsMod.mkdtempSync = function (...args) { tempDirCreated = true; return originalMkdtempSync.apply(fsMod, args); };
-  // Behaviour-level backstop, independent of the mkdtempSync interception above (which only
-  // proves the guard fired IF bundle.js's fs binding is the one patched): list the OS tmp root
-  // before and after for any "faff-bundle-verify-*" entry (withTempDir's own dir prefix,
-  // bundle.js:247) — a real scratch dir surviving cleanup would show up here even if the spy
-  // silently stopped intercepting.
-  const tmpRoot = tmpdir();
-  const before = new Set(fsMod.readdirSync(tmpRoot));
   try {
     const identity = { run_id, boundary_kind: "issue-merge-floor", boundary_key: "FAFF-1", boundary_seq: 0 };
     const read = bundleWithExtraAnchorKey(runDir, root, identity, "../escape");
+    mkdirSync(tmpRoot);
+    process.env[tmpKey] = tmpRoot;
+    assert.equal(tmpdir(), tmpRoot);
+    assert.deepEqual(fsMod.readdirSync(tmpRoot), []);
+    // Detect creation even if cleanup removes the directory before we inspect it.
+    fsMod.mkdtempSync = function (...args) { tempDirCreated = true; return originalMkdtempSync.apply(fsMod, args); };
     const verdict = classifyBundle(read);
     assert.equal(verdict.verdict, "MALFORMED");
     assert.equal(verdict.cause, "anchors-unsafe-path");
     assert.equal(tempDirCreated, false, "the materialisation temp dir must never be created once an unsafe key is found");
-    const after = fsMod.readdirSync(tmpRoot).filter((name) => name.startsWith("faff-bundle-verify-") && !before.has(name));
-    assert.deepEqual(after, [], "no faff-bundle-verify-* scratch dir may exist on disk after an unsafe key is rejected");
+    assert.deepEqual(fsMod.readdirSync(tmpRoot), [], "neither a scratch directory nor the escaped file may remain");
   } finally {
     fsMod.mkdtempSync = originalMkdtempSync;
+    if (originalTemp === undefined) delete process.env[tmpKey];
+    else process.env[tmpKey] = originalTemp;
     rmSync(root, { recursive: true, force: true });
   }
 });

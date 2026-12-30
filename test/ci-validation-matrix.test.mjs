@@ -25,7 +25,11 @@ for (const [name, version] of [["unit", 20], ["source", 24]]) {
     const count = Number(command[1]);
     assert.ok(count > 1);
     assert.deepEqual(JSON.parse(shards[1]), Array.from({ length: count }, (_, i) => i + 1));
-    if (name === "unit") assert.match(body, /NODE_V8_COVERAGE:/);
+    if (name === "unit") {
+      assert.match(body, /NODE_V8_COVERAGE:/);
+      assert.ok(body.includes("--write-part"));
+      assert.ok(job("coverage-report").includes("--merge-parts " + count + " "));
+    }
     if (name === "source") {
       for (const step of ["npm ci", "npx tsc --noEmit", "npm run build", "git diff --exit-code", "unskip.tap"]) {
         assert.ok(body.includes(step) && body.indexOf(step) < command.index, step);

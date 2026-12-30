@@ -66,7 +66,10 @@ node plugin/skills/faff/bin/faff regions check
 The test preload removes ambient `FAFF_*` and `CLAUDE_*` variables before
 loading tests. It keeps `FAFF_REQUIRE_DOCKER` so jobs that require Docker
 fail if it is unavailable. Leave the path off for the whole suite. To
-split the work as CI does, add `--test-shard=N/4` for N from 1 to 4.
+reproduce a CI shard, add `--test-shard=N/8` for Node 20 or
+`--test-shard=N/6` for the rebuilt Node 24 suite, starting at N=1.
+Each Node 20 coverage artifact contains a line summary and a
+`raw-N.tar.zst` archive of the original V8 dumps.
 Put TypeScript fixtures in `testdata/typescript/` so Node's default
 discovery skips them.
 

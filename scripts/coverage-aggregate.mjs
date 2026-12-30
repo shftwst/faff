@@ -57,7 +57,7 @@ function markCoveredBytes(bitmap, functions) {
   for (const r of ranges) {
     const v = r.count > 0 ? 1 : 0;
     const end = Math.min(r.endOffset, bitmap.length);
-    for (let i = r.startOffset; i < end; i++) bitmap[i] = v;
+    bitmap.fill(v, r.startOffset, end);
   }
 }
 
@@ -65,10 +65,10 @@ function markCoveredBytes(bitmap, functions) {
 // non-whitespace bytes is covered; a line is countable iff it has any non-whitespace
 // byte (blank lines are neither covered nor total). Returns { covered, total }.
 function linesFromBitmap(source, bitmap) {
-  let covered = 0, total = 0;
+  let bits = "";
   let lineHasCode = false, lineCovered = false;
   const flush = () => {
-    if (lineHasCode) { total++; if (lineCovered) covered++; }
+    if (lineHasCode) bits += lineCovered ? "1" : "0";
     lineHasCode = false; lineCovered = false;
   };
   for (let i = 0; i < source.length; i++) {
@@ -80,10 +80,10 @@ function linesFromBitmap(source, bitmap) {
     }
   }
   flush();
-  return { covered, total };
+  return { bits, covered: bits.split("1").length - 1, total: bits.length };
 }
 
-function aggregate(dir) {
+function readDumps(dir) {
   const perFile = new Map(); // path -> { source, bitmap }
   let fnTotal = 0, fnCovered = 0;
   let dumpFiles = [];
@@ -110,21 +110,46 @@ function aggregate(dir) {
         fnTotal++;
         if (fn.ranges && fn.ranges.length && fn.ranges[0].count > 0) fnCovered++;
       }
-      markCoveredBytes(rec.bitmap, entry.functions || []);
+      // A zero range masks the outer range only in this process. It cannot
+      // erase a hit recorded by a previous child or shard.
+      const current = new Uint8Array(rec.bitmap.length);
+      markCoveredBytes(current, entry.functions || []);
+      for (let i = 0; i < current.length; i++) rec.bitmap[i] |= current[i];
     }
   }
   if (perFile.size === 0) {
     return { ok: false, reason: dumpFiles.length ? "no in-scope coverage in dumps" : "empty coverage directory", files: 0 };
   }
+  const lines = [];
+  for (const [file, { source, bitmap }] of perFile) {
+    lines.push([path.relative(repoRoot, file), linesFromBitmap(source, bitmap).bits]);
+  }
+  return { ok: true, dumps: dumpFiles.length, fnTotal, fnCovered, lines };
+}
+
+function aggregate(parts) {
+  const files = new Map();
+  let fnTotal = 0, fnCovered = 0, dumps = 0;
+  for (const part of parts) {
+    if (!part.ok) return part;
+    fnTotal += part.fnTotal;
+    fnCovered += part.fnCovered;
+    dumps += part.dumps;
+    for (const [file, bits] of part.lines) {
+      // Shard paths are labels only. Never open a path supplied by an artifact.
+      const union = files.get(file) || new Uint8Array(bits.length);
+      if (union.length !== bits.length || !/^[01]*$/.test(bits)) throw Error("Inconsistent line counts");
+      for (let i = 0; i < bits.length; i++) if (bits[i] === "1") union[i] = 1;
+      files.set(file, union);
+    }
+  }
   let lineCovered = 0, lineTotal = 0;
-  for (const { source, bitmap } of perFile.values()) {
-    const { covered, total } = linesFromBitmap(source, bitmap);
-    lineCovered += covered; lineTotal += total;
+  for (const union of files.values()) {
+    lineTotal += union.length;
+    for (const hit of union) lineCovered += hit;
   }
   return {
-    ok: true,
-    files: perFile.size,
-    dumps: dumpFiles.length,
+    ok: true, files: files.size, dumps,
     lineCovered, lineTotal,
     linePct: lineTotal ? (100 * lineCovered / lineTotal) : 0,
     fnTotal, fnCovered,
@@ -149,12 +174,32 @@ function render(r) {
   ].join("\n");
 }
 
+function readParts(dir, count) {
+  if (!Number.isInteger(count) || count < 1) throw Error("Expected a shard count");
+  return Array.from({ length: count }, (_, i) => {
+    const part = JSON.parse(fs.readFileSync(path.join(dir, `part-${i + 1}.json`), "utf8"));
+    if (part.ok !== true || !part.lines?.length ||
+        ![part.fnTotal, part.fnCovered, part.dumps].every(n => Number.isSafeInteger(n) && n >= 0) ||
+        part.fnCovered > part.fnTotal || !part.dumps) throw Error("Invalid shard summary");
+    return part;
+  });
+}
+
 function main() {
   const argv = process.argv.slice(2);
   if (argv.includes("--selftest")) return selftest();
   const dir = resolveDir(argv);
-  const r = dir ? aggregate(dir) : { ok: false, reason: "NODE_V8_COVERAGE unset and no --dir given", files: 0 };
-  process.stdout.write(render(r));
+  if (argv.includes("--write-part")) {
+    fs.writeFileSync(argv[argv.indexOf("--write-part") + 1], JSON.stringify(readDumps(dir)));
+    return 0;
+  }
+  try {
+    if (!dir) throw Error("No directory");
+    const parts = argv.includes("--merge-parts") ? readParts(dir, Number(argv[argv.indexOf("--merge-parts") + 1])) : [readDumps(dir)];
+    process.stdout.write(render(aggregate(parts)));
+  } catch {
+    process.stdout.write(render({ ok: false, reason: "missing or invalid coverage inputs" }));
+  }
   return 0; // publish-only: NEVER fails the job, whatever the number
 }
 
@@ -184,7 +229,7 @@ function selftest() {
   check("both code lines covered", lines2.covered === 2);
 
   // Empty/missing dir → not-ok, never throws.
-  const empty = aggregate(path.join(repoRoot, "nonexistent-coverage-dir-xyz"));
+  const empty = readDumps(path.join(repoRoot, "nonexistent-coverage-dir-xyz"));
   check("missing dir is not-ok", empty.ok === false);
   check("render of not-ok yields n/a", /n\/a/.test(render(empty)));
 

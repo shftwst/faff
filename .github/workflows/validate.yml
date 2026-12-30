@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# Supersede earlier work on this PR. Pushes and manual reruns keep their own group.
+concurrency:
+  group: validate-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.run_attempt }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+
 jobs:
   # Keep the required status name. Run the policy checks alongside the unit matrix.
   validate:
@@ -245,7 +250,7 @@ jobs:
     strategy:
       fail-fast: false          # one red shard must not cancel the other shards' signal
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
 
@@ -253,7 +258,7 @@ jobs:
         with:
           node-version: 20
 
-      - name: Run the node:test suite (shard ${{ matrix.shard }}/6) — with coverage capture
+      - name: Run the node:test suite (shard ${{ matrix.shard }}/8) — with coverage capture
         env:
           # Docker unreachable: env.test.mjs / holdout-evaluate-integration.test.mjs gate on
           # `docker info` succeeding, so a dead socket makes them self-skip here (the ~73s sink
@@ -263,19 +268,35 @@ jobs:
           NODE_V8_COVERAGE: ${{ runner.temp }}/v8-coverage-shard-${{ matrix.shard }}
         run: |
           mkdir -p "$NODE_V8_COVERAGE"
-          node --import ./test/hermetic-env.mjs --test --test-shard=${{ matrix.shard }}/6
+          node --import ./test/hermetic-env.mjs --test --test-shard=${{ matrix.shard }}/8
+
+      - name: Compress raw V8 dumps for inspection
+        if: always()
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/reports"
+          cd "$RUNNER_TEMP/v8-coverage-shard-$SHARD"
+          tar --zstd -cf "$RUNNER_TEMP/reports/raw-$SHARD.tar.zst" .
+
+      - name: Summarise CLI coverage on this runner
+        if: always()
+        continue-on-error: true
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          node scripts/coverage-aggregate.mjs --dir "$RUNNER_TEMP/v8-coverage-shard-$SHARD" --write-part "$RUNNER_TEMP/reports/part-$SHARD.json"
 
       - name: Upload this shard's V8 coverage
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: coverage-shard-${{ matrix.shard }}
-          path: ${{ runner.temp }}/v8-coverage-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/reports
+          compression-level: 0
           if-no-files-found: ignore
 
-  # FAFF-987: aggregate the per-shard V8 coverage dirs into the single advisory number FAFF-581
-  # published (scripts/coverage-aggregate.mjs already rolls up a whole directory of V8 JSONs, so the
-  # shards compose cleanly). Advisory only — never gates; runs even if a shard failed (if: always()).
+  # Publish only when all shards supplied a summary. Retain raw dumps for inspection.
   coverage-report:
     runs-on: ubuntu-latest
     needs: unit
@@ -296,7 +317,7 @@ jobs:
           merge-multiple: true
 
       - name: Publish CLI coverage number (advisory — never gates — FAFF-581/FAFF-987)
-        run: node scripts/coverage-aggregate.mjs --dir "${{ runner.temp }}/v8-coverage-all" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: node scripts/coverage-aggregate.mjs --dir "${{ runner.temp }}/v8-coverage-all" --merge-parts 8 | tee -a "$GITHUB_STEP_SUMMARY"
 
   # FAFF-762: re-targeted at the IMPURE, OS-divergent surface — real `git worktree`
   # provisioning, path resolution, and the bundled bash scripts calling POSIX utils, the
@@ -512,7 +533,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
 
@@ -601,7 +622,7 @@ jobs:
           fi
           echo "un-skip floor cleared: # skipped 0, # pass ${passed}"
 
-      - name: Test the fresh Node 24 build (shard ${{ matrix.shard }}/4)
+      - name: Test the fresh Node 24 build (shard ${{ matrix.shard }}/6)
         env:
           # Docker unreachable so the docker-gated tests self-skip (mirrors the Node 20 unit job);
           # FAFF_REQUIRE_DOCKER stays unset — real-container stand-ups stay on the env-rootless lane.
@@ -609,4 +630,4 @@ jobs:
         # FAFF-1200: the .ts compiler-API fixtures live in testdata/typescript/, outside Node's default
         # test glob, and test/no-typescript-under-test.test.mjs keeps .ts files out of test/, so this
         # is the same pathless command developers and the Node 20 unit lane run.
-        run: node --import ./test/hermetic-env.mjs --test --test-shard=${{ matrix.shard }}/4
+        run: node --import ./test/hermetic-env.mjs --test --test-shard=${{ matrix.shard }}/6

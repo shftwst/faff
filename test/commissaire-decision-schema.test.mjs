@@ -167,6 +167,7 @@ const PROOF_REJECTS = MEANINGS.flatMap((meaning) => PROOF_METHODS.flatMap((metho
   [`${meaning} with ${method}: proof namespace file`, proofCase(meaning, method, (a) => { a.proof.namespace = "file"; })],
   [`${meaning} with ${method}: proof format other than sshsig`, proofCase(meaning, method, (a) => { a.proof.format = "pgp"; })],
   [`${meaning} with ${method}: no proof`, proofCase(meaning, method, (a) => { delete a.proof; })],
+  [`${meaning} with ${method}: proof signature with a line break`, proofCase(meaning, method, (a) => { a.proof.signature = `${a.proof.signature.slice(0, 40)}\n${a.proof.signature.slice(40)}`; })],
   [`${meaning} with ${method}: proof signature armoured`, proofCase(meaning, method, (a) => { a.proof.signature = `-----BEGIN SSH SIGNATURE-----\n${a.proof.signature}\n-----END SSH SIGNATURE-----`; })],
 ]));
 
@@ -248,6 +249,7 @@ const REJECTS = [
   ["a met result with no rating", () => checkWith((rs) => { rs[0].achieved_authentication = null; })],
   ["a met result rated declared", () => checkWith((rs) => { rs[0].achieved_authentication = "declared"; })],
   ["a missing result that names a decision", () => checkWith((rs) => { rs[0].status = "missing"; })],
+  ...[["decision_seq", 3], ["decision_sha256", "a".repeat(64)], ["achieved_authentication", "signature"]].map(([field, value]) => [`a missing result that names only ${field}`, () => checkWith((rs) => { rs[0] = { id: "spec-approved", listed_at_seq: 0, status: "missing", decision_seq: null, decision_sha256: null, achieved_authentication: null, [field]: value }; })]),
   ["a check record without pass", () => { const r = example("conformed_to_contract"); delete r.payload.decision_check.pass; return r; }],
   ...PROOF_REJECTS,
 ];
@@ -258,6 +260,32 @@ test("decision schemas: every accepting row passes under both validators", () =>
 
 test("decision schemas: every rejecting row fails under both validators", () => {
   for (const [label, build] of REJECTS) assert.ok(!valid(build()), label);
+});
+
+// The accept and reject rows try most rules on the branch the example record uses. These comparisons
+// carry each row's result to the branches that repeat the rule.
+const without = (branch, names) => {
+  const copy = clone(branch);
+  for (const name of names) delete copy.properties[name];
+  copy.required = copy.required.filter((name) => !names.includes(name));
+  return copy;
+};
+
+test("decision schemas: the branches that repeat a rule are equal apart from the fields that tell them apart", () => {
+  for (const [label, root] of TREES) {
+    const meanings = perKind(root, "decision").properties.payload.discriminator.mapping;
+    assert.deepEqual(Object.keys(meanings), MEANINGS, `${label} meanings`);
+    for (const meaning of MEANINGS) {
+      assert.deepEqual(without(meanings[meaning], ["meaning", "waiver"]), without(meanings.approve, ["meaning", "waiver"]), `${label} decision ${meaning}`);
+      const methods = meanings[meaning].properties.authentication.discriminator.mapping;
+      assert.deepEqual(Object.keys(methods), ["declared", ...PROOF_METHODS], `${label} ${meaning} methods`);
+      assert.deepEqual(methods["signature-with-presence"].properties.proof, methods.signature.properties.proof, `${label} ${meaning} proof`);
+      assert.deepEqual(without(methods["signature-with-presence"], ["method"]), without(methods.signature, ["method"]), `${label} ${meaning} proof-carrying methods`);
+    }
+    const holds = perKind(root, "required-decision").properties.payload.discriminator.mapping;
+    assert.deepEqual(Object.keys(holds), ["effect-and-verdict", "verdict-only"], `${label} holds`);
+    assert.deepEqual(without(holds["verdict-only"], ["holds", "effect_kinds"]), without(holds["effect-and-verdict"], ["holds", "effect_kinds"]), `${label} required-decision`);
+  }
 });
 
 test("decision schemas: the same rows give the same result against the per-kind schemas", () => {

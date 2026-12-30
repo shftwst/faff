@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { createRequire } from "node:module";
 import { runCli } from "./helpers/run-cli.mjs";
 const require = createRequire(import.meta.url);
-const { prepareToolEvidence } = require("../plugin/skills/faff/bin/lib/ac-tool-evidence.js");
+const { prepareToolEvidence, readToolEvidenceAgainstSpec } = require("../plugin/skills/faff/bin/lib/ac-tool-evidence.js");
 const { readAcComplete } = require("../plugin/skills/faff/bin/lib/merge-gate-floor.js");
 const { evaluateMergeFloorLeg } = require("../plugin/skills/faff/bin/lib/governance-check.js");
 test("tool artifact bytes survive actual anchor mint, validation and remint", t => {
@@ -48,6 +48,11 @@ test("tool artifact bytes survive actual anchor mint, validation and remint", t 
   const other=join(root,".faff","anchors","tool-proof","EX-2");
   cpSync(dest,other,{recursive:true});
   assert.equal(readAcComplete(other,"."),false,"a folder named for another issue does not pass on this issue's evidence");
+  const renamed=join(root,".faff","anchors","tool-proof-envelope","EX-1");
+  cpSync(dest,renamed,{recursive:true});
+  writeFileSync(join(renamed,"ac-tool-evidence.json"),JSON.stringify({...JSON.parse(bytes),issue:"EX-2"}));
+  assert.equal(readAcComplete(renamed,"."),false,"evidence that names another issue does not pass in this issue's folder");
+  assert.deepEqual(readToolEvidenceAgainstSpec(renamed,JSON.parse(readFileSync(join(renamed,"ac-checklist.json"),"utf8")),"."),["tool evidence envelope is malformed or names another issue"]);
   const remint=cli(args);assert.equal(remint.code,0,remint.stderr);
   const altered=JSON.parse(bytes);altered.entries[0].artifact.base64=Buffer.from("altered").toString("base64");
   writeFileSync(join(dest,"ac-tool-evidence.json"),JSON.stringify(altered));

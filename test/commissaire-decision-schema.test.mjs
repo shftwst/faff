@@ -230,7 +230,7 @@ const REJECTS = [
   ["reason with a line feed", () => decisionWith((p) => { p.reason = "one\ntwo"; })],
   ["reason with a carriage return", () => decisionWith((p) => { p.reason = "one\rtwo"; })],
   ["a waive with no waiver", () => decisionWith((p) => { p.meaning = "waive"; })],
-  ["a waiver on an approve", () => decisionWith((p) => { p.waiver = { scope: ["a"], expires_at: null }; })],
+  ...["approve", "reject", "amend"].map((meaning) => [`a waiver on ${meaning === "reject" ? "a" : "an"} ${meaning}`, () => decisionWith((p) => { p.meaning = meaning; p.waiver = { scope: ["a"], expires_at: null }; })]),
   ["a waiver with an empty scope", () => decisionWith((p) => waive(p, { scope: [], expires_at: null }))],
   ["a waiver with no expires_at", () => decisionWith((p) => waive(p, { scope: ["a"] }))],
   ["a decision with an unknown payload key", () => decisionWith((p) => { p.extra = true; })],
@@ -276,7 +276,9 @@ test("decision schemas: the branches that repeat a rule are equal apart from the
     const meanings = perKind(root, "decision").properties.payload.discriminator.mapping;
     assert.deepEqual(Object.keys(meanings), MEANINGS, `${label} meanings`);
     for (const meaning of MEANINGS) {
-      assert.deepEqual(without(meanings[meaning], ["meaning", "waiver"]), without(meanings.approve, ["meaning", "waiver"]), `${label} decision ${meaning}`);
+      // Only a waive has a waiver, so the other three are compared with nothing but the meaning set aside.
+      assert.equal("waiver" in meanings[meaning].properties, meaning === "waive", `${label} ${meaning} waiver`);
+      assert.deepEqual(without(meanings[meaning], meaning === "waive" ? ["meaning", "waiver"] : ["meaning"]), without(meanings.approve, ["meaning"]), `${label} decision ${meaning}`);
       const methods = meanings[meaning].properties.authentication.discriminator.mapping;
       assert.deepEqual(Object.keys(methods), ["declared", ...PROOF_METHODS], `${label} ${meaning} methods`);
       assert.deepEqual(methods["signature-with-presence"].properties.proof, methods.signature.properties.proof, `${label} ${meaning} proof`);

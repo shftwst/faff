@@ -55,7 +55,7 @@ export function plan(changes, tree, trace) {
     if (status !== "A" && status !== "M") return full("Removed, renamed or replaced input");
     if (testFile(file)) tests.add(file);
     else if (status === "A" || file === "test/hermetic-env.mjs" ||
-        /^(?:\.github\/|\.dagger\/|\.faff\/|dagger[.]|scripts\/(?:unit-dagger|affected-tests|test-inputs)\.)/.test(file) ||
+        /^(?:\.github\/|\.dagger\/|\.faff\/|dagger[.]|scripts\/(?:unit-dagger|affected-tests|record-inputs)\.)/.test(file) ||
         /(^|\/)(package(-lock)?|tsconfig)\.json$/.test(file)) return full("New or shared input");
     // TypeScript consumers load the committed JavaScript. Include it even
     // before the contributor rebuilds. Dagger will still reject a stale emit.

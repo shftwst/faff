@@ -138,7 +138,7 @@ export class Ci {
     const base = version === 20 ? this.workspace(20) : this.compiledWorkspace(fresh)
     let c = verification(base, fresh)
     if (version === 20 && !observe) c = c.withEnvVariable("NODE_V8_COVERAGE", "/tmp/v8")
-    const preload = observe ? "--require ./scripts/test-inputs.cjs " : ""
+    const preload = observe ? "--require ./scripts/record-inputs.cjs " : ""
     return shell(c, `
       node ${preload}--import ./test/hermetic-env.mjs --test --test-reporter=tap ${flags} > /tmp/report.tap 2>&1 || {
         grep -A 16 '^not ok' /tmp/report.tap | head -200 || true
@@ -155,7 +155,7 @@ export class Ci {
     let inputs = dag.directory()
     for (const version of [20, 24] as const) {
       const result = shell(this.runSuite(version, "all", "", true),
-        "node scripts/test-inputs.cjs > /tmp/inputs.json")
+        "node scripts/record-inputs.cjs > /tmp/inputs.json")
       inputs = inputs.withFile("node" + version + ".json", result.file("/tmp/inputs.json"))
     }
     return inputs

@@ -1,4 +1,4 @@
-// Observe a separate Linux test run. Normal verification never loads these hooks.
+// Only the diagnostic Linux run preloads these hooks.
 const fs = require("node:fs");
 const path = require("node:path");
 const { fileURLToPath } = require("node:url");

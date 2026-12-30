@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { combine, plan } from "../scripts/affected-tests.mjs";
 import { env, repo } from "./helpers/gates-budget.mjs";
 
@@ -13,7 +13,7 @@ const map = combine(tree, [trace20, trace24]);
 const changed = (...names) => new Map(names.map(name => [name, "M"]));
 
 test("the diagnostic attributes transitive CLI imports and repository reads to the invoking test", t => {
-  const probe = "scripts/test-inputs.cjs";
+  const probe = "scripts/record-inputs.cjs";
   const dir = repo({
     [probe]: readFileSync(new URL("../" + probe, import.meta.url)),
     "test/first.test.mjs": "import {execFileSync} from 'node:child_process'; execFileSync(process.execPath, ['cli.cjs'])",
@@ -28,6 +28,8 @@ test("the diagnostic attributes transitive CLI imports and repository reads to t
     cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
     env: env({ NODE_OPTIONS: undefined, TEST_INPUT_PARENT: undefined }),
   });
+  run(["--test"]);
+  assert.ok(!existsSync(dir + "/.git/test-inputs.ndjson"), "ordinary discovery must leave tracing off");
   run(["--require", "./" + probe, "--test", "test/first.test.mjs"]);
   assert.throws(() => run([probe]), /Incomplete test input trace/);
   run(["--require", "./" + probe, "--test", "test/second.test.mjs"]);

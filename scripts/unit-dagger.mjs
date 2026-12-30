@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Contributor-only UNIT runner, discovered by faff gates. No arguments means full validation.
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { selected, totals } from "../.dagger/modules/ci/src/feedback.mjs";
 import gates from "../plugin/skills/faff/bin/lib/gates.js";
@@ -13,12 +15,29 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const runner = "./scripts/unit-dagger.mjs";
 const suite = "node --import ./test/hermetic-env.mjs --test";
 
-function engineChoice() {
-  if (process.env.DAGGER_ENGINE !== undefined) return process.env.DAGGER_ENGINE;
-  const r = spawnSync("git", ["config", "--local", "--no-includes", "--get", "dagger.engine"], { encoding: "utf8" });
-  if (r.status === 1) return "";
+function localSetting(key) {
+  const r = spawnSync("git", ["config", "--local", "--no-includes", "--get", key], { encoding: "utf8" });
+  if (r.status === 1) return undefined;
   if (r.status !== 0) throw new Error("Cannot read the local Dagger engine selection");
   return r.stdout.trim();
+}
+
+function engineChoice() {
+  if (process.env.DAGGER_ENGINE !== undefined) return { engine: process.env.DAGGER_ENGINE, source: "environment" };
+  const branch = execFileSync("git", ["branch", "--show-current"], { encoding: "utf8" }).trim();
+  if (branch) {
+    const engine = localSetting("branch." + branch + ".daggerEngine");
+    if (engine !== undefined) return { engine, source: "branch" };
+  }
+  const engine = localSetting("dagger.engine");
+  return engine === undefined ? { engine: "", source: "default" } : { engine, source: "clone" };
+}
+
+function target(engine) {
+  if (!engine) return "host Node";
+  if (engine === "image://") return "Dagger local image";
+  if (engine.startsWith("unix://")) return "Dagger Unix socket";
+  return "Dagger endpoint";
 }
 
 // Dagger caches transfers by input path. Reserve an empty, private directory
@@ -144,16 +163,22 @@ async function runDagger(engine, files, fresh) {
     if (files.length) args.push("feedback", "--paths=" + files.join(","));
     else args.push("check");
     if (fresh) args.push("--fresh=" + randomUUID());
-    const result = spawnSync("dagger", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
-    if (result.error) throw result.error;
-    if (result.status !== 0) return result.status || 1;
-    output = summary(result.stdout, files);
+    const child = spawn("dagger", args, { cwd, env, stdio: ["ignore", "pipe", "inherit"] });
+    await once(child, "spawn");
+    // Start the independent integration tests only after snapshotting. Wait for
+    // both processes before removing the input tree, even if one check fails.
+    const [exit, stdout, host] = await Promise.allSettled([
+      once(child, "close"), text(child.stdout), files.length ? 0 : runHost(true),
+    ]);
+    if (exit.status === "rejected") throw exit.reason;
+    const [code] = exit.value;
+    if (code !== 0) return code ?? 1;
+    if (stdout.status === "rejected") throw stdout.reason;
+    output = summary(stdout.value, files);
+    if (host.status === "rejected") throw host.reason;
+    if (host.value) return host.value;
   } finally {
     rmSync(dir, { recursive: true, force: true });
-  }
-  if (!files.length) {
-    const code = await runHost(true);
-    if (code) return code;
   }
   if (before !== snapshot()) throw new Error("STALE. Worktree or HEAD changed. Repeat validation.");
   // Keep both suite totals in the gate's bounded detail after any host output.
@@ -184,9 +209,11 @@ async function runHost(suiteAlreadyRan) {
 function main() {
   process.chdir(root);
   const args = process.argv.slice(2);
+  const { engine, source } = engineChoice();
+  console.log("UNIT: " + target(engine) + " (" + source + ")");
+  if (args.length === 1 && args[0] === "--status") return 0;
   const paths = args.filter(p => p !== "--fresh");
   const files = paths.length ? selected(paths) : [];
-  const engine = engineChoice();
   if (engine) return runDagger(engine, files, args.includes("--fresh"));
   if (!files.length) return runHost(false);
   return spawnSync(process.execPath, ["--import", "./test/hermetic-env.mjs", "--test", ...files], { stdio: "inherit" }).status ?? 1;

@@ -18,6 +18,9 @@ runtime defaults.
 Work in the target checkout. Review `git status --short` and the changes,
 including new files. Never send untrusted code or secrets to a shared engine.
 
+- Run `./scripts/unit-dagger.mjs --status` before testing. Check the target
+  against the operator's choice. Never opt a branch into a shared engine
+  without approval.
 - While editing, run `./scripts/unit-dagger.mjs test/ci-feedback.test.mjs`
   with the affected test paths. Check failures and skips. Repeat after edits.
 - Before a PR, use the normal faff gates. `faff gates discover --json` lists
@@ -25,10 +28,9 @@ including new files. Never send untrusted code or secrets to a shared engine.
   Outside graft, run `faff gates run --resume --json` and repeat on exit 3.
   Focused feedback alone cannot satisfy this step.
 
-The [runner](CONTRIBUTING.md#optional-linux-checks) uses Dagger when the
-operator has set `DAGGER_ENGINE` or the clone's `dagger.engine` Git setting.
-Otherwise it runs the conventional Node tests. Use only an engine approved
-for these inputs. Keep GitHub checks and governance in place.
+The [runner](CONTRIBUTING.md#optional-linux-checks) checks the environment,
+branch and clone in that order. Host Node is the default. Report the target
+and any skipped Docker tests. Keep GitHub checks and governance in place.
 
 ## Skill-authoring standard
 

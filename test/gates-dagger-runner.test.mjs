@@ -52,6 +52,13 @@ const privateFile = [".env", "test/secret.pem"].some(p => fs.existsSync(p));
 const credentials = !!(process.env.DAGGER_SESSION_TOKEN || process.env.GH_TOKEN);
 fs.appendFileSync(control("calls"), JSON.stringify({args, bytes, stamp, privateFile, credentials}) + "\n");
 if (action === "fail") process.exit(13);
+if (action === "overlap") {
+  fs.writeFileSync(control("engine-ready"), "");
+  const end = Date.now() + 5000;
+  const sleep = new Int32Array(new SharedArrayBuffer(4));
+  while (!fs.existsSync(control("host-ready")) && Date.now() < end) Atomics.wait(sleep, 0, 0, 20);
+  if (!fs.existsSync(control("host-ready"))) process.exit(14);
+}
 if (action === "stale") fs.appendFileSync(path.join(__dirname, "../test/local.test.mjs"), " ");
 if (action === "empty") process.exit(0);
 console.log("TypeScript passed\nRebuilt outputs match the input tree");
@@ -107,6 +114,44 @@ test("an explicit shell choice overrides the clone, including host-only mode", p
   assert.deepEqual(f.calls().map(call => call.args[0]), ["--engine=image://"]);
 });
 
+test("status reports the active target without a connection, checkout upload or private address", posix, t => {
+  const f = fixture(t);
+  const branch = git(f.dir, "branch", "--show-current").trim();
+  const status = expected => {
+    const r = f.run("--status");
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), expected);
+    assert.equal(r.stderr, "");
+  };
+  status("UNIT: host Node (default)");
+  git(f.dir, "config", "--local", "dagger.engine", "image://");
+  status("UNIT: Dagger local image (clone)");
+  git(f.dir, "config", "--local", "branch." + branch + ".daggerEngine", "unix:///private/engine.sock");
+  status("UNIT: Dagger Unix socket (branch)");
+  f.options.DAGGER_ENGINE = "";
+  status("UNIT: host Node (environment)");
+  f.options.DAGGER_ENGINE = "tcp://secret.example:9999";
+  status("UNIT: Dagger endpoint (environment)");
+  assert.notEqual(f.run("--status", "test/local.test.mjs").status, 0);
+  assert.equal(existsSync(f.log), false);
+  assert.equal(existsSync(f.host), false);
+});
+
+test("a trusted branch uses Dagger only on that branch, including through generic gates", posix, t => {
+  const f = fixture(t);
+  git(f.dir, "switch", "-qc", "ci/reviewed");
+  git(f.dir, "config", "--local", "branch.ci/reviewed.daggerEngine", "image://");
+  assert.equal(f.gate().status, 0);
+  assert.equal(readFileSync(f.host, "utf8"), "H");
+  assert.equal(f.calls()[0].args[0], "--engine=image://");
+  git(f.dir, "switch", "-qc", "ci/unreviewed");
+  assert.equal(f.run("test/local.test.mjs").status, 0);
+  git(f.dir, "switch", "-q", "--detach");
+  assert.equal(f.run("test/local.test.mjs").status, 0);
+  assert.equal(readFileSync(f.host, "utf8"), "HLL");
+  assert.equal(f.calls().length, 1);
+});
+
 test("a local runner exclusion restores both original UNIT commands and file-level resume", posix, t => {
   const f = fixture(t);
   writeFileSync(join(f.dir, ".faff/config.local.yaml"), "gates:\n  exclude:\n    - ./scripts/unit-dagger.mjs\n");
@@ -117,6 +162,23 @@ test("a local runner exclusion restores both original UNIT commands and file-lev
   assert.match(result.json.rungs[0].detail, /1 pooled, 1 serial/);
   assert.equal(readFileSync(f.host, "utf8"), "LHH");
   assert.equal(existsSync(f.log), false);
+});
+
+test("a full check runs the host integration and engine together", posix, t => {
+  const f = fixture(t);
+  f.options.DAGGER_ENGINE = "image://";
+  writeFileSync(f.action, "overlap");
+  writeFileSync(join(f.dir, "test/host.test.mjs"), `
+    import { existsSync, writeFileSync } from "node:fs";
+    import { setTimeout } from "node:timers/promises";
+    writeFileSync(".git/host-ready", "");
+    const deadline = Date.now() + 5000;
+    while (!existsSync(".git/engine-ready") && Date.now() < deadline) await setTimeout(20);
+    if (!existsSync(".git/engine-ready")) throw new Error("Engine did not start alongside the host");
+  `);
+  const result = f.run();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(f.calls().length, 1);
 });
 
 test("a selected engine failure cannot fall back to a green host run", posix, t => {
@@ -130,12 +192,13 @@ test("a selected engine failure cannot fall back to a green host run", posix, t 
   assert.equal(action, "fix-gates");
   assert.equal(gate.contract.rungs[0].status, "fail");
   assert.equal(f.calls().length, 1);
-  assert.equal(existsSync(f.host), false);
+  assert.equal(readFileSync(f.host, "utf8"), "H", "integration only, no host suite fallback");
+  assert.equal(f.run().status, 13);
   writeFileSync(f.action, "empty");
   assert.notEqual(f.run().status, 0);
   writeFileSync(f.action, "stale");
   assert.match(f.run("test/local.test.mjs").stderr, /STALE/);
-  assert.equal(existsSync(f.host), false);
+  assert.equal(readFileSync(f.host, "utf8"), "HHH");
 });
 
 test("focused checks use the working bytes, a fresh ID and no full gate", posix, t => {

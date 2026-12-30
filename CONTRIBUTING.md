@@ -92,20 +92,47 @@ as described in the [Linux contributor guide](.dagger/README.md).
 
 ```sh
 export DAGGER_ENGINE=image://
+./scripts/unit-dagger.mjs --status
 ./scripts/unit-dagger.mjs test/ci-feedback.test.mjs
 node plugin/skills/faff/bin/faff gates discover --json
 node plugin/skills/faff/bin/faff gates run --resume --json
 ```
 
-For a trusted clone, `git config --local dagger.engine image://` persists
-that choice across its linked worktrees. The runner reads this Git setting
-only when `DAGGER_ENGINE` is unset. Use `DAGGER_ENGINE= faff gates run --resume --json`
-for a host-only run or remove the setting with `git config --local --unset dagger.engine`.
-Keep shared engines away from untrusted branches. Never commit a private endpoint.
+Use `--status` to see the selected target and the setting that chose it.
+This reads local settings without printing the endpoint or connecting.
+The first setting present wins, including an empty value for host Node.
+
+| Scope | Setting |
+|---|---|
+| Current shell or command | `DAGGER_ENGINE` |
+| Current local branch | `branch.<name>.daggerEngine` in the clone's Git config |
+| Every worktree in a dedicated trusted clone | `dagger.engine` in the clone's Git config |
+
+To retain an approved engine on just the current branch, run the following
+from its worktree. Switching branches or detaching HEAD leaves that setting
+behind. Review the inputs again if the branch changes hands.
+
+```sh
+branch=$(git branch --show-current)
+git config --local "branch.${branch:?switch to a local branch}.daggerEngine" "${DAGGER_ENGINE:?select an approved engine first}"
+unset DAGGER_ENGINE
+./scripts/unit-dagger.mjs --status
+```
+
+Remove the setting with `git config --local --unset "branch.$branch.daggerEngine"`
+in the same shell.
+To use an independent engine across a trusted clone, run
+`git config --local dagger.engine image://`. Use
+`DAGGER_ENGINE= faff gates run --resume --json` for a host-only run.
+Keep shared engines away from untrusted branches. Never commit a private
+endpoint or store credentials in Git config.
 
 With an engine selected, test paths run focused feedback on Node 20 and
 24. Without paths, the runner calls `dagger call ci check` once for the
-Linux suite and retains the separate host integration check. The runner
+Linux suite and runs the fresh host integration tests in parallel. Both
+must pass. The two PostgreSQL cases share a port and run sequentially.
+Run only one copy of the live integration suite per Docker host. Set
+`FAFF_REQUIRE_DOCKER=1` to fail if Docker is unavailable. The runner
 stages tracked and nonignored new files in a temporary directory, filters
 common secrets and refuses a pass if the inputs change during the run.
 Pass `--fresh` to the script to rerun verification. If a selected engine fails, fix the
@@ -128,12 +155,17 @@ The current composite actions contain shell steps only, so their manifests have
 no external action versions to extract. Their paths remain included for future
 external references. Add new production sources to `includePaths` when introducing them.
 
-Routine updates run Mondays between 00:00 and 06:00 UTC, with at most five open
-PRs and two new PRs per hour. Non-major plugin, website and Actions changes have
+Renovate opens and [updates routine branches](https://docs.renovatebot.com/configuration-options/#updatenotscheduled)
+on Mondays between 00:00 and 06:00 UTC, with at most five open PRs and
+two new PRs per hour. If a routine PR falls behind `main` outside that
+window, bring it up to date before merging and wait for fresh checks.
+[Vulnerability fixes](https://docs.renovatebot.com/configuration-options/#vulnerabilityalerts)
+can open and update at any time.
+
+Non-major plugin, website and Actions changes have
 separate groups; major upgrades and the governor image remain separately
 reviewable, subject to coordinated package-family groups from the recommended
-preset. Weekly npm lockfile maintenance uses the same window. Security updates
-retain Renovate's exceptional scheduling/limit behaviour.
+preset. Weekly npm lockfile maintenance uses the same window.
 
 Every update requires human review, the normal CI checks and a human merge.
 Repository settings explicitly disable automerge, platform automerge and automatic

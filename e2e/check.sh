@@ -5,4 +5,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 plugin/skills/faff/node_modules/.bin/tsc -p e2e/tsconfig.json
+plugin/skills/faff/node_modules/.bin/tsc -p e2e/tsconfig.ported.json
 node --import ./test/hermetic-env.mjs --test "e2e/**/*.test.ts"

@@ -23,6 +23,8 @@ node e2e/run.ts score {sequential,parallel} <run folder>
 
 The report is JSON. Each check is a gate or an observation, and has one of three outcomes: `passed`, `failed` (faff did not do what the scenario expects) or `unscorable` (the evidence needed is missing or malformed). Only gates decide the verdict. The exit code is 0 for passed, 1 for failed, 3 for unscorable, 2 for wrong arguments and 4 for a run folder that cannot be read.
 
+`ported/` is the file-for-file translation of the Python harnesses under `test/beep-boop-e2e/`, `test/workflow-suite/` and `verification/decision-models/`, kept behaviour for behaviour as a working reference and type-checked under the looser `tsconfig.ported.json`. Each part is removed when it has been rebuilt in the layout above. The installed-run scorer (`ported/beep-boop/wave-score.ts`, `wave-outcome.ts`) is the first part rebuilt.
+
 Type-check and run the tests (uses the compiler installed for the plugin):
 
 ```

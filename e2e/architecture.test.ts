@@ -9,10 +9,13 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
+// The file-for-file translation of the Python harnesses is a working reference, removed as each part is rebuilt.
+const NOT_YET_REBUILT = "ported";
+
 const sourceFiles = (dir: string): readonly string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === "node_modules" ? [] : sourceFiles(full);
+    if (entry.isDirectory()) return entry.name === NOT_YET_REBUILT || entry.name === "node_modules" ? [] : sourceFiles(full);
     return entry.isFile() && entry.name.endsWith(".ts") ? [full] : [];
   });
 

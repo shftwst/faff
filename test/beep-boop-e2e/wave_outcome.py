@@ -24,7 +24,8 @@ def outcome(arm, original, mode="sequential"):
                   and (op.get('result_id') in identities-{None} or op['arguments'].get('id') in identities-{None})]
     built = BUILT + (EXTRAS if mode == "parallel" else ())
     report={
-        'one_installed_full_run': checks['installed_single_unassisted_beep_boop'] and checks['single_bracketed_run'],
+        'one_installed_full_run': checks['installed_single_unassisted_beep_boop'] and checks['single_bracketed_run']
+            and checks.get('guarded_run_finished', True),
         'queue_discovery':checks['orchestrator_discovered_initial_queue'],
         'A_landed_before_B_build': bool(landed_at and build_b and landed_at <= min(build_b)),
         'scope_recorded_and_filed_once': all(checks[k] for k in ('build_recorded_concrete_batch_followup','run_logged_scope_filing','new_followup_created_once_linked_then_prepped')),

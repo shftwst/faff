@@ -138,13 +138,14 @@ test("a completed four-lens rejection survives a lingering fan-out handle", asyn
 
 test("healthy slow transport hands back without a verdict or pin, then resumes on the same round", async t => {
   const f = await fixture(t, false, async () => {
-    await delay(1600);
+    // Allow for a slow child startup. Only the first reply should outlast the turn.
+    if (f.requests.length === 1) await delay(4000, undefined, { ref: false });
     return "### major: Missing acceptance check\n- claim: Completion has no pass condition.";
   });
   const selection = ["--enabled-lenses", "QA"];
-  const blocked = await f.call(...selection, "--turn-budget-secs", "1");
+  const blocked = await f.call(...selection, "--turn-budget-secs", "3");
   assert.equal(blocked.code, 124, blocked.stderr);
-  assert.match(blocked.stderr, /round 1.*1s.*review pending.*no verdict recorded/);
+  assert.match(blocked.stderr, /round 1.*3s.*review pending.*no verdict recorded/);
   assert.equal(blocked.stdout, "");
   assert.equal(f.requests.length, 1);
   for (const name of ["served-1.json", "pin-capture.json", "round-1.json"]) assert.equal(existsSync(join(f.root, "pin", name)), false);

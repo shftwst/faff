@@ -178,11 +178,21 @@ test("parallel workers visit every file once and combine their counts on an unev
   const files = Array.from({ length: 13 }, (_, i) => ({
     name: `case-${String(i).padStart(2, "0")}.test.mjs`, stdout: "# tests 4\n", exit: 0,
   }));
+  files.at(-1).name = "spec-review-dispatch.test.mjs";
   const result = run(files, { REQUIRE_OVERLAP: "1", PER_FILE_WALL_CLOCK_SECS: "6" });
   assert.equal(result.code, 0, result.stdout);
   const paths = result.argv.trim().split("\n").map((line) => line.split(" ").at(-1)).sort();
   assert.deepEqual(paths, files.map(({ name }) => "test/impure/" + name));
   assert.deepEqual(annotationLines(result.stdout), []);
+});
+
+test("a failure in spec review fails the manifest even when the other workers pass", () => {
+  const files = [{ name: "spec-review-dispatch.test.mjs", stdout: "# tests 1\n", exit: 7 }];
+  const result = run(files);
+  assert.equal(result.code, 1, result.stdout);
+  const ran = result.argv.split("\n").filter((line) => line.endsWith("/spec-review-dispatch.test.mjs"));
+  assert.equal(ran.length, 1);
+  assert.doesNotMatch(result.stdout, /mass-skipped/);
 });
 
 test("a failure at the end of the manifest survives a successful first worker", () => {

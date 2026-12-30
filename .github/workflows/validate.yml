@@ -319,39 +319,23 @@ jobs:
       - name: Publish CLI coverage number (advisory — never gates — FAFF-581/FAFF-987)
         run: node scripts/coverage-aggregate.mjs --dir "${{ runner.temp }}/v8-coverage-all" --merge-parts 8 | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # FAFF-762: re-targeted at the IMPURE, OS-divergent surface — real `git worktree`
-  # provisioning, path resolution, and the bundled bash scripts calling POSIX utils, the
-  # layer that can actually behave differently on macOS vs Linux (BSD vs GNU userland).
-  # Pure `--selftest` cores are OS-invariant by construction and stay covered once, on the
-  # Linux `validate` lane above — re-running them here re-proves nothing (FAFF-580 created
-  # this lane on that pure surface; FAFF-762 is the retarget, not a duplicate).
-  #
-  # Docker-free by hard constraint (macos-latest has no daemon): FAFF_REQUIRE_DOCKER stays
-  # unset so any docker-gated `node --test` case self-skips rather than hard-failing; the
-  # env/holdout integration stays on the Linux `env-rootless` lane below, untouched.
-  #
-  # The manifest is every file under test/impure/ — real-git/real-fs/real-subprocess/bundled-
-  # bash exercises (setup-worktree.sh's worktree+config-copy lifecycle, a real `git worktree
-  # add` + `faff worktree-root --assert`, a genuinely dangling admin dir pruned via `faff
-  # worktree-prune`, `faff state`/`config spec-docs-path`/`gitignore-ensure` over seeded
-  # trees, and the 17-external-binary PATH checklist). Two sanity floors guard against silent
-  # shrinkage the same way the old `count < 40` selftest guard did: a file-count floor catches
-  # a broken glob, a test-count floor catches mass self-skip that a file-count floor alone
-  # can't see (the glob can still match a file whose tests all bail out).
+  # FAFF-762 exercises real Git worktrees, Bash and the BSD utilities.
+  # Use the Intel pool for PRs after repeated ARM capacity cancellations.
+  # Pushes to main keep the Apple Silicon check on macos-latest.
   validate-macos:
-    runs-on: macos-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'macos-26-intel' || 'macos-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
-          # FAFF-1117: full history so the driver commits the impure commissaire-bare-claude test
-          # needs are already local — its in-test `git fetch --unshallow origin` never fires on the
-          # default shallow checkout, which is what tipped one subtest past the 120s per-subtest ceiling.
-          fetch-depth: 0
+          # The driver fixture that needs earlier commits runs on Linux (FAFF-1117).
+          fetch-depth: 1
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
           node-version: 20
+          package-manager-cache: false
 
       - name: Run the impure macOS exercise manifest (real git/fs/subprocess/bash, no docker)
         run: |
@@ -378,11 +362,16 @@ jobs:
           results=$(mktemp -d)
           trap 'rm -rf "$results"' EXIT
           run_files() {
-            local worker=$1 index=0 tests_total=0 overall_status=0
+            local worker=$1 assigned index=0 tests_total=0 overall_status=0
             for f in "${matched[@]}"; do
               index=$((index + 1))
-              # Divide the ordered manifest into contiguous, disjoint ranges.
-              if [ "$(( (index - 1) * workers / count ))" -ne "$worker" ]; then continue; fi
+              # One file takes about as long as half the remaining suite.
+              if [ "$f" = test/impure/spec-review-dispatch.test.mjs ]; then
+                assigned=0
+              else
+                assigned=$((1 + index % (workers - 1)))
+              fi
+              if [ "$assigned" -ne "$worker" ]; then continue; fi
               # FAFF-1117: commissaire-bare-claude is a ~43-subtest / ~17-worktree-spawn impure test
               # whose macOS runtime swings from ~107s to >240s under runner load — an unfixable-by-
               # timeout flake (raising the per-test ceiling only moved where it tips). It still runs on

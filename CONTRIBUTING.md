@@ -73,6 +73,11 @@ Each Node 20 coverage artifact contains a line summary and a
 Put TypeScript fixtures in `testdata/typescript/` so Node's default
 discovery skips them.
 
+The `validate-macos` job runs the same Git, filesystem and Bash tests on
+Intel macOS 26 for pull requests and Apple Silicon for pushes to main.
+It uses three workers. The Linux suite covers the driver fixture that
+needs earlier commits.
+
 ### Optional Linux checks
 
 With a trusted Dagger engine configured, run `dagger call ci check` to

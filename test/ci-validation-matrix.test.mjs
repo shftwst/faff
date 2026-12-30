@@ -38,6 +38,14 @@ for (const [name, version] of [["unit", 20], ["source", 24]]) {
   });
 }
 
+test("PRs and main exercise one native macOS manifest on the two hosted architectures", () => {
+  const body = job("validate-macos");
+  assert.ok(body.includes("runs-on: ${{ github.event_name == 'pull_request' && 'macos-26-intel' || 'macos-latest' }}"));
+  assert.match(body, /node-version: 20$/m);
+  assert.ok(body.includes("persist-credentials: false"));
+  assert.equal(body.match(/matched=\(test\/impure\/[*]\.test\.mjs\)/g)?.length, 1);
+});
+
 for (const [name, needs] of [["validate", ["unit", "contracts"]], ["typecheck", ["source"]]]) {
   test(name + " rejects every unsuccessful dependency", () => {
     const body = job(name);

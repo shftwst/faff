@@ -11,6 +11,10 @@ inputs:
   pr:
     description: "The pull-request number to comment on."
     required: true
+  expected-head:
+    description: "When set, only comment on an open same-repository PR still at this commit."
+    required: false
+    default: ""
   faff-binary:
     description: >-
       Path to an in-checkout faff binary, relative to the consuming repo's checkout root.
@@ -66,9 +70,10 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
+        PR: ${{ inputs.pr }}
       run: |
         set -euo pipefail
-        PR="${{ inputs.pr }}"
+        [[ "$PR" =~ ^[1-9][0-9]*$ ]]
         FILES_FILE="${RUNNER_TEMP}/faff-landing-files.txt"
         gh pr view "$PR" --json files --jq '.files[].path' > "$FILES_FILE"
         HEAD_REF="$(gh pr view "$PR" --json headRefName --jq '.headRefName')"
@@ -120,15 +125,24 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         MARKER: "<!-- faff-landing:${{ inputs.pr }} -->"
+        EXPECTED_HEAD: ${{ inputs.expected-head }}
+        PR: ${{ inputs.pr }}
       run: |
         set -euo pipefail
-        PR="${{ inputs.pr }}"
         BODY_FILE="${{ steps.render.outputs.body_file }}"
         # No `|| true` on the list: a genuine API failure must ABORT (set -e), never fall
         # through to COUNT=0 → POST, which would create a duplicate comment on an API hiccup.
         IDS="$(gh api "repos/{owner}/{repo}/issues/${PR}/comments" --paginate \
                  --jq '.[] | select(.body | contains(env.MARKER)) | .id')"
         COUNT="$(printf '%s\n' "$IDS" | grep -c . || true)"
+        if [[ -n "$EXPECTED_HEAD" ]]; then
+          CURRENT=$(gh api "repos/{owner}/{repo}/pulls/$PR" \
+            --jq 'select(.state == "open" and .head.repo.id == .base.repo.id) | .head.sha')
+          if [[ "$CURRENT" != "$EXPECTED_HEAD" ]]; then
+            echo "faff landing-comment: PR changed or closed during rendering. Skipping comment."
+            exit 0
+          fi
+        fi
         if [ "$COUNT" -eq 0 ]; then
           echo "faff landing-comment: no existing marker comment — creating one on PR #${PR}"
           gh api --method POST "repos/{owner}/{repo}/issues/${PR}/comments" -F body=@"$BODY_FILE" >/dev/null

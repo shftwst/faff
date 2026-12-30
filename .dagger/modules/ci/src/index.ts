@@ -69,14 +69,19 @@ export class Ci {
   }
 
   private workspace(version: 20 | 24) {
-    // Supply public history for provenance tests without importing the caller's .git.
-    const history = shell(linux(version, this.platform), `
+    // Both suites use the same public history. Never import the caller's .git.
+    const history = shell(linux(20, this.platform), `
       git init -q -b main
       git remote add origin https://github.com/shftwst/faff.git
-      git fetch --quiet --no-tags origin 19ada650f848c2f7e4780d76214da497aa06bddc
-      git reset --soft FETCH_HEAD
+      ancestor=19ada650f848c2f7e4780d76214da497aa06bddc
+      fetch_ancestor() { git fetch --quiet --no-tags origin "$ancestor"; }
+      fetch_ancestor || { sleep 2; fetch_ancestor; }
+      test "$(git rev-parse --verify 'FETCH_HEAD^{commit}')" = "$ancestor"
+      git reset --soft "$ancestor"
     `)
-    return snapshot(history.withDirectory(".", this.source, {owner:"node:node"}))
+    const base = version === 20 ? history : linux(24, this.platform)
+      .withDirectory(".git", history.directory(".git"), {owner:"node:node"})
+    return snapshot(base.withDirectory(".", this.source, {owner:"node:node"}))
   }
 
   private focusedTest(c: Container, path: string) {

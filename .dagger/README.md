@@ -78,7 +78,9 @@ tooling dependencies, including prerelease SDK support packages.
   File filters cannot identify every secret. Keep keys and local configuration
   outside input directories. The pilot sends no Git credentials or Docker socket.
 - The module imports selected working files, including uncommitted edits.
-  It fetches a pinned public ancestor for provenance tests, then creates
+  Both runtimes share one pinned public ancestor for provenance tests.
+  If the fetch fails, the module waits two seconds and retries once.
+  It verifies the commit before sharing the history. Each runtime creates
   a deterministic snapshot in the container. Update the pinned revision
   when new fixtures depend on later history. This snapshot cannot prove
   ancestry, signatures, event identity or review of a proposed GitHub commit.

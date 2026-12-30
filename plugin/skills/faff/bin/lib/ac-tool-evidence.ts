@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { lstatSync, realpathSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 
 const { readLeafNoFollow }: { readLeafNoFollow(file: string): { kind: string; bytes: Buffer | null } } = require("./leaf-read");
 const { parseAcId }: { parseAcId(id: unknown): { ticket: string; local: string } | null } = require("./ac-id");
@@ -157,7 +157,10 @@ export function checklistUsesTools(checklist: unknown): boolean {
     object(row) && Array.isArray(row.verifications) && row.verifications.some(method => object(method) && method.kind === "tool"));
 }
 
-export function readToolEvidenceAgainstSpec(issueDir: string, checklist: unknown, issue: string, context?: ToolSpecContext): string[] {
+// An anchor folder holds one issue's files directly, so governance-check reads it with "." as the issue
+// segment. The issue is then the folder's own name, as delivery-scope-reader takes it.
+export function readToolEvidenceAgainstSpec(issueDir: string, checklist: unknown, issueSegment: string, context?: ToolSpecContext): string[] {
+  const issue = issueSegment === "." ? basename(resolve(issueDir)) : issueSegment;
   if (!checklistUsesTools(checklist)) return readToolEvidenceForChecklist(issueDir, checklist, issue);
   try {
     const leaf = readContained(issueDir, "spec-commit.json");

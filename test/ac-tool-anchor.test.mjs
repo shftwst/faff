@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
@@ -10,6 +10,7 @@ import { runCli } from "./helpers/run-cli.mjs";
 const require = createRequire(import.meta.url);
 const { prepareToolEvidence } = require("../plugin/skills/faff/bin/lib/ac-tool-evidence.js");
 const { readAcComplete } = require("../plugin/skills/faff/bin/lib/merge-gate-floor.js");
+const { evaluateMergeFloorLeg } = require("../plugin/skills/faff/bin/lib/governance-check.js");
 test("tool artifact bytes survive actual anchor mint, validation and remint", t => {
   const root = mkdtempSync(join(tmpdir(), "faff-tool-anchor-"));
   t.after(()=>rmSync(root,{recursive:true,force:true}));
@@ -40,8 +41,16 @@ test("tool artifact bytes survive actual anchor mint, validation and remint", t 
   const result=cli(args);assert.equal(result.code,0,result.stderr);
   assert.equal(readFileSync(join(dest,"ac-tool-evidence.json"),"utf8"),bytes);
   const validated=cli(["evidence","validate",dest,"--json"]);assert.equal(JSON.parse(validated.stdout).status,"pass",validated.stdout);
+  // FAFF-1553: governance-check reads an anchor folder with "." as the issue segment.
+  assert.equal(readAcComplete(dest,"."),true);
+  const floor=evaluateMergeFloorLeg(dest,".","L2");
+  assert.equal(floor.ac_complete,true,JSON.stringify(floor.reasons));
+  const other=join(root,".faff","anchors","tool-proof","EX-2");
+  cpSync(dest,other,{recursive:true});
+  assert.equal(readAcComplete(other,"."),false,"a folder named for another issue does not pass on this issue's evidence");
   const remint=cli(args);assert.equal(remint.code,0,remint.stderr);
   const altered=JSON.parse(bytes);altered.entries[0].artifact.base64=Buffer.from("altered").toString("base64");
   writeFileSync(join(dest,"ac-tool-evidence.json"),JSON.stringify(altered));
   const bad=cli(["evidence","validate",dest,"--json"]);assert.equal(JSON.parse(bad.stdout).status,"fail");
+  assert.equal(readAcComplete(dest,"."),false,"changed artifact bytes fail the anchor read");
 });

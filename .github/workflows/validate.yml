@@ -12,30 +12,25 @@ permissions:
   contents: read
 
 jobs:
+  # Keep the required status name. Run the policy checks alongside the unit matrix.
   validate:
-    runs-on: ubuntu-latest
-    # FAFF-987: `validate` is the branch-protection-required check, and the node:test suite now lives
-    # in the sharded `unit` matrix job below rather than inside `validate`. To keep the suite a
-    # REQUIRED gate without adding four brittle `unit (N)` names to branch protection, `validate`
-    # depends on `unit` and fails if any shard failed — so the single existing required check
-    # transitively gates the whole sharded suite. `if: !cancelled()` makes `validate` RUN (and its
-    # guard step below fail it) even when a shard is red, rather than being skipped (a skipped
-    # required check is ambiguous to branch protection). Cost: `validate`'s own fast gate steps run
-    # after `unit` completes (~40s serialized behind the ~170s shards), still far below the ~517s
-    # single-run baseline.
-    needs: [unit]
+    needs: [unit, contracts]
     if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every unit shard and the repository checks
+        env:
+          UNIT: ${{ needs.unit.result }}
+          CONTRACTS: ${{ needs.contracts.result }}
+        run: |
+          echo "unit=$UNIT contracts=$CONTRACTS"
+          [[ "$UNIT" == success && "$CONTRACTS" == success ]]
+
+  contracts:
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Require every unit test shard to have passed (gate the sharded suite through this required check)
-        run: |
-          result='${{ needs.unit.result }}'
-          if [ "$result" != "success" ]; then
-            echo "::error::the sharded node:test suite did not all pass (unit matrix result: $result) — see the unit (N) jobs"
-            exit 1
-          fi
-          echo "all unit test shards passed"
-
       - uses: actions/checkout@v4
         with:
           # Depth 2 fetches both parents of a pull request's merge commit, for the prose comparison below.
@@ -242,26 +237,15 @@ jobs:
           # flip to enforcing once the post-lean floor is calibrated:
           #   node eval/size-census.mjs --gate --against eval/baselines/prompt-size.json --enforce
 
-  # FAFF-987: the node:test suite is split off the `validate` job (above) into its own matrixed
-  # `unit` job, sharded 4-way via `--test-shard` so it runs across 4 parallel runners instead of at
-  # the tail of the validate gate steps. The invocation is PATHLESS (Node's default test-file
-  # discovery) — deliberately NOT `--test test/`: a bare `test/` directory positional works on the
-  # pinned Node 20 but FAILS on Node 22 (it tries to import the directory as a module), and a
-  # `test/**/*.test.mjs` glob is the exact opposite (works on Node 22, matches nothing on Node 20),
-  # so pathless is the sole form that is cross-version safe AND shardable. Docker is made unreachable
-  # here (dead DOCKER_HOST, FAFF_REQUIRE_DOCKER unset) so the two real-container files self-skip —
-  # env-rootless below is the SOLE required home of real stand-ups, keeping the FAFF-274 fail-loud
-  # guarantee. The `validate` job no longer runs the suite, nor asserts docker present (no remaining
-  # validate step needs it — the assert existed only for the suite step). The two archived spike test
-  # files under records/spikes/2026-07-10-faff-411/ were renamed to *.spike.mjs so pathless discovery
-  # no longer sweeps them in (they are not maintained suite members).
+  # Use pathless discovery on both Node versions. Keep the test command on
+  # one line so faff discovers a single unsharded UNIT command locally.
   unit:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false          # one red shard must not cancel the other shards' signal
       matrix:
-        shard: [1, 2, 3, 4]     # N = 4 (matches the 4-vCPU ubuntu-latest standard runner)
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
 
@@ -269,7 +253,7 @@ jobs:
         with:
           node-version: 20
 
-      - name: Run the node:test suite (shard ${{ matrix.shard }}/4) — with coverage capture
+      - name: Run the node:test suite (shard ${{ matrix.shard }}/6) — with coverage capture
         env:
           # Docker unreachable: env.test.mjs / holdout-evaluate-integration.test.mjs gate on
           # `docker info` succeeding, so a dead socket makes them self-skip here (the ~73s sink
@@ -279,11 +263,7 @@ jobs:
           NODE_V8_COVERAGE: ${{ runner.temp }}/v8-coverage-shard-${{ matrix.shard }}
         run: |
           mkdir -p "$NODE_V8_COVERAGE"
-          # Keep the invocation below on ONE physical line: faff gates' extractRunCommands discovers
-          # per `run:` body line, and a backslash-continued command would be seen in fragments. The
-          # derived local gates UNIT rung strips the shard flag (gates.js normaliseLocalRungCommand)
-          # to run the whole suite unsharded. --import the hermetic-env preload as before (FAFF-785).
-          node --import ./test/hermetic-env.mjs --test --test-shard=${{ matrix.shard }}/4
+          node --import ./test/hermetic-env.mjs --test --test-shard=${{ matrix.shard }}/6
 
       - name: Upload this shard's V8 coverage
         if: always()
@@ -511,17 +491,28 @@ jobs:
           FAFF_REQUIRE_DOCKER: "1"
         run: node --import ./test/hermetic-env.mjs --test test/env.test.mjs test/holdout-evaluate-integration.test.mjs
 
-  # FAFF-1171: the source-lane freshness gate. The Node 20 lanes above stay byte-identical and keep
-  # testing the committed .js emit exactly as adopters run it; this job runs on Node 24 (direct .ts
-  # execution needs 22.18+), type-checks the .ts source, proves the committed emit is fresh
-  # (remove-then-rebuild + a path-less `git diff --exit-code` — POSITIVE proof, never a vacuous
-  # noEmit build), and runs the node:test suite against source with an un-skip floor for the
-  # TS-compiler-API tests. `typecheck` is a DISTINCT branch-protection-required context per ADR-0132;
-  # adding it to the required set is an out-of-band repo-admin step the PR cannot self-apply. See the
-  # FAFF-1171 spec under records/specs/.
+  # Keep a single typecheck status for the whole Node 24 suite. Each shard
+  # tests its own clean rebuild, so PRs never share executable artifacts.
   typecheck:
+    needs: [source]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every rebuilt source shard
+        env:
+          SOURCE: ${{ needs.source.result }}
+        run: |
+          echo "source=$SOURCE"
+          [[ "$SOURCE" == success ]]
+
+  source:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -610,7 +601,7 @@ jobs:
           fi
           echo "un-skip floor cleared: # skipped 0, # pass ${passed}"
 
-      - name: Run the full node:test suite on Node 24 against the fresh build (source-lane coverage)
+      - name: Test the fresh Node 24 build (shard ${{ matrix.shard }}/4)
         env:
           # Docker unreachable so the docker-gated tests self-skip (mirrors the Node 20 unit job);
           # FAFF_REQUIRE_DOCKER stays unset — real-container stand-ups stay on the env-rootless lane.
@@ -618,4 +609,4 @@ jobs:
         # FAFF-1200: the .ts compiler-API fixtures live in testdata/typescript/, outside Node's default
         # test glob, and test/no-typescript-under-test.test.mjs keeps .ts files out of test/, so this
         # is the same pathless command developers and the Node 20 unit lane run.
-        run: node --import ./test/hermetic-env.mjs --test
+        run: node --import ./test/hermetic-env.mjs --test --test-shard=${{ matrix.shard }}/4

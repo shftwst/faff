@@ -10,18 +10,18 @@ import { selectScenarios } from "../../domain/workflow-suite/profile.ts";
 import { reportDocument } from "../../domain/workflow-suite/report-document.ts";
 import { reportMarkdown } from "../../domain/workflow-suite/report-markdown.ts";
 import { DEFAULT_REVISION, checkOptions, requestedRevisions, revisionNames, runStamp } from "../../domain/workflow-suite/suite-options.ts";
-import type { HarnessPin, Pin, SuiteReport } from "../../domain/workflow-suite/suite-report.ts";
+import type { HarnessPin, Pin, SnapshotsFault, SuiteReport, SuiteStop } from "../../domain/workflow-suite/suite-report.ts";
 import type { RunSuite, WorkflowSuiteError, WorkflowSuiteRequest, WorkflowSuiteRun } from "../ports/inbound/run-suite.ts";
 import type { Clock } from "../ports/outbound/clock.ts";
 import type { InstalledRunStarter } from "../ports/outbound/installed-run-starter.ts";
 import type { Interruption } from "../ports/outbound/interruption.ts";
 import type { ProcessRunner } from "../ports/outbound/process.ts";
 import type { Progress } from "../ports/outbound/progress.ts";
-import { type RevisionSnapshots, type SnapshotError, describeSnapshotError } from "../ports/outbound/revision-snapshots.ts";
-import { type RunStore, describeStoreError } from "../ports/outbound/run-store.ts";
-import { type SuiteWorkspace, describeWorkspaceError } from "../ports/outbound/suite-workspace.ts";
+import type { RevisionSnapshots, SnapshotError } from "../ports/outbound/revision-snapshots.ts";
+import type { RunStore } from "../ports/outbound/run-store.ts";
+import type { SuiteWorkspace, WorkspaceError } from "../ports/outbound/suite-workspace.ts";
 import type { TextDigest } from "../ports/outbound/text-digest.ts";
-import { WorkflowCaseRunner } from "./workflow-case-runner.ts";
+import { type CaseHost, WorkflowCaseRunner } from "./workflow-case-runner.ts";
 
 export interface RunWorkflowSuiteDependencies {
   readonly store: RunStore;
@@ -39,7 +39,6 @@ export interface RunWorkflowSuiteDependencies {
 const CATALOGUE_COPY = `${HARNESS_FOLDER}/test/workflow-suite/scenarios.json`;
 /** Runs with no folder of their own go here, under the main checkout, where git ignores them. */
 const LOCAL_RUNS = ".local-verification/workflow-suite/runs";
-const INTERRUPTED = "the run was interrupted; the cases not listed did not run";
 
 interface Selected {
   readonly catalogue: Catalogue;
@@ -47,7 +46,9 @@ interface Selected {
   readonly scenarios: readonly Scenario[];
 }
 
-const checkoutUnreadable = (error: SnapshotError): WorkflowSuiteError => ({ kind: "checkout-unreadable", detail: describeSnapshotError(error) });
+const checkoutUnreadable = (cause: SnapshotError): WorkflowSuiteError => ({ kind: "checkout-unreadable", cause });
+const notSnapshotted = (cause: SnapshotError): SnapshotsFault => ({ kind: "revision-not-snapshotted", cause });
+const notWritten = (cause: WorkspaceError): SnapshotsFault => ({ kind: "files-not-written", cause });
 
 export class RunWorkflowSuite implements RunSuite {
   readonly #store: RunStore;
@@ -104,8 +105,8 @@ export class RunWorkflowSuite implements RunSuite {
 
     const setUp = await this.#snapshotAll(request.source, runFolder.value, begun, catalogueText);
     const ended = await setUp.match({
-      ok: () => this.#runCases(runFolder.value, plan, begun, request.environment),
-      err: async (reason): Promise<Result<SuiteReport, WorkflowSuiteError>> => Result.ok({ ...begun, stopped: Maybe.some(`the snapshots could not be made: ${reason}`) }),
+      ok: () => this.#runCases(runFolder.value, plan, begun, { environment: request.environment, runUntrustedCodeOnHost: request.runUntrustedCodeOnHost }),
+      err: async (cause): Promise<Result<SuiteReport, WorkflowSuiteError>> => Result.ok({ ...begun, stopped: Maybe.some<SuiteStop>({ kind: "snapshots-not-made", cause }) }),
     });
     return ended
       .map((report): SuiteReport => ({ ...report, finished: true }))
@@ -116,7 +117,7 @@ export class RunWorkflowSuite implements RunSuite {
     const { folder, name } = request.catalogue;
     const read = await this.#store.readText({ runFolder: folder, path: name });
     return read
-      .mapErr((error): WorkflowSuiteError => ({ kind: "catalogue-unreadable", file: `${folder}/${name}`, detail: describeStoreError(error) }))
+      .mapErr((cause): WorkflowSuiteError => ({ kind: "catalogue-unreadable", file: `${folder}/${name}`, cause }))
       .andThen((catalogueText) =>
         parseCatalogue(name, catalogueText)
           .mapErr((cause): WorkflowSuiteError => ({ kind: "catalogue-invalid", cause }))
@@ -162,31 +163,31 @@ export class RunWorkflowSuite implements RunSuite {
       nothing: async () => (await this.#snapshots.mainCheckout(request.source)).mapErr(checkoutUnreadable).map((main) => `${main}/${LOCAL_RUNS}/${runStamp(this.#clock.now())}`),
     });
     return wanted.andThenAsync(async (runFolder) =>
-      (await this.#workspace.create(runFolder)).mapErr((error): WorkflowSuiteError => ({ kind: "run-folder-unusable", runFolder, detail: describeWorkspaceError(error) })),
+      (await this.#workspace.create(runFolder)).mapErr((cause): WorkflowSuiteError => ({ kind: "run-folder-unusable", runFolder, cause })),
     );
   }
 
   /** The harness first, with the catalogue that produced this run beside it, then each arm with the harness's test files copied over its own. */
-  async #snapshotAll(source: string, runFolder: string, report: SuiteReport, catalogueText: string): Promise<Result<string, string>> {
+  async #snapshotAll(source: string, runFolder: string, report: SuiteReport, catalogueText: string): Promise<Result<string, SnapshotsFault>> {
     const inRun = (path: string) => ({ runFolder, path });
     const harness = await this.#snapshots.snapshot(source, report.harness.commit, inRun(HARNESS_FOLDER));
-    if (harness.isErr()) return Result.err(describeSnapshotError(harness.error));
+    if (harness.isErr()) return Result.err(notSnapshotted(harness.error));
     const catalogue = await this.#workspace.writeText(inRun(CATALOGUE_COPY), catalogueText);
-    if (catalogue.isErr()) return Result.err(describeWorkspaceError(catalogue.error));
+    if (catalogue.isErr()) return Result.err(notWritten(catalogue.error));
     for (const pin of report.pins) {
       const arm = await this.#snapshots.snapshot(source, pin.commit, inRun(pin.arm));
-      if (arm.isErr()) return Result.err(describeSnapshotError(arm.error));
+      if (arm.isErr()) return Result.err(notSnapshotted(arm.error));
       const tests = await this.#workspace.copyFolder(inRun(`${HARNESS_FOLDER}/${SHARED_TESTS_FOLDER}`), inRun(`${pin.arm}/${SHARED_TESTS_FOLDER}`));
-      if (tests.isErr()) return Result.err(describeWorkspaceError(tests.error));
+      if (tests.isErr()) return Result.err(notWritten(tests.error));
     }
     return Result.ok(runFolder);
   }
 
-  async #runCases(runFolder: string, plan: SuitePlan, begun: SuiteReport, environment: ReadonlyMap<string, string>): Promise<Result<SuiteReport, WorkflowSuiteError>> {
+  async #runCases(runFolder: string, plan: SuitePlan, begun: SuiteReport, host: CaseHost): Promise<Result<SuiteReport, WorkflowSuiteError>> {
     let report = begun;
     for (const planned of plan.cases) {
-      if (this.#interruption.requested()) return Result.ok({ ...report, stopped: Maybe.some(INTERRUPTED) });
-      const result = await this.#cases.run(runFolder, planned, environment);
+      if (this.#interruption.requested()) return Result.ok({ ...report, stopped: Maybe.some<SuiteStop>({ kind: "interrupted" }) });
+      const result = await this.#cases.run(runFolder, planned, host);
       report = { ...report, results: [...report.results, result] };
       const kept = await this.#keep(runFolder, report);
       if (kept.isErr()) return Result.err(kept.error);
@@ -198,6 +199,6 @@ export class RunWorkflowSuite implements RunSuite {
   async #keep(runFolder: string, report: SuiteReport): Promise<Result<SuiteReport, WorkflowSuiteError>> {
     const json = await this.#workspace.writeJson({ runFolder, path: "report.json" }, reportDocument(report));
     const markdown = await json.andThenAsync(() => this.#workspace.writeText({ runFolder, path: "REPORT.md" }, reportMarkdown(report)));
-    return markdown.map(() => report).mapErr((error): WorkflowSuiteError => ({ kind: "report-not-written", runFolder, detail: describeWorkspaceError(error) }));
+    return markdown.map(() => report).mapErr((cause): WorkflowSuiteError => ({ kind: "report-not-written", runFolder, cause }));
   }
 }

@@ -2,6 +2,7 @@
 
 import { unreachable } from "../../../kernel/defect.ts";
 import type { Result } from "../../../kernel/result.ts";
+import { type EvidenceGap, describeGap } from "../../../domain/evidence/gap.ts";
 import type { RunAnalysis } from "../../../domain/session/analysis-document.ts";
 
 export interface AnalyseRunRequest {
@@ -11,7 +12,7 @@ export interface AnalyseRunRequest {
 export type AnalyseRunError =
   /** A record the figures cannot do without is missing, or a record that is there cannot be read. */
   | { readonly kind: "record-missing"; readonly runFolder: string; readonly record: string }
-  | { readonly kind: "record-unreadable"; readonly runFolder: string; readonly detail: string }
+  | { readonly kind: "record-unreadable"; readonly runFolder: string; readonly cause: EvidenceGap }
   /** More than one folder under .faff/runs could be the orchestrator's run, and the figures of two runs must not be mixed. */
   | { readonly kind: "several-runs"; readonly runFolder: string; readonly runs: readonly string[] };
 
@@ -20,7 +21,7 @@ export const describeAnalyseRunError = (error: AnalyseRunError): string => {
     case "record-missing":
       return `${error.runFolder}: ${error.record} is missing`;
     case "record-unreadable":
-      return `${error.runFolder}: ${error.detail}`;
+      return `${error.runFolder}: ${describeGap(error.cause)}`;
     case "several-runs":
       return `${error.runFolder}: several folders could be the orchestrator's run (${error.runs.join(", ")})`;
     default:

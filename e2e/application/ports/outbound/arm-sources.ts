@@ -3,14 +3,9 @@
 
 import type { Result } from "../../../kernel/result.ts";
 import type { Provider, SourceHash } from "../../../domain/decision-models/arm.ts";
+import type { ArmSourcesError } from "../../../domain/failure/arm-sources.ts";
 
-export interface ArmSourcesError {
-  readonly kind: "source-unreadable";
-  readonly path: string;
-  readonly detail: string;
-}
-
-export const describeArmSourcesError = (error: ArmSourcesError): string => `${error.path}, which the arm runs, could not be read (${error.detail})`;
+export { type ArmSourcesError, describeArmSourcesError } from "../../../domain/failure/arm-sources.ts";
 
 export interface ArmSources {
   /** The harness's own modules for a provider: those that run an arm and the provider's adapter, with all they import. */

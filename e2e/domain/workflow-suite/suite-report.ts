@@ -1,7 +1,10 @@
 // The report of a run as data: what was tested, what each case showed, and the verdicts drawn from
 // the cases. The two renderings (report.json and REPORT.md) read this and add nothing.
 
+import { unreachable } from "../../kernel/defect.ts";
 import type { Maybe } from "../../kernel/maybe.ts";
+import { type SnapshotError, describeSnapshotError } from "../failure/revision-snapshots.ts";
+import { type WorkspaceError, describeWorkspaceError } from "../failure/suite-workspace.ts";
 import type { CaseOutcome, CaseStatus } from "./case-outcome.ts";
 import type { PlannedCase } from "./plan.ts";
 
@@ -48,7 +51,7 @@ export interface SuiteReport {
   readonly coverageGaps: readonly string[];
   readonly results: readonly CaseResult[];
   /** Why the run ended before every planned case ran, when it did. */
-  readonly stopped: Maybe<string>;
+  readonly stopped: Maybe<SuiteStop>;
 }
 
 /** Any failure makes a failure. Otherwise anything short of every case passing, or no case at all, is incomplete. */
@@ -78,3 +81,22 @@ export const scenarioVerdicts = (report: SuiteReport): readonly ScenarioVerdict[
     const statuses = report.results.filter((result) => result.scenario === scenario).map((result) => result.status);
     return { scenario, status: verdictOf(statuses), cases: statuses.length };
   });
+
+/** What stopped the snapshots being made: git could not give a revision, or its files could not be put in the run folder. */
+export type SnapshotsFault = { readonly kind: "revision-not-snapshotted"; readonly cause: SnapshotError } | { readonly kind: "files-not-written"; readonly cause: WorkspaceError };
+
+export type SuiteStop =
+  /** The cases not listed in the report did not run. */
+  | { readonly kind: "interrupted" }
+  | { readonly kind: "snapshots-not-made"; readonly cause: SnapshotsFault };
+
+export const describeSuiteStop = (stop: SuiteStop): string => {
+  switch (stop.kind) {
+    case "interrupted":
+      return "the run was interrupted; the cases not listed did not run";
+    case "snapshots-not-made":
+      return `the snapshots could not be made: ${stop.cause.kind === "revision-not-snapshotted" ? describeSnapshotError(stop.cause.cause) : describeWorkspaceError(stop.cause.cause)}`;
+    default:
+      return unreachable(stop, "describeSuiteStop");
+  }
+};

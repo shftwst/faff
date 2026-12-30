@@ -8,11 +8,11 @@ import { describeGap } from "./gap.ts";
 import type { Ledger } from "./ledger.ts";
 import { type RunCandidate, selectOrchestratorRun } from "./run-selection.ts";
 
-const LEDGER: Ledger = { runId: Maybe.nothing(), admitted: [], outcomes: new Map(), discoveredScopeFiled: Maybe.nothing(), stopReason: Maybe.nothing(), ownerStatus: Maybe.nothing() };
+const LEDGER: Ledger = { runId: Maybe.nothing(), admitted: Maybe.some([]), outcomes: Maybe.some(new Map()), discoveredScopeFiled: Maybe.nothing(), stopReason: Maybe.nothing(), ownerStatus: Maybe.nothing(), faffVersion: Maybe.nothing() };
 const logged = (type: string): RunEvent => ({ line: 1, runId: Maybe.nothing(), type, issue: Maybe.nothing(), at: 1, outcome: Maybe.nothing() });
 const candidate = (name: string, admitted: readonly string[] = [], eventTypes: readonly string[] = []): RunCandidate => ({
   name,
-  ledger: Result.ok({ ...LEDGER, admitted }),
+  ledger: Result.ok({ ...LEDGER, admitted: Maybe.some(admitted) }),
   events: Result.ok({ events: eventTypes.map(logged), unreadable: [] }),
 });
 const selected = (candidates: readonly RunCandidate[]): string =>

@@ -3,6 +3,8 @@
 import { unreachable } from "../../../kernel/defect.ts";
 import type { Maybe } from "../../../kernel/maybe.ts";
 import type { Result } from "../../../kernel/result.ts";
+import { type StoreError, describeStoreError } from "../../../domain/failure/run-store.ts";
+import type { FaffBuild } from "../../../domain/evidence/faff-build.ts";
 import type { Mode } from "../../../domain/scenario/mode.ts";
 import type { Score } from "../../../domain/scoring/check.ts";
 
@@ -16,13 +18,15 @@ export interface ScoredRun {
   readonly runFolder: string;
   /** The orchestrator's run folder under .faff/runs, when there is exactly one. */
   readonly run: Maybe<string>;
+  /** The build of faff the run used, as far as its records say. */
+  readonly faff: FaffBuild;
   readonly score: Score;
 }
 
 /** The request could not be served at all. Anything missing inside a run folder is not an error: it is scored as unscorable evidence. */
 export type ScoreRunError =
   | { readonly kind: "run-folder-not-found"; readonly runFolder: string }
-  | { readonly kind: "run-folder-unreadable"; readonly runFolder: string; readonly detail: string }
+  | { readonly kind: "run-folder-unreadable"; readonly runFolder: string; readonly cause: StoreError }
   /** Scoring runs code the run's agent wrote, and there is nowhere it may run. `reason` says why and what to do. */
   | { readonly kind: "untrusted-code-refused"; readonly reason: string };
 
@@ -31,7 +35,7 @@ export const describeScoreRunError = (error: ScoreRunError): string => {
     case "run-folder-not-found":
       return `${error.runFolder} is not a folder`;
     case "run-folder-unreadable":
-      return `${error.runFolder} could not be read (${error.detail})`;
+      return `${error.runFolder} could not be read (${describeStoreError(error.cause)})`;
     case "untrusted-code-refused":
       return error.reason;
     default:

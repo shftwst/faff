@@ -8,6 +8,9 @@ import { type ArmMismatch, type Provider, describeArmMismatch } from "../../../d
 import { type DecisionFailure, describeDecisionFailure } from "../../../domain/decision-models/decision-failure.ts";
 import { type ManifestError, describeManifestError } from "../../../domain/decision-models/manifest.ts";
 import { type ParseError, describeParseError } from "../../../domain/json/parse-error.ts";
+import { describeRunRecordStoreError, type RunRecordStoreError } from "../../../domain/failure/run-record-store.ts";
+import { type ArmSourcesError, describeArmSourcesError } from "../../../domain/failure/arm-sources.ts";
+import { describeStudyFileError, type StudyFileError } from "../../../domain/failure/study-files.ts";
 
 export interface RunArmRequest {
   readonly packetsPath: string;
@@ -31,17 +34,17 @@ export interface ArmProgress {
 }
 
 export type RunArmError =
-  | { readonly kind: "packets-unreadable"; readonly detail: string }
-  | { readonly kind: "packets-not-json"; readonly error: ParseError }
+  | { readonly kind: "packets-unreadable"; readonly cause: StudyFileError }
+  | { readonly kind: "packets-not-json"; readonly cause: ParseError }
   | ManifestError
   | { readonly kind: "model-missing" }
   | { readonly kind: "command-required" }
   | { readonly kind: "command-not-allowed" }
   | { readonly kind: "timeout-not-positive" }
-  | { readonly kind: "arm-sources-unreadable"; readonly detail: string }
+  | { readonly kind: "arm-sources-unreadable"; readonly cause: ArmSourcesError }
   /** Another process is collecting into this run file. Nothing was asked. */
   | { readonly kind: "run-file-held"; readonly path: string }
-  | { readonly kind: "run-file-unusable"; readonly detail: string }
+  | { readonly kind: "run-file-unusable"; readonly cause: RunRecordStoreError }
   /** The run file was not started by this arm, so it is left as it is. */
   | { readonly kind: "run-file-of-another-arm"; readonly path: string; readonly mismatch: ArmMismatch }
   | { readonly kind: "retry-needs-authority"; readonly packetId: string; readonly earlierAttempts: number }
@@ -51,9 +54,9 @@ export type RunArmError =
 export const describeRunArmError = (error: RunArmError): string => {
   switch (error.kind) {
     case "packets-unreadable":
-      return error.detail;
+      return describeStudyFileError(error.cause);
     case "packets-not-json":
-      return describeParseError(error.error);
+      return describeParseError(error.cause);
     case "manifest-malformed":
     case "packet-hash-mismatch":
       return describeManifestError(error);
@@ -66,11 +69,11 @@ export const describeRunArmError = (error: RunArmError): string => {
     case "timeout-not-positive":
       return "timeout must be positive";
     case "arm-sources-unreadable":
-      return error.detail;
+      return describeArmSourcesError(error.cause);
     case "run-file-held":
       return `another process owns this run file (${error.path})`;
     case "run-file-unusable":
-      return error.detail;
+      return describeRunRecordStoreError(error.cause);
     case "run-file-of-another-arm":
       return `${error.path}: ${describeArmMismatch(error.mismatch)}`;
     case "retry-needs-authority":

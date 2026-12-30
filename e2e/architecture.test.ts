@@ -228,72 +228,21 @@ const constructBreaches = (file: string, text: string): readonly Breach[] =>
         .filter(({ rule }) => !RULES[rule].allowedIn(file))
         .map(({ rule, line }) => ({ file, line, rule }));
 
-// ---------------------------------------------------------------------------------------------
-// Breaches that are known and not yet fixed
-// ---------------------------------------------------------------------------------------------
-
-/**
- * Temporary. Each entry is a file with breaches that were there when a rule was added, and how many
- * of each. A file may hold that many and no more, so nothing new gets in; fixing one means lowering
- * or removing its entry. The list is to be emptied, not grown.
- */
-const KNOWN_BREACHES: Readonly<Record<string, Readonly<Partial<Record<Rule, number>>>>> = {
-  "application/ports/inbound/verify-history.ts": { "open-default": 1 },
-  "application/use-cases/analyse-installed-run.ts": { "pattern-default": 1 },
-  "application/use-cases/installed-session.ts": { "pattern-default": 1 },
-  "application/use-cases/verify-history.ts": { "nullish-default": 1 },
-  "compose-decision-models.ts": { "nullish-default": 1 },
-  "domain/decision-models/decision.ts": { "nullish-default": 1 },
-  "domain/decision-models/history.ts": { "nullish-default": 1 },
-  "domain/decision-models/prepare.ts": { "nullish-default": 1 },
-  "domain/decision-models/providers/chat-completions.ts": { "nullish-default": 1 },
-  "domain/decision-models/shuffle.ts": { "nullish-default": 4 },
-  "domain/installed-run/stop-hook-proof.ts": { optional: 1 },
-  "domain/session/analysis.ts": { optional: 1 },
-  "domain/session/timeline.ts": { "nullish-default": 1, "pattern-default": 1 },
-  "domain/workflow-suite/parse-catalogue.ts": { "open-default": 1 },
-  "domain/workflow-suite/test-run.ts": { "nullish-default": 1 },
-  "run.ts": { "pattern-default": 1 },
-};
-
-interface Verdict {
-  readonly breaches: readonly string[];
-  /** Entries of the list above that allow more than the file now holds. */
-  readonly slack: readonly string[];
-}
-
-const judge = (found: readonly Breach[], known: Readonly<Record<string, Readonly<Partial<Record<string, number>>>>>): Verdict => {
-  const counts = new Map<string, Breach[]>();
-  for (const breach of found) counts.set(`${breach.file}\n${breach.rule}`, [...(counts.get(`${breach.file}\n${breach.rule}`) ?? []), breach]);
-  const breaches = [...counts.values()].flatMap((group) => {
-    const [first] = group;
-    if (first === undefined) return [];
-    const allowed = known[first.file]?.[first.rule] ?? 0;
-    if (group.length <= allowed) return [];
-    const what = Object.hasOwn(RULES, first.rule) ? RULES[first.rule as Rule].what : first.rule;
-    return group.map((breach) => `${breach.file}:${breach.line}: ${what}${allowed > 0 ? ` (${group.length} found, ${allowed} known)` : ""}`);
-  });
-  const slack = Object.entries(known).flatMap(([file, rules]) =>
-    Object.entries(rules).flatMap(([rule, allowed]) => {
-      const now = counts.get(`${file}\n${rule}`)?.length ?? 0;
-      return allowed !== undefined && now < allowed ? [`${file}: ${rule} is down to ${now}; lower its entry from ${allowed}`] : [];
-    }),
-  );
-  return { breaches, slack };
-};
+/** Each breach as one line of a failure message: where it is and what the rule keeps out. */
+const listed = (found: readonly Breach[]): readonly string[] =>
+  found.map((breach) => `${breach.file}:${breach.line}: ${Object.hasOwn(RULES, breach.rule) ? RULES[breach.rule as Rule].what : breach.rule}`);
 
 // ---------------------------------------------------------------------------------------------
 // The code under e2e/
 // ---------------------------------------------------------------------------------------------
 
 test("every source file sits in a layer or is a composition root, and each imports only what ADR 0143 allows", () => {
-  assert.deepEqual(judge(FILES.flatMap(({ file, text }) => importBreaches(file, text)), {}).breaches, []);
+  assert.deepEqual(listed(FILES.flatMap(({ file, text }) => importBreaches(file, text))), []);
 });
 
-test("the core holds no throw, null, undefined, any, assertion or suppression, and none of their stand-ins", (t) => {
-  const verdict = judge(FILES.flatMap(({ file, text }) => constructBreaches(file, text)), KNOWN_BREACHES);
-  for (const line of verdict.slack) t.diagnostic(line);
-  assert.deepEqual(verdict.breaches, []);
+// No file is excused: there is no list of known breaches.
+test("the core holds no throw, null, undefined, any, assertion or suppression, and none of their stand-ins", () => {
+  assert.deepEqual(listed(FILES.flatMap(({ file, text }) => constructBreaches(file, text))), []);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -408,10 +357,10 @@ test("the guard leaves alone what only looks forbidden", () => {
   for (const text of innocent) assert.deepEqual(rulesFound("domain/sample.ts", text), [], text);
 });
 
-test("a known breach is allowed up to its count and no further, and an entry with room to spare is reported", () => {
-  const twice = constructBreaches("domain/sample.ts", "export const f = (x: readonly string[]) => (x[0] ?? '') + (x[1] ?? '');");
-  assert.deepEqual(judge(twice, { "domain/sample.ts": { "nullish-default": 2 } }), { breaches: [], slack: [] });
-  assert.equal(judge(twice, { "domain/sample.ts": { "nullish-default": 1 } }).breaches.length, 2);
-  assert.equal(judge(twice, { "domain/other.ts": { "nullish-default": 2 } }).breaches.length, 2);
-  assert.deepEqual(judge(twice, { "domain/sample.ts": { "nullish-default": 3 } }).slack, ["domain/sample.ts: nullish-default is down to 2; lower its entry from 3"]);
+test("a breach is listed with its file, its line and what the rule keeps out", () => {
+  const twice = constructBreaches("domain/sample.ts", "export const f = (x: readonly string[]) =>\n  (x[0] ?? '') + (x[1] ?? '');");
+  assert.deepEqual(listed(twice), [
+    "domain/sample.ts:2: ?? (an absent value is a Maybe; say what absence means with match or unwrapOr)",
+    "domain/sample.ts:2: ?? (an absent value is a Maybe; say what absence means with match or unwrapOr)",
+  ]);
 });

@@ -166,11 +166,12 @@ export const passingRun = (mode: Mode): RunEvidence => {
 
   const ledger: Ledger = {
     runId: Maybe.some(RUN_NAME),
-    admitted: built,
-    outcomes: new Map(built.map((ticket) => [ticket, WAVE_SCENARIO.outcomeWhenShipped])),
+    admitted: Maybe.some(built),
+    outcomes: Maybe.some(new Map(built.map((ticket) => [ticket, WAVE_SCENARIO.outcomeWhenShipped]))),
     discoveredScopeFiled: Maybe.some(1),
     stopReason: Maybe.some(WAVE_SCENARIO.stopReasonWhenDone),
     ownerStatus: Maybe.some(WAVE_SCENARIO.ownerStatusWhenDone),
+    faffVersion: Maybe.some("0.47.1"),
   };
 
   const run: OrchestratorRun = {
@@ -186,7 +187,7 @@ export const passingRun = (mode: Mode): RunEvidence => {
     tickets: new Map(
       deliveries.map((delivered, index) => [
         built[index] ?? "",
-        Result.ok({ mergeRecord: Maybe.some({ merged: true, pullRequest: Maybe.some(delivered.pullRequest.number), headSha: delivered.pullRequest.headRefOid }), humanOnly: Maybe.nothing() }),
+        Result.ok({ mergeRecord: Maybe.some({ merged: Maybe.some(true), pullRequest: Maybe.some(delivered.pullRequest.number), headSha: delivered.pullRequest.headRefOid }), humanOnly: Maybe.nothing() }),
       ]),
     ),
   };
@@ -195,7 +196,7 @@ export const passingRun = (mode: Mode): RunEvidence => {
     built.map((ticket): readonly [TicketKey, Evidence<SpecRecords>] => [
       ticket,
       Result.ok({
-        prepMarker: Maybe.some({ issue: Maybe.some(ticket), attached: true, specSha256: Maybe.some(`sha-${ticket}`), commentId: Maybe.some(specCommentId(ticket)) }),
+        prepMarker: Maybe.some({ issue: Maybe.some(ticket), attached: Maybe.some(true), specSha256: Maybe.some(`sha-${ticket}`), commentId: Maybe.some(specCommentId(ticket)) }),
         capturedSpec: Maybe.some({ byteLength: specBody(ticket).length, sha256: `sha-${ticket}`, text: Maybe.some(specBody(ticket)) }),
       }),
     ]),
@@ -211,7 +212,7 @@ export const passingRun = (mode: Mode): RunEvidence => {
     followUpBehaviourAtFirstHead: Result.ok("absent"),
   };
 
-  const invocation: Invocation = { installed: true, terminal: true, returnCode: Maybe.some(0), prompts: [WAVE_SCENARIO.command], guard: Maybe.nothing() };
+  const invocation: Invocation = { installed: true, terminal: true, returnCode: Maybe.some(0), prompts: [WAVE_SCENARIO.command], guard: Maybe.nothing(), revision: Maybe.some("9".repeat(40)) };
   const forge: Forge = {
     pullRequests: deliveries.map((delivered) => delivered.pullRequest),
     checkRuns: new Map(built.map((ticket) => [headOf(ticket), { headOid: headOf(ticket), status: Maybe.some("completed"), conclusion: Maybe.some("success") }])),

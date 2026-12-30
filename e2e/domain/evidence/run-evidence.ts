@@ -55,14 +55,14 @@ export const everyEventOf = (evidence: RunEvidence): Evidence<readonly RunEvent[
   eventLogOf(evidence).andThen((log) =>
     Maybe.first(log.unreadable).match({
       nothing: (): Evidence<readonly RunEvent[]> => Result.ok(log.events),
-      some: (row) => Result.err({ kind: "not-established", fact: "that the event log is complete", detail: `line ${row.line} cannot be read` }),
+      some: (row) => Result.err({ kind: "not-established", fact: "that the event log is complete", obstacle: { kind: "not-recorded", reason: `line ${row.line} cannot be read` } }),
     }),
   );
 
 /** The entry gathered for a ticket. The use case gathers one for every built ticket, so a missing entry is reported and not guessed at. */
 export const gatheredFor = <T>(gathered: ReadonlyMap<TicketKey, Result<T, EvidenceGap>>, ticket: TicketKey, what: string): Evidence<T> =>
   Maybe.fromNullable(gathered.get(ticket))
-    .toResult((): EvidenceGap => ({ kind: "not-established", fact: `${what} for ${ticket}`, detail: "nothing was gathered for this ticket" }))
+    .toResult((): EvidenceGap => ({ kind: "not-established", fact: `${what} for ${ticket}`, obstacle: { kind: "not-recorded", reason: "nothing was gathered for this ticket" } }))
     .andThen((entry) => entry);
 
 export const ticketRecordsOf = (evidence: RunEvidence, ticket: TicketKey): Evidence<TicketRunRecords> =>

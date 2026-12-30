@@ -83,14 +83,16 @@ test("what is not a lock this code wrote is never removed and fails at once, und
     (lockPath) => (mkdirSync(lockPath), writeFileSync(path.join(lockPath, "not-an-owner"), "")),
     (lockPath) => (plantLock(lockPath, ENDED_PROCESS), writeFileSync(path.join(lockPath, "second"), "")),
   ];
-  for (const policy of POLICIES) {
+  // A policy that would wait two seconds, so "at once" and "waited" are far apart on a busy machine.
+  const WAIT_LONG: LockPolicy = { kind: "wait", retryAfterMs: 5, giveUpAfterMs: 2000 };
+  for (const policy of [WAIT_LONG, REFUSE]) {
     for (const plant of plants) {
       const { folder, lockPath } = scratch(t);
       plant(lockPath);
       const before = existsSync(lockPath) && readdirSync(folder, { recursive: true }).toSorted();
       const startedAt = Date.now();
       assert.equal(kindOf(await takeLock(lockPath, policy)), "not-a-lock");
-      assert.ok(Date.now() - startedAt < 30, "no waiting");
+      assert.ok(Date.now() - startedAt < 1000, "no waiting");
       assert.deepEqual(readdirSync(folder, { recursive: true }).toSorted(), before);
     }
   }

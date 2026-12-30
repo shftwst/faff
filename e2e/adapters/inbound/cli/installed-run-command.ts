@@ -15,6 +15,7 @@ import { Result } from "../../../kernel/result.ts";
 import { jsonFile } from "../../../domain/json/json-text.ts";
 import type { CommandOutput } from "./command.ts";
 import { EXIT_CODES } from "./score-command.ts";
+import { describePluginSnapshotError } from "../../../domain/failure/plugin-snapshot.ts";
 
 const FLAGS_WITH_A_VALUE = ["--snapshot", "--ref", "--output", "--model", "--review-model", "--judge-model"];
 const SWITCHES = ["--run-metrics", "--guarded-run"];
@@ -69,7 +70,7 @@ const report = (outcome: InstalledRunOutcome): string =>
     returncode: outcome.returnCode,
     session_error: outcome.sessionError,
     secret_scrubbed: outcome.scrubbed,
-    left_behind: outcome.leftBehind,
+    left_behind: outcome.leftBehind.map(describePluginSnapshotError),
   });
 
 const exitCodeForError = (error: RunInstalledScenarioError): number => (error.kind === "kept-files-unsafe" ? INSTALLED_RUN_EXIT_CODES.unsafeToKeep : INSTALLED_RUN_EXIT_CODES.notRun);

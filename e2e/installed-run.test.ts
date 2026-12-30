@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { ACCEPTS_EVERY_COMMAND, REFUSES_TO_INSTALL, RUNS_A_SHORT_SESSION, program } from "./adapters/outbound/claude-code/testing/stand-in-claude.ts";
+import { ACCEPTS_EVERY_COMMAND, CHOICE_NOTE, NOTES_THE_CHOICE_FOR_THE_FORGE, REFUSES_TO_INSTALL, RUNS_A_SHORT_SESSION, program } from "./adapters/outbound/claude-code/testing/stand-in-claude.ts";
 
 const RUN_TS = path.join(path.dirname(fileURLToPath(import.meta.url)), "run.ts");
 const KEY = "gateway-key-that-must-not-be-kept";
@@ -119,19 +119,27 @@ test("a run does not start in a folder that is already there, or without the rev
   assert.match(bare.stderr, /LOCAL_BASE_URL, LOCAL_API_KEY/);
 });
 
-test("with no container runtime and no word for the host, neither command runs anything, and each says why", () => {
+test("the flag reaches the session as the variable the fake forge reads", () => {
+  const ended = installedRun("flag-to-forge", NOTES_THE_CHOICE_FOR_THE_FORGE, "sequential");
+  assert.equal(readFileSync(path.join(ended.runFolder, CHOICE_NOTE), "utf8"), "host", ended.stderr);
+});
+
+test("with no container runtime and no flag for the host, neither command runs anything, and each says why, whatever the environment holds", () => {
   // A PATH that holds node alone, so no container runtime is found whatever this machine has installed.
   const bin = path.join(scratch, "node-only-bin");
   mkdirSync(bin);
   symlinkSync(process.execPath, path.join(bin, "node"));
   const env = { PATH: bin, LOCAL_BASE_URL: "https://gateway.invalid", LOCAL_API_KEY: KEY, LOCAL_MODEL: "m", LOCAL_JUDGE_MODEL: "j" };
   const refused = /will not run it on this machine unasked\.\nNeither docker nor podman is on the PATH\. Install one, or pass --run-untrusted-code-on-host /;
-  const run = spawnSync(process.execPath, [RUN_TS, "installed-run", "sequential", "--snapshot", source, "--output", path.join(scratch, "unasked")], { env, encoding: "utf8" });
-  assert.deepEqual([run.status, run.stdout, existsSync(path.join(scratch, "unasked"))], [4, "", false]);
-  assert.match(run.stderr, refused);
-  const scored = spawnSync(process.execPath, [RUN_TS, "score", "sequential", scratch], { env, encoding: "utf8" });
-  assert.deepEqual([scored.status, scored.stdout], [4, ""]);
-  assert.match(scored.stderr, refused);
+  // The variable is the driver's note to the fake forge. Left set in an operator's shell, it grants nothing.
+  for (const [name, given] of [["no variable", env], ["the variable set to host", { ...env, FAFF_E2E_UNTRUSTED_CODE: "host" }]] as const) {
+    const run = spawnSync(process.execPath, [RUN_TS, "installed-run", "sequential", "--snapshot", source, "--output", path.join(scratch, "unasked")], { env: given, encoding: "utf8" });
+    assert.deepEqual([run.status, run.stdout, existsSync(path.join(scratch, "unasked"))], [4, "", false], name);
+    assert.match(run.stderr, refused, name);
+    const scored = spawnSync(process.execPath, [RUN_TS, "score", "sequential", scratch], { env: given, encoding: "utf8" });
+    assert.deepEqual([scored.status, scored.stdout], [4, ""], name);
+    assert.match(scored.stderr, refused, name);
+  }
   // Wrong arguments are still answered with the usage, which names the flag.
   const usage = spawnSync(process.execPath, [RUN_TS, "score", "sequential"], { env, encoding: "utf8" });
   assert.equal(usage.status, 2);

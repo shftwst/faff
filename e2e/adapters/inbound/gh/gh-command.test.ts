@@ -116,8 +116,8 @@ test("a refusal prints its words on standard error and exits 1", async () => {
   const refused = (error: ForgeCommandError, ...args: readonly string[]) => new GhCommand(refusing(error), processes).run(args);
   assert.deepEqual(await refused({ kind: "no-pull-request", selector: "9" }, "pr", "view", "9", "--json", "state"), { exitCode: 1, stdout: "", stderr: "no pull request found\n" });
   assert.deepEqual(await refused({ kind: "checks-failing" }, "pr", "checks", "1"), { exitCode: 1, stdout: "", stderr: "unit\tfail\t0s\n" });
-  assert.deepEqual(await refused({ kind: "repository-failed", said: "fatal: bad object\n" }, "api", "x"), { exitCode: 1, stdout: "", stderr: "fatal: bad object\n" });
-  assert.deepEqual(await refused({ kind: "repository-failed", said: "" }, "api", "x"), { exitCode: 1, stdout: "", stderr: "Git operation failed\n" });
+  assert.deepEqual(await refused({ kind: "repository-failed", cause: { kind: "git-failed", query: "cat-file", exitCode: 128, stderr: "fatal: bad object\n" } }, "api", "x"), { exitCode: 1, stdout: "", stderr: "fatal: bad object\n" });
+  assert.deepEqual(await refused({ kind: "repository-failed", cause: { kind: "git-failed", query: "cat-file", exitCode: 1, stderr: "" } }, "api", "x"), { exitCode: 1, stdout: "", stderr: "Git operation failed\n" });
 });
 
 test("a file that is not found prints the 404 status line when headers are asked for, and still exits 1", async () => {

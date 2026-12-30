@@ -19,11 +19,15 @@ import { type AgentHarness, type EntryObserver, type HarnessHome, type SessionEn
 import type { Clock } from "../ports/outbound/clock.ts";
 import type { IdSource } from "../ports/outbound/id-source.ts";
 import { type PluginSnapshot, type PluginSnapshots, describePluginSnapshotError } from "../ports/outbound/plugin-snapshot.ts";
-import { type ProcessRunner, describeProcessError } from "../ports/outbound/process.ts";
+import type { ProcessRunner } from "../ports/outbound/process.ts";
 import { type RecordError, type RunRecorder, describeRecordError } from "../ports/outbound/run-recorder.ts";
 import type { RunStore } from "../ports/outbound/run-store.ts";
 import { TRACKER_SERVER } from "./build-wave-fixture.ts";
 import type { RunLayout } from "./run-layout.ts";
+import type { ProgramFault } from "../../domain/failure/process.ts";
+import { unreachable } from "../../kernel/defect.ts";
+import type { PluginSnapshotError } from "../../domain/failure/plugin-snapshot.ts";
+import type { HarnessError } from "../../domain/failure/agent-harness.ts";
 
 export interface InstalledSessionDependencies {
   readonly scenario: Scenario;
@@ -64,6 +68,25 @@ const describeEnding = (ending: SessionEnding): Maybe<string> => {
   return Maybe.nothing();
 };
 
+/** Why the plugin under test is not in the harness's home as the snapshot has it. */
+type InstallFault =
+  | { readonly kind: "not-installed"; readonly cause: HarnessError }
+  | { readonly kind: "content-not-digested"; readonly cause: PluginSnapshotError }
+  | { readonly kind: "content-differs" };
+
+const describeInstallFault = (fault: InstallFault): string => {
+  switch (fault.kind) {
+    case "not-installed":
+      return describeHarnessError(fault.cause);
+    case "content-not-digested":
+      return describePluginSnapshotError(fault.cause);
+    case "content-differs":
+      return "installed content mismatch: the installed plugin is not the snapshot's plugin";
+    default:
+      return unreachable(fault, "describeInstallFault");
+  }
+};
+
 export class InstalledSession {
   readonly #scenario: Scenario;
   readonly #harness: AgentHarness;
@@ -86,7 +109,11 @@ export class InstalledSession {
     Object.freeze(this);
   }
 
-  /** Gives the invocation record as the session left it. An error is in the record, with secrets removed. */
+  /**
+   * Gives the invocation record as the session left it. An error is in the record, with secrets
+   * removed. The record is what a person reads afterwards and removing a secret works on text, so
+   * this is where each failure of the session is put into words.
+   */
   async run(context: SessionContext): Promise<InvocationRecord> {
     const stopped = (record: InvocationRecord, reason: string): InvocationRecord => withError(record, redactText(reason, context.secrets));
     const home = await this.#harness.openHome();
@@ -108,7 +135,7 @@ export class InstalledSession {
     });
 
     const installPath = await this.#install(context.snapshot, repository, environment);
-    if (installPath.isErr()) return stopped(context.record, installPath.error);
+    if (installPath.isErr()) return stopped(context.record, describeInstallFault(installPath.error));
     const installed: InvocationRecord = { ...context.record, installed: true, prompts: [this.#scenario.command] };
     const withFaff = withInstalledFaff(environment, installPath.value);
 
@@ -138,14 +165,14 @@ export class InstalledSession {
   }
 
   /** Gives the folder the plugin was installed into, once its content is shown to be the snapshot's. */
-  async #install(snapshot: PluginSnapshot, repository: string, environment: ReadonlyMap<string, string>): Promise<Result<string, string>> {
-    const installed = (await this.#harness.installPlugin({ source: snapshot.folder, workingFolder: repository, environment })).mapErr(describeHarnessError);
+  async #install(snapshot: PluginSnapshot, repository: string, environment: ReadonlyMap<string, string>): Promise<Result<string, InstallFault>> {
+    const installed = (await this.#harness.installPlugin({ source: snapshot.folder, workingFolder: repository, environment })).mapErr((cause): InstallFault => ({ kind: "not-installed", cause }));
     return installed.andThenAsync(async ({ installPath }) => {
       const digests = Result.struct({
         installed: await this.#snapshots.contentDigest(installPath),
         source: await this.#snapshots.contentDigest(`${snapshot.folder}/plugin`),
-      }).mapErr(describePluginSnapshotError);
-      return digests.andThen((digest) => (digest.installed === digest.source ? Result.ok(installPath) : Result.err("installed content mismatch: the installed plugin is not the snapshot's plugin")));
+      }).mapErr((cause): InstallFault => ({ kind: "content-not-digested", cause }));
+      return digests.andThen((digest) => (digest.installed === digest.source ? Result.ok(installPath) : Result.err<InstallFault>({ kind: "content-differs" })));
     });
   }
 
@@ -168,10 +195,10 @@ export class InstalledSession {
   }
 
   async #probe(check: StopCheck, repository: string, environment: ReadonlyMap<string, string>): Promise<Result<StopCheck, GuardError>> {
-    const [program = "", ...args] = check.command;
+    const [program, ...args] = check.command;
     const ran = await this.#processes.run({ program, args, cwd: Maybe.some(repository), env: Maybe.some(Object.fromEntries(environment)), stdin: Maybe.nothing(), timeoutMs: STOP_CHECK_TIME_LIMIT_MS });
-    const unsupported = (detail: string): GuardError => ({ kind: "stop-check-unsupported", check: check.name, detail });
-    return ran.mapErr((error) => unsupported(describeProcessError(error))).andThen((exit) => (exit.code === 0 ? Result.ok(check) : Result.err(unsupported(`it exited with ${exit.code}`))));
+    const unsupported = (fault: ProgramFault): GuardError => ({ kind: "stop-check-unsupported", check: check.name, fault });
+    return ran.mapErr((cause) => unsupported({ kind: "not-run", cause })).andThen((exit) => (exit.code === 0 ? Result.ok(check) : Result.err(unsupported({ kind: "exited", code: exit.code }))));
   }
 
   /** Adds a row to the timeline for each response as it is seen, so the time on a row is the time it was seen. */

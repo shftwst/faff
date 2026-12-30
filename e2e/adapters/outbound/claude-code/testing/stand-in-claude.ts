@@ -30,5 +30,11 @@ fi
 printf '{"type":"result","subtype":"success","is_error":false,"result":"%s ran with %s","num_turns":1,"usage":{"input_tokens":1},"modelUsage":{}}\\n' "$prompt" "$LOCAL_API_KEY"
 `;
 
+/** The file, in the run folder, where the session below notes what it was told about untrusted code. */
+export const CHOICE_NOTE = "choice-given-to-the-session.txt";
+
+/** The short session, which first notes the variable the driver sets for the fake forge. The forge is started inside the session and inherits it. */
+export const NOTES_THE_CHOICE_FOR_THE_FORGE = RUNS_A_SHORT_SESSION.replace("read -r prompt\n", `read -r prompt\nprintf %s "\${FAFF_E2E_UNTRUSTED_CODE:-unset}" > "$QUAL_ARM/${CHOICE_NOTE}"\n`);
+
 /** A faff command line that accepts every command. */
 export const ACCEPTS_EVERY_COMMAND = "exit 0";

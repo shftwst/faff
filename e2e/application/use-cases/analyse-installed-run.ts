@@ -6,7 +6,8 @@ import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import type { RunEvent } from "../../domain/evidence/events.ts";
 import { parseForge } from "../../domain/evidence/forge.ts";
-import { type EvidenceGap, describeGap } from "../../domain/evidence/gap.ts";
+import { type EvidenceGap, gapFor } from "../../domain/evidence/gap.ts";
+import type { ParseError } from "../../domain/json/parse-error.ts";
 import { parseJson } from "../../domain/json/parse.ts";
 import type { OrchestratorRun } from "../../domain/evidence/run-evidence.ts";
 import { anObject } from "../../domain/json/shapes.ts";
@@ -21,7 +22,7 @@ import type { ToolVocabulary } from "../../domain/session/tool-vocabulary.ts";
 import { usageCoverage } from "../../domain/session/usage.ts";
 import type { Document, DocumentValue } from "../../domain/json/document.ts";
 import type { AnalyseRun, AnalyseRunError, AnalyseRunRequest } from "../ports/inbound/analyse-run.ts";
-import { type RunFile, type RunStore, describeStoreError } from "../ports/outbound/run-store.ts";
+import type { RunFile, RunStore } from "../ports/outbound/run-store.ts";
 import { RunLayout } from "./run-layout.ts";
 import { RunRecordsReader } from "./run-records-reader.ts";
 
@@ -37,6 +38,11 @@ const REPEATED_FIELDS = ["pass", "verdict", "checks", "turns", "usage", "model_u
 
 const MERGED = "MERGED";
 const WAVE_FOLDER = /^wave-([1-9][0-9]*)$/;
+
+const waveNumber = (folderName: string): Maybe<number> =>
+  Maybe.fromNullable(WAVE_FOLDER.exec(folderName))
+    .andThen((match) => Maybe.fromNullable(match[1]))
+    .map(Number);
 
 interface Rows {
   readonly rows: readonly RecordedRow[];
@@ -89,10 +95,10 @@ export class AnalyseInstalledRun implements AnalyseRun {
   async execute(request: AnalyseRunRequest): Promise<Result<RunAnalysis, AnalyseRunError>> {
     const { runFolder } = request;
     const layout = new RunLayout(runFolder);
-    const unreadable = (detail: string): AnalyseRunError => ({ kind: "record-unreadable", runFolder, detail });
+    const unreadable = (cause: EvidenceGap): AnalyseRunError => ({ kind: "record-unreadable", runFolder, cause });
     const read = Result.struct({
       timeline: await this.#required(runFolder, layout.responses()),
-      forge: (await this.#required(runFolder, layout.forge())).andThen((text) => parseForge(layout.forge().path, text).mapErr((error) => unreadable(describeGap(error)))),
+      forge: (await this.#required(runFolder, layout.forge())).andThen((text) => parseForge(layout.forge().path, text).mapErr(unreadable)),
       session: await this.#optionalRecord(runFolder, layout.session()),
       workflow: await this.#optionalRecord(runFolder, layout.workflow()),
       invocation: await this.#optionalRecord(runFolder, layout.invocation()),
@@ -118,19 +124,18 @@ export class AnalyseInstalledRun implements AnalyseRun {
 
   async #required(runFolder: string, file: RunFile): Promise<Result<string, AnalyseRunError>> {
     return (await this.#store.readText(file)).mapErr(
-      (error): AnalyseRunError => (error.kind === "not-found" ? { kind: "record-missing", runFolder, record: file.path } : { kind: "record-unreadable", runFolder, detail: describeStoreError(error) }),
+      (error): AnalyseRunError => (error.kind === "not-found" ? { kind: "record-missing", runFolder, record: file.path } : { kind: "record-unreadable", runFolder, cause: gapFor(error) }),
     );
   }
 
   /** A record that is not there is Nothing. One that is there must be a JSON object. */
   async #optionalRecord(runFolder: string, file: RunFile): Promise<Result<Maybe<Document>, AnalyseRunError>> {
     const text = await this.#store.readText(file);
-    if (text.isErr()) return text.error.kind === "not-found" ? Result.ok(Maybe.nothing()) : Result.err({ kind: "record-unreadable", runFolder, detail: describeStoreError(text.error) });
+    if (text.isErr()) return text.error.kind === "not-found" ? Result.ok(Maybe.nothing()) : Result.err({ kind: "record-unreadable", runFolder, cause: gapFor(text.error) });
     return parseJson(file.path, text.value)
-      .mapErr(describeGap)
-      .andThen((json) => anObject.narrow(json).toResult(() => `${file.path} is not an object`))
+      .andThen((json) => anObject.narrow(json).toResult((): ParseError => ({ kind: "wrong-type", source: file.path, field: "the document", expected: "an object" })))
       .map((object) => Maybe.some(documentOf(object)))
-      .mapErr((detail): AnalyseRunError => ({ kind: "record-unreadable", runFolder, detail }));
+      .mapErr((cause): AnalyseRunError => ({ kind: "record-unreadable", runFolder, cause }));
   }
 
   /** The orchestrator's run, chosen by the rule the scorer uses. A run folder with no such run still has figures: its responses fall outside any phase or wave. */
@@ -143,21 +148,21 @@ export class AnalyseInstalledRun implements AnalyseRun {
   #withoutRun(runFolder: string, gap: EvidenceGap): Result<RunRecords, AnalyseRunError> {
     if (gap.kind === "no-orchestrator-run" || gap.kind === "file-missing") return Result.ok(NO_RUN);
     if (gap.kind === "several-orchestrator-runs") return Result.err({ kind: "several-runs", runFolder, runs: gap.runs });
-    return Result.err({ kind: "record-unreadable", runFolder, detail: describeGap(gap) });
+    return Result.err({ kind: "record-unreadable", runFolder, cause: gap });
   }
 
   async #runRecords(runFolder: string, layout: RunLayout, run: OrchestratorRun): Promise<Result<RunRecords, AnalyseRunError>> {
-    const unreadable = (gap: EvidenceGap): AnalyseRunError => ({ kind: "record-unreadable", runFolder, detail: describeGap(gap) });
+    const unreadable = (cause: EvidenceGap): AnalyseRunError => ({ kind: "record-unreadable", runFolder, cause });
     const events = run.events.orElse((gap) => (gap.kind === "file-missing" ? Result.ok({ events: [], unreadable: [] }) : Result.err(gap)));
-    const folders = (await this.#store.list(layout.run(run.name))).mapErr((error): AnalyseRunError => ({ kind: "record-unreadable", runFolder, detail: describeStoreError(error) }));
+    const folders = (await this.#store.list(layout.run(run.name))).mapErr((error) => unreadable(gapFor(error)));
     return Result.struct({ ledger: run.ledger.mapErr(unreadable), log: events.mapErr(unreadable), folders }).map(({ ledger, log, folders: entries }) => ({
       name: Maybe.some(run.name),
       events: log.events,
       unreadableEvents: log.unreadable.map((row) => row.line),
-      shipped: [...ledger.outcomes].filter(([, outcome]) => outcome === this.#scenario.outcomeWhenShipped).map(([issue]) => issue),
+      shipped: [...ledger.outcomes.unwrapOr(new Map<string, string>())].filter(([, outcome]) => outcome === this.#scenario.outcomeWhenShipped).map(([issue]) => issue),
       waves: entries
         .filter((entry) => entry.isFolder)
-        .flatMap((entry) => Maybe.fromNullable(WAVE_FOLDER.exec(entry.name)).match({ some: ([, digits = ""]) => [Number(digits)], nothing: () => [] }))
+        .flatMap((entry) => Maybe.values([waveNumber(entry.name)]))
         .toSorted((one, other) => one - other),
     }));
   }

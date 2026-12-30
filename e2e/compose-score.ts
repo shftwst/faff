@@ -2,7 +2,7 @@
 //   node e2e/run.ts score {sequential,parallel} <run folder> [--run-untrusted-code-on-host]
 // Scoring runs code the run's agent wrote (the behaviour probe loads it), so where that code may
 // run is decided first: in a container when one can be used, on this machine only at the operator's
-// word. The word is the flag, or FAFF_E2E_UNTRUSTED_CODE=host for a command another program starts.
+// word. The word is the flag and nothing else: no variable in the environment grants it.
 
 import type { ComposedCommand } from "./adapters/inbound/cli/command.ts";
 import { SCORE_USAGE, ScoreCommand } from "./adapters/inbound/cli/score-command.ts";
@@ -12,7 +12,7 @@ import { NodeGitRepository } from "./adapters/outbound/node/node-git-repository.
 import { NodeProcessRunner } from "./adapters/outbound/node/node-process-runner.ts";
 import { NodeRunStore } from "./adapters/outbound/node/node-run-store.ts";
 import { hostEnvironment } from "./adapters/outbound/node/host-environment.ts";
-import { chooseUntrustedCode, hostChosenIn } from "./adapters/outbound/node/untrusted-code-choice.ts";
+import { chooseUntrustedCode } from "./adapters/outbound/node/untrusted-code-choice.ts";
 import type { ScoreRun } from "./application/ports/inbound/score-run.ts";
 import type { ProcessRunner } from "./application/ports/outbound/process.ts";
 import { RUN_ON_HOST_FLAG, type UntrustedCode } from "./application/ports/outbound/untrusted-code.ts";
@@ -40,5 +40,5 @@ const scoreWhereAllowed = (onHost: boolean): ScoreRun => ({
 export const SCORE: ComposedCommand = {
   name: "score",
   usage: SCORE_USAGE,
-  compose: () => ({ run: (args) => new ScoreCommand(scoreWhereAllowed(hasFlag(args, RUN_ON_HOST_FLAG) || hostChosenIn(hostEnvironment()))).run(withoutFlag(args, RUN_ON_HOST_FLAG)) }),
+  compose: () => ({ run: (args) => new ScoreCommand(scoreWhereAllowed(hasFlag(args, RUN_ON_HOST_FLAG))).run(withoutFlag(args, RUN_ON_HOST_FLAG)) }),
 };

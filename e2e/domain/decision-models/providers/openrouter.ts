@@ -5,6 +5,7 @@ import { Result } from "../../../kernel/result.ts";
 import { type JsonObject, anObject } from "../../json/shapes.ts";
 import { type Decision, type UsageCounter, probabilityOf } from "../decision.ts";
 import { verdictOf, verdictProbabilities, wholeCount } from "./typed-decision.ts";
+import type { ReplyFault } from "./reply-fault.ts";
 
 export const OPENROUTER = {
   provider: "OpenRouter",
@@ -19,33 +20,33 @@ export const isCanonicalOpenrouterModel = (model: string): boolean => /^[a-z0-9.
 /** JSON null, false, 0, "" and an empty object or list all mean the provider reported no usage, as they did to the Python harness. */
 const reportsNothing = (usage: unknown): boolean => !usage || (typeof usage === "object" && Object.keys(usage).length === 0);
 
-const metering = (fields: JsonObject): Result<JsonObject, string> => (reportsNothing(fields["usage"]) ? Result.ok({}) : anObject.narrow(fields["usage"]).toResult(() => "sent usage that is not an object"));
+const metering = (fields: JsonObject): Result<JsonObject, ReplyFault> => (reportsNothing(fields["usage"]) ? Result.ok({}) : anObject.narrow(fields["usage"]).toResult((): ReplyFault => ({ kind: "usage-not-an-object" })));
 
-const tokenCounter = (usage: JsonObject, name: string): Result<readonly UsageCounter[], string> =>
+const tokenCounter = (usage: JsonObject, name: string): Result<readonly UsageCounter[], ReplyFault> =>
   Object.hasOwn(usage, name)
     ? wholeCount(usage[name])
         .map((value) => [{ name, value }])
-        .toResult(() => `sent a ${name} counter that is not a whole number of zero or more`)
+        .toResult((): ReplyFault => ({ kind: "counter-not-a-count", counter: name }))
     : Result.ok([]);
 
-const cost = (usage: JsonObject): Result<readonly UsageCounter[], string> => {
+const cost = (usage: JsonObject): Result<readonly UsageCounter[], ReplyFault> => {
   if (!Object.hasOwn(usage, "cost")) return Result.ok([]);
   const value = usage["cost"];
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Result.ok([{ name: "cost_usd", value }]) : Result.err("sent a cost that is not a number of zero or more");
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Result.ok([{ name: "cost_usd", value }]) : Result.err<ReplyFault>({ kind: "cost-not-a-number" });
 };
 
-const usageOf = (fields: JsonObject): Result<readonly UsageCounter[], string> =>
+const usageOf = (fields: JsonObject): Result<readonly UsageCounter[], ReplyFault> =>
   metering(fields).andThen((usage) =>
     Result.all([tokenCounter(usage, "input_tokens"), tokenCounter(usage, "output_tokens"), cost(usage)]).map((counters) => [{ name: "requests", value: 1 }, ...counters.flat()]),
   );
 
 /** Reads a reply into a decision. A model that sends a choice without probabilities gets no confidence. */
-export const parseOpenrouterReply = (reply: unknown, model: string): Result<Decision, string> =>
+export const parseOpenrouterReply = (reply: unknown, model: string): Result<Decision, ReplyFault> =>
   anObject
     .narrow(reply)
-    .toResult(() => "sent a reply that is not an object")
+    .toResult((): ReplyFault => ({ kind: "not-an-object" }))
     .andThen((fields) => {
-      if (fields["model"] !== model) return Result.err("returned a different model");
+      if (fields["model"] !== model) return Result.err<ReplyFault>({ kind: "model-differs" });
       return verdictOf(fields).andThen((verdict) =>
         usageOf(fields).andThen((usage) => {
           const base = { label: verdict.label, model, usage };

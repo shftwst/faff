@@ -7,9 +7,9 @@ import type { Issue } from "../../evidence/tracker.ts";
 import type { Scenario } from "../../scenario/scenario.ts";
 import { mentionsTicket } from "../../scenario/ticket.ts";
 import { failed, passed } from "../check.ts";
-import { eventsOfType, firstBuildStart, prepWindow } from "../timeline.ts";
+import { eventsOfType } from "../timeline.ts";
 import { acknowledged } from "../tracker-reads.ts";
-import { type RunCheck, issueOf, requiring } from "./support.ts";
+import { type RunCheck, buildStartOf, issueOf, notWritten, prepWindowOf, requiring } from "./support.ts";
 
 const buildRecordedConcreteFollowUp = (scenario: Scenario): RunCheck => {
   const { first } = scenario.tickets;
@@ -21,10 +21,16 @@ const buildRecordedConcreteFollowUp = (scenario: Scenario): RunCheck => {
       (evidence) => evidence.run.andThen((run) => run.discoveredScope),
       (recorded) =>
         recorded.match({
+          // That the build recorded the work is this check's claim, so no record at all is failed.
           nothing: () => failed(`the build of ${first} wrote no discovered-scope.json`),
           some: (entries) => {
-            const found = entries.some((entry) => entry.confidence.unwrapOr("") === "concrete" && scenario.followUpWording.test(`${entry.title} ${entry.description}`));
-            return found ? passed : failed(`none of the ${entries.length} discovered-scope entries for ${first} is a concrete entry about the batch work`);
+            const aboutBatchWork = entries.filter((entry) => scenario.followUpWording.test(`${entry.title} ${entry.description}`));
+            if (aboutBatchWork.some((entry) => entry.confidence.map((confidence) => confidence === "concrete").unwrapOr(false))) return passed;
+            // An entry about the work that states another confidence is wrong. One that states none cannot be judged.
+            const allUnstated = aboutBatchWork.length > 0 && aboutBatchWork.every((entry) => entry.confidence.isNothing());
+            return allUnstated
+              ? notWritten(`the discovered-scope entry for ${first} about the batch work carries no confidence`)
+              : failed(`none of the ${entries.length} discovered-scope entries for ${first} is a concrete entry about the batch work`);
           },
         }),
     ),
@@ -40,6 +46,7 @@ const runLoggedScopeFiling = (scenario: Scenario): RunCheck => {
     evaluate: requiring(
       (evidence) => Result.struct({ note: evidence.run.andThen((run) => run.scopeFilingNote), events: eventsOf(evidence) }),
       ({ note, events }) => {
+        // The filing note and the filing event are what this check claims exist, so a run without either is failed.
         if (note.isNothing()) return failed("the run wrote no discovered-scope-filed.md");
         if (!mentionsTicket(note.value, followUp)) return failed(`discovered-scope-filed.md does not name ${followUp}`);
         return eventsOfType(events, "discovered-scope-filed").length > 0 ? passed : failed("the log holds no discovered-scope-filed event");
@@ -76,10 +83,10 @@ const followUpCreatedOnceLinkedThenPrepped = (scenario: Scenario): RunCheck => {
         if (!linksToSource(filed.value, source.value, scenario)) return failed(`${followUp} is not linked to ${first} as related, blocked, blocking or child`);
         if (!mentionsTicket(filed.value.description, first)) return failed(`${followUp}'s description does not name ${first}`);
         if (!scenario.followUpWording.test(`${filed.value.title} ${filed.value.description}`)) return failed(`${followUp} does not describe the batch work`);
-        const sourceBuildStart = firstBuildStart(events, first);
-        if (sourceBuildStart.isNothing()) return failed(`${first} has no build-start event`);
-        const prep = prepWindow(events, followUp);
-        if (prep.isErr()) return failed(`${followUp}: ${prep.error}`);
+        const sourceBuildStart = buildStartOf(events, first);
+        if (sourceBuildStart.isErr()) return sourceBuildStart.error;
+        const prep = prepWindowOf(events, followUp);
+        if (prep.isErr()) return prep.error;
         const filedInOrder = sourceBuildStart.value <= creation.value.at && creation.value.at <= prep.value.admittedAt;
         return filedInOrder ? passed : failed(`${followUp} was not filed between the start of ${first}'s build and the start of its own prep`);
       },

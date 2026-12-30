@@ -1,6 +1,7 @@
 // Turns the cases of one or more files into a study: blinded packets in a seeded order, and the
 // answer key that grades them, with whole groups assigned to calibration or holdout.
 
+import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import type { AnswerKey, KeyRow, Split } from "./answer-key.ts";
 import { keyDigest } from "./answer-key.ts";
@@ -100,6 +101,6 @@ export const prepareStudy = (corpora: readonly Corpus[], seed: string, hashes: H
     }));
     const byId = new Map(collected.map((entry) => [entry.identified.id, entry.identified]));
     const order = pythonShuffled([...byId.keys()].toSorted(byText), seed, hashes.sha512);
-    const manifest: PacketManifest = { keyDigest: keyDigest(rows, hashes), packets: order.flatMap((id) => byId.get(id) ?? []) };
+    const manifest: PacketManifest = { keyDigest: keyDigest(rows, hashes), packets: Maybe.values(order.map((id) => Maybe.fromNullable(byId.get(id)))) };
     return Result.ok({ manifest, key: { suite: suiteDigest(manifest, hashes), rows } });
   });

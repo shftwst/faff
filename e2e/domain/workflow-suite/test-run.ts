@@ -24,7 +24,30 @@ export type TestRunReading =
       /** Test files that were counted as one passing test each because they held none. */
       readonly filesWithoutTests: readonly string[];
     }
-  | { readonly kind: "no-summary"; readonly exitCode: number; readonly reason: string };
+  | { readonly kind: "no-summary"; readonly exitCode: number; readonly reason: NoSummary };
+
+/** Why a test run's output gives no counts. */
+export type NoSummary =
+  | { readonly kind: "no-tap-summary" }
+  /** node's summary is there and lacks the line for one count, such as `# pass`. */
+  | { readonly kind: "tap-count-missing"; readonly count: string }
+  | { readonly kind: "no-unittest-ran-line" }
+  | { readonly kind: "no-unittest-status-line" };
+
+export const describeNoSummary = (reason: NoSummary): string => {
+  switch (reason.kind) {
+    case "no-tap-summary":
+      return "node printed no test summary";
+    case "tap-count-missing":
+      return `the summary has no "# ${reason.count}" line`;
+    case "no-unittest-ran-line":
+      return 'unittest printed no "Ran N tests" line';
+    case "no-unittest-status-line":
+      return "unittest printed no final OK or FAILED line";
+    default:
+      return unreachable(reason, "describeNoSummary");
+  }
+};
 
 export interface TestRunOutput {
   readonly exitCode: number;
@@ -45,11 +68,11 @@ const numberIn = (line: string, pattern: RegExp): Maybe<number> =>
     .map(Number);
 
 /** The count on a `# name N` line of node's TAP summary. */
-const tapCount = (summary: readonly string[], name: string): Result<number, string> => {
+const tapCount = (summary: readonly string[], name: string): Result<number, NoSummary> => {
   const pattern = new RegExp(`^# ${name} (\\d+)\\s*$`);
   return Maybe.fromNullable(summary.find((line) => pattern.test(line)))
     .andThen((line) => numberIn(line, pattern))
-    .toResult(() => `the summary has no "# ${name}" line`);
+    .toResult((): NoSummary => ({ kind: "tap-count-missing", count: name }));
 };
 
 // node reports a file that holds no test as one passing test named after the file, at the top level.
@@ -63,8 +86,8 @@ const passedAsItself = (lines: readonly string[], file: string): boolean =>
 const readNodeTap = (output: TestRunOutput, testFiles: readonly string[]): TestRunReading => {
   const lines = linesOf(output.stdout);
   const summary = lastIndexMatching(lines, /^# tests \d+\s*$/).map((at) => lines.slice(at));
-  if (summary.isNothing()) return { kind: "no-summary", exitCode: output.exitCode, reason: "node printed no test summary" };
-  const count = (name: string): Result<number, string> => tapCount(summary.value, name);
+  if (summary.isNothing()) return { kind: "no-summary", exitCode: output.exitCode, reason: { kind: "no-tap-summary" } };
+  const count = (name: string): Result<number, NoSummary> => tapCount(summary.value, name);
   return Result.struct({ tests: count("tests"), passed: count("pass"), failed: count("fail"), skipped: count("skipped"), todo: count("todo"), cancelled: count("cancelled") }).match({
     ok: (counts): TestRunReading => ({ kind: "summarised", exitCode: output.exitCode, counts, filesWithoutTests: testFiles.filter((file) => passedAsItself(lines, file)) }),
     err: (reason): TestRunReading => ({ kind: "no-summary", exitCode: output.exitCode, reason }),
@@ -81,11 +104,13 @@ const readPythonUnittest = (output: TestRunOutput): TestRunReading => {
   const ranPattern = /^Ran (\d+) tests? in /;
   const statusPattern = /^(?:OK|FAILED|NO TESTS RAN)(?: \((.*)\))?\s*$/;
   const ranAt = lastIndexMatching(lines, ranPattern);
-  if (ranAt.isNothing()) return { kind: "no-summary", exitCode: output.exitCode, reason: "unittest printed no \"Ran N tests\" line" };
+  if (ranAt.isNothing()) return { kind: "no-summary", exitCode: output.exitCode, reason: { kind: "no-unittest-ran-line" } };
   const tail = lines.slice(ranAt.value);
-  const tests = numberIn(tail[0] ?? "", ranPattern).unwrapOr(0);
+  const tests = Maybe.first(tail)
+    .andThen((ranLine) => numberIn(ranLine, ranPattern))
+    .unwrapOr(0);
   const status = Maybe.fromNullable(tail.find((line) => statusPattern.test(line)));
-  if (status.isNothing()) return { kind: "no-summary", exitCode: output.exitCode, reason: "unittest printed no final OK or FAILED line" };
+  if (status.isNothing()) return { kind: "no-summary", exitCode: output.exitCode, reason: { kind: "no-unittest-status-line" } };
   const detail = Maybe.fromNullable(statusPattern.exec(status.value)).andThen((match) => Maybe.fromNullable(match[1])).unwrapOr("");
   const failed = unittestCount(detail, "failures") + unittestCount(detail, "errors") + unittestCount(detail, "unexpected successes");
   const skipped = unittestCount(detail, "skipped");

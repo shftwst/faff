@@ -11,7 +11,7 @@ import type { Scenario } from "../../scenario/scenario.ts";
 import type { TicketKey } from "../../scenario/ticket.ts";
 import { type Outcome, failed, passed, unscorable } from "../check.ts";
 import { deliveryOf, describeLink } from "../deliveries.ts";
-import { type RunCheck, behaviourPresent, gravestProblem, issueOf, quoted, requiring } from "./support.ts";
+import { type RunCheck, behaviourPresent, gravestProblem, issueOf, notWritten, quoted, requiring } from "./support.ts";
 
 const mergedAsExpected = (scenario: Scenario, pullRequest: PullRequest): Outcome => {
   const name = `pull request ${pullRequest.number}`;
@@ -55,14 +55,25 @@ const mergeRecorded = (ticket: TicketKey, records: Evidence<TicketRunRecords>, p
     ok: ({ mergeRecord }) =>
       mergeRecord.match({
         nothing: () => failed(`faff's merge step left no merge-record.json for ${ticket}`),
-        some: (record) => {
-          if (!record.merged) return failed(`the merge record for ${ticket} does not say it merged`);
-          if (record.pullRequest.unwrapOr(Number.NaN) !== pullRequest.number) {
-            return failed(`the merge record for ${ticket} names pull request ${record.pullRequest.map(String).unwrapOr("none")}; expected ${pullRequest.number}`);
-          }
-          const sameHead = record.headSha.unwrapOr("") === pullRequest.headRefOid.unwrapOr("");
-          return sameHead ? passed : failed(`the merge record for ${ticket} names head ${quoted(record.headSha)} and pull request ${pullRequest.number}'s head is ${quoted(pullRequest.headRefOid)}`);
-        },
+        // The record is there. A field that says the wrong thing is failed, and one it lacks is `notWritten`.
+        some: (record) =>
+          gravestProblem([
+            record.merged.match({
+              nothing: () => notWritten(`the merge record for ${ticket} has no merged field`),
+              some: (merged) => (merged ? passed : failed(`the merge record for ${ticket} does not say it merged`)),
+            }),
+            record.pullRequest.match({
+              nothing: () => notWritten(`the merge record for ${ticket} names no pull request`),
+              some: (number) => (number === pullRequest.number ? passed : failed(`the merge record for ${ticket} names pull request ${number}; expected ${pullRequest.number}`)),
+            }),
+            record.headSha.match({
+              nothing: () => notWritten(`the merge record for ${ticket} names no head commit`),
+              some: (sha) =>
+                pullRequest.headRefOid.map((oid) => oid === sha).unwrapOr(false)
+                  ? passed
+                  : failed(`the merge record for ${ticket} names head "${sha}" and pull request ${pullRequest.number}'s head is ${quoted(pullRequest.headRefOid)}`),
+            }),
+          ]),
       }),
   });
 

@@ -7,7 +7,7 @@ import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import type { AgentHarness, EntryObserver, HarnessError, HarnessHome, InstalledPlugin, PluginInstallRequest, SessionEnd, SessionEnding } from "../../../application/ports/outbound/agent-harness.ts";
 import type { Clock } from "../../../application/ports/outbound/clock.ts";
-import { type Command, type ProcessRunner, describeProcessError } from "../../../application/ports/outbound/process.ts";
+import type { Command, ProcessRunner } from "../../../application/ports/outbound/process.ts";
 import type { LaunchPlan } from "../../../domain/installed-run/launch-plan.ts";
 import type { ObservedEntry } from "../../../domain/session/session-entry.ts";
 import type { ToolVocabulary } from "../../../domain/session/tool-vocabulary.ts";
@@ -86,7 +86,7 @@ export class ClaudeCodeHarness implements AgentHarness {
   async #administer(step: "install" | "list", command: Command): Promise<Result<string, HarnessError>> {
     const failed = (said: string): HarnessError => ({ kind: "plugin-command-failed", step, said: said.slice(-SAID_LIMIT) });
     return (await this.#processes.run(command))
-      .mapErr((error) => failed(describeProcessError(error)))
+      .mapErr((cause): HarnessError => ({ kind: "plugin-command-not-run", step, cause }))
       .andThen((exit) => (exit.code === 0 ? Result.ok(exit.stdout) : Result.err(failed(exit.stderr === "" ? exit.stdout : exit.stderr))));
   }
 
@@ -123,7 +123,7 @@ export class ClaudeCodeHarness implements AgentHarness {
 
     // Standard error is not read: nothing in the run's records comes from it.
     const ended = await superviseChild(command, SESSION_SUPERVISION, { stdout: readChunk, stderr: Maybe.nothing() });
-    if (ended.isErr()) return Result.err({ kind: "session-not-started", detail: describeProcessError(ended.error) });
+    if (ended.isErr()) return Result.err({ kind: "session-not-started", cause: ended.error });
     // A last line with no line end is still a line.
     read(unfinished + decoder.end());
     await observing;

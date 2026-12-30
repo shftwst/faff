@@ -11,11 +11,11 @@ import { type RunRecord, newRunRecord, nextStepFor, withAttemptStarted, withDeci
 import { parseJson } from "../../domain/json/parse.ts";
 import { aTextList } from "../../domain/json/shapes.ts";
 import type { ArmProgress, RunArm, RunArmError, RunArmRequest } from "../ports/inbound/run-arm.ts";
-import { type ArmSources, type ArmSourcesError, describeArmSourcesError } from "../ports/outbound/arm-sources.ts";
+import type { ArmSources, ArmSourcesError } from "../ports/outbound/arm-sources.ts";
 import type { Clock } from "../ports/outbound/clock.ts";
 import type { DecisionModel, DecisionModels } from "../ports/outbound/decision-model.ts";
-import { type HeldRunFile, type RunRecordStore, type RunRecordStoreError, describeRunRecordStoreError } from "../ports/outbound/run-record-store.ts";
-import { type StudyFiles, describeStudyFileError } from "../ports/outbound/study-files.ts";
+import type { HeldRunFile, RunRecordStore, RunRecordStoreError } from "../ports/outbound/run-record-store.ts";
+import type { StudyFiles } from "../ports/outbound/study-files.ts";
 
 export interface RunArmDependencies {
   readonly files: StudyFiles;
@@ -32,9 +32,8 @@ interface Arm {
   readonly command: Maybe<readonly string[]>;
 }
 
-const storeFailed = (error: RunRecordStoreError): RunArmError =>
-  error.kind === "held-by-another-process" ? { kind: "run-file-held", path: error.path } : { kind: "run-file-unusable", detail: describeRunRecordStoreError(error) };
-const sourcesFailed = (error: ArmSourcesError): RunArmError => ({ kind: "arm-sources-unreadable", detail: describeArmSourcesError(error) });
+const storeFailed = (cause: RunRecordStoreError): RunArmError => (cause.kind === "held-by-another-process" ? { kind: "run-file-held", path: cause.path } : { kind: "run-file-unusable", cause });
+const sourcesFailed = (cause: ArmSourcesError): RunArmError => ({ kind: "arm-sources-unreadable", cause });
 
 /** A command line given as JSON: a list of at least one text, each with something in it. */
 const parseCommand = (text: string): Maybe<readonly string[]> =>
@@ -77,8 +76,8 @@ export class CollectArm implements RunArm {
   async #manifestAt(path: string): Promise<Result<PacketManifest, RunArmError>> {
     const text = await this.#files.readText(path);
     return text
-      .mapErr((error): RunArmError => ({ kind: "packets-unreadable", detail: describeStudyFileError(error) }))
-      .andThen((read) => parseJson(path, read).mapErr((error): RunArmError => ({ kind: "packets-not-json", error })))
+      .mapErr((cause): RunArmError => ({ kind: "packets-unreadable", cause }))
+      .andThen((read) => parseJson(path, read).mapErr((cause): RunArmError => ({ kind: "packets-not-json", cause })))
       .andThen((json) => parseManifest(path, json, this.#hashes));
   }
 
@@ -133,6 +132,7 @@ export class CollectArm implements RunArm {
       const elapsedMs = Math.round(this.#clock.now() - askedAt);
       const closed = decided.match({
         ok: (decision) => withDecision(opened.value, id, decision, elapsedMs),
+        // The run file keeps a failed attempt for a person to read, so the failure is written there as words.
         err: (failure) => withFailure(opened.value, describeDecisionFailure(failure), elapsedMs),
       });
       const written = (await file.write(closed)).mapErr(storeFailed);

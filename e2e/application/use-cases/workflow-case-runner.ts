@@ -24,6 +24,19 @@ export interface WorkflowCaseRunnerPorts {
   readonly clock: Clock;
 }
 
+/** What every case of a run is given from the machine the suite runs on. */
+export interface CaseHost {
+  readonly environment: ReadonlyMap<string, string>;
+  /** The operator's word for the host, which only an installed run's driver is given. */
+  readonly runUntrustedCodeOnHost: boolean;
+}
+
+interface StepSettings {
+  readonly environment: Readonly<Record<string, string>>;
+  readonly timeoutMs: number;
+  readonly runUntrustedCodeOnHost: boolean;
+}
+
 /** What a step showed, and what its command printed when a command was started. */
 interface StepEnd {
   readonly outcome: CaseOutcome;
@@ -66,9 +79,9 @@ export class WorkflowCaseRunner {
     Object.freeze(this);
   }
 
-  async run(runFolder: string, planned: PlannedCase, hostEnvironment: ReadonlyMap<string, string>): Promise<CaseResult> {
+  async run(runFolder: string, planned: PlannedCase, host: CaseHost): Promise<CaseResult> {
     const started = this.#clock.now();
-    const end = await this.#attempt(runFolder, planned, hostEnvironment);
+    const end = await this.#attempt(runFolder, planned, host);
     const seconds = hundredths((this.#clock.now() - started) / 1000);
     const file = (name: string): RunFile => ({ runFolder, path: `${planned.folder}/${name}` });
     const logKept = await end.log.match({
@@ -80,12 +93,12 @@ export class WorkflowCaseRunner {
     return caseResult(planned, withEvidenceKept(outcome, [resultKept]), seconds);
   }
 
-  async #attempt(runFolder: string, planned: PlannedCase, hostEnvironment: ReadonlyMap<string, string>): Promise<StepEnd> {
+  async #attempt(runFolder: string, planned: PlannedCase, host: CaseHost): Promise<StepEnd> {
     const missing = await this.#firstMissing(runFolder, planned.needs);
     if (missing.isSome()) return { outcome: incomplete(missing.value), log: Maybe.nothing() };
     const scratch = await this.#workspace.makeScratchFolder();
     if (scratch.isErr()) return { outcome: incomplete(`no scratch folder for the command: ${describeWorkspaceError(scratch.error)}`), log: Maybe.nothing() };
-    const end = await this.#step(runFolder, planned.step, caseEnvironment(hostEnvironment, scratch.value), planned.timeoutMs);
+    const end = await this.#step(runFolder, planned.step, { environment: caseEnvironment(host.environment, scratch.value), timeoutMs: planned.timeoutMs, runUntrustedCodeOnHost: host.runUntrustedCodeOnHost });
     await this.#workspace.removeScratchFolder(scratch.value);
     return end;
   }
@@ -106,7 +119,7 @@ export class WorkflowCaseRunner {
     return listed.map((entries) => entries.some((entry) => entry.name === name && !entry.isFolder)).unwrapOr(() => false);
   }
 
-  async #step(runFolder: string, step: CaseStep, environment: Readonly<Record<string, string>>, timeoutMs: number): Promise<StepEnd> {
+  async #step(runFolder: string, step: CaseStep, { environment, timeoutMs, runUntrustedCodeOnHost }: StepSettings): Promise<StepEnd> {
     const inRun = (folder: string): string => `${runFolder}/${folder}`;
     switch (step.kind) {
       case "test-run": {
@@ -138,6 +151,7 @@ export class WorkflowCaseRunner {
           artefactsFolder: inRun(step.artefactsFolder),
           environment,
           timeoutMs,
+          runUntrustedCodeOnHost,
         });
         return finished.match({
           ok: (run): StepEnd => ({ outcome: judgeInstalledRun(run.receipts), log: Maybe.some(run.log) }),

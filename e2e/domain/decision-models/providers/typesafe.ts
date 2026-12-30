@@ -6,6 +6,7 @@ import { anObject } from "../../json/shapes.ts";
 import { type Decision, inUnitInterval, probabilityOf } from "../decision.ts";
 import { tokenCounts } from "./token-counts.ts";
 import { verdictOf, verdictProbabilities } from "./typed-decision.ts";
+import type { ReplyFault } from "./reply-fault.ts";
 
 export const TYPESAFE = {
   provider: "TypeSafe",
@@ -16,17 +17,17 @@ export const TYPESAFE = {
 
 export const isVersionedTypesafeModel = (model: string): boolean => /^jev-\d+\.\d+\.\d+$/.test(model);
 
-/** Reads a reply into a decision whose confidence is the probability of the chosen answer. The error says what was wrong with the reply. */
-export const parseTypesafeReply = (reply: unknown, model: string): Result<Decision, string> =>
+/** Reads a reply into a decision whose confidence is the probability of the chosen answer. */
+export const parseTypesafeReply = (reply: unknown, model: string): Result<Decision, ReplyFault> =>
   anObject
     .narrow(reply)
-    .toResult(() => "sent a reply that is not an object")
+    .toResult((): ReplyFault => ({ kind: "not-an-object" }))
     .andThen((fields) => {
-      if (fields["model"] !== model) return Result.err("returned a different model");
+      if (fields["model"] !== model) return Result.err<ReplyFault>({ kind: "model-differs" });
       return verdictOf(fields).andThen((verdict) =>
         verdictProbabilities(verdict).andThen((probabilities) => {
           // The provider's own confidence is checked and not kept: the run file records the probability of the choice.
-          if (inUnitInterval(verdict.fields["confidence"]).isNothing()) return Result.err("sent a confidence that is not a number from 0 to 1");
+          if (inUnitInterval(verdict.fields["confidence"]).isNothing()) return Result.err<ReplyFault>({ kind: "confidence-out-of-range" });
           return tokenCounts(fields["usage"]).map((tokens) => ({
             label: verdict.label,
             model,

@@ -3,7 +3,7 @@
 
 import { Maybe } from "../../kernel/maybe.ts";
 import type { Document } from "../json/document.ts";
-import type { TestCounts, TestRunReading } from "./test-run.ts";
+import { describeNoSummary, type TestCounts, type TestRunReading } from "./test-run.ts";
 
 /** pass: the contract holds. fail: faff did not do what the scenario expects. incomplete: the run did not show either. */
 export type CaseStatus = "pass" | "fail" | "incomplete";
@@ -35,7 +35,7 @@ const plural = (count: number, noun: string): string => `${count} ${noun}${count
  * failure whatever the exit code, and counts that contradict the exit code are not a pass.
  */
 export const outcomeOfTestRun = (reading: TestRunReading): CaseOutcome => {
-  if (reading.kind === "no-summary") return incomplete(`${reading.reason} (exit code ${reading.exitCode}); see command.log`);
+  if (reading.kind === "no-summary") return incomplete(`${describeNoSummary(reading.reason)} (exit code ${reading.exitCode}); see command.log`);
   const { counts, exitCode, filesWithoutTests } = reading;
   if (counts.failed > 0) return judged("fail", `${plural(counts.failed, "test")} of ${counts.tests} failed; see command.log`, counts);
   // The Python counted such a file as a passing test.

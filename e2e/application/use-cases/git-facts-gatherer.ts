@@ -4,13 +4,13 @@
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import type { PullRequest } from "../../domain/evidence/forge.ts";
-import type { Evidence, EvidenceGap } from "../../domain/evidence/gap.ts";
+import type { Evidence, EvidenceGap, Obstacle } from "../../domain/evidence/gap.ts";
 import { type BehaviourObservation, type DeliveryFacts, type GitFacts, isObjectId } from "../../domain/evidence/git-facts.ts";
 import type { Identity } from "../../domain/evidence/identity.ts";
 import { type Scenario, behaviourOf } from "../../domain/scenario/scenario.ts";
 import type { TicketKey } from "../../domain/scenario/ticket.ts";
-import { type BehaviourProbe, describeProbeError } from "../ports/outbound/behaviour-probe.ts";
-import { type GitRepository, describeGitError } from "../ports/outbound/git-repository.ts";
+import type { BehaviourProbe } from "../ports/outbound/behaviour-probe.ts";
+import type { GitRepository } from "../ports/outbound/git-repository.ts";
 import type { RunFile } from "../ports/outbound/run-store.ts";
 import { everyTicket } from "./every-ticket.ts";
 
@@ -23,11 +23,12 @@ export interface GitFactsRequest {
   readonly deliveries: ReadonlyMap<TicketKey, PullRequest>;
 }
 
-const notEstablished = (fact: string, detail: string): EvidenceGap => ({ kind: "not-established", fact, detail });
+const notEstablished = (fact: string, obstacle: Obstacle): EvidenceGap => ({ kind: "not-established", fact, obstacle });
+const notRecorded = (fact: string, reason: string): EvidenceGap => notEstablished(fact, { kind: "not-recorded", reason });
 
 /** A commit id that is safe to hand to git, or the gap that says where one was expected. */
 const commitId = (candidate: Maybe<string>, what: string): Evidence<string> =>
-  candidate.filter(isObjectId).toResult(() => notEstablished(what, "no commit id is recorded"));
+  candidate.filter(isObjectId).toResult(() => notRecorded(what, "no commit id is recorded"));
 
 export class GitFactsGatherer {
   readonly #git: GitRepository;
@@ -69,27 +70,27 @@ export class GitFactsGatherer {
     const what = `the tip of ${scenario.mainBranch}`;
     const resolved = await this.#git.resolveRef(repository, `refs/heads/${scenario.mainBranch}`);
     return resolved
-      .mapErr((error) => notEstablished(what, describeGitError(error)))
-      .andThen((tip) => tip.toResult(() => notEstablished(what, "origin.git has no such branch")));
+      .mapErr((cause) => notEstablished(what, { kind: "git-failed", cause }))
+      .andThen((tip) => tip.toResult(() => notRecorded(what, "origin.git has no such branch")));
   }
 
   async #isCommit(repository: RunFile, id: string): Promise<Evidence<boolean>> {
     const answer = await this.#git.isCommit(repository, id);
-    return answer.mapErr((error) => notEstablished(`whether ${id} is a commit`, describeGitError(error)));
+    return answer.mapErr((cause) => notEstablished(`whether ${id} is a commit`, { kind: "git-failed", cause }));
   }
 
   async #isOnMain(request: GitFactsRequest, id: string): Promise<Evidence<boolean>> {
     const main = `refs/heads/${request.scenario.mainBranch}`;
     const answer = await this.#git.isAncestor(request.repository, id, main);
-    return answer.mapErr((error) => notEstablished(`whether ${id} is on ${request.scenario.mainBranch}`, describeGitError(error)));
+    return answer.mapErr((cause) => notEstablished(`whether ${id} is on ${request.scenario.mainBranch}`, { kind: "git-failed", cause }));
   }
 
   async #behaviourAt(request: GitFactsRequest, revision: Evidence<string>, ticket: TicketKey): Promise<Evidence<BehaviourObservation>> {
     const what = `${ticket}'s behaviour`;
-    const behaviour = behaviourOf(request.scenario, ticket).toResult(() => notEstablished(what, "the scenario defines no behaviour for this ticket"));
+    const behaviour = behaviourOf(request.scenario, ticket).toResult(() => notRecorded(what, "the scenario defines no behaviour for this ticket"));
     return Result.struct({ revision, behaviour }).andThenAsync(async (known) => {
       const observed = await this.#probe.observe(request.repository, known.revision, known.behaviour);
-      return observed.mapErr((error) => notEstablished(`${what} at ${known.revision}`, describeProbeError(error)));
+      return observed.mapErr((cause) => notEstablished(`${what} at ${known.revision}`, { kind: "probe-failed", cause }));
     });
   }
 }

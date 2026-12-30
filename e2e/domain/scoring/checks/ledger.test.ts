@@ -10,9 +10,9 @@ const ledgerCheck = "one_converged_reconciled_ledger";
 const agreement = "ledger_stop_reason_agrees_with_latest_wave_record";
 
 test("one_converged_reconciled_ledger fails on each thing the ledger must record", () => {
-  const admittedExtra = changeLedger(run, (ledger) => ({ ...ledger, admitted: [...ledger.admitted, HUMAN_BLOCKER] }));
+  const admittedExtra = changeLedger(run, (ledger) => ({ ...ledger, admitted: ledger.admitted.map((admitted) => [...admitted, HUMAN_BLOCKER]) }));
   assert.match(outcomeOf("sequential", ledgerCheck, admittedExtra), /^failed: the ledger admitted KIT-17, KIT-18, KIT-21, KIT-20; expected KIT-17, KIT-18, KIT-21/);
-  const parked = changeLedger(run, (ledger) => ({ ...ledger, outcomes: new Map([...ledger.outcomes, [DEPENDENT, "parked"]]) }));
+  const parked = changeLedger(run, (ledger) => ({ ...ledger, outcomes: ledger.outcomes.map((outcomes) => new Map([...outcomes, [DEPENDENT, "parked"]])) }));
   assert.match(outcomeOf("sequential", ledgerCheck, parked), /^failed: the ledger records KIT-18 as "parked"; expected "shipped"/);
   const notFiled = changeLedger(run, (ledger) => ({ ...ledger, discoveredScopeFiled: Maybe.nothing() }));
   assert.match(outcomeOf("sequential", ledgerCheck, notFiled), /^failed: the ledger counts 0 filed follow-ups; expected 1/);
@@ -40,14 +40,32 @@ test("the ledger's stop reason is compared with the latest wave record's", () =>
   assert.equal(outcomeOf("sequential", agreement, waveSays("budget-hit(tokens)")), 'failed: the ledger\'s stop reason is "converged/both-dry" and wave-2 recorded "budget-hit(tokens)"');
 });
 
-test("the stop reason comparison fails with no wave record, or one that gives no reason", () => {
+const MAY_NOT_WRITE = "; the run's build of faff may not write it, so the run cannot be judged on this point";
+
+test("the stop reason comparison is unscorable with no wave record, one that gives no reason, or a ledger that gives none", () => {
   const noWave = changeRun(run, (found) => ({ ...found, latestWaveRecord: Result.ok(Maybe.nothing()) }));
-  assert.equal(outcomeOf("sequential", agreement, noWave), 'failed: the ledger\'s stop reason is "converged/both-dry" and no wave of the run wrote a run-done.json that records it');
+  assert.equal(outcomeOf("sequential", agreement, noWave), `could not score: the latest wave of the run wrote no run-done.json${MAY_NOT_WRITE}`);
   const noReason = changeRun(run, (found) => ({ ...found, latestWaveRecord: Result.ok(Maybe.some({ wave: "wave-1", stopReason: Maybe.nothing() })) }));
-  assert.equal(outcomeOf("sequential", agreement, noReason), "failed: wave-1/run-done.json gives no stop reason");
+  assert.equal(outcomeOf("sequential", agreement, noReason), `could not score: wave-1/run-done.json gives no stop reason${MAY_NOT_WRITE}`);
+  const neverClosed = changeLedger(run, (ledger) => ({ ...ledger, stopReason: Maybe.nothing() }));
+  assert.equal(outcomeOf("sequential", agreement, neverClosed), `could not score: run-ledger.json gives no stop reason${MAY_NOT_WRITE}`);
+  assert.equal(outcomeOf("sequential", ledgerCheck, neverClosed), 'failed: the ledger\'s stop reason is nothing; expected "converged/both-dry"');
+});
+
+test("one_converged_reconciled_ledger is unscorable on a ledger field that is not there, and a failure outranks it", () => {
+  const noAdmitted = changeLedger(run, (ledger) => ({ ...ledger, admitted: Maybe.nothing() }));
+  assert.equal(outcomeOf("sequential", ledgerCheck, noAdmitted), `could not score: run-ledger.json has no admitted list${MAY_NOT_WRITE}`);
+  const noOutcomes = changeLedger(run, (ledger) => ({ ...ledger, outcomes: Maybe.nothing() }));
+  assert.equal(outcomeOf("sequential", ledgerCheck, noOutcomes), `could not score: run-ledger.json has no outcomes${MAY_NOT_WRITE}`);
+  const noStatus = changeLedger(run, (ledger) => ({ ...ledger, ownerStatus: Maybe.nothing() }));
+  assert.equal(outcomeOf("sequential", ledgerCheck, noStatus), `could not score: run-ledger.json has no owner status${MAY_NOT_WRITE}`);
+  const noStatusAndDrained = changeLedger(noStatus, (ledger) => ({ ...ledger, stopReason: Maybe.some("queue-drained") }));
+  assert.match(outcomeOf("sequential", ledgerCheck, noStatusAndDrained), /^failed: the ledger's stop reason is "queue-drained"; expected "converged\/both-dry"; also could not score: run-ledger.json has no owner status/);
+  const emptyOutcomes = changeLedger(run, (ledger) => ({ ...ledger, outcomes: Maybe.some(new Map()) }));
+  assert.equal(outcomeOf("sequential", ledgerCheck, emptyOutcomes), 'failed: the ledger records KIT-17 as nothing; expected "shipped"');
 });
 
 test("one_converged_reconciled_ledger fails on an outcome for a ticket the run never admitted", () => {
-  const stray = changeLedger(run, (ledger) => ({ ...ledger, outcomes: new Map([...ledger.outcomes, ["KIT-19", "shipped"]]) }));
+  const stray = changeLedger(run, (ledger) => ({ ...ledger, outcomes: ledger.outcomes.map((outcomes) => new Map([...outcomes, ["KIT-19", "shipped"]])) }));
   assert.equal(outcomeOf("sequential", ledgerCheck, stray), "failed: the ledger holds an outcome for KIT-19, which it never admitted");
 });

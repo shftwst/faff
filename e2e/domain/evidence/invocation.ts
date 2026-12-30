@@ -27,6 +27,8 @@ export interface Invocation {
   readonly returnCode: Maybe<number>;
   readonly prompts: readonly string[];
   readonly guard: Maybe<RunGuard>;
+  /** The commit of faff the harness installed for the run. */
+  readonly revision: Maybe<string>;
 }
 
 const parseStopHooks = (fields: JsonFields): Result<StopHookCounts, ParseError> =>
@@ -53,5 +55,6 @@ export const parseInvocation = (source: string, text: string): Result<Invocation
       returnCode: fields.optional("returncode", anInteger),
       prompts: fields.required("prompts", aTextList),
       guard: parseGuard(fields),
+      revision: fields.optional("revision", aText),
     }),
   );

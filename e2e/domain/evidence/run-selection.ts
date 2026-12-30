@@ -20,7 +20,9 @@ const logsOrchestratorWork = (candidate: RunCandidate): boolean =>
   candidate.events.map((log) => log.events.some((event) => ORCHESTRATOR_EVENTS.has(event.type))).unwrapOr(() => false);
 
 const admittedTheChain = (candidate: RunCandidate, scenario: Scenario): boolean =>
-  candidate.ledger.map((ledger) => ledger.admitted.includes(scenario.tickets.first) && ledger.admitted.includes(scenario.tickets.dependent)).unwrapOr(() => false);
+  candidate.ledger
+    .map((ledger) => ledger.admitted.map((admitted) => admitted.includes(scenario.tickets.first) && admitted.includes(scenario.tickets.dependent)).unwrapOr(false))
+    .unwrapOr(() => false);
 
 /** A prep or build session can open a run folder of its own. Only the orchestrator admits tickets, tidies and files scope. */
 export const isOrchestratorRun = (candidate: RunCandidate, scenario: Scenario): boolean =>

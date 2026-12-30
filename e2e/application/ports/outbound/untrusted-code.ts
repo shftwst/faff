@@ -2,10 +2,12 @@
 // tests. Such code is never started through the plain process port. It goes through this one, whose
 // adapters decide how much of this machine the code can reach.
 
-import { unreachable } from "../../../kernel/defect.ts";
 import type { Maybe } from "../../../kernel/maybe.ts";
 import type { Result } from "../../../kernel/result.ts";
-import { type Exit, type ProcessError, describeProcessError } from "./process.ts";
+import type { Exit } from "./process.ts";
+import type { UntrustedRunError } from "../../../domain/failure/untrusted-code.ts";
+
+export { type UntrustedRunError, describeUntrustedRunError } from "../../../domain/failure/untrusted-code.ts";
 
 /**
  * How much the code needs. `one-process-reading-the-checkout` is for a script that loads a module and
@@ -16,8 +18,10 @@ import { type Exit, type ProcessError, describeProcessError } from "./process.ts
 export const RUN_ON_HOST_FLAG = "--run-untrusted-code-on-host";
 
 /**
- * The same choice for a program the harness does not start itself (the fake forge, which faff
- * starts): the installed-run driver sets this variable in the session's environment.
+ * How the installed-run driver tells the fake forge where it decided untrusted code runs. faff
+ * starts the forge inside the session, so the driver cannot pass it a flag and sets this variable
+ * in the session's environment. It is not permission for any command an operator starts: score,
+ * installed-run and workflow-suite read the flag above and ignore this variable.
  */
 export const UNTRUSTED_CODE_VARIABLE = "FAFF_E2E_UNTRUSTED_CODE";
 export const ON_HOST = "host";
@@ -35,27 +39,6 @@ export interface UntrustedNodeRun {
   readonly timeoutMs: number;
   readonly confinement: Confinement;
 }
-
-export type UntrustedRunError =
-  /** Includes a run that passed its time limit or wrote more than is kept: both come back with what was written. */
-  | { readonly kind: "process-failed"; readonly cause: ProcessError }
-  /** The sandbox itself did not start or did not hold, so nothing is known about the code. */
-  | { readonly kind: "sandbox-failed"; readonly sandbox: string; readonly detail: string }
-  /** No isolation is available and the operator has not agreed to run the code on this machine. */
-  | { readonly kind: "refused"; readonly reason: string };
-
-export const describeUntrustedRunError = (error: UntrustedRunError): string => {
-  switch (error.kind) {
-    case "process-failed":
-      return describeProcessError(error.cause);
-    case "sandbox-failed":
-      return `the ${error.sandbox} sandbox failed (${error.detail})`;
-    case "refused":
-      return error.reason;
-    default:
-      return unreachable(error, "describeUntrustedRunError");
-  }
-};
 
 export interface UntrustedCode {
   /** A non-zero exit code is still an Exit: what it means is the caller's call. */

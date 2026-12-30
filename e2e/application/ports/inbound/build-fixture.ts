@@ -3,6 +3,10 @@
 import type { Result } from "../../../kernel/result.ts";
 import type { Mode } from "../../../domain/scenario/mode.ts";
 import type { ReviewBackends } from "../../../domain/scenario/wave-config.ts";
+import { unreachable } from "../../../kernel/defect.ts";
+import { describeStateStoreError, type StateStoreError } from "../../../domain/failure/state-store.ts";
+import { describeSeedError, type SeedError } from "../../../domain/failure/repository-seeder.ts";
+import { describeFolderError, type FolderError } from "../../../domain/failure/fixture-folder.ts";
 
 /** The programs the fixture's files point at, as paths on this machine. */
 export interface FixturePrograms {
@@ -36,14 +40,33 @@ export interface BuiltFixture {
   readonly environment: ReadonlyMap<string, string>;
 }
 
-/** `part` names what was being built, and `detail` says what stopped it. */
+/** What stopped a part being built: a folder or file could not be written, the repository could not be seeded, or a fake's state could not be stored. */
+export type FixtureFault =
+  | { readonly kind: "folder"; readonly cause: FolderError }
+  | { readonly kind: "seed"; readonly cause: SeedError }
+  | { readonly kind: "state"; readonly cause: StateStoreError };
+
+/** `part` names what was being built, and `fault` says what stopped it. */
 export interface BuildFixtureError {
   readonly kind: "not-built";
   readonly part: "folders" | "repository" | "identity" | "tracker state" | "forge state" | "tracker server configuration" | "launchers";
-  readonly detail: string;
+  readonly fault: FixtureFault;
 }
 
-export const describeBuildFixtureError = (error: BuildFixtureError): string => `the fixture's ${error.part} could not be built: ${error.detail}`;
+const describeFixtureFault = (fault: FixtureFault): string => {
+  switch (fault.kind) {
+    case "folder":
+      return describeFolderError(fault.cause);
+    case "seed":
+      return describeSeedError(fault.cause);
+    case "state":
+      return describeStateStoreError(fault.cause);
+    default:
+      return unreachable(fault, "describeFixtureFault");
+  }
+};
+
+export const describeBuildFixtureError = (error: BuildFixtureError): string => `the fixture's ${error.part} could not be built: ${describeFixtureFault(error.fault)}`;
 
 export interface BuildFixture {
   execute(request: BuildFixtureRequest): Promise<Result<BuiltFixture, BuildFixtureError>>;

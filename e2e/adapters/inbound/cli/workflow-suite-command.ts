@@ -3,7 +3,7 @@
 import { type RunSuite, type WorkflowSuiteRun, describeWorkflowSuiteError } from "../../../application/ports/inbound/run-suite.ts";
 import type { Scenario } from "../../../domain/workflow-suite/catalogue.ts";
 import type { CaseStatus } from "../../../domain/workflow-suite/case-outcome.ts";
-import { type CaseResult, type SuiteStatus, scenarioVerdicts, statusOf } from "../../../domain/workflow-suite/suite-report.ts";
+import { type CaseResult, type SuiteStatus, describeSuiteStop, scenarioVerdicts, statusOf } from "../../../domain/workflow-suite/suite-report.ts";
 import type { CommandOutput } from "./command.ts";
 import { WORKFLOW_SUITE_USAGE, type WorkflowSuiteSettings, parseWorkflowSuiteArguments } from "./workflow-suite-arguments.ts";
 
@@ -31,7 +31,7 @@ const scenarioLine = (scenario: string, status: CaseStatus, results: readonly Ca
 
 const summary = (run: WorkflowSuiteRun): string => {
   const { report, runFolder } = run;
-  const stopped = report.stopped.match({ some: (reason) => [`Stopped early: ${reason}`], nothing: () => [] });
+  const stopped = report.stopped.match({ some: (stop) => [`Stopped early: ${describeSuiteStop(stop)}`], nothing: () => [] });
   const tested = report.pins.map((pin) => `Tested ${pin.arm}: commit ${pin.commit} (asked for ${pin.requested})`);
   const untested = report.harness.uncommittedPaths === 0 ? [] : [`Not tested: ${report.harness.uncommittedPaths} uncommitted or untracked path(s) in the checkout`];
   const scenarios = scenarioVerdicts(report).map((verdict) =>

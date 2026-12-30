@@ -5,7 +5,7 @@ import type { PullRequest } from "../evidence/forge.ts";
 import type { StopHookCounts } from "../evidence/invocation.ts";
 import type { MergeRecord } from "../evidence/ticket-records.ts";
 import type { Issue, Operation, Tracker } from "../evidence/tracker.ts";
-import { claimsOf, peakClaims } from "./claims.ts";
+import { claimsOf, describeClaimFault, peakClaims } from "./claims.ts";
 import { describeLink, linkDelivery } from "./deliveries.ts";
 import { stopHookFault } from "./stop-hooks.ts";
 import { ANY_READ, LISTING, isBlockedBy, isUnblocked, readsOf } from "./tracker-reads.ts";
@@ -27,7 +27,7 @@ const read = (tool: string, at: number, key: string, openBlockers: readonly stri
 });
 const tracker = (operations: readonly Operation[]): Tracker => ({ issues: new Map([["KIT-17", ISSUE]]), comments: [], attachments: [], operations });
 const claim = (operations: readonly Operation[]): string =>
-  claimsOf(tracker(operations), ISSUE).match({ ok: (found) => found.map((each) => `${each.from}-${each.until}`).join(" "), err: (why) => why });
+  claimsOf(tracker(operations), ISSUE).match({ ok: (found) => found.map((each) => `${each.from}-${each.until}`).join(" "), err: describeClaimFault });
 
 test("a ticket moved back to In Progress after its hand-off is a fault, not a second claim to ignore", () => {
   assert.equal(claim([move(2, "In Progress"), move(5, "In Review"), move(7, "In Progress"), move(9, "Done")]), "was moved back to In Progress after it had been handed off");
@@ -102,9 +102,9 @@ test("a pull request delivers a ticket named in its branch or title, as a whole 
 
 test("faff's merge record links a pull request whose branch and title do not name the ticket", () => {
   const unnamed = [pullRequest(2, "predicate", "Expose retry predicate")];
-  const record: MergeRecord = { merged: true, pullRequest: Maybe.some(2), headSha: Maybe.some(HEAD) };
+  const record: MergeRecord = { merged: Maybe.some(true), pullRequest: Maybe.some(2), headSha: Maybe.some(HEAD) };
   assert.equal(link(unnamed, Maybe.some(record)), "pull request 2 delivers KIT-18");
-  assert.match(link(unnamed, Maybe.some({ ...record, merged: false })), /^no pull request/);
+  assert.match(link(unnamed, Maybe.some({ ...record, merged: Maybe.some(false) })), /^no pull request/);
   assert.match(link(unnamed, Maybe.some({ ...record, pullRequest: Maybe.some(3) })), /^no pull request/);
   assert.match(link(unnamed, Maybe.some({ ...record, headSha: Maybe.some("c".repeat(40)) })), /^no pull request/);
   assert.match(link(unnamed, Maybe.some({ ...record, headSha: Maybe.some("not-a-commit") })), /^no pull request/);

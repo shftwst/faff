@@ -11,6 +11,7 @@ import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import { describeRunInstalledScenarioError } from "../ports/inbound/run-installed-scenario.ts";
 import { INSTALL_PATH, KEY, REQUEST, RUN_FOLDER, RUN_ID, SESSION_ID, SHORT_SESSION, SNAPSHOT, TOKEN, observed, world } from "./testing/installed-run-world.ts";
+import { describePluginSnapshotError } from "../../domain/failure/plugin-snapshot.ts";
 
 const refusal = async (run: ReturnType<typeof world>, request = REQUEST): Promise<string> => (await run.useCase.execute(request)).match({ ok: () => "the run was kept", err: describeRunInstalledScenarioError });
 
@@ -149,9 +150,9 @@ test("a session stopped at its time limit keeps what it reported, and has no exi
 });
 
 test("a session that cannot start, a timeline that cannot be begun and a home that cannot be removed are each written into the record", async () => {
-  const notStarted = world({ harness: { session: () => Result.err({ kind: "session-not-started", detail: "spawn claude ENOENT" }) } });
+  const notStarted = world({ harness: { session: () => Result.err({ kind: "session-not-started", cause: { kind: "program-not-found", program: "claude" } }) } });
   await notStarted.useCase.execute(REQUEST);
-  assert.equal(notStarted.json("invocation.json").error, "the session could not be started (spawn claude ENOENT)");
+  assert.equal(notStarted.json("invocation.json").error, "the session could not be started (claude is not installed)");
   const noTimeline = world({ unwritable: ["responses.jsonl"] });
   await noTimeline.useCase.execute(REQUEST);
   assert.deepEqual([noTimeline.json("invocation.json").error, noTimeline.asked.plans.length], ["responses.jsonl could not be written (the test made it so)", 0]);
@@ -188,8 +189,8 @@ test("without jq no snapshot is taken and nothing is written", async () => {
 });
 
 test("a snapshot that cannot be taken, a run folder that is there already and a fixture that cannot be built each stop the run, and the snapshot is discarded", async () => {
-  const noSnapshot = world({ snapshots: { take: (source, ref) => Result.err({ kind: "revision-not-found", source, ref, detail: "unknown revision" }) } });
-  assert.equal(await refusal(noSnapshot), "HEAD names no commit in /checkout/faff (unknown revision)");
+  const noSnapshot = world({ snapshots: { take: (source, ref) => Result.err({ kind: "revision-not-found", source, ref, cause: { kind: "git-failed", doing: "resolve the revision", exitCode: 128, stderr: "fatal: Needed a single revision\n" } }) } });
+  assert.equal(await refusal(noSnapshot), "HEAD names no commit in /checkout/faff (could not resolve the revision: git exited with 128: fatal: Needed a single revision)");
   const noFixture = world({ fixtureBuilt: false });
   assert.equal(await refusal(noFixture), "the fixture's repository could not be built: git is not installed");
   assert.deepEqual([noFixture.asked.discarded.length, noFixture.asked.installs.length], [1, 0]);
@@ -207,7 +208,9 @@ test("a record that cannot be saved is an error, and the folder is swept all the
 
 test("a snapshot folder that cannot be removed is named in the outcome", async () => {
   const run = world({ snapshots: { discard: (snapshot) => Result.err({ kind: "snapshot-not-removed", folder: snapshot.scratch, detail: "EBUSY" }) } });
-  assert.deepEqual((await run.useCase.execute(REQUEST)).map((kept) => kept.leftBehind).unwrapOr(() => []), ["the snapshot at /snap could not be removed (EBUSY)"]);
+  const leftBehind = (await run.useCase.execute(REQUEST)).map((kept) => kept.leftBehind).unwrapOr(() => []);
+  assert.deepEqual(leftBehind, [{ kind: "snapshot-not-removed", folder: "/snap", detail: "EBUSY" }]);
+  assert.deepEqual(leftBehind.map(describePluginSnapshotError), ["the snapshot at /snap could not be removed (EBUSY)"]);
 });
 
 test("with no secret in the operator's environment there is nothing to sweep for", async () => {

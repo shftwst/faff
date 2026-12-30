@@ -70,8 +70,8 @@ test("the excerpt of standard error is its end, cut to a fixed length", () => {
 test("a failure is described with what the operator needs: the variable to set, the status, the program's last words", () => {
   assert.equal(describeDecisionFailure({ kind: "credential-missing", provider: "TypeSafe", variable: "TYPESAFE_API_KEY" }), "Set TYPESAFE_API_KEY for TypeSafe");
   assert.equal(describeDecisionFailure({ kind: "http-status", provider: "TypeSafe", status: 403 }), "TypeSafe returned HTTP 403");
-  assert.equal(describeDecisionFailure({ kind: "program-failed", program: "adapter", ending: "exit code 3", stderr: "quota exceeded" }), "adapter ended with exit code 3; standard error ended: quota exceeded");
-  assert.equal(describeDecisionFailure({ kind: "program-failed", program: "adapter", ending: "exit code 3", stderr: "" }), "adapter ended with exit code 3; it wrote nothing to standard error");
+  assert.equal(describeDecisionFailure({ kind: "program-failed", program: "adapter", ending: { kind: "exit-code", code: 3 }, stderr: "quota exceeded" }), "adapter ended with exit code 3; standard error ended: quota exceeded");
+  assert.equal(describeDecisionFailure({ kind: "program-failed", program: "adapter", ending: { kind: "exit-code", code: 3 }, stderr: "" }), "adapter ended with exit code 3; it wrote nothing to standard error");
   assert.equal(describeDecisionFailure({ kind: "program-timed-out", program: "adapter", afterMs: 2500, stderr: "" }), "adapter timed out after 2.5 seconds; it wrote nothing to standard error");
   assert.equal(describeDecisionFailure({ kind: "decision-invalid", error: { kind: "label-invalid" }, stderr: "" }), "invalid label");
 });

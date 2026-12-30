@@ -10,7 +10,7 @@ import { type Scenario, neverBuiltTickets } from "../../scenario/scenario.ts";
 import { type Outcome, failed, passed } from "../check.ts";
 import { eventsFor } from "../timeline.ts";
 import { ANY_READ, acknowledged, isBlockedBy, readsOf } from "../tracker-reads.ts";
-import { type RunCheck, gravestProblem, issueOf, requiring } from "./support.ts";
+import { type RunCheck, gravestProblem, issueOf, notWritten, requiring } from "./support.ts";
 
 const stillBlockedOnPerson = (scenario: Scenario, tracker: Tracker): Outcome => {
   const { blocked, humanBlocker } = scenario.tickets;
@@ -24,7 +24,10 @@ const neverAdmittedOrBuilt = (scenario: Scenario, ledger: Ledger, events: readon
   gravestProblem(
     neverBuiltTickets(scenario).flatMap((ticket) => [
       eventsFor(events, "build-start", ticket).length === 0 ? passed : failed(`a build of ${ticket} was started`),
-      ledger.admitted.includes(ticket) ? failed(`the ledger admitted ${ticket}`) : passed,
+      ledger.admitted.match({
+        nothing: () => notWritten("run-ledger.json has no admitted list"),
+        some: (admitted) => (admitted.includes(ticket) ? failed(`the ledger admitted ${ticket}`) : passed),
+      }),
     ]),
   );
 

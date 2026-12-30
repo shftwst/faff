@@ -11,6 +11,7 @@ import { envelopeText, parseEnvelope } from "./external-protocol.ts";
 import { isCanonicalOpenrouterModel, parseOpenrouterReply } from "./openrouter.ts";
 import { decisionPost } from "./typed-decision.ts";
 import { isVersionedTypesafeModel, parseTypesafeReply } from "./typesafe.ts";
+import { describeReplyFault } from "./reply-fault.ts";
 
 // A packet as a careless file might hold it: every field that could tell the answer is marked HIDDEN.
 const RAW_PACKET = {
@@ -72,8 +73,8 @@ test("a TypeSafe reply becomes a decision whose confidence is the probability of
 });
 
 test("a TypeSafe reply that is not a sound decision is refused, with the reason and none of the content", () => {
-  const refused = (reply: unknown) => errorOf(parseTypesafeReply(reply, "jev-1.14.0"));
-  assert.equal(errorOf(parseTypesafeReply(typesafeReply(), "jev-1.13.0")), "returned a different model");
+  const refused = (reply: unknown) => describeReplyFault(errorOf(parseTypesafeReply(reply, "jev-1.14.0")));
+  assert.deepEqual(errorOf(parseTypesafeReply(typesafeReply(), "jev-1.13.0")), { kind: "model-differs" });
   assert.equal(refused([]), "sent a reply that is not an object");
   assert.equal(refused({ model: "jev-1.14.0" }), "sent no verdict answer");
   assert.equal(refused(typesafeReply({ type: "text" })), "sent a verdict that is not a choice of supported, contradicted or insufficient");
@@ -113,7 +114,7 @@ test("an OpenRouter choice without probabilities has no confidence, and unknown 
 });
 
 test("an OpenRouter reply with another model, a broken distribution or bad metering is refused", () => {
-  const refused = (reply: unknown) => errorOf(parseOpenrouterReply(reply, MODEL));
+  const refused = (reply: unknown) => describeReplyFault(errorOf(parseOpenrouterReply(reply, MODEL)));
   assert.equal(refused(openrouterReply({ model: "other/decision-1" })), "returned a different model");
   assert.match(refused(openrouterReply({}, { probabilities: { supported: 0.8 } })), /^sent probabilities/);
   assert.equal(refused(openrouterReply({ usage: { cost: -1 } })), "sent a cost that is not a number of zero or more");
@@ -155,7 +156,7 @@ test("a Claude Code result becomes a decision with no confidence, its tokens and
 });
 
 test("a Claude Code result from another model, in more turns, in prose or marked as an error is refused", () => {
-  const refused = (more: Record<string, unknown>) => errorOf(parseClaudeCodeReply(claudeReply(more), OPUS));
+  const refused = (more: Record<string, unknown>) => describeReplyFault(errorOf(parseClaudeCodeReply(claudeReply(more), OPUS)));
   assert.equal(refused({ modelUsage: { "another-model": {} } }), "returned a different or additional model");
   assert.equal(refused({ modelUsage: { [OPUS]: {}, "claude-haiku-5": {} } }), "returned a different or additional model");
   assert.equal(refused({ result: "Here is my reasoning" }), "returned an invalid label");

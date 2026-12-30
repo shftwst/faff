@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { outcomeOfTestRun } from "./case-outcome.ts";
-import { type TestCounts, type TestRunReading, commandLog, readTestRun } from "./test-run.ts";
+import { commandLog, describeNoSummary, readTestRun, type TestCounts, type TestRunReading } from "./test-run.ts";
 
 const tapSummary = (counts: Partial<Record<"tests" | "pass" | "fail" | "cancelled" | "skipped" | "todo", number>>): string => {
   const all = { tests: 2, pass: 2, fail: 0, cancelled: 0, skipped: 0, todo: 0, ...counts };
@@ -29,8 +29,8 @@ test("only the last summary counts: a test that prints lines like a summary chan
 });
 
 test("output with no summary, or with part of one, is no-summary and never a pass", () => {
-  assert.deepEqual(node("TAP version 13\nok 1 - a\n", 0), { kind: "no-summary", exitCode: 0, reason: "node printed no test summary" });
-  assert.deepEqual(node("# tests 2\n# pass 2\n# fail 0\n", 0), { kind: "no-summary", exitCode: 0, reason: 'the summary has no "# skipped" line' });
+  assert.deepEqual(node("TAP version 13\nok 1 - a\n", 0), { kind: "no-summary", exitCode: 0, reason: { kind: "no-tap-summary" } });
+  assert.deepEqual(node("# tests 2\n# pass 2\n# fail 0\n", 0), { kind: "no-summary", exitCode: 0, reason: { kind: "tap-count-missing", count: "skipped" } });
   assert.equal(statusOf(node("", 0)), "incomplete");
   assert.match(outcomeOfTestRun(node("", 137)).detail, /exit code 137/);
 });
@@ -57,8 +57,12 @@ test("the word skipped somewhere in a log is not a skipped test", () => {
 });
 
 test("unittest output with no final lines is no-summary", () => {
-  assert.deepEqual(python("Traceback (most recent call last):\nImportError\n", 1), { kind: "no-summary", exitCode: 1, reason: 'unittest printed no "Ran N tests" line' });
-  assert.deepEqual(python("Ran 2 tests in 0.010s\n", 1), { kind: "no-summary", exitCode: 1, reason: "unittest printed no final OK or FAILED line" });
+  assert.deepEqual(python("Traceback (most recent call last):\nImportError\n", 1), { kind: "no-summary", exitCode: 1, reason: { kind: "no-unittest-ran-line" } });
+  assert.deepEqual(python("Ran 2 tests in 0.010s\n", 1), { kind: "no-summary", exitCode: 1, reason: { kind: "no-unittest-status-line" } });
+  assert.equal(describeNoSummary({ kind: "no-tap-summary" }), "node printed no test summary");
+  assert.equal(describeNoSummary({ kind: "tap-count-missing", count: "skipped" }), 'the summary has no "# skipped" line');
+  assert.equal(describeNoSummary({ kind: "no-unittest-ran-line" }), 'unittest printed no "Ran N tests" line');
+  assert.equal(describeNoSummary({ kind: "no-unittest-status-line" }), "unittest printed no final OK or FAILED line");
 });
 
 test("a final FAILED with no count still reads as a failure", () => {

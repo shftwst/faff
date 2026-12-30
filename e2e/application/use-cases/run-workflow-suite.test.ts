@@ -4,8 +4,8 @@ import { ScriptedProcessRunner } from "../../adapters/outbound/memory/scripted-p
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import type { SuiteOptions } from "../../domain/workflow-suite/suite-options.ts";
-import { statusOf } from "../../domain/workflow-suite/suite-report.ts";
-import type { WorkflowSuiteError, WorkflowSuiteRequest, WorkflowSuiteRun } from "../ports/inbound/run-suite.ts";
+import { describeSuiteStop, statusOf } from "../../domain/workflow-suite/suite-report.ts";
+import { describeWorkflowSuiteError, type WorkflowSuiteError, type WorkflowSuiteRequest, type WorkflowSuiteRun } from "../ports/inbound/run-suite.ts";
 import type { FinishedInstalledRun, InstalledRunError, InstalledRunRequest } from "../ports/outbound/installed-run-starter.ts";
 import type { Command, Exit, ProcessError } from "../ports/outbound/process.ts";
 import { RunWorkflowSuite } from "./run-workflow-suite.ts";
@@ -77,6 +77,7 @@ const setUp = (setup: Setup = {}) => {
     options: { profile: "quick", scenarioNames: [], candidate: "HEAD", baseline: Maybe.nothing(), models: ["model-a"], repeat: 1, timeoutSeconds: 60, ...setup.options },
     output: setup.output ?? Maybe.some("/runs/one"),
     environment: new Map([["PATH", "/bin"], ["NODE_TEST_CONTEXT", "child"]]),
+    runUntrustedCodeOnHost: false,
   };
   return { disk, snapshots, processes, installedRuns, progress, suite, request };
 };
@@ -168,11 +169,21 @@ test("an installed scenario is handed to the installed-run port with its folders
     artefactsFolder: "/runs/one/cases/wave/1/1/candidate/artifacts",
     environment: { PATH: "/bin", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "commit.gpgSign", GIT_CONFIG_VALUE_0: "false", TMPDIR: "/scratch/case" },
     timeoutMs: 7_500_000,
+    runUntrustedCodeOnHost: false,
   });
   assert.deepEqual(run.report.results.map((result) => [result.model.unwrapOr(""), result.status]), [["model-a", "pass"], ["model-b", "pass"]]);
   assert.equal(run.report.scope, "installed workflows plus deterministic checks");
   assert.deepEqual(disk.json("/runs/one/cases/wave/0/1/candidate/result.json"), { status: "pass", detail: "the installed run's own scorer passed every check", seconds: 0.25, usage: null, turns: 12 });
   assert.equal(disk.text("/runs/one/cases/wave/0/1/candidate/command.log"), "driver output\n");
+});
+
+test("the word for the host reaches the installed-run port from the request alone, whatever the environment holds", async () => {
+  const withVariable = setUp({ options: { profile: "live" } });
+  await withVariable.suite.execute({ ...withVariable.request, environment: new Map([...withVariable.request.environment, ["FAFF_E2E_UNTRUSTED_CODE", "host"]]) });
+  assert.deepEqual(withVariable.installedRuns.started.map((started) => [started.runUntrustedCodeOnHost, started.environment["FAFF_E2E_UNTRUSTED_CODE"]]), [[false, "host"]]);
+  const withFlag = setUp({ options: { profile: "live" } });
+  await withFlag.suite.execute({ ...withFlag.request, runUntrustedCodeOnHost: true });
+  assert.deepEqual(withFlag.installedRuns.started.map((started) => started.runUntrustedCodeOnHost), [true]);
 });
 
 test("an installed run that cannot start, does not finish or leaves a malformed receipt is incomplete", async () => {
@@ -209,20 +220,22 @@ test("a request that cannot begin is an error value that says why, and nothing i
   assert.deepEqual(refused(await missing.suite.execute({ ...missing.request, catalogue: { folder: "/catalogues", name: "other.json" } })), {
     kind: "catalogue-unreadable",
     file: "/catalogues/other.json",
-    detail: "other.json does not exist",
+    cause: { kind: "not-found", path: "other.json" },
   });
 });
 
 test("a git that runs out of time while resolving the revision is an error value, not a crash", async () => {
   const failure = Maybe.some({ kind: "git-not-run", step: "resolving HEAD", cause: { kind: "timed-out", program: "git", afterMs: 180_000, stdout: "", stderr: "" } } as const);
   const { suite, request } = setUp({ checkout: { ...CHECKOUT, failure } });
-  assert.deepEqual(refused(await suite.execute(request)), { kind: "checkout-unreadable", detail: "resolving HEAD: git did not finish within 180000 ms" });
+  assert.deepEqual(refused(await suite.execute(request)), { kind: "checkout-unreadable", cause: { kind: "git-not-run", step: "resolving HEAD", cause: { kind: "timed-out", program: "git", afterMs: 180000, stdout: "", stderr: "" } } });
+  assert.equal(describeWorkflowSuiteError({ kind: "checkout-unreadable", cause: { kind: "git-not-run", step: "resolving HEAD", cause: { kind: "timed-out", program: "git", afterMs: 180000, stdout: "", stderr: "" } } }), "git could not answer for the checkout: resolving HEAD: git did not finish within 180000 ms");
 });
 
 test("a run folder that is already there is refused, and with none named the run goes among the main checkout's local runs", async () => {
   const { suite, request } = setUp();
   finished(await suite.execute(request));
-  assert.deepEqual(refused(await suite.execute(request)), { kind: "run-folder-unusable", runFolder: "/runs/one", detail: "/runs/one already exists" });
+  assert.deepEqual(refused(await suite.execute(request)), { kind: "run-folder-unusable", runFolder: "/runs/one", cause: { kind: "already-exists", path: "/runs/one" } });
+  assert.equal(describeWorkflowSuiteError({ kind: "run-folder-unusable", runFolder: "/runs/one", cause: { kind: "already-exists", path: "/runs/one" } }), "the run folder /runs/one cannot be used: /runs/one already exists");
   const unnamed = setUp({ output: Maybe.nothing() });
   assert.equal(finished(await unnamed.suite.execute(unnamed.request)).runFolder, "/repo/.local-verification/workflow-suite/runs/20261230T090000250Z");
 });
@@ -230,7 +243,8 @@ test("a run folder that is already there is refused, and with none named the run
 test("when a snapshot cannot be made the run stops, and the report says so and is incomplete", async () => {
   const { disk, processes, suite, request } = setUp({ checkout: { ...CHECKOUT, unfetchable: ["c0ffee"] } });
   const run = finished(await suite.execute(request));
-  assert.deepEqual(run.report.stopped, Maybe.some("the snapshots could not be made: fetching the snapshot of c0ffee in harness: git exited with 128: fatal: remote error"));
+  assert.deepEqual(run.report.stopped, Maybe.some({ kind: "snapshots-not-made", cause: { kind: "revision-not-snapshotted", cause: { kind: "git-failed", step: "fetching the snapshot of c0ffee in harness", exitCode: 128, stderr: "fatal: remote error" } } }));
+  assert.equal(run.report.stopped.map(describeSuiteStop).unwrapOr(""), "the snapshots could not be made: fetching the snapshot of c0ffee in harness: git exited with 128: fatal: remote error");
   assert.deepEqual([statusOf(run.report), run.report.finished, processes.started.length], ["incomplete", true, 0]);
   assert.equal((disk.json("/runs/one/report.json") as { status: string }).status, "incomplete");
 });
@@ -240,7 +254,8 @@ test("an interruption stops the run before the next case, and the report is stil
   const run = finished(await suite.execute(request));
   assert.deepEqual(statuses(run), ["reviews:pass"]);
   assert.equal(processes.started.length, 1);
-  assert.deepEqual(run.report.stopped, Maybe.some("the run was interrupted; the cases not listed did not run"));
+  assert.deepEqual(run.report.stopped, Maybe.some({ kind: "interrupted" }));
+  assert.equal(run.report.stopped.map(describeSuiteStop).unwrapOr(""), "the run was interrupted; the cases not listed did not run");
   assert.deepEqual(disk.json("/runs/one/report.json") as object, { ...(disk.json("/runs/one/report.json") as object), status: "incomplete", finished: true });
 });
 
@@ -251,7 +266,8 @@ test("a result that cannot be kept is not a pass, and a report that cannot be wr
   assert.match(run.report.results[0]?.detail ?? "", /command\.log could not be written \(the disk is full\)/);
 
   const noReport = setUp({ unwritable: (path) => path === "REPORT.md" });
-  assert.deepEqual(refused(await noReport.suite.execute(noReport.request)), { kind: "report-not-written", runFolder: "/runs/one", detail: "REPORT.md could not be written (the disk is full)" });
+  assert.deepEqual(refused(await noReport.suite.execute(noReport.request)), { kind: "report-not-written", runFolder: "/runs/one", cause: { kind: "unwritable", path: "REPORT.md", detail: "the disk is full" } });
+  assert.equal(describeWorkflowSuiteError({ kind: "report-not-written", runFolder: "/runs/one", cause: { kind: "unwritable", path: "REPORT.md", detail: "the disk is full" } }), "the report in /runs/one could not be written: REPORT.md could not be written (the disk is full)");
 });
 
 test("selecting lists what would run and starts nothing", async () => {

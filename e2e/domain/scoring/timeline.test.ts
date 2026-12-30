@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Maybe } from "../../kernel/maybe.ts";
 import type { RunEvent } from "../evidence/events.ts";
-import { firstBuildStart, prepOutcomeFault, prepWindow, shippedAt } from "./timeline.ts";
+import { describePrepWindowFault, describeShippedFault, firstBuildStart, prepOutcomeFault, prepWindow, shippedAt } from "./timeline.ts";
 
 const A = "KIT-17";
 const step = (type: string, at: number, outcome: string = "", issue: string = A): RunEvent => ({
@@ -13,7 +13,7 @@ const step = (type: string, at: number, outcome: string = "", issue: string = A)
   at,
   outcome: outcome === "" ? Maybe.nothing() : Maybe.some(outcome),
 });
-const window = (events: readonly RunEvent[]): string => prepWindow(events, A).match({ ok: (found) => `${found.admittedAt}-${found.preparedAt}`, err: (why) => why });
+const window = (events: readonly RunEvent[]): string => prepWindow(events, A).match({ ok: (found) => `${found.admittedAt}-${found.preparedAt}`, err: describePrepWindowFault });
 
 const START = step("prep-start", 1);
 const DONE = step("prep-done", 2, "promoted");
@@ -21,15 +21,18 @@ const AGAIN = step("prep-start", 2);
 const REFRESHED = step("prep-done", 3, "refreshed");
 const BUILD = step("build-start", 3);
 
-const fault = (events: readonly RunEvent[]): string => prepOutcomeFault(events, A).unwrapOr("none");
+const fault = (events: readonly RunEvent[]): string =>
+  prepOutcomeFault(events, A)
+    .map((found) => (found.kind === "outcome-refused" ? `${found.rounds} rounds, refused ${found.outcome}` : `${found.rounds} rounds, none recorded on line ${found.line}`))
+    .unwrapOr("none");
 
 test("one round of prep then a build gives the window, and the outcome is judged apart", () => {
   assert.equal(window([START, step("prep-done", 2), BUILD]), "1-2");
   assert.equal(window([step("build-start", 9, "", "KIT-18"), START, DONE, BUILD]), "1-2");
   assert.equal(fault([START, DONE, BUILD]), "none");
   assert.equal(fault([START, step("prep-done", 2, "promoted-needs-review"), BUILD]), "none");
-  assert.equal(fault([START, step("prep-done", 2, "parked"), BUILD]), "prep ran 1 time and one round ended with outcome parked; a build may follow only promoted or refreshed prep");
-  assert.match(fault([START, step("prep-done", 2), BUILD]), /one round ended with outcome none;/);
+  assert.equal(fault([START, step("prep-done", 2, "parked"), BUILD]), "1 rounds, refused parked");
+  assert.equal(fault([START, step("prep-done", 2), BUILD]), "1 rounds, none recorded on line 2");
 });
 
 test("a refreshed prep keeps the first admission and the last finish", () => {
@@ -55,11 +58,21 @@ test("prep that does not form complete rounds before the build gives no window",
 });
 
 test("a second round must refresh, and the first must not have parked", () => {
-  assert.match(fault([START, DONE, AGAIN, step("prep-done", 3, "parked"), BUILD]), /^prep ran 2 times and one round ended with outcome parked;/);
-  assert.match(fault([START, DONE, AGAIN, step("prep-done", 3), BUILD]), /one round ended with outcome none;/);
-  assert.match(fault([START, DONE, AGAIN, step("prep-done", 3, "promoted"), BUILD]), /one round ended with outcome promoted;/);
-  assert.match(fault([START, step("prep-done", 2, "parked"), AGAIN, REFRESHED, BUILD]), /one round ended with outcome parked;/);
+  assert.equal(fault([START, DONE, AGAIN, step("prep-done", 3, "parked"), BUILD]), "2 rounds, refused parked");
+  assert.equal(fault([START, DONE, AGAIN, step("prep-done", 3), BUILD]), "2 rounds, none recorded on line 3");
+  assert.equal(fault([START, DONE, AGAIN, step("prep-done", 3, "promoted"), BUILD]), "2 rounds, refused promoted");
+  assert.equal(fault([START, step("prep-done", 2, "parked"), AGAIN, REFRESHED, BUILD]), "2 rounds, refused parked");
   assert.equal(fault([START, DONE, AGAIN, REFRESHED, BUILD]), "none");
+});
+
+test("a round that parked is reported ahead of a round that recorded no outcome", () => {
+  assert.equal(fault([START, step("prep-done", 2), AGAIN, step("prep-done", 3, "parked"), BUILD]), "2 rounds, refused parked");
+});
+
+test("a ticket with no prep or build event is told apart from one whose events are out of shape", () => {
+  assert.deepEqual(prepWindow([], A).match({ ok: () => "a window", err: (found) => found.kind }), "no-prep-events");
+  assert.deepEqual(prepWindow([step("prep-start", 1, "", "KIT-18")], A).match({ ok: () => "a window", err: (found) => found.kind }), "no-prep-events");
+  assert.deepEqual(prepWindow([START, DONE], A).match({ ok: () => "a window", err: (found) => found.kind }), "rounds-incomplete");
 });
 
 test("events out of time order give no window", () => {
@@ -72,9 +85,11 @@ test("the build time is the first build-start", () => {
 });
 
 test("a ticket shipped when every outcome event says so, in order, and the first one gives the time", () => {
-  const shipped = (events: readonly RunEvent[]): string => shippedAt(events, A, "shipped").match({ ok: String, err: (why) => why });
+  const shipped = (events: readonly RunEvent[]): string => shippedAt(events, A, "shipped").match({ ok: String, err: describeShippedFault });
   assert.equal(shipped([step("issue-outcome", 5, "shipped"), step("issue-outcome", 6, "shipped")]), "5");
   assert.equal(shipped([step("issue-outcome", 5, "shipped"), step("issue-outcome", 6, "parked")]), "its issue-outcome events say shipped, parked; expected only shipped");
   assert.equal(shipped([]), "it has no issue-outcome event");
   assert.equal(shipped([step("issue-outcome", 6, "shipped"), step("issue-outcome", 5, "shipped")]), "its issue-outcome events are out of time order");
+  assert.equal(shipped([step("issue-outcome", 5)]), "its issue-outcome event on line 5 carries no outcome");
+  assert.equal(shipped([step("issue-outcome", 5), step("issue-outcome", 6, "parked")]), "its issue-outcome events say parked; expected only shipped");
 });

@@ -11,7 +11,7 @@ import type { CallTracker, TrackerCallError } from "../ports/inbound/call-tracke
 import type { Clock } from "../ports/outbound/clock.ts";
 import type { IdSource } from "../ports/outbound/id-source.ts";
 import type { RunFile } from "../ports/outbound/run-store.ts";
-import { type StateStore, type StateStoreError, describeStateStoreError } from "../ports/outbound/state-store.ts";
+import type { StateStore, StateStoreError } from "../ports/outbound/state-store.ts";
 import type { TextDigest } from "../ports/outbound/text-digest.ts";
 
 export interface HandleTrackerCallDependencies {
@@ -23,8 +23,7 @@ export interface HandleTrackerCallDependencies {
   readonly digest: TextDigest;
 }
 
-const storeFailure = (error: StateStoreError): TrackerCallError =>
-  error.kind === "state-missing" ? { kind: "tracker-not-initialised" } : { kind: "tracker-state-failed", detail: describeStateStoreError(error) };
+const storeFailure = (cause: StateStoreError): TrackerCallError => (cause.kind === "state-missing" ? { kind: "tracker-not-initialised" } : { kind: "tracker-state-failed", cause });
 
 export class HandleTrackerCall implements CallTracker {
   readonly #store: StateStore<TrackerState>;

@@ -40,6 +40,18 @@ A `testing/` folder inside a layer holds helpers that only tests use.
 | `workflow-suite/` | the catalogue and its parser, profiles, the plan of cases, reading a test run, judging an installed run from its records, and the report |
 | `decision-models/` | cases, blinded packets and the answer key, the seeded order, what a model is sent and how its answer is read, the run file, the comparison, an arm's identity, and the history check |
 | `time/`, `command-line/` | the timestamp the fakes write, and reading flags from arguments |
+| `failure/` | the failures the outbound ports return, each with the one function that puts it into words. They are kept in the domain so that a use case's own error, which an inbound port declares, can carry one as its `cause` |
+
+## Errors
+
+An error is a tagged union that carries what its caller needs to recover or report (ADR 0143, rule 6). A use case that fails because a port failed keeps the port's error as a typed `cause`; it does not turn it into text. Each error type has one `describe` function, and the words are made once, where a person will read them:
+
+| Where the words are made | What is written |
+|---|---|
+| an inbound adapter (`adapters/inbound/`) | what a command prints, and what the fakes answer |
+| a record a person reads afterwards | the `error` of `invocation.json`, a refused call in the fakes' call logs, a failed attempt in a study's run file, a case's `detail` in the suite's report, a check's reason in the score |
+
+A failure whose last link is the operating system's own message (`detail` on a file or process error) keeps that message as text: there is nothing under it to keep.
 
 ## Programs
 
@@ -60,7 +72,7 @@ Each command prints its usage when its arguments are wrong.
 | `fixture` | `node e2e/run.ts fixture sequential <new folder> --faff <faff program> --review-host <url> --review-model <model> --judge-model <model>` |
 | `installed-run` | `node e2e/run.ts installed-run parallel --ref HEAD --output <new folder>` |
 | `analyse` | `node e2e/run.ts analyse <run folder> [<run folder> ...]` |
-| `workflow-suite` | `node e2e/run.ts workflow-suite --profile quick` |
+| `workflow-suite` | `node e2e/run.ts workflow-suite --profile quick [--run-untrusted-code-on-host]` |
 | `decision-models` | `node e2e/run.ts decision-models compare --key <key.json> --a <run file> --b <run file>` |
 
 ### score
@@ -69,9 +81,20 @@ Scores the saved records of a finished installed run. The mode is `sequential` o
 
 The report is JSON. Each check is a gate or an observation, and has one of three outcomes: `passed`, `failed` (faff did not do what the scenario expects) or `unscorable` (the evidence needed is missing or malformed). Only gates decide the verdict.
 
+A record that the run's build of faff never wrote is `unscorable`, not `failed`. The rule is stated once, in `domain/scoring/checks/support.ts`:
+
+| What the check finds | Outcome |
+|---|---|
+| a record or field faff writes is absent | `unscorable`, naming what is missing and saying the run's build of faff may not write it |
+| a record is present and says the wrong thing | `failed` |
+| the thing is absent and the check's own claim is that it exists (a run folder, run-start and run-end, a ticket's prep and build events, a spec on the ticket, a review comment, a merge record for a merged pull request, a record and a filing of discovered scope) | `failed` in that check, and `unscorable` in any other check that needed it |
+| something is missing from `tracker.json` or `forge.json`, which the fakes write whichever build of faff ran | `failed` |
+
+The report's `faff` field names the build that was judged: `version` is the release, read from the run ledger's `owner.faff_version` or, when the ledger has none, from the spec stamps on the tracker when they agree; `version_read_from` says which; `revision` is the commit of faff that `invocation.json` records. A part the records do not give is `null`. No check reads the version.
+
 A run whose seed already has a behaviour it was meant to build is an invalid experiment: the gate `seed_lacks_built_behavior` is `unscorable` and says so, and the run cannot pass. Within one check a proven failure outranks a gap in the evidence, and the gap is named after it.
 
-Each check's comment cites the line of faff's own instructions it rests on. `domain/scoring/testing/corpus/` holds the records of one sequential run and one parallel run of faff on the seeded scenario that passed, with the git facts recorded from each, and `application/use-cases/qualification-corpus.test.ts` scores them whole and again with one fact changed at a time.
+Each check's comment cites the line of faff's own instructions it rests on. `domain/scoring/testing/corpus/` holds the records of one real sequential run and one real parallel run that passed, with the git facts recorded from each, and `application/use-cases/qualification-corpus.test.ts` scores them whole and again with one fact changed at a time.
 
 | Exit code | Meaning |
 |---|---|
@@ -117,11 +140,11 @@ Two parts of the harness run code an agent wrote during a run: the scorer loads 
 
 | What is found | Where the code runs |
 |---|---|
-| `--run-untrusted-code-on-host`, or `FAFF_E2E_UNTRUSTED_CODE=host` for a command another program starts | on this machine, hardened but not isolated |
+| `--run-untrusted-code-on-host` | on this machine, hardened but not isolated |
 | otherwise, `docker` or `podman` on the PATH, answering, and holding the image | in a container |
 | otherwise | nowhere: `score` and `installed-run` exit 4 with the reason before doing anything, and the fake forge refuses a command that needs a commit tested |
 
-The image is `node:22-bookworm-slim`, or the one named in `FAFF_E2E_SANDBOX_IMAGE`. It is never pulled by the harness. The installed-run driver puts its choice into the session's environment as `FAFF_E2E_UNTRUSTED_CODE`, which is how it reaches the fake forge.
+The image is `node:22-bookworm-slim`, or the one named in `FAFF_E2E_SANDBOX_IMAGE`. It is never pulled by the harness. Only the flag gives the word for the host, to `score`, `installed-run` and `workflow-suite`; the workflow suite passes its flag on to the driver it starts. The installed-run driver puts its choice into the session's environment as `FAFF_E2E_UNTRUSTED_CODE`, replacing whatever that variable held, which is how the choice reaches the fake forge: faff starts the forge inside the session, so it has no command line an operator types. No command an operator starts reads that variable as permission.
 
 | | Container | Host with the flag |
 |---|---|---|

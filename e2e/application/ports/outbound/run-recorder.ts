@@ -1,22 +1,11 @@
 // How the driver writes its own records into a run folder while the run goes on.
 
-import { unreachable } from "../../../kernel/defect.ts";
 import type { Result } from "../../../kernel/result.ts";
 import type { Document } from "../../../domain/json/document.ts";
 import type { RunFile } from "./run-store.ts";
+import type { RecordError } from "../../../domain/failure/run-recorder.ts";
 
-export type RecordError = { readonly kind: "already-exists"; readonly path: string } | { readonly kind: "unwritable"; readonly path: string; readonly detail: string };
-
-export const describeRecordError = (error: RecordError): string => {
-  switch (error.kind) {
-    case "already-exists":
-      return `${error.path === "" ? "the run folder" : error.path} already exists`;
-    case "unwritable":
-      return `${error.path === "" ? "the run folder" : error.path} could not be written (${error.detail})`;
-    default:
-      return unreachable(error, "describeRecordError");
-  }
-};
+export { type RecordError, describeRecordError } from "../../../domain/failure/run-recorder.ts";
 
 export interface RunRecorder {
   /** The path of a file on this machine, for a program that is started outside this one. */

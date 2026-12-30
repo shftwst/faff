@@ -6,6 +6,7 @@ import { type AnswerKeyError, describeAnswerKeyError } from "../../../domain/dec
 import { type Comparison, type ComparisonError, type SplitChoice, describeComparisonError } from "../../../domain/decision-models/comparison.ts";
 import { type RunRecordError, describeRunRecordError } from "../../../domain/decision-models/run-record.ts";
 import { type ParseError, describeParseError } from "../../../domain/json/parse-error.ts";
+import { describeStudyFileError, type StudyFileError } from "../../../domain/failure/study-files.ts";
 
 export interface CompareArmsRequest {
   readonly keyPath: string;
@@ -17,8 +18,8 @@ export interface CompareArmsRequest {
 }
 
 export type CompareArmsError =
-  | { readonly kind: "study-file-failed"; readonly detail: string }
-  | { readonly kind: "study-file-not-json"; readonly error: ParseError }
+  | { readonly kind: "study-file-failed"; readonly cause: StudyFileError }
+  | { readonly kind: "study-file-not-json"; readonly cause: ParseError }
   | AnswerKeyError
   | RunRecordError
   | ComparisonError;
@@ -26,9 +27,9 @@ export type CompareArmsError =
 export const describeCompareArmsError = (error: CompareArmsError): string => {
   switch (error.kind) {
     case "study-file-failed":
-      return error.detail;
+      return describeStudyFileError(error.cause);
     case "study-file-not-json":
-      return describeParseError(error.error);
+      return describeParseError(error.cause);
     case "answer-key-malformed":
       return describeAnswerKeyError(error);
     case "run-record-malformed":

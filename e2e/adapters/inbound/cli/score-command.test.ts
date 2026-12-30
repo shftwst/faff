@@ -11,7 +11,7 @@ const result = (name: string, role: Role, outcome: Outcome): CheckResult => ({ n
 /** A use case that answers every request with the given check results, and notes nothing. */
 const answering = (results: readonly CheckResult[]): ScoreRun => ({
   execute: async (request: ScoreRunRequest): Promise<Result<ScoredRun, ScoreRunError>> =>
-    Result.ok({ mode: request.mode, runFolder: request.runFolder, run: Maybe.some("run-1"), score: { verdict: verdictOf(results), results } }),
+    Result.ok({ mode: request.mode, runFolder: request.runFolder, run: Maybe.some("run-1"), faff: { version: Maybe.some({ release: "0.47.1", readFrom: "the spec stamps on the tracker" }), revision: Maybe.some("1b8d8fa") }, score: { verdict: verdictOf(results), results } }),
 });
 
 const refusing = (error: ScoreRunError): ScoreRun => ({ execute: async () => Result.err(error) });
@@ -34,6 +34,7 @@ test("a passed run exits 0 with a report that lists gates and observations apart
     mode: "parallel",
     run_folder: "/runs/one",
     run: "run-1",
+    faff: { version: "0.47.1", version_read_from: "the spec stamps on the tracker", revision: "1b8d8fa" },
     gates: [{ name: "single_run", outcome: "passed", detail: "run-1", claim: "what single_run shows" }],
     observations: [{ name: "peak_claims", outcome: "passed", detail: "1 at once", claim: "what peak_claims shows" }],
     could_not_score: [],

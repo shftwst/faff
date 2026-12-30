@@ -3,6 +3,7 @@
 import path from "node:path";
 import { parseArgs } from "node:util";
 import type { WorkflowSuiteRequest } from "../../../application/ports/inbound/run-suite.ts";
+import { RUN_ON_HOST_FLAG } from "../../../application/ports/outbound/untrusted-code.ts";
 import { PROFILES, parseProfile } from "../../../domain/workflow-suite/profile.ts";
 import { DEFAULT_MODEL, DEFAULT_REVISION, DEFAULT_TIMEOUT_SECONDS } from "../../../domain/workflow-suite/suite-options.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
@@ -12,6 +13,7 @@ import { messageOf } from "../../../kernel/thrown.ts";
 export const WORKFLOW_SUITE_USAGE =
   `usage: workflow-suite [--profile {${PROFILES.join(",")}}] [--scenario ID]... [--ref REVISION] [--baseline REVISION]\n` +
   "                      [--model MODEL]... [--repeat N] [--timeout SECONDS] [--output NEW_FOLDER] [--catalogue FILE] [--source CHECKOUT] [--list]\n" +
+  `                      [${RUN_ON_HOST_FLAG}]\n` +
   "Runs the catalogue's workflow scenarios against committed revisions of this checkout and writes report.json and REPORT.md.\n" +
   "  --profile    quick: the scenarios that need no model (the default); live: the installed runs; release: both\n" +
   "  --scenario   run this scenario in place of a profile; repeat for several\n" +
@@ -24,6 +26,7 @@ export const WORKFLOW_SUITE_USAGE =
   "  --catalogue  the catalogue to run (default test/workflow-suite/scenarios.json)\n" +
   "  --source     the checkout whose revisions are tested (default: the one this program is in)\n" +
   "  --list       print the selected scenarios and start nothing\n" +
+  `  ${RUN_ON_HOST_FLAG}  an installed run tests and scores code its agent wrote; without a container runtime it does so on this machine only with this flag\n` +
   "Exit code: 0 every selected scenario passed, 1 a scenario failed, 2 the run was incomplete or could not begin.\n";
 
 /** What the command cannot learn from its arguments. */
@@ -40,6 +43,9 @@ export interface WorkflowSuiteArguments {
   readonly request: WorkflowSuiteRequest;
 }
 
+/** The flag without its dashes, as the argument parser names it. */
+const HOST_OPTION = "run-untrusted-code-on-host";
+
 const OPTIONS = {
   profile: { type: "string", default: "quick" },
   scenario: { type: "string", multiple: true },
@@ -52,6 +58,7 @@ const OPTIONS = {
   catalogue: { type: "string" },
   source: { type: "string" },
   list: { type: "boolean", default: false },
+  [HOST_OPTION]: { type: "boolean", default: false },
 } as const;
 
 const wholeNumber = (flag: string, text: string): Result<number, string> =>
@@ -83,6 +90,8 @@ export const parseWorkflowSuiteArguments = (args: readonly string[], settings: W
             },
             output: Maybe.fromNullable(values.output).map((output) => path.resolve(output)),
             environment: settings.environment,
+            // The flag alone: nothing in the environment stands in for it.
+            runUntrustedCodeOnHost: values[HOST_OPTION],
           },
         };
       }),

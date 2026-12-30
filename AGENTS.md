@@ -13,6 +13,15 @@ runtime defaults.
 - Preserve the original names in historical records, ticket wording and captured output.
 - Read [Names and language](docs/concept/positioning-and-language.md) before changing product copy. Use the [glossary](docs/reference/GLOSSARY.md) for technical terms.
 
+## Optional Linux feedback
+
+When the operator has configured a trusted Dagger engine for this checkout,
+follow [the contributor instructions](.dagger/README.md) to run a focused
+test or the Linux suite against uncommitted changes. Keep the normal faff
+gates and GitHub checks. Never send untrusted changes or secrets to a
+shared engine. Without an explicit engine choice, use the conventional
+[contributor commands](CONTRIBUTING.md#run-the-checks).
+
 ## Skill-authoring standard
 
 Every skill prompt (`SKILL.md`) is written **lean, deduplicated, skimmable**. The full standard — principles plus the machine-checkable lint rules `faff validate-adapters` enforces — lives in **[`docs/reference/skill-authoring.md`](docs/reference/skill-authoring.md)**. Read it before editing or adding a `SKILL.md`.

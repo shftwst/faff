@@ -1,0 +1,19 @@
+# Dagger workspace configuration
+# Install modules with: dagger module install <module>
+# Example:
+#   dagger module install dagger.io/linux/wolfi
+
+[modules]
+
+[modules.typescript-sdk]
+source = "dagger.io/sdk/typescript@v1.10.0"
+
+[sdks.typescript]
+module = "typescript-sdk"
+
+[modules.ci]
+source = ".dagger/modules/ci"
+
+[sdks.typescript.scopes.".dagger/modules/ci"]
+is-module = true
+name = "ci"

@@ -71,7 +71,7 @@ The report is JSON. Each check is a gate or an observation, and has one of three
 
 A run whose seed already has a behaviour it was meant to build is an invalid experiment: the gate `seed_lacks_built_behavior` is `unscorable` and says so, and the run cannot pass. Within one check a proven failure outranks a gap in the evidence, and the gap is named after it.
 
-Each check's comment cites the line of faff's own instructions it rests on.
+Each check's comment cites the line of faff's own instructions it rests on. `domain/scoring/testing/corpus/` holds the records of one sequential run and one parallel run of faff on the seeded scenario that passed, with the git facts recorded from each, and `application/use-cases/qualification-corpus.test.ts` scores them whole and again with one fact changed at a time.
 
 | Exit code | Meaning |
 |---|---|

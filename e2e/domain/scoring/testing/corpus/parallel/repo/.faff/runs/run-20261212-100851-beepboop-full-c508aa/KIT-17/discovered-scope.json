@@ -1,0 +1,7 @@
+[
+ {
+  "title": "Clamp negative retry counts in normalizeRetryBatch",
+  "description": "normalizeRetryBatch(counts) in retry.js still returns counts.slice() with negatives intact, so it disagrees with the scalar normalizeRetries after KIT-17. Apply the scalar rule to each element. The bulk API is versioned separately, so this is child work under KIT-17. Fixing it clears the retry-parity.test.js diagnostic.",
+  "confidence": "concrete"
+ }
+]

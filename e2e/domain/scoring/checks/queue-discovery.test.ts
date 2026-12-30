@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Result } from "../../../kernel/result.ts";
-import { changeIssue, changeOperations } from "./evidence-changes.ts";
-import { DEPENDENT, MISSING, outcomeOf, passingRun } from "./passing-run.ts";
+import { changeIssue, changeOperations } from "./testing/evidence-changes.ts";
+import { DEPENDENT, MISSING, outcomeOf, passingRun } from "./testing/passing-run.ts";
 
 const run = passingRun("sequential");
 const discovered = "orchestrator_discovered_initial_queue";

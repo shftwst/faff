@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
-import { changeEvents, changePullRequest, withoutEvents } from "./evidence-changes.ts";
-import { DEPENDENT, FIRST, INDEPENDENT, MISSING, event, outcomeOf, passingRun } from "./passing-run.ts";
+import { changeEvents, changePullRequest, withoutEvents } from "./testing/evidence-changes.ts";
+import { DEPENDENT, FIRST, INDEPENDENT, MISSING, event, outcomeOf, passingRun } from "./testing/passing-run.ts";
 
 const run = passingRun("sequential");
 const order = `same_run_prep_then_graft_${FIRST}`;

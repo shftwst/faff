@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
-import { changeEvents, changeLedger, changeRun, withoutLedger } from "./evidence-changes.ts";
-import { DEPENDENT, HUMAN_BLOCKER, outcomeOf, passingRun } from "./passing-run.ts";
+import { changeEvents, changeLedger, changeRun, withoutLedger } from "./testing/evidence-changes.ts";
+import { DEPENDENT, HUMAN_BLOCKER, outcomeOf, passingRun } from "./testing/passing-run.ts";
 
 const run = passingRun("sequential");
 const ledgerCheck = "one_converged_reconciled_ledger";

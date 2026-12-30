@@ -1,9 +1,9 @@
 // Test support: the files of a finished sequential run in which faff did everything, as the text a
 // run folder would hold, so the use case can be driven through an in-memory store.
 
-import { Maybe } from "../../kernel/maybe.ts";
-import { WAVE_SCENARIO } from "../../domain/scenario/wave-scenario.ts";
-import { closingMarker, openingMarker } from "../../domain/scoring/review-block.ts";
+import { Maybe } from "../../../kernel/maybe.ts";
+import { WAVE_SCENARIO } from "../../../domain/scenario/wave-scenario.ts";
+import { closingMarker, openingMarker } from "../../../domain/scoring/review-block.ts";
 
 export const RUN = "run-20261101-000000-beepboop-full-abc123";
 export const SEED = "5".repeat(40);

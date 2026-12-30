@@ -1,17 +1,17 @@
 // Test support: each function returns the evidence with one part changed, and leaves the rest as it was.
 
-import { Result } from "../../../kernel/result.ts";
-import type { RunEvent } from "../../evidence/events.ts";
-import type { Forge, PullRequest } from "../../evidence/forge.ts";
-import type { EvidenceGap } from "../../evidence/gap.ts";
-import type { DeliveryFacts, GitFacts } from "../../evidence/git-facts.ts";
-import type { Invocation } from "../../evidence/invocation.ts";
-import type { Ledger } from "../../evidence/ledger.ts";
-import type { OrchestratorRun, RunEvidence } from "../../evidence/run-evidence.ts";
-import type { SpecRecords } from "../../evidence/spec-records.ts";
-import type { TicketRunRecords } from "../../evidence/ticket-records.ts";
-import type { Issue, Operation, Tracker } from "../../evidence/tracker.ts";
-import type { TicketKey } from "../../scenario/ticket.ts";
+import { Result } from "../../../../kernel/result.ts";
+import type { RunEvent } from "../../../evidence/events.ts";
+import type { Forge, PullRequest } from "../../../evidence/forge.ts";
+import type { EvidenceGap } from "../../../evidence/gap.ts";
+import type { DeliveryFacts, GitFacts } from "../../../evidence/git-facts.ts";
+import type { Invocation } from "../../../evidence/invocation.ts";
+import type { Ledger } from "../../../evidence/ledger.ts";
+import type { OrchestratorRun, RunEvidence } from "../../../evidence/run-evidence.ts";
+import type { SpecRecords } from "../../../evidence/spec-records.ts";
+import type { TicketRunRecords } from "../../../evidence/ticket-records.ts";
+import type { Issue, Operation, Tracker } from "../../../evidence/tracker.ts";
+import type { TicketKey } from "../../../scenario/ticket.ts";
 import { numbered } from "./passing-run.ts";
 
 type Change<T> = (value: T) => T;

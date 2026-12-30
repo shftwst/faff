@@ -10,7 +10,7 @@ import { WAVE_SCENARIO } from "../../../domain/scenario/wave-scenario.ts";
 import { Result } from "../../../kernel/result.ts";
 import { NodeBehaviourProbe } from "./node-behaviour-probe.ts";
 import { NodeProcessRunner } from "./node-process-runner.ts";
-import { scratchRepository } from "./scratch-repository.ts";
+import { scratchRepository } from "./testing/scratch-repository.ts";
 
 const runFolder = mkdtempSync(path.join(tmpdir(), "faff-e2e-probe-test-"));
 test.after(() => rmSync(runFolder, { recursive: true, force: true }));

@@ -1,25 +1,25 @@
 // Test support: the evidence of a run in which faff did everything the scenario expects, built as
 // values with no disk and no process, and small functions that change one part of it.
 
-import { Maybe } from "../../../kernel/maybe.ts";
-import { Result } from "../../../kernel/result.ts";
-import type { RunEvent } from "../../evidence/events.ts";
-import type { Forge, PullRequest } from "../../evidence/forge.ts";
-import type { Evidence, EvidenceGap } from "../../evidence/gap.ts";
-import type { GitFacts } from "../../evidence/git-facts.ts";
-import type { Instant } from "../../evidence/instant.ts";
-import type { Invocation } from "../../evidence/invocation.ts";
-import type { Ledger } from "../../evidence/ledger.ts";
-import type { OrchestratorRun, RunEvidence } from "../../evidence/run-evidence.ts";
-import type { SpecRecords } from "../../evidence/spec-records.ts";
-import type { Comment, Issue, ObservedIssue, Operation, OperationArguments, Tracker } from "../../evidence/tracker.ts";
-import type { Mode } from "../../scenario/mode.ts";
-import { builtTickets } from "../../scenario/scenario.ts";
-import type { TicketKey } from "../../scenario/ticket.ts";
-import { WAVE_SCENARIO } from "../../scenario/wave-scenario.ts";
-import { describeOutcome, unscorable } from "../check.ts";
-import { closingMarker, openingMarker } from "../review-block.ts";
-import { installedRunChecks } from "./installed-run-checks.ts";
+import { Maybe } from "../../../../kernel/maybe.ts";
+import { Result } from "../../../../kernel/result.ts";
+import type { RunEvent } from "../../../evidence/events.ts";
+import type { Forge, PullRequest } from "../../../evidence/forge.ts";
+import type { Evidence, EvidenceGap } from "../../../evidence/gap.ts";
+import type { GitFacts } from "../../../evidence/git-facts.ts";
+import type { Instant } from "../../../evidence/instant.ts";
+import type { Invocation } from "../../../evidence/invocation.ts";
+import type { Ledger } from "../../../evidence/ledger.ts";
+import type { OrchestratorRun, RunEvidence } from "../../../evidence/run-evidence.ts";
+import type { SpecRecords } from "../../../evidence/spec-records.ts";
+import type { Comment, Issue, ObservedIssue, Operation, OperationArguments, Tracker } from "../../../evidence/tracker.ts";
+import type { Mode } from "../../../scenario/mode.ts";
+import { builtTickets } from "../../../scenario/scenario.ts";
+import type { TicketKey } from "../../../scenario/ticket.ts";
+import { WAVE_SCENARIO } from "../../../scenario/wave-scenario.ts";
+import { describeOutcome, unscorable } from "../../check.ts";
+import { closingMarker, openingMarker } from "../../review-block.ts";
+import { installedRunChecks } from "../installed-run-checks.ts";
 
 export const RUN_NAME = "run-20261101-beepboop-full-test";
 export const { first: FIRST, dependent: DEPENDENT, blocked: BLOCKED, humanBlocker: HUMAN_BLOCKER, followUp: FOLLOW_UP } = WAVE_SCENARIO.tickets;

@@ -10,6 +10,7 @@ import type { BehaviourObservation } from "../../../domain/evidence/git-facts.ts
 import type { Behaviour } from "../../../domain/scenario/scenario.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 import { pathOf } from "./run-file-path.ts";
 
 const TIMEOUT_MS = 20_000;
@@ -55,7 +56,7 @@ export class NodeBehaviourProbe implements BehaviourProbe {
   async observe(repository: RunFile, revision: string, behaviour: Behaviour): Promise<Result<BehaviourObservation, ProbeError>> {
     const workspace = await Result.attemptAsync(() => mkdtemp(path.join(tmpdir(), "faff-e2e-probe-")));
     return workspace
-      .mapErr((thrown): ProbeError => ({ kind: "workspace-failed", detail: thrown instanceof Error ? thrown.message : String(thrown) }))
+      .mapErr((thrown): ProbeError => ({ kind: "workspace-failed", detail: messageOf(thrown) }))
       .andThenAsync(async (folder) => {
         const observed = await this.#observeIn(folder, pathOf(repository), revision, behaviour);
         await Result.attemptAsync(() => rm(folder, { recursive: true, force: true }));

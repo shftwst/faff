@@ -10,7 +10,7 @@ import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import { pathOf } from "./run-file-path.ts";
 import { writeScript } from "./shell-script.ts";
-import { messageOf } from "./system-error.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 
 const TIMEOUT_MS = 30_000;
 

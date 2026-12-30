@@ -2,9 +2,9 @@
 
 import type { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { type JsonFields, parseDocument } from "./json.ts";
-import type { ParseError } from "./parse-error.ts";
-import { aBoolean, aCount, aText, aTextList, anInteger } from "./shapes.ts";
+import { type JsonFields, parseDocument } from "../json/parse.ts";
+import type { ParseError } from "../json/parse-error.ts";
+import { aBoolean, aCount, aText, aTextList, anInteger } from "../json/shapes.ts";
 
 /** Counts of the Stop hook events seen in the agent's session. Hook output is not kept. */
 export interface StopHookCounts {

@@ -1,11 +1,11 @@
 // The use case driven through in-memory adapters: no disk, no git, no node.
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { MemoryGitRepository, type MemoryRepository, UnavailableGitRepository } from "../../adapters/outbound/memory/memory-git-repository.ts";
 import { type MemoryFiles, MemoryRunStore } from "../../adapters/outbound/memory/memory-run-store.ts";
 import { type ProbeScript, ScriptedBehaviourProbe } from "../../adapters/outbound/memory/scripted-behaviour-probe.ts";
+import { NodeHashes } from "../../adapters/outbound/node/node-hashes.ts";
 import { WAVE_SCENARIO } from "../../domain/scenario/wave-scenario.ts";
 import { type CheckResult, describeOutcome } from "../../domain/scoring/check.ts";
 import { Result } from "../../kernel/result.ts";
@@ -17,7 +17,7 @@ import { MAIN, RUN, SEED, headOf, mergeOf, storedRun } from "./testing/stored-ru
 const FOLDER = "/runs/one";
 const BUILT = ["KIT-17", "KIT-18", "KIT-21"];
 const RUN_FOLDER = `repo/.faff/runs/${RUN}`;
-const FILES = storedRun((text) => createHash("sha256").update(text, "utf8").digest("hex"));
+const FILES = storedRun((text) => new NodeHashes().sha256Hex(text));
 
 const REPOSITORY: MemoryRepository = {
   refs: new Map([["refs/heads/main", MAIN]]),
@@ -43,6 +43,7 @@ const scoreWith = async (setup: Setup = {}, runFolder: string = FOLDER) =>
     store: new MemoryRunStore(FOLDER, setup.files ?? FILES),
     git: setup.git ?? new MemoryGitRepository(REPOSITORY),
     probe: new ScriptedBehaviourProbe(setup.probe ?? EVERYTHING_LANDED),
+    digest: new NodeHashes(),
   }).execute({ mode: "sequential", runFolder });
 
 const scored = async (setup: Setup = {}): Promise<ScoredRun> => {

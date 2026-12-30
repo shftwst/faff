@@ -43,3 +43,8 @@ test("a program ended by a signal is killed, with the signal's name", async () =
   const ran = await runner.run(node("process.kill(process.pid, 'SIGTERM'); setInterval(() => {}, 1000)"));
   assert.deepEqual(ran.match({ ok: () => ({}), err: (error) => error }), { kind: "killed", program: process.execPath, signal: "SIGTERM" });
 });
+
+test("a command Node refuses to start, such as one with a NUL in an argument, is could-not-start and not an exception", async () => {
+  const ran = await runner.run(node("", { args: ["-e", "0", "an argument with a \0 in it"] }));
+  assert.deepEqual(ran.match({ ok: () => "started", err: (error) => error.kind }), "could-not-start");
+});

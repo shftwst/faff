@@ -1,59 +1,27 @@
-// The composition root of the harness's own commands: builds the adapters, hands them to the use
-// cases, and dispatches the command.
-//   node e2e/run.ts score {sequential,parallel} <run folder>
-//   node e2e/run.ts fixture {sequential,parallel} <run folder> --faff <faff program> --review-host <url> --review-model <model> --judge-model <model>
-// The two fakes are programs of their own, fake-tracker.ts and fake-gh.ts, because faff starts them.
+// The harness's own commands as one program: dispatches by the command's name, and prints the usage
+// of every command when the name is not one of them. Each command is composed in its own
+// compose-<command>.ts beside this file. The two fakes and the chat adapter are programs of their
+// own (fake-tracker.ts, fake-gh.ts, chat-adapter.ts), because faff and the study start them.
 
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { FIXTURE_USAGE, FixtureCommand } from "./adapters/inbound/cli/fixture-command.ts";
-import { type CommandOutput, EXIT_CODES, SCORE_USAGE, ScoreCommand } from "./adapters/inbound/cli/score-command.ts";
-import { FORGE_STATE_FILE } from "./adapters/outbound/node/forge-state-file.ts";
-import { NodeBehaviourProbe } from "./adapters/outbound/node/node-behaviour-probe.ts";
-import { NodeFixtureFolder } from "./adapters/outbound/node/node-fixture-folder.ts";
-import { NodeGitRepository } from "./adapters/outbound/node/node-git-repository.ts";
-import { NodeProcessRunner } from "./adapters/outbound/node/node-process-runner.ts";
-import { NodeRepositorySeeder } from "./adapters/outbound/node/node-repository-seeder.ts";
-import { NodeRunStore } from "./adapters/outbound/node/node-run-store.ts";
-import { NodeStateStore } from "./adapters/outbound/node/node-state-store.ts";
-import { SystemClock } from "./adapters/outbound/node/system-clock.ts";
-import { TRACKER_STATE_FILE } from "./adapters/outbound/node/tracker-state-file.ts";
-import { BuildWaveFixture } from "./application/use-cases/build-wave-fixture.ts";
-import { ScoreInstalledRun } from "./application/use-cases/score-installed-run.ts";
-import { WAVE_SCENARIO } from "./domain/scenario/wave-scenario.ts";
+import { type CommandOutput, finishWith } from "./adapters/inbound/cli/command.ts";
+import { EXIT_CODES } from "./adapters/inbound/cli/score-command.ts";
+import { ANALYSE } from "./compose-analyse.ts";
+import { DECISION_MODELS } from "./compose-decision-models.ts";
+import { FIXTURE } from "./compose-fixture.ts";
+import { INSTALLED_RUN } from "./compose-installed-run.ts";
+import { SCORE } from "./compose-score.ts";
+import { WORKFLOW_SUITE } from "./compose-workflow-suite.ts";
+import { Maybe } from "./kernel/maybe.ts";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const processes = new NodeProcessRunner();
+const COMMANDS = [SCORE, FIXTURE, INSTALLED_RUN, ANALYSE, WORKFLOW_SUITE, DECISION_MODELS];
 
-const scoreCommand = new ScoreCommand(
-  new ScoreInstalledRun({
-    scenario: WAVE_SCENARIO,
-    store: new NodeRunStore(),
-    git: new NodeGitRepository(processes),
-    probe: new NodeBehaviourProbe(processes),
+const USAGE = COMMANDS.map((command) => command.usage).join("\n");
+
+const [name = "", ...rest] = process.argv.slice(2);
+
+finishWith(
+  await Maybe.fromNullable(COMMANDS.find((command) => command.name === name)).match({
+    some: (command) => command.compose().run(rest),
+    nothing: async (): Promise<CommandOutput> => ({ exitCode: EXIT_CODES.usage, stdout: "", stderr: USAGE }),
   }),
 );
-
-const fixtureCommand = new FixtureCommand(
-  new BuildWaveFixture({
-    scenario: WAVE_SCENARIO,
-    folder: new NodeFixtureFolder(),
-    seeder: new NodeRepositorySeeder(processes),
-    trackerStore: new NodeStateStore(TRACKER_STATE_FILE),
-    forgeStore: new NodeStateStore(FORGE_STATE_FILE),
-    clock: new SystemClock(),
-  }),
-  { node: process.execPath, tracker: path.join(HERE, "fake-tracker.ts"), forge: path.join(HERE, "fake-gh.ts") },
-);
-
-const dispatch = async (args: readonly string[]): Promise<CommandOutput> => {
-  const [command = "", ...rest] = args;
-  if (command === "score") return scoreCommand.run(rest);
-  if (command === "fixture") return fixtureCommand.run(rest);
-  return { exitCode: EXIT_CODES.usage, stdout: "", stderr: SCORE_USAGE + FIXTURE_USAGE };
-};
-
-const output = await dispatch(process.argv.slice(2));
-process.stdout.write(output.stdout);
-process.stderr.write(output.stderr);
-process.exitCode = output.exitCode;

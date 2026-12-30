@@ -6,7 +6,7 @@ import { type ForgeOutput, comparisonStatus } from "../../../domain/forge/output
 import { isOpen } from "../../../domain/forge/pull-request.ts";
 import { checkRunDocument, mergeResultDocument, pullRequestDocument } from "../../../domain/forge/record-documents.ts";
 import { MAIN_BRANCH, OWNER, REPOSITORY_NAME, REPOSITORY_URL, SLUG, VIEWER } from "../../../domain/forge/repository.ts";
-import type { Document, DocumentValue } from "../../../domain/wire/document.ts";
+import type { Document, DocumentValue } from "../../../domain/json/document.ts";
 import { unreachable } from "../../../kernel/defect.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 

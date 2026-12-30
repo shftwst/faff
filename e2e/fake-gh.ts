@@ -2,10 +2,11 @@
 //   QUAL_ARM=<run folder> node e2e/fake-gh.ts pr view 1 --json state
 // This file is its composition root: it builds the adapters and hands them to the use case.
 
-import type { CommandOutput } from "./adapters/inbound/cli/score-command.ts";
+import { type CommandOutput, finishWith } from "./adapters/inbound/cli/command.ts";
 import { GH_EXIT_CODES, GhCommand } from "./adapters/inbound/gh/gh-command.ts";
 import { runFolderFrom } from "./adapters/inbound/gh/run-folder.ts";
 import { FORGE_STATE_FILE } from "./adapters/outbound/node/forge-state-file.ts";
+import { hostEnvironment } from "./adapters/outbound/node/host-environment.ts";
 import { NodeCallerWorkspace } from "./adapters/outbound/node/node-caller-workspace.ts";
 import { NodeCommitTester } from "./adapters/outbound/node/node-commit-tester.ts";
 import { NodeOriginRepository } from "./adapters/outbound/node/node-origin-repository.ts";
@@ -27,10 +28,9 @@ const answer = (runFolder: string, args: readonly string[]): Promise<CommandOutp
   return new GhCommand(forge, processes).run(args);
 };
 
-const output = await runFolderFrom(process.env).match({
-  ok: (runFolder) => answer(runFolder, process.argv.slice(2)),
-  err: async (usage): Promise<CommandOutput> => ({ exitCode: GH_EXIT_CODES.usage, stdout: "", stderr: usage }),
-});
-process.stdout.write(output.stdout);
-process.stderr.write(output.stderr);
-process.exitCode = output.exitCode;
+finishWith(
+  await runFolderFrom(hostEnvironment()).match({
+    ok: (runFolder) => answer(runFolder, process.argv.slice(2)),
+    err: async (usage): Promise<CommandOutput> => ({ exitCode: GH_EXIT_CODES.usage, stdout: "", stderr: usage }),
+  }),
+);

@@ -4,12 +4,13 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { FixtureFolder, FolderError } from "../../../application/ports/outbound/fixture-folder.ts";
 import type { RunFile } from "../../../application/ports/outbound/run-store.ts";
-import type { Document } from "../../../domain/wire/document.ts";
+import type { Document } from "../../../domain/json/document.ts";
 import { Result } from "../../../kernel/result.ts";
-import { jsonText } from "./json-text.ts";
+import { jsonFile } from "../../../domain/json/json-text.ts";
 import { pathOf } from "./run-file-path.ts";
 import { shellQuoted, writeScript } from "./shell-script.ts";
-import { codeOf, messageOf } from "./system-error.ts";
+import { codeOf } from "./system-error.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 
 const folderError = (file: RunFile, thrown: unknown): FolderError =>
   codeOf(thrown) === "EEXIST" ? { kind: "already-exists", path: file.path } : { kind: "unwritable", path: file.path, detail: messageOf(thrown) };
@@ -32,7 +33,7 @@ export class NodeFixtureFolder implements FixtureFolder {
   }
 
   async writeJson(file: RunFile, document: Document): Promise<Result<RunFile, FolderError>> {
-    const written = await Result.attemptAsync(() => writeFile(pathOf(file), jsonText(document), { flag: "wx" }));
+    const written = await Result.attemptAsync(() => writeFile(pathOf(file), jsonFile(document), { flag: "wx" }));
     return written.map(() => file).mapErr((thrown) => folderError(file, thrown));
   }
 

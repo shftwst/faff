@@ -57,7 +57,7 @@ test("a jq filter that fails gives jq's exit code and message, and jq that canno
   assert.notEqual(broken.exitCode, 0);
   assert.match(broken.stderr, /jq: error/);
   const noJq: ProcessRunner = { run: async () => Result.err({ kind: "program-not-found", program: "jq" }) };
-  assert.deepEqual(await new GhCommand(answering({ kind: "viewer" }), noJq).run(["api", "user", "--jq", ".login"]), { exitCode: 1, stdout: "", stderr: "the --jq filter could not be applied: jq program-not-found\n" });
+  assert.deepEqual(await new GhCommand(answering({ kind: "viewer" }), noJq).run(["api", "user", "--jq", ".login"]), { exitCode: 1, stdout: "", stderr: "the --jq filter could not be applied: jq is not installed\n" });
 });
 
 test("the answers that are not pull requests print as the REST API or the command would", async () => {
@@ -111,7 +111,7 @@ test("a file that is not found prints the 404 status line when headers are asked
 });
 
 test("the run folder comes from the environment, and its absence is a usage error", () => {
-  assert.equal(runFolderFrom({ QUAL_ARM: "/runs/one" }).unwrapOr(() => ""), "/runs/one");
-  assert.equal(runFolderFrom({}).match({ ok: () => "", err: (usage) => usage }), RUN_FOLDER_USAGE);
-  assert.equal(runFolderFrom({ QUAL_ARM: "" }).isErr(), true);
+  assert.equal(runFolderFrom(new Map([["QUAL_ARM", "/runs/one"]])).unwrapOr(() => ""), "/runs/one");
+  assert.equal(runFolderFrom(new Map()).match({ ok: () => "", err: (usage) => usage }), RUN_FOLDER_USAGE);
+  assert.equal(runFolderFrom(new Map([["QUAL_ARM", ""]])).isErr(), true);
 });

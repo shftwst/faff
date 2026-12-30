@@ -11,7 +11,7 @@ import type { CheckConclusion } from "../../../domain/forge/check-run.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import { pathOf } from "./run-file-path.ts";
-import { messageOf } from "./system-error.ts";
+import { messageOf } from "../../../kernel/thrown.ts";
 
 const GIT_TIMEOUT_MS = 30_000;
 const TESTS_TIMEOUT_MS = 60_000;

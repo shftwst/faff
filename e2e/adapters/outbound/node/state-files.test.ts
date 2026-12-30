@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseForge } from "../../../domain/evidence/forge.ts";
 import { parseInstant } from "../../../domain/evidence/instant.ts";
-import { describeParseError } from "../../../domain/evidence/parse-error.ts";
+import { describeParseError } from "../../../domain/json/parse-error.ts";
 import { parseTracker } from "../../../domain/evidence/tracker.ts";
 import type { ForgeState } from "../../../domain/forge/state.ts";
 import { AT, SEED, check, commit, forgeWith, pullRequest } from "../../../domain/forge/testing/forge-states.ts";

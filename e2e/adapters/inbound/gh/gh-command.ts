@@ -1,11 +1,11 @@
 // The fake forge as the `gh` command line: arguments in, and out comes what gh would print and exit with.
 
 import { type AnswerForgeCommand, type ForgeCommandError, describeForgeCommandError } from "../../../application/ports/inbound/answer-forge-command.ts";
-import type { ProcessRunner } from "../../../application/ports/outbound/process.ts";
+import { type ProcessRunner, describeProcessError } from "../../../application/ports/outbound/process.ts";
 import type { ForgeOutput } from "../../../domain/forge/output.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
-import type { CommandOutput } from "../cli/score-command.ts";
-import { pythonJson } from "../json/python-json.ts";
+import type { CommandOutput } from "../cli/command.ts";
+import { WIRE, jsonText } from "../../../domain/json/json-text.ts";
 import { type Printed, printedFor } from "./output-document.ts";
 import { type Presentation, presentationOf } from "./presentation.ts";
 import { selectFields } from "./select-fields.ts";
@@ -55,8 +55,8 @@ export class GhCommand {
   }
 
   #json(printed: Printed, presentation: Presentation): string {
-    if (printed.kind === "text") return pythonJson(printed.text);
-    return pythonJson(presentation.jsonFields.map((fields) => selectFields(printed.document, fields)).unwrapOr(printed.document));
+    if (printed.kind === "text") return jsonText(printed.text, WIRE);
+    return jsonText(presentation.jsonFields.map((fields) => selectFields(printed.document, fields)).unwrapOr(printed.document), WIRE);
   }
 
   /** `--jq` is answered by the jq on this machine, which prints strings raw as gh does. */
@@ -64,7 +64,7 @@ export class GhCommand {
     const ran = await this.#processes.run({ program: "jq", args: ["-r", filter], cwd: Maybe.nothing(), env: Maybe.nothing(), stdin: Maybe.some(json), timeoutMs: JQ_TIMEOUT_MS });
     return ran.match({
       ok: (exit) => ({ exitCode: exit.code, stdout: exit.stdout, stderr: exit.stderr }),
-      err: (error) => ({ exitCode: GH_EXIT_CODES.refused, stdout: "", stderr: `the --jq filter could not be applied: jq ${error.kind}\n` }),
+      err: (error) => ({ exitCode: GH_EXIT_CODES.refused, stdout: "", stderr: `the --jq filter could not be applied: ${describeProcessError(error)}\n` }),
     });
   }
 }

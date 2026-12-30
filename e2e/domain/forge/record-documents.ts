@@ -1,7 +1,7 @@
 // How each of the forge's records is written, in the state file and in what a command prints alike.
 // The field names and their order are the Python forge's, which took them from the real command.
 
-import type { Document } from "../wire/document.ts";
+import type { Document } from "../json/document.ts";
 import { CHECK_NAME, type CheckRun } from "./check-run.ts";
 import { type PullRequestRecord, mergeStateOf, stateOf } from "./pull-request.ts";
 import { VIEWER } from "./repository.ts";

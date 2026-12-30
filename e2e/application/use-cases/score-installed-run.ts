@@ -16,6 +16,7 @@ import type { ScoreRun, ScoreRunError, ScoreRunRequest, ScoredRun } from "../por
 import type { BehaviourProbe } from "../ports/outbound/behaviour-probe.ts";
 import type { GitRepository } from "../ports/outbound/git-repository.ts";
 import type { RunStore, StoreError } from "../ports/outbound/run-store.ts";
+import type { TextDigest } from "../ports/outbound/text-digest.ts";
 import { GitFactsGatherer } from "./git-facts-gatherer.ts";
 import { RunLayout } from "./run-layout.ts";
 import { RunRecordsReader } from "./run-records-reader.ts";
@@ -25,6 +26,7 @@ export interface ScoreInstalledRunDependencies {
   readonly store: RunStore;
   readonly git: GitRepository;
   readonly probe: BehaviourProbe;
+  readonly digest: TextDigest;
 }
 
 const requestError = (runFolder: string, error: StoreError): ScoreRunError =>
@@ -35,12 +37,14 @@ export class ScoreInstalledRun implements ScoreRun {
   readonly #store: RunStore;
   readonly #records: RunRecordsReader;
   readonly #gitFacts: GitFactsGatherer;
+  readonly #digest: TextDigest;
 
   constructor(dependencies: ScoreInstalledRunDependencies) {
     this.#scenario = dependencies.scenario;
     this.#store = dependencies.store;
     this.#records = new RunRecordsReader(dependencies.store);
     this.#gitFacts = new GitFactsGatherer(dependencies.git, dependencies.probe);
+    this.#digest = dependencies.digest;
     Object.freeze(this);
   }
 
@@ -66,7 +70,7 @@ export class ScoreInstalledRun implements ScoreRun {
       this.#records.required(layout.tracker(), parseTracker),
       this.#records.required(layout.forge(), parseForge),
       this.#records.orchestratorRun(layout, scenario, built),
-      this.#records.specRecords(layout, built),
+      this.#records.specRecords(layout, built, this.#digest),
     ]);
     const deliveries = soleDeliveries(forge, run, built);
     const git = await this.#gitFacts.gather({ repository: layout.origin(), scenario, built, identity, deliveries });

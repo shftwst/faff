@@ -1,6 +1,6 @@
 // How a state is held in its file: read with the domain's parser, written as JSON text.
 
-import type { ParseError } from "../../../domain/evidence/parse-error.ts";
+import type { ParseError } from "../../../domain/json/parse-error.ts";
 import type { Result } from "../../../kernel/result.ts";
 
 export interface StateFileFormat<State> {

@@ -2,9 +2,9 @@
 
 import type { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { parseDocument } from "./json.ts";
-import type { ParseError } from "./parse-error.ts";
-import { aText } from "./shapes.ts";
+import { parseDocument } from "../json/parse.ts";
+import type { ParseError } from "../json/parse-error.ts";
+import { aText } from "../json/shapes.ts";
 
 export interface Identity {
   readonly seed: Maybe<string>;

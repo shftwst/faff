@@ -3,9 +3,9 @@
 
 import type { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { parseDocument } from "./json.ts";
-import type { ParseError } from "./parse-error.ts";
-import { aBoolean, aText } from "./shapes.ts";
+import { parseDocument } from "../json/parse.ts";
+import type { ParseError } from "../json/parse-error.ts";
+import { aBoolean, aText } from "../json/shapes.ts";
 
 /** .faff/prep/<ticket>.json */
 export interface PrepMarker {
@@ -22,6 +22,12 @@ export interface CapturedSpec {
   readonly sha256: string;
   readonly text: Maybe<string>;
 }
+
+/** Text exactly as the bytes spell it: a byte order mark is kept, and bytes that are not UTF-8 give an error. */
+const decodeStrictly = (bytes: Uint8Array): Result<string, unknown> => Result.attempt(() => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes));
+
+/** Describes the bytes of a captured spec, given their SHA-256. */
+export const capturedSpecOf = (bytes: Uint8Array, sha256: string): CapturedSpec => ({ byteLength: bytes.byteLength, sha256, text: decodeStrictly(bytes).toMaybe() });
 
 export interface SpecRecords {
   readonly prepMarker: Maybe<PrepMarker>;

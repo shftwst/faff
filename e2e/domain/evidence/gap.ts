@@ -2,7 +2,7 @@
 
 import { unreachable } from "../../kernel/defect.ts";
 import type { Result } from "../../kernel/result.ts";
-import { type ParseError, describeParseError } from "./parse-error.ts";
+import { type ParseError, describeParseError } from "../json/parse-error.ts";
 
 export type EvidenceGap =
   | ParseError

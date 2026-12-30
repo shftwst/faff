@@ -2,9 +2,9 @@
 
 import type { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { JsonFields, parseJson } from "./json.ts";
-import type { ParseError } from "./parse-error.ts";
-import { aList, aText } from "./shapes.ts";
+import { JsonFields, parseJson } from "../json/parse.ts";
+import type { ParseError } from "../json/parse-error.ts";
+import { aList, aText } from "../json/shapes.ts";
 
 export interface ScopeEntry {
   readonly title: string;

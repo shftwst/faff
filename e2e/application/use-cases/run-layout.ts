@@ -37,6 +37,30 @@ export class RunLayout {
     return this.#file("forge.json");
   }
 
+  /** The driver's record of what the agent's session did. */
+  session(): RunFile {
+    return this.#file("session.json");
+  }
+
+  /** The response timeline: one line for each response seen while the session ran. */
+  responses(): RunFile {
+    return this.#file("responses.jsonl");
+  }
+
+  /** The driver's own scoring of its run: every check, and the gates alone. */
+  score(): RunFile {
+    return this.#file("score.json");
+  }
+
+  workflow(): RunFile {
+    return this.#file("workflow.json");
+  }
+
+  /** The git folder of the working copy. */
+  repositoryGitFolder(): RunFile {
+    return this.#file("repo/.git");
+  }
+
   /** The bare repository the fixture's pull requests were merged into. */
   origin(): RunFile {
     return this.#file("origin.git");

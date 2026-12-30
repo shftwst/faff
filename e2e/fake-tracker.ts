@@ -6,7 +6,7 @@ import { serveLines } from "./adapters/inbound/mcp/serve-lines.ts";
 import { stateFileFrom } from "./adapters/inbound/mcp/tracker-arguments.ts";
 import { TrackerServer } from "./adapters/inbound/mcp/tracker-server.ts";
 import { NodeStateStore } from "./adapters/outbound/node/node-state-store.ts";
-import { NodeTextDigest } from "./adapters/outbound/node/node-text-digest.ts";
+import { NodeHashes } from "./adapters/outbound/node/node-hashes.ts";
 import { RandomIdSource } from "./adapters/outbound/node/random-id-source.ts";
 import { SystemClock } from "./adapters/outbound/node/system-clock.ts";
 import { TRACKER_STATE_FILE } from "./adapters/outbound/node/tracker-state-file.ts";
@@ -23,7 +23,11 @@ if (stateFile.isErr()) {
     stateFile: stateFile.value,
     clock: new SystemClock(),
     ids: new RandomIdSource(),
-    digest: new NodeTextDigest(),
+    digest: new NodeHashes(),
   });
-  await serveLines(new TrackerServer(tracker), process.stdin, process.stdout);
+  const served = await serveLines(new TrackerServer(tracker), process.stdin, process.stdout);
+  if (served.isErr()) {
+    process.stderr.write(`fake-tracker: a stream gave out: ${served.error}\n`);
+    process.exitCode = 1;
+  }
 }

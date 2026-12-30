@@ -3,9 +3,9 @@
 
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { type JsonFields, parseDocument } from "../evidence/json.ts";
-import type { ParseError } from "../evidence/parse-error.ts";
-import { type Shape, aBoolean, aList, aText, aTextList, anInteger, anObject } from "../evidence/shapes.ts";
+import { type JsonFields, parseDocument } from "../json/parse.ts";
+import type { ParseError } from "../json/parse-error.ts";
+import { type Shape, aBoolean, aList, aText, aTextList, anInteger, anObject } from "../json/shapes.ts";
 import type { CheckConclusion, CheckRun } from "./check-run.ts";
 import type { Merge, PullRequestRecord, PullRequestState } from "./pull-request.ts";
 import type { CallOutcome, CallRecord, ForgeState, MergeResult } from "./state.ts";

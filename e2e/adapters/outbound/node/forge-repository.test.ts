@@ -47,7 +47,7 @@ const noTests = git("rev-parse", "HEAD");
 
 const origin: RunFile = { runFolder, path: "origin.git" };
 const processes = new NodeProcessRunner();
-const repository = new NodeOriginRepository(processes);
+const repository = new NodeOriginRepository(processes, { name: "Forge", email: "forge@example.invalid" });
 const valueOf = <T>(result: Result<T, unknown>): T => result.unwrapOr((error) => assert.fail(JSON.stringify(error)));
 const failure = <T>(result: Result<T, { readonly kind: string }>): string => result.match({ ok: () => "answered", err: (error) => error.kind });
 const inOrigin = (...args: readonly string[]): string => execFileSync("git", ["--git-dir", ORIGIN_PATH, ...args], { env: GIT_ENV, encoding: "utf8" }).trim();

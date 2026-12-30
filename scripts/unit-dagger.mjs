@@ -3,7 +3,7 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { text } from "node:stream/consumers";
@@ -265,7 +265,9 @@ async function main() {
     else console.log(result.mode + ": " + result.reason);
     if (args.includes("--list")) return 0;
     if (result.mode === "none") return 1;
-    const status = await runTests(engine, result.files ?? [], args.includes("--fresh"));
+    const status = !engine && result.mode === "focused"
+      ? runAffectedHost(result.files)
+      : await runTests(engine, result.files ?? [], args.includes("--fresh"));
     if (!status && JSON.stringify([...changedFiles(commit)]) !== JSON.stringify([...changes])) {
       throw new Error("STALE. Changed file set moved. Repeat --affected.");
     }
@@ -278,7 +280,24 @@ async function main() {
 function runTests(engine, files, fresh) {
   if (engine) return runDagger(engine, files, fresh);
   if (!files.length) return runHost(false);
-  return spawnSync(process.execPath, ["--import", "./test/hermetic-env.mjs", "--test", ...files], { stdio: "inherit" }).status ?? 1;
+  return hostFiles(files, process.env);
+}
+
+function hostFiles(files, env) {
+  return spawnSync(process.execPath, ["--import", "./test/hermetic-env.mjs", "--test", ...files], { env, stdio: "inherit" }).status ?? 1;
+}
+
+// Fixtures create Git tags and worktrees. Keep personal signing rules and ~/.faff out of them.
+function runAffectedHost(files) {
+  const home = mkdtempSync(join(tmpdir(), "faff-affected-"));
+  try {
+    return hostFiles(files, {
+      HOME: home, PATH: process.env.PATH, TMPDIR: tmpdir(), TZ: "UTC",
+      GIT_TERMINAL_PROMPT: "0", FAFF_REQUIRE_DOCKER: process.env.FAFF_REQUIRE_DOCKER,
+    });
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 }
 
 try {

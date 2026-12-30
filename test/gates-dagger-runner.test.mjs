@@ -287,6 +287,40 @@ test("a learned base includes CLI reads on either runtime and never narrows a no
   assert.equal(f.run("--affected").status, 13);
 });
 
+test("affected host tests use a disposable home without personal Git settings or tokens", posix, t => {
+  const f = fixture(t);
+  git(f.dir, "commit", "--allow-empty", "-qam", "executable runner");
+  f.options.GIT_CONFIG_GLOBAL = join(f.dir, ".git", "personal-config");
+  writeFileSync(f.options.GIT_CONFIG_GLOBAL, "[tag]\n  gpgSign = true\n");
+  const record = join(f.dir, ".git", "affected-home");
+  const check = `
+    import assert from "node:assert/strict";
+    import { spawnSync } from "node:child_process";
+    import { writeFileSync } from "node:fs";
+    import { homedir } from "node:os";
+    import { join } from "node:path";
+    import { test } from "node:test";
+    test("fixture", () => {
+      writeFileSync(".git/affected-home", homedir());
+      writeFileSync(join(homedir(), "fixture"), "temporary");
+      assert.equal(spawnSync("git", ["config", "--global", "--get", "tag.gpgSign"]).status, 1);
+      assert.equal(process.env.GH_TOKEN, undefined);
+      assert.equal(process.env.DAGGER_SESSION_TOKEN, undefined);
+    });
+  `;
+  for (const fail of [false, true]) {
+    writeFileSync(join(f.dir, "test/local.test.mjs"), check + (fail ? 'test("failure", () => assert.fail("deliberate"))' : ""));
+    const result = f.run("--affected", "--base=HEAD");
+    assert.match(result.stdout, /Focused tests only/);
+    assert.equal(result.status, fail ? 1 : 0, result.stdout + result.stderr);
+    if (fail) assert.match(result.stdout, /deliberate/);
+    const home = readFileSync(record, "utf8");
+    assert.notEqual(home, f.options.HOME);
+    assert.equal(existsSync(home), false);
+  }
+  assert.equal(existsSync(f.log), false);
+});
+
 test("affected preview covers the branch, index, dirty files and untracked tests", posix, t => {
   const f = fixture(t);
   git(f.dir, "commit", "--allow-empty", "-qam", "executable runner");

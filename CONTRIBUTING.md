@@ -182,6 +182,14 @@ looks up consumers of the committed JavaScript. Unknown inputs, deletions,
 shared configuration, live integration tests and selections above 80 files
 use the full runner. The preview explains which mode it chose.
 
+For a quick check with the installed Node version, use
+`DAGGER_ENGINE= ./scripts/unit-dagger.mjs --affected`. A focused host run
+uses a temporary home so Git fixtures avoid personal signing settings.
+It checks the working files on this machine. Select Dagger to check both
+Linux runtimes, the compiler and the rebuilt output. A temporary home
+does not isolate untrusted code. Full host checks retain the normal
+environment for Docker and other integrations.
+
 This is feedback for editing. Dynamic paths, branches the last run missed,
 non-Node processes and platform differences can escape observation.
 Use an explicit test path for a suspected dependency. A focused result

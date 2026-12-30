@@ -350,7 +350,9 @@ test("v0.3: schema enums mirror their code constants", () => {
   const effects = schema("declared-effect").discriminator.mapping["2"].properties.effect.discriminator.mapping;
   assert.deepEqual(Object.keys(effects), [...EFFECT_KINDS]);
   const kinds = schema("declared-effect").discriminator.mapping["3"].discriminator.mapping;
-  assert.deepEqual(Object.keys(kinds), [...Object.keys(KIND_AUTHOR), LEGACY_CONCLUSION_KIND]);
+  // FAFF-1546: decision and required-decision are v0.4 record kinds only.
+  const v04OnlyKinds = ["decision", "required-decision"];
+  assert.deepEqual(Object.keys(kinds), [...Object.keys(KIND_AUTHOR).filter((kind) => !v04OnlyKinds.includes(kind)), LEGACY_CONCLUSION_KIND]);
   for (const [kind, s] of Object.entries(kinds)) assert.deepEqual(s.properties.author.enum, [KIND_AUTHOR[kind === LEGACY_CONCLUSION_KIND ? CONCLUSION_KIND : kind]], kind);
   for (const kind of ["effect-decision-verdict"]) {
     assert.deepEqual(kinds[kind].properties.payload.properties.verdict.enum, [...DECISION_VERDICTS]);

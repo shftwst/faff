@@ -92,15 +92,38 @@ schema-1, schema-2, `declare` or `observe` record discriminates on `kind`.
 
 | Kind | `author` | Body |
 |---|---|---|
-| `admission` | `commissaire` | `payload`: `producer_id`*, `contract_revision`*, `admitted_scope`*, `pk_fingerprint`*, `admitted_at`*, `custody` (`governor` or null) |
+| `admission` | `commissaire` | `payload`: `producer_id`*, `contract_revision`*, `admitted_scope`*, `pk_fingerprint`*, `admitted_at`*, `custody` (`governor` or null), `required_decisions` (one or more required decisions) |
 | `declare`, `observe` | `producer` | `effect`*, the effect descriptor |
 | `effect-decision-request` | `producer` | `payload`: `effect`, `declared_ref`, `evidence_seq`, `level`, `attended`, `holdout` |
-| `effect-decision-verdict` | `commissaire` | `payload`: `request_seq`*, `verdict`*, `reason`*, `effect`, `level`, `attended`, `holdout`, `level_policy`, `pure_verdict`, `pure_reason` |
-| `conformed_to_contract`, `accepted_under_contract` | `commissaire` | `payload`: `producer_id`*, `contract_revision`*, `evidence_seq_range`* (two seqs), `escapes_checked`* |
+| `effect-decision-verdict` | `commissaire` | `payload`: `request_seq`*, `verdict`*, `reason`*, `effect`, `level`, `attended`, `holdout`, `level_policy`, `pure_verdict`, `pure_reason`, `decision_check` |
+| `conformed_to_contract`, `accepted_under_contract` | `commissaire` | `payload`: `producer_id`*, `contract_revision`*, `evidence_seq_range`* (two seqs), `escapes_checked`*, `decision_check` |
 | `reconcile` | `producer` | no `effect` and no `payload`; no writer emits this kind |
+| `decision` | `producer` | `payload`: one decision, discriminated on `meaning`; no writer emits this kind yet |
+| `required-decision` | `producer` | `payload`: one required decision; no writer emits this kind yet |
 
 Every schema-3 record carries the authenticator its `author` implies: `commissaire_sig` or
 `producer_hmac`.
+
+### Decision records
+
+A `decision` record says that a person or an agent approved, rejected, amended or waived one
+subject. The payload holds the subject (a kind and the SHA-256 of its bytes), the decider
+(principal, person or agent, role and authority), the authentication, the independence the decider
+claims, the context (unit, contract revision, rule version, time and a reference), a reason and,
+for a waiver, its scope and expiry. A `required-decision` record adds one required decision during
+a run, and the admission's `required_decisions` lists them from the start. A held requirement
+names the effect kinds it holds, or holds only the verdict. `decision_check` on the two Commissaire
+verdicts records which requirements the check found met and which missing.
+
+A decision states its authentication as `declared`, `signature` or `signature-with-presence`. A
+declared decision carries no proof, is recorded and never counts. The two signature methods carry a
+proof: an OpenSSH signature, in the container `ssh-keygen -Y sign` writes, stored as one line of
+base64 with no armour. The signed bytes are the payload without `authentication.proof`, serialised
+with `canonicalStringify` (`producer-auth.ts`) and encoded as UTF-8. The namespace is
+`commissaire-decision-v1@shftwst.dev`. The slice that verifies signatures sets which key types
+count. The schema checks shape only. The rating of a decision belongs to the later check that reads
+the proof and the signer list on the base branch, and the later writer enforces the rules that need
+the run, such as unique requirement ids.
 
 ### Open nodes
 

@@ -107,6 +107,237 @@
             "governor",
             null
           ]
+        },
+        "required_decisions": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Required decisions listed at admission. Each applies to every unit in the run. More may be added during the run by required-decision records; none may be removed.",
+          "items": {
+            "type": "object",
+            "required": [
+              "holds"
+            ],
+            "properties": {
+              "holds": {
+                "type": "string",
+                "enum": [
+                  "effect-and-verdict",
+                  "verdict-only"
+                ]
+              }
+            },
+            "discriminator": {
+              "field": "holds",
+              "mapping": {
+                "effect-and-verdict": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "meaning",
+                    "subject",
+                    "who_may_decide",
+                    "minimum_authentication",
+                    "holds",
+                    "effect_kinds"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                    },
+                    "meaning": {
+                      "type": "string",
+                      "enum": [
+                        "approve",
+                        "amend",
+                        "waive"
+                      ]
+                    },
+                    "subject": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "sha256"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                        },
+                        "sha256": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
+                      }
+                    },
+                    "who_may_decide": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "principal_kinds",
+                        "roles"
+                      ],
+                      "properties": {
+                        "principal_kinds": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "person",
+                              "agent"
+                            ]
+                          }
+                        },
+                        "roles": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                          }
+                        }
+                      }
+                    },
+                    "minimum_authentication": {
+                      "type": "string",
+                      "enum": [
+                        "credential",
+                        "signature",
+                        "signature-with-presence"
+                      ]
+                    },
+                    "holds": {
+                      "type": "string",
+                      "enum": [
+                        "effect-and-verdict"
+                      ]
+                    },
+                    "effect_kinds": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "merge",
+                          "branch-delete",
+                          "deploy",
+                          "db-migration",
+                          "secret-rotation",
+                          "email",
+                          "webhook",
+                          "registry-publish",
+                          "force-push",
+                          "prod-script",
+                          "label-write",
+                          "tracker-write",
+                          "file-write",
+                          "pr-create",
+                          "push",
+                          "other"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "verdict-only": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "meaning",
+                    "subject",
+                    "who_may_decide",
+                    "minimum_authentication",
+                    "holds"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                    },
+                    "meaning": {
+                      "type": "string",
+                      "enum": [
+                        "approve",
+                        "amend",
+                        "waive"
+                      ]
+                    },
+                    "subject": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "sha256"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                        },
+                        "sha256": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
+                      }
+                    },
+                    "who_may_decide": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "principal_kinds",
+                        "roles"
+                      ],
+                      "properties": {
+                        "principal_kinds": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "person",
+                              "agent"
+                            ]
+                          }
+                        },
+                        "roles": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                          }
+                        }
+                      }
+                    },
+                    "minimum_authentication": {
+                      "type": "string",
+                      "enum": [
+                        "credential",
+                        "signature",
+                        "signature-with-presence"
+                      ]
+                    },
+                    "holds": {
+                      "type": "string",
+                      "enum": [
+                        "verdict-only"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }

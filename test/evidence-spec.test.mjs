@@ -71,6 +71,12 @@ const V04_PAIRS = [
   ["v0.4/schema/anchor-manifest.schema.json", "v0.4/schema/examples/anchor-manifest.example.json"],
   ["v0.4/schema/review-acceptance.schema.json", "v0.4/schema/examples/review-acceptance.example.json"],
   ["v0.4/schema/events/review-acceptance-stamp.schema.json", "v0.4/schema/examples/events/review-acceptance-stamp.example.json"],
+  // FAFF-1546: the two decision record kinds and the three Commissaire records that gained optional fields.
+  ["v0.4/schema/commissaire/decision.schema.json", "v0.4/schema/examples/commissaire/decision.example.json"],
+  ["v0.4/schema/commissaire/required-decision.schema.json", "v0.4/schema/examples/commissaire/required-decision.example.json"],
+  ["v0.4/schema/commissaire/admission.schema.json", "v0.4/schema/examples/commissaire/admission.example.json"],
+  ["v0.4/schema/commissaire/effect-decision-verdict.schema.json", "v0.4/schema/examples/commissaire/effect-decision-verdict.example.json"],
+  ["v0.4/schema/commissaire/conformed_to_contract.schema.json", "v0.4/schema/examples/commissaire/conformed_to_contract.example.json"],
 ];
 PAIRS.push(...V04_PAIRS);
 

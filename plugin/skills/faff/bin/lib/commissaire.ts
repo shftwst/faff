@@ -123,6 +123,8 @@ const KIND_AUTHOR = {
   "effect-decision-verdict": "commissaire",
   reconcile: "producer",
   conformed_to_contract: "commissaire",
+  decision: "producer",
+  "required-decision": "producer",
 };
 const DECISION_VERDICTS = new Set(["grant", "deny"]);
 

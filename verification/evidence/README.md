@@ -74,6 +74,13 @@ Keep the enforcing check intact.
 
 ## Changelog
 
+- **v0.4, 2026-12-30 (FAFF-1546).** Adds the `decision` and `required-decision` record kinds for
+  `declared-effects.jsonl`, the optional `required_decisions` list on the `admission` payload and
+  the optional `decision_check` record on the `effect-decision-verdict` and `conformed_to_contract`
+  payloads. A decision's proof is an OpenSSH signature under the namespace
+  `commissaire-decision-v1@shftwst.dev`. Schema-first: no command writes the new records yet. The
+  change lands in place in v0.4 under the rule for a JSONL record, and the line validator needs no
+  change. v0.3 is unchanged and keeps its seven kinds.
 - **v0.4, 2026-12-28 (FAFF-1540).** The `decided_by`, `reason` and `decision_ref` patterns of
   `review-acceptance.schema.json` are rewritten so that matching time grows in proportion to the
   length of the value, not with its square. The accepted strings are unchanged, and

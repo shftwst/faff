@@ -36,8 +36,19 @@ test("with no arguments the request is the quick profile on HEAD with the shippe
       options: { profile: "quick", scenarioNames: [], candidate: "HEAD", baseline: Maybe.nothing(), models: ["claude-opus-5-5"], repeat: 1, timeoutSeconds: 7500 },
       output: Maybe.nothing(),
       environment: SETTINGS.environment,
+      runUntrustedCodeOnHost: false,
     },
   });
+});
+
+test("only the flag gives the word for the host: the variable the driver sets for the fake forge gives the suite nothing", () => {
+  const withVariable: WorkflowSuiteSettings = { ...SETTINGS, environment: new Map([...SETTINGS.environment, ["FAFF_E2E_UNTRUSTED_CODE", "host"]]) };
+  const asked = (args: readonly string[], settings: WorkflowSuiteSettings): boolean => parseWorkflowSuiteArguments(args, settings).unwrapOr((error) => assert.fail(error)).request.runUntrustedCodeOnHost;
+  assert.equal(asked([], withVariable), false);
+  assert.equal(asked(["--profile", "live"], withVariable), false);
+  assert.equal(asked(["--run-untrusted-code-on-host"], SETTINGS), true);
+  assert.equal(asked(["--profile", "live", "--run-untrusted-code-on-host"], withVariable), true);
+  assert.match(WORKFLOW_SUITE_USAGE, /\[--run-untrusted-code-on-host\]/);
 });
 
 test("every option reaches the request", () => {
@@ -92,13 +103,13 @@ test("a failed scenario exits 1, and an incomplete or stopped run exits 2, each 
 
   const incomplete = await new WorkflowSuiteCommand(answering(report([result("reviews", "pass"), result("wave", "incomplete")])), SETTINGS).run([]);
   assert.equal(incomplete.exitCode, 2);
-  const stopped = await new WorkflowSuiteCommand(answering(report([result("reviews", "pass")], { stopped: Maybe.some("the run was interrupted") })), SETTINGS).run([]);
-  assert.deepEqual([stopped.exitCode, stopped.stdout.split("\n").slice(0, 2)], [2, ["Status: incomplete", "Stopped early: the run was interrupted"]]);
+  const stopped = await new WorkflowSuiteCommand(answering(report([result("reviews", "pass")], { stopped: Maybe.some({ kind: "interrupted" }) })), SETTINGS).run([]);
+  assert.deepEqual([stopped.exitCode, stopped.stdout.split("\n").slice(0, 2)], [2, ["Status: incomplete", "Stopped early: the run was interrupted; the cases not listed did not run"]]);
   assert.equal((await new WorkflowSuiteCommand(answering(report([])), SETTINGS).run([])).exitCode, 2);
 });
 
 test("a run that could not begin exits 2 with the reason on standard error", async () => {
-  const command = new WorkflowSuiteCommand(refusing({ kind: "checkout-unreadable", detail: "resolving HEAD: git did not finish within 180000 ms" }), SETTINGS);
+  const command = new WorkflowSuiteCommand(refusing({ kind: "checkout-unreadable", cause: { kind: "git-not-run", step: "resolving HEAD", cause: { kind: "timed-out", program: "git", afterMs: 180000, stdout: "", stderr: "" } } }), SETTINGS);
   const expected = { exitCode: 2, stdout: "", stderr: "git could not answer for the checkout: resolving HEAD: git did not finish within 180000 ms\n" };
   assert.deepEqual(await command.run([]), expected);
   assert.deepEqual(await command.run(["--list"]), expected);

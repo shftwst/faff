@@ -10,7 +10,7 @@ import path from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { ACCEPTS_EVERY_COMMAND, RUNS_A_SHORT_SESSION, program } from "./adapters/outbound/claude-code/testing/stand-in-claude.ts";
+import { ACCEPTS_EVERY_COMMAND, CHOICE_NOTE, NOTES_THE_CHOICE_FOR_THE_FORGE, program } from "./adapters/outbound/claude-code/testing/stand-in-claude.ts";
 import { scratchRepository } from "./adapters/outbound/node/testing/scratch-repository.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -104,7 +104,10 @@ test("SIGTERM stops the test run and what it started, and the report is written 
   assert.equal(existsSync(escaped), false);
 });
 
-test("an installed scenario starts this harness's own driver from the harness snapshot and is judged from the records the driver leaves", (t) => {
+const GATEWAY_KEY = "gateway-key-that-must-not-be-kept";
+
+/** A checkout that stands in for faff with one installed scenario, and the suite run against it with stand-ins for `claude` and `jq`. */
+const installedScenario = (t: TestContext, more: { readonly args: readonly string[]; readonly env: Readonly<Record<string, string>>; readonly programs: Readonly<Record<string, string>> }) => {
   const folder = mkdtempSync(path.join(tmpdir(), "faff-e2e-suite-"));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   // A checkout that stands in for faff: this harness as it is on disk, and a faff that accepts every command.
@@ -116,14 +119,20 @@ test("an installed scenario starts this harness's own driver from the harness sn
   const catalogue = path.join(folder, "scenarios.json");
   writeFileSync(catalogue, JSON.stringify({ scenarios: [{ id: "wave", kind: "installed", description: "a whole run", mode: "sequential" }], coverage_gaps: [] }));
   const bin = path.join(folder, "bin");
-  program(bin, "claude", RUNS_A_SHORT_SESSION);
+  program(bin, "claude", NOTES_THE_CHOICE_FOR_THE_FORGE);
   program(bin, "jq", "exit 0");
-  const key = "gateway-key-that-must-not-be-kept";
-  const env = { PATH: `${bin}:${process.env["PATH"] ?? ""}`, TMPDIR: tmpdir(), LOCAL_BASE_URL: "https://gateway.invalid", LOCAL_API_KEY: key, LOCAL_MODEL: "env/review-model", LOCAL_JUDGE_MODEL: "env/judge-model", FAFF_E2E_UNTRUSTED_CODE: "host" };
-
-  const ended = spawnSync(process.execPath, [RUN_TS, "workflow-suite", "--source", work, "--catalogue", catalogue, "--output", path.join(folder, "run"), "--scenario", "wave", "--model", "stand-in-model"], { env, encoding: "utf8" });
-
+  for (const [name, body] of Object.entries(more.programs)) program(bin, name, body);
+  const env = { PATH: `${bin}:${process.env["PATH"] ?? ""}`, TMPDIR: tmpdir(), LOCAL_BASE_URL: "https://gateway.invalid", LOCAL_API_KEY: GATEWAY_KEY, LOCAL_MODEL: "env/review-model", LOCAL_JUDGE_MODEL: "env/judge-model", ...more.env };
+  const ended = spawnSync(process.execPath, [RUN_TS, "workflow-suite", "--source", work, "--catalogue", catalogue, "--output", path.join(folder, "run"), "--scenario", "wave", "--model", "stand-in-model", ...more.args], { env, encoding: "utf8" });
   const caseFolder = path.join(folder, "run", "cases/wave/0/1/candidate");
+  return { folder, ended, caseFolder };
+};
+
+test("an installed scenario starts this harness's own driver from the harness snapshot and is judged from the records the driver leaves", (t) => {
+  // The suite is given the flag and passes it to the driver, which tells the session, where the fake forge is started.
+  const { folder, ended, caseFolder } = installedScenario(t, { args: ["--run-untrusted-code-on-host"], env: {}, programs: {} });
+  const key = GATEWAY_KEY;
+  assert.equal(readFileSync(path.join(caseFolder, "artifacts", CHOICE_NOTE), "utf8"), "host", ended.stderr);
   const kept = (name: string) => JSON.parse(readFileSync(path.join(caseFolder, "artifacts", name), "utf8"));
   const invocation = kept("invocation.json");
   assert.deepEqual([invocation.installed, invocation.terminal, invocation.returncode, invocation.model, invocation.mode], [true, true, 0, "stand-in-model", "sequential"], ended.stderr);
@@ -136,4 +145,13 @@ test("an installed scenario starts this harness's own driver from the harness sn
   assert.deepEqual([result.turns, result.observed_responses], [1, 1]);
   assert.match(readFileSync(path.join(caseFolder, "command.log"), "utf8"), /"verdict": "failed"/);
   assert.equal(readFileSync(path.join(caseFolder, "command.log"), "utf8").includes(key), false);
+});
+
+test("the variable alone gives the suite's driver no word for the host: with no container to use, the installed run is refused", (t) => {
+  // Stand-ins that fail, so no container runtime answers whatever this machine has installed.
+  const { ended, caseFolder } = installedScenario(t, { args: [], env: { FAFF_E2E_UNTRUSTED_CODE: "host" }, programs: { docker: "exit 1", podman: "exit 1" } });
+  assert.equal(existsSync(path.join(caseFolder, "artifacts", CHOICE_NOTE)), false, ended.stderr);
+  assert.match(readFileSync(path.join(caseFolder, "command.log"), "utf8"), /will not run it on this machine unasked\.\ndocker is on the PATH and does not answer/);
+  const result = JSON.parse(readFileSync(path.join(caseFolder, "result.json"), "utf8"));
+  assert.deepEqual([result.status, ended.status], ["incomplete", 2]);
 });

@@ -4,7 +4,7 @@ import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import { parseDiscoveredScope } from "../../domain/evidence/discovered-scope.ts";
 import { type EventLog, parseEventLog } from "../../domain/evidence/events.ts";
-import type { Evidence, EvidenceGap } from "../../domain/evidence/gap.ts";
+import { type Evidence, gapFor } from "../../domain/evidence/gap.ts";
 import { parseLedger } from "../../domain/evidence/ledger.ts";
 import type { ParseError } from "../../domain/json/parse-error.ts";
 import type { OrchestratorRun } from "../../domain/evidence/run-evidence.ts";
@@ -20,9 +20,6 @@ import { everyTicket } from "./every-ticket.ts";
 import type { RunLayout } from "./run-layout.ts";
 
 type Parser<T> = (source: string, text: string) => Result<T, ParseError>;
-
-const gapFor = (error: StoreError): EvidenceGap =>
-  error.kind === "not-found" ? { kind: "file-missing", source: error.path } : { kind: "file-unreadable", source: error.path, detail: error.detail };
 
 /** A file that is not there reads as Nothing. Any other failure to read it is a gap. */
 const absentAsNothing = <T>(read: Result<T, StoreError>): Evidence<Maybe<T>> =>

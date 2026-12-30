@@ -3,7 +3,7 @@
 // fails, the end of what it wrote to standard error is kept with the failure.
 
 import type { DecisionModel, DecisionRequest } from "../../../application/ports/outbound/decision-model.ts";
-import { type ProcessError, type ProcessRunner, describeProcessError } from "../../../application/ports/outbound/process.ts";
+import type { ProcessError, ProcessRunner } from "../../../application/ports/outbound/process.ts";
 import { type Decision, parseDecision } from "../../../domain/decision-models/decision.ts";
 import { type DecisionFailure, stderrExcerpt } from "../../../domain/decision-models/decision-failure.ts";
 import { envelopeText } from "../../../domain/decision-models/providers/external-protocol.ts";
@@ -19,14 +19,13 @@ const notRun = (error: ProcessError): DecisionFailure => {
     case "timed-out":
       return { kind: "program-timed-out", program: error.program, afterMs: error.afterMs, stderr: stderrExcerpt(error.stderr) };
     case "killed":
-      return { kind: "program-failed", program: error.program, ending: error.signal, stderr: "" };
+      return { kind: "program-failed", program: error.program, ending: { kind: "signal", signal: error.signal }, stderr: "" };
     case "could-not-start":
-      return { kind: "program-not-started", program: error.program, detail: error.detail };
     case "working-folder-missing":
-      return { kind: "program-not-started", program: error.program, detail: describeProcessError(error) };
+      return { kind: "program-not-started", program: error.program, cause: error };
     // No limit is set on what these programs write, so this is not expected here.
     case "output-too-large":
-      return { kind: "program-failed", program: error.program, ending: describeProcessError(error), stderr: "" };
+      return { kind: "program-failed", program: error.program, ending: { kind: "stopped", cause: error }, stderr: "" };
   }
 };
 
@@ -52,7 +51,7 @@ export class ExternalCommandDecisionModel implements DecisionModel {
       .andThen((ended) => ended.mapErr(notRun))
       .andThen((exit) => {
         const stderr = stderrExcerpt(exit.stderr);
-        if (exit.code !== 0) return Result.err<DecisionFailure>({ kind: "program-failed", program, ending: `exit code ${exit.code}`, stderr });
+        if (exit.code !== 0) return Result.err<DecisionFailure>({ kind: "program-failed", program, ending: { kind: "exit-code", code: exit.code }, stderr });
         return parseJson(program, exit.stdout)
           .mapErr((): DecisionFailure => ({ kind: "output-not-json", program, stderr }))
           .andThen((answer) => parseDecision(answer, request.model).mapErr((error): DecisionFailure => ({ kind: "decision-invalid", error, stderr })));

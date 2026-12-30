@@ -12,11 +12,13 @@ import { latestWaveFolder, parseWaveRecord } from "./wave-record.ts";
 
 
 test("a finished ledger is read, and an unfinished one parses with its gaps as Nothing", () => {
-  const done = parseLedger("run-ledger.json", json({ run_id: "run-1", admitted: ["KIT-17"], outcomes: { "KIT-17": "shipped" }, discovered_scope_filed: 1, stop_reason: "converged/both-dry", owner: { status: "done" } }));
-  const summary = done.map((ledger) => [ledger.runId.unwrapOr(""), ledger.admitted, [...ledger.outcomes], ledger.discoveredScopeFiled.unwrapOr(0), ledger.stopReason.unwrapOr(""), ledger.ownerStatus.unwrapOr("")]);
-  assert.deepEqual(valueOf(summary), ["run-1", ["KIT-17"], [["KIT-17", "shipped"]], 1, "converged/both-dry", "done"]);
+  const done = parseLedger("run-ledger.json", json({ run_id: "run-1", admitted: ["KIT-17"], outcomes: { "KIT-17": "shipped" }, discovered_scope_filed: 1, stop_reason: "converged/both-dry", owner: { status: "done", faff_version: "0.47.1" } }));
+  const summary = done.map((ledger) => [ledger.runId.unwrapOr(""), ledger.admitted.unwrapOr([]), [...ledger.outcomes.unwrapOr(new Map())], ledger.discoveredScopeFiled.unwrapOr(0), ledger.stopReason.unwrapOr(""), ledger.ownerStatus.unwrapOr(""), ledger.faffVersion.unwrapOr("")]);
+  assert.deepEqual(valueOf(summary), ["run-1", ["KIT-17"], [["KIT-17", "shipped"]], 1, "converged/both-dry", "done", "0.47.1"]);
   const fresh = parseLedger("run-ledger.json", json({ run_id: "run-1" }));
-  assert.deepEqual(valueOf(fresh.map((ledger) => [ledger.admitted, ledger.outcomes.size, ledger.stopReason.isNothing(), ledger.ownerStatus.isNothing()])), [[], 0, true, true]);
+  assert.deepEqual(valueOf(fresh.map((ledger) => [ledger.admitted.isNothing(), ledger.outcomes.isNothing(), ledger.stopReason.isNothing(), ledger.ownerStatus.isNothing(), ledger.faffVersion.isNothing()])), [true, true, true, true, true]);
+  const empty = parseLedger("run-ledger.json", json({ admitted: [], outcomes: {} }));
+  assert.deepEqual(valueOf(empty.map((ledger) => [ledger.admitted.map((admitted) => admitted.length).unwrapOr(-1), ledger.outcomes.map((outcomes) => outcomes.size).unwrapOr(-1)])), [0, 0]);
 });
 
 test("a malformed ledger gives a not-json or a wrong-type error", () => {
@@ -57,8 +59,8 @@ test("a line separator inside a JSON string does not end a row", () => {
 
 test("a merge record and a human-only record are read, and malformed ones give errors", () => {
   const merged = parseMergeRecord("merge-record.json", json({ pr: 2, head_sha: "abc", merged: true }));
-  assert.deepEqual(valueOf(merged.map((record) => [record.merged, record.pullRequest.unwrapOr(0), record.headSha.unwrapOr("")])), [true, 2, "abc"]);
-  assert.equal(valueOf(parseMergeRecord("merge-record.json", "{}").map((record) => record.merged)), false);
+  assert.deepEqual(valueOf(merged.map((record) => [record.merged.unwrapOr(false), record.pullRequest.unwrapOr(0), record.headSha.unwrapOr("")])), [true, 2, "abc"]);
+  assert.equal(valueOf(parseMergeRecord("merge-record.json", "{}").map((record) => record.merged.isNothing())), true);
   assert.deepEqual(errorOf(parseMergeRecord("merge-record.json", "")), { kind: "not-json", source: "merge-record.json" });
   assert.deepEqual(errorOf(parseMergeRecord("merge-record.json", json({ pr: "2" }))), { kind: "wrong-type", source: "merge-record.json", field: "pr", expected: "a whole number" });
   assert.equal(valueOf(parseHumanOnlyRecord("human-only-acs.json", json({ human_only: ["kit-17#done:7"] })).map((record) => record.heldChecks)), 1);
@@ -83,8 +85,8 @@ test("malformed discovered scope gives one error per kind", () => {
 
 test("a prep marker is read, and a malformed one gives errors", () => {
   const marker = parsePrepMarker("KIT-17.json", json({ issue: "KIT-17", attached: true, spec_sha256: "abc", comment_id: "c1" }));
-  assert.deepEqual(valueOf(marker.map((found) => [found.issue.unwrapOr(""), found.attached, found.specSha256.unwrapOr(""), found.commentId.unwrapOr("")])), ["KIT-17", true, "abc", "c1"]);
-  assert.equal(valueOf(parsePrepMarker("KIT-17.json", "{}").map((found) => found.attached)), false);
+  assert.deepEqual(valueOf(marker.map((found) => [found.issue.unwrapOr(""), found.attached.unwrapOr(false), found.specSha256.unwrapOr(""), found.commentId.unwrapOr("")])), ["KIT-17", true, "abc", "c1"]);
+  assert.equal(valueOf(parsePrepMarker("KIT-17.json", "{}").map((found) => found.attached.isNothing())), true);
   assert.deepEqual(errorOf(parsePrepMarker("KIT-17.json", "x")), { kind: "not-json", source: "KIT-17.json" });
   assert.deepEqual(errorOf(parsePrepMarker("KIT-17.json", json({ attached: "yes" }))), { kind: "wrong-type", source: "KIT-17.json", field: "attached", expected: "true or false" });
 });

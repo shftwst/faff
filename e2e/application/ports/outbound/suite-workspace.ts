@@ -1,25 +1,12 @@
 // How the suite writes into its run folder: the report, each case's log and result, and the test
 // files every arm shares.
 
-import { unreachable } from "../../../kernel/defect.ts";
 import type { Result } from "../../../kernel/result.ts";
 import type { Document } from "../../../domain/json/document.ts";
 import type { RunFile } from "./run-store.ts";
+import type { WorkspaceError } from "../../../domain/failure/suite-workspace.ts";
 
-export type WorkspaceError =
-  | { readonly kind: "already-exists"; readonly path: string }
-  | { readonly kind: "unwritable"; readonly path: string; readonly detail: string };
-
-export const describeWorkspaceError = (error: WorkspaceError): string => {
-  switch (error.kind) {
-    case "already-exists":
-      return `${error.path} already exists`;
-    case "unwritable":
-      return `${error.path} could not be written (${error.detail})`;
-    default:
-      return unreachable(error, "describeWorkspaceError");
-  }
-};
+export { type WorkspaceError, describeWorkspaceError } from "../../../domain/failure/suite-workspace.ts";
 
 export interface SuiteWorkspace {
   /** Makes a fresh run folder, private to this user, and gives back its path with links followed. A folder that is already there is refused. */

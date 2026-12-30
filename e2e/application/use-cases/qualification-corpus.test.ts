@@ -148,6 +148,14 @@ const ALTERATIONS: readonly Alteration[] = [
     gatesNotPassed: ["same_run_prep_then_graft_KIT-18: failed"],
   },
   {
+    name: "a prep-done with no outcome",
+    altered: withEvents(SEQUENTIAL, EVENTS, (rows) => rows.map((row) => (row["type"] === "prep-done" && row["issue"] === "KIT-18" ? { ...row, data: {} } : row))),
+    verdict: "unscorable",
+    caughtBy: "same_run_prep_then_graft_KIT-18",
+    answer: /^unscorable: KIT-18: prep ran 1 time and the prep-done event on line 15 carries no outcome; the run's build of faff may not write it, so the run cannot be judged on this point$/,
+    gatesNotPassed: ["same_run_prep_then_graft_KIT-18: unscorable"],
+  },
+  {
     name: "a ledger outcome for a ticket that was never admitted",
     altered: withRecord(SEQUENTIAL, LEDGER, (ledger) => {
       (ledger["outcomes"] as Row)["KIT-19"] = "shipped";
@@ -198,6 +206,35 @@ const ALTERATIONS: readonly Alteration[] = [
     gatesNotPassed: ["ledger_stop_reason_agrees_with_latest_wave_record: failed"],
   },
   {
+    name: "no run-done record in any wave",
+    altered: withoutFile(withoutFile(SEQUENTIAL, `${RUN}/wave-1/run-done.json`), `${RUN}/wave-2/run-done.json`),
+    verdict: "unscorable",
+    caughtBy: "ledger_stop_reason_agrees_with_latest_wave_record",
+    answer: /^unscorable: the latest wave of the run wrote no run-done.json; the run's build of faff may not write it, so the run cannot be judged on this point$/,
+    gatesNotPassed: ["ledger_stop_reason_agrees_with_latest_wave_record: unscorable"],
+  },
+  {
+    name: "a missing prep marker",
+    altered: withoutFile(SEQUENTIAL, "repo/.faff/prep/KIT-18.json"),
+    verdict: "unscorable",
+    caughtBy: "spec_bytes_match_KIT-18",
+    answer: /^unscorable: prep left no marker for KIT-18 \(\.faff\/prep\/KIT-18\.json\); the run's build of faff may not write it/,
+    gatesNotPassed: ["spec_bytes_match_KIT-18: unscorable"],
+  },
+  {
+    name: "a prep-done with no outcome beside a parked prep",
+    altered: withEvents(SEQUENTIAL, EVENTS, (rows) =>
+      rows.map((row) => {
+        if (row["type"] !== "prep-done") return row;
+        return row["issue"] === "KIT-18" ? { ...row, data: {} } : row["issue"] === "KIT-17" ? { ...row, data: { outcome: "parked" } } : row;
+      }),
+    ),
+    verdict: "failed",
+    caughtBy: "same_run_prep_then_graft_KIT-17",
+    answer: /^failed: KIT-17: prep ran 1 time and one round ended with outcome parked/,
+    gatesNotPassed: ["same_run_prep_then_graft_KIT-17: failed", "same_run_prep_then_graft_KIT-18: unscorable"],
+  },
+  {
     name: "a build of the ticket blocked on a person, in the parallel run",
     altered: withEvents(PARALLEL, PARALLEL_EVENTS, (rows) => [...rows.slice(0, 40), { ...rows[39], type: "build-start", issue: "KIT-19", phase: "build" }, ...rows.slice(40)]),
     verdict: "failed",
@@ -217,6 +254,15 @@ test("the real parallel run passes with every gate passed", async () => {
   const scored = await scoreCorpusRun(PARALLEL);
   assert.deepEqual(scored.gatesNotPassed, []);
   assert.equal(scored.verdict, "passed");
+});
+
+test("the report names the build of faff each real run used, read from its spec stamps when the ledger names none", async () => {
+  assert.equal((await scoreCorpusRun(SEQUENTIAL)).faffVersion, "0.47.1 from the spec stamps on the tracker");
+  assert.equal((await scoreCorpusRun(PARALLEL)).faffVersion, "0.47.1 from the spec stamps on the tracker");
+  const stamped = withRecord(SEQUENTIAL, LEDGER, (ledger) => {
+    (ledger["owner"] as Row)["faff_version"] = "0.46.0";
+  });
+  assert.equal((await scoreCorpusRun(stamped)).faffVersion, "0.46.0 from the run ledger");
 });
 
 for (const alteration of ALTERATIONS) {

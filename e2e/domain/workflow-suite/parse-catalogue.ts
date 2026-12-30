@@ -8,12 +8,13 @@ import { type JsonFields, parseDocument } from "../json/parse.ts";
 import { type ParseError, describeParseError } from "../json/parse-error.ts";
 import { aText, aTextList } from "../json/shapes.ts";
 import { MODES, parseMode } from "../scenario/mode.ts";
-import { type Catalogue, SCENARIO_KINDS, type Scenario } from "./catalogue.ts";
+import { type Catalogue, SCENARIO_KINDS, type Scenario, type ScenarioKind } from "./catalogue.ts";
 
 export type CatalogueError =
   | { readonly kind: "malformed"; readonly cause: ParseError }
   | { readonly kind: "unknown-kind"; readonly scenario: string; readonly found: string }
-  | { readonly kind: "unknown-mode"; readonly scenario: string; readonly found: string }
+  /** `found` is Nothing when an installed scenario names no mode at all. */
+  | { readonly kind: "unknown-mode"; readonly scenario: string; readonly found: Maybe<string> }
   | { readonly kind: "no-test-files"; readonly scenario: string }
   | { readonly kind: "path-outside-repository"; readonly scenario: string; readonly path: string }
   | { readonly kind: "duplicate-id"; readonly id: string };
@@ -25,7 +26,7 @@ export const describeCatalogueError = (error: CatalogueError): string => {
     case "unknown-kind":
       return `scenario ${error.scenario} has kind "${error.found}"; expected one of ${SCENARIO_KINDS.join(", ")}`;
     case "unknown-mode":
-      return `scenario ${error.scenario} has mode "${error.found}"; expected one of ${MODES.join(", ")}`;
+      return `scenario ${error.scenario} has ${error.found.map((mode) => `mode "${mode}"`).unwrapOr("no mode")}; expected one of ${MODES.join(", ")}`;
     case "no-test-files":
       return `scenario ${error.scenario} names no test files`;
     case "path-outside-repository":
@@ -56,6 +57,8 @@ const parseRow = (fields: JsonFields): Result<ScenarioRow, ParseError> =>
     mode: fields.optional("mode", aText),
   });
 
+const parseKind = (text: string): Maybe<ScenarioKind> => Maybe.fromNullable(SCENARIO_KINDS.find((known) => known === text));
+
 const staysInside = (path: string): boolean => path !== "" && !path.startsWith("/") && !path.includes("\\") && !path.split("/").includes("..");
 
 const scenarioOf = (row: ScenarioRow): Result<Scenario, CatalogueError> => {
@@ -63,20 +66,23 @@ const scenarioOf = (row: ScenarioRow): Result<Scenario, CatalogueError> => {
   const files = row.files.unwrapOr([]);
   const stray = Maybe.fromNullable([...common.requires, ...files].find((path) => !staysInside(path)));
   if (stray.isSome()) return Result.err({ kind: "path-outside-repository", scenario: row.id, path: stray.value });
-  switch (row.kind) {
-    case "contracts":
-      return files.length === 0 ? Result.err({ kind: "no-test-files", scenario: row.id }) : Result.ok({ ...common, kind: "contracts", files });
-    case "fixture-tests":
-      return Result.ok({ ...common, kind: "fixture-tests" });
-    case "installed": {
-      const found = row.mode.unwrapOr("");
-      return parseMode(found)
-        .map((mode): Scenario => ({ ...common, kind: "installed", mode }))
-        .toResult((): CatalogueError => ({ kind: "unknown-mode", scenario: row.id, found }));
-    }
-    default:
-      return Result.err({ kind: "unknown-kind", scenario: row.id, found: row.kind });
-  }
+  return parseKind(row.kind)
+    .toResult((): CatalogueError => ({ kind: "unknown-kind", scenario: row.id, found: row.kind }))
+    .andThen((scenarioKind): Result<Scenario, CatalogueError> => {
+      switch (scenarioKind) {
+        case "contracts":
+          return files.length === 0 ? Result.err({ kind: "no-test-files", scenario: row.id }) : Result.ok({ ...common, kind: "contracts", files });
+        case "fixture-tests":
+          return Result.ok({ ...common, kind: "fixture-tests" });
+        case "installed":
+          return row.mode
+            .andThen(parseMode)
+            .map((mode): Scenario => ({ ...common, kind: "installed", mode }))
+            .toResult((): CatalogueError => ({ kind: "unknown-mode", scenario: row.id, found: row.mode }));
+        default:
+          return unreachable(scenarioKind, "scenarioOf");
+      }
+    });
 };
 
 const withoutDuplicates = (scenarios: readonly Scenario[]): Result<readonly Scenario[], CatalogueError> => {

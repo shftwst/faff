@@ -10,7 +10,7 @@ import { manifestDocument } from "../../domain/decision-models/manifest.ts";
 import { type Corpus, corpusNameOf, prepareStudy } from "../../domain/decision-models/prepare.ts";
 import { parseJson } from "../../domain/json/parse.ts";
 import type { PreparePackets, PreparePacketsError, PreparePacketsRequest, PreparedPackets } from "../ports/inbound/prepare-packets.ts";
-import { type StudyFileError, type StudyFiles, describeStudyFileError } from "../ports/outbound/study-files.ts";
+import type { StudyFileError, StudyFiles } from "../ports/outbound/study-files.ts";
 
 export const PACKETS_FILE = "packets.json";
 export const KEY_FILE = "key.json";
@@ -20,7 +20,7 @@ export interface PreparePacketsDependencies {
   readonly hashes: Hashes;
 }
 
-const fileFailed = (error: StudyFileError): PreparePacketsError => ({ kind: "study-file-failed", detail: describeStudyFileError(error) });
+const fileFailed = (cause: StudyFileError): PreparePacketsError => ({ kind: "study-file-failed", cause });
 
 
 export class PreparePacketsFromCorpora implements PreparePackets {
@@ -54,7 +54,7 @@ export class PreparePacketsFromCorpora implements PreparePackets {
     const text = await this.#files.readText(path);
     return text
       .mapErr(fileFailed)
-      .andThen((read) => parseJson(path, read).mapErr((error): PreparePacketsError => ({ kind: "corpus-not-json", error })))
+      .andThen((read) => parseJson(path, read).mapErr((cause): PreparePacketsError => ({ kind: "corpus-not-json", cause })))
       .andThen((json) => parseCases(path, json))
       .map((cases) => ({ name: corpusNameOf(path), cases }));
   }

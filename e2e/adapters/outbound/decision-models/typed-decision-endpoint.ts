@@ -11,6 +11,7 @@ import { parseJson } from "../../../domain/json/parse.ts";
 import { Result } from "../../../kernel/result.ts";
 import { type Environment, variable } from "./environment.ts";
 import { type PostFailure, postOnce } from "./post-once.ts";
+import type { ReplyFault } from "../../../domain/decision-models/providers/reply-fault.ts";
 
 export const HTTP_TIMEOUT_MS = 90_000;
 
@@ -19,16 +20,25 @@ export interface TypedDecisionProvider {
   readonly keyVariable: string;
   readonly modelRule: string;
   readonly acceptsModel: (model: string) => boolean;
-  readonly parseReply: (reply: unknown, model: string) => Result<Decision, string>;
+  readonly parseReply: (reply: unknown, model: string) => Result<Decision, ReplyFault>;
 }
 
-export const postFailure = (provider: string, failure: PostFailure): DecisionFailure => (failure.kind === "http-status" ? { kind: "http-status", provider, status: failure.status } : { kind: failure.kind, provider });
+export const postFailure = (provider: string, failure: PostFailure): DecisionFailure => {
+  switch (failure.kind) {
+    case "http-status":
+      return { kind: "http-status", provider, status: failure.status };
+    case "redirected":
+      return { kind: "redirected", provider };
+    case "no-response":
+      return { kind: "no-response", provider, cause: failure.cause };
+  }
+};
 
 /** The reply text as a decision, with the time the exchange took. */
-export const readReply = (provider: string, text: string, model: string, parse: (reply: unknown, model: string) => Result<Decision, string>, startedAt: number): Result<Decision, DecisionFailure> =>
+export const readReply = (provider: string, text: string, model: string, parse: (reply: unknown, model: string) => Result<Decision, ReplyFault>, startedAt: number): Result<Decision, DecisionFailure> =>
   parseJson(provider, text)
-    .mapErr((): DecisionFailure => ({ kind: "reply-refused", provider, reason: "sent a reply that is not JSON" }))
-    .andThen((reply) => parse(reply, model).mapErr((reason): DecisionFailure => ({ kind: "reply-refused", provider, reason })))
+    .mapErr((cause): DecisionFailure => ({ kind: "reply-refused", provider, fault: { kind: "not-json", cause } }))
+    .andThen((reply) => parse(reply, model).mapErr((fault): DecisionFailure => ({ kind: "reply-refused", provider, fault })))
     .map((decision) => withCounter(decision, "latency_ms", Math.round(performance.now() - startedAt)));
 
 export const askTypedDecisionEndpoint = async (which: TypedDecisionProvider, url: string, environment: Environment, request: DecisionRequest): Promise<Result<Decision, DecisionFailure>> => {

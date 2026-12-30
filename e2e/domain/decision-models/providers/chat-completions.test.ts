@@ -6,6 +6,7 @@ import { COMPACT, jsonText } from "../../json/json-text.ts";
 import { publicQuestion, questionDocument } from "../question.ts";
 import { errorOf, valueOf } from "../testing/samples.ts";
 import { chatPost, checkEndpoint, isExplicitChatModel, parseChatReply } from "./chat-completions.ts";
+import { describeReplyFault } from "./reply-fault.ts";
 
 const QUESTION = publicQuestion({ question: "Which conclusion follows?", options: { supported: "s", contradicted: "c", insufficient: "i" }, claim: "Output has no trailing spaces.", evidence: [{ id: "e1", text: "out = x.rstrip()" }] });
 
@@ -58,7 +59,7 @@ test("a reply with one finished choice that is exactly a label becomes a decisio
 });
 
 test("a reply from another model, unfinished, with a tool call, in prose or with bad usage is refused", () => {
-  const refused = (fields: Record<string, unknown>) => errorOf(parseChatReply(reply(fields), "fixture-v2"));
+  const refused = (fields: Record<string, unknown>) => describeReplyFault(errorOf(parseChatReply(reply(fields), "fixture-v2")));
   const choice = (finish: string, message: Record<string, unknown>) => ({ choices: [{ finish_reason: finish, message }] });
   assert.equal(refused({ model: "other-model" }), "returned a different model");
   assert.equal(refused({ choices: [] }), "did not send one completed choice");

@@ -9,6 +9,7 @@ import { READABLE, jsonText } from "../../json/json-text.ts";
 import { parseLabel } from "../label.ts";
 import { type PublicQuestion, questionDocument } from "../question.ts";
 import { tokenCounts } from "./token-counts.ts";
+import type { ReplyFault } from "./reply-fault.ts";
 
 export const CLAUDE_CODE = {
   provider: "Claude Code",
@@ -46,20 +47,20 @@ export const claudeCodeEnvironment = (inherited: (name: string) => Maybe<string>
   DISABLE_NON_ESSENTIAL_MODEL_CALLS: "1",
 });
 
-/** Reads the JSON result of one run. The error says what was wrong with it. */
-export const parseClaudeCodeReply = (reply: unknown, model: string): Result<Decision, string> =>
+/** Reads the JSON result of one run. */
+export const parseClaudeCodeReply = (reply: unknown, model: string): Result<Decision, ReplyFault> =>
   anObject
     .narrow(reply)
-    .toResult(() => "printed a result that is not an object")
+    .toResult((): ReplyFault => ({ kind: "not-an-object" }))
     .andThen((fields) => {
       const flaggedAsError = Maybe.fromNullable(fields["is_error"]).filter((flag) => flag !== false).isSome();
-      if (flaggedAsError || fields["subtype"] !== "success") return Result.err("returned an unsuccessful result");
+      if (flaggedAsError || fields["subtype"] !== "success") return Result.err<ReplyFault>({ kind: "unsuccessful-result" });
       const models = anObject.narrow(fields["modelUsage"]).map((usage) => Object.keys(usage));
-      if (models.isNothing() || models.value.length !== 1 || models.value[0] !== model) return Result.err("returned a different or additional model");
-      if (fields["num_turns"] !== 1) return Result.err("did not finish in a single turn");
+      if (models.isNothing() || models.value.length !== 1 || models.value[0] !== model) return Result.err<ReplyFault>({ kind: "models-differ" });
+      if (fields["num_turns"] !== 1) return Result.err<ReplyFault>({ kind: "not-one-turn" });
       return aText
         .narrow(fields["result"])
         .andThen((text) => parseLabel(text.trim()))
-        .toResult(() => "returned an invalid label")
+        .toResult((): ReplyFault => ({ kind: "label-invalid" }))
         .andThen((label) => tokenCounts(fields["usage"]).map((tokens) => ({ label, model, confidence: Maybe.nothing(), usage: [...tokens, { name: "turns", value: 1 }], probabilities: Maybe.nothing() })));
     });

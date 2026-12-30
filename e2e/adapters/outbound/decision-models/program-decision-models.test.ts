@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
-import { STDERR_EXCERPT_LIMIT } from "../../../domain/decision-models/decision-failure.ts";
+import { describeDecisionFailure, STDERR_EXCERPT_LIMIT } from "../../../domain/decision-models/decision-failure.ts";
 import type { Packet } from "../../../domain/decision-models/packet.ts";
 import { claudeCodeInput } from "../../../domain/decision-models/providers/claude-code.ts";
 import { publicQuestion } from "../../../domain/decision-models/question.ts";
@@ -69,11 +69,13 @@ test("Claude Code: a missing token names the variable, an alias is refused, and 
 
 test("Claude Code: a failed run, a missing program, a timeout and an unusable result are each their own failure", async () => {
   const failureOf = async (processes: RecordingProcessRunner) => errorOf(await new ClaudeCodeDecisionModel(processes, environmentOf(INHERITED)).decide({ model: OPUS, packet: PACKET }));
-  assert.deepEqual(await failureOf(answering("", 2, "the prompt, echoed")), { kind: "program-failed", program: "Claude Code", ending: "exit code 2", stderr: "" });
+  assert.deepEqual(await failureOf(answering("", 2, "the prompt, echoed")), { kind: "program-failed", program: "Claude Code", ending: { kind: "exit-code", code: 2 }, stderr: "" });
   assert.deepEqual(await failureOf(new RecordingProcessRunner((command) => Result.err({ kind: "program-not-found", program: command.program }))), { kind: "program-missing", program: "claude" });
   assert.deepEqual(await failureOf(new RecordingProcessRunner((command) => Result.err({ kind: "timed-out", program: command.program, afterMs: 180_000, stdout: "", stderr: "partial" }))), { kind: "program-timed-out", program: "Claude Code", afterMs: 180_000, stderr: "" });
-  assert.deepEqual(await failureOf(answering("not json")), { kind: "reply-refused", provider: "Claude Code", reason: "printed something that is not JSON" });
-  assert.deepEqual(await failureOf(answering(CLAUDE_REPLY.replace('"num_turns":1', '"num_turns":3'))), { kind: "reply-refused", provider: "Claude Code", reason: "did not finish in a single turn" });
+  const notJson = await failureOf(answering("not json"));
+  assert.deepEqual(notJson.kind === "reply-refused" && notJson.fault.kind === "not-json" ? [notJson.provider, notJson.fault.cause.kind, notJson.fault.cause.source] : [], ["Claude Code", "not-json", "Claude Code"]);
+  assert.equal(describeDecisionFailure(notJson), "Claude Code sent a reply that is not JSON");
+  assert.deepEqual(await failureOf(answering(CLAUDE_REPLY.replace('"num_turns":1', '"num_turns":3'))), { kind: "reply-refused", provider: "Claude Code", fault: { kind: "not-one-turn" } });
 });
 
 test("no key and no token: the three providers as the harness builds them refuse, with no request sent and no process started", async (t) => {
@@ -107,7 +109,7 @@ test("an adapter program gets the protocol, the model and the public packet on s
 
 test("an adapter program that fails is recorded with its exit code and the end of its standard error", async () => {
   const failure = errorOf(await external(`console.error("provider said: quota exceeded for this key"); process.exit(3)`).decide({ model: "m", packet: PACKET }));
-  assert.deepEqual(failure, { kind: "program-failed", program: process.execPath, ending: "exit code 3", stderr: "provider said: quota exceeded for this key" });
+  assert.deepEqual(failure, { kind: "program-failed", program: process.execPath, ending: { kind: "exit-code", code: 3 }, stderr: "provider said: quota exceeded for this key" });
 });
 
 test("a long standard error is kept only at its end, to a fixed length", async () => {

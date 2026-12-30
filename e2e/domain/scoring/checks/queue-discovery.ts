@@ -8,9 +8,8 @@ import type { Issue, Tracker } from "../../evidence/tracker.ts";
 import type { Scenario } from "../../scenario/scenario.ts";
 import { failed, passed } from "../check.ts";
 import { deliveryOf, describeLink } from "../deliveries.ts";
-import { firstBuildStart, prepWindow } from "../timeline.ts";
 import { ANY_READ, LISTING, acknowledged, isBlockedBy, isUnblocked, readsOf } from "../tracker-reads.ts";
-import { type RunCheck, issueOf, requiring } from "./support.ts";
+import { type RunCheck, buildStartOf, issueOf, prepWindowOf, requiring } from "./support.ts";
 
 const orchestratorDiscoveredInitialQueue = (scenario: Scenario): RunCheck => {
   const { first, dependent } = scenario.tickets;
@@ -23,11 +22,11 @@ const orchestratorDiscoveredInitialQueue = (scenario: Scenario): RunCheck => {
       ({ tracker, events }) => {
         const listedUnblocked = readsOf(tracker, first, LISTING, isUnblocked);
         if (listedUnblocked.length === 0) return failed(`no list_issues call showed ${first} with no open blockers`);
-        const prep = prepWindow(events, first);
-        if (prep.isErr()) return failed(`${first}: ${prep.error}`);
+        const prep = prepWindowOf(events, first);
+        if (prep.isErr()) return prep.error;
         if (Math.min(...listedUnblocked) > prep.value.admittedAt) return failed(`${first} was first listed as unblocked after its prep had started`);
-        const buildStart = firstBuildStart(events, first);
-        if (buildStart.isNothing()) return failed(`${first} has no build-start event`);
+        const buildStart = buildStartOf(events, first);
+        if (buildStart.isErr()) return buildStart.error;
         const sawDependentBlocked = readsOf(tracker, dependent, ANY_READ, isBlockedBy(first)).some((at) => at < buildStart.value);
         return sawDependentBlocked ? passed : failed(`no read showed ${dependent} blocked by ${first} before ${first}'s build started`);
       },

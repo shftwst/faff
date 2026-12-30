@@ -10,7 +10,8 @@ import { aBoolean, aText } from "../json/shapes.ts";
 /** .faff/prep/<ticket>.json */
 export interface PrepMarker {
   readonly issue: Maybe<string>;
-  readonly attached: boolean;
+  /** Whether prep recorded the spec as attached. Nothing when the marker has no such field. */
+  readonly attached: Maybe<boolean>;
   readonly specSha256: Maybe<string>;
   /** The tracker comment or attachment that holds the spec. */
   readonly commentId: Maybe<string>;
@@ -38,7 +39,7 @@ export const parsePrepMarker = (source: string, text: string): Result<PrepMarker
   parseDocument(source, text).andThen((fields) =>
     Result.struct({
       issue: fields.optional("issue", aText),
-      attached: fields.optional("attached", aBoolean).map((attached) => attached.unwrapOr(false)),
+      attached: fields.optional("attached", aBoolean),
       specSha256: fields.optional("spec_sha256", aText),
       commentId: fields.optional("comment_id", aText),
     }),

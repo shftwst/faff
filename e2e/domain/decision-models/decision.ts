@@ -82,7 +82,11 @@ export const parseProbabilities = (value: unknown, label: Label): Maybe<readonly
     return complete && Math.abs(total - 1) <= TOLERANCE && leads ? Maybe.some(entries) : Maybe.nothing();
   });
 
-export const probabilityOf = (probabilities: readonly LabelProbability[], label: Label): number => probabilities.find((entry) => entry.label === label)?.probability ?? 0;
+/** A label the list does not name was given no probability, which is a probability of nought. */
+export const probabilityOf = (probabilities: readonly LabelProbability[], label: Label): number =>
+  Maybe.fromNullable(probabilities.find((entry) => entry.label === label))
+    .map((entry) => entry.probability)
+    .unwrapOr(0);
 
 const parseUsage = (fields: JsonObject): Maybe<readonly UsageCounter[]> => {
   if (!Object.hasOwn(fields, "usage")) return Maybe.some([]);

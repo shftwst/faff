@@ -7,6 +7,7 @@ import { changeEvents, changeInvocation, changeLedger, changeRun, withoutEvents,
 import { MISSING, RUN_NAME, event, outcomeOf, passingRun } from "./testing/passing-run.ts";
 
 const run = passingRun("sequential");
+const MAY_NOT_WRITE = "; the run's build of faff may not write it, so the run cannot be judged on this point";
 const CLEAN_STOP: StopHookCounts = { started: 3, completed: 3, errors: 0, blocks: 0, terminalBlocks: 0 };
 const guarded = (reservedRunId: string, stopHooks: Maybe<StopHookCounts>) =>
   changeInvocation(run, (invocation) => ({ ...invocation, guard: Maybe.some({ reservedRunId: Maybe.some(reservedRunId), stopHooks }) }));
@@ -55,12 +56,39 @@ test("guarded_run_finished passes an unguarded run and a guarded run with clean 
   assert.equal(outcomeOf("sequential", "guarded_run_finished", guarded(RUN_NAME, Maybe.some(CLEAN_STOP))), "passed");
 });
 
-test("guarded_run_finished fails on another reservation, a hook error, a missing proof or an unfinished owner", () => {
+test("guarded_run_finished fails on another reservation, a hook error or an unfinished owner", () => {
   assert.match(outcomeOf("sequential", "guarded_run_finished", guarded("other-beep-boop", Maybe.some(CLEAN_STOP))), /^failed: the harness reserved run "other-beep-boop"/);
   assert.match(outcomeOf("sequential", "guarded_run_finished", guarded(RUN_NAME, Maybe.some({ ...CLEAN_STOP, errors: 1 }))), /^failed: 1 Stop hook events were in error/);
-  assert.match(outcomeOf("sequential", "guarded_run_finished", guarded(RUN_NAME, Maybe.nothing())), /^failed: the session recorded no Stop hook events/);
   const running = changeLedger(guarded(RUN_NAME, Maybe.some(CLEAN_STOP)), (ledger) => ({ ...ledger, ownerStatus: Maybe.some("running") }));
   assert.match(outcomeOf("sequential", "guarded_run_finished", running), /^failed: the ledger's owner status is "running"/);
+});
+
+test("guarded_run_finished is unscorable when the harness's record of the guard lacks a field, and a failure outranks it", () => {
+  assert.equal(outcomeOf("sequential", "guarded_run_finished", guarded(RUN_NAME, Maybe.nothing())), "could not score: invocation.json records a guarded run and no Stop hook counts");
+  const noReservation = changeInvocation(run, (invocation) => ({ ...invocation, guard: Maybe.some({ reservedRunId: Maybe.nothing(), stopHooks: Maybe.some(CLEAN_STOP) }) }));
+  assert.equal(outcomeOf("sequential", "guarded_run_finished", noReservation), "could not score: invocation.json records a guarded run and no reserved_run_id");
+  const noStatus = changeLedger(guarded(RUN_NAME, Maybe.some(CLEAN_STOP)), (ledger) => ({ ...ledger, ownerStatus: Maybe.nothing() }));
+  assert.equal(outcomeOf("sequential", "guarded_run_finished", noStatus), `could not score: run-ledger.json has no owner status${MAY_NOT_WRITE}`);
+  const hookErrorToo = changeLedger(guarded(RUN_NAME, Maybe.some({ ...CLEAN_STOP, errors: 1 })), (ledger) => ({ ...ledger, ownerStatus: Maybe.nothing() }));
+  assert.match(outcomeOf("sequential", "guarded_run_finished", hookErrorToo), /^failed: 1 Stop hook events were in error; also could not score: run-ledger.json has no owner status/);
+});
+
+test("installed_single_unassisted_beep_boop is unscorable when the harness recorded no exit code", () => {
+  const noCode = changeInvocation(run, (invocation) => ({ ...invocation, returnCode: Maybe.nothing() }));
+  assert.equal(outcomeOf("sequential", "installed_single_unassisted_beep_boop", noCode), "could not score: invocation.json records no exit code for the agent, so nothing shows how its session exited");
+  const noCodeAndTwoPrompts = changeInvocation(noCode, (invocation) => ({ ...invocation, prompts: ["/faff:faff-beep-boop", "continue"] }));
+  assert.match(outcomeOf("sequential", "installed_single_unassisted_beep_boop", noCodeAndTwoPrompts), /^failed: the agent was given 2 prompts; expected 1/);
+});
+
+test("single_bracketed_run is unscorable on a run id that is not there, fails on one that is wrong, and fails without run-end", () => {
+  const noLedgerId = changeLedger(run, (ledger) => ({ ...ledger, runId: Maybe.nothing() }));
+  assert.equal(outcomeOf("sequential", "single_bracketed_run", noLedgerId), `could not score: run-ledger.json has no run_id${MAY_NOT_WRITE}`);
+  const unnamed = changeEvents(run, (events) => events.map((each) => (each.type === "discovered-scope-filed" ? { ...each, runId: Maybe.nothing<string>() } : each)));
+  assert.match(outcomeOf("sequential", "single_bracketed_run", unnamed), /^could not score: the discovered-scope-filed event on line \d+ carries no run_id; the run's build of faff may not write it/);
+  const unnamedAndForeign = changeEvents(unnamed, (events) => [...events, { ...event("tidy-done", 105), runId: Maybe.some("another-run") }]);
+  assert.match(outcomeOf("sequential", "single_bracketed_run", unnamedAndForeign), /^failed: the event on line 2 carries run id "another-run"/);
+  const neverClosed = changeEvents(run, (events) => events.filter((each) => each.type !== "run-end"));
+  assert.match(outcomeOf("sequential", "single_bracketed_run", neverClosed), /^failed: the log holds 1 run-start and 0 run-end events; expected one of each/);
 });
 
 test("guarded_run_finished is unscorable when a guarded run has no readable ledger", () => {

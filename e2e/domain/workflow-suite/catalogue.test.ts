@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { Maybe } from "../../kernel/maybe.ts";
 import { type CatalogueError, describeCatalogueError, parseCatalogue } from "./parse-catalogue.ts";
 import { parseProfile, selectScenarios } from "./profile.ts";
 import { CATALOGUE } from "./testing/scenarios.ts";
@@ -34,7 +35,10 @@ test("a catalogue that cannot be run as written is refused, and the error says w
   assert.deepEqual(errorOf(text([row({})], {})), { kind: "malformed", cause: { kind: "missing-field", source: "scenarios.json", field: "coverage_gaps" } });
   assert.deepEqual(errorOf(text([row({ files: "test/a.test.mjs" })])), { kind: "malformed", cause: { kind: "wrong-type", source: "scenarios.json", field: "scenarios[0].files", expected: "a list of text" } });
   assert.deepEqual(errorOf(text([row({ kind: "smoke" })])), { kind: "unknown-kind", scenario: "a", found: "smoke" });
-  assert.deepEqual(errorOf(text([row({ kind: "installed" })])), { kind: "unknown-mode", scenario: "a", found: "" });
+  assert.deepEqual(errorOf(text([row({ kind: "installed" })])), { kind: "unknown-mode", scenario: "a", found: Maybe.nothing() });
+  assert.deepEqual(errorOf(text([row({ kind: "installed", mode: "both" })])), { kind: "unknown-mode", scenario: "a", found: Maybe.some("both") });
+  assert.equal(describeCatalogueError({ kind: "unknown-mode", scenario: "a", found: Maybe.nothing() }), "scenario a has no mode; expected one of sequential, parallel");
+  assert.equal(describeCatalogueError({ kind: "unknown-mode", scenario: "a", found: Maybe.some("both") }), 'scenario a has mode "both"; expected one of sequential, parallel');
   assert.deepEqual(errorOf(text([row({ files: [] })])), { kind: "no-test-files", scenario: "a" });
   assert.deepEqual(errorOf(text([row({}), row({})])), { kind: "duplicate-id", id: "a" });
   for (const path of ["/etc/passwd", "../outside.test.mjs", "test/../../x", ""]) {

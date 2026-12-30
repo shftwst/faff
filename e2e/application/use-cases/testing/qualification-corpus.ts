@@ -60,6 +60,8 @@ export interface CorpusScore {
   readonly verdict: string;
   /** The gates that did not pass, as "name: failed" or "name: unscorable", in report order. */
   readonly gatesNotPassed: readonly string[];
+  /** The release of faff the report names and the record it was read from, or "not recorded". */
+  readonly faffVersion: string;
   /** The named check's outcome and reason, as one line. */
   readonly reasonFor: (name: string) => string;
 }
@@ -77,6 +79,7 @@ export const scoreCorpusRun = async (run: CorpusRun): Promise<CorpusScore> => {
   const { verdict, results } = scored.value.score;
   return {
     verdict,
+    faffVersion: scored.value.faff.version.map((version) => `${version.release} from ${version.readFrom}`).unwrapOr("not recorded"),
     gatesNotPassed: results.filter((result) => result.role === "gate" && result.outcome.kind !== "passed").map((result) => `${result.name}: ${result.outcome.kind}`),
     reasonFor: (name) => {
       const outcome = results.find((result) => result.name === name)?.outcome;

@@ -7,7 +7,7 @@ import type { Hashes } from "../../domain/decision-models/hashes.ts";
 import { parseRunRecord } from "../../domain/decision-models/run-record.ts";
 import { parseJson } from "../../domain/json/parse.ts";
 import type { CompareArms, CompareArmsError, CompareArmsRequest } from "../ports/inbound/compare-arms.ts";
-import { type StudyFiles, describeStudyFileError } from "../ports/outbound/study-files.ts";
+import type { StudyFiles } from "../ports/outbound/study-files.ts";
 
 export interface CompareArmsDependencies {
   readonly files: StudyFiles;
@@ -33,6 +33,6 @@ export class CompareTwoArms implements CompareArms {
 
   async #json(path: string): Promise<Result<unknown, CompareArmsError>> {
     const text = await this.#files.readText(path);
-    return text.mapErr((error): CompareArmsError => ({ kind: "study-file-failed", detail: describeStudyFileError(error) })).andThen((read) => parseJson(path, read).mapErr((error): CompareArmsError => ({ kind: "study-file-not-json", error })));
+    return text.mapErr((cause): CompareArmsError => ({ kind: "study-file-failed", cause })).andThen((read) => parseJson(path, read).mapErr((cause): CompareArmsError => ({ kind: "study-file-not-json", cause })));
   }
 }

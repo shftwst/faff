@@ -30,10 +30,10 @@ const firstFile = async (candidates: readonly string[]): Promise<Maybe<string>> 
   return Maybe.nothing();
 };
 
-/** The file the system would start for a program name: the name itself when it holds a slash, else the first runnable match on PATH. */
-const programFile = async (program: string, searchPath: string): Promise<Maybe<string>> => {
+/** The file the system would start for a program name: the name itself when it holds a slash, else the first runnable match on PATH. With no PATH, a bare name finds nothing. */
+const programFile = async (program: string, searchPath: Maybe<string>): Promise<Maybe<string>> => {
   if (program.includes("/")) return path.isAbsolute(program) && (await isFile(program)) ? Maybe.some(program) : Maybe.nothing();
-  return programOnPath(program, searchPath);
+  return searchPath.match({ some: (folders) => programOnPath(program, folders), nothing: async () => Maybe.nothing() });
 };
 
 interface HashedFile {
@@ -65,10 +65,10 @@ const withImports = async (files: readonly string[]): Promise<Result<readonly Ha
 
 export class NodeArmSources implements ArmSources {
   readonly #entries: HarnessEntryModules;
-  readonly #searchPath: string;
+  readonly #searchPath: Maybe<string>;
 
-  /** `searchPath` is the PATH an external command is looked up on. */
-  constructor(entries: HarnessEntryModules, searchPath: string) {
+  /** `searchPath` is the PATH an external command is looked up on, when the environment has one. */
+  constructor(entries: HarnessEntryModules, searchPath: Maybe<string>) {
     this.#entries = entries;
     this.#searchPath = searchPath;
     Object.freeze(this);

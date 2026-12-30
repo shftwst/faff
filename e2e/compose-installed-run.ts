@@ -16,7 +16,7 @@ import { NodeSecretSweep } from "./adapters/outbound/node/node-secret-sweep.ts";
 import { RandomIdSource } from "./adapters/outbound/node/random-id-source.ts";
 import { StderrProgress } from "./adapters/outbound/node/stderr-progress.ts";
 import { SystemClock } from "./adapters/outbound/node/system-clock.ts";
-import { type Chosen, choiceVariable, chooseUntrustedCode, hostChosenIn } from "./adapters/outbound/node/untrusted-code-choice.ts";
+import { type Chosen, choiceVariable, chooseUntrustedCode } from "./adapters/outbound/node/untrusted-code-choice.ts";
 import type { RunInstalledScenario } from "./application/ports/inbound/run-installed-scenario.ts";
 import type { AgentHarness } from "./application/ports/outbound/agent-harness.ts";
 import type { Clock } from "./application/ports/outbound/clock.ts";
@@ -53,8 +53,8 @@ const runScenarioWith = (processes: ProcessRunner, clock: Clock, chosen: Chosen)
 /**
  * A run that decides where untrusted code runs before anything else is done: the fake forge runs
  * each commit's tests and the scorer loads what the agent wrote. The choice goes into the session's
- * environment for the forge, which faff starts. Deciding here, and not when the command is built,
- * leaves wrong arguments answered with the usage.
+ * environment for the forge, which faff starts, and replaces whatever that variable held before.
+ * Deciding here, and not when the command is built, leaves wrong arguments answered with the usage.
  */
 const runWhereAllowed = (processes: ProcessRunner, clock: Clock, onHost: boolean): RunInstalledScenario => ({
   execute: async (request) => {
@@ -80,6 +80,6 @@ const installedRunCommand = (onHost: boolean): InstalledRunCommand => {
 export const INSTALLED_RUN: ComposedCommand = {
   name: "installed-run",
   usage: INSTALLED_RUN_USAGE,
-  // The word for the host is the flag, or the variable when another program (the workflow suite) starts this command.
-  compose: () => ({ run: (args) => installedRunCommand(hasFlag(args, RUN_ON_HOST_FLAG) || hostChosenIn(hostEnvironment())).run(withoutFlag(args, RUN_ON_HOST_FLAG)) }),
+  // The word for the host is the flag alone. The workflow suite passes its own flag on when it starts this command.
+  compose: () => ({ run: (args) => installedRunCommand(hasFlag(args, RUN_ON_HOST_FLAG)).run(withoutFlag(args, RUN_ON_HOST_FLAG)) }),
 };

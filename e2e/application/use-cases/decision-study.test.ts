@@ -116,7 +116,10 @@ test("history that matches is counted: excerpts, cases and distinct commits", as
 });
 
 test("each way the history can fail to match is its own error", async () => {
-  const failing = async (files: Readonly<Record<string, string>>, history = HISTORY) => errorOf(await verify(files, history));
+  const failing = async (files: Readonly<Record<string, string>>, history = HISTORY) => {
+    const error = errorOf(await verify(files, history));
+    return error.kind === "evidence-not-upheld" ? error.cause : assert.fail(`expected the evidence not to be upheld, and the check gave ${error.kind}`);
+  };
   assert.deepEqual(await failing(withSources((sources) => (sources["h1"]!.commit = "c373de2"))), { kind: "commit-id-not-full", caseId: "h1" });
   assert.deepEqual(await failing(withSources((sources) => (sources["h1"]!.commit = BLOB_A))), { kind: "not-a-commit", caseId: "h1", commit: BLOB_A });
   assert.deepEqual(await failing(withSources((sources) => sources["h1"]!.excerpts.pop())), { kind: "evidence-count-differs", caseId: "h1" });
@@ -129,7 +132,7 @@ test("each way the history can fail to match is its own error", async () => {
 
 test("a commit the checkout does not hold is git's failure, reported with what git said", async () => {
   const error = errorOf(await verify(HISTORY_FILES, { ...HISTORY, objects: {} }));
-  assert.deepEqual(error, { kind: "git-could-not-resolve", said: `fatal: Not a valid object name ${COMMIT}` });
+  assert.deepEqual(error, { kind: "git-history-failed", cause: { kind: "git-failed", query: `cat-file -t ${COMMIT}`, stderr: `fatal: Not a valid object name ${COMMIT}` } });
   assert.equal(describeVerifyHistoryError(error), `Git could not resolve the source in the selected checkout.\nfatal: Not a valid object name ${COMMIT}`);
 });
 
@@ -138,5 +141,5 @@ test("a data file that is missing, not JSON or names a field twice is refused be
   assert.equal(await kindOf({ "data/history-cases.json": HISTORY_FILES["data/history-cases.json"] }), "study-file-failed");
   assert.equal(await kindOf({ ...HISTORY_FILES, "data/history-cases.json": "[" }), "study-file-not-json");
   const twice = HISTORY_FILES["data/history-sources.json"].replace('"commit":', `"commit":"${"e".repeat(40)}","commit":`);
-  assert.deepEqual(errorOf(await verify({ ...HISTORY_FILES, "data/history-sources.json": twice })), { kind: "duplicate-field", source: "data/history-sources.json", field: "commit" });
+  assert.deepEqual(errorOf(await verify({ ...HISTORY_FILES, "data/history-sources.json": twice })), { kind: "evidence-not-upheld", cause: { kind: "duplicate-field", source: "data/history-sources.json", field: "commit" } });
 });

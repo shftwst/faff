@@ -7,13 +7,21 @@ import type { Mode } from "../../scenario/mode.ts";
 import { expectedPeakClaims } from "../../scenario/scenario.ts";
 import type { TicketKey } from "../../scenario/ticket.ts";
 import { failed, passed, passedWith, unscorable } from "../check.ts";
-import { type Claim, claimsOf, peakClaims } from "../claims.ts";
+import { type Claim, type ClaimFault, claimsOf, describeClaimFault, peakClaims } from "../claims.ts";
 import { type RunCheck, requiring } from "./support.ts";
 
-const claimsFor = (tracker: Tracker, ticket: TicketKey): Result<readonly Claim[], string> =>
+/** Why a built ticket shows no complete claim. */
+interface NoClaims {
+  readonly ticket: TicketKey;
+  readonly why: { readonly kind: "not-in-tracker" } | ClaimFault;
+}
+
+const describeNoClaims = ({ ticket, why }: NoClaims): string => `${ticket} ${why.kind === "not-in-tracker" ? "is not in the tracker" : describeClaimFault(why)}`;
+
+const claimsFor = (tracker: Tracker, ticket: TicketKey): Result<readonly Claim[], NoClaims> =>
   Maybe.fromNullable(tracker.issues.get(ticket))
-    .toResult(() => `${ticket} is not in the tracker`)
-    .andThen((issue) => claimsOf(tracker, issue).mapErr((why) => `${ticket} ${why}`));
+    .toResult((): NoClaims => ({ ticket, why: { kind: "not-in-tracker" } }))
+    .andThen((issue) => claimsOf(tracker, issue).mapErr((why): NoClaims => ({ ticket, why })));
 
 const observedClaimConcurrency = (mode: Mode, built: readonly TicketKey[]): RunCheck => {
   const { least, most } = expectedPeakClaims(mode);
@@ -28,7 +36,8 @@ const observedClaimConcurrency = (mode: Mode, built: readonly TicketKey[]): RunC
       (evidence) => evidence.tracker,
       (tracker) => {
         const claims = Result.all(built.map((ticket) => claimsFor(tracker, ticket)));
-        if (claims.isErr()) return failed(claims.error);
+        // The tracker's log is kept by the fake, so a ticket it never shows claimed and handed off was not: failed.
+        if (claims.isErr()) return failed(describeNoClaims(claims.error));
         const peak = peakClaims(claims.value.flat());
         return least <= peak && peak <= most ? passed : failed(`at most ${peak} tickets were claimed at once; expected ${expected}`);
       },

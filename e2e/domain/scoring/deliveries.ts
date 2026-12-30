@@ -20,7 +20,7 @@ const isNamedFor = (pullRequest: PullRequest, ticket: TicketKey): boolean =>
 
 /** faff's merge record names this pull request and one of its commits. */
 const isRecordedMergeOf = (pullRequest: PullRequest, record: MergeRecord): boolean =>
-  record.merged &&
+  record.merged.unwrapOr(false) &&
   record.pullRequest.unwrapOr(Number.NaN) === pullRequest.number &&
   record.headSha
     .filter(isObjectId)

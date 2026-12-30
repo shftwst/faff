@@ -39,7 +39,7 @@ test("with the tester's own arguments a passing commit is a success", () => {
 test("the same passing run in the spec reporter, which Node 24 picks by itself, is no answer and never a failure of the commit", () => {
   const spec = realRun("--test", "--test-reporter=spec");
   assert.equal(spec.code, 0);
-  assert.deepEqual(conclusionOf("abc", spec).match({ ok: (conclusion): unknown => conclusion, err: (error): unknown => error }), { kind: "no-test-summary", revision: "abc", exitCode: 0, reason: "node printed no test summary" });
+  assert.deepEqual(conclusionOf("abc", spec).match({ ok: (conclusion): unknown => conclusion, err: (error): unknown => error }), { kind: "no-test-summary", revision: "abc", exitCode: 0, reason: { kind: "no-tap-summary" } });
 });
 
 test("an operator whose NODE_OPTIONS asks for another reporter does not change what the tester reads: the option never reaches the run", async () => {

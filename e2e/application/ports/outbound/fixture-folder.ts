@@ -1,22 +1,11 @@
 // How the fixture writes the parts of a run folder that are neither a state nor the repository.
 
-import { unreachable } from "../../../kernel/defect.ts";
 import type { Result } from "../../../kernel/result.ts";
 import type { Document } from "../../../domain/json/document.ts";
 import type { RunFile } from "./run-store.ts";
+import type { FolderError } from "../../../domain/failure/fixture-folder.ts";
 
-export type FolderError = { readonly kind: "already-exists"; readonly path: string } | { readonly kind: "unwritable"; readonly path: string; readonly detail: string };
-
-export const describeFolderError = (error: FolderError): string => {
-  switch (error.kind) {
-    case "already-exists":
-      return `${error.path} already exists`;
-    case "unwritable":
-      return `${error.path} could not be written (${error.detail})`;
-    default:
-      return unreachable(error, "describeFolderError");
-  }
-};
+export { type FolderError, describeFolderError } from "../../../domain/failure/fixture-folder.ts";
 
 export interface FixtureFolder {
   /** The path of a file on this machine, for a program that is started outside this one. */

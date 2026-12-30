@@ -1,11 +1,12 @@
 // The verdict of an installed run, from the receipts its driver left. The driver's own scorer owns
 // the policy (workflow.json); a clean exit or a confident last message earns nothing by itself.
 
+import { unreachable } from "../../kernel/defect.ts";
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import { documentOf } from "../json/document-value.ts";
 import { parseJson } from "../json/parse.ts";
-import { describeParseError } from "../json/parse-error.ts";
+import { type ParseError, describeParseError } from "../json/parse-error.ts";
 import { type JsonObject, type Shape, aText, aTextList, anInteger, anObject } from "../json/shapes.ts";
 import type { Verdict } from "../scoring/check.ts";
 import type { CaseOutcome, CaseStatus, InstalledFigures } from "./case-outcome.ts";
@@ -21,12 +22,35 @@ export interface InstalledReceipts {
   readonly responses: Maybe<string>;
 }
 
-const objectIn = (name: string, text: string): Result<JsonObject, string> =>
-  parseJson(name, text)
-    .mapErr(describeParseError)
-    .andThen((json) => anObject.narrow(json).toResult(() => `${name} is not an object`));
+/** What is wrong with a receipt. */
+export type ReceiptFault =
+  | { readonly kind: "receipt-missing"; readonly receipt: string }
+  | { readonly kind: "receipt-not-an-object"; readonly receipt: string }
+  /** The receipt is not JSON, or a field of it has the wrong shape. */
+  | { readonly kind: "receipt-malformed"; readonly cause: ParseError };
 
-const required = (name: string, text: Maybe<string>): Result<JsonObject, string> => text.toResult(() => `${name} is missing`).andThen((found) => objectIn(name, found));
+export const describeReceiptFault = (fault: ReceiptFault): string => {
+  switch (fault.kind) {
+    case "receipt-missing":
+      return `${fault.receipt} is missing`;
+    case "receipt-not-an-object":
+      return `${fault.receipt} is not an object`;
+    case "receipt-malformed":
+      return describeParseError(fault.cause);
+    default:
+      return unreachable(fault, "describeReceiptFault");
+  }
+};
+
+const malformed = (cause: ParseError): ReceiptFault => ({ kind: "receipt-malformed", cause });
+
+const objectIn = (name: string, text: string): Result<JsonObject, ReceiptFault> =>
+  parseJson(name, text)
+    .mapErr(malformed)
+    .andThen((json) => anObject.narrow(json).toResult((): ReceiptFault => ({ kind: "receipt-not-an-object", receipt: name })));
+
+const required = (name: string, text: Maybe<string>): Result<JsonObject, ReceiptFault> =>
+  text.toResult((): ReceiptFault => ({ kind: "receipt-missing", receipt: name })).andThen((found) => objectIn(name, found));
 
 const isSet = (value: unknown): boolean => {
   if (Array.isArray(value)) return value.length > 0;
@@ -39,10 +63,13 @@ const VERDICTS: readonly Verdict[] = ["passed", "failed", "unscorable"];
  * The scorer's verdict, which tells a run that failed from one that could not be scored. A driver
  * from before the verdict was written left only `pass`, and then this is Nothing.
  */
-const scorerVerdict = (workflow: JsonObject): Result<Maybe<Verdict>, string> =>
+const scorerVerdict = (workflow: JsonObject): Result<Maybe<Verdict>, ReceiptFault> =>
   Maybe.fromNullable(workflow["verdict"]).match({
     nothing: () => Result.ok(Maybe.nothing()),
-    some: (written) => Maybe.fromNullable(VERDICTS.find((verdict) => verdict === written)).map((verdict) => Maybe.some(verdict)).toResult(() => `workflow.json: verdict is not one of ${VERDICTS.join(", ")}`),
+    some: (written) =>
+      Maybe.fromNullable(VERDICTS.find((verdict) => verdict === written))
+        .map((verdict) => Maybe.some(verdict))
+        .toResult(() => malformed({ kind: "wrong-type", source: "workflow.json", field: "verdict", expected: `one of ${VERDICTS.join(", ")}` })),
   });
 
 const couldNotScore = (workflow: JsonObject): string => {
@@ -56,7 +83,7 @@ const policyVerdict = (receipts: InstalledReceipts): { readonly status: CaseStat
     workflow: required("workflow.json", receipts.workflow),
     score: required("score.json", receipts.score),
   });
-  if (read.isErr()) return { status: "incomplete", detail: `the installed run's receipts cannot be read: ${read.error}` };
+  if (read.isErr()) return { status: "incomplete", detail: `the installed run's receipts cannot be read: ${describeReceiptFault(read.error)}` };
   const { invocation, workflow, score } = read.value;
   if (isSet(invocation["kept_files_unsafe"])) {
     return { status: "incomplete", detail: "the driver found the artefacts folder unsafe to keep; read invocation.json for the reason, then delete the folder" };
@@ -72,7 +99,7 @@ const policyVerdict = (receipts: InstalledReceipts): { readonly status: CaseStat
     return { status: "incomplete", detail: "score.json holds no assertions" };
   }
   const verdict = scorerVerdict(workflow);
-  if (verdict.isErr()) return { status: "incomplete", detail: verdict.error };
+  if (verdict.isErr()) return { status: "incomplete", detail: describeReceiptFault(verdict.error) };
   const scored = verdict.value.unwrapOr(workflow["pass"] === true ? "passed" : "failed");
   if (scored === "unscorable") {
     return { status: "incomplete", detail: `the installed run's scorer could not score ${couldNotScore(workflow)}: the evidence was missing or malformed; inspect score.json` };
@@ -87,13 +114,13 @@ const policyVerdict = (receipts: InstalledReceipts): { readonly status: CaseStat
 };
 
 /** A field that may be absent, but must have the right shape when it is there. */
-const optionalField = <T>(source: string, object: JsonObject, name: string, shape: Shape<T>): Result<Maybe<T>, string> =>
+const optionalField = <T>(source: string, object: JsonObject, name: string, shape: Shape<T>): Result<Maybe<T>, ReceiptFault> =>
   Maybe.fromNullable(object[name]).match({
     nothing: () => Result.ok(Maybe.nothing()),
-    some: (value) => shape.narrow(value).map((narrowed) => Maybe.some(narrowed)).toResult(() => `${source}: ${name} is not ${shape.expected}`),
+    some: (value) => shape.narrow(value).map((narrowed) => Maybe.some(narrowed)).toResult(() => malformed({ kind: "wrong-type", source, field: name, expected: shape.expected })),
   });
 
-const sessionFigures = (text: string): Result<Pick<InstalledFigures, "usage" | "turns">, string> =>
+const sessionFigures = (text: string): Result<Pick<InstalledFigures, "usage" | "turns">, ReceiptFault> =>
   objectIn("session.json", text).andThen((session) =>
     Result.struct({
       usage: optionalField("session.json", session, "usage", anObject).map((usage) => usage.map(documentOf)),
@@ -101,12 +128,12 @@ const sessionFigures = (text: string): Result<Pick<InstalledFigures, "usage" | "
     }),
   );
 
-const responseIdOf = (line: string, index: number): Result<Maybe<string>, string> => {
+const responseIdOf = (line: string, index: number): Result<Maybe<string>, ReceiptFault> => {
   const source = `responses.jsonl line ${index + 1}`;
   return objectIn(source, line).andThen((row) => optionalField(source, row, "response", aText));
 };
 
-const observedResponses = (text: string): Result<number, string> => {
+const observedResponses = (text: string): Result<number, ReceiptFault> => {
   const lines = text.split(/\r?\n/).filter((line) => line.trim() !== "");
   return Result.all(lines.map(responseIdOf)).map((ids) => new Set(Maybe.values(ids).filter((id) => id !== "")).size);
 };
@@ -115,9 +142,9 @@ type SessionFigures = Pick<InstalledFigures, "usage" | "turns">;
 
 const NO_SESSION: SessionFigures = { usage: Maybe.nothing(), turns: Maybe.nothing() };
 
-const figuresOf = (receipts: InstalledReceipts): Result<InstalledFigures, string> => {
-  const session: Result<SessionFigures, string> = receipts.session.match({ some: sessionFigures, nothing: () => Result.ok(NO_SESSION) });
-  const observed: Result<Maybe<number>, string> = receipts.responses.match({
+const figuresOf = (receipts: InstalledReceipts): Result<InstalledFigures, ReceiptFault> => {
+  const session: Result<SessionFigures, ReceiptFault> = receipts.session.match({ some: sessionFigures, nothing: () => Result.ok(NO_SESSION) });
+  const observed: Result<Maybe<number>, ReceiptFault> = receipts.responses.match({
     some: (text) => observedResponses(text).map((count) => Maybe.some(count)),
     nothing: () => Result.ok(Maybe.nothing()),
   });
@@ -133,10 +160,11 @@ export const judgeInstalledRun = (receipts: InstalledReceipts): CaseOutcome => {
   const verdict = policyVerdict(receipts);
   return figuresOf(receipts).match({
     ok: (figures): CaseOutcome => ({ ...verdict, tests: Maybe.nothing(), installed: Maybe.some(figures) }),
-    err: (reason): CaseOutcome =>
+    // A case's detail is what the report shows a person, so the fault is put into words here.
+    err: (fault): CaseOutcome =>
       verdict.status === "pass"
-        ? incomplete(`${verdict.detail}, but a receipt it left is malformed: ${reason}`)
-        : { ...verdict, detail: `${verdict.detail}; also, ${reason}`, tests: Maybe.nothing(), installed: Maybe.nothing() },
+        ? incomplete(`${verdict.detail}, but a receipt it left is malformed: ${describeReceiptFault(fault)}`)
+        : { ...verdict, detail: `${verdict.detail}; also, ${describeReceiptFault(fault)}`, tests: Maybe.nothing(), installed: Maybe.nothing() },
   });
 };
 

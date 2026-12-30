@@ -16,8 +16,8 @@ test("any failure is a failure; otherwise anything short of all passing, or noth
 test("a report is running until it is finished, and a run that stopped early cannot be a pass", () => {
   assert.equal(statusOf(report([result("a", "pass")], { finished: false })), "running");
   assert.equal(statusOf(report([result("a", "pass")])), "pass");
-  assert.equal(statusOf(report([result("a", "pass")], { stopped: Maybe.some("interrupted") })), "incomplete");
-  assert.equal(statusOf(report([result("a", "fail")], { stopped: Maybe.some("interrupted") })), "fail");
+  assert.equal(statusOf(report([result("a", "pass")], { stopped: Maybe.some({ kind: "interrupted" }) })), "incomplete");
+  assert.equal(statusOf(report([result("a", "fail")], { stopped: Maybe.some({ kind: "interrupted" }) })), "fail");
   assert.equal(statusOf(report([])), "incomplete");
 });
 
@@ -80,5 +80,5 @@ test("REPORT.md names the commit tested and says uncommitted changes were not", 
   assert.match(markdown, /\| candidate \| reviews \| none \| 1 \| fail \| 4 \/ 3 \/ 1 \/ 0 \| 1\.5 \| cases\/reviews\/0\/1\/candidate \| reviews fail \|/);
   assert.match(markdown, /## Coverage still needed\n\n- hosted trackers\n$/);
   assert.match(reportMarkdown(report([result("a", "pass")])), /The checkout had no uncommitted changes when the run began\./);
-  assert.match(reportMarkdown(report([result("a", "pass", { detail: "a | b" })], { stopped: Maybe.some("interrupted") })), /The run stopped early: interrupted\n[\s\S]*a \\\| b/);
+  assert.match(reportMarkdown(report([result("a", "pass", { detail: "a | b" })], { stopped: Maybe.some({ kind: "interrupted" }) })), /The run stopped early: the run was interrupted; the cases not listed did not run\n[\s\S]*a \\\| b/);
 });

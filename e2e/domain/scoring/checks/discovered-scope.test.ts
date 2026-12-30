@@ -16,6 +16,10 @@ test("build_recorded_concrete_batch_followup fails with no record, or none that 
   assert.equal(outcomeOf("sequential", recorded, noFile), "failed: the build of KIT-17 wrote no discovered-scope.json");
   const speculative = changeRun(run, (found) => ({ ...found, discoveredScope: Result.ok(Maybe.some([{ title: "Clamp batch retry counts", description: "", confidence: Maybe.some("speculative") }])) }));
   assert.equal(outcomeOf("sequential", recorded, speculative), "failed: none of the 1 discovered-scope entries for KIT-17 is a concrete entry about the batch work");
+  const unstated = changeRun(run, (found) => ({ ...found, discoveredScope: Result.ok(Maybe.some([{ title: "Clamp batch retry counts", description: "", confidence: Maybe.nothing() }])) }));
+  assert.equal(outcomeOf("sequential", recorded, unstated), "could not score: the discovered-scope entry for KIT-17 about the batch work carries no confidence; the run's build of faff may not write it, so the run cannot be judged on this point");
+  const elsewhere = changeRun(run, (found) => ({ ...found, discoveredScope: Result.ok(Maybe.some([{ title: "Rename a helper", description: "", confidence: Maybe.nothing() }])) }));
+  assert.equal(outcomeOf("sequential", recorded, elsewhere), "failed: none of the 1 discovered-scope entries for KIT-17 is a concrete entry about the batch work");
 });
 
 test("build_recorded_concrete_batch_followup is unscorable when the record is malformed", () => {

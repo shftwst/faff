@@ -10,19 +10,20 @@ import { type HistorySearch, type KeptFilesFault, historyFault, secretsIn } from
 import { GATEWAY_KEY } from "../../domain/installed-run/session-environment.ts";
 import type { Scenario } from "../../domain/scenario/scenario.ts";
 import type { Document } from "../../domain/json/document.ts";
-import { type BuildFixture, type BuiltFixture, describeBuildFixtureError } from "../ports/inbound/build-fixture.ts";
+import type { BuildFixture, BuiltFixture } from "../ports/inbound/build-fixture.ts";
 import type { InstalledRunOutcome, RunInstalledScenario, RunInstalledScenarioError, RunInstalledScenarioRequest } from "../ports/inbound/run-installed-scenario.ts";
-import { type ScoreRun, describeScoreRunError } from "../ports/inbound/score-run.ts";
+import type { ScoreRun } from "../ports/inbound/score-run.ts";
 import type { AgentHarness } from "../ports/outbound/agent-harness.ts";
 import type { Clock } from "../ports/outbound/clock.ts";
 import type { IdSource } from "../ports/outbound/id-source.ts";
-import { type PluginSnapshot, type PluginSnapshots, describePluginSnapshotError } from "../ports/outbound/plugin-snapshot.ts";
-import { type ProcessRunner, describeProcessError } from "../ports/outbound/process.ts";
-import { type RunRecorder, describeRecordError } from "../ports/outbound/run-recorder.ts";
+import type { PluginSnapshot, PluginSnapshots } from "../ports/outbound/plugin-snapshot.ts";
+import type { ProcessRunner } from "../ports/outbound/process.ts";
+import type { RunRecorder } from "../ports/outbound/run-recorder.ts";
 import type { RunFile, RunStore } from "../ports/outbound/run-store.ts";
 import { type SecretSweep, describeSweepError } from "../ports/outbound/secret-sweep.ts";
 import { InstalledSession } from "./installed-session.ts";
 import { RunLayout } from "./run-layout.ts";
+import type { ProgramFault } from "../../domain/failure/process.ts";
 
 export interface RunInstalledScenarioDependencies {
   readonly scenario: Scenario;
@@ -71,27 +72,27 @@ export class RunInstalledScenarioUseCase implements RunInstalledScenario {
     const ready = await this.#forgeFilterWorks();
     if (ready.isErr()) return Result.err(ready.error);
     const snapshot = await this.#snapshots.take(request.source, request.ref);
-    if (snapshot.isErr()) return Result.err({ kind: "snapshot-not-taken", detail: describePluginSnapshotError(snapshot.error) });
+    if (snapshot.isErr()) return Result.err({ kind: "snapshot-not-taken", cause: snapshot.error });
     const outcome = await this.#withSnapshot(request, snapshot.value);
     const discarded = await this.#snapshots.discard(snapshot.value);
-    const leftBehind = discarded.match({ ok: () => [], err: (error) => [describePluginSnapshotError(error)] });
+    const leftBehind = discarded.match({ ok: () => [], err: (error) => [error] });
     return outcome.map((run) => ({ ...run, leftBehind }));
   }
 
   /** A run without it would start a model and then fail at faff's first filtered `gh` call. */
   async #forgeFilterWorks(): Promise<Result<string, RunInstalledScenarioError>> {
     const ran = await this.#processes.run({ program: FORGE_FILTER, args: ["--version"], cwd: Maybe.nothing(), env: Maybe.nothing(), stdin: Maybe.nothing(), timeoutMs: PREREQUISITE_TIME_LIMIT_MS });
-    const missing = (detail: string): RunInstalledScenarioError => ({ kind: "prerequisite-missing", program: FORGE_FILTER, neededFor: "the fake forge's answers to gh --jq", detail });
-    return ran.mapErr((error) => missing(describeProcessError(error))).andThen((exit) => (exit.code === 0 ? Result.ok(FORGE_FILTER) : Result.err(missing(`it exited with ${exit.code}`))));
+    const missing = (fault: ProgramFault): RunInstalledScenarioError => ({ kind: "prerequisite-missing", program: FORGE_FILTER, neededFor: "the fake forge's answers to gh --jq", fault });
+    return ran.mapErr((cause) => missing({ kind: "not-run", cause })).andThen((exit) => (exit.code === 0 ? Result.ok(FORGE_FILTER) : Result.err(missing({ kind: "exited", code: exit.code }))));
   }
 
   async #withSnapshot(request: RunInstalledScenarioRequest, snapshot: PluginSnapshot): Promise<Result<InstalledRunOutcome, RunInstalledScenarioError>> {
     const { runFolder } = request;
     const layout = new RunLayout(runFolder);
     const opened = await this.#recorder.open(layout.root());
-    if (opened.isErr()) return Result.err({ kind: "run-folder-not-made", runFolder, detail: describeRecordError(opened.error) });
+    if (opened.isErr()) return Result.err({ kind: "run-folder-not-made", runFolder, cause: opened.error });
     const fixture = await this.#fixture.execute({ mode: request.mode, runFolder, programs: { ...request.fakes, faff: faffIn(snapshot.folder) }, review: request.review });
-    if (fixture.isErr()) return Result.err({ kind: "fixture-not-built", runFolder, detail: describeBuildFixtureError(fixture.error) });
+    if (fixture.isErr()) return Result.err({ kind: "fixture-not-built", runFolder, cause: fixture.error });
     const started = startedInvocation({
       model: request.model,
       reviewModel: request.review.model,
@@ -122,9 +123,9 @@ export class RunInstalledScenarioUseCase implements RunInstalledScenario {
       secrets,
     });
     const recorded = await this.#save(layout, layout.invocation(), invocationDocument(ended));
-    const scored = (await this.#scorer.execute({ mode: request.mode, runFolder })).mapErr((error): RunInstalledScenarioError => ({ kind: "not-scored", runFolder, detail: describeScoreRunError(error) }));
+    const scored = (await this.#scorer.execute({ mode: request.mode, runFolder })).mapErr((cause): RunInstalledScenarioError => ({ kind: "not-scored", runFolder, cause }));
     const scoreKept = await scored.andThenAsync(async (run) => {
-      const score = await this.#save(layout, layout.score(), scoreDocument(run.score));
+      const score = await this.#save(layout, layout.score(), scoreDocument(run.score, run.faff));
       return score.andThenAsync(() => this.#save(layout, layout.workflow(), workflowDocument(run.score)));
     });
     const scrub = await this.#scrub(layout, secrets);
@@ -144,7 +145,7 @@ export class RunInstalledScenarioUseCase implements RunInstalledScenario {
   }
 
   async #save(layout: RunLayout, file: RunFile, document: Document): Promise<Result<RunFile, RunInstalledScenarioError>> {
-    return (await this.#recorder.save(file, document)).mapErr((error): RunInstalledScenarioError => ({ kind: "record-not-saved", runFolder: layout.root().runFolder, detail: describeRecordError(error) }));
+    return (await this.#recorder.save(file, document)).mapErr((cause): RunInstalledScenarioError => ({ kind: "record-not-saved", runFolder: layout.root().runFolder, cause }));
   }
 
   /** Sweeps the kept files, then searches the history of the working copy and of its origin. */

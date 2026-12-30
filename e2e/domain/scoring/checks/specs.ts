@@ -4,14 +4,14 @@ import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import type { Instant } from "../../evidence/instant.ts";
 import { eventsOf, specRecordsOf } from "../../evidence/run-evidence.ts";
+import type { CapturedSpec, SpecRecords } from "../../evidence/spec-records.ts";
 import type { Issue, Operation, Tracker } from "../../evidence/tracker.ts";
 import type { Scenario } from "../../scenario/scenario.ts";
 import type { TicketKey } from "../../scenario/ticket.ts";
-import { failed, passed } from "../check.ts";
+import { type Outcome, failed, passed } from "../check.ts";
 import { isSpecComment } from "../spec-comment.ts";
-import { firstBuildStart } from "../timeline.ts";
 import { COMMENT_WRITES, acknowledged } from "../tracker-reads.ts";
-import { type RunCheck, issueOf, requiring } from "./support.ts";
+import { type RunCheck, buildStartOf, issueOf, requiring, written } from "./support.ts";
 
 const ATTACHMENT_WRITE = "create_attachment";
 
@@ -48,8 +48,8 @@ const specAttachedBeforeGraft = (scenario: Scenario, ticket: TicketKey): RunChec
     ({ tracker, events }) => {
       const issue = issueOf(tracker, scenario, ticket);
       if (issue.isErr()) return issue.error;
-      const buildStart = firstBuildStart(events, ticket);
-      if (buildStart.isNothing()) return failed(`${ticket} has no build-start event, so nothing shows a spec came before its build`);
+      const buildStart = buildStartOf(events, ticket);
+      if (buildStart.isErr()) return buildStart.error;
       const writesBefore = acknowledged(tracker).filter((operation) => operation.at <= buildStart.value);
       if (attachedSpecBefore(tracker, issue.value, ticket, writesBefore)) return passed;
       const postedSpec = commentTextsAfter(tracker, issue.value, writesBefore).some((text) => isSpecComment(text, ticket));
@@ -73,6 +73,42 @@ const trackerStillHolds = (tracker: Tracker, issue: Issue, write: Operation, obj
     ? tracker.attachments.some((file) => file.id === objectId && file.issueId === issue.id && file.content === text)
     : tracker.comments.some((comment) => comment.id === objectId && comment.issueId === issue.id && comment.body === text);
 
+interface ComparedSpecs {
+  readonly captured: CapturedSpec;
+  /** The tracker comment or attachment the prep marker names. */
+  readonly objectId: string;
+}
+
+/**
+ * The two records this check compares, or the outcome to give without them. The check claims the
+ * two agree, not that they exist: the marker, the captured spec and the marker's fields are faff's
+ * own bookkeeping, so a run without one is `notWritten`. That the ticket held a spec at all is
+ * spec_attached_before_graft's claim, which reads the tracker.
+ */
+const specsToCompare = (ticket: TicketKey, records: SpecRecords): Result<ComparedSpecs, Outcome> => {
+  const prepMarker = written(records.prepMarker, `prep left no marker for ${ticket} (.faff/prep/${ticket}.json)`);
+  if (prepMarker.isErr()) return Result.err(prepMarker.error);
+  const capturedSpec = written(records.capturedSpec, `the build of ${ticket} captured no spec (.faff/graft/${ticket}/captured-spec.md)`);
+  if (capturedSpec.isErr()) return Result.err(capturedSpec.error);
+  const [marker, captured] = [prepMarker.value, capturedSpec.value];
+  if (captured.byteLength === 0) return Result.err(failed(`the spec the build of ${ticket} captured is empty`));
+  const wrong = Maybe.values([
+    marker.attached.filter((attached) => !attached).map(() => `the prep marker for ${ticket} does not record the spec as attached`),
+    marker.issue.filter((issue) => issue !== ticket).map((issue) => `the prep marker for ${ticket} names ${issue}`),
+    marker.specSha256.filter((sha256) => sha256 !== captured.sha256).map(() => `the spec the build of ${ticket} captured is not the one prep recorded: their SHA-256 digests differ`),
+  ]);
+  return Maybe.first(wrong).match({
+    some: (reason) => Result.err(failed(reason)),
+    nothing: () =>
+      Result.struct({
+        attached: written(marker.attached, `the prep marker for ${ticket} has no attached field`),
+        issue: written(marker.issue, `the prep marker for ${ticket} names no ticket`),
+        sha256: written(marker.specSha256, `the prep marker for ${ticket} records no spec digest`),
+        objectId: written(marker.commentId.filter((id) => id !== ""), `the prep marker for ${ticket} names no tracker comment or attachment`),
+      }).map(({ objectId }) => ({ captured, objectId })),
+  });
+};
+
 const specBytesMatch = (scenario: Scenario, ticket: TicketKey): RunCheck => ({
   name: `spec_bytes_match_${ticket}`,
   role: "gate",
@@ -84,26 +120,18 @@ const specBytesMatch = (scenario: Scenario, ticket: TicketKey): RunCheck => ({
     ({ tracker, events, records }) => {
       const issue = issueOf(tracker, scenario, ticket);
       if (issue.isErr()) return issue.error;
-      const buildStart = firstBuildStart(events, ticket);
-      if (buildStart.isNothing()) return failed(`${ticket} has no build-start event`);
-      const { prepMarker, capturedSpec } = records;
-      if (prepMarker.isNothing()) return failed(`prep left no marker for ${ticket}`);
-      if (capturedSpec.isNothing()) return failed(`the build of ${ticket} captured no spec`);
-      const [marker, captured] = [prepMarker.value, capturedSpec.value];
-      if (captured.byteLength === 0) return failed(`the spec the build of ${ticket} captured is empty`);
-      if (!marker.attached) return failed(`the prep marker for ${ticket} does not record the spec as attached`);
-      if (marker.issue.unwrapOr("") !== ticket) return failed(`the prep marker for ${ticket} names ${marker.issue.unwrapOr("no ticket")}`);
-      if (marker.specSha256.unwrapOr("") !== captured.sha256) {
-        return failed(`the spec the build of ${ticket} captured is not the one prep recorded: their SHA-256 digests differ`);
-      }
-      const objectId = marker.commentId.filter((id) => id !== "");
-      if (objectId.isNothing()) return failed(`the prep marker for ${ticket} names no tracker comment or attachment`);
-      const write = lastWriteTo(tracker, objectId.value, buildStart.value);
+      const buildStart = buildStartOf(events, ticket);
+      if (buildStart.isErr()) return buildStart.error;
+      const compared = specsToCompare(ticket, records);
+      if (compared.isErr()) return compared.error;
+      const { captured, objectId } = compared.value;
+      const write = lastWriteTo(tracker, objectId, buildStart.value);
+      // The marker is there and names an object the tracker never saw written: a record that says the wrong thing.
       if (write.isNothing()) return failed(`nothing was written to the tracker object the prep marker names before ${ticket}'s build started`);
-      const written = write.value.tool === ATTACHMENT_WRITE ? write.value.arguments.content : write.value.arguments.body;
-      const sameText = written.map((text) => captured.text.map((spec) => spec === text).unwrapOr(false)).unwrapOr(false);
+      const textWritten = write.value.tool === ATTACHMENT_WRITE ? write.value.arguments.content : write.value.arguments.body;
+      const sameText = textWritten.map((text) => captured.text.map((spec) => spec === text).unwrapOr(false)).unwrapOr(false);
       if (!sameText) return failed(`the spec the build of ${ticket} captured differs from the one last written to the tracker before the build`);
-      return trackerStillHolds(tracker, issue.value, write.value, objectId.value, written.unwrapOr(""))
+      return trackerStillHolds(tracker, issue.value, write.value, objectId, textWritten.unwrapOr(""))
         ? passed
         : failed(`the tracker no longer holds on ${ticket} the spec that was written before the build`);
     },

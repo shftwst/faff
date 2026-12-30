@@ -109,7 +109,7 @@ const harnessTree = (root: string): void => {
   write(root, "adapters/other.ts", "export const other = 1;\n");
 };
 
-const sourcesIn = (root: string, searchPath = ""): NodeArmSources =>
+const sourcesIn = (root: string, searchPath: Maybe<string> = Maybe.nothing()): NodeArmSources =>
   new NodeArmSources(
     { root, shared: [path.join(root, "application/use-cases/run-arm.ts")], byProvider: { jev: [path.join(root, "adapters/jev.ts")], opus: [], "openrouter-decisions": [], external: [path.join(root, "adapters/other.ts")] } },
     searchPath,
@@ -147,7 +147,7 @@ test("an external command's sources are the program found on PATH, the files its
   const imported = write(root, "adapters/lib/providers.mjs", "export const parse = 1;\n");
   const helper = write(root, "adapters/helper.js", "module.exports = 1;\n");
   const data = write(root, "adapters/prompt.txt", `not a module: ${importing("./lib/never.mjs")}`);
-  const sources = sourcesIn(root, [path.join(root, "bin"), path.join(root, "other-bin")].join(path.delimiter));
+  const sources = sourcesIn(root, Maybe.some([path.join(root, "bin"), path.join(root, "other-bin")].join(path.delimiter)));
   const argv = ["adapter-runtime", adapter, "--endpoint", "http://127.0.0.1:8080/v1", "--prompt", data, "relative/file.mjs"];
   const hashed = valueOf(await sources.command(argv));
   assert.deepEqual(hashed.map((source) => source.name), [program, adapter, data, imported, helper]);
@@ -164,6 +164,7 @@ test("an external command's sources are the program found on PATH, the files its
 test("a program that is not on PATH adds nothing, and a file that is not runnable is not taken for the program", async (t) => {
   const root = scratch(t);
   write(root, "bin/adapter-runtime", "not executable\n");
-  assert.deepEqual(valueOf(await sourcesIn(root, path.join(root, "bin")).command(["adapter-runtime"])), []);
-  assert.deepEqual(valueOf(await sourcesIn(root, "").command(["no-such-program", "--flag"])), []);
+  assert.deepEqual(valueOf(await sourcesIn(root, Maybe.some(path.join(root, "bin"))).command(["adapter-runtime"])), []);
+  assert.deepEqual(valueOf(await sourcesIn(root, Maybe.some("")).command(["no-such-program", "--flag"])), []);
+  assert.deepEqual(valueOf(await sourcesIn(root).command(["adapter-runtime"])), []);
 });

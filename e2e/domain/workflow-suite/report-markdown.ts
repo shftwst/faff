@@ -2,7 +2,7 @@
 
 import type { TestCounts } from "./test-run.ts";
 import { NO_MODEL } from "./report-document.ts";
-import { type CaseResult, type HarnessPin, type SuiteReport, scenarioVerdicts, statusOf } from "./suite-report.ts";
+import { type CaseResult, type HarnessPin, type SuiteReport, describeSuiteStop, scenarioVerdicts, statusOf } from "./suite-report.ts";
 
 const row = (cells: readonly (string | number)[]): string => `| ${cells.map((cell) => String(cell).replaceAll("|", "\\|")).join(" | ")} |`;
 
@@ -21,7 +21,7 @@ export const reportMarkdown = (report: SuiteReport): string =>
     "# faff workflow suite report",
     "",
     `Status: ${statusOf(report)}`,
-    ...report.stopped.match({ some: (reason) => ["", `The run stopped early: ${reason}`], nothing: () => [] }),
+    ...report.stopped.match({ some: (stop) => ["", `The run stopped early: ${describeSuiteStop(stop)}`], nothing: () => [] }),
     "",
     `Scope: ${report.scope}. Unselected and listed coverage gaps are untested.`,
     "",

@@ -2,12 +2,14 @@
 // isolated home, to install the faff plugin there, and to run one unattended session. Flags,
 // settings files and the format of the session stream stay inside each harness's adapter.
 
-import { unreachable } from "../../../kernel/defect.ts";
 import type { Maybe } from "../../../kernel/maybe.ts";
 import type { Result } from "../../../kernel/result.ts";
 import type { LaunchPlan } from "../../../domain/installed-run/launch-plan.ts";
 import type { ObservedEntry } from "../../../domain/session/session-entry.ts";
 import type { ToolVocabulary } from "../../../domain/session/tool-vocabulary.ts";
+import type { HarnessError } from "../../../domain/failure/agent-harness.ts";
+
+export { type HarnessError, describeHarnessError } from "../../../domain/failure/agent-harness.ts";
 
 /** A home made for one run, so the operator's own settings, plugins and transcripts play no part and nothing of the run stays behind. */
 export interface HarnessHome {
@@ -27,35 +29,6 @@ export interface InstalledPlugin {
   /** The folder the harness copied the plugin into. */
   readonly installPath: string;
 }
-
-export type HarnessError =
-  | { readonly kind: "home-not-made"; readonly detail: string }
-  | { readonly kind: "home-not-removed"; readonly folder: string; readonly detail: string }
-  /** `said` is the end of what the harness printed. */
-  | { readonly kind: "plugin-command-failed"; readonly step: "install" | "list"; readonly said: string }
-  | { readonly kind: "plugin-list-unreadable"; readonly detail: string }
-  /** The harness listed its plugins and faff was not among the enabled ones. `enabled` is what it did list. */
-  | { readonly kind: "plugin-not-enabled"; readonly plugin: string; readonly enabled: readonly string[] }
-  | { readonly kind: "session-not-started"; readonly detail: string };
-
-export const describeHarnessError = (error: HarnessError): string => {
-  switch (error.kind) {
-    case "home-not-made":
-      return `the harness's isolated home could not be made (${error.detail})`;
-    case "home-not-removed":
-      return `the harness's isolated home ${error.folder} could not be removed (${error.detail}); it may hold the session's transcript`;
-    case "plugin-command-failed":
-      return `Plugin administration failed at ${error.step}: ${error.said}`;
-    case "plugin-list-unreadable":
-      return `the harness's plugin list could not be read (${error.detail})`;
-    case "plugin-not-enabled":
-      return `the plugin list has no enabled ${error.plugin}; enabled: ${error.enabled.length === 0 ? "none" : error.enabled.join(", ")}`;
-    case "session-not-started":
-      return `the session could not be started (${error.detail})`;
-    default:
-      return unreachable(error, "describeHarnessError");
-  }
-};
 
 /** How the harness's process ended. */
 export type SessionEnding =

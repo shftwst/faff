@@ -2,6 +2,7 @@
 // keeps the fields earlier runs wrote (`pass`, `assertions`, `checks`), so a reader of stored runs
 // reads new ones too, and adds the verdict, which tells a failed run from one that could not be scored.
 
+import { type FaffBuild, faffBuildDocument } from "../evidence/faff-build.ts";
 import type { CheckResult, Outcome, Score } from "../scoring/check.ts";
 import type { Document, DocumentValue } from "../json/document.ts";
 
@@ -11,10 +12,11 @@ const byName = (results: readonly CheckResult[], write: (result: CheckResult) =>
 
 const detailOf = (outcome: Outcome): DocumentValue => (outcome.kind === "passed" ? outcome.note : outcome.reason);
 
-/** Every check, gate or observation, with what it found. */
-export const scoreDocument = (score: Score): Document => ({
+/** Every check, gate or observation, with what it found, and the build of faff that was judged. */
+export const scoreDocument = (score: Score, faff: FaffBuild): Document => ({
   pass: score.verdict === "passed",
   verdict: score.verdict,
+  faff: faffBuildDocument(faff),
   assertions: byName(score.results, hasPassed),
   details: byName(score.results, (result) => ({ role: result.role, outcome: result.outcome.kind, detail: detailOf(result.outcome), claim: result.claim })),
 });

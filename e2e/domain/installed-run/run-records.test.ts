@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Maybe } from "../../kernel/maybe.ts";
 import { failed, passed, passedWith, unscorable, verdictOf } from "../scoring/check.ts";
 import type { CheckResult } from "../scoring/check.ts";
 import { runFolderName } from "./run-folder-name.ts";
@@ -39,7 +40,8 @@ test("the score is written with every check, and the workflow with the gates alo
   ];
   const score = { verdict: verdictOf(results), results };
   assert.deepEqual(plain(workflowDocument(score)), { pass: false, verdict: "unscorable", checks: { single_run: true, distinct_deliveries: false }, could_not_score: ["distinct_deliveries"] });
-  const written = plain(scoreDocument(score));
+  const written = plain(scoreDocument(score, { version: Maybe.some({ release: "0.47.1", readFrom: "the run ledger" }), revision: Maybe.nothing() }));
+  assert.deepEqual(written.faff, { version: "0.47.1", version_read_from: "the run ledger", revision: null });
   assert.deepEqual(written.assertions, { single_run: true, distinct_deliveries: false, repeated_build_start: false, peak_claims: true });
   assert.deepEqual(written.details.single_run, { role: "gate", outcome: "passed", detail: "run-1", claim: "one run" });
   assert.deepEqual([written.details.repeated_build_start.detail, written.details.peak_claims.detail, written.pass], ["KIT-17 has 2", null, false]);

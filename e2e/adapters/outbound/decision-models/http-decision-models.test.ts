@@ -92,10 +92,12 @@ for (const arm of ARMS) {
   });
 
   test(`${arm.name}: a reply that is not JSON, or is from another model, is refused`, async (t) => {
-    const endpoint = await stub(t, (request) => (request.body.includes('"refuse-json"') ? { status: 200, body: "<html>" } : json({ ...(REPLIES[request.path] as object), model: "another-model" })));
-    assert.deepEqual(errorOf(await arm.at(endpoint.origin, KEYS).decide({ model: arm.model, packet: PACKET })), { kind: "reply-refused", provider: arm.name, reason: "returned a different model" });
-    const notJson = errorOf(await arm.at(endpoint.origin, KEYS).decide({ model: arm.model, packet: { ...PACKET, claim: '"refuse-json"' } }));
-    assert.equal(notJson.kind, "reply-refused");
+    const endpoint = await stub(t, (request) => (request.body.includes("refuse-json") ? { status: 200, body: "<html>" } : json({ ...(REPLIES[request.path] as object), model: "another-model" })));
+    assert.deepEqual(errorOf(await arm.at(endpoint.origin, KEYS).decide({ model: arm.model, packet: PACKET })), { kind: "reply-refused", provider: arm.name, fault: { kind: "model-differs" } });
+    const notJson = errorOf(await arm.at(endpoint.origin, KEYS).decide({ model: arm.model, packet: { ...PACKET, claim: "refuse-json" } }));
+    // The parser's own message is kept in the failure as its cause. It quotes the reply, so the words for the run file leave it out.
+    assert.deepEqual(notJson.kind === "reply-refused" && notJson.fault.kind === "not-json" ? [notJson.fault.cause.kind, notJson.fault.cause.source] : [], ["not-json", arm.name]);
+    assert.equal(describeDecisionFailure(notJson), `${arm.name} sent a reply that is not JSON`);
   });
 
   test(`${arm.name}: an alias in place of a pinned model is refused before any request`, async (t) => {
@@ -108,7 +110,11 @@ for (const arm of ARMS) {
   test(`${arm.name}: nothing listening is no response`, async () => {
     const endpoint = await stubEndpoint(() => json({}));
     await endpoint.close();
-    assert.deepEqual(errorOf(await arm.at(endpoint.origin, KEYS).decide({ model: arm.model, packet: PACKET })), { kind: "no-response", provider: arm.name });
+    const failure = errorOf(await arm.at(endpoint.origin, KEYS).decide({ model: arm.model, packet: PACKET }));
+    // The network failure is kept: where the request stopped, whether it was the time limit, and what the system said.
+    assert.deepEqual(failure.kind === "no-response" ? [failure.provider, failure.cause.phase, failure.cause.timedOut] : [], [arm.name, "sending", false]);
+    assert.match(failure.kind === "no-response" ? failure.cause.detail : "", /^fetch failed: connect ECONNREFUSED /);
+    assert.match(describeDecisionFailure(failure), new RegExp(`^${arm.name} request failed while sending \\(fetch failed: connect ECONNREFUSED `));
   });
 }
 
@@ -138,12 +144,14 @@ test("Chat Completions: a short spelling of 127.0.0.1 is loopback, and the reque
 });
 
 test("Chat Completions: plain HTTP to another machine, or an endpoint with credentials or a query, is refused before any request", async () => {
-  for (const [endpoint, reason] of [
-    ["http://example.test/v1", "Use HTTPS for remote endpoints or HTTP for loopback"],
-    ["https://user:key@example.test/v1", "Use a complete endpoint URL without credentials, query or fragment"],
-    ["https://example.test/v1?key=private", "Use a complete endpoint URL without credentials, query or fragment"],
+  for (const [endpoint, kind, reason] of [
+    ["http://example.test/v1", "endpoint-not-private", "Use HTTPS for remote endpoints or HTTP for loopback"],
+    ["https://user:key@example.test/v1", "endpoint-incomplete", "Use a complete endpoint URL without credentials, query or fragment"],
+    ["https://example.test/v1?key=private", "endpoint-incomplete", "Use a complete endpoint URL without credentials, query or fragment"],
   ] as const) {
     // These hosts do not resolve; a refusal that comes back as endpoint-refused and not as no-response was made before any request.
-    assert.deepEqual(errorOf(await new ChatCompletionsDecisionModel(endpoint, KEYS).decide({ model: CHAT, packet: PACKET })), { kind: "endpoint-refused", reason }, endpoint);
+    const failure = errorOf(await new ChatCompletionsDecisionModel(endpoint, KEYS).decide({ model: CHAT, packet: PACKET }));
+    assert.deepEqual(failure, { kind: "endpoint-refused", refusal: { kind } }, endpoint);
+    assert.equal(describeDecisionFailure(failure), reason, endpoint);
   }
 });

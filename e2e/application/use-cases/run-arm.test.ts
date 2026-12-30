@@ -73,10 +73,10 @@ test("collecting a finished arm again asks nothing and writes nothing", async ()
 
 test("a failure stops the arm, is recorded with its reason, and keeps the answers before it", async () => {
   const failingOnSecond: Script = (request) =>
-    request.packet.claim === STUDY.manifest.packets[1]?.packet.claim ? Result.err({ kind: "program-failed", program: "node", ending: "exit code 3", stderr: "quota exceeded" }) : always(request);
+    request.packet.claim === STUDY.manifest.packets[1]?.packet.claim ? Result.err({ kind: "program-failed", program: "node", ending: { kind: "exit-code", code: 3 }, stderr: "quota exceeded" }) : always(request);
   const { store, models, collect } = rig(failingOnSecond);
   const error = errorOf(await collect());
-  assert.deepEqual(error, { kind: "model-failed", packetId: SECOND, failure: { kind: "program-failed", program: "node", ending: "exit code 3", stderr: "quota exceeded" } });
+  assert.deepEqual(error, { kind: "model-failed", packetId: SECOND, failure: { kind: "program-failed", program: "node", ending: { kind: "exit-code", code: 3 }, stderr: "quota exceeded" } });
   assert.equal(describeRunArmError(error), `adapter failed on ${SECOND.slice(0, 12)} (node ended with exit code 3; standard error ended: quota exceeded); inspect adapter configuration before retrying`);
   assert.equal(models.asked().length, 2);
   const record = valueOf(store.recordAt("runs/arm.json").toResult(() => "no run file"));
@@ -89,7 +89,7 @@ test("a failure stops the arm, is recorded with its reason, and keeps the answer
 
 test("a failed packet is not asked again without the operator's word, and is with it", async () => {
   let failing = true;
-  const failsUntilFixed: Script = (request) => (failing && request.packet.claim === STUDY.manifest.packets[1]?.packet.claim ? Result.err({ kind: "no-response", provider: "stub" }) : always(request));
+  const failsUntilFixed: Script = (request) => (failing && request.packet.claim === STUDY.manifest.packets[1]?.packet.claim ? Result.err({ kind: "no-response", provider: "stub", cause: { phase: "sending", timedOut: false, detail: "fetch failed: connect ECONNREFUSED 127.0.0.1:9" } }) : always(request));
   const { store, models, collect } = rig(failsUntilFixed);
   await collect();
   assert.deepEqual(errorOf(await collect()), { kind: "retry-needs-authority", packetId: SECOND, earlierAttempts: 1 });

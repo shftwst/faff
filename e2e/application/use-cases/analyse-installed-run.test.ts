@@ -96,7 +96,7 @@ test("a missing timeline or forge record, and a record that is not a JSON object
   const refusal = async (files: MemoryFiles): Promise<string> => (await analyse(files)).match({ ok: () => "", err: describeAnalyseRunError });
   assert.equal(await refusal(without("responses.jsonl")), "/runs/one: responses.jsonl is missing");
   assert.equal(await refusal(without("forge.json")), "/runs/one: forge.json is missing");
-  assert.equal(await refusal(changed([["session.json", "[]"]])), "/runs/one: session.json is not an object");
+  assert.equal(await refusal(changed([["session.json", "[]"]])), "/runs/one: session.json: the document is not an object");
   assert.match(await refusal(changed([["invocation.json", "{"]])), /^\/runs\/one: invocation\.json is not JSON/);
   assert.match(await refusal(changed([[`${RUN}/run-ledger.json`, "{"]])), /run-ledger\.json is not JSON/);
 });

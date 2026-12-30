@@ -153,6 +153,6 @@ test("a refusal exits 1 with the use case's own reason on standard error", async
   const compare = noting({ compare: { execute: async () => Result.err({ kind: "answer-key-changed", arm: "b" }) } });
   assert.deepEqual(await compare.command.run(["compare", "--key", "k.json", "--a", "a.json", "--b", "b.json"]), { exitCode: 1, stdout: "", stderr: "decision-models: answer key has changed since run b was collected\n" });
 
-  const history = noting({ verifyHistory: { execute: async () => Result.err({ kind: "wrong-blob", caseId: "h1", evidence: 2, path: "src/a.txt" }) } });
+  const history = noting({ verifyHistory: { execute: async () => Result.err({ kind: "evidence-not-upheld", cause: { kind: "wrong-blob", caseId: "h1", evidence: 2, path: "src/a.txt" } }) } });
   assert.deepEqual(await history.command.run(["verify-history"]), { exitCode: 1, stdout: "", stderr: "Historical evidence check failed: h1 E2: wrong blob for src/a.txt\n" });
 });

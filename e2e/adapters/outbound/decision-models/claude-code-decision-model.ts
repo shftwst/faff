@@ -3,7 +3,7 @@
 
 import path from "node:path";
 import type { DecisionModel, DecisionRequest } from "../../../application/ports/outbound/decision-model.ts";
-import { type ProcessError, type ProcessRunner, describeProcessError } from "../../../application/ports/outbound/process.ts";
+import type { ProcessError, ProcessRunner } from "../../../application/ports/outbound/process.ts";
 import { type Decision, withCounter } from "../../../domain/decision-models/decision.ts";
 import type { DecisionFailure } from "../../../domain/decision-models/decision-failure.ts";
 import { CLAUDE_CODE, claudeCodeArguments, claudeCodeEnvironment, claudeCodeInput, isVersionedOpusModel, parseClaudeCodeReply } from "../../../domain/decision-models/providers/claude-code.ts";
@@ -24,14 +24,13 @@ const notRun = (error: ProcessError): DecisionFailure => {
     case "timed-out":
       return { kind: "program-timed-out", program: provider, afterMs: error.afterMs, stderr: "" };
     case "killed":
-      return { kind: "program-failed", program: provider, ending: error.signal, stderr: "" };
+      return { kind: "program-failed", program: provider, ending: { kind: "signal", signal: error.signal }, stderr: "" };
     case "could-not-start":
-      return { kind: "program-not-started", program: provider, detail: error.detail };
     case "working-folder-missing":
-      return { kind: "program-not-started", program: provider, detail: describeProcessError(error) };
+      return { kind: "program-not-started", program: provider, cause: error };
     // No limit is set on what these programs write, so this is not expected here.
     case "output-too-large":
-      return { kind: "program-failed", program: provider, ending: describeProcessError(error), stderr: "" };
+      return { kind: "program-failed", program: provider, ending: { kind: "stopped", cause: error }, stderr: "" };
   }
 };
 
@@ -63,9 +62,9 @@ export class ClaudeCodeDecisionModel implements DecisionModel {
     return ran
       .mapErr((detail): DecisionFailure => ({ kind: "scratch-folder-failed", detail }))
       .andThen((ended) => ended.mapErr(notRun))
-      .andThen((exit) => (exit.code === 0 ? Result.ok(exit.stdout) : Result.err<DecisionFailure>({ kind: "program-failed", program: provider, ending: `exit code ${exit.code}`, stderr: "" })))
-      .andThen((stdout) => parseJson(provider, stdout).mapErr((): DecisionFailure => ({ kind: "reply-refused", provider, reason: "printed something that is not JSON" })))
-      .andThen((reply) => parseClaudeCodeReply(reply, request.model).mapErr((reason): DecisionFailure => ({ kind: "reply-refused", provider, reason })))
+      .andThen((exit) => (exit.code === 0 ? Result.ok(exit.stdout) : Result.err<DecisionFailure>({ kind: "program-failed", program: provider, ending: { kind: "exit-code", code: exit.code }, stderr: "" })))
+      .andThen((stdout) => parseJson(provider, stdout).mapErr((cause): DecisionFailure => ({ kind: "reply-refused", provider, fault: { kind: "not-json", cause } })))
+      .andThen((reply) => parseClaudeCodeReply(reply, request.model).mapErr((fault): DecisionFailure => ({ kind: "reply-refused", provider, fault })))
       .map((decision) => withCounter(decision, "latency_ms", Math.round(performance.now() - startedAt)));
   }
 }

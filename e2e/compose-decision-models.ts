@@ -5,6 +5,7 @@
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { Maybe } from "./kernel/maybe.ts";
 import type { ComposedCommand } from "./adapters/inbound/cli/command.ts";
 import { DECISION_MODELS_USAGE, DecisionModelsCommand } from "./adapters/inbound/cli/decision-models-command.ts";
 import { NodeArmSources } from "./adapters/outbound/decision-models/node-arm-sources.ts";
@@ -44,7 +45,7 @@ const decisionModelsCommand = (): DecisionModelsCommand => {
   const files = new NodeStudyFiles();
   const processes = new NodeProcessRunner();
   const hashes = new NodeHashes();
-  const sources = new NodeArmSources(ARM_ENTRY_MODULES, environment.get("PATH") ?? "");
+  const sources = new NodeArmSources(ARM_ENTRY_MODULES, Maybe.fromNullable(environment.get("PATH")));
   return new DecisionModelsCommand(
     {
       prepare: new PreparePacketsFromCorpora({ files, hashes }),

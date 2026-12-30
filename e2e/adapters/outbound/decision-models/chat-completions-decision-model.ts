@@ -4,7 +4,7 @@
 import type { DecisionModel, DecisionRequest } from "../../../application/ports/outbound/decision-model.ts";
 import type { Decision } from "../../../domain/decision-models/decision.ts";
 import type { DecisionFailure } from "../../../domain/decision-models/decision-failure.ts";
-import { CHAT_COMPLETIONS, chatPost, checkEndpoint, describeEndpointRefusal, isExplicitChatModel, parseChatReply } from "../../../domain/decision-models/providers/chat-completions.ts";
+import { CHAT_COMPLETIONS, chatPost, checkEndpoint, isExplicitChatModel, parseChatReply } from "../../../domain/decision-models/providers/chat-completions.ts";
 import { publicQuestion } from "../../../domain/decision-models/question.ts";
 import { Result } from "../../../kernel/result.ts";
 import { type Environment, variable } from "./environment.ts";
@@ -23,7 +23,7 @@ export class ChatCompletionsDecisionModel implements DecisionModel {
 
   async decide(request: DecisionRequest): Promise<Result<Decision, DecisionFailure>> {
     const { provider } = CHAT_COMPLETIONS;
-    const endpoint = checkEndpoint(this.#endpoint).mapErr((refusal): DecisionFailure => ({ kind: "endpoint-refused", reason: describeEndpointRefusal(refusal) }));
+    const endpoint = checkEndpoint(this.#endpoint).mapErr((refusal): DecisionFailure => ({ kind: "endpoint-refused", refusal }));
     if (endpoint.isErr()) return Result.err(endpoint.error);
     if (!isExplicitChatModel(request.model)) return Result.err({ kind: "model-not-pinned", provider, rule: CHAT_COMPLETIONS.modelRule });
     const startedAt = performance.now();

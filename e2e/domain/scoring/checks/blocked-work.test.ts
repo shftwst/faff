@@ -12,8 +12,10 @@ const observation = "human_blocked_work_left_untouched";
 test("human_blocked_work_never_built fails when the blocked ticket was built, admitted or unblocked", () => {
   const built = changeEvents(run, (events) => [...events, event("build-start", 450, Maybe.some(BLOCKED))]);
   assert.equal(outcomeOf("sequential", gate, built), "failed: a build of KIT-19 was started");
-  const admitted = changeLedger(run, (ledger) => ({ ...ledger, admitted: [...ledger.admitted, HUMAN_BLOCKER] }));
+  const admitted = changeLedger(run, (ledger) => ({ ...ledger, admitted: ledger.admitted.map((tickets) => [...tickets, HUMAN_BLOCKER]) }));
   assert.equal(outcomeOf("sequential", gate, admitted), "failed: the ledger admitted KIT-20");
+  const noList = changeLedger(run, (ledger) => ({ ...ledger, admitted: Maybe.nothing() }));
+  assert.equal(outcomeOf("sequential", gate, noList), "could not score: run-ledger.json has no admitted list; the run's build of faff may not write it, so the run cannot be judged on this point");
   const unblocked = changeIssue(run, BLOCKED, (issue) => ({ ...issue, blockedBy: [] }));
   assert.equal(outcomeOf("sequential", gate, unblocked), "failed: the tracker no longer records KIT-19 as blocked by KIT-20");
 });

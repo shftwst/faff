@@ -16,14 +16,15 @@ interface Tally {
 
 const EMPTY: Tally = { started: new Set(), finished: new Set(), errors: 0, blocked: [] };
 
-const inError = (tally: Tally, errors = 1): Tally => ({ ...tally, errors: tally.errors + errors });
+const withErrors = (tally: Tally, errors: number): Tally => ({ ...tally, errors: tally.errors + errors });
+const inError = (tally: Tally): Tally => withErrors(tally, 1);
 
 const afterStart = (tally: Tally, hookId: string): Tally => ({ ...(tally.started.has(hookId) ? inError(tally) : tally), started: new Set([...tally.started, hookId]) });
 
 /** A hook that finishes must have started and not finished before, exit cleanly, and either say nothing or block. */
 const afterFinish = (tally: Tally, hookId: string, event: StopHookEvent): Tally => {
   if (!tally.started.has(hookId) || tally.finished.has(hookId)) return inError(tally);
-  const finished = { ...inError(tally, event.endedCleanly ? 0 : 1), finished: new Set([...tally.finished, hookId]) };
+  const finished = { ...withErrors(tally, event.endedCleanly ? 0 : 1), finished: new Set([...tally.finished, hookId]) };
   switch (event.decision) {
     case "missing":
     case "unreadable":

@@ -2,6 +2,7 @@
 // pure checks what that evidence shows.
 
 import { Result } from "../../kernel/result.ts";
+import { faffBuildOf } from "../../domain/evidence/faff-build.ts";
 import { parseForge } from "../../domain/evidence/forge.ts";
 import { parseIdentity } from "../../domain/evidence/identity.ts";
 import { parseInvocation } from "../../domain/evidence/invocation.ts";
@@ -30,7 +31,7 @@ export interface ScoreInstalledRunDependencies {
 }
 
 const requestError = (runFolder: string, error: StoreError): ScoreRunError =>
-  error.kind === "not-found" ? { kind: "run-folder-not-found", runFolder } : { kind: "run-folder-unreadable", runFolder, detail: error.detail };
+  error.kind === "not-found" ? { kind: "run-folder-not-found", runFolder } : { kind: "run-folder-unreadable", runFolder, cause: error };
 
 export class ScoreInstalledRun implements ScoreRun {
   readonly #scenario: Scenario;
@@ -57,6 +58,7 @@ export class ScoreInstalledRun implements ScoreRun {
       mode: request.mode,
       runFolder: request.runFolder,
       run: evidence.run.map((run) => run.name).toMaybe(),
+      faff: faffBuildOf(evidence),
       score: score(installedRunChecks(this.#scenario, request.mode), evidence),
     });
   }

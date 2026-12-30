@@ -5,6 +5,7 @@ import type { Result } from "../../../kernel/result.ts";
 import { type CaseError, describeCaseError } from "../../../domain/decision-models/case.ts";
 import { type PrepareError, describePrepareError } from "../../../domain/decision-models/prepare.ts";
 import { type ParseError, describeParseError } from "../../../domain/json/parse-error.ts";
+import { describeStudyFileError, type StudyFileError } from "../../../domain/failure/study-files.ts";
 
 export interface PreparePacketsRequest {
   /** The case files, in the order their cases are keyed. */
@@ -19,14 +20,14 @@ export interface PreparedPackets {
   readonly cases: number;
 }
 
-export type PreparePacketsError = { readonly kind: "study-file-failed"; readonly detail: string } | { readonly kind: "corpus-not-json"; readonly error: ParseError } | CaseError | PrepareError;
+export type PreparePacketsError = { readonly kind: "study-file-failed"; readonly cause: StudyFileError } | { readonly kind: "corpus-not-json"; readonly cause: ParseError } | CaseError | PrepareError;
 
 export const describePreparePacketsError = (error: PreparePacketsError): string => {
   switch (error.kind) {
     case "study-file-failed":
-      return error.detail;
+      return describeStudyFileError(error.cause);
     case "corpus-not-json":
-      return describeParseError(error.error);
+      return describeParseError(error.cause);
     case "not-a-case-list":
     case "case-invalid":
       return describeCaseError(error);

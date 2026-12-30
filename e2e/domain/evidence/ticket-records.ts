@@ -8,7 +8,8 @@ import { aBoolean, aList, aText, anInteger } from "../json/shapes.ts";
 
 /** merge-record.json: what faff's merge step recorded when it merged the ticket's pull request. */
 export interface MergeRecord {
-  readonly merged: boolean;
+  /** Nothing when the record has no `merged` field. */
+  readonly merged: Maybe<boolean>;
   readonly pullRequest: Maybe<number>;
   readonly headSha: Maybe<string>;
 }
@@ -25,7 +26,7 @@ export interface TicketRunRecords {
 
 const parseMergeFields = (fields: JsonFields): Result<MergeRecord, ParseError> =>
   Result.struct({
-    merged: fields.optional("merged", aBoolean).map((merged) => merged.unwrapOr(false)),
+    merged: fields.optional("merged", aBoolean),
     pullRequest: fields.optional("pr", anInteger),
     headSha: fields.optional("head_sha", aText),
   });

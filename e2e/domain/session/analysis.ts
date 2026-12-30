@@ -79,12 +79,15 @@ const dispatchesOf = (tools: ToolVocabulary, responses: readonly RecordedRespons
     ),
   );
 
-/** The tickets named by the dispatches a response was made under, nearest first. A chain that loops is followed once. */
-const inheritedIssues = (dispatches: ReadonlyMap<string, Dispatch>, response: RecordedResponse, followed: ReadonlySet<string> = new Set()): readonly string[] =>
+/** The tickets named by the dispatches above a response, nearest first. `followed` holds the dispatches already taken, so a chain that loops is followed once. */
+const issuesAbove = (dispatches: ReadonlyMap<string, Dispatch>, response: RecordedResponse, followed: ReadonlySet<string>): readonly string[] =>
   response.parent
     .filter((parent) => parent !== "" && !followed.has(parent))
-    .andThen((parent) => Maybe.fromNullable(dispatches.get(parent)).map((dispatch) => [...dispatch.call.issues, ...inheritedIssues(dispatches, dispatch.owner, new Set([...followed, parent]))]))
+    .andThen((parent) => Maybe.fromNullable(dispatches.get(parent)).map((dispatch) => [...dispatch.call.issues, ...issuesAbove(dispatches, dispatch.owner, new Set([...followed, parent]))]))
     .unwrapOr([]);
+
+/** The tickets named by the dispatches a response was made under. */
+const inheritedIssues = (dispatches: ReadonlyMap<string, Dispatch>, response: RecordedResponse): readonly string[] => issuesAbove(dispatches, response, new Set());
 
 interface Placed {
   readonly response: RecordedResponse;

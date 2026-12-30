@@ -2,9 +2,10 @@
 //   QUAL_ARM=<run folder> node e2e/fake-gh.ts pr view 1 --json state
 // This file is its composition root: it builds the adapters and hands them to the use case.
 // The forge tests a commit by running the commit's own tests, which an agent wrote. Where they may
-// run is the operator's choice, which reaches this program in FAFF_E2E_UNTRUSTED_CODE: the
-// installed-run driver sets it. With no choice and no container to use, every other command is
-// still answered, and a command that needs a commit tested is refused with the reason.
+// run is the operator's choice, given to the installed-run driver as a flag. It reaches this
+// program in FAFF_E2E_UNTRUSTED_CODE, which the driver sets in the session it starts, because this
+// program has no command line an operator types. With no choice and no container to use, every
+// other command is still answered, and a command that needs a commit tested is refused with the reason.
 
 import { type CommandOutput, finishWith } from "./adapters/inbound/cli/command.ts";
 import { GH_EXIT_CODES, GhCommand } from "./adapters/inbound/gh/gh-command.ts";

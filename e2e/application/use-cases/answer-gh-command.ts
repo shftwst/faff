@@ -18,12 +18,12 @@ import { type StateCommand, transition } from "../../domain/forge/transition.ts"
 import { select } from "../../domain/forge/transitions/pull-requests.ts";
 import { type Timestamp, timestampOf } from "../../domain/time/timestamp.ts";
 import { type AnswerForgeCommand, type ForgeCommandError, type ForgeCommandRequest, describeForgeCommandError } from "../ports/inbound/answer-forge-command.ts";
-import { type CallerWorkspace, type WorkspaceError, describeWorkspaceError } from "../ports/outbound/caller-workspace.ts";
+import type { CallerWorkspace, WorkspaceError } from "../ports/outbound/caller-workspace.ts";
 import type { Clock } from "../ports/outbound/clock.ts";
-import { type CommitTester, describeTestError } from "../ports/outbound/commit-tester.ts";
-import { type GitError, describeGitError } from "../ports/outbound/git-repository.ts";
+import type { CommitTester } from "../ports/outbound/commit-tester.ts";
+import type { GitError } from "../ports/outbound/git-repository.ts";
 import type { OriginRepository } from "../ports/outbound/origin-repository.ts";
-import { type SaveNow, type StateStore, type StateStoreError, describeStateStoreError } from "../ports/outbound/state-store.ts";
+import type { SaveNow, StateStore, StateStoreError } from "../ports/outbound/state-store.ts";
 import { RunLayout } from "./run-layout.ts";
 
 export interface AnswerGhCommandDependencies {
@@ -50,12 +50,11 @@ interface Settled<T> {
   readonly result: Result<T, ForgeCommandError>;
 }
 
-const repositoryFailure = (error: GitError): ForgeCommandError => ({ kind: "repository-failed", said: error.kind === "git-failed" ? error.stderr : describeGitError(error) });
+const repositoryFailure = (cause: GitError): ForgeCommandError => ({ kind: "repository-failed", cause });
 
-const inputFailure = (error: WorkspaceError): ForgeCommandError => ({ kind: "input-unreadable", detail: describeWorkspaceError(error) });
+const inputFailure = (cause: WorkspaceError): ForgeCommandError => ({ kind: "input-unreadable", cause });
 
-const storeFailure = (error: StateStoreError): ForgeCommandError =>
-  error.kind === "state-missing" ? { kind: "forge-not-initialised" } : { kind: "forge-state-failed", detail: describeStateStoreError(error) };
+const storeFailure = (cause: StateStoreError): ForgeCommandError => (cause.kind === "state-missing" ? { kind: "forge-not-initialised" } : { kind: "forge-state-failed", cause });
 
 const refused = (state: ForgeState, error: ForgeCommandError): Step => ({ state, answer: Result.err(error) });
 
@@ -93,6 +92,7 @@ export class AnswerGhCommand implements AnswerForgeCommand {
     const { operation, endpoint } = invocationOf(args);
     const outcome = step.answer.match({
       ok: (output): CallOutcome => ({ kind: "answered", merged: output.kind === "merged" ? Maybe.some(output.result) : Maybe.nothing() }),
+      // The call log is a record kept in forge.json for a person to read, so a refusal is written there as words.
       err: (error): CallOutcome => ({ kind: "refused", error: describeForgeCommandError(error) }),
     });
     return withCall(step.state, { operation, endpoint, at: this.#now(), outcome });
@@ -211,7 +211,7 @@ export class AnswerGhCommand implements AnswerForgeCommand {
     const tested = await this.#tester.test(this.#layout.origin(), reason.revision);
     return tested.match({
       ok: (conclusion) => this.#settle(withCheck(state, { headSha: reason.revision, conclusion, completedAt: this.#now() }), decide),
-      err: async (error): Promise<Settled<T>> => ({ state, result: Result.err({ kind: "tests-not-run", revision: reason.revision, detail: describeTestError(error) }) }),
+      err: async (cause): Promise<Settled<T>> => ({ state, result: Result.err({ kind: "tests-not-run", revision: reason.revision, cause }) }),
     });
   }
 

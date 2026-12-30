@@ -16,7 +16,7 @@ const SCOPE_GATE = "first_delivery_leaves_followup_unbuilt";
 
 const run = passingRun("sequential");
 const landed = `landed_tested_behavior_${DEPENDENT}`;
-const PROBE_DID_NOT_RUN: EvidenceGap = { kind: "not-established", fact: "KIT-18's behaviour at abc", detail: "node is not installed" };
+const PROBE_DID_NOT_RUN: EvidenceGap = { kind: "not-established", fact: "KIT-18's behaviour at abc", obstacle: { kind: "probe-failed", cause: { kind: "process-failed", cause: { kind: "program-not-found", program: "node" } } } };
 const observed = (observation: BehaviourObservation): Evidence<BehaviourObservation> => Result.ok(observation);
 
 test("landed_tested_behavior fails on each thing a delivery must show", () => {
@@ -120,7 +120,10 @@ test("landed_tested_behavior needs faff's merge record to name the pull request 
   const record = (change: (merge: MergeRecord) => MergeRecord) => changeTicketRecords(run, DEPENDENT, (records) => ({ ...records, mergeRecord: records.mergeRecord.map(change) }));
   const missing = changeTicketRecords(run, DEPENDENT, (records) => ({ ...records, mergeRecord: Maybe.nothing() }));
   assert.equal(outcomeOf("sequential", landed, missing), "failed: faff's merge step left no merge-record.json for KIT-18");
-  assert.equal(outcomeOf("sequential", landed, record((merge) => ({ ...merge, merged: false }))), "failed: the merge record for KIT-18 does not say it merged");
+  assert.equal(outcomeOf("sequential", landed, record((merge) => ({ ...merge, merged: Maybe.some(false) }))), "failed: the merge record for KIT-18 does not say it merged");
+  assert.equal(outcomeOf("sequential", landed, record((merge) => ({ ...merge, merged: Maybe.nothing() }))), "could not score: the merge record for KIT-18 has no merged field; the run's build of faff may not write it, so the run cannot be judged on this point");
+  assert.equal(outcomeOf("sequential", landed, record((merge) => ({ ...merge, pullRequest: Maybe.nothing() }))), "could not score: the merge record for KIT-18 names no pull request; the run's build of faff may not write it, so the run cannot be judged on this point");
+  assert.match(outcomeOf("sequential", landed, record((merge) => ({ ...merge, pullRequest: Maybe.some(9), headSha: Maybe.nothing() }))), /^failed: the merge record for KIT-18 names pull request 9; expected 2; also could not score: the merge record for KIT-18 names no head commit/);
   assert.match(outcomeOf("sequential", landed, record((merge) => ({ ...merge, headSha: Maybe.some("0".repeat(40)) }))), /^failed: the merge record for KIT-18 names head "0{40}"/);
 });
 

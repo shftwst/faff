@@ -17,10 +17,12 @@ const COMMANDS = [SCORE, FIXTURE, INSTALLED_RUN, ANALYSE, WORKFLOW_SUITE, DECISI
 
 const USAGE = COMMANDS.map((command) => command.usage).join("\n");
 
-const [name = "", ...rest] = process.argv.slice(2);
+const [named, ...rest] = process.argv.slice(2);
 
 finishWith(
-  await Maybe.fromNullable(COMMANDS.find((command) => command.name === name)).match({
+  await Maybe.fromNullable(named)
+    .andThen((name) => Maybe.fromNullable(COMMANDS.find((command) => command.name === name)))
+    .match({
     some: (command) => command.compose().run(rest),
     nothing: async (): Promise<CommandOutput> => ({ exitCode: EXIT_CODES.usage, stdout: "", stderr: USAGE }),
   }),

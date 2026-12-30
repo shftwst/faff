@@ -118,14 +118,14 @@ export const world = (changes: WorldChanges = {}) => {
     fixture: {
       execute: async (request) => {
         asked.fixtures.push(request);
-        if (changes.fixtureBuilt === false) return Result.err({ kind: "not-built", part: "repository", detail: "git is not installed" });
+        if (changes.fixtureBuilt === false) return Result.err({ kind: "not-built", part: "repository", fault: { kind: "seed", cause: { kind: "git-not-run", cause: { kind: "program-not-found", program: "git" } } } });
         return Result.ok({ runFolder: RUN_FOLDER, seed: "5".repeat(40), binFolder: `${RUN_FOLDER}/bin`, environment: new Map([["QUAL_ARM", RUN_FOLDER]]) });
       },
     },
     scorer: {
       execute: async (request) => {
         asked.scoredFolders.push(request.runFolder);
-        return Result.ok({ mode: request.mode, runFolder: request.runFolder, run: Maybe.nothing(), score: { verdict: verdictOf(scored), results: scored } });
+        return Result.ok({ mode: request.mode, runFolder: request.runFolder, run: Maybe.nothing(), faff: { version: Maybe.nothing(), revision: Maybe.nothing() }, score: { verdict: verdictOf(scored), results: scored } });
       },
     },
     snapshots: new ScriptedPluginSnapshots({

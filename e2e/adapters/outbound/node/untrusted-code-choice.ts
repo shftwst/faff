@@ -2,8 +2,9 @@
 //   the operator asked for the host            -> the host adapter
 //   a container runtime and its image are ready -> the container adapter
 //   otherwise                                   -> refuse, and say why and what to do
-// The harness's commands take the operator's choice as a flag. The fake forge is started by faff,
-// not by the harness, so it reads the choice from a variable the installed-run driver sets.
+// The harness's commands take the operator's word as a flag and from nowhere else. The fake forge
+// is started by faff inside a session and has no command line an operator types, so the
+// installed-run driver hands it the choice in a variable. Only the fake forge reads that variable.
 
 import type { ProcessRunner } from "../../../application/ports/outbound/process.ts";
 import { IN_CONTAINER, ON_HOST, RUN_ON_HOST_FLAG, UNTRUSTED_CODE_VARIABLE, type UntrustedCode } from "../../../application/ports/outbound/untrusted-code.ts";
@@ -56,5 +57,5 @@ export const chooseUntrustedCode = async (onHost: boolean, processes: ProcessRun
 /** What the installed-run driver adds to the session's environment, so the fake forge runs commit tests where the operator chose. */
 export const choiceVariable = (isolation: Isolation): readonly [string, string] => [UNTRUSTED_CODE_VARIABLE, isolation.kind === "host" ? ON_HOST : IN_CONTAINER];
 
-/** Whether the variable carries the operator's word for the host. */
+/** Whether the installed-run driver told the fake forge to use the host. For the fake forge alone: a command an operator starts reads its flag. */
 export const hostChosenIn = (environment: ReadonlyMap<string, string>): boolean => environment.get(UNTRUSTED_CODE_VARIABLE) === ON_HOST;

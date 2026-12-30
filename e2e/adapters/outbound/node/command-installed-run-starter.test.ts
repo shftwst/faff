@@ -15,7 +15,7 @@ const DRIVER = `
 const fs = require("fs"), path = require("path");
 const [mode, snapshot, model, artefacts] = process.argv.slice(1);
 fs.mkdirSync(artefacts, { recursive: true });
-console.log(["driver", mode, path.basename(snapshot), model, path.basename(process.cwd()), process.env.TMPDIR].join(" "));
+console.log(["driver", mode, path.basename(snapshot), model, path.basename(process.cwd()), process.env.TMPDIR, ...process.argv.slice(5)].join(" "));
 for (const name of (process.env.RECEIPTS ?? "").split(",").filter(Boolean)) fs.writeFileSync(path.join(artefacts, name), JSON.stringify({ name }));
 process.exit(Number(process.env.DRIVER_EXIT ?? 0));
 `;
@@ -25,6 +25,7 @@ const stubCommand = (needs: readonly string[]): InstalledRunCommand => ({
   args: ["-e", DRIVER, "{mode}", "{snapshot}", "{model}", "{artefacts}"],
   workingFolder: "{harness}",
   needs,
+  hostFlag: Maybe.some("--on-this-machine"),
 });
 
 const scratch = (t: TestContext, environment: Readonly<Record<string, string>> = {}): InstalledRunRequest => {
@@ -41,6 +42,7 @@ const scratch = (t: TestContext, environment: Readonly<Record<string, string>> =
     artefactsFolder: path.join(folder, "cases/wave/artifacts"),
     environment: { PATH: path.join(folder, "bin"), TMPDIR: "/scratch/one", ...environment },
     timeoutMs: 10_000,
+    runUntrustedCodeOnHost: false,
   };
 };
 
@@ -68,7 +70,7 @@ test("when a program the run needs is not on the PATH, nothing is started", asyn
 });
 
 test("a driver that runs past its time limit is driver-not-finished, with what it printed", async (t) => {
-  const slow: InstalledRunCommand = { program: process.execPath, args: ["-e", "console.log('began'); setInterval(() => {}, 1000)"], workingFolder: "{harness}", needs: [] };
+  const slow: InstalledRunCommand = { program: process.execPath, args: ["-e", "console.log('began'); setInterval(() => {}, 1000)"], workingFolder: "{harness}", needs: [], hostFlag: Maybe.nothing() };
   const ended = await new CommandInstalledRunStarter(new NodeProcessRunner(), slow).start({ ...scratch(t), timeoutMs: 400 });
   assert.deepEqual(ended.match({ ok: () => ({}), err: (error) => (error.kind === "driver-not-finished" ? [error.cause.kind, error.log] : []) }), ["timed-out", "began\n"]);
 });
@@ -86,7 +88,16 @@ test("the default command is the driver in the harness snapshot, with the flags 
     args: ["{harness}/e2e/run.ts", "installed-run", "{mode}", "--snapshot", "{snapshot}", "--ref", "HEAD", "--model", "{model}", "--output", "{artefacts}"],
     workingFolder: "{harness}",
     needs: ["claude", "jq"],
+    hostFlag: Maybe.some("--run-untrusted-code-on-host"),
   });
+});
+
+test("the driver is given its host flag only when the request carries the operator's word, and never from a variable", async (t) => {
+  const log = async (request: InstalledRunRequest, command: CommandInstalledRunStarter = starter()): Promise<string> => (await command.start(request)).unwrapOr((error) => assert.fail(JSON.stringify(error))).log;
+  assert.equal(await log({ ...scratch(t), runUntrustedCodeOnHost: true }), "driver parallel candidate model-a harness /scratch/one --on-this-machine\n");
+  assert.equal(await log(scratch(t, { FAFF_E2E_UNTRUSTED_CODE: "host" })), "driver parallel candidate model-a harness /scratch/one\n");
+  const withoutFlag = new CommandInstalledRunStarter(new NodeProcessRunner(), { ...stubCommand([]), hostFlag: Maybe.nothing() });
+  assert.equal(await log({ ...scratch(t), runUntrustedCodeOnHost: true }, withoutFlag), "driver parallel candidate model-a harness /scratch/one\n");
 });
 
 test("the Python driver in the harness snapshot can still be chosen", () => {
@@ -95,6 +106,7 @@ test("the Python driver in the harness snapshot can still be chosen", () => {
     args: ["{harness}/test/beep-boop-e2e/waves.py", "{mode}", "--snapshot", "{snapshot}", "--ref", "HEAD", "--model", "{model}", "--output", "{artefacts}"],
     workingFolder: "{harness}",
     needs: ["claude"],
+    hostFlag: Maybe.nothing(),
   });
 });
 

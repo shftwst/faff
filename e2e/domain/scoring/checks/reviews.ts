@@ -10,9 +10,8 @@ import type { TicketKey } from "../../scenario/ticket.ts";
 import { type Outcome, failed, passed } from "../check.ts";
 import { deliveryOf, describeLink } from "../deliveries.ts";
 import { openingMarker, reviewBlockIn, reviewRegion, statesPass } from "../review-block.ts";
-import { firstBuildStart } from "../timeline.ts";
 import { COMMENT_WRITES, acknowledged } from "../tracker-reads.ts";
-import { type RunCheck, issueOf, requiring } from "./support.ts";
+import { type RunCheck, buildStartOf, issueOf, requiring } from "./support.ts";
 
 /** The text last written to each comment by an acknowledged call between the two instants. */
 const commentsWrittenBetween = (tracker: Tracker, from: Instant, until: Instant): ReadonlyMap<string, string> =>
@@ -50,8 +49,8 @@ const postedTerminalReview = (scenario: Scenario, ticket: TicketKey): RunCheck =
     ({ tracker, events, delivery }) => {
       const issue = issueOf(tracker, scenario, ticket);
       if (issue.isErr()) return issue.error;
-      const buildStart = firstBuildStart(events, ticket);
-      if (buildStart.isNothing()) return failed(`${ticket} has no build-start event, so no review can be placed in its build`);
+      const buildStart = buildStartOf(events, ticket);
+      if (buildStart.isErr()) return buildStart.error;
       if (delivery.kind !== "one") return failed(describeLink(delivery, ticket));
       const mergedAt = delivery.pullRequest.mergedAt;
       if (mergedAt.isNothing()) return failed(`pull request ${delivery.pullRequest.number} for ${ticket} is not merged, so no review can be placed before its merge`);

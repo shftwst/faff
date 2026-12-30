@@ -4,6 +4,7 @@
 import { unreachable } from "../../kernel/defect.ts";
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
+import { describeProgramFault, type ProgramFault } from "../failure/process.ts";
 
 /** The checks faff's run owner makes when the agent tries to stop, by the name of the faff command. */
 export const STOP_CHECKS = ["runcheck", "inflightcheck", "turncheck"] as const;
@@ -15,7 +16,7 @@ export type GuardError =
   | { readonly kind: "run-already-handed-over"; readonly variable: string }
   | { readonly kind: "run-id-not-drawn"; readonly entropy: string }
   | { readonly kind: "run-folder-taken"; readonly path: string }
-  | { readonly kind: "stop-check-unsupported"; readonly check: string; readonly detail: string };
+  | { readonly kind: "stop-check-unsupported"; readonly check: string; readonly fault: ProgramFault };
 
 export const describeGuardError = (error: GuardError): string => {
   switch (error.kind) {
@@ -26,7 +27,7 @@ export const describeGuardError = (error: GuardError): string => {
     case "run-folder-taken":
       return `run folder already exists: ${error.path}`;
     case "stop-check-unsupported":
-      return `the installed faff does not support the Stop check ${error.check}: ${error.detail}`;
+      return `the installed faff does not support the Stop check ${error.check}: ${describeProgramFault(error.fault)}`;
     default:
       return unreachable(error, "describeGuardError");
   }
@@ -52,8 +53,8 @@ export const refuseHandedOverRun = (environment: ReadonlyMap<string, string>): R
 
 export interface StopCheck {
   readonly name: string;
-  /** The command as its words. */
-  readonly command: readonly string[];
+  /** The command as its words: the program, then its arguments. */
+  readonly command: readonly [string, ...string[]];
 }
 
 /**

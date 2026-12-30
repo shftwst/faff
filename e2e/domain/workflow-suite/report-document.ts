@@ -2,7 +2,7 @@
 // meaning is the same, so earlier reports stay comparable; schema_version 2 marks what was added.
 
 import type { CaseOutcome } from "./case-outcome.ts";
-import { type CaseResult, type SuiteReport, scenarioVerdicts, statusOf } from "./suite-report.ts";
+import { type CaseResult, type SuiteReport, describeSuiteStop, scenarioVerdicts, statusOf } from "./suite-report.ts";
 import type { Document } from "../json/document.ts";
 
 export const REPORT_SCHEMA_VERSION = 2;
@@ -54,5 +54,5 @@ export const reportDocument = (report: SuiteReport): Document => ({
   coverage_gaps: report.coverageGaps,
   scenarios: scenarioVerdicts(report).map((verdict) => ({ scenario: verdict.scenario, status: verdict.status, cases: verdict.cases })),
   results: report.results.map(resultDocument),
-  stopped: report.stopped,
+  stopped: report.stopped.map(describeSuiteStop),
 });

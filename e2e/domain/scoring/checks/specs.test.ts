@@ -3,12 +3,14 @@ import { test } from "node:test";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import type { RunEvidence } from "../../evidence/run-evidence.ts";
-import { changeOperations, changeSpecRecords, changeTracker, withoutEvents } from "./testing/evidence-changes.ts";
+import type { PrepMarker } from "../../evidence/spec-records.ts";
+import { changeEvents, changeOperations, changeSpecRecords, changeTracker, withoutEvents } from "./testing/evidence-changes.ts";
 import { FIRST, MISSING, issueId, operation, outcomeOf, passingRun, specBody, specCommentId } from "./testing/passing-run.ts";
 
 const run = passingRun("sequential");
 const attached = `spec_attached_before_graft_${FIRST}`;
 const bytes = `spec_bytes_match_${FIRST}`;
+const MAY_NOT_WRITE = "; the run's build of faff may not write it, so the run cannot be judged on this point";
 const isSpecWrite = (resultId: Maybe<string>): boolean => resultId.unwrapOr("") === specCommentId(FIRST);
 
 const withoutSpecComment = (evidence: RunEvidence): RunEvidence =>
@@ -52,19 +54,33 @@ test("spec_bytes_match fails when the captured spec lost its final newline", () 
   assert.equal(outcomeOf("sequential", bytes, trimmed), "failed: the spec the build of KIT-17 captured differs from the one last written to the tracker before the build");
 });
 
-test("spec_bytes_match fails on each broken link between the captured spec, the prep marker and the tracker", () => {
+test("spec_bytes_match fails on each broken link between the captured spec, the prep marker and the tracker, and is unscorable when a record is not there", () => {
   const otherDigest = changeSpecRecords(run, FIRST, (records) => ({ ...records, capturedSpec: records.capturedSpec.map((spec) => ({ ...spec, sha256: "another" })) }));
   assert.match(outcomeOf("sequential", bytes, otherDigest), /^failed: the spec the build of KIT-17 captured is not the one prep recorded/);
   const noMarker = changeSpecRecords(run, FIRST, (records) => ({ ...records, prepMarker: Maybe.nothing() }));
-  assert.equal(outcomeOf("sequential", bytes, noMarker), "failed: prep left no marker for KIT-17");
+  assert.equal(outcomeOf("sequential", bytes, noMarker), `could not score: prep left no marker for KIT-17 (.faff/prep/KIT-17.json)${MAY_NOT_WRITE}`);
   const noCapture = changeSpecRecords(run, FIRST, (records) => ({ ...records, capturedSpec: Maybe.nothing() }));
-  assert.equal(outcomeOf("sequential", bytes, noCapture), "failed: the build of KIT-17 captured no spec");
-  const notAttached = changeSpecRecords(run, FIRST, (records) => ({ ...records, prepMarker: records.prepMarker.map((marker) => ({ ...marker, attached: false })) }));
+  assert.equal(outcomeOf("sequential", bytes, noCapture), `could not score: the build of KIT-17 captured no spec (.faff/graft/KIT-17/captured-spec.md)${MAY_NOT_WRITE}`);
+  const notAttached = changeSpecRecords(run, FIRST, (records) => ({ ...records, prepMarker: records.prepMarker.map((marker) => ({ ...marker, attached: Maybe.some(false) })) }));
   assert.equal(outcomeOf("sequential", bytes, notAttached), "failed: the prep marker for KIT-17 does not record the spec as attached");
   const editedLater = changeTracker(run, (tracker) => ({ ...tracker, comments: tracker.comments.map((comment) => (comment.id === specCommentId(FIRST) ? { ...comment, body: "I have unposted the spec." } : comment)) }));
   assert.equal(outcomeOf("sequential", bytes, editedLater), "failed: the tracker no longer holds on KIT-17 the spec that was written before the build");
   const writtenLate = changeOperations(run, (operations) => operations.map((each) => (isSpecWrite(each.resultId) ? { ...each, at: 141 } : each)));
   assert.equal(outcomeOf("sequential", bytes, writtenLate), "failed: nothing was written to the tracker object the prep marker names before KIT-17's build started");
+});
+
+test("spec_bytes_match is unscorable on a marker field that is not there, and a field that is wrong outranks it", () => {
+  const marker = (change: (marker: PrepMarker) => PrepMarker) => changeSpecRecords(run, FIRST, (records) => ({ ...records, prepMarker: records.prepMarker.map(change) }));
+  assert.equal(outcomeOf("sequential", bytes, marker((found) => ({ ...found, attached: Maybe.nothing() }))), `could not score: the prep marker for KIT-17 has no attached field${MAY_NOT_WRITE}`);
+  assert.equal(outcomeOf("sequential", bytes, marker((found) => ({ ...found, specSha256: Maybe.nothing() }))), `could not score: the prep marker for KIT-17 records no spec digest${MAY_NOT_WRITE}`);
+  assert.equal(outcomeOf("sequential", bytes, marker((found) => ({ ...found, commentId: Maybe.nothing() }))), `could not score: the prep marker for KIT-17 names no tracker comment or attachment${MAY_NOT_WRITE}`);
+  assert.equal(outcomeOf("sequential", bytes, marker((found) => ({ ...found, issue: Maybe.some("KIT-18"), commentId: Maybe.nothing() }))), "failed: the prep marker for KIT-17 names KIT-18");
+});
+
+test("the spec checks leave a ticket with no build-start to the check that claims it", () => {
+  const neverBuilt = changeEvents(run, (events) => events.filter((each) => !(each.type === "build-start" && each.issue.unwrapOr("") === FIRST)));
+  assert.equal(outcomeOf("sequential", attached, neverBuilt), `could not score: KIT-17 has no build-start event${MAY_NOT_WRITE}`);
+  assert.equal(outcomeOf("sequential", bytes, neverBuilt), `could not score: KIT-17 has no build-start event${MAY_NOT_WRITE}`);
 });
 
 test("spec_bytes_match is unscorable when the spec records cannot be read", () => {

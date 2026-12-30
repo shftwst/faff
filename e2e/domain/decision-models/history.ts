@@ -68,7 +68,7 @@ const TOKEN = /"(?:[^"\\]|\\.)*"|[{}[\]:,]/g;
 
 /** The first field that one object of a JSON text names twice. */
 export const duplicateField = (text: string): Maybe<string> => {
-  const tokens = text.match(TOKEN) ?? [];
+  const tokens = [...text.matchAll(TOKEN)].map((match) => match[0]);
   // One entry for each object or list still open: the fields an object has named so far, or Nothing for a list.
   const open: Maybe<Set<string>>[] = [];
   for (const [index, token] of tokens.entries()) {

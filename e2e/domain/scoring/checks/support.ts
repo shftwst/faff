@@ -4,11 +4,15 @@ import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import { type Evidence, describeGap } from "../../evidence/gap.ts";
 import type { BehaviourObservation } from "../../evidence/git-facts.ts";
+import type { RunEvent } from "../../evidence/events.ts";
+import type { Instant } from "../../evidence/instant.ts";
+import type { Ledger } from "../../evidence/ledger.ts";
 import type { RunEvidence } from "../../evidence/run-evidence.ts";
 import type { Issue, Tracker } from "../../evidence/tracker.ts";
 import type { Scenario } from "../../scenario/scenario.ts";
 import type { TicketKey } from "../../scenario/ticket.ts";
 import { type Check, type Outcome, failed, passed, unscorable } from "../check.ts";
+import { type PrepWindow, describePrepWindowFault, firstBuildStart, prepWindow } from "../timeline.ts";
 
 export type RunCheck = Check<RunEvidence>;
 
@@ -17,6 +21,49 @@ export const requiring =
   <Needed>(need: (evidence: RunEvidence) => Evidence<Needed>, decide: (needed: Needed) => Outcome) =>
   (evidence: RunEvidence): Outcome =>
     need(evidence).match({ ok: decide, err: (gap) => unscorable(describeGap(gap)) });
+
+/**
+ * The rule for something a check looks for and does not find. It is stated here once and every
+ * check follows it.
+ *
+ * - A record or field faff writes that is absent means the run cannot be judged on that point. The
+ *   check answers `notWritten`, which is unscorable, names what is missing and says the run's build
+ *   of faff may not write it. Older builds wrote fewer records, and a run is not failed for that.
+ * - A record that is present and says the wrong thing is failed.
+ * - An absence is failed in the one check whose claim is that the thing exists: no run folder, no
+ *   run-start or run-end, no prep or build event, no spec on the ticket, no review comment, no
+ *   merge record for a merged pull request, no record or filing of discovered scope. Any other
+ *   check that needed the same thing only to judge something else answers `notWritten`.
+ * - The tracker and the forge are logged by the fakes whichever build of faff ran. Something
+ *   missing there is something faff did not do, so it is failed and never `notWritten`.
+ *
+ * Within one check a proven failure still outranks a gap (`gravestProblem`).
+ */
+export const notWritten = (missing: string): Outcome => unscorable(`${missing}; the run's build of faff may not write it, so the run cannot be judged on this point`);
+
+/** A field of a record, or `notWritten` naming it when the record lacks it. */
+export const written = <T>(field: Maybe<T>, missing: string): Result<T, Outcome> => field.toResult(() => notWritten(missing));
+
+/** For a check that needs a ticket's build-start only for its time. same_run_prep_then_graft is the check that fails a ticket without one. */
+export const noBuildStart = (ticket: TicketKey): Outcome => notWritten(`${ticket} has no build-start event`);
+
+/** The time a ticket's first build started, or `noBuildStart`. */
+export const buildStartOf = (events: readonly RunEvent[], ticket: TicketKey): Result<Instant, Outcome> => firstBuildStart(events, ticket).toResult(() => noBuildStart(ticket));
+
+/**
+ * A ticket's prep window for a check that needs only its times. Events that are there and out of
+ * shape are failed. A ticket with no prep or build event at all is `notWritten` here, and failed by
+ * same_run_prep_then_graft.
+ */
+export const prepWindowOf = (events: readonly RunEvent[], ticket: TicketKey): Result<PrepWindow, Outcome> =>
+  prepWindow(events, ticket).mapErr((fault) => (fault.kind === "no-prep-events" ? notWritten(`${ticket} has no prep or build event`) : failed(`${ticket}: ${describePrepWindowFault(fault)}`)));
+
+/** The mint writes the owner's status in every ledger, so a ledger without one is not in a shape this scorer knows. */
+export const ownerStatusIs = (ledger: Ledger, expected: string): Outcome =>
+  ledger.ownerStatus.match({
+    nothing: () => notWritten("run-ledger.json has no owner status"),
+    some: (status) => (status === expected ? passed : failed(`the ledger's owner status is "${status}"; expected "${expected}"`)),
+  });
 
 const reasonOf = (outcome: Outcome): readonly string[] => (outcome.kind === "passed" ? [] : [outcome.reason]);
 

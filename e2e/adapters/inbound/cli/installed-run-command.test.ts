@@ -58,7 +58,7 @@ test("the report is a short account of the run as JSON, and the exit code is the
 test("a run folder that is not safe to keep exits 5 and tells the operator to delete it, and a run that could not be made exits 4", async () => {
   const unsafe = await commandWith(Result.err({ kind: "kept-files-unsafe", runFolder: "/runs/one", fault: { kind: "secret-in-history", repositories: ["repo/.git"] } })).command.run(["sequential"]);
   assert.deepEqual(unsafe, { exitCode: 5, stdout: "", stderr: "The run folder /runs/one is not safe to keep: a secret is in the git history of repo/.git. Delete the run folder.\n" });
-  const notRun = await commandWith(Result.err({ kind: "fixture-not-built", runFolder: "/runs/one", detail: "the fixture's repository could not be built: git is not installed" })).command.run(["sequential"]);
+  const notRun = await commandWith(Result.err({ kind: "fixture-not-built", runFolder: "/runs/one", cause: { kind: "not-built", part: "repository", fault: { kind: "seed", cause: { kind: "git-not-run", cause: { kind: "program-not-found", program: "git" } } } } })).command.run(["sequential"]);
   assert.deepEqual([notRun.exitCode, notRun.stderr], [4, "the fixture's repository could not be built: git is not installed\n"]);
 });
 

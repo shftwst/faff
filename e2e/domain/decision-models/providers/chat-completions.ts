@@ -10,6 +10,7 @@ import { parseLabel } from "../label.ts";
 import { type PublicQuestion, questionDocument } from "../question.ts";
 import type { HttpPost } from "./http-post.ts";
 import { wholeCount } from "./typed-decision.ts";
+import type { ReplyFault } from "./reply-fault.ts";
 
 export const CHAT_COMPLETIONS = {
   provider: "Chat Completions",
@@ -67,12 +68,19 @@ export const chatPost = (endpoint: string, model: string, question: PublicQuesti
 });
 
 /** Python's truth of a JSON value: null, false, 0, "" and an empty list or object are all "not there". */
-const isPresent = (value: unknown): boolean => Boolean(value) && !(typeof value === "object" && Object.keys(value ?? {}).length === 0);
+const isEmptyListOrObject = (value: unknown): boolean =>
+  aList
+    .narrow(value)
+    .map((items) => items.length === 0)
+    .orElse(() => anObject.narrow(value).map((fields) => Object.keys(fields).length === 0))
+    .unwrapOr(false);
 
-const usageOf = (reply: JsonObject): Result<readonly UsageCounter[], string> => {
+const isPresent = (value: unknown): boolean => Boolean(value) && !isEmptyListOrObject(value);
+
+const usageOf = (reply: JsonObject): Result<readonly UsageCounter[], ReplyFault> => {
   const reported = isPresent(reply["usage"]) ? anObject.narrow(reply["usage"]) : Maybe.some<JsonObject>({});
   return reported
-    .toResult(() => "sent usage that is not an object")
+    .toResult((): ReplyFault => ({ kind: "usage-not-an-object" }))
     .andThen((usage) =>
       Result.all(
         ["prompt_tokens", "completion_tokens"]
@@ -80,43 +88,43 @@ const usageOf = (reply: JsonObject): Result<readonly UsageCounter[], string> => 
           .map((name) =>
             wholeCount(usage[name])
               .map((value) => ({ name, value }))
-              .toResult(() => `sent a ${name} counter that is not a whole number of zero or more`),
+              .toResult((): ReplyFault => ({ kind: "counter-not-a-count", counter: name })),
           ),
       ),
     )
     .map((counters) => [{ name: "requests", value: 1 }, ...counters]);
 };
 
-const labelIn = (content: unknown): Result<unknown, string> =>
+const labelIn = (content: unknown): Result<unknown, ReplyFault> =>
   aText
     .narrow(content)
-    .toResult(() => "sent a message with no text")
-    .andThen((text) => Result.attempt<unknown>(() => JSON.parse(text)).mapErr(() => "sent a message that is not JSON"))
+    .toResult((): ReplyFault => ({ kind: "message-without-text" }))
+    .andThen((text) => Result.attempt<unknown>(() => JSON.parse(text)).mapErr((): ReplyFault => ({ kind: "message-not-json" })))
     .andThen((answer) =>
       anObject
         .narrow(answer)
         .filter((fields) => Object.keys(fields).length === 1)
         .map((fields) => fields["label"])
-        .toResult(() => "sent a message that is not exactly a label"),
+        .toResult((): ReplyFault => ({ kind: "message-not-a-label" })),
     );
 
 /** Reads a reply that holds one finished choice whose message is `{"label": ...}` and nothing else. */
-export const parseChatReply = (reply: unknown, model: string): Result<Decision, string> =>
+export const parseChatReply = (reply: unknown, model: string): Result<Decision, ReplyFault> =>
   anObject
     .narrow(reply)
-    .toResult(() => "sent a reply that is not an object")
+    .toResult((): ReplyFault => ({ kind: "not-an-object" }))
     .andThen((fields) => {
-      if (fields["model"] !== model) return Result.err("returned a different model");
+      if (fields["model"] !== model) return Result.err<ReplyFault>({ kind: "model-differs" });
       const choices = aList.narrow(fields["choices"]);
-      if (choices.isNothing()) return Result.err("sent no list of choices");
+      if (choices.isNothing()) return Result.err<ReplyFault>({ kind: "no-choices" });
       const only = Maybe.first(choices.value).andThen(anObject.narrow);
-      if (choices.value.length !== 1 || only.isNothing() || only.value["finish_reason"] !== "stop") return Result.err("did not send one completed choice");
+      if (choices.value.length !== 1 || only.isNothing() || only.value["finish_reason"] !== "stop") return Result.err<ReplyFault>({ kind: "not-one-completed-choice" });
       const message = anObject.narrow(only.value["message"]);
-      if (message.isNothing()) return Result.err("sent a choice with no message");
-      if (["tool_calls", "function_call", "refusal"].some((name) => isPresent(message.value[name]))) return Result.err("did not return a decision");
+      if (message.isNothing()) return Result.err<ReplyFault>({ kind: "choice-without-message" });
+      if (["tool_calls", "function_call", "refusal"].some((name) => isPresent(message.value[name]))) return Result.err<ReplyFault>({ kind: "not-a-decision" });
       return labelIn(message.value["content"]).andThen((raw) =>
         parseLabel(raw)
-          .toResult(() => "sent a label that is not supported, contradicted or insufficient")
+          .toResult((): ReplyFault => ({ kind: "label-not-an-answer" }))
           .andThen((label) => usageOf(fields).map((usage) => ({ label, model, confidence: Maybe.nothing(), usage, probabilities: Maybe.nothing() }))),
       );
     });

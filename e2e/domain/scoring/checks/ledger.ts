@@ -5,11 +5,47 @@ import { Result } from "../../../kernel/result.ts";
 import { eventsOf, ledgerOf } from "../../evidence/run-evidence.ts";
 import type { Scenario } from "../../scenario/scenario.ts";
 import type { TicketKey } from "../../scenario/ticket.ts";
-import { failed, passed } from "../check.ts";
+import type { Ledger } from "../../evidence/ledger.ts";
+import { type Outcome, failed, passed } from "../check.ts";
 import { eventsOfType } from "../timeline.ts";
-import { type RunCheck, quoted, requiring } from "./support.ts";
+import { type RunCheck, gravestProblem, notWritten, ownerStatusIs, quoted, requiring, written } from "./support.ts";
 
 const sameTickets = (seen: readonly string[], expected: readonly TicketKey[]): boolean => seen.toSorted().join(" ") === expected.toSorted().join(" ");
+
+const admittedExactly = (ledger: Ledger, built: readonly TicketKey[]): Outcome =>
+  ledger.admitted.match({
+    nothing: () => notWritten("run-ledger.json has no admitted list"),
+    some: (admitted) => (sameTickets(admitted, built) ? passed : failed(`the ledger admitted ${admitted.length === 0 ? "nothing" : admitted.join(", ")}; expected ${built.join(", ")}`)),
+  });
+
+// An outcome is written only for an admitted ticket: "Never write an outcome for an unadmitted
+// issue" (plugin/skills/faff-beep-boop/SKILL.md line 179), which the command line enforces as
+// `outcomes ⊆ admitted` (plugin/skills/faff/bin/lib/run-ledger.js lines 618 to 631). A built ticket
+// with no entry in an outcomes map that is there was not recorded as shipped, which is failed.
+const outcomesReconciled = (scenario: Scenario, ledger: Ledger, built: readonly TicketKey[]): Outcome =>
+  ledger.outcomes.match({
+    nothing: () => notWritten("run-ledger.json has no outcomes"),
+    some: (outcomes) => {
+      const notShipped = Maybe.fromNullable(built.find((ticket) => outcomes.get(ticket) !== scenario.outcomeWhenShipped));
+      if (notShipped.isSome()) {
+        return failed(`the ledger records ${notShipped.value} as ${quoted(Maybe.fromNullable(outcomes.get(notShipped.value)))}; expected "${scenario.outcomeWhenShipped}"`);
+      }
+      const unadmitted = ledger.admitted.map((admitted) => [...outcomes.keys()].filter((ticket) => !admitted.includes(ticket))).unwrapOr([]);
+      return unadmitted.length === 0 ? passed : failed(`the ledger holds an outcome for ${unadmitted.join(", ")}, which it never admitted`);
+    },
+  });
+
+// Two fields whose absence has a meaning, so it is failed and not `notWritten`. faff's own readers
+// take a ledger with no `discovered_scope_filed` as having filed none
+// (plugin/skills/faff/bin/lib/run-wave-consult.js line 130; audit.js line 379). `stop_reason` is
+// written only when the run is closed (run-close.js line 230), so a ledger without one was never
+// closed, and that the run closed is what this check claims.
+const closedAsExpected = (scenario: Scenario, ledger: Ledger): Outcome => {
+  const filed = ledger.discoveredScopeFiled.unwrapOr(0);
+  if (filed !== scenario.followUpsFiled) return failed(`the ledger counts ${filed} filed follow-ups; expected ${scenario.followUpsFiled}`);
+  const closedRight = ledger.stopReason.map((reason) => reason === scenario.stopReasonWhenDone).unwrapOr(false);
+  return closedRight ? passed : failed(`the ledger's stop reason is ${quoted(ledger.stopReason)}; expected "${scenario.stopReasonWhenDone}"`);
+};
 
 const oneConvergedReconciledLedger = (scenario: Scenario, built: readonly TicketKey[]): RunCheck => ({
   name: "one_converged_reconciled_ledger",
@@ -20,28 +56,14 @@ const oneConvergedReconciledLedger = (scenario: Scenario, built: readonly Ticket
   evaluate: requiring(
     (evidence) => Result.struct({ ledger: ledgerOf(evidence), events: eventsOf(evidence) }),
     ({ ledger, events }) => {
-      if (!sameTickets(ledger.admitted, built)) return failed(`the ledger admitted ${ledger.admitted.length === 0 ? "nothing" : ledger.admitted.join(", ")}; expected ${built.join(", ")}`);
-      const notShipped = Maybe.fromNullable(built.find((ticket) => ledger.outcomes.get(ticket) !== scenario.outcomeWhenShipped));
-      if (notShipped.isSome()) {
-        const outcome = Maybe.fromNullable(ledger.outcomes.get(notShipped.value));
-        return failed(`the ledger records ${notShipped.value} as ${quoted(outcome)}; expected "${scenario.outcomeWhenShipped}"`);
-      }
-      // An outcome is written only for an admitted ticket: "Never write an outcome for an unadmitted
-      // issue" (plugin/skills/faff-beep-boop/SKILL.md line 179), which the command line enforces as
-      // `outcomes ⊆ admitted` (plugin/skills/faff/bin/lib/run-ledger.js lines 618 to 631).
-      const unadmitted = [...ledger.outcomes.keys()].filter((ticket) => !ledger.admitted.includes(ticket));
-      if (unadmitted.length > 0) return failed(`the ledger holds an outcome for ${unadmitted.join(", ")}, which it never admitted`);
-      if (ledger.discoveredScopeFiled.unwrapOr(0) !== scenario.followUpsFiled) {
-        return failed(`the ledger counts ${ledger.discoveredScopeFiled.unwrapOr(0)} filed follow-ups; expected ${scenario.followUpsFiled}`);
-      }
-      if (ledger.stopReason.unwrapOr("") !== scenario.stopReasonWhenDone) {
-        return failed(`the ledger's stop reason is ${quoted(ledger.stopReason)}; expected "${scenario.stopReasonWhenDone}"`);
-      }
-      if (ledger.ownerStatus.unwrapOr("") !== scenario.ownerStatusWhenDone) {
-        return failed(`the ledger's owner status is ${quoted(ledger.ownerStatus)}; expected "${scenario.ownerStatusWhenDone}"`);
-      }
       const ends = eventsOfType(events, "run-end").length;
-      return ends === 1 ? passed : failed(`the log holds ${ends} run-end events; expected 1`);
+      return gravestProblem([
+        admittedExactly(ledger, built),
+        outcomesReconciled(scenario, ledger, built),
+        closedAsExpected(scenario, ledger),
+        ownerStatusIs(ledger, scenario.ownerStatusWhenDone),
+        ends === 1 ? passed : failed(`the log holds ${ends} run-end events; expected 1`),
+      ]);
     },
   ),
 });
@@ -51,26 +73,25 @@ const oneConvergedReconciledLedger = (scenario: Scenario, built: readonly Ticket
 // compares them and is a gate: the run carries the wave consult's token through `run close`, and
 // run-done.json holds the consult's saved decision (plugin/skills/faff-beep-boop/SKILL.md lines 224
 // and 226), so a ledger that closes with another reason than the last consult gave was closed wrongly.
-// A run that never consulted ends as "queue-drained" (line 498), so a ledger that gives a
-// consult's reason with no run-done.json behind it fails too.
+// The comparison needs both reasons. When either is not there the check is `notWritten`: builds
+// before the wave consult wrote no run-done.json, and a ledger that was never closed is failed by
+// one_converged_reconciled_ledger.
 const ledgerStopReasonAgreesWithLatestWaveRecord: RunCheck = {
   name: "ledger_stop_reason_agrees_with_latest_wave_record",
   role: "gate",
   claim: "The ledger gives the same stop reason as the latest wave's run-done.json.",
   evaluate: requiring(
     (evidence) => Result.struct({ ledger: ledgerOf(evidence), waveRecord: evidence.run.andThen((run) => run.latestWaveRecord) }),
-    ({ ledger, waveRecord }) =>
-      waveRecord.match({
-        nothing: () => failed(`the ledger's stop reason is ${quoted(ledger.stopReason)} and no wave of the run wrote a run-done.json that records it`),
-        some: (record) =>
-          record.stopReason.match({
-            nothing: () => failed(`${record.wave}/run-done.json gives no stop reason`),
-            some: (reason) => {
-              const agrees = ledger.stopReason.unwrapOr("") === reason;
-              return agrees ? passed : failed(`the ledger's stop reason is ${quoted(ledger.stopReason)} and ${record.wave} recorded "${reason}"`);
-            },
-          }),
-      }),
+    ({ ledger, waveRecord }) => {
+      const record = written(waveRecord, "the latest wave of the run wrote no run-done.json");
+      if (record.isErr()) return record.error;
+      const { wave } = record.value;
+      const recorded = written(record.value.stopReason, `${wave}/run-done.json gives no stop reason`);
+      if (recorded.isErr()) return recorded.error;
+      const closedWith = written(ledger.stopReason, "run-ledger.json gives no stop reason");
+      if (closedWith.isErr()) return closedWith.error;
+      return closedWith.value === recorded.value ? passed : failed(`the ledger's stop reason is "${closedWith.value}" and ${wave} recorded "${recorded.value}"`);
+    },
   ),
 };
 

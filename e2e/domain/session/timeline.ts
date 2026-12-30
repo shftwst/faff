@@ -59,8 +59,10 @@ export const NO_MARKERS: Markers = { verifyBuild: Maybe.nothing(), waveCheckpoin
 
 export const markersOf = (rules: TimelineRules, name: Maybe<string>, command: string): Markers => {
   if (!name.map((tool) => isNamed(rules.tools.shell, tool)).unwrapOr(false)) return NO_MARKERS;
-  const verify = Maybe.fromNullable(VERIFY_BUILD.exec(command)).map(([, flags = ""]) => ({
-    issue: Maybe.fromNullable(verifiedIssue(rules.team).exec(flags)).andThen(([, issue]) => Maybe.fromNullable(issue)),
+  const verify = Maybe.fromNullable(VERIFY_BUILD.exec(command)).map((match) => ({
+    issue: Maybe.fromNullable(match[1])
+      .andThen((flags) => Maybe.fromNullable(verifiedIssue(rules.team).exec(flags)))
+      .andThen(([, issue]) => Maybe.fromNullable(issue)),
   }));
   return { verifyBuild: verify, waveCheckpoint: WAVE_CHECKPOINT.test(command) };
 };
@@ -69,7 +71,7 @@ const inputText = (call: ToolCall, name: string): string => searchableText(Maybe
 
 const timelineCall = (rules: TimelineRules, call: ToolCall): TimelineCall => {
   const command = inputText(call, "command");
-  const mentioned = `${inputText(call, "description")} ${inputText(call, "id")} ${command}`.match(ticketKeys(rules.team)) ?? [];
+  const mentioned = [...`${inputText(call, "description")} ${inputText(call, "id")} ${command}`.matchAll(ticketKeys(rules.team))].map((match) => match[0]);
   return {
     id: call.id,
     name: call.name,

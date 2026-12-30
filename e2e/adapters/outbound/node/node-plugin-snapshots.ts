@@ -6,11 +6,12 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { PluginSnapshot, PluginSnapshotError, PluginSnapshots } from "../../../application/ports/outbound/plugin-snapshot.ts";
-import { type ProcessRunner, describeProcessError } from "../../../application/ports/outbound/process.ts";
+import type { ProcessRunner } from "../../../application/ports/outbound/process.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import { filesUnder } from "./folder-tree.ts";
 import { messageOf } from "../../../kernel/thrown.ts";
+import type { GitStepFault } from "../../../domain/failure/plugin-snapshot.ts";
 
 const GIT_TIME_LIMIT_MS = 600_000;
 
@@ -24,17 +25,17 @@ export class NodePluginSnapshots implements PluginSnapshots {
 
   async take(source: string, ref: string): Promise<Result<PluginSnapshot, PluginSnapshotError>> {
     const revision = (await this.#git("resolve the revision", ["-C", source, "rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`])).mapErr(
-      (error): PluginSnapshotError => ({ kind: "revision-not-found", source, ref, detail: error }),
+      (cause): PluginSnapshotError => ({ kind: "revision-not-found", source, ref, cause }),
     );
     return revision.andThenAsync(async (commit) => {
       const scratch = await Result.attemptAsync(() => mkdtemp(path.join(tmpdir(), "wave-snapshot-")));
-      if (scratch.isErr()) return Result.err<PluginSnapshotError>({ kind: "snapshot-not-taken", step: "make a scratch folder", detail: messageOf(scratch.error) });
+      if (scratch.isErr()) return Result.err<PluginSnapshotError>({ kind: "scratch-folder-not-made", detail: messageOf(scratch.error) });
       const snapshot: PluginSnapshot = { scratch: scratch.value, folder: path.join(scratch.value, "source"), revision: commit };
       const cloned = await this.#git("clone the repository", ["clone", "--quiet", "--no-checkout", "--no-hardlinks", "--", source, snapshot.folder]);
       const checkedOut = await cloned.andThenAsync(() => this.#git("check out the revision", ["-C", snapshot.folder, "checkout", "--quiet", "--detach", commit]));
       if (checkedOut.isOk()) return Result.ok(snapshot);
       await this.discard(snapshot);
-      return Result.err<PluginSnapshotError>({ kind: "snapshot-not-taken", step: "clone and check out", detail: checkedOut.error });
+      return Result.err<PluginSnapshotError>({ kind: "snapshot-not-taken", cause: checkedOut.error });
     });
   }
 
@@ -59,11 +60,11 @@ export class NodePluginSnapshots implements PluginSnapshots {
     return digested.mapErr((thrown) => ({ kind: "folder-not-digested", folder, detail: messageOf(thrown) }));
   }
 
-  /** Gives what git printed, trimmed, or the words for why it did not succeed. */
-  async #git(doing: string, args: readonly string[]): Promise<Result<string, string>> {
+  /** Gives what git printed, trimmed, or why it did not do what `doing` says. */
+  async #git(doing: string, args: readonly string[]): Promise<Result<string, GitStepFault>> {
     const ran = await this.#processes.run({ program: "git", args, cwd: Maybe.nothing(), env: Maybe.nothing(), stdin: Maybe.nothing(), timeoutMs: GIT_TIME_LIMIT_MS });
     return ran
-      .mapErr((error) => `could not ${doing}: ${describeProcessError(error)}`)
-      .andThen((exit) => (exit.code === 0 ? Result.ok(exit.stdout.trim()) : Result.err(`could not ${doing}: git exited with ${exit.code}: ${exit.stderr.trim()}`)));
+      .mapErr((cause): GitStepFault => ({ kind: "git-not-run", doing, cause }))
+      .andThen((exit) => (exit.code === 0 ? Result.ok(exit.stdout.trim()) : Result.err<GitStepFault>({ kind: "git-failed", doing, exitCode: exit.code, stderr: exit.stderr })));
   }
 }

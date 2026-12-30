@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { releaseLock, takeLock } from "../plugin/skills/faff/bin/lib/resume-store.js";
 import { faffBin, runCli } from "./helpers/run-cli.mjs";
 
 const ISSUE = "ISSUE-1";
@@ -135,6 +136,27 @@ test("replay repairs the pinned floor record and reply replay never consumes the
   const replay = result(f.record(1, body));
   assert.equal(replay.reply_recorded, true);
   assert.equal(replay.fix_rounds_used, 1);
+  assert.deepEqual(f.names("build-review"), ["round-1.json"]);
+  assert.deepEqual(f.names("review-rounds"), ["round-1.json"]);
+});
+
+test("a held writer lock prevents either review record being published until retry", (t) => {
+  const f = fixture(t);
+  const dir = join(f.runDir, ISSUE, "build-review");
+  mkdirSync(dir, { recursive: true });
+  // Two children can finish in sequence. Hold the real lock across this call.
+  const lock = takeLock(dir, "record");
+  assert.ok(lock);
+  try {
+    const refused = f.record(1, needs(A));
+    assert.equal(refused.code, 2, refused.stderr);
+    assert.match(refused.stderr, /holds the round/);
+    assert.deepEqual(f.names("build-review"), []);
+    assert.equal(existsSync(f.io("review-rounds", 1)), false);
+  } finally {
+    releaseLock(lock);
+  }
+  assert.equal(result(f.record(1, needs(A))).round, 1);
   assert.deepEqual(f.names("build-review"), ["round-1.json"]);
   assert.deepEqual(f.names("review-rounds"), ["round-1.json"]);
 });

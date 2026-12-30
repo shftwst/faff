@@ -40,7 +40,9 @@ test("two builds seed the same commit, and it is the one the run's identity reco
 test("the seeded repository holds the library with its faults and the configuration faff reads", () => {
   const repo = path.join(sequential.runFolder, "repo");
   assert.deepEqual(git(repo, "ls-files").split("\n"), [".faff/config.yaml", ".gitignore", "README.md", "package.json", "retry-parity.test.js", "retry.js", "retry.test.js"]);
-  assert.deepEqual(git(repo, "log", "--format=%s|%an|%aI").split("\n"), ["Seed tracker-mode project|Qualification|2026-11-24T00:00:00+00:00", "Seed timer kit|Qualification|2026-11-24T00:00:00+00:00"]);
+  // The author time is read as seconds since the epoch, because git versions differ in how they print a UTC offset ("Z" or "+00:00").
+  const seededAt = String(Date.UTC(2026, 10, 24) / 1000);
+  assert.deepEqual(git(repo, "log", "--format=%s|%an|%at").split("\n"), [`Seed tracker-mode project|Qualification|${seededAt}`, `Seed timer kit|Qualification|${seededAt}`]);
   assert.match(git(repo, "show", "HEAD:.faff/config.yaml"), /model: "example\/judge-model"/);
   // Started from inside a test, node's runner runs nothing and exits 0 while NODE_TEST_CONTEXT is set, so the variable is left out. The reporter is named because node's choice of one depends on its version.
   const { NODE_TEST_CONTEXT: _nested, ...outsideATest } = process.env;

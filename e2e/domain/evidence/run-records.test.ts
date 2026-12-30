@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { parseDiscoveredScope } from "./discovered-scope.ts";
 import { parseEventLog } from "./events.ts";
 import { parseLedger } from "./ledger.ts";
-import { errorOf, json, valueOf } from "./parse-results.ts";
+import { errorOf, json, valueOf } from "./testing/parse-results.ts";
 import { parsePrepMarker } from "./spec-records.ts";
 import { parseHumanOnlyRecord, parseMergeRecord } from "./ticket-records.ts";
 import { latestWaveFolder, parseWaveRecord } from "./wave-record.ts";

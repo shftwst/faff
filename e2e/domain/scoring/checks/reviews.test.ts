@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import type { RunEvidence } from "../../evidence/run-evidence.ts";
-import { changeOperations, changeTracker } from "./evidence-changes.ts";
-import { FIRST, MISSING, issueId, operation, outcomeOf, passingRun, reviewBody, reviewCommentId } from "./passing-run.ts";
+import { changeOperations, changeTracker } from "./testing/evidence-changes.ts";
+import { FIRST, MISSING, issueId, operation, outcomeOf, passingRun, reviewBody, reviewCommentId } from "./testing/passing-run.ts";
 
 const run = passingRun("sequential");
 const review = `posted_terminal_review_${FIRST}`;

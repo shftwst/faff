@@ -12,7 +12,7 @@ import { Result } from "../../kernel/result.ts";
 import type { ScoredRun } from "../ports/inbound/score-run.ts";
 import type { GitRepository } from "../ports/outbound/git-repository.ts";
 import { ScoreInstalledRun } from "./score-installed-run.ts";
-import { MAIN, RUN, SEED, headOf, mergeOf, storedRun } from "./stored-run.ts";
+import { MAIN, RUN, SEED, headOf, mergeOf, storedRun } from "./testing/stored-run.ts";
 
 const FOLDER = "/runs/one";
 const BUILT = ["KIT-17", "KIT-18", "KIT-21"];

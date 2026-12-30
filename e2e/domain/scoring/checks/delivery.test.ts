@@ -4,8 +4,8 @@ import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import type { Evidence, EvidenceGap } from "../../evidence/gap.ts";
 import type { BehaviourObservation } from "../../evidence/git-facts.ts";
-import { changeDeliveryFacts, changeForge, changeGit, changeIssue, changePullRequest, changeTicketRecords } from "./evidence-changes.ts";
-import { DEPENDENT, FIRST, FOLLOW_UP, INDEPENDENT, MISSING, outcomeOf, passingRun } from "./passing-run.ts";
+import { changeDeliveryFacts, changeForge, changeGit, changeIssue, changePullRequest, changeTicketRecords } from "./testing/evidence-changes.ts";
+import { DEPENDENT, FIRST, FOLLOW_UP, INDEPENDENT, MISSING, outcomeOf, passingRun } from "./testing/passing-run.ts";
 
 const run = passingRun("sequential");
 const landed = `landed_tested_behavior_${DEPENDENT}`;

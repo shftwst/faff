@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { parseInstant } from "./instant.ts";
 import { JsonFields, parseDocument } from "./json.ts";
 import { describeParseError } from "./parse-error.ts";
-import { errorOf } from "./parse-results.ts";
+import { errorOf } from "./testing/parse-results.ts";
 import { aCount, aText, aTextList, aTextMap, anInstant, anInteger } from "./shapes.ts";
 
 

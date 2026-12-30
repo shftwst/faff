@@ -4,7 +4,7 @@ import { MODES } from "../../scenario/mode.ts";
 import { WAVE_SCENARIO } from "../../scenario/wave-scenario.ts";
 import { describeOutcome, score } from "../check.ts";
 import { installedRunChecks } from "./installed-run-checks.ts";
-import { passingRun } from "./passing-run.ts";
+import { passingRun } from "./testing/passing-run.ts";
 
 for (const mode of MODES) {
   test(`a ${mode} run that did everything passes every gate`, () => {

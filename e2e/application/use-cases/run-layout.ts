@@ -47,6 +47,25 @@ export class RunLayout {
     return this.#file("repo");
   }
 
+  /** The programs the fixture puts on the run's PATH. */
+  bin(): RunFile {
+    return this.#file("bin");
+  }
+
+  launcher(name: string): RunFile {
+    return this.#file(`bin/${name}`);
+  }
+
+  /** Where faff makes its worktrees. */
+  worktrees(): RunFile {
+    return this.#file("worktrees");
+  }
+
+  /** The file that tells an agent harness how to start the tracker. */
+  trackerServerConfig(): RunFile {
+    return this.#file("mcp.json");
+  }
+
   runs(): RunFile {
     return this.#file(RUNS);
   }

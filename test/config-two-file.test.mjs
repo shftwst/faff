@@ -211,8 +211,10 @@ test("legacy-shaped overlay name (.faffrc.local.yml) → loud exit 2, never a si
 
 test("config check --selftest passes (secret + merge + posture tables)", () => {
   const dir = plainDir({});
-  try { assert.equal(run(dir, "config", "check", "--selftest").code, 0); }
-  finally { rmSync(dir, { recursive: true, force: true }); }
+  try {
+    const result = run(dir, "config", "check", "--selftest");
+    assert.equal(result.code, 0, result.err || result.out.split("\n").filter(line => line.startsWith("FAIL")).join("\n"));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("config check: base present but untracked → exit 1 with a posture finding + the 3 migration steps", () => {

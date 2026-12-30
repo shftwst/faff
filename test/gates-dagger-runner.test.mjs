@@ -290,19 +290,22 @@ test("a learned base includes CLI reads on either runtime and never narrows a no
 test("affected host tests use a disposable home without personal Git settings or tokens", posix, t => {
   const f = fixture(t);
   git(f.dir, "commit", "--allow-empty", "-qam", "executable runner");
+  f.options.TMPDIR = join(f.dir, ".git", "temp-alias");
+  symlinkSync(".", f.options.TMPDIR);
   f.options.GIT_CONFIG_GLOBAL = join(f.dir, ".git", "personal-config");
   writeFileSync(f.options.GIT_CONFIG_GLOBAL, "[tag]\n  gpgSign = true\n");
   const record = join(f.dir, ".git", "affected-home");
   const check = `
     import assert from "node:assert/strict";
     import { spawnSync } from "node:child_process";
-    import { writeFileSync } from "node:fs";
-    import { homedir } from "node:os";
+    import { realpathSync, writeFileSync } from "node:fs";
+    import { homedir, tmpdir } from "node:os";
     import { join } from "node:path";
     import { test } from "node:test";
     test("fixture", () => {
       writeFileSync(".git/affected-home", homedir());
       writeFileSync(join(homedir(), "fixture"), "temporary");
+      assert.equal(tmpdir(), realpathSync.native(tmpdir()));
       assert.equal(spawnSync("git", ["config", "--global", "--get", "tag.gpgSign"]).status, 1);
       assert.equal(process.env.GH_TOKEN, undefined);
       assert.equal(process.env.DAGGER_SESSION_TOKEN, undefined);

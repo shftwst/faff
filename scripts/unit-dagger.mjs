@@ -289,10 +289,12 @@ function hostFiles(files, env) {
 
 // Fixtures create Git tags and worktrees. Keep personal signing rules and ~/.faff out of them.
 function runAffectedHost(files) {
-  const home = mkdtempSync(join(tmpdir(), "faff-affected-"));
+  // Transcript paths derived from a fixture root must match its child's cwd.
+  const temp = realpathSync.native(tmpdir());
+  const home = mkdtempSync(join(temp, "faff-affected-"));
   try {
     return hostFiles(files, {
-      HOME: home, PATH: process.env.PATH, TMPDIR: tmpdir(), TZ: "UTC",
+      HOME: home, PATH: process.env.PATH, TMPDIR: temp, TZ: "UTC",
       GIT_TERMINAL_PROMPT: "0", FAFF_REQUIRE_DOCKER: process.env.FAFF_REQUIRE_DOCKER,
     });
   } finally {

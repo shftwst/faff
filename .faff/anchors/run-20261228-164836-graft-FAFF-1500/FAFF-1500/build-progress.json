@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.48.1",
+  "issue": "FAFF-1500",
+  "build": {
+    "status": "complete",
+    "diff_hash": "81b74a4734a6d1fc925c258e5bfdcad9c028344362285e71fdc0ab9b29bc18af",
+    "branch": "FAFF-1500-a-code-review-cannot-pass-with-an-open-finding-or-a-serious-risk-that-only-the-builder-accepted",
+    "pushed_at": "2026-12-30T06:16:22.013Z"
+  },
+  "updated_at": "2026-12-30T06:16:22.013Z"
+}

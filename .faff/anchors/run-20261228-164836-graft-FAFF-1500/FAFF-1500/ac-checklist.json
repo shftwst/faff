@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "faff_version": "0.48.1",
-  "all_verified": false,
+  "all_verified": true,
   "all_machine_ac_verified": true,
-  "all_human_ac_verified": false,
+  "all_human_ac_verified": true,
   "criteria": [
     {
       "ac": "A `pass` with an unsettled defect finding is refused by `faff merge-gate`, `faff merge-gate --local`, `faff governance-check` and `faff pr open`",
-      "verified": "On 3a3a03eb: test/faff-1500-merge-floor.test.mjs (4), test/pr-open.test.mjs (1): every cited test passes; 1 graft check passes.",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (4), test/pr-open.test.mjs (1): every cited test passes; 1 graft check passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -46,7 +46,7 @@
     },
     {
       "ac": "A `pass` with an accepted risk rated `major` or `critical`, or with no valid severity, and no valid acceptance is refused by the same four commands",
-      "verified": "On 3a3a03eb: test/faff-1500-merge-floor.test.mjs (4), test/pr-open.test.mjs (1), test/faff-1500-review-standing.test.mjs (1): every cited test passes; 1 graft check passes.",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (4), test/pr-open.test.mjs (1), test/faff-1500-review-standing.test.mjs (1): every cited test passes; 1 graft check passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -89,7 +89,7 @@
     },
     {
       "ac": "The same verdict is accepted by the same four commands once a valid acceptance covers every such finding",
-      "verified": "On 3a3a03eb: test/faff-1500-merge-floor.test.mjs (5): every cited test passes; 1 graft check passes.",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (5): every cited test passes; 1 graft check passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -128,7 +128,7 @@
     },
     {
       "ac": "An accepted risk rated `minor` or `observation` does not block any of them",
-      "verified": "On 3a3a03eb: test/faff-1500-merge-floor.test.mjs (2), test/faff-1500-review-standing.test.mjs (1): every cited test passes; 1 graft check passes.",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (2), test/faff-1500-review-standing.test.mjs (1): every cited test passes; 1 graft check passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -159,7 +159,7 @@
     },
     {
       "ac": "A hand-written `review-verdict.json` that breaks either rule is refused by the same four commands",
-      "verified": "On 3a3a03eb: test/faff-1500-merge-floor.test.mjs (4), test/pr-open.test.mjs (1): every cited test passes; 2 graft checks pass.",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (4), test/pr-open.test.mjs (1): every cited test passes; 2 graft checks pass.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -202,7 +202,7 @@
     },
     {
       "ac": "No anchor committed before the change is edited or removed",
-      "verified": "On 3a3a03eb: test/evidence-validate.test.mjs (2): every cited test passes; 1 command exit 0.",
+      "verified": "On 062419f7: test/evidence-validate.test.mjs (2): every cited test passes; 1 command exit 0.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -229,25 +229,26 @@
     },
     {
       "ac": "approval: the operator runs the full eval sweep against the baseline (`eval/README.md`) on the final branch, after the eval case for the builder's choice of outcome is registered, and accepts the result before the change merges",
-      "verified": "Needs human approval: the operator runs the full eval sweep against the baseline (eval/README.md) on the final branch, now that the finding-outcome eval case is registered (eval/cases/finding-outcome-001.json and -002.json, eval/seam-registry.json), and accepts the result before the change merges. This graft did not run the sweep and holds no recorded consent.",
-      "passed": false,
+      "verified": "The operator (Alec Hill) reduced the full eval sweep to a narrow check on 2026-12-30: the two finding-outcome cases, five repetitions each, on Opus 5.5, Sonnet 5.5 and Haiku 5.5. This departs from the item's wording, which asks for a full sweep. The first run, on 6a5c8080, found that builders settled the valid finding left in place (case 001) as fixed: Opus 5 of 5 right, Sonnet 17 of 50 (33 fixed), Haiku 0 of 5 (5 fixed); case 002 was 5 of 5 on all three. Fix commit 34ad3209 (062419f7 after the rebase) states in the adversarial review skill's settlement rules that fixed means the change removed the problem and that a valid finding left in place is accepted-risk, never fixed or refuted. After the fix, on 34ad3209: Opus, Sonnet and Haiku each 5 of 5 on case 001 and 5 of 5 on case 002. The operator accepted this result as this item's evidence when choosing this route. No full sweep was run and the finding-outcome kind has no baseline row (narrow-eval-done7.json).",
+      "passed": true,
       "assessment": {
         "purpose": "delivery",
         "kind": "approval",
         "alignment": "consistent",
-        "evidence": "unavailable"
+        "evidence": "satisfied"
       },
       "ac_id": "faff-1500#done:7",
       "verifications": [
         {
-          "kind": "human"
+          "kind": "tool",
+          "locator": "ac-tool-evidence.json#f376ffe22c6c89e3cfff9ca56667b66e8cc956bd88457dac09cba033ba077c90"
         }
       ],
       "human_only": true
     },
     {
       "ac": "The standing rule is one pure TypeScript module in the governance region, and its exported threshold constant is `{ critical, major }`",
-      "verified": "On 3a3a03eb: test/faff-1500-review-standing.test.mjs (2): every cited test passes; 1 graft check passes; 1 command exit 0.",
+      "verified": "On 062419f7: test/faff-1500-review-standing.test.mjs (2): every cited test passes; 1 graft check passes; 1 command exit 0.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -278,7 +279,7 @@
     },
     {
       "ac": "This ticket's pull request adds no evidence schema, manifest entry or event type, and the `review-acceptance.json` and stamp event it writes validate against what FAFF-1510 merged",
-      "verified": "On 3a3a03eb: test/faff-1500-merge-floor.test.mjs (1), test/review-acceptance-schema.test.mjs (1): every cited test passes; 1 graft check passes; 2 commands exit 0.",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (1), test/review-acceptance-schema.test.mjs (1): every cited test passes; 1 graft check passes; 2 commands exit 0.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -313,7 +314,7 @@
     },
     {
       "ac": "`faff review-acceptance record` and `status` exist with the flags and exit codes in section 3, registered in the factory region with no selftest, and `lint-cli-coverage` names their test file",
-      "verified": "On 3a3a03eb: test/faff-1500-review-acceptance.test.mjs (8): every cited test passes; 3 commands exit 0.",
+      "verified": "On 062419f7: test/faff-1500-review-acceptance.test.mjs (8): every cited test passes; 3 commands exit 0.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -372,7 +373,7 @@
     },
     {
       "ac": "`faff review-acceptance record` writes `authentication: \"self-declared\"` in every record",
-      "verified": "On 3a3a03eb: test/faff-1500-review-acceptance.test.mjs (1), test/faff-1500-merge-floor.test.mjs (1): every cited test passes; 1 graft check passes.",
+      "verified": "On 062419f7: test/faff-1500-review-acceptance.test.mjs (1), test/faff-1500-merge-floor.test.mjs (1): every cited test passes; 1 graft check passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -399,7 +400,7 @@
     },
     {
       "ac": "`faff review-acceptance status` without `--json` prints each blocking finding's id, severity, title and rationale through `sanitiseDisplay`, and `status --json` keeps the exact ids",
-      "verified": "On 3a3a03eb: test/faff-1500-review-acceptance.test.mjs (7), test/faff-1500-review-standing.test.mjs (1): every cited test passes; 1 graft check passes; 1 command exit 0.",
+      "verified": "On 062419f7: test/faff-1500-review-acceptance.test.mjs (7), test/faff-1500-review-standing.test.mjs (1): every cited test passes; 1 graft check passes; 1 command exit 0.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -454,7 +455,7 @@
     },
     {
       "ac": "`readReviewVerdict` keeps its return values, its two-argument calls and its `forPublication` option, and returns `needs-human` for a non-standing pass in both modes, including a verified judge admission in the publication mode",
-      "verified": "On 3a3a03eb: test/faff-1500-merge-floor.test.mjs (3), test/faff-1500-unsettled-writers.test.mjs (1), test/evidence-review-rounds.test.mjs (1): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (3), test/faff-1500-unsettled-writers.test.mjs (1), test/evidence-review-rounds.test.mjs (1): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -489,7 +490,7 @@
     },
     {
       "ac": "Each blocking finding appears as its own blocker line in the output of both merge gates, the already-merged re-check, the CI check and `faff pr open`, in the form section 3 gives, including `(no id)` and `no severity`, and every one of them sanitises those lines before it prints them",
-      "verified": "On 3a3a03eb: test/faff-1500-review-standing.test.mjs (1), test/faff-1500-merge-floor.test.mjs (7), test/pr-open.test.mjs (2): every cited test passes; 2 graft checks pass.",
+      "verified": "On 062419f7: test/faff-1500-review-standing.test.mjs (1), test/faff-1500-merge-floor.test.mjs (7), test/pr-open.test.mjs (2): every cited test passes; 2 graft checks pass.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -552,7 +553,7 @@
     },
     {
       "ac": "`review-acceptance.json` is in `correctiveIntegrityDirs`, the anchor's floor-file copy list and the recovery copy list in `bundle-recover.js`",
-      "verified": "On 3a3a03eb: test/faff-1500-merge-floor.test.mjs (2), test/corrective-integrity.test.mjs (1), test/integrity-boundary.test.mjs (1): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (2), test/corrective-integrity.test.mjs (1), test/integrity-boundary.test.mjs (1): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -583,7 +584,7 @@
     },
     {
       "ac": "`faff graft settle-review` and `faff evidence record-review-round` refuse a `pass` with an unsettled defect finding before writing a round, judged on the findings as they would be collated, with one refusal per finding whose message starts `unsettled finding`",
-      "verified": "On 3a3a03eb: test/faff-1500-unsettled-writers.test.mjs (4): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (4): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -614,7 +615,7 @@
     },
     {
       "ac": "A finding raised as `major` in one round and re-rated `observation` while still `open` in the final `pass` round is refused by those writers",
-      "verified": "On 3a3a03eb: test/faff-1500-unsettled-writers.test.mjs (1): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (1): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -633,7 +634,7 @@
     },
     {
       "ac": "`faff graft settle-review --help` says that after an unsettled-finding refusal the settled verdict is sent with the same round number, and that exits 2 and 3 are retried unchanged",
-      "verified": "On 3a3a03eb: test/faff-1500-unsettled-writers.test.mjs (1): every cited test passes; 1 command exit 0.",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (1): every cited test passes; 1 command exit 0.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -656,7 +657,7 @@
     },
     {
       "ac": "`faff build-review-round record` refuses a `pass` return with an unsettled defect finding before it writes its dialogue round file",
-      "verified": "On 3a3a03eb: test/faff-1500-unsettled-writers.test.mjs (3): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (3): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -683,7 +684,7 @@
     },
     {
       "ac": "`faff evidence write review-verdict` refuses an unsettled `pass` in its default and `--terminal-only` modes",
-      "verified": "On 3a3a03eb: test/faff-1500-unsettled-writers.test.mjs (2): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (2): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -706,7 +707,7 @@
     },
     {
       "ac": "`--judge-admitted` collates each finding of a resolved `OVERTURN` case as `refuted` with the case reference, and keeps the recorded outcome of an unmatched finding",
-      "verified": "On 3a3a03eb: test/faff-1500-unsettled-writers.test.mjs (4): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (4): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -737,7 +738,7 @@
     },
     {
       "ac": "A judge-admitted pass that stands, written by the new collation, reads as `pass` at `faff pr open`, because `recordedPassSource` reproduces it",
-      "verified": "On 3a3a03eb: test/faff-1500-unsettled-writers.test.mjs (1): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (1): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -756,7 +757,7 @@
     },
     {
       "ac": "The build judge stores each ruling redacted against the configured secret values, in its ledger and in `ruling-<case_id>.json`, and a judge-admitted pass whose ruling held such a value still reads as `pass` at `faff pr open`, while one whose stored ruling still holds such a value reads as `missing` there and its `review-verdict.json` does not hold the value",
-      "verified": "On 3a3a03eb: test/faff-1500-unsettled-writers.test.mjs (2): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (2): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -779,7 +780,7 @@
     },
     {
       "ac": "The new refusals print no `--json` summary, and `resolved_count` still counts `fixed`, `refuted` and `accepted-risk`",
-      "verified": "On 3a3a03eb: test/faff-1500-unsettled-writers.test.mjs (3), test/evidence-review-rounds.test.mjs (1): every cited test passes; 1 graft check passes.",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (3), test/evidence-review-rounds.test.mjs (1): every cited test passes; 1 graft check passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -814,7 +815,7 @@
     },
     {
       "ac": "`record` refuses without a TTY, without a git identity, for a finding that is absent, not `accepted-risk` or below the threshold, and for an empty reason",
-      "verified": "On 3a3a03eb: test/faff-1500-review-acceptance.test.mjs (3): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-review-acceptance.test.mjs (3): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -841,7 +842,7 @@
     },
     {
       "ac": "`record` redacts known secrets from `reason` and `decision_ref`, and stores a URL `decision_ref` without its query string",
-      "verified": "On 3a3a03eb: test/faff-1500-review-acceptance.test.mjs (2): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-review-acceptance.test.mjs (2): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -864,7 +865,7 @@
     },
     {
       "ac": "An acceptance whose subject digest differs from the current verdict reports `stale-acceptance`",
-      "verified": "On 3a3a03eb: test/faff-1500-review-acceptance.test.mjs (1), test/faff-1500-review-standing.test.mjs (1), test/faff-1500-merge-floor.test.mjs (1): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-review-acceptance.test.mjs (1), test/faff-1500-review-standing.test.mjs (1), test/faff-1500-merge-floor.test.mjs (1): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -891,7 +892,7 @@
     },
     {
       "ac": "An acceptance not hashed by the latest stamp event for the issue counts as absent",
-      "verified": "On 3a3a03eb: test/faff-1500-merge-floor.test.mjs (1), test/faff-1500-review-acceptance.test.mjs (1), test/faff-1500-review-standing.test.mjs (1): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (1), test/faff-1500-review-acceptance.test.mjs (1), test/faff-1500-review-standing.test.mjs (1): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -918,7 +919,7 @@
     },
     {
       "ac": "The CI check's anchor leg resolves the anchored issue for the stamp match",
-      "verified": "On 3a3a03eb: test/faff-1500-merge-floor.test.mjs (2): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (2): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -941,7 +942,7 @@
     },
     {
       "ac": "Graft Step 9 settles unsettled findings once after a refusal, stops for the operator in interactive mode, showing each blocking finding as `status` prints it without `--json` and a record command with the exact ids, each single-quoted for the shell, and parks `needs-human` before any pull request in automated mode",
-      "verified": "On 3a3a03eb: test/faff-1500-prose.test.mjs (4), test/faff-1500-review-acceptance.test.mjs (5): every cited test passes; 1 graft check passes.",
+      "verified": "On 062419f7: test/faff-1500-prose.test.mjs (4), test/faff-1500-review-acceptance.test.mjs (5): every cited test passes; 1 graft check passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -996,7 +997,7 @@
     },
     {
       "ac": "An automated build blocked only by a missing or stale acceptance parks `needs-human` before any pull request, and its park comment names each finding as `status`, run before any park write, prints it without `--json` and tells the operator to re-run graft interactively",
-      "verified": "On 3a3a03eb: test/faff-1500-prose.test.mjs (3), test/faff-1500-review-acceptance.test.mjs (1): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-prose.test.mjs (3), test/faff-1500-review-acceptance.test.mjs (1): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -1027,7 +1028,7 @@
     },
     {
       "ac": "Graft's Step 9 text says that the interactive re-run reviews the change again in a new run and stops for the operator when the risk is accepted again",
-      "verified": "On 3a3a03eb: test/faff-1500-prose.test.mjs (1): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-prose.test.mjs (1): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -1046,7 +1047,7 @@
     },
     {
       "ac": "The kernel's review-verdict section states when a pass stands",
-      "verified": "On 3a3a03eb: test/faff-1500-prose.test.mjs (1): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-prose.test.mjs (1): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -1065,7 +1066,7 @@
     },
     {
       "ac": "`faff contract review-verdict --describe` no longer says the merge floor branches only on `signal`, and its `open` and `accepted-risk` meanings mention the standing rule",
-      "verified": "On 3a3a03eb: test/faff-1500-prose.test.mjs (1): every cited test passes; 1 command exit 0.",
+      "verified": "On 062419f7: test/faff-1500-prose.test.mjs (1): every cited test passes; 1 command exit 0.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -1088,7 +1089,7 @@
     },
     {
       "ac": "The adversarial review skill, the default `review` slot since [pull request 1585](https://github.com/shftwst/faff/pull/1585) (use factory skills for unconfigured delivery slots), settles fixture-capped findings as `accepted-risk`, and neither it nor `faffter-noon-review` says that outcomes never gate or that a pass may carry open outcomes",
-      "verified": "On 3a3a03eb: test/faff-1500-prose.test.mjs (1): every cited test passes; 1 command exit 0.",
+      "verified": "On 062419f7: test/faff-1500-prose.test.mjs (1): every cited test passes; 1 command exit 0.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -1111,7 +1112,7 @@
     },
     {
       "ac": "A grader kind for the builder's choice of outcome is registered with at least one eval case and its seam-registry row, on the adversarial review skill's `judgement_seam`",
-      "verified": "On 3a3a03eb: test/faff-1500-finding-outcome-eval.test.mjs (3), test/seam-registry.test.mjs (2): every cited test passes; 1 command exit 0.",
+      "verified": "On 062419f7: test/faff-1500-finding-outcome-eval.test.mjs (3), test/seam-registry.test.mjs (2): every cited test passes; 1 command exit 0.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -1150,7 +1151,7 @@
     },
     {
       "ac": "`docs/guide/cli.md` documents `faff review-acceptance` and says its record is self-declared, and the remedy table in `docs/guide/governance-check.md` (line 133) gains a row for a pass that does not stand",
-      "verified": "On 3a3a03eb: test/faff-1500-prose.test.mjs (1): every cited test passes; 1 command exit 0.",
+      "verified": "On 062419f7: test/faff-1500-prose.test.mjs (1): every cited test passes; 1 command exit 0.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -1173,7 +1174,7 @@
     },
     {
       "ac": "A legacy verdict whose findings carry no `finding_id` blocks on an accepted risk at or above the threshold",
-      "verified": "On 3a3a03eb: test/faff-1500-review-standing.test.mjs (1), test/faff-1500-review-acceptance.test.mjs (1): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-review-standing.test.mjs (1), test/faff-1500-review-acceptance.test.mjs (1): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -1196,7 +1197,7 @@
     },
     {
       "ac": "A second `record` replaces the first, and restoring the first file's bytes leaves the acceptance absent",
-      "verified": "On 3a3a03eb: test/faff-1500-review-acceptance.test.mjs (1): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-review-acceptance.test.mjs (1): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -1215,7 +1216,7 @@
     },
     {
       "ac": "A failed stamp append after the file write exits 2 and leaves the acceptance absent",
-      "verified": "On 3a3a03eb: test/faff-1500-review-acceptance.test.mjs (1): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-review-acceptance.test.mjs (1): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -1234,7 +1235,7 @@
     },
     {
       "ac": "A judge-admitted pass written before the change stands once `faff evidence write review-verdict --judge-admitted` runs again with the judge's `admit-result.json` and ledger in place, and that run refuses without them",
-      "verified": "On 3a3a03eb: test/faff-1500-unsettled-writers.test.mjs (2): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (2): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -1257,7 +1258,7 @@
     },
     {
       "ac": "`test/` covers every scenario in section 5 that the CLI can run, under `node --test`",
-      "verified": "On 3a3a03eb: test/faff-1500-unsettled-writers.test.mjs (4), test/faff-1500-merge-floor.test.mjs (4), test/faff-1500-review-acceptance.test.mjs (1), test/faff-1500-prose.test.mjs (1): every cited test passes.",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (4), test/faff-1500-merge-floor.test.mjs (4), test/faff-1500-review-acceptance.test.mjs (1), test/faff-1500-prose.test.mjs (1): every cited test passes.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -1312,7 +1313,7 @@
     },
     {
       "ac": "`test/evidence-review-rounds.test.mjs` lines 152 to 178 give the overturned finding a resolved judge case and assert that it is `refuted`, that the `--json` summary counts it as resolved and that the reader returns `pass`",
-      "verified": "On 3a3a03eb: test/evidence-review-rounds.test.mjs (1): every cited test passes; 1 command exit 0.",
+      "verified": "On 062419f7: test/evidence-review-rounds.test.mjs (1): every cited test passes; 1 command exit 0.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -1335,7 +1336,7 @@
     },
     {
       "ac": "Existing tests that write a `pass` with an unsettled defect finding, or that expect the reader to return `pass` for a verdict with an unsettled defect finding or with an accepted risk at or above the threshold and no acceptance, settle the finding, record an acceptance or lower the severity, with a note of why. On `main` these include tests that pull requests 1605 and 1613 added (`test/evidence-review-rounds.test.mjs`, lines 561 to 579, 637 to 675 and 718 to 760)",
-      "verified": "On 3a3a03eb: test/evidence-review-rounds.test.mjs (5), test/evidence-write.test.mjs (1), test/pr-open.test.mjs (1): every cited test passes; 2 commands exit 0.",
+      "verified": "On 062419f7: test/evidence-review-rounds.test.mjs (5), test/evidence-write.test.mjs (1), test/pr-open.test.mjs (1): every cited test passes; 2 commands exit 0.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",

@@ -20,6 +20,8 @@ docs/superpowers
 evidence/
 # The published evidence spec is source, not run output.
 !/verification/evidence/
+# The end-to-end harness keeps its evidence types and parsers in a folder of that name.
+!/e2e/domain/evidence/
 
 docs/rfc/ideas
 docs/whitepapers/ideas

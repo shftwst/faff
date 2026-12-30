@@ -1,0 +1,8 @@
+{
+ "prompts": [
+  "/faff:faff-beep-boop"
+ ],
+ "installed": true,
+ "terminal": true,
+ "returncode": 0
+}

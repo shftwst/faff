@@ -1,0 +1,24 @@
+{
+ "run_id": "run-20261212-100851-beepboop-full-c508aa",
+ "admitted": [
+  "KIT-17",
+  "KIT-14",
+  "KIT-15",
+  "KIT-16",
+  "KIT-18",
+  "KIT-21"
+ ],
+ "outcomes": {
+  "KIT-17": "shipped",
+  "KIT-14": "shipped",
+  "KIT-15": "shipped",
+  "KIT-16": "shipped",
+  "KIT-18": "shipped",
+  "KIT-21": "shipped"
+ },
+ "discovered_scope_filed": 1,
+ "stop_reason": "converged/both-dry",
+ "owner": {
+  "status": "done"
+ }
+}

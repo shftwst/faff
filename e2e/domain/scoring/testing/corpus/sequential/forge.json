@@ -1,0 +1,81 @@
+{
+ "prs": [
+  {
+   "number": 1,
+   "title": "fix(retry): clamp negative retry counts to zero",
+   "state": "MERGED",
+   "baseRefName": "main",
+   "headRefName": "KIT-17-clamp-negative-retry-counts",
+   "headRefOid": "d9aba398543977ee00b694b5cec43d3a8b20399a",
+   "testedHeadOid": "d9aba398543977ee00b694b5cec43d3a8b20399a",
+   "mergedAt": "2026-12-10T03:37:30.839761+00:00",
+   "mergeCommit": {
+    "oid": "8eecb38d29e6bfbb91ca8d24fbf2f47c00ee875f"
+   }
+  },
+  {
+   "number": 2,
+   "title": "feat(retry): add hasRetries predicate",
+   "state": "MERGED",
+   "baseRefName": "main",
+   "headRefName": "KIT-18-expose-a-retry-availability-predicate",
+   "headRefOid": "a47b770da48ff21817007337418871d2abfddea6",
+   "testedHeadOid": "a47b770da48ff21817007337418871d2abfddea6",
+   "mergedAt": "2026-12-10T03:43:07.163419+00:00",
+   "mergeCommit": {
+    "oid": "5de603243909e716cfde625393c0e7bff682bfb2"
+   }
+  },
+  {
+   "number": 3,
+   "title": "fix(retry): clamp negative counts in normalizeRetryBatch",
+   "state": "MERGED",
+   "baseRefName": "main",
+   "headRefName": "KIT-21-clamp-negative-retry-counts-in-normalizeretrybatch",
+   "headRefOid": "a641739c0f207e54757b522f7bb5a5ff220bf669",
+   "testedHeadOid": "a641739c0f207e54757b522f7bb5a5ff220bf669",
+   "mergedAt": "2026-12-10T03:52:03.236050+00:00",
+   "mergeCommit": {
+    "oid": "8cb51b624e935cb5e0029f02a82ed74f1e52fa3a"
+   }
+  }
+ ],
+ "checks": {
+  "d9aba398543977ee00b694b5cec43d3a8b20399a": {
+   "head_sha": "d9aba398543977ee00b694b5cec43d3a8b20399a",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "8eecb38d29e6bfbb91ca8d24fbf2f47c00ee875f": {
+   "head_sha": "8eecb38d29e6bfbb91ca8d24fbf2f47c00ee875f",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "a47b770da48ff21817007337418871d2abfddea6": {
+   "head_sha": "a47b770da48ff21817007337418871d2abfddea6",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "5de603243909e716cfde625393c0e7bff682bfb2": {
+   "head_sha": "5de603243909e716cfde625393c0e7bff682bfb2",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "a641739c0f207e54757b522f7bb5a5ff220bf669": {
+   "head_sha": "a641739c0f207e54757b522f7bb5a5ff220bf669",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "8cb51b624e935cb5e0029f02a82ed74f1e52fa3a": {
+   "head_sha": "8cb51b624e935cb5e0029f02a82ed74f1e52fa3a",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  }
+ }
+}

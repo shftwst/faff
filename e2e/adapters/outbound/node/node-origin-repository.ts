@@ -5,6 +5,7 @@ import type { MergeCommitRequest, OriginRepository, TreeEntry } from "../../../a
 import type { Exit, ProcessRunner } from "../../../application/ports/outbound/process.ts";
 import type { RunFile } from "../../../application/ports/outbound/run-store.ts";
 import type { RefUpdate } from "../../../domain/forge/merge.ts";
+import type { GitIdentity } from "../../../domain/scenario/seed.ts";
 import type { Comparison } from "../../../domain/forge/output.ts";
 import { unreachable } from "../../../kernel/defect.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
@@ -30,9 +31,12 @@ const updateLine = (update: RefUpdate): string => {
 
 export class NodeOriginRepository implements OriginRepository {
   readonly #processes: ProcessRunner;
+  readonly #committer: GitIdentity;
 
-  constructor(processes: ProcessRunner) {
+  /** `committer` is who the forge makes its merge commits as, so they never depend on the git identity of the machine. */
+  constructor(processes: ProcessRunner, committer: GitIdentity) {
     this.#processes = processes;
+    this.#committer = committer;
     Object.freeze(this);
   }
 
@@ -67,7 +71,8 @@ export class NodeOriginRepository implements OriginRepository {
     return merged.andThenAsync(async (exit) => {
       const [tree = ""] = lines(exit.stdout);
       const parents = request.strategy === "squash" ? ["-p", request.base] : ["-p", request.base, "-p", request.head];
-      const committed = await this.#git(origin, ["commit-tree", tree, ...parents], `${request.message}\n`);
+      const identity = ["-c", `user.name=${this.#committer.name}`, "-c", `user.email=${this.#committer.email}`];
+      const committed = await this.#git(origin, [...identity, "commit-tree", tree, ...parents], `${request.message}\n`);
       return committed.map((commit) => commit.stdout.trim());
     });
   }

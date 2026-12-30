@@ -14,13 +14,14 @@ import { NodeProcessRunner } from "./adapters/outbound/node/node-process-runner.
 import { NodeStateStore } from "./adapters/outbound/node/node-state-store.ts";
 import { SystemClock } from "./adapters/outbound/node/system-clock.ts";
 import { AnswerGhCommand } from "./application/use-cases/answer-gh-command.ts";
+import { SEED_IDENTITY } from "./domain/scenario/wave-repository.ts";
 
 const answer = (runFolder: string, args: readonly string[]): Promise<CommandOutput> => {
   const processes = new NodeProcessRunner();
   const forge = new AnswerGhCommand({
     runFolder,
     store: new NodeStateStore(FORGE_STATE_FILE),
-    origin: new NodeOriginRepository(processes),
+    origin: new NodeOriginRepository(processes, SEED_IDENTITY),
     tester: new NodeCommitTester(processes),
     workspace: new NodeCallerWorkspace(processes, process.cwd(), process.stdin),
     clock: new SystemClock(),

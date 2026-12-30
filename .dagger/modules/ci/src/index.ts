@@ -1,0 +1,224 @@
+import { dag, Workspace, File, Directory, Container } from "@dagger.io/core"
+import { object, func } from "@dagger.io/module"
+
+const plugin = "plugin/skills/faff"
+const exclude = [
+  "**/.git", "**/node_modules", "**/.env*", "**/.npmrc", "**/*.pem", "**/*.key",
+  "**/.ssh", "**/.aws", "**/.gnupg", "**/.netrc", "**/.docker", "**/.kube",
+  "**/id_rsa*", "**/id_ed25519*", "**/credentials*", "**/*.local.yaml", "**/coverage", "**/dist",
+  "docs/rfc/ideas", "docs/whitepapers/ideas", "eval/report", "eval/review-bench/results",
+]
+const images = {
+  20: "node:20-bookworm@sha256:8f693eaa7e0a8e71560c9a82b55fd54c2ae920a2ba5d2cde28bac7d1c01c9ba5",
+  24: "node:24-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f",
+}
+
+function shell(c: Container, script: string) {
+  return c.withExec(["bash", "-euo", "pipefail", "-c", script])
+}
+
+// Scope the nonce to verification commands, after dependency installation.
+function verification(c: Container, fresh: string) {
+  return fresh ? c.withEnvVariable("CI_FRESH", fresh) : c
+}
+
+function linux(version: 20 | 24) {
+  return shell(dag.container({platform: "linux/amd64"}).from(images[version]), `
+    apt-get update -qq
+    apt-get install -qy --no-install-recommends jq ripgrep python3
+    mkdir /repo && chown node:node /repo
+  `).withWorkdir("/repo").withUser("node").withEnvVariable("HOME", "/home/node")
+    .withEnvVariable("TZ", "UTC").withEnvVariable("DOCKER_HOST", "unix:///nonexistent/faff.sock")
+}
+
+function snapshot(c: Container) {
+  return shell(c, `
+    test -d .git || git init -q -b main
+    git config user.name "CI fixture"
+    git config user.email "ci@example.invalid"
+    git add -f . ':!node_modules'
+    GIT_AUTHOR_DATE=2020-01-01T00:00:00Z GIT_COMMITTER_DATE=2020-01-01T00:00:00Z git commit --allow-empty -qm snapshot
+  `)
+}
+
+@object()
+export class Ci {
+  links: File
+  source: Directory
+  packages: Directory
+  compiler: Directory
+
+  constructor(ws: Workspace) {
+    this.links = ws.file(".dagger/docs-links.sh")
+    this.source = ws.directory("/", {
+      include: [
+        "*.md", "LICENSE", "NOTICE", ".gitattributes", ".gitignore", ".githooks", ".github",
+        ".mcp.json", ".claude-plugin", ".codex/config.toml", ".release-please-manifest.json",
+        "release-please-config.json", "renovate.json", ".faff/config.yaml", ".faff/config.example.yaml",
+        ".faff/.gitignore", ".faff/templates", ".faff/anchors", "docs", "eval", "operations", "plugin",
+        "records", "scripts", "test", "testdata", "verification", "website",
+      ],
+      exclude,
+    })
+    this.packages = ws.directory(plugin, {include: ["package.json", "package-lock.json"]})
+    this.compiler = ws.directory(plugin, {include: ["bin", "scripts", "tsconfig.json", "build-manifest.json"], exclude})
+  }
+
+  private workspace(version: 20 | 24) {
+    // Supply public history for provenance tests without importing the caller's .git.
+    const history = shell(linux(version), `
+      git init -q -b main
+      git remote add origin https://github.com/shftwst/faff.git
+      git fetch --quiet --no-tags origin 19ada650f848c2f7e4780d76214da497aa06bddc
+      git reset --soft FETCH_HEAD
+    `)
+    return snapshot(history.withDirectory(".", this.source, {owner:"node:node"}))
+  }
+
+  @func()
+  async testFile(path: string, fresh = ""): Promise<string> {
+    if (!/^test\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+[.]test[.]mjs$/.test(path)) {
+      throw new Error("Expected a test/*.test.mjs path")
+    }
+    const c = verification(this.workspace(20), fresh)
+    return c.withExec(["node", "--import", "./test/hermetic-env.mjs", "--test", "--test-reporter=tap", path]).stdout()
+  }
+
+  private runSuite(version: 20 | 24, shard: string, fresh: string) {
+    if (!/^(all|[1-4])$/.test(shard)) throw new Error("Choose all or a shard from 1 to 4")
+    const flags = shard === "all" ? "--test-concurrency=16" : "--test-concurrency=3 --test-shard=" + shard + "/4"
+    const base = version === 20 ? this.workspace(20) : this.compiledWorkspace(fresh)
+    let c = verification(base, fresh)
+    if (version === 20) c = c.withEnvVariable("NODE_V8_COVERAGE", "/tmp/v8")
+    return shell(c, `
+      node --import ./test/hermetic-env.mjs --test --test-reporter=tap ${flags} > /tmp/report.tap 2>&1 || {
+        grep -A 16 '^not ok' /tmp/report.tap | head -200 || true
+        tail -15 /tmp/report.tap
+        exit 1
+      }
+      tail -9 /tmp/report.tap
+    `)
+  }
+
+  private async suite(version: 20 | 24, shard: string, fresh: string) {
+    const output = await this.runSuite(version, shard, fresh).stdout()
+    return shard === "all" ? output : "Shard " + shard + "\n" + output
+  }
+
+  @func()
+  report(shard = "all", fresh = "", node = "20"): Directory {
+    if (node !== "20" && node !== "24") throw new Error("Choose Node 20 or 24")
+    const result = this.runSuite(node === "20" ? 20 : 24, shard, fresh)
+    const report = dag.directory().withFile("report.tap", result.file("/tmp/report.tap"))
+    return node === "20" ? report.withDirectory("coverage", result.directory("/tmp/v8")) : report
+  }
+
+  @func()
+  async unit(shard = "all", fresh = ""): Promise<string> {
+    return this.suite(20, shard, fresh)
+  }
+
+  private toolchain() {
+    const base = linux(24).withWorkdir("/repo/" + plugin).withDirectory(".", this.packages, {owner:"node:node"})
+    const installed = base.withMountedCache("/home/node/.npm", dag.cacheVolume("faff-npm-linux-amd64-node24"), {owner:"node:node"})
+      .withExec(["npm", "ci", "--no-fund", "--no-audit"])
+    return installed.withDirectory(".", this.compiler, {owner:"node:node"})
+  }
+
+  @func()
+  async typecheck(fresh = ""): Promise<string> {
+    await verification(this.toolchain(), fresh).withExec(["npx", "tsc", "--noEmit", "-p", "tsconfig.json"]).sync()
+    return "TypeScript passed"
+  }
+
+  private rebuilt(fresh: string) {
+    return shell(verification(snapshot(this.toolchain()), fresh), `
+      node -e '
+        const fs = require("node:fs")
+        const files = require("./tsconfig.json").include
+        if (!files.length || files.some(f => !/^bin\\/lib\\/[a-zA-Z0-9_/-]+[.]ts$/.test(f))) throw Error("Expected literal bin/lib TypeScript entries")
+        for (const f of files) fs.unlinkSync(f.slice(0,-3)+".js")
+        fs.unlinkSync("build-manifest.json")
+      '
+      npm run build
+      git diff --exit-code
+      test -z "$(git ls-files -o --exclude-standard -- bin scripts)"
+    `)
+  }
+
+  @func()
+  build(fresh = ""): Directory {
+    return this.rebuilt(fresh).directory(".").withoutDirectory(".git").withoutDirectory("node_modules")
+  }
+
+  @func()
+  async verifyEmit(fresh = ""): Promise<string> {
+    await this.rebuilt(fresh).sync()
+    return "Rebuilt outputs match the input tree"
+  }
+
+  private compiledWorkspace(fresh: string) {
+    const c = this.workspace(24).withDirectory(plugin, this.build(fresh), {owner:"node:node"})
+      .withDirectory(plugin + "/node_modules", this.toolchain().directory("node_modules"), {owner:"node:node"})
+    return shell(verification(c, fresh), `
+      node --test --test-reporter=tap test/check-no-boundary-cast.test.mjs test/ts-equivalence.test.mjs > /tmp/floor.tap || { cat /tmp/floor.tap; exit 1; }
+      grep -qx '# skipped 0' /tmp/floor.tap
+      grep -Eq '^# pass [1-9][0-9]*$' /tmp/floor.tap
+    `)
+  }
+
+  @func()
+  async compilerTests(fresh = ""): Promise<string> {
+    return this.compiledWorkspace(fresh).file("/tmp/floor.tap").contents()
+  }
+
+  @func()
+  async sourceTests(shard = "all", fresh = ""): Promise<string> {
+    return this.suite(24, shard, fresh)
+  }
+
+  @func()
+  async validate(fresh = ""): Promise<string> {
+    const c = this.workspace(20).withFile("/tmp/docs-links.sh", this.links)
+    return shell(verification(c, fresh), `
+      faff() { node plugin/skills/faff/bin/faff "$@"; }
+      faff validate-adapters
+      faff lint-refs
+      bash /tmp/docs-links.sh
+      faff lint-cli-doc
+      repo="$PWD"
+      tmp=$(mktemp -d)
+      mkdir -p "$tmp/.faff"
+      cp .faff/config.example.yaml "$tmp/.faff/config.yaml"
+      (cd "$tmp" && node "$repo/plugin/skills/faff/bin/faff" config dump >/dev/null)
+      faff adr validate
+      faff prdr validate
+      faff regions check
+      faff rule-inventory check
+      faff regions selftest --region factory
+      faff regions selftest --region governance
+      faff lint-cli-coverage
+      node plugin/skills/faffter-noon-evaluate/evaluate-call.mjs --selftest
+      node eval/size-census.mjs --gate --against eval/baselines/prompt-size.json
+    `).stdout()
+  }
+
+  @func()
+  async check(fresh = ""): Promise<string> {
+    // Node 20 checks committed JS and does not depend on the Node 24 rebuild.
+    const unit = this.unit("all", fresh)
+    const source = async () => {
+      const checks = await Promise.all([this.typecheck(fresh), this.verifyEmit(fresh), this.validate(fresh)])
+      const tests = await this.sourceTests("all", fresh)
+      return {checks, tests}
+    }
+    const [committed, rebuilt] = await Promise.allSettled([unit, source()])
+    if (committed.status === "rejected" || rebuilt.status === "rejected") {
+      throw new Error([
+        committed.status === "rejected" ? "Node 20: " + committed.reason : "",
+        rebuilt.status === "rejected" ? "Validation or Node 24: " + rebuilt.reason : "",
+      ].filter(Boolean).join("\n"))
+    }
+    return [...rebuilt.value.checks, "Node 20", committed.value, "Node 24", rebuilt.value.tests].join("\n")
+  }
+}

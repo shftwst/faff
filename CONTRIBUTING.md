@@ -70,6 +70,13 @@ split the work as CI does, add `--test-shard=N/4` for N from 1 to 4.
 Put TypeScript fixtures in `testdata/typescript/` so Node's default
 discovery skips them.
 
+### Optional Linux checks
+
+With a trusted Dagger engine configured, run `dagger call ci check` to
+check your working tree before pushing. The [Linux contributor guide](.dagger/README.md)
+covers engine selection, source filtering, individual tests and cache reuse.
+The commands above and the GitHub workflows work without Dagger.
+
 ## Dependency updates
 
 [Renovate configuration](renovate.json) covers the plugin build tooling and

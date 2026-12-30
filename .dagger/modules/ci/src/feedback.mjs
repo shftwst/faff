@@ -1,3 +1,10 @@
+export function linuxPlatform(value) {
+  if (value !== "linux/amd64" && value !== "linux/arm64") {
+    throw new Error("Choose linux/amd64 or linux/arm64")
+  }
+  return value
+}
+
 export function selected(paths) {
   if (!paths.length) throw new Error("Name at least one test file")
   for (const path of paths) {

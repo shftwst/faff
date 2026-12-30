@@ -16,10 +16,18 @@ export DAGGER_ENGINE="unix://${PRIVATE_ENGINE_SOCKET:?set an absolute socket pat
 dagger call ci check
 ```
 
-With Docker running, `env -u DAGGER_ENGINE dagger call ci check` selects the
-normal local runtime in a shell without other engine overrides. The test
-images request Linux AMD64, so ARM hosts need emulation. A local engine has
-its own cache. Never silently fall back when validating a remote deployment.
+With Docker running, `dagger --engine=image:// call ci check` uses an
+independent local engine. All commands default to Linux AMD64. On Apple
+Silicon, choose native Linux ARM64 to avoid emulation and its effect on
+timing-sensitive tests.
+
+```sh
+dagger --engine=image:// call ci --platform=linux/arm64 check --serial
+```
+
+The same checks run on both platforms. Each architecture has its own npm
+cache. A native result only covers ARM64. Run the default checks for AMD64
+verification. Always select a fallback explicitly.
 
 | Command after `dagger call ci` | Purpose |
 | --- | --- |

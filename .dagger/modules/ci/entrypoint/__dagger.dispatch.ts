@@ -91,7 +91,8 @@ async function invoke(
 
         case "": {
           const __arg_ws = args["ws"] === undefined || args["ws"] === null ? args["ws"] : __loadCoreObject(args["ws"], "Workspace")
-          const __result = await new __module0.Ci(__arg_ws) as unknown as Ci
+          const __arg_platform = args["platform"]
+          const __result = await new __module0.Ci(__arg_ws, __arg_platform) as unknown as Ci
           return await serializeCi(__result)
         }
 

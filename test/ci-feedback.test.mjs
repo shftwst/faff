@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { focusedFiles, focusedResult, selected, serialSuite, totals } from "../.dagger/modules/ci/src/feedback.mjs";
+import { focusedFiles, focusedResult, linuxPlatform, selected, serialSuite, totals } from "../.dagger/modules/ci/src/feedback.mjs";
 
 const path = "test/example.test.mjs";
 const pass = [
@@ -9,6 +9,13 @@ const pass = [
 ].join("\n");
 const skip = pass.replace("pass 1", "pass 0").replace("skipped 0", "skipped 1");
 const empty = pass.replaceAll("real assertion", "/repo/" + path);
+
+test("Linux checks accept only the two supported platform names", () => {
+  for (const platform of ["linux/amd64", "linux/arm64"]) assert.equal(linuxPlatform(platform), platform);
+  for (const value of ["", "darwin/arm64", "amd64", "linux/arm", "linux/amd64/extra"]) {
+    assert.throws(() => linuxPlatform(value), /Choose linux\/amd64 or linux\/arm64/);
+  }
+});
 
 test("focus uses a stable, unique set of explicit test paths", () => {
   assert.deepEqual(selected([path, "test/a/b.test.mjs", path]), ["test/a/b.test.mjs", path]);

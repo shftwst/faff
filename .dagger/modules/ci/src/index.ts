@@ -1,7 +1,7 @@
 import { dag, Workspace, File, Directory, Container } from "@dagger.io/core"
 import { object, func } from "@dagger.io/module"
 
-import { focusedFiles, focusedResult, selected, serialSuite, shards, totals } from "./feedback.mjs"
+import { focusedFiles, focusedResult, linuxPlatform, selected, serialSuite, shards, totals } from "./feedback.mjs"
 
 const plugin = "plugin/skills/faff"
 const exclude = [
@@ -24,8 +24,8 @@ function verification(c: Container, fresh: string) {
   return fresh ? c.withEnvVariable("CI_FRESH", fresh) : c
 }
 
-function linux(version: 20 | 24) {
-  return shell(dag.container({platform: "linux/amd64"}).from(images[version]), `
+function linux(version: 20 | 24, platform: string) {
+  return shell(dag.container({platform}).from(images[version]), `
     apt-get update -qq
     apt-get install -qy --no-install-recommends jq ripgrep python3
     mkdir /repo && chown node:node /repo
@@ -45,12 +45,14 @@ function snapshot(c: Container) {
 
 @object()
 export class Ci {
+  platform: string
   links: File
   source: Directory
   packages: Directory
   compiler: Directory
 
-  constructor(ws: Workspace) {
+  constructor(ws: Workspace, platform = "linux/amd64") {
+    this.platform = linuxPlatform(platform)
     this.links = ws.file(".dagger/docs-links.sh")
     this.source = ws.directory("/", {
       include: [
@@ -68,7 +70,7 @@ export class Ci {
 
   private workspace(version: 20 | 24) {
     // Supply public history for provenance tests without importing the caller's .git.
-    const history = shell(linux(version), `
+    const history = shell(linux(version, this.platform), `
       git init -q -b main
       git remote add origin https://github.com/shftwst/faff.git
       git fetch --quiet --no-tags origin 19ada650f848c2f7e4780d76214da497aa06bddc
@@ -139,8 +141,9 @@ export class Ci {
   }
 
   private toolchain() {
-    const base = linux(24).withWorkdir("/repo/" + plugin).withDirectory(".", this.packages, {owner:"node:node"})
-    const installed = base.withMountedCache("/home/node/.npm", dag.cacheVolume("faff-npm-linux-amd64-node24"), {owner:"node:node"})
+    const base = linux(24, this.platform).withWorkdir("/repo/" + plugin).withDirectory(".", this.packages, {owner:"node:node"})
+    const cache = dag.cacheVolume("faff-npm-" + this.platform.replace("/", "-") + "-node24")
+    const installed = base.withMountedCache("/home/node/.npm", cache, {owner:"node:node"})
       .withExec(["npm", "ci", "--no-fund", "--no-audit"])
     return installed.withDirectory(".", this.compiler, {owner:"node:node"})
   }

@@ -82,19 +82,20 @@ function readRealWorkflowFiles() {
 
 // --- AC1 + AC2: the real repo, today ---
 
-test("every job under .github/workflows/ declares an integer timeout-minutes in 1-360; job count is 17 [AC1, AC2]", () => {
+test("every job under .github/workflows/ declares an integer timeout-minutes in 1-360; job count is 18 [AC1, AC2]", () => {
   const files = readRealWorkflowFiles();
   const { jobCount, violations } = guardWorkflowBounds(files);
   assert.deepEqual(violations, [], `violations found: ${violations.join("; ")}`);
-  assert.equal(jobCount, 17, "job count across the 8 workflow files must be 17");
+  assert.equal(jobCount, 18, "job count across the 9 workflow files must be 18");
 });
 
-test("job enumeration matches the 8 known files with their known per-file job counts", () => {
+test("job enumeration matches the 9 known files with their known per-file job counts", () => {
   const files = readRealWorkflowFiles();
   const counts = Object.fromEntries(files.map(({ name, text }) => [name, parseWorkflowJobs(text).length]));
   assert.deepEqual(counts, {
     "dco.yml": 1,
     "deploy-docs.yml": 2,
+    "e2e.yml": 1,
     "faff-landing-comment.yml": 1,
     "governance.yml": 1,
     "job-surface-probe.yml": 2,

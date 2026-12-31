@@ -56,7 +56,7 @@ export class CheckReviewCommentScorer implements CheckScorer {
     const checked = await this.#checkAll(source, candidate.value.commit, scratch.value, sortedTexts(excerpts.map((each) => summaryFor(each.text))));
     // The scratch tree is this program's own. A removal that fails leaves a stale folder and does not change what was found.
     await this.#files.remove(scratch.value);
-    return checked.map((outcome) => ({
+    return checked.map((outcome) => outcome.result === "stale" ? outcome : ({
       ...outcome,
       lines: [...outcome.lines, ...excerpts.map(({ arm, text }) => `${arm.arm} excerpt ${new TextEncoder().encode(text).length} bytes sha256 ${this.#digest.sha256Hex(text)} at ${arm.commit.slice(0, 12)}`)],
     }));

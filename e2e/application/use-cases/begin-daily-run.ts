@@ -31,8 +31,8 @@ interface Resolved {
 
 const gitError = (cause: GitFault): DailyRunError => ({ kind: "git", cause });
 
-/** The identity a merge made here is committed under. It never leaves the host. */
-const MERGE_IDENTITY = ["-c", "user.name=faff-e2e", "-c", "user.email=faff-e2e@localhost"];
+/** The identity a merge made here is committed under. It never leaves the host, so it is not signed whatever the host's git settings say. */
+const MERGE_IDENTITY = ["-c", "user.name=faff-e2e", "-c", "user.email=faff-e2e@localhost", "-c", "commit.gpgsign=false"];
 
 /** The state marks that say a commit has already been through a tier or an installed run. */
 const SHA_MARKS = ["offline", "ledger", "wave-sequential", "wave-parallel"];

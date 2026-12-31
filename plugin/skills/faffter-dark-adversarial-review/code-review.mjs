@@ -11,6 +11,7 @@ import argv from "../faff/bin/lib/argv.js";
 import config from "../faff/bin/lib/config.js";
 import backends from "../faff/bin/lib/adversarial-backends.js";
 import infra from "../faff/bin/lib/shared-infra.js";
+import attribution from "../faff/bin/lib/phase2-attribution.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const skills = dirname(here);
@@ -91,9 +92,47 @@ export async function runCodeReview(args, runBounded) {
   return exit;
 }
 
+function recordAttribution(run, hash, winnerPath, failure) {
+  try {
+    if (failure) throw new Error(failure);
+    const winner = JSON.parse(readFileSync(winnerPath, "utf8"));
+    attribution.writeAttribution(run, attribution.buildAttribution(hash, winner, new Date()));
+  } catch (error) {
+    process.stderr.write(`code-review: attribution record not written: ${error.message}\n`);
+  }
+}
+
+function resolveRunDir(dir) {
+  try {
+    const run = realpathSync(dir);
+    return statSync(run).isDirectory() ? { run } : { failure: "run directory is not a directory" };
+  } catch (error) {
+    return { failure: "run directory does not resolve: " + error.code };
+  }
+}
+
+async function performPlainReview(values, runBounded) {
+  const { run, failure } = resolveRunDir(values["--run-dir"]);
+  let diff;
+  try { diff = readFileSync(values["--diff"]); }
+  catch { return dispatchCodeReview(values, runBounded); }
+  const hash = createHash("sha256").update(diff).digest("hex");
+  const scratch = mkdtempSync(join(tmpdir(), "faff-review-diff-"));
+  try {
+    const diffPath = join(scratch, "review.diff");
+    const winnerPath = join(scratch, "winner.json");
+    writeFileSync(diffPath, diff, {mode: 0o600, flag: "wx"});
+    const exit = await dispatchCodeReview({...values, "--diff": diffPath}, runBounded, winnerPath);
+    if (exit === 0) recordAttribution(run, hash, winnerPath, failure);
+    return exit;
+  } finally {
+    rmSync(scratch, {recursive: true, force: true});
+  }
+}
+
 async function performReview(values, runBounded) {
   const issue = values["--checkpoint-issue"];
-  if (issue === undefined) return dispatchCodeReview(values, runBounded);
+  if (issue === undefined) return values["--run-dir"] === undefined ? dispatchCodeReview(values, runBounded) : performPlainReview(values, runBounded);
   if (!values["--run-dir"] || !heartbeat.isValidIssueId(issue)) return argv.usageError(["invalid checkpoint issue or absent run directory"], usage);
 
   // Snapshot the same bytes we authenticate, so replacing the caller's staged
@@ -121,18 +160,20 @@ async function performReview(values, runBounded) {
   try {
     scratch = mkdtempSync(join(tmpdir(), "faff-review-diff-"));
     const diffPath = join(scratch, "review.diff");
+    const winnerPath = join(scratch, "winner.json");
     writeFileSync(diffPath, diff, {mode: 0o600, flag: "wx"});
     const start = checkpoint("in_flight");
     if (start !== 0) return start;
     const fd = openSync(findingsPath, "wx", 0o600);
     let exit;
     try {
-      exit = await dispatchCodeReview({...values, "--diff": diffPath}, args => runBounded(args, fd));
+      exit = await dispatchCodeReview({...values, "--diff": diffPath}, args => runBounded(args, fd), winnerPath);
     } finally { closeSync(fd); }
     const status = exit === 0 ? "complete" : exit === 8 ? "skipped_deadline" :
       exit === 5 || exit === 12 ? "skipped_unreachable" : null;
     if (status) {
       if (status === "complete" && !statSync(findingsPath).size) throw new Error("successful review returned no findings");
+      if (status === "complete") recordAttribution(run, hash, winnerPath);
       const saved = checkpoint(status);
       if (saved !== 0) return saved;
       kept = status === "complete";
@@ -147,7 +188,7 @@ async function performReview(values, runBounded) {
   }
 }
 
-async function dispatchCodeReview(values, runBounded) {
+async function dispatchCodeReview(values, runBounded, winnerPath) {
   const root = infra.findRoot();
   const [cfg] = config.loadConfig(root);
   const resolved = backends.assembleAdversarialBackends(cfg, "code_review");
@@ -178,6 +219,7 @@ async function dispatchCodeReview(values, runBounded) {
     child.push("--system", system);
     for (const file of values["--context"] || []) child.push("--context", file);
     child.push("--diff", values["--diff"]);
+    if (winnerPath) child.push("--winner-out", winnerPath);
     const mandatory = ledgerMandatory(values["--run-dir"] ?? process.env.FAFF_RUN_DIR);
     const exit = await runBounded(["--deadline", options.deadline, "--", ...child]);
     // A process-group timeout can arrive after the transport's own mandatory remap.

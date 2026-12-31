@@ -892,6 +892,19 @@ export function attributionHeader(winner, index) {
 
 const HEADER_LINE_RE = /^##[ \t]*Adversarial findings/i;
 
+// Writes the winning backend's identity to `file` for the caller that asked with --winner-out. A failure
+// is reported on stderr and changes nothing else: stdout and the exit code stay as they would be without the flag.
+export function writeWinnerReport(file, winner, index) {
+  const named = (value) => (typeof value === "string" && value.trim() ? value : "unknown");
+  try {
+    if (!winner || typeof winner.model !== "string" || !winner.model.trim()) throw new Error("the winning backend has no model");
+    const report = { provider: named(winner.provider), model: winner.model, chain_index: index, host_source: named(winner.hostSource) };
+    writeFileSync(file, JSON.stringify(report) + "\n", { mode: 0o600, flag: "wx" });
+  } catch (e) {
+    process.stderr.write(`review-call: winner file not written: ${e.message}\n`);
+  }
+}
+
 // Locate an existing header line's index, searching ONLY the preamble (before the first `### ` finding
 // heading, exclusive) — never a finding body. Returns -1 when absent. Shared by ensureHeader (below) and
 // main()'s "was a header already present" check, so both use the identical scoped definition of "present".
@@ -1954,6 +1967,7 @@ export function parseArgs(argv) {
     // unconditional pass only, never the window-driven one.
     else if (k === "--context-window") a.contextWindow = argv[++i];
     else if (k === "--lights-out") a.mandatory = true;   // FAFF-398: mark this review MANDATORY (L4) — a no-opinion chain exhaustion fails closed → needs-human
+    else if (k === "--winner-out") a.winnerOut = argv[++i];
     else if (k === "--run-dir") a.runDir = argv[++i];   // FAFF-401: the run whose run-ledger.json derives mandatory-ness (level:"L4"); FAFF_RUN_DIR is the ambient fallback
     else if (k === "--max-payload-bytes") a.maxPayloadBytes = Number(argv[++i]);   // FAFF-445: oversized-diff preflight threshold override (test-only escape hatch; default DEFAULT_MAX_PAYLOAD_BYTES applies when absent)
     else if (k === "--context-trim-bytes") a.contextTrimBytes = Number(argv[++i]);   // FAFF-915: relevance-trim threshold override; 0 disables the trim (default DEFAULT_CONTEXT_TRIM_BYTES applies when absent)
@@ -2549,7 +2563,7 @@ function resolveFirstByteMs(perBackendSeconds, flagMs) {
 export async function main(argv, { runReviewFn = runReview, checkFn = realCheck } = {}) {
   const a = parseArgs(argv);
   if (!a.system || !a.diff) {
-    process.stderr.write("usage: review-call.mjs (--host H --model M | --backends-json FILE) --system FILE --diff FILE [--context FILE]... [--fixture-path PREFIX]... [--max-tokens N] [--timeout S] [--deadline S] [--host-source config|default] [--provider P] [--api-key-env VAR] [--reasoning-off] [--reasoning-effort E] [--reasoning-extra JSON] [--max-payload-bytes N] [--context-window N] [--expect contract] [--diff-kind unified|prose] [--no-trim] [--raw-dir DIR --lens NAME --round N]\n");
+    process.stderr.write("usage: review-call.mjs (--host H --model M | --backends-json FILE) --system FILE --diff FILE [--context FILE]... [--fixture-path PREFIX]... [--max-tokens N] [--timeout S] [--deadline S] [--host-source config|default] [--provider P] [--api-key-env VAR] [--reasoning-off] [--reasoning-effort E] [--reasoning-extra JSON] [--max-payload-bytes N] [--context-window N] [--expect contract] [--diff-kind unified|prose] [--no-trim] [--raw-dir DIR --lens NAME --round N] [--winner-out FILE]\n");
     return EXIT.USAGE;
   }
   // FAFF-1051: the declared diff kind. An unrecognised value is a usage fault (EXIT.USAGE, 2) — the
@@ -2815,6 +2829,7 @@ export async function main(argv, { runReviewFn = runReview, checkFn = realCheck 
       lines.splice(findHeaderLineIdx(lines) + 1, 0, "fixture paths unavailable");
       finalContent = lines.join("\n");
     }
+    if (a.winnerOut) writeWinnerReport(a.winnerOut, res.winner, res.winnerIndex);
     process.stdout.write((finalContent || "").trim() + "\n");
     return EXIT.OK;
   }

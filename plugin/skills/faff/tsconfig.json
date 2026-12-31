@@ -117,6 +117,7 @@
     "bin/lib/spec-review-admission.ts",
     "bin/lib/delivery-scope.ts",
     "bin/lib/delivery-scope-reader.ts",
-    "bin/lib/merge-gate-declaration.ts"
+    "bin/lib/merge-gate-declaration.ts",
+    "bin/lib/phase2-attribution.ts"
   ]
 }

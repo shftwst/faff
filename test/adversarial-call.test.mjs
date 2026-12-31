@@ -21,7 +21,7 @@ import {
   ledgerMandatory, budgetWarnings,
   splitFindings, validateFindingsShape, isProviderRefusal, normaliseCleanRefutation, CLEAN_REFUTATIONS, CANONICAL_NO_FINDINGS, TRUNCATION_SIGNAL,
   attributionHeader, ensureHeader, hasHeader,
-  findSyntaxClaims, claimTargets, refuteFindings, realCheck,
+  findSyntaxClaims, claimTargets, refuteFindings, capFixtureFindings, realCheck,
   checkPayloadSize, DEFAULT_MAX_PAYLOAD_BYTES,
   streamWithFirstByte, FirstByteBreachError, isFirstByteBreach, DEFAULT_FIRST_BYTE_MS,
   trimContextFiles, trimOneFile, parseDiffTouched, elisionMarker, pathsMatch,
@@ -4263,7 +4263,7 @@ test("FAFF-1559 an indented `  - claim:` bullet beside a clean sentence is a fin
 });
 
 test("FAFF-1559 a clean sentence followed by a `- remediation:` bullet is a finding in lenient mode and unchanged in strict mode", () => {
-  for (const content of ["No QA objection.\n- remediation: revise-spec", "No QA objection. - remediation: revise-spec", "- remediation: revise-spec\nNo QA objection."]) {
+  for (const content of ["No QA objection.\n- remediation: revise-spec", "No methodology objection.\n- remediation: revise-spec", "No QA objection. - remediation: revise-spec", "- remediation: revise-spec\nNo QA objection."]) {
     assert.deepEqual(normaliseCleanRefutation(content, LENIENT), { content, normalised: false, lens: null, form: null }, content);
     assert.equal(normaliseCleanRefutation(content).normalised, true, `strict: ${content}`);
   }
@@ -4275,6 +4275,61 @@ test("FAFF-1559 validateFindingsShape reports `### **major**: t` with a claim bu
   const strict = validateFindingsShape(body);
   assert.equal(strict.ok, false);
   assert.equal(strict.kind, "garbled");
+});
+
+test("FAFF-1559 validateFindingsShape accepts a finding-shaped section with an unread severity in lenient mode only", () => {
+  for (const heading of ["### Major rework of the cache layer", "### High: the slice has no owner"]) {
+    const body = `${heading}\n- claim: nobody owns it`;
+    assert.deepEqual(validateFindingsShape(body, LENIENT), { ok: true }, heading);
+    for (const options of [undefined, { answerReading: "strict" }]) {
+      const strict = validateFindingsShape(body, options);
+      assert.equal(strict.ok, false, heading);
+      assert.equal(strict.kind, "garbled", heading);
+    }
+  }
+});
+
+test("FAFF-1559 validateFindingsShape keeps a prose-only section garbled in every mode", () => {
+  const body = "### Analysis\nThe slice reads well.\nNothing else stands out.";
+  for (const options of [LENIENT, undefined, { answerReading: "strict" }]) {
+    const result = validateFindingsShape(body, options);
+    assert.equal(result.ok, false);
+    assert.equal(result.kind, "garbled");
+  }
+});
+
+test("FAFF-1559 a clean sentence with a field bullet and no heading stays garbled in lenient mode", () => {
+  const content = "No methodology objection.\n- remediation: revise-spec";
+  const result = validateFindingsShape(content, LENIENT);
+  assert.equal(result.ok, false);
+  assert.equal(result.kind, "garbled");
+  assert.equal(normaliseCleanRefutation(content, LENIENT).normalised, false);
+});
+
+test("FAFF-1559 runReviewChain keeps a finding-shaped section with an unread severity in lenient mode and refuses it without the flag", async () => {
+  const content = "### Major rework of the cache layer\n- claim: the cache layer has no owner";
+  const chain = [{ provider: "gemini", model: "primary", host: "https://primary/v1", hostSource: "config" }];
+  const run = (shared) => runReviewChain(chain, { system: "S", user: "U", log: () => {}, runReviewFn: scriptedRunReview({ "https://primary/v1": { status: "ok", content } }), ...shared });
+  const lenient = await run({ answerReading: "lenient" });
+  assert.equal(lenient.exit, EXIT.OK);
+  assert.equal(lenient.content, content);
+  const strict = await run({});
+  assert.notEqual(strict.exit, EXIT.OK);
+  assert.deepEqual(strict.failureClasses, [EXIT.MALFORMED]);
+});
+
+test("FAFF-1559 refuteFindings and capFixtureFindings leave a section with an unread severity as written in lenient mode", () => {
+  const file = tmpJsFile("good.js", "const x = 1;\n");
+  const unread = `### Major rework of the cache layer\n- claim: syntax error in ${file} and test/fixtures/a.json is wrong, findUserByName`;
+  const { content: refuted, refutations } = refuteFindings(unread, [file], { checkFn: () => ({ ok: true }), answerReading: "lenient" });
+  assert.equal(refuted, unread);
+  assert.deepEqual(refutations, []);
+  const diff = "diff --git a/test/fixtures/a.json b/test/fixtures/a.json\n--- a/test/fixtures/a.json\n+++ b/test/fixtures/a.json\n@@ -0,0 +1 @@\n+findUserByName\n";
+  const capped = capFixtureFindings(unread, diff, [], ["test/fixtures/"], undefined, { answerReading: "lenient" });
+  assert.equal(capped.content, unread);
+  assert.deepEqual(capped.caps, []);
+  const read = capFixtureFindings(unread.replace("### Major rework of the cache layer", "### critical: findUserByName is wrong"), diff, [], ["test/fixtures/"], undefined, { answerReading: "lenient" });
+  assert.equal(read.caps.length, 1, "the same body with a read severity is capped, so the diff does reach it");
 });
 
 test("FAFF-1559 splitFindings reads every severity heading row as the table says in lenient mode, and with its boundaries unchanged", () => {

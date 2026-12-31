@@ -687,7 +687,10 @@ export function validateFindingsShape(content, options = {}) {
   const trimmed = String(content == null ? "" : content).trim();
   if (!trimmed) return { ok: false, reason: "empty content", kind: "empty" };
   const { sections } = splitFindings(content, options);
-  if (!sections.some((s) => s.severity != null)) {
+  const strict = isStrictReading(options);
+  const hasFindingShape = (s) => s.severity != null
+    || (!strict && s.body.split("\n").some((line) => readFieldLine(line, FINDING_KEYS, { strict }) !== null));
+  if (!sections.some(hasFindingShape)) {
     if (isProviderRefusal(trimmed)) {
       return { ok: false, reason: "provider refusal", kind: "refusal" };
     }

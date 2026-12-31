@@ -3,12 +3,13 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { selected, totals } from "../.dagger/modules/ci/src/feedback.mjs";
+import { baseline, changedFiles, plan } from "./affected-tests.mjs";
 import gates from "../plugin/skills/faff/bin/lib/gates.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -42,6 +43,14 @@ function target(engine) {
   return "Dagger endpoint";
 }
 
+function describeFullCheck(engine) {
+  console.log("Full UNIT runs linux/amd64 checks on Node 20 and 24 alongside Docker integration tests on the host.");
+  if (engine === "image://") {
+    console.log("image:// uses the configured container runtime. An ARM64 engine may emulate AMD64 and exceed the gate budget.");
+  }
+  console.log("The gate can only resume between units. See CONTRIBUTING.md for file-by-file resume.");
+}
+
 // Dagger caches transfers by input path. Reserve an empty, private directory
 // atomically so concurrent agents never share source or delete each other's files.
 function reserve() {
@@ -70,14 +79,15 @@ function clientHome() {
 }
 
 const omit = /(^|\/)(\.git|node_modules|\.env[^/]*|\.npmrc|\.netrc|\.ssh|\.aws|\.gnupg|\.docker|\.kube|id_(rsa|ed25519)[^/]*|credentials[^/]*|[^/]*\.(pem|key|local\.yaml)|coverage|dist)(\/|$)/i;
-function snapshot(destination) {
+function snapshot(destination, changes) {
   const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
-  if (git("ls-files", "-u")) throw new Error("Resolve merge conflicts before validation");
-  if (git("ls-files", "--others", "--exclude-standard", "--", ".dagger", "dagger.lock", "dagger.toml")) {
+  if (!changes && git("ls-files", "-u")) throw new Error("Resolve merge conflicts before validation");
+  if (!changes && git("ls-files", "--others", "--exclude-standard", "--", ".dagger", "dagger.lock", "dagger.toml")) {
     throw new Error("Review and stage new Dagger module inputs before connecting");
   }
   const hash = createHash("sha256").update(git("rev-parse", "HEAD"));
-  const files = git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0");
+  if (changes) hash.update(JSON.stringify([...changes]));
+  const files = changes ? [...changes.keys()] : git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0");
   const directories = new Set();
   for (const name of new Set(files.sort())) {
     if (!name || omit.test(name)) continue;
@@ -148,7 +158,14 @@ function summary(output, files) {
 
 async function runDagger(engine, files, fresh) {
   const dir = reserve();
-  let before, output;
+  // Let the CLI close before releasing the input path for another invocation.
+  const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
+  let before, output, child, interrupted;
+  function cancel(signal) {
+    interrupted ??= signal;
+    if (child?.exitCode === null && child.signalCode === null) child.kill(signal);
+  }
+  for (const signal of signals) process.on(signal, cancel);
   try {
     const cwd = join(dir, "source");
     const mask = process.umask(0o022);
@@ -165,7 +182,7 @@ async function runDagger(engine, files, fresh) {
     if (files.length) args.push("feedback", "--paths=" + files.join(","));
     else args.push("check");
     if (fresh) args.push("--fresh=" + randomUUID());
-    const child = spawn("dagger", args, { cwd, env, stdio: ["ignore", "pipe", "inherit"] });
+    child = spawn("dagger", args, { cwd, env, stdio: ["ignore", "pipe", "inherit"] });
     await once(child, "spawn");
     // Start the independent integration tests only after snapshotting. Wait for
     // both processes before removing the input tree, even if one check fails.
@@ -180,7 +197,9 @@ async function runDagger(engine, files, fresh) {
     if (host.status === "rejected") throw host.reason;
     if (host.value) return host.value;
   } finally {
+    for (const signal of signals) process.off(signal, cancel);
     rmSync(dir, { recursive: true, force: true });
+    if (interrupted) process.kill(process.pid, interrupted);
   }
   if (before !== snapshot()) throw new Error("STALE. Worktree or HEAD changed. Repeat validation.");
   // Keep both suite totals in the gate's bounded detail after any host output.
@@ -212,6 +231,8 @@ function main() {
   process.chdir(root);
   const args = process.argv.slice(2);
   const { engine, source } = engineChoice();
+  if (args.includes("--affected")) return runAffected(args, engine, source);
+  if (engine && args.every(arg => arg === "--status" || arg === "--fresh")) describeFullCheck(engine);
   console.log("UNIT: " + target(engine) + " (" + source + ")");
   const status = args.length === 1 && args[0] === "--status";
   const paths = args.filter(p => p !== "--fresh");
@@ -219,9 +240,62 @@ function main() {
   if (source === "default" && (status || !paths.length)) console.log(unselected);
   if (status) return 0;
   const files = paths.length ? selected(paths) : [];
-  if (engine) return runDagger(engine, files, args.includes("--fresh"));
+  return runTests(engine, files, args.includes("--fresh"));
+}
+
+function runTests(engine, files, fresh) {
+  if (engine) return runDagger(engine, files, fresh);
   if (!files.length) return runHost(false);
-  return spawnSync(process.execPath, ["--import", "./test/hermetic-env.mjs", "--test", ...files], { stdio: "inherit" }).status ?? 1;
+  return hostFiles(files, process.env);
+}
+
+async function runAffected(args, engine, source) {
+  const baseArgs = args.filter(p => p.startsWith("--base="));
+  if (baseArgs.length > 1 || args.some(p => !["--affected", "--quick", "--fresh", "--list", ...baseArgs].includes(p))) {
+    throw new Error("Use --affected [--base=<ref>] [--quick] [--list] [--fresh] without test paths");
+  }
+  const commit = baseline(baseArgs[0]?.slice(7) ?? "origin/main");
+  const changes = changedFiles(commit);
+  // A second edit can change the dependencies without changing the paths.
+  const before = args.includes("--list") ? null : snapshot(null, changes);
+  const result = plan(changes, { quick: args.includes("--quick"), fresh: args.includes("--fresh") });
+  console.log("Affected feedback from", commit, "(" + changes.size + " changed files)", "using", target(engine), "(" + source + ")");
+  if (engine && result.mode === "full") describeFullCheck(engine);
+  if (result.mode === "focused") {
+    if (result.deferred) console.log("Quick feedback. Deferred", result.deferred, "broader test files. Omit --quick to include them.");
+    console.log("Focused tests only:\n" + result.files.join("\n"));
+    if (args.includes("--list")) {
+      for (const chain of result.reasons) console.log("  " + chain.join(" -> "));
+    }
+  } else console.log(result.mode + ": " + result.reason);
+  if (args.includes("--list")) return 0;
+  if (result.mode === "none") return 1;
+  const status = !engine && result.mode === "focused"
+    ? runAffectedHost(result.files)
+    : await runTests(engine, result.files ?? [], args.includes("--fresh"));
+  if (!status && before !== snapshot(null, changedFiles(commit))) {
+    throw new Error("STALE. Edits changed during validation. Repeat --affected.");
+  }
+  return status;
+}
+
+function hostFiles(files, env) {
+  return spawnSync(process.execPath, ["--import", "./test/hermetic-env.mjs", "--test", ...files], { env, stdio: "inherit" }).status ?? 1;
+}
+
+// Fixtures create Git tags and worktrees. Keep personal signing rules and ~/.faff out of them.
+function runAffectedHost(files) {
+  // Transcript paths derived from a fixture root must match its child's cwd.
+  const temp = realpathSync.native(tmpdir());
+  const home = mkdtempSync(join(temp, "faff-affected-"));
+  try {
+    return hostFiles(files, {
+      HOME: home, PATH: process.env.PATH, TMPDIR: temp, TZ: "UTC",
+      GIT_TERMINAL_PROMPT: "0", FAFF_REQUIRE_DOCKER: process.env.FAFF_REQUIRE_DOCKER,
+    });
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 }
 
 try {

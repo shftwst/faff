@@ -138,8 +138,10 @@ dagger call ci feedback --paths=test/check-no-boundary-cast.test.mjs
 dagger call ci check
 ```
 
-The focused command starts type checking alongside the tests. It processes
-up to three files at a time and reports in sorted order. Each file runs
+The focused command starts type checking alongside the tests. For up to
+six files it runs three at a time with independent cache entries. Larger
+sets share a container with up to 12 workers per runtime. Both modes
+check the TAP report for each file and report in sorted order. Each file runs
 on both runtimes, using the committed output on Node 20 and a clean
 rebuild on Node 24. It omits the rest of the suite, compiler floor and
 repository checks. If generated files differ, follow the build steps in

@@ -2,9 +2,11 @@
 // The only engine in this fixture is a local executable that records its inputs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { CLI, env, gates, git, repo } from "./helpers/gates-budget.mjs";
 
@@ -19,6 +21,11 @@ function fixture(t) {
   const marker = 'import { appendFileSync } from "node:fs"; appendFileSync(".git/host", "';
   const dir = repo({
     [script]: readFileSync(new URL(script, here)),
+    "scripts/affected-tests.mjs": readFileSync(new URL("scripts/affected-tests.mjs", here)),
+    "scripts/affected-graph.mjs": readFileSync(new URL("scripts/affected-graph.mjs", here)),
+    "scripts/affected-cache.mjs": readFileSync(new URL("scripts/affected-cache.mjs", here)),
+    "scripts/affected-inputs.mjs": readFileSync(new URL("scripts/affected-inputs.mjs", here)),
+    "scripts/check-no-boundary-cast.mjs": readFileSync(new URL("scripts/check-no-boundary-cast.mjs", here)),
     [selection]: readFileSync(new URL(selection, here)),
     [library]: "module.exports = require(" + JSON.stringify(fileURLToPath(new URL(library, here))) + ");",
     ".github/workflows/ci.yml": "on: pull_request\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n" +
@@ -26,6 +33,7 @@ function fixture(t) {
       "      - run: " + suite + " test/host.test.mjs\n",
     ".faff/config.yaml": "gates:\n  local_test_files: test/*.test.mjs\n  serial_tests:\n    - test/host.test.mjs\n",
     "test/hermetic-env.mjs": "",
+    "test/input.txt": "baseline",
     "test/local.test.mjs": marker + 'L");',
     "test/host.test.mjs": marker + 'H");',
   });
@@ -38,6 +46,7 @@ function fixture(t) {
   const action = file("action");
   const options = env({
     PATH: join(dir, ".git") + ":" + process.env.PATH,
+    HOME: file("home"),
     DAGGER_ENGINE: undefined, DAGGER_SESSION_TOKEN: "must-stay-out", GH_TOKEN: "must-stay-out",
   });
   writeFileSync(client, String.raw`#!/usr/bin/env node
@@ -52,6 +61,11 @@ const privateFile = [".env", "test/secret.pem"].some(p => fs.existsSync(p));
 const credentials = !!(process.env.DAGGER_SESSION_TOKEN || process.env.GH_TOKEN);
 fs.appendFileSync(control("calls"), JSON.stringify({args, bytes, stamp, privateFile, credentials}) + "\n");
 if (action === "fail") process.exit(13);
+if (action === "hold") {
+  console.error("engine ready");
+  setTimeout(() => process.exit(14), 5000);
+  return;
+}
 if (action === "overlap") {
   fs.writeFileSync(control("engine-ready"), "");
   const end = Date.now() + 5000;
@@ -120,7 +134,14 @@ test("status reports the active target without a connection, checkout upload or 
   const status = expected => {
     const r = f.run("--status");
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(r.stdout.trim(), expected);
+    const info = r.stdout.trim();
+    if (expected.startsWith("UNIT: Dagger ")) {
+      assert.equal(info.split("\n").at(-1), expected);
+      assert.match(info, /Full UNIT .*linux\/amd64.*Node 20 and 24.*Docker integration tests on the host/);
+      assert.match(info, /file-by-file resume/);
+      assert.equal(info.includes("may emulate AMD64"), expected.includes("local image"));
+      assert.doesNotMatch(info, /secret\.example|private\/engine/);
+    } else assert.equal(info, expected);
     assert.equal(r.stderr, "");
   };
   status("UNIT: host Node (default)\nNo Dagger engine is selected. A full run uses the host suite as one unit, which is slower and can pass a gate's call budget. " +
@@ -234,6 +255,27 @@ test("a host integration failure after a green Dagger check still blocks the gat
   assert.equal(f.calls().length, 1);
 });
 
+test("a cancelled runner releases only its own snapshot and preserves the signal", posix, async t => {
+  const f = fixture(t);
+  const tmp = join(f.dir, ".git", "tmp");
+  const occupied = "faff-unit-" + process.getuid() + "-0";
+  const snapshots = () => readdirSync(tmp).filter(name => name.startsWith("faff-unit-"));
+  mkdirSync(join(tmp, occupied), { recursive: true });
+  writeFileSync(f.action, "hold");
+  const child = spawn(process.execPath, [script, "test/local.test.mjs"], {
+    cwd: f.dir, env: { ...f.options, DAGGER_ENGINE: "image://", TMPDIR: tmp },
+  });
+  const done = once(child, "close");
+  for await (const line of createInterface({ input: child.stderr })) {
+    if (line !== "engine ready") continue;
+    assert.equal(snapshots().length, 2);
+    child.kill("SIGTERM");
+    break;
+  }
+  assert.deepEqual(await done, [null, "SIGTERM"]);
+  assert.deepEqual(snapshots(), [occupied]);
+});
+
 test("unsafe or unreviewed inputs stop before connecting", posix, t => {
   const f = fixture(t);
   f.options.DAGGER_ENGINE = "image://";
@@ -243,5 +285,98 @@ test("unsafe or unreviewed inputs stop before connecting", posix, t => {
   rmSync(link);
   writeFileSync(join(f.dir, ".dagger/new.mjs"), "");
   assert.match(f.run().stderr, /Review and stage/);
+  assert.equal(existsSync(f.log), false);
+});
+
+test("affected feedback uses the branch diff and never narrows the full gate", posix, t => {
+  const f = fixture(t);
+  git(f.dir, "commit", "--allow-empty", "-qam", "executable runner");
+  git(f.dir, "update-ref", "refs/remotes/origin/main", "HEAD");
+  f.options.DAGGER_ENGINE = "image://";
+  assert.equal(f.run("--affected", "--list").status, 0);
+  assert.notEqual(f.run("--affected").status, 0, "no changes cannot produce a passing run");
+  writeFileSync(join(f.dir, "test/local.test.mjs"), "// changed test");
+  const list = f.run("--affected", "--quick", "--list");
+  assert.match(list.stdout, /using Dagger local image \(environment\)/);
+  assert.doesNotMatch(list.stdout, /Full UNIT/);
+  assert.match(list.stdout, /test\/local\.test\.mjs/);
+  assert.doesNotMatch(list.stdout, /test\/host\.test\.mjs/);
+  assert.equal(existsSync(f.log), false, "preview does not contact the engine");
+  git(f.dir, "commit", "-qam", "changed test");
+  const run = f.run("--affected", "--quick", "--fresh");
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(f.calls()[0].args.slice(3, 5), ["feedback", "--paths=test/local.test.mjs"]);
+  assert.match(f.calls()[0].args.at(-1), /^--fresh=/);
+  assert.equal(existsSync(f.host), false);
+  assert.equal(f.gate().status, 0);
+  assert.equal(f.calls()[1].args.at(-1), "check");
+  assert.equal(readFileSync(f.host, "utf8"), "H");
+  writeFileSync(f.action, "fail");
+  assert.equal(f.run("--affected").status, 13);
+});
+
+test("affected host tests use a disposable home without personal Git settings or tokens", posix, t => {
+  const f = fixture(t);
+  git(f.dir, "commit", "--allow-empty", "-qam", "executable runner");
+  f.options.TMPDIR = join(f.dir, ".git", "temp-alias");
+  symlinkSync(".", f.options.TMPDIR);
+  f.options.GIT_CONFIG_GLOBAL = join(f.dir, ".git", "personal-config");
+  writeFileSync(f.options.GIT_CONFIG_GLOBAL, "[tag]\n  gpgSign = true\n");
+  const record = join(f.dir, ".git", "affected-home");
+  const check = `
+    import assert from "node:assert/strict";
+    import { spawnSync } from "node:child_process";
+    import { realpathSync, writeFileSync } from "node:fs";
+    import { homedir, tmpdir } from "node:os";
+    import { join } from "node:path";
+    import { test } from "node:test";
+    test("fixture", () => {
+      writeFileSync(".git/affected-home", homedir());
+      writeFileSync(join(homedir(), "fixture"), "temporary");
+      assert.equal(tmpdir(), realpathSync.native(tmpdir()));
+      assert.equal(spawnSync("git", ["config", "--global", "--get", "tag.gpgSign"]).status, 1);
+      assert.equal(process.env.GH_TOKEN, undefined);
+      assert.equal(process.env.DAGGER_SESSION_TOKEN, undefined);
+    });
+  `;
+  for (const fail of [false, true]) {
+    writeFileSync(join(f.dir, "test/local.test.mjs"), check + (fail ? 'test("failure", () => assert.fail("deliberate"))' : ""));
+    const result = f.run("--affected", "--base=HEAD");
+    assert.match(result.stdout, /Focused tests only/);
+    assert.equal(result.status, fail ? 1 : 0, result.stdout + result.stderr);
+    if (fail) assert.match(result.stdout, /deliberate/);
+    const home = readFileSync(record, "utf8");
+    assert.notEqual(home, f.options.HOME);
+    assert.equal(existsSync(home), false);
+  }
+  assert.equal(existsSync(f.log), false);
+});
+
+test("changing an already modified file during host feedback invalidates a pass", posix, t => {
+  const f = fixture(t);
+  git(f.dir, "commit", "--allow-empty", "-qam", "executable runner");
+  writeFileSync(join(f.dir, "test/local.test.mjs"),
+    'import { appendFileSync } from "node:fs"; appendFileSync("test/local.test.mjs", " ");');
+  const run = f.run("--affected", "--quick", "--base=HEAD");
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /STALE/);
+});
+
+test("affected preview covers the branch, index, dirty files and untracked tests", posix, t => {
+  const f = fixture(t);
+  git(f.dir, "commit", "--allow-empty", "-qam", "executable runner");
+  const preview = (...extra) => f.run("--affected", "--list", "--base=HEAD", ...extra);
+  writeFileSync(join(f.dir, "test/new.test.mjs"), "throw Error('test failed')");
+  writeFileSync(join(f.dir, "test/local.test.mjs"), "// staged");
+  git(f.dir, "add", "test/local.test.mjs");
+  writeFileSync(join(f.dir, "test/host.test.mjs"), "// unstaged");
+  assert.match(preview().stdout, /test\/host\.test\.mjs\ntest\/local\.test\.mjs\ntest\/new\.test\.mjs/);
+  assert.notEqual(f.run("--affected", "--base=HEAD").status, 0);
+  assert.notEqual(preview("test/local.test.mjs").status, 0);
+  assert.notEqual(preview("--base=bad").status, 0);
+  assert.notEqual(f.run("--affected", "--base=--help").status, 0);
+  assert.notEqual(f.run("--affected", "--base=missing").status, 0);
+  git(f.dir, "mv", "test/input.txt", "test/renamed.txt");
+  assert.match(preview().stdout, /full:/);
   assert.equal(existsSync(f.log), false);
 });

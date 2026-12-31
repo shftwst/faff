@@ -21,8 +21,15 @@ including new files. Never send untrusted code or secrets to a shared engine.
 - Run `./scripts/unit-dagger.mjs --status` before testing. Check the target
   against the operator's choice. Never opt a branch into a shared engine
   without approval.
-- While editing, run `./scripts/unit-dagger.mjs test/ci-feedback.test.mjs`
-  with the affected test paths. Check failures and skips. Repeat after edits.
+- `Dagger local image` uses the configured container runtime. Check where
+  it runs before comparing times. On macOS, one UNIT can cover both Linux
+  suites. See [how to read a timeout](CONTRIBUTING.md#reading-a-unit-timeout)
+  before retrying. Run one live integration suite per Docker host.
+- For edit feedback, preview `./scripts/unit-dagger.mjs --affected --quick --list`
+  and check the base, selected tests and any fallback to the full suite. Drop
+  `--list` to run. Omit `--quick` to include broader checks. Report failures
+  and skips. Run explicit paths for dependencies the
+  [selector](CONTRIBUTING.md#tests-affected-by-an-edit) cannot see.
 - Before a PR, use the normal faff gates. `faff gates discover --json` lists
   that script as UNIT. `faff graft verify-build` already runs the full gate.
   Outside graft, run `faff gates run --resume --json` and repeat on exit 3.

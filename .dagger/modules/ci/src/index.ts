@@ -88,6 +88,29 @@ export class Ci {
     return c.withExec(["node", "--import", "./test/hermetic-env.mjs", "--test", "--test-reporter=tap", path]).stdout()
   }
 
+  // Larger selections share one container per runtime. Keep a whole TAP report
+  // per file so a skipped or empty file cannot hide behind green neighbours.
+  private reports(c: Container, files: string[]) {
+    if (files.length <= 6) return (file: string) => this.focusedTest(c, file)
+    const result = c.withExec(["bash", "-euo", "pipefail", "-c", `
+      printf '%s\\0' "$@" | xargs -0 -n1 -P12 bash -ec '
+        tap=/tmp/focused/$1
+        mkdir -p "$(dirname "$tap")"
+        node --import ./test/hermetic-env.mjs --test --test-reporter=tap "$1" > "$tap" 2>&1 || echo $? > "$tap.status"
+      ' test
+      for file in "$@"; do
+        tap=/tmp/focused/$file
+        if test -f "$tap.status"; then
+          echo "Failed: $file"
+          # Node prints import failures before the failing TAP record.
+          grep -m2 -B24 -A24 "^not ok" "$tap" || tail -50 "$tap"
+          exit "$(cat "$tap.status")"
+        fi
+      done
+    `, "tests", ...files])
+    return (file: string) => result.file("/tmp/focused/" + file).contents()
+  }
+
   @func()
   async testFile(path: string, fresh = ""): Promise<string> {
     selected([path])
@@ -99,10 +122,10 @@ export class Ci {
   @func()
   async feedback(paths: string[], fresh = ""): Promise<string> {
     const files = selected(paths)
-    const committed = verification(this.workspace(20), fresh)
-    const rebuilt = this.rebuiltWorkspace(fresh)
+    const committed = this.reports(verification(this.workspace(20), fresh), files)
+    const rebuilt = this.reports(this.rebuiltWorkspace(fresh), files)
     const run = async (path: string) => {
-      const [a, b] = await Promise.all([this.focusedTest(committed, path), this.focusedTest(rebuilt, path)])
+      const [a, b] = await Promise.all([committed(path), rebuilt(path)])
       return focusedResult(path, a, b)
     }
     const [types, results] = await Promise.all([this.typecheck(fresh), focusedFiles(files, run)])

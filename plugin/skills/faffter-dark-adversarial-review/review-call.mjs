@@ -12,7 +12,7 @@
 //
 // The pure functions (buildOpenAiPayload / modelServedOpenAi / accumulateSse / assembleUserMessage)
 // carry no I/O and are unit-tested directly; the transport (getFn/streamFn) is injectable so CI makes
-// ZERO real calls. Zero-dependency: node:http(s)/node:fs only.
+// ZERO real calls. Imports node:http(s)/node:fs and the answer reader (answer-reading.js), nothing else from faff.
 
 import http from "node:http";
 import https from "node:https";
@@ -20,6 +20,10 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join as pathJoin, dirname as pathDirname, resolve as pathResolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+
+const requireLib = createRequire(import.meta.url);
+const { FINDING_KEYS, readFieldLine, readSeverityHeading } = requireLib("../faff/bin/lib/answer-reading.js");
 
 // Exit codes the skill maps to a verdict: 0 ok · 4 model-not-served (→ needs-human) ·
 // 5 provider-unreachable, explicitly-configured host (→ pass+skip) ·
@@ -597,9 +601,23 @@ export function trimContextFiles({
 // original lines array directly rather than re-stringify (see refuteFindings for why that matters).
 // The heading test excludes `####`+ (an h4+ inside a finding body is not a NEW finding boundary).
 const HEADING_LINE_RE = /^###\s(?!#)/;
-const SEVERITY_HEADING_RE = /^###\s*\[?(critical|major|minor|observation)\]?\s*[:—-]\s*(.*)$/i;
 
-export function splitFindings(content) {
+// The answer reading mode of a call. Strict reads exactly the forms the transport always read; the
+// lenient reading is for callers that ask for it with `--answer-reading lenient` (spec review).
+function isStrictReading(options) {
+  return !(options && options.answerReading === "lenient");
+}
+
+// Strict reading keeps the title exactly as the old heading pattern captured it, trailing spaces included.
+function headingTitle(heading, read, strict) {
+  if (!read) return heading.replace(/^###\s*/, "");
+  if (!strict) return read.title;
+  if (read.severity.value === null) return heading.replace(/^###\s*/, "");
+  return read.title === "" ? "" : read.title + heading.slice(heading.trimEnd().length);
+}
+
+export function splitFindings(content, options = {}) {
+  const strict = isStrictReading(options);
   const text = String(content == null ? "" : content);
   const lines = text.split("\n");
   const headingIdxs = [];
@@ -615,9 +633,9 @@ export function splitFindings(content) {
     const heading = lines[start];
     const body = lines.slice(start + 1, end).join("\n");
     const raw = lines.slice(start, end).join("\n");
-    const m = heading.match(SEVERITY_HEADING_RE);
-    const severity = m ? m[1].toLowerCase() : null;
-    const title = m ? m[2] : heading.replace(/^###\s*/, "");
+    const read = readSeverityHeading(heading, { anyLevel: false, strict });
+    const severity = read ? read.severity.value : null;
+    const title = headingTitle(heading, read, strict);
     sections.push({ heading, severity, title, body, raw, start, end });
   }
   return { preamble, sections };
@@ -665,10 +683,10 @@ export function isProviderRefusal(content) {
 // recognised finding section — a genuine reachable-but-degraded symptom). The caller maps empty/refusal
 // to EXIT.NO_FINDINGS_CONTENT(11, needs-human) and garbled to EXIT.MALFORMED(10, availability) — see the
 // call site in runReviewChain below.
-export function validateFindingsShape(content) {
+export function validateFindingsShape(content, options = {}) {
   const trimmed = String(content == null ? "" : content).trim();
   if (!trimmed) return { ok: false, reason: "empty content", kind: "empty" };
-  const { sections } = splitFindings(content);
+  const { sections } = splitFindings(content, options);
   if (!sections.some((s) => s.severity != null)) {
     if (isProviderRefusal(trimmed)) {
       return { ok: false, reason: "provider refusal", kind: "refusal" };
@@ -711,13 +729,13 @@ export const CLEAN_REFUTATIONS = Object.freeze([
 // `No QA objection.` must stay rejected). Every other decorative wrapper a model realistically emits
 // (`# Code review`, `## Second opinion`, `### Assessment`) is accepted.
 //
-// FAFF-927 self-review fix: SEVERITY_HEADING_RE only matches the CANONICAL 3-hash `### <severity>:`
-// form splitFindings itself parses. A backend can still state a real finding inside a severity-worded
+// FAFF-927 self-review fix: splitFindings only reads the CANONICAL 3-hash `### <severity>:` form as a
+// finding section. A backend can still state a real finding inside a severity-worded
 // heading at a DIFFERENT ATX level — `## Critical: null check removed in parseDiff` followed by
-// `No QA objection.` — which SEVERITY_HEADING_RE does not match, so it would have been accepted as
-// decorative and the stated finding silently swallowed. SEVERITY_LIKE_HEADING_RE is level-agnostic
+// `No QA objection.` — which the 3-hash reading does not match, so it would have been accepted as
+// decorative and the stated finding silently swallowed. hasSeverityHeading is level-agnostic
 // (any of 1-6 hashes) so a severity-worded heading is excluded regardless of level, closing that gap
-// without touching SEVERITY_HEADING_RE's own (unrelated) job of parsing genuine finding sections.
+// without touching splitFindings' own (unrelated) job of parsing genuine finding sections.
 //
 // FAFF-927 self-review fix: REFUTATION_NAMESPACE_RE originally matched only the exact 2-hash,
 // em-dash-only, exact-case canonical spelling. A near-miss spelling — `### Refutation — architectural`
@@ -728,14 +746,29 @@ export const CLEAN_REFUTATIONS = Object.freeze([
 // and case-insensitive matching so the namespace exclusion holds under punctuation/case/heading-level
 // drift, not just the one canonical spelling.
 const ATX_HEADING_RE = /^#{1,6}\s+\S/;
-const SEVERITY_LIKE_HEADING_RE = /^#{1,6}\s*\[?(critical|major|minor|observation)\]?\s*[:—-]/i;
 const REFUTATION_NAMESPACE_RE = /^#{1,6}\s+Refutation\s+[—-]/i;
-const MID_LINE_SEVERITY_RE = /#{1,6}\s*\[?(critical|major|minor|observation)\]?\s*[:—-]/i;
 const MID_LINE_NAMESPACE_RE = /#{1,6}\s+Refutation\s+[—-]/i;
-// FAFF-1223: a triple/anchor bullet. A LOCAL COPY of parse-refutation.mjs's BULLET_RE (this skill
-// imports nothing from faffter-dark-spec-review); test/adversarial-call.test.mjs pins the two to the
-// same grammar.
-export const FINDING_BULLET_RE = /^-\s*(?:\*{1,2}|_{1,2})?(claim|evidence|predicted_consequence|spec_anchor)(?:\*{1,2}|_{1,2})?\s*:\s*(?:\*{1,2}|_{1,2})?\s*(.*)$/i;
+// A severity-worded heading at any ATX level, read by the shared answer reader.
+function hasSeverityHeading(line, strict) {
+  const read = readSeverityHeading(line, { anyLevel: true, strict });
+  return read !== null && read.severity.value !== null;
+}
+
+// A severity-worded heading starting anywhere inside the remainder of an affirmation line.
+function hasMidLineSeverity(remainder, strict) {
+  const starts = /#{1,6}/g;
+  let m;
+  while ((m = starts.exec(remainder)) !== null) {
+    if (hasSeverityHeading(remainder.slice(m.index), strict)) return true;
+    starts.lastIndex = m.index + 1;
+  }
+  return false;
+}
+
+// FAFF-1223: a triple/anchor bullet (a recognised field line), read by the shared answer reader.
+function hasFindingBullet(line, strict) {
+  return readFieldLine(line, FINDING_KEYS, { strict }) !== null;
+}
 
 function matchAffirmation(line) {
   for (const entry of CLEAN_REFUTATIONS) {
@@ -751,14 +784,14 @@ function matchAffirmation(line) {
 // removed, so an indented severity or `## Refutation —` heading cannot slip past the column-0 regexes.
 // Strips `[ \t]` only (not `trimStart()`): Markdown indentation is spaces and tabs, and a non-breaking
 // space is not an indent. The regexes themselves stay column-0 for `isDecorativeHeader`.
-function isGuardHeading(line) {
+function isGuardHeading(line, strict) {
   const t = line.replace(/^[ \t]+/, "");
-  return SEVERITY_LIKE_HEADING_RE.test(t) || REFUTATION_NAMESPACE_RE.test(t);
+  return hasSeverityHeading(t, strict) || REFUTATION_NAMESPACE_RE.test(t);
 }
 
-function isDecorativeHeader(line) {
+function isDecorativeHeader(line, strict) {
   if (!ATX_HEADING_RE.test(line)) return false;
-  if (SEVERITY_LIKE_HEADING_RE.test(line)) return false;
+  if (hasSeverityHeading(line, strict)) return false;
   if (REFUTATION_NAMESPACE_RE.test(line)) return false;
   return true;
 }
@@ -777,7 +810,7 @@ function isDecorativeHeader(line) {
 // The affirmation is the last line that is, or starts with, an affirmation sentence followed by
 // whitespace; guard-clean prose may follow it on the same line or on later lines. Three guards keep
 // clean meaning clean: a preamble guard (a severity or `## Refutation —` heading on any line before the
-// matched form, except the entry's own heading), a same-line guard (the unanchored `MID_LINE_*_RE`
+// matched form, except the entry's own heading), a same-line guard (the mid-line
 // forms, rejecting a severity heading or `## Refutation —` token anywhere in the remainder), and a
 // trailing guard (the same heading test over every later line, own lens included). The preamble and
 // trailing guards ignore leading spaces and tabs (FAFF-1238); that is deliberately stricter than the
@@ -787,7 +820,8 @@ function isDecorativeHeader(line) {
 // line, or in its same-line remainder, also rejects. A severity-less finding followed by a clean
 // sign-off is a contradiction, and normalising it to clean would drop the finding before the parser
 // ever sees it.
-export function normaliseCleanRefutation(content) {
+export function normaliseCleanRefutation(content, options = {}) {
+  const strict = isStrictReading(options);
   const original = String(content == null ? "" : content);
   const lines = original.replace(/\r\n?/g, "\n").trim().split("\n").filter((line) => line.trim() !== "");
   if (lines.length === 0) {
@@ -812,24 +846,24 @@ export function normaliseCleanRefutation(content) {
   }
 
   // Trailing-segment guard (the bidirectional twin of the preamble guard below): a genuine finding
-  // (`### <severity>:`, level-agnostic via SEVERITY_LIKE_HEADING_RE) or a wrong-lens/dangling
+  // (`### <severity>:`, level-agnostic via hasSeverityHeading) or a wrong-lens/dangling
   // `## Refutation —` heading (REFUTATION_NAMESPACE_RE), indented or not, AFTER the affirmation must
   // never be swallowed by rewriting the body to clean. Fails toward rejection.
-  if (remainder && (MID_LINE_SEVERITY_RE.test(remainder) || MID_LINE_NAMESPACE_RE.test(remainder))) {
+  if (remainder && (hasMidLineSeverity(remainder, strict) || MID_LINE_NAMESPACE_RE.test(remainder))) {
     return { content: original, normalised: false, lens: null, form: null };
   }
   for (let i = affirmationIdx + 1; i < lines.length; i++) {
-    if (isGuardHeading(lines[i])) {
+    if (isGuardHeading(lines[i], strict)) {
       return { content: original, normalised: false, lens: null, form: null };
     }
   }
 
   // FAFF-1223: a triple/anchor bullet beside the affirmation (same-line remainder, or any other line).
-  if (remainder && FINDING_BULLET_RE.test(remainder)) {
+  if (remainder && hasFindingBullet(remainder, strict)) {
     return { content: original, normalised: false, lens: null, form: null };
   }
   for (let i = 0; i < lines.length; i++) {
-    if (i !== affirmationIdx && FINDING_BULLET_RE.test(lines[i])) {
+    if (i !== affirmationIdx && hasFindingBullet(lines[i], strict)) {
       return { content: original, normalised: false, lens: null, form: null };
     }
   }
@@ -850,7 +884,7 @@ export function normaliseCleanRefutation(content) {
     // decorative wrapper (accept as header-wrapped) or a namespace/severity heading (a wrong-lens
     // pairing like FAFF-746's `## Refutation — architectural` + `No QA objection.` — reject, never
     // fall through to bare, with or without preceding preamble).
-    if (isDecorativeHeader(above1)) {
+    if (isDecorativeHeader(above1, strict)) {
       form = "header-wrapped";
       start = affirmationIdx - 1;
     } else {
@@ -861,13 +895,13 @@ export function normaliseCleanRefutation(content) {
     start = affirmationIdx;
   }
 
-  // Preamble guard (clean means clean): a severity-worded heading (SEVERITY_LIKE_HEADING_RE) or any
+  // Preamble guard (clean means clean): a severity-worded heading (hasSeverityHeading) or any
   // `## Refutation —` heading (REFUTATION_NAMESPACE_RE) anywhere before the matched tail segment,
   // indented or not, must never be discarded by a trailing clean affirmation. The one exemption is this
   // entry's own heading, matched exactly after a full trim.
   for (let i = 0; i < start; i++) {
     if (lines[i].trim() === entry.heading) continue;
-    if (isGuardHeading(lines[i])) {
+    if (isGuardHeading(lines[i], strict)) {
       return { content: original, normalised: false, lens: null, form: null };
     }
   }
@@ -1011,10 +1045,10 @@ export function realCheck(path) {
 // lines of a refuted section, so every untouched section's original bytes — including its surrounding
 // blank-line separators — survive verbatim. Sections are edited LAST-to-FIRST so an earlier section's
 // line-index bounds (computed once, up front) stay valid across the whole pass.
-export function refuteFindings(content, contextPaths, { checkFn = realCheck } = {}) {
+export function refuteFindings(content, contextPaths, { checkFn = realCheck, answerReading } = {}) {
   const text = String(content == null ? "" : content);
   const paths = contextPaths || [];
-  const { sections } = splitFindings(content);
+  const { sections } = splitFindings(content, { answerReading });
   const refutations = [];
   const outLines = text.split("\n");
 
@@ -1055,8 +1089,8 @@ export function refuteFindings(content, contextPaths, { checkFn = realCheck } = 
 // (ESCALATE_SEVERITIES): widening that set means widening this one, or a fixture finding escalates.
 export const FIXTURE_CAP_SEVERITIES = Object.freeze(new Set(["critical"]));
 
-// Local mirror of bin/lib/review-fixture-paths.js isFixturePath — this file has no faff CommonJS
-// imports. test/review-fixture-paths.test.mjs pins the two to the same table.
+// Local mirror of bin/lib/review-fixture-paths.js isFixturePath — this file imports only the answer
+// reader from faff. test/review-fixture-paths.test.mjs pins the two to the same table.
 export function isFixturePath(path, prefixes) {
   const p = String(path).replace(/^(a\/|b\/|\.\/)/, "");
   return (prefixes || []).some((prefix) => p.startsWith(prefix) || p.includes(`/${prefix}`));
@@ -1205,10 +1239,10 @@ function namesRealCode(raw, prPaths, prefixes, repoRoot) {
 // code spans, or a camelCase title word) must be on an added non-key line of a candidate fixture file
 // and on no added line of a non-fixture file, so a defect in unchanged loader code that merely names a
 // fixture keeps its severity.
-export function capFixtureFindings(content, diff, contextPaths, prefixes, repoRoot = process.cwd()) {
+export function capFixtureFindings(content, diff, contextPaths, prefixes, repoRoot = process.cwd(), options = {}) {
   if (!prefixes || prefixes.length === 0) return { content, caps: [] };
   const text = String(content == null ? "" : content);
-  const { sections } = splitFindings(text);
+  const { sections } = splitFindings(text, options);
   const { paths: diffPaths, addedTokens, addedKeys } = parseDiffFiles(diff);
   const prPaths = [...new Set([...diffPaths, ...(contextPaths || [])])];
   const allFixturePr = prPaths.length > 0 && prPaths.every((p) => isFixturePath(p, prefixes));
@@ -1266,8 +1300,8 @@ export function capFixtureFindings(content, diff, contextPaths, prefixes, repoRo
 // onto the three-level wire target the OpenAI reasoning_effort field accepts
 // (low|medium|high). Above-ceiling levels clamp to high (never fragment the closed
 // lane-uniform vocabulary per-backend). This is a LOCAL MIRROR of config.js's
-// `reasoningEffortForTransport` — this file is a standalone .mjs with no faff
-// CommonJS imports (see the resolveTokenSource mirror note above, runReviewChain),
+// `reasoningEffortForTransport` — this file imports only the answer reader from faff
+// (see the resolveTokenSource mirror note above, runReviewChain),
 // so the switch is duplicated here rather than imported. Keep the two in sync by hand.
 function clampEffortToWire(effort) {
   switch (effort) {
@@ -1982,6 +2016,11 @@ export function parseArgs(argv) {
       if (v !== "contract") throw new Error(`--expect: only "contract" is supported, got ${JSON.stringify(v)}`);
       a.expectContract = true;
     }
+    else if (k === "--answer-reading") {   // FAFF-1559: `--answer-reading lenient` reads headings and field lines through the answer reader's tolerant rules (spec review); absent ⇒ strict, exactly the forms read before
+      const v = argv[++i];
+      if (v !== "lenient") throw new Error(`--answer-reading: only "lenient" is supported, got ${JSON.stringify(v)}`);
+      a.answerReading = v;
+    }
     else if (k === "--no-findings-shape") a.expectContract = true;   // FAFF-940: bare alias for --expect contract
     else if (k === "--raw-dir") a.rawDir = argv[++i];   // FAFF-928: retain each backend's raw response body under this dir (per lens × backend × round); absent ⇒ no capture (byte-for-byte today)
     else if (k === "--lens") a.lens = argv[++i];        // FAFF-928: lens name for the raw-body artifact filename + preamble
@@ -2211,7 +2250,7 @@ function sanitizeSegment(s) {
 // reuses the SAME primitives the classification branch keys off (validateFindingsShape /
 // normaliseCleanRefutation on the raw content), so the token matches the outcome the loop would record.
 // A null `result` (a pre-dispatch config/deadline stub) is handled by the callers, never here.
-export function classifyCapturedResult(result, hostSource, expectContract) {
+export function classifyCapturedResult(result, hostSource, expectContract, options = {}) {
   const status = result && result.status;
   if (status === "ok") {
     const content = (result && result.content) || "";
@@ -2219,9 +2258,9 @@ export function classifyCapturedResult(result, hostSource, expectContract) {
       return content.trim() ? { token: "contract", exit: EXIT.OK } : { token: "empty", exit: EXIT.NO_FINDINGS_CONTENT };
     }
     if (!content.trim()) return { token: "empty", exit: EXIT.NO_FINDINGS_CONTENT };
-    const shape = validateFindingsShape(content);
+    const shape = validateFindingsShape(content, options);
     if (shape.ok) return { token: "findings", exit: EXIT.OK };
-    const normalisation = normaliseCleanRefutation(content);
+    const normalisation = normaliseCleanRefutation(content, options);
     if (normalisation.normalised) return { token: "clean", exit: EXIT.OK };
     if (shape.kind === "empty") return { token: "empty", exit: EXIT.NO_FINDINGS_CONTENT };
     if (shape.kind === "refusal") return { token: "refusal", exit: EXIT.NO_FINDINGS_CONTENT };
@@ -2321,7 +2360,17 @@ export function captureRawResponseBody(shared, { chainIndex, backend, result, to
   log(`[raw-capture] FAFF-1056: gave up after ${RETRY_CAP} retry-suffix collisions for ${base}.txt`);
 }
 
+// The shape check and the clean-pass reading with this call's answer reading mode applied, so the
+// chain's call sites read the same as the exported functions.
+function readersFor(options) {
+  return {
+    validateFindingsShape: (content) => validateFindingsShape(content, options),
+    normaliseCleanRefutation: (content) => normaliseCleanRefutation(content, options),
+  };
+}
+
 export async function runReviewChain(chain = [], shared = {}) {
+  const { validateFindingsShape, normaliseCleanRefutation } = readersFor({ answerReading: shared.answerReading });
   const runReviewFn = shared.runReviewFn || runReview;
   const log = shared.log || ((m) => process.stderr.write(m + "\n"));
   const now = shared.nowFn || (() => Date.now());   // FAFF-329: injectable clock for deterministic deadline tests
@@ -2468,7 +2517,7 @@ export async function runReviewChain(chain = [], shared = {}) {
     // so retention never depends on which class it lands in (and composes with FAFF-927 re-partitioning
     // that branch). Gated on rawDir so an absent flag is byte-for-byte today.
     if (shared.rawDir) {
-      const cap = classifyCapturedResult(result, b.hostSource, shared.expectContract);
+      const cap = classifyCapturedResult(result, b.hostSource, shared.expectContract, { answerReading: shared.answerReading });
       captureRawResponseBody(shared, { chainIndex: i, backend: b, result, token: cap.token, exit: cap.exit });
     }
     if (exit === EXIT.OK) {
@@ -2563,7 +2612,7 @@ function resolveFirstByteMs(perBackendSeconds, flagMs) {
 export async function main(argv, { runReviewFn = runReview, checkFn = realCheck } = {}) {
   const a = parseArgs(argv);
   if (!a.system || !a.diff) {
-    process.stderr.write("usage: review-call.mjs (--host H --model M | --backends-json FILE) --system FILE --diff FILE [--context FILE]... [--fixture-path PREFIX]... [--max-tokens N] [--timeout S] [--deadline S] [--host-source config|default] [--provider P] [--api-key-env VAR] [--reasoning-off] [--reasoning-effort E] [--reasoning-extra JSON] [--max-payload-bytes N] [--context-window N] [--expect contract] [--diff-kind unified|prose] [--no-trim] [--raw-dir DIR --lens NAME --round N] [--winner-out FILE]\n");
+    process.stderr.write("usage: review-call.mjs (--host H --model M | --backends-json FILE) --system FILE --diff FILE [--context FILE]... [--fixture-path PREFIX]... [--max-tokens N] [--timeout S] [--deadline S] [--host-source config|default] [--provider P] [--api-key-env VAR] [--reasoning-off] [--reasoning-effort E] [--reasoning-extra JSON] [--max-payload-bytes N] [--context-window N] [--expect contract] [--answer-reading lenient] [--diff-kind unified|prose] [--no-trim] [--raw-dir DIR --lens NAME --round N] [--winner-out FILE]\n");
     return EXIT.USAGE;
   }
   // FAFF-1051: the declared diff kind. An unrecognised value is a usage fault (EXIT.USAGE, 2) — the
@@ -2626,7 +2675,7 @@ export async function main(argv, { runReviewFn = runReview, checkFn = realCheck 
   // whole-run abort — so a misconfigured primary falls through to a healthy fallback.
   //
   // FAFF-481: which env var holds the token follows backends.js `resolveTokenSource` (mirrored here — this
-  // is a standalone .mjs with no faff CommonJS imports): auth: api-key → api_key_env; auth: subscription-seat
+  // is a standalone .mjs that imports only the answer reader from faff): auth: api-key → api_key_env; auth: subscription-seat
   // → seat_token_env (the headless seat handle — a spawned review subprocess has no ambient session, so a
   // handle-LESS seat resolves no token and fails auth-failed, correctly). The resolved token is sent as
   // Bearer (openai) or x-api-key (the FAFF-210 anthropic adaptor) downstream — one field, either header shape.
@@ -2770,7 +2819,7 @@ export async function main(argv, { runReviewFn = runReview, checkFn = realCheck 
   // (`system` = --system = the lens brief); the two aliases below make the swapped roles explicit.
   const sharedBlock = user;   // assembleUserMessage output — byte-identical across the four spec-review lenses
   const lensBrief = system;   // the --system refuter brief — the only per-lens-differing part
-  const res = await runReviewChain(chain, { system: sharedBlock, user: lensBrief, numPredict: a.numPredict, runReviewFn, totalDeadlineMs: a.totalDeadlineMs, expectContract: a.expectContract, rawDir: a.rawDir, lens: a.lens, round: a.round });
+  const res = await runReviewChain(chain, { system: sharedBlock, user: lensBrief, numPredict: a.numPredict, runReviewFn, totalDeadlineMs: a.totalDeadlineMs, expectContract: a.expectContract, answerReading: a.answerReading, rawDir: a.rawDir, lens: a.lens, round: a.round });
 
   // FAFF-1039 (fix-direction 4, always on): whenever the backend that served was NOT the primary, say
   // so loudly. A silent downgrade to a weaker reviewer was previously visible only as one stderr line
@@ -2803,11 +2852,11 @@ export async function main(argv, { runReviewFn = runReview, checkFn = realCheck 
     }
     // FAFF-194: refutation pass (machine-checkable syntax claims, downgrade-only) then header
     // normalisation (harness-authored provenance), in that order — both run on the winning content only.
-    const { content: refuted, refutations } = refuteFindings(res.content || "", a.context, { checkFn });
+    const { content: refuted, refutations } = refuteFindings(res.content || "", a.context, { checkFn, answerReading: a.answerReading });
     for (const r of refutations) {
       process.stderr.write(`refuted: "${r.title}" — node --check clean on ${r.files.join(", ")}; ${r.from} → observation\n`);
     }
-    const { content: capped, caps } = capFixtureFindings(refuted, diff, a.context, a.fixturePaths);
+    const { content: capped, caps } = capFixtureFindings(refuted, diff, a.context, a.fixturePaths, undefined, { answerReading: a.answerReading });
     for (const c of caps) {
       process.stderr.write(`capped: "${c.title}" (fixture data in ${c.files.join(", ")}); ${c.from} → minor\n`);
     }

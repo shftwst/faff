@@ -24,7 +24,7 @@ const CLOSING_DECORATION = "`*_\"'“”‘’])";
 const BOUNDARY_PUNCTUATION = "—–:,.;(/|";
 const NEGATIONS = new Set(["not", "no", "never", "without", "don't", "don’t"]);
 const SEVERITY_HEADING_STRICT = /^###\s*\[?(critical|major|minor|observation)\]?\s*[:—-]\s*(.*)$/i;
-const SEVERITY_LIKE_HEADING_STRICT = /^#{1,6}\s*\[?(critical|major|minor|observation)\]?\s*[:—-]\s*(.*)$/i;
+const SEVERITY_LIKE_HEADING_STRICT = /^#{1,6}\s*\[?(critical|major|minor|observation)\]?\s*[:—-]\s*/i;
 const FIELD_LINE_STRICT = /^-\s*(?:\*{1,2}|_{1,2})?(claim|evidence|predicted_consequence|spec_anchor)(?:\*{1,2}|_{1,2})?\s*:\s*(?:\*{1,2}|_{1,2})?\s*(.*)$/i;
 function unreadable(written, reason) {
     return { status: "unreadable", value: null, as_written: written, rest: null, reason, after: "" };
@@ -210,7 +210,7 @@ function readStrictHeading(line, anyLevel) {
     if (matched !== null) {
         const value = (matched[1] ?? "").toLowerCase();
         const exact = trimmed.startsWith(`### ${value}:`) && (trimmed.length === value.length + 5 || isWhitespace(trimmed.charAt(value.length + 5)));
-        const title = (matched[2] ?? "").trim();
+        const title = (anyLevel ? line.slice(matched[0].length) : matched[2] ?? "").trim();
         return {
             severity: { status: exact ? "exact" : "changed", value, as_written: trimmed, rest: title === "" ? null : title, reason: null },
             title,

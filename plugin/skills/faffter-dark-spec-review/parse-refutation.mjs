@@ -43,9 +43,6 @@ export const CANONICAL_NO_FINDINGS = "### observation: no findings";
 // finding boundary). Mirrors review-call.mjs's HEADING_LINE_RE.
 const HEADING_LINE_RE = /^###\s(?!#)/;
 const GATING_SEVERITIES = new Set(["critical", "major", "minor"]);
-// The transport's parity test still imports this expression. The parser itself reads field lines
-// through `readFieldLine`; the export goes when the transport moves to the same reader.
-export const BULLET_RE = /^-\s*(?:\*{1,2}|_{1,2})?(claim|evidence|predicted_consequence|spec_anchor|remediation)(?:\*{1,2}|_{1,2})?\s*:\s*(?:\*{1,2}|_{1,2})?\s*(.*)$/i;
 // A heading line of any level — stops a bullet-value continuation from swallowing past a section
 // boundary. Bodies are already sliced to one section, so this is a defensive guard only.
 const ANY_HEADING_RE = /^#{2,}\s(?!#)/;

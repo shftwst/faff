@@ -17,7 +17,7 @@
     "bin/lib/ac-verification-policy.ts": "155c409e943d0bb46a6b688b6a095e78f22985e4cd7d5d1cbf1ab2f35883bee8",
     "bin/lib/adr-finalize.ts": "45f03c97080731088843836131d43cb7b989794f43319a3f0c10719f337f2959",
     "bin/lib/adr-promotion.ts": "419048bb3b61b9d3b6af0d2dc543bb09c66102076a640354df840b595fc4f0d1",
-    "bin/lib/answer-reading.ts": "cd67076887e0df58fed6be5e39220a34033e38c1d266a34b7848234cc50bd595",
+    "bin/lib/answer-reading.ts": "9a6fe4f0a503ed5b2ac6a71ea6f4e6bc1117988076d83afef0e67c06f51860f7",
     "bin/lib/build-queue-partition.ts": "90d0d46ca6183ce3ceedac2807a89529a025625936f38fa27ca0e6c0698416bc",
     "bin/lib/build-review-round.ts": "d3241972e090f9c124aa37eebb729b6ff63b7f64f579d5302e38d7992f7ab656",
     "bin/lib/builtin-landing.ts": "acbf6a13180071a47a51d0c90ea2f52ce2fb996af8b7949d916ddb8a632efe84",
@@ -118,7 +118,7 @@
     "bin/lib/ac-verification-policy.js": "fdef5235223ffc36b97aa4d4fdd37849efa19b220455319f80096d8bee5d9f1a",
     "bin/lib/adr-finalize.js": "3f3abd53e46cd2121b7bc3a44ac14c12ea91d3493e4f68c68f1b3da9c2a77c61",
     "bin/lib/adr-promotion.js": "a5838508a9b16963b4835c8019d4edd014125d10b58b42803db0fe5a0d98576d",
-    "bin/lib/answer-reading.js": "6209eb36fbb8f85422f9a048c3dec954c2c053e7c03add61e7bb4c0ed7dae902",
+    "bin/lib/answer-reading.js": "31f7ff37bfbe3ffce8ff3e9f580960d1969c06e97e048532f87f716f6bbf7c7a",
     "bin/lib/build-queue-partition.js": "ad4128e8032bb6642ca6765a750e82825521ea8d8e22ca8e9895b088774c2e9e",
     "bin/lib/build-review-round.js": "d0a6dbce0297e06e9c33b2d3148027b761e17abb217e7ca652df14af4851cd76",
     "bin/lib/builtin-landing.js": "817e55d59946f0ffa9593672fa69461730c0a4f70f44e8261c73754ba7a3dffe",
@@ -214,5 +214,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "ce3404aaf12fcd8112e10bfa6b21dad7825dfaf1adc889ca28481ec31f0ecf13"
+  "output_digest": "a960a31cb01e08c2e0f28151e28f9db3ac16da281b9638b32b08cc63ed7ef128"
 }

@@ -30,7 +30,7 @@ import type { Exit, ProcessError, ProcessRunner } from "../ports/outbound/proces
 import type { Progress } from "../ports/outbound/progress.ts";
 import type { RunFile } from "../ports/outbound/run-store.ts";
 import type { ArmedFault, StepFaults } from "../ports/outbound/step-faults.ts";
-import { ON_HOST, UNTRUSTED_CODE_VARIABLE } from "../ports/outbound/untrusted-code.ts";
+import { IN_PLACE, UNTRUSTED_CODE_VARIABLE } from "../ports/outbound/untrusted-code.ts";
 
 export interface RunScriptedJourneysDependencies {
   readonly catalogue: readonly Journey[];
@@ -59,7 +59,7 @@ const faffProgram = (plugin: string): string => `${plugin}/skills/faff/bin/faff`
  * forge is told to run those tests on this machine, as the installed-run driver tells it when an
  * operator has given the word.
  */
-const FORGE_TESTS_HERE: readonly (readonly [string, string])[] = [[UNTRUSTED_CODE_VARIABLE, ON_HOST]];
+const FORGE_TESTS_HERE: readonly (readonly [string, string])[] = [[UNTRUSTED_CODE_VARIABLE, IN_PLACE]];
 
 const environmentOf = (folder: string, hostPath: string, pathFront: readonly string[]): ReadonlyMap<string, string> => new Map([...journeyEnvironment(folder, hostPath, pathFront), ...FORGE_TESTS_HERE]);
 

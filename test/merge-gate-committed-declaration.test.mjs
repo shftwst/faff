@@ -319,7 +319,8 @@ test("a --base that git does not accept as a branch name reads as unreadable and
   assert.equal(r.out.verdict, "refuse");
   assert.equal(r.out.committed_declaration.state, "unreadable");
   assert.equal(r.out.committed_declaration.base_ref, "main~1");
-  assert.match(lineAfterIntegrity(r.out.blockers), /could not be read/);
+  // FAFF-1545: the inherited-anchor read refuses first, before the floor adds the integrity lines.
+  assert.match(r.out.blockers[0], /^inherited anchor check failed: base tip/);
 });
 
 test("a --base that names no local branch, or only a tag, reads as unreadable and refuses", () => {

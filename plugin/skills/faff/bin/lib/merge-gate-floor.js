@@ -148,8 +148,8 @@ function alreadyMergedReconcile(emit, runDir, issue, pr, headSha, level, integri
   if (integrity.state === "unasserted-refuse") reasons.push(`corrective-artifact integrity unasserted at ${level}`);
   reasons.push(...committedDeclarationBlockers(integrity)); // FAFF-1490: the line that follows the integrity reason
   if (reasons.length === 0) {
-    writeMergeRecord(runDir, issue, pr, headSha, integrity.display, undefined, undefined, undefined, acFloor.called_out, landing);
-    return emit({ verdict: "merge-ok", merged: true, blockers: [], ci_state: "not-observed-already-merged", head_sha: headSha, integrity: integrity.display, ac_called_out: acFloor.called_out, note: "already merged", ...committedDeclarationField(integrity) }, 0);
+    const conflict = writeMergeRecord(runDir, issue, pr, headSha, integrity.display, undefined, undefined, undefined, acFloor.called_out, landing);
+    return emit({ verdict: "merge-ok", merged: true, blockers: [], ci_state: "not-observed-already-merged", head_sha: headSha, integrity: integrity.display, ac_called_out: acFloor.called_out, note: "already merged", ...(conflict ? { warnings: [conflict] } : {}), ...committedDeclarationField(integrity) }, 0);
   }
   return emit({ verdict: "refuse", merged: true, blockers: reasons, ci_state: "not-observed-already-merged", head_sha: headSha, integrity: integrity.display, ac_called_out: [], note: "already merged but merge-floor not satisfied — no success evidence written", ...committedDeclarationField(integrity) }, 1);
 }
@@ -190,6 +190,26 @@ function mergeRecordPath(runDir, issue) {
   return path.join(runDir, issue, "merge-record.json");
 }
 
+// FAFF-1545: does an existing merge record name another change? null when there is no record or it names
+// this pull request (0 on the git-only path) and head. A record that cannot be read as a merge record
+// counts as a conflict, so no caller replaces it.
+function mergeRecordConflict(runDir, issue, pr, headSha) {
+  const file = mergeRecordPath(runDir, issue);
+  if (!fs.existsSync(file)) return null;
+  const run = `${path.basename(path.resolve(runDir))}/${issue}`;
+  const unreadable = (why) => ({ unreadable: true, line: `merge record: ${file} cannot be read as a merge record (${why}); reconcile it before calling the gate again` });
+  let record;
+  try { record = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { return unreadable(e.code === "ENOENT" ? "it vanished" : e instanceof SyntaxError ? "it is not JSON" : "it cannot be read"); }
+  if (record === null || typeof record !== "object" || Array.isArray(record)) return unreadable("it is not an object");
+  if (record.merged !== true) return unreadable("it does not say merged");
+  if (!Number.isInteger(record.pr)) return unreadable("its pull request is not a number");
+  if (typeof record.head_sha !== "string" || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(record.head_sha)) return unreadable("its head is not a commit id");
+  const requested = pr === null || pr === undefined ? 0 : Number(pr);
+  if (record.pr === requested && record.head_sha.toLowerCase() === String(headSha).toLowerCase()) return null;
+  const target = (n) => (n === 0 ? "a git-only merge" : `pull request ${n}`);
+  return { unreadable: false, line: `merge record: ${run} already records ${target(record.pr)} at head ${record.head_sha}; this call is for ${target(requested)} at head ${headSha}, and the gate never replaces another change's merge record` };
+}
+
 // Write the merge record on every merge-ok path (idempotent already-merged, the normal
 // successful merge, and the FAFF-365 post-merge-success re-read) — the sha it already resolved
 // for --match-head-commit, so no second observation. Best-effort: a write failure is surfaced
@@ -209,6 +229,11 @@ function mergeRecordPath(runDir, issue) {
 // injectable (tests only); the real call path resolves it via the single faff-version resolver, and an
 // unresolved version is written as "unknown", never omitted.
 function writeMergeRecord(runDir, issue, pr, headSha, integrity, identity, githubActor, faffVersion, acCalledOut, landing = null) {
+  const conflict = mergeRecordConflict(runDir, issue, pr, headSha); // FAFF-1545: never replace another change's record
+  if (conflict) {
+    process.stderr.write(`faff merge-gate: warning: ${conflict.line}\n`);
+    return conflict.line;
+  }
   try {
     const dir = path.join(runDir, issue);
     fs.mkdirSync(dir, { recursive: true });
@@ -243,6 +268,7 @@ function writeMergeRecord(runDir, issue, pr, headSha, integrity, identity, githu
   } catch (e) {
     process.stderr.write(`faff merge-gate: warning — could not write merge-record.json: ${e.message}\n`);
   }
+  return null;
 }
 
 // The one definition of "unattended" (FAFF-1476): an L4 run always, an L3 run iff the repo declares it.
@@ -639,4 +665,4 @@ function resolveHoldoutLeg(runDir, issue) {
   return { holdout, holdout_posture: posture, holdout_missing: missing, holdout_fault: fault };
 }
 
-module.exports = { gitRun, anchorHttpStatus, resolveAnchorLevel, readAnchoredBytes, anchorRefusal, alreadyMergedReconcile, observeCi, mergeRecordPath, writeMergeRecord, resolveIntegrity, resolveUnattended, readAcFloor, readAnchoredHumanOnly, buildMergeFloorDigestVerify, readAcComplete, readReviewVerdict, holdoutIsFresh, readLaneBoundaryFacts, laneBoundaryPromisesCage, laneBoundaryDispatchState, evaluateCustody, readHoldout, readCanRun, readCaged, readLedgerSutEnvStood, resolveCanRun, resolveHoldoutLeg };
+module.exports = { gitRun, anchorHttpStatus, resolveAnchorLevel, readAnchoredBytes, anchorRefusal, alreadyMergedReconcile, observeCi, mergeRecordPath, mergeRecordConflict, writeMergeRecord, resolveIntegrity, resolveUnattended, readAcFloor, readAnchoredHumanOnly, buildMergeFloorDigestVerify, readAcComplete, readReviewVerdict, holdoutIsFresh, readLaneBoundaryFacts, laneBoundaryPromisesCage, laneBoundaryDispatchState, evaluateCustody, readHoldout, readCanRun, readCaged, readLedgerSutEnvStood, resolveCanRun, resolveHoldoutLeg };

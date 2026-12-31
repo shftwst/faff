@@ -11,6 +11,7 @@ export const MERGE_GATE_MODULES = [
   "merge-gate-effects.js",
   "merge-gate-floor.js",
   "merge-gate-gh.js",
+  "merge-gate-inherited-anchor.js",
   "merge-gate-local.js",
   "merge-gate-pr-create.js",
   "merge-gate-selftest.js",

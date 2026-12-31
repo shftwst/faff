@@ -341,6 +341,12 @@ case "$1" in
       merge)  printf '%s' "$*" > "$STUB_MERGE_SENTINEL"; exit 0 ;;
     esac ;;
   api)
+    # FAFF-1545: the inherited-anchor read: the base ref, the compare and the object read.
+    case "$*" in
+      *graphql*"pullRequest("*) printf '{"data":{"repository":{"pullRequest":{"number":%s,"baseRefName":"main","baseRef":{"name":"main","target":{"__typename":"Commit","oid":"5555555555555555555555555555555555555555"}}}}}}' "$(printf '%s\\n' "$@" | sed -n 's/^number=//p')"; exit 0 ;;
+      *graphql*"mergeBase:object("*) printf '{"data":{"repository":{"mergeBase":{"__typename":"Commit"},"anchor":null}}}'; exit 0 ;;
+      */compare/*) printf '{"base":"5555555555555555555555555555555555555555","merge_base":"6666666666666666666666666666666666666666"}'; exit 0 ;;
+    esac
     case "$*" in
       */git/ref/heads/*) printf '{"ref":"refs/heads/main","object":{"type":"commit","sha":"1111111111111111111111111111111111111111"}}'; exit 0 ;;
       */git/trees/*)     printf '{"sha":"2222222222222222222222222222222222222222","tree":[],"truncated":false}'; exit 0 ;;

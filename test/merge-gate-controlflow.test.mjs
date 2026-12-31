@@ -68,6 +68,12 @@ case "$1" in
         exit 0 ;;
     esac ;;
   api)
+    # FAFF-1545: the inherited-anchor read: the base ref, the compare and the object read.
+    case "$*" in
+      *graphql*"pullRequest("*) printf '{"data":{"repository":{"pullRequest":{"number":%s,"baseRefName":"main","baseRef":{"name":"main","target":{"__typename":"Commit","oid":"5555555555555555555555555555555555555555"}}}}}}' "$(printf '%s\\n' "$@" | sed -n 's/^number=//p')"; exit 0 ;;
+      *graphql*"mergeBase:object("*) printf '{"data":{"repository":{"mergeBase":{"__typename":"Commit"},"anchor":null}}}'; exit 0 ;;
+      */compare/*) printf '{"base":"5555555555555555555555555555555555555555","merge_base":"6666666666666666666666666666666666666666"}'; exit 0 ;;
+    esac
     # FAFF-1490: the committed read of the base branch's config: the branch resolves and holds no config file.
     case "$2" in
       */git/ref/heads/*) printf '{"ref":"refs/heads/main","object":{"type":"commit","sha":"1111111111111111111111111111111111111111"}}'; exit 0 ;;

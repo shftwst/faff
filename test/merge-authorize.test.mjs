@@ -337,3 +337,173 @@ test("usage: an unknown subcommand, a missing --pr/--local choice and --delete-b
   assert.equal(runCli(["merge", "authorize", "--run-dir", fx.runDir, "--issue", ISSUE], { cwd: fx.root }).code, 2);
   assert.equal(runCli(["merge", "authorize", "--run-dir", fx.runDir, "--issue", ISSUE, "--local", "--delete-branch"], { cwd: fx.root }).code, 2);
 });
+
+// --- FAFF-1545: no grant for a merge the gate would refuse as another change's --------------------------
+
+// The state `faff run close --git-only` leaves: the run's anchor for the issue sits on main, and the
+// feature branch is replayed on top of it with no anchor of its own.
+function inheritedFixture(opts = {}) {
+  const fx = fixture({ anchorLevel: null, ...opts });
+  const rel = join(".faff", "anchors", basename(fx.runDir), ISSUE, "run-ledger.json");
+  git(fx.root, "checkout", "-q", "main");
+  mkdirSync(join(fx.root, rel, ".."), { recursive: true });
+  writeFileSync(join(fx.root, rel), JSON.stringify({ run_id: basename(fx.runDir), level: "L2" }));
+  git(fx.root, "add", "-f", rel);
+  git(fx.root, "commit", "-q", "-m", "anchor on main");
+  git(fx.root, "checkout", "-q", "feature");
+  git(fx.root, "rebase", "-q", "main");
+  return { ...fx, headSha: git(fx.root, "rev-parse", "HEAD"), mainSha: git(fx.root, "rev-parse", "main") };
+}
+
+const writeMergeRecord = (fx, body) => {
+  mkdirSync(join(fx.runDir, ISSUE), { recursive: true });
+  const file = join(fx.runDir, ISSUE, "merge-record.json");
+  writeFileSync(file, typeof body === "string" ? body : JSON.stringify(body));
+  return file;
+};
+
+test("an anchor already on main: --local exits 1 naming the inherited anchor and writes no grant", () => {
+  const fx = inheritedFixture();
+  const before = ledgerLines(fx.runDir).length;
+
+  const r = authorizeLocal(fx);
+
+  assert.equal(r.code, 1, r.stderr);
+  assert.match(r.stderr, /^faff merge authorize: inherited anchor: .*\.faff\/anchors\/.*FAFF-1 is already at merge base .*; no grant is written$/m);
+  assert.ok(r.stderr.includes(fx.mainSha));
+  assert.equal(ledgerLines(fx.runDir).length, before);
+});
+
+test("an anchor already on main: the pull request form exits 1 on the forge's merge base and writes no grant", () => {
+  const fx = fixture();
+  const g = stub(fx, {}, { inherited: { anchorPresent: true } });
+  const before = ledgerLines(fx.runDir).length;
+
+  const r = authorize(fx, g);
+
+  assert.equal(r.code, 1, r.stderr);
+  assert.match(r.stderr, /^faff merge authorize: inherited anchor: .*; no grant is written$/m);
+  assert.equal(ledgerLines(fx.runDir).length, before);
+  assert.equal(g.inheritedReads().length, 3);
+});
+
+test("a run whose merge record names another head: --local exits 1 and writes no grant", () => {
+  const fx = fixture();
+  const file = writeMergeRecord(fx, { pr: 0, head_sha: "9".repeat(40), merged: true });
+  const recorded = readFileSync(file, "utf8");
+  const before = ledgerLines(fx.runDir).length;
+
+  const r = authorizeLocal(fx);
+
+  assert.equal(r.code, 1, r.stderr);
+  assert.match(r.stderr, /^faff merge authorize: merge record: .*already records a git-only merge at head 9{40}; .*; no grant is written$/m);
+  assert.equal(ledgerLines(fx.runDir).length, before);
+  assert.equal(readFileSync(file, "utf8"), recorded);
+});
+
+test("a run whose merge record names another pull request: the pull request form exits 1 and writes no grant", () => {
+  const fx = fixture();
+  writeMergeRecord(fx, { pr: 7, head_sha: fx.headSha, merged: true });
+  const before = ledgerLines(fx.runDir).length;
+
+  const r = authorize(fx, stub(fx));
+
+  assert.equal(r.code, 1, r.stderr);
+  assert.match(r.stderr, /merge record: .*already records pull request 7 .*this call is for pull request 1/);
+  assert.equal(ledgerLines(fx.runDir).length, before);
+});
+
+test("an unreadable merge record exits 2 and writes no grant, and the file is unchanged", () => {
+  const fx = fixture();
+  const file = writeMergeRecord(fx, "{not json");
+  const before = ledgerLines(fx.runDir).length;
+
+  const r = authorizeLocal(fx);
+
+  assert.equal(r.code, 2, r.stderr);
+  assert.match(r.stderr, /^faff merge authorize: merge record: .*cannot be read as a merge record/m);
+  assert.doesNotMatch(r.stderr, /no grant is written/);
+  assert.equal(ledgerLines(fx.runDir).length, before);
+  assert.equal(readFileSync(file, "utf8"), "{not json");
+});
+
+test("a failed base ref read exits 2 naming the failed read and writes no grant", () => {
+  const fx = fixture();
+  const g = stub(fx, {}, { inherited: { baseRef: { fail: { status: 1, stderr: "gh: boom" } } } });
+  const before = ledgerLines(fx.runDir).length;
+
+  const r = authorize(fx, g);
+
+  assert.equal(r.code, 2, r.stderr);
+  assert.match(r.stderr, /^faff merge authorize: inherited anchor check failed: base tip read failed/m);
+  assert.equal(ledgerLines(fx.runDir).length, before);
+});
+
+test("an ungoverned run still exits 0 and reads neither the record nor the forge", () => {
+  const fx = fixture({ admit: false });
+  writeMergeRecord(fx, { pr: 7, head_sha: "9".repeat(40), merged: true });
+  const g = stub(fx, {}, { inherited: { anchorPresent: true } });
+
+  const r = authorize(fx, g);
+
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(out(r).governed, false);
+  assert.equal(g.inheritedReads().length, 0);
+});
+
+test("a change that carries its own anchor is still granted after the two checks", () => {
+  const fx = fixture();
+  const g = stub(fx);
+
+  const r = authorize(fx, g);
+
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(out(r).written, true);
+  assert.equal(g.inheritedReads().length, 3);
+});
+
+test("land-default --local on a governed run stops at authorize for an inherited anchor, and nothing merges", () => {
+  const fx = inheritedFixture();
+  const before = ledgerLines(fx.runDir).length;
+  const args = ["merge", "land-default", "--execute", "--local", "--base", "main", "--branch", "feature", "--issue", ISSUE, "--run-dir", fx.runDir, "--level", "L2"];
+
+  const r = runCli(args, { cwd: fx.root });
+
+  assert.equal(r.code, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /land-default \(authorize\)/);
+  assert.match(r.stderr, /inherited anchor:/);
+  assert.equal(ledgerLines(fx.runDir).length, before);
+  assert.equal(git(fx.root, "rev-parse", "main"), fx.mainSha);
+});
+
+test("land-default --local on a governed run whose record names another head stops before the gate", () => {
+  const fx = fixture();
+  const file = writeMergeRecord(fx, { pr: 0, head_sha: "9".repeat(40), merged: true });
+  const before = ledgerLines(fx.runDir).length;
+  const args = ["merge", "land-default", "--execute", "--local", "--base", "main", "--branch", "feature", "--issue", ISSUE, "--run-dir", fx.runDir, "--level", "L2"];
+
+  const r = runCli(args, { cwd: fx.root });
+
+  assert.equal(r.code, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /land-default \(receipt\)/);
+  assert.equal(ledgerLines(fx.runDir).length, before);
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).head_sha, "9".repeat(40));
+});
+
+test("land-default --pr on a governed run stops at authorize for the forge's inherited anchor, and nothing merges", () => {
+  const fx = fixture();
+  const bare = mkdtempSync(join(tmpdir(), "faff1545-bare-"));
+  cleanups.push(() => rmSync(bare, { recursive: true, force: true }));
+  git(bare, "init", "-q", "--bare");
+  git(fx.root, "remote", "add", "origin", bare);
+  const g = stub(fx, {}, { inherited: { anchorPresent: true } });
+  const before = ledgerLines(fx.runDir).length;
+
+  const r = runCli(["merge", "land-default", "--execute", "--issue", ISSUE, "--run-dir", fx.runDir, "--level", "L2", "--pr", "1"], { cwd: fx.root, env: g.env });
+
+  assert.equal(r.code, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /land-default \(authorize\)/);
+  assert.match(r.stderr, /inherited anchor:/);
+  assert.equal(ledgerLines(fx.runDir).length, before);
+  assert.equal(g.merged(), false);
+});

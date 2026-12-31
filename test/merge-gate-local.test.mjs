@@ -888,3 +888,260 @@ test("FAFF-1493: an unattended run that skipped a human-only criterion lists it 
   assert.deepEqual(out.ac_called_out, [AC_HUMAN]);
   assert.deepEqual(JSON.parse(readFileSync(mergeRecordFile(runDir), "utf8")).ac_called_out, [AC_HUMAN]);
 });
+
+// --- FAFF-1545: a head that inherited the run's anchor, and a record that names another change ---
+
+const gateFor = (repo, runDir, { issue = ISSUE, branch = "feature", extra = [] } = {}) =>
+  runCli(["merge-gate", "--local", "--issue", issue, "--run-dir", runDir, "--branch", branch, "--level", "L3", "--json", "--execute", ...extra], { cwd: repo });
+const anchorRel = (runDir, issue = ISSUE) => `.faff/anchors/${basename(runDir)}/${issue}`;
+const recordFile = (runDir, issue = ISSUE) => join(runDir, issue, "merge-record.json");
+const tipOf = (repo, ref) => git(repo, "rev-parse", ref).stdout.trim();
+
+// Put the run's anchor for the issue on `main` in a path-limited commit, the state `faff run close
+// --git-only` leaves, then replay `feature` on top of it. Returns the commit that holds the anchor.
+function anchorOnMain(repo, runDir, issue = ISSUE) {
+  git(repo, "checkout", "-q", "main");
+  const abs = join(repo, anchorRel(runDir, issue), "run-ledger.json");
+  mkdirSync(dirname(abs), { recursive: true });
+  writeFileSync(abs, JSON.stringify({ run_id: basename(runDir), level: "L3" }));
+  git(repo, "add", "-f", join(anchorRel(runDir, issue), "run-ledger.json"));
+  git(repo, "commit", "-qm", `anchor ${issue}`);
+  const anchored = tipOf(repo, "main");
+  git(repo, "checkout", "-q", "feature");
+  git(repo, "rebase", "-q", "main");
+  return anchored;
+}
+
+// X's own branch merged through the gate, then `y` cut from main with one commit.
+function mergedThenY(repo, runDir) {
+  commitAnchor(repo, runDir);
+  const merged = gateFor(repo, runDir);
+  assert.equal(merged.code, 0, merged.stderr + merged.stdout);
+  git(repo, "checkout", "-qb", "y", "main");
+  writeFileSync(join(repo, "y.txt"), "y");
+  git(repo, "add", "y.txt");
+  git(repo, "commit", "-qm", "y work");
+  return tipOf(repo, "feature");
+}
+
+function expectGateRefusal(r, prefix) {
+  assert.equal(r.code, 1, r.stdout + r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.verdict, "refuse");
+  assert.equal(out.blockers.length, 1, JSON.stringify(out.blockers));
+  assert.ok(out.blockers[0].startsWith(prefix), out.blockers[0]);
+  assert.deepEqual(out.warnings, []);
+  return out;
+}
+
+test("FAFF-1545: a branch cut from a main that holds the run's anchor is refused, naming the anchor and the merge base", () => {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("mg-local-run-");
+  seedRunDir(runDir, ISSUE);
+  const anchored = anchorOnMain(repo, runDir);
+
+  const r = gateFor(repo, runDir);
+
+  const out = expectGateRefusal(r, "inherited anchor:");
+  assert.equal(out.merged, false);
+  assert.equal(out.ci_state, "n/a");
+  assert.ok(out.blockers[0].includes(anchorRel(runDir)));
+  assert.ok(out.blockers[0].includes(anchored));
+  assert.equal(tipOf(repo, "main"), anchored);
+  assert.equal(existsSync(recordFile(runDir)), false);
+});
+
+test("FAFF-1545: after X merged through the gate, a branch cut from main is refused on X's merge record and the record is untouched", () => {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("mg-local-run-");
+  seedRunDir(runDir, ISSUE);
+  const xHead = mergedThenY(repo, runDir);
+  const before = readFileSync(recordFile(runDir), "utf8");
+  const mainBefore = tipOf(repo, "main");
+
+  const r = gateFor(repo, runDir, { branch: "y" });
+
+  const out = expectGateRefusal(r, "merge record:");
+  assert.equal(out.merged, false);
+  assert.ok(out.blockers[0].includes(xHead));
+  assert.equal(readFileSync(recordFile(runDir), "utf8"), before);
+  assert.equal(tipOf(repo, "main"), mainBefore);
+});
+
+test("FAFF-1545: a second call for the branch the gate merged still answers already merged and keeps the record", () => {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("mg-local-run-");
+  seedRunDir(runDir, ISSUE);
+  commitAnchor(repo, runDir);
+  const first = gateFor(repo, runDir);
+  assert.equal(first.code, 0, first.stderr + first.stdout);
+  const xHead = tipOf(repo, "feature");
+
+  const second = gateFor(repo, runDir);
+
+  assert.equal(second.code, 0, second.stderr + second.stdout);
+  const out = JSON.parse(second.stdout);
+  assert.equal(out.verdict, "merge-ok");
+  assert.equal(out.note, "already merged");
+  assert.equal(JSON.parse(readFileSync(recordFile(runDir), "utf8")).head_sha, xHead);
+});
+
+test("FAFF-1545: an unreadable merge record refuses the call and is left as it was", () => {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("mg-local-run-");
+  seedRunDir(runDir, ISSUE);
+  commitAnchor(repo, runDir);
+  writeFileSync(recordFile(runDir), "{not json");
+
+  const r = gateFor(repo, runDir);
+
+  expectGateRefusal(r, "merge record:");
+  assert.equal(readFileSync(recordFile(runDir), "utf8"), "{not json");
+  assert.equal(tipOf(repo, "main") === tipOf(repo, "feature"), false);
+});
+
+test("FAFF-1545: a refusal on either ground runs no repository check", () => {
+  const marker = join(mkTmp("mg-local-marker-"), "ran");
+  const script = `touch ${marker}`;
+
+  const inheritedRepo = scaffoldRepo({ testScript: script });
+  const inheritedRun = mkTmp("mg-local-run-");
+  seedRunDir(inheritedRun, ISSUE);
+  anchorOnMain(inheritedRepo, inheritedRun);
+  expectGateRefusal(gateFor(inheritedRepo, inheritedRun), "inherited anchor:");
+  assert.equal(existsSync(marker), false, "the inherited-anchor refusal ran the test script");
+
+  const recordRepo = scaffoldRepo({ testScript: "true" });
+  const recordRun = mkTmp("mg-local-run-");
+  seedRunDir(recordRun, ISSUE);
+  mergedThenY(recordRepo, recordRun);
+  writeFileSync(join(recordRepo, "package.json"), JSON.stringify({ scripts: { test: script } }));
+  git(recordRepo, "add", "package.json");
+  git(recordRepo, "commit", "-qm", "marker script");
+  expectGateRefusal(gateFor(recordRepo, recordRun, { branch: "y" }), "merge record:");
+  assert.equal(existsSync(marker), false, "the merge-record refusal ran the test script");
+
+  const ownRepo = scaffoldRepo({ testScript: script });
+  const ownRun = mkTmp("mg-local-run-");
+  seedRunDir(ownRun, ISSUE);
+  commitAnchor(ownRepo, ownRun);
+  assert.equal(gateFor(ownRepo, ownRun).code, 0);
+  assert.equal(existsSync(marker), true, "control: a change that carries its own anchor does run the script");
+});
+
+test("FAFF-1545: a replace ref and a tag named main do not hide the inherited anchor", () => {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("mg-local-run-");
+  seedRunDir(runDir, ISSUE);
+  git(repo, "checkout", "-q", "main");
+  const earlier = tipOf(repo, "main");
+  const abs = join(repo, anchorRel(runDir), "run-ledger.json");
+  mkdirSync(dirname(abs), { recursive: true });
+  writeFileSync(abs, JSON.stringify({ run_id: basename(runDir), level: "L3" }));
+  git(repo, "add", "-f", join(anchorRel(runDir), "run-ledger.json"));
+  git(repo, "commit", "-qm", "anchor");
+  const anchored = tipOf(repo, "main");
+  git(repo, "checkout", "-qb", "y");
+  writeFileSync(join(repo, "y.txt"), "y");
+  git(repo, "add", "y.txt");
+  git(repo, "commit", "-qm", "y work");
+  const head = tipOf(repo, "y");
+
+  const grafted = git(repo, "commit-tree", `${head}^{tree}`, "-p", earlier, "-m", "y on the earlier commit").stdout.trim();
+  git(repo, "replace", head, grafted);
+  assert.equal(git(repo, "merge-base", head, "main").stdout.trim(), earlier);
+  const replaced = expectGateRefusal(gateFor(repo, runDir, { branch: "y" }), "inherited anchor:");
+  assert.ok(replaced.blockers[0].includes(anchored));
+  git(repo, "replace", "-d", head);
+
+  git(repo, "tag", "main", earlier);
+  assert.equal(tipOf(repo, "main"), earlier, "the bare name reads the tag");
+  const tagged = expectGateRefusal(gateFor(repo, runDir, { branch: "y", extra: ["--base", "main"] }), "inherited anchor:");
+  assert.ok(tagged.blockers[0].includes(anchored));
+});
+
+test("FAFF-1545: a head with no history shared with main gets the fast-forward refusal, not an inherited-anchor one", () => {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("mg-local-run-");
+  seedRunDir(runDir, ISSUE);
+  anchorOnMain(repo, runDir);
+  git(repo, "checkout", "-q", "--orphan", "z");
+  git(repo, "rm", "-rfq", ".");
+  const abs = join(repo, anchorRel(runDir), "run-ledger.json");
+  mkdirSync(dirname(abs), { recursive: true });
+  writeFileSync(abs, JSON.stringify({ run_id: basename(runDir), level: "L3" }));
+  writeFileSync(join(repo, "package.json"), JSON.stringify({ scripts: { test: "true" } }));
+  git(repo, "add", "-f", ".");
+  git(repo, "commit", "-qm", "unrelated history");
+
+  const r = gateFor(repo, runDir, { branch: "z" });
+
+  const out = expectGateRefusal(r, "base branch 'main' moved");
+  assert.equal(out.merged, false);
+});
+
+test("FAFF-1545: after one issue of a run merged, the run's next issue merges with its own anchor", () => {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("mg-local-run-");
+  seedRunDir(runDir, ISSUE);
+  const second = "FAFF-527";
+  seedRunDir(runDir, second);
+  commitAnchor(repo, runDir);
+  assert.equal(gateFor(repo, runDir).code, 0);
+  git(repo, "checkout", "-qb", "next", "main");
+  commitAnchor(repo, runDir, { issue: second });
+  const head = tipOf(repo, "next");
+
+  const r = gateFor(repo, runDir, { issue: second, branch: "next" });
+
+  assert.equal(r.code, 0, r.stderr + r.stdout);
+  assert.equal(tipOf(repo, "main"), head);
+  assert.equal(JSON.parse(readFileSync(recordFile(runDir, second), "utf8")).head_sha, head);
+});
+
+test("FAFF-1545: a branch naming a run that holds no anchor still exits 2 with anchor-missing", () => {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("mg-local-run-");
+  seedRunDir(runDir, ISSUE);
+  const anchored = anchorOnMain(repo, mkTmp("mg-local-other-"));
+  git(repo, "checkout", "-qb", "y", "main");
+
+  const r = gateFor(repo, runDir, { branch: "y" });
+
+  assert.equal(r.code, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /anchor-missing/);
+  assert.equal(tipOf(repo, "main"), anchored);
+});
+
+test("FAFF-1545: land-default on an ungoverned run reports failed with the inherited-anchor reason and merges nothing", () => {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("land-inherited-");
+  seedRunDir(runDir, ISSUE);
+  const anchored = anchorOnMain(repo, runDir);
+  const args = ["merge", "land-default", "--execute", "--local", "--base", "main", "--branch", "feature", "--issue", ISSUE, "--run-dir", runDir, "--level", "L3"];
+
+  const r = runCli(args, { cwd: repo });
+
+  const contract = JSON.parse(r.stdout.split("```faff-contract:delivery-outcome\n")[1].split("\n```")[0]);
+  assert.equal(contract.outcome, "failed", r.stdout + r.stderr);
+  assert.ok(contract.reason.startsWith("inherited anchor:"), contract.reason);
+  assert.equal(tipOf(repo, "main"), anchored);
+  assert.equal(existsSync(recordFile(runDir)), false);
+});
+
+test("FAFF-1545: land-default stops before the gate when the run's merge record names another head, and nothing merges", () => {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("land-record-");
+  seedRunDir(runDir, ISSUE);
+  mergedThenY(repo, runDir);
+  const before = readFileSync(recordFile(runDir), "utf8");
+  const mainBefore = tipOf(repo, "main");
+  const args = ["merge", "land-default", "--execute", "--local", "--base", "main", "--branch", "y", "--issue", ISSUE, "--run-dir", runDir, "--level", "L3"];
+
+  const r = runCli(args, { cwd: repo });
+
+  assert.equal(r.code, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /land-default \(receipt\)/);
+  assert.equal(readFileSync(recordFile(runDir), "utf8"), before);
+  assert.equal(tipOf(repo, "main"), mainBefore);
+});

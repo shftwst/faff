@@ -284,9 +284,12 @@ function envImageAwareProbe(profile, appPorts, healthPath) {
     : ["CMD-SHELL", `wget -qO- ${url} || exit 1`];
 }
 
+// The compose file names looked up at the repository root, in order. One home: the holdout offer reads this list too.
+const ENV_COMPOSE_NAMES = ["docker-compose.yml", "docker-compose.yaml", "compose.yaml", "compose.yml"];
+
 // Locate + read the repo's own compose (file I/O — kept out of the pure composeGen). Returns AppOverride | null.
 function envResolveAppOverride(root) {
-  for (const name of ["docker-compose.yml", "docker-compose.yaml", "compose.yaml", "compose.yml"]) {
+  for (const name of ENV_COMPOSE_NAMES) {
     const p = path.join(root, name);
     if (!fs.existsSync(p)) continue;
     let text; try { text = fs.readFileSync(p, "utf8"); } catch { return null; }
@@ -805,4 +808,4 @@ function cmdEnv(args) {
   return 2;
 }
 
-module.exports = { DATASTORE_TABLE, ENV_APP_PORT, ENV_DEFAULT_POLL_SECS, ENV_DEFAULT_SLA_SECS, ENV_SPEC, ENV_SURFACE, MINIO_SERVER_IMAGE, cmdEnv, composeGen, envAllHealthy, envBuildSql, envDatastoreKindForImage, envDockerAvailable, envDownArgs, envEngineContext, envImageAwareProbe, envMongoImport, envObjectUpload, envParsePs, envRedisLoad, envResolveAppOverride, envResolveBase, envShortHash, envSqlLoad, escapeRegExp, extractAppOverride, healthPathFromTest, normaliseEnv, normalisePorts, parseComposeSubset, parseFlowSeq, realignDbHost, renderCompose, stripYamlInlineComment };
+module.exports = { DATASTORE_TABLE, ENV_APP_PORT, ENV_COMPOSE_NAMES, ENV_DEFAULT_POLL_SECS, ENV_DEFAULT_SLA_SECS, ENV_SPEC, ENV_SURFACE, MINIO_SERVER_IMAGE, cmdEnv, composeGen, envAllHealthy, envBuildSql, envDatastoreKindForImage, envDockerAvailable, envDownArgs, envEngineContext, envImageAwareProbe, envMongoImport, envObjectUpload, envParsePs, envRedisLoad, envResolveAppOverride, envResolveBase, envShortHash, envSqlLoad, escapeRegExp, extractAppOverride, healthPathFromTest, normaliseEnv, normalisePorts, parseComposeSubset, parseFlowSeq, realignDbHost, renderCompose, stripYamlInlineComment };

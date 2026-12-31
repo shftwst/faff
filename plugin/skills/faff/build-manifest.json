@@ -6,7 +6,7 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "8ef3232afa046fcc039a938ad19c61d1a552f8125d72254e3c6650c79f24bfc9"
+    "tsconfig.json": "c21ef0b9545e2b619a49b94f2c7f5aa5f4d6db427135ecf6c55253e46b989207"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
@@ -44,7 +44,8 @@
     "bin/lib/graft-return-fields.ts": "6ddd0c9635acac9ec2aca852a578973f200432071f18deb4bb81f99dcd337f4d",
     "bin/lib/graft-settle-review.ts": "08bf956e733b1aa3a26dd9261f079b978649d1df86e435a79f59b37299df05c0",
     "bin/lib/graft-verify-build.ts": "4c7307a079ae45eed484024e0c8b1808712bb0205f286bbe13c24b53a0f1a7da",
-    "bin/lib/holdout-handoff.ts": "7161a51359dfc6c72504fd1c5593190f3337cd50c2ca3253a04eec03198beba2",
+    "bin/lib/holdout-environment.ts": "eedd1e2f17f5302eaa516e001a24780d17d59da3723934bf303ccf44c5527cca",
+    "bin/lib/holdout-handoff.ts": "b595f366d4e1a93d240576b0101313909044671bb52f66f0ce4a6ee4bdaca3b2",
     "bin/lib/human-only-acs.ts": "a133dd350629f28fc564768c589dd56099fd3a80e4e6335c9b2f44700859e990",
     "bin/lib/ids.ts": "720d6b6aec20128bf7e7433407fd399610e64663f81418d418cc7f705de196d6",
     "bin/lib/issue-facts.ts": "78ba7488fa252fb1b9286a99611a491c6cbfe8ed951a42638fa3228acad42844",
@@ -142,7 +143,8 @@
     "bin/lib/graft-return-fields.js": "3f81c6867406e5540ce95c0122de9db6ac7d09b7b135cc3b41750e48ebf6868f",
     "bin/lib/graft-settle-review.js": "d82af2d94dd8888625302d26b7e25bc1726b75783761ca0a47d53991002f990c",
     "bin/lib/graft-verify-build.js": "27303d12b3cc79a306521ea46e4ba1d6f8de304606eeb7450851203a03187bfe",
-    "bin/lib/holdout-handoff.js": "c3aa5615a5459b2939221441579ab4762206d9693fd8497b05959333f2dadc6c",
+    "bin/lib/holdout-environment.js": "4574e152997f592b171f253267851b0f064de4960649250a0eab96bdf0d16e51",
+    "bin/lib/holdout-handoff.js": "277a63adc25832c278ebe6b6b86e9e9c1a288779f5d6afee20d934b34c964ca0",
     "bin/lib/human-only-acs.js": "3972c683d4f34c9c9da60aff42ec903e64216fe05c8cc882b781cd3764b8c622",
     "bin/lib/ids.js": "ab49dd55a6a4aba4d2cfed5a9d5fa1a58da7c6da88ed4bced94085b92931fe40",
     "bin/lib/issue-facts.js": "92e9c33efbba3def4b8d2484c7d05741f98837ae23f64ed9ee467953fc102056",
@@ -208,5 +210,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "7cef79bfc67d7c583d40cfbdbca5f4b561f345ced32d3c334dfb08e385f63971"
+  "output_digest": "a9770465b5066b69b22358eb8f1221039efc8c5106585f8082e9586ff80ac615"
 }

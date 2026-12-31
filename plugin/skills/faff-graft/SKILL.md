@@ -139,7 +139,7 @@ On `mode: resumed-from-store`, log "resumed from store" to `graft.md`; `resume` 
 full_spec="$repo_root/.faff/graft/$issue/captured-spec.md"
 "$faff" holdout offer --spec "$full_spec" --issue "$issue" --run-dir "$run_dir" --mode <interactive|autonomous>
 ```
-Forward `--holdout` for `--verify` or `--verify-holdout`. On `ask`, ask "Run the code-blind holdout after build completes? (y/n)" and **stop until the operator answers**, even headless. Never infer consent or decline. Rerun with their `--answer yes|no`. Only `recorded` permits Step 4. A decline keeps the scenarios as ordinary tested ACs. Step 8c checks live unattended posture.
+Forward `--holdout` for `--verify` or `--verify-holdout`. On `ask`, show its `notice` if present, ask its `question` and **stop until the operator answers**, even headless. Never infer consent or decline. Rerun with their `--answer yes|no`. Only `recorded` permits Step 4. A decline keeps the scenarios as ordinary tested ACs. Step 8c checks live unattended posture.
 
 **Step 4: Commit spec to feature branch**
 

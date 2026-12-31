@@ -61,6 +61,13 @@ test("criteria preserves exact canonical running-stack inputs and emits the exis
   assert.equal(cli(f.root, ["holdout", "criteria", "--spec", join(f.root, "missing.md")]).status, 2);
 });
 
+const ALL_ABSENT = { architecture_proposal: "absent", infra_profile: "absent", compose_file: "absent", binding_manifest: "absent" };
+const NOTHING = { state: "none", env_slot: "faffter-noon-env-compose", sources: ALL_ABSENT };
+const NOTICE_HEAD = "Nothing in this checkout can be stood up for the holdout: the spec has no architecture proposal, and there is no infra profile, compose file or binding manifest. If you accept, the holdout is expected to judge nothing";
+const QUESTION = "Run the code-blind holdout after build completes? (y/n)";
+const NEXT_WITH_NOTICE = "Show the operator the notice, then the question, and stop. Only pass --answer with their explicit reply.";
+const NEXT_WITHOUT_NOTICE = "Put the question to the operator and stop. Only pass --answer with their explicit reply.";
+
 function offer(f, mode, ...args) {
   return cli(f.root, ["holdout", "offer", "--spec", f.spec, "--issue", f.key, "--run-dir", f.runDir, "--mode", mode, ...args]);
 }
@@ -78,7 +85,7 @@ test("offer follows the live autonomous posture, counts the full spec and writes
     assert.equal(new Date(decided_at).toISOString(), decided_at);
     assert.equal(record.issue, f.key);
     assert.match(record.source_sha256, /^[a-f0-9]{64}$/);
-    assert.deepEqual(record, { issue: f.key, source_sha256: record.source_sha256, decision, attended: false, ...counts });
+    assert.deepEqual(record, { issue: f.key, source_sha256: record.source_sha256, decision, attended: false, ...counts, withheld_count: 1, environment: NOTHING });
     assert.deepEqual(JSON.parse(readFileSync(marker)), { ...record, decided_at });
     assert.equal(existsSync(f.runFile), false);
     assert.equal(existsSync(f.storeFile), false);
@@ -215,4 +222,100 @@ test("the receipt and existing merge-floor reader agree on a passing run-scoped 
   const floor = checked(cli(f.root, ["holdout", "verdict", "--issue", f.key, "--json"]));
   assert.equal(floor.gate, "pass");
   assert.equal(floor.aggregate, "meets-spec");
+});
+
+function attendedFixture(t, specText = SPEC) {
+  const f = fixture(t, specText);
+  writeFileSync(join(f.runDir, "run-ledger.json"), JSON.stringify({ level: "L2" }));
+  f.marker = join(f.runDir, f.key, "holdout-offer.json");
+  return f;
+}
+
+test("an offer with nothing to stand up carries the question and a notice, and writes no marker", t => {
+  const f = attendedFixture(t);
+  const counts = checked(cli(f.root, ["holdout", "criteria", "--spec", f.spec, "--counts"]));
+  const asked = checked(offer(f, "interactive"));
+  assert.equal(asked.action, "ask");
+  assert.equal(asked.question, QUESTION);
+  assert.equal(asked.next, NEXT_WITH_NOTICE);
+  assert.equal(asked.withheld_count, 1);
+  assert.deepEqual(asked.environment, NOTHING);
+  assert.equal(asked.notice, `${NOTICE_HEAD} (criteria to judge: ${counts.judged_count}; withheld from the builder: 1). ` +
+    "The withheld ones would be checked by neither the builder nor the holdout. If you decline, they stay in the builder's acceptance checks.");
+  assert.equal(existsSync(f.marker), false);
+  assert.ok(!JSON.stringify(asked.environment).includes(f.root));
+});
+
+test("an offer with something to stand up asks the plain question with no notice", t => {
+  const f = attendedFixture(t);
+  writeFileSync(join(f.root, "compose.yaml"), "");
+  const asked = checked(offer(f, "interactive"));
+  assert.equal(asked.action, "ask");
+  assert.equal(asked.question, QUESTION);
+  assert.equal(asked.next, NEXT_WITHOUT_NOTICE);
+  assert.equal("notice" in asked, false);
+  assert.equal(asked.environment.state, "some");
+  assert.equal(asked.environment.sources.compose_file, "present");
+});
+
+test("the notice leaves out the withheld sentence when nothing is withheld", t => {
+  const f = attendedFixture(t, "## Scenarios\n\n```\nGiven a\nWhen b\nThen c\n```\n\n```\nGiven d\nWhen e\nThen f\n```\n");
+  const asked = checked(offer(f, "interactive"));
+  assert.equal(asked.withheld_count, 0);
+  assert.ok(asked.notice.endsWith("(criteria to judge: " + asked.judged_count + "; withheld from the builder: 0)."), asked.notice);
+  assert.ok(!asked.notice.includes("neither the builder nor the holdout"));
+});
+
+test("the marker records the environment and withheld count for every decision and never the notice", t => {
+  const f = attendedFixture(t);
+  for (const [args, decision] of [[["--answer", "yes"], "accept"], [["--answer", "no"], "decline"], [["--holdout"], "accept"]]) {
+    const printed = checked(offer(f, "interactive", ...args));
+    const marker = JSON.parse(readFileSync(f.marker));
+    assert.equal(marker.decision, decision);
+    assert.equal(marker.withheld_count, 1);
+    assert.deepEqual(marker.environment, NOTHING);
+    assert.equal("notice" in marker, false);
+    assert.equal(printed.withheld_count, 1);
+    assert.deepEqual(printed.environment, NOTHING);
+    assert.equal("notice" in printed, decision === "accept" ? true : false);
+    if (decision === "accept") assert.ok(printed.notice.startsWith(NOTICE_HEAD));
+  }
+  writeFileSync(join(f.runDir, "run-ledger.json"), JSON.stringify({ level: "L4" }));
+  writeFileSync(join(f.root, ".faffrc.yaml"), "autonomous:\n  unattended: true\n");
+  const auto = checked(offer(f, "autonomous"));
+  assert.equal(auto.decision, "auto");
+  assert.equal("notice" in auto, false);
+  assert.deepEqual(JSON.parse(readFileSync(f.marker)).environment, NOTHING);
+});
+
+test("an offer with no judged criteria records skip with the environment and no notice", t => {
+  const f = attendedFixture(t, "## Scenarios\n\n```integration\nGiven a\nWhen b\nThen c\n```\n");
+  const recorded = checked(offer(f, "interactive"));
+  assert.equal(recorded.decision, "skip");
+  assert.equal(recorded.environment.state, "none");
+  assert.equal("notice" in recorded, false);
+  assert.equal(JSON.parse(readFileSync(f.marker)).environment.state, "none");
+});
+
+test("a replacement environment provisioner gives state unknown and no notice", t => {
+  const f = attendedFixture(t);
+  writeFileSync(join(f.root, ".faffrc.yaml"), "slots:\n  env: some-other-provisioner\n");
+  const asked = checked(offer(f, "interactive"));
+  assert.equal(asked.environment.state, "unknown");
+  assert.equal("notice" in asked, false);
+  assert.equal(asked.next, NEXT_WITHOUT_NOTICE);
+});
+
+test("a binding manifest that does not parse gives the hedged notice, also on a pre-accepted run", t => {
+  const f = attendedFixture(t);
+  mkdirSync(join(f.root, ".faff"), { recursive: true });
+  writeFileSync(join(f.root, ".faff", "binding-manifest.json"), "{not json");
+  const asked = checked(offer(f, "interactive"));
+  assert.equal(asked.environment.sources.binding_manifest, "unusable");
+  assert.equal(asked.environment.state, "unknown");
+  assert.match(asked.notice, /^An environment source was found in this checkout but could not be used \(binding manifest\)\. If you accept, the holdout may judge nothing/);
+  assert.equal(asked.next, NEXT_WITH_NOTICE);
+  const accepted = checked(offer(f, "interactive", "--holdout"));
+  assert.equal(accepted.decision, "accept");
+  assert.equal(accepted.notice, asked.notice);
 });

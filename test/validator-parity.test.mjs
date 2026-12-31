@@ -4,13 +4,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateAgainstSchema as validateMjs } from "../plugin/skills/faff/contracts/validate-schema.mjs";
 
 const require = createRequire(import.meta.url);
-const { validateAgainstSchema: validateCjs } = require("../plugin/skills/faff/bin/lib/contract-engine.js");
+const { validateAgainstSchema: validateCjs, validateAgainstSchemaDetailed } = require("../plugin/skills/faff/bin/lib/contract-engine.js");
 const VALIDATOR = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "skills", "faff", "contracts", "validate-schema.mjs");
 
 const SENTINEL = "S3CR3T-SENTINEL";
@@ -25,6 +27,11 @@ const discriminated = {
     },
   },
 };
+
+const NAMES = ["severity", "remediation", "claim"];
+const namesSchema = { type: "object", propertyNames: { enum: NAMES } };
+const uniqueSchema = { type: "array", uniqueItems: true };
+const keyFault = (key) => `<root>: property name ${key} does not match propertyNames`;
 
 const CASES = [
   ["valid string", "x", { type: "string" }, []],
@@ -71,6 +78,83 @@ const CASES = [
   ["discriminator wrong-typed value still reports the type error", { schema: "2", b: 1 }, discriminated, ['schema: value not in enum [2]']],
   ["discriminator nested path", { rec: { schema: 1, a: 3 } }, { type: "object", properties: { rec: discriminated } }, ["rec.a: expected type string, got number"]],
   ["discriminator ignores non-objects", "x", { discriminator: discriminated.discriminator }, []],
+  ["propertyNames reports a failing key", { evidence: "x" }, namesSchema, [keyFault('"evidence"')]],
+  ["propertyNames passes allowed keys", { claim: "x", severity: "major" }, namesSchema, []],
+  ["propertyNames passes an empty object", {}, namesSchema, []],
+  ["propertyNames with a pattern subschema", { Ab: 1, ab: 2 }, { type: "object", propertyNames: { pattern: "^[a-z]+$" } }, [keyFault('"Ab"')]],
+  ["propertyNames applies without a declared type", { evidence: "x" }, { propertyNames: { enum: NAMES } }, [keyFault('"evidence"')]],
+  ["propertyNames ignored for non-objects", ["evidence"], { propertyNames: { enum: NAMES } }, []],
+  ["propertyNames malformed as an array", { a: 1 }, { type: "object", propertyNames: ["a"] }, ["<root>: schema error: propertyNames must be a schema object"]],
+  ["propertyNames malformed as a string", { a: 1 }, { type: "object", propertyNames: "a" }, ["<root>: schema error: propertyNames must be a schema object"]],
+  ["propertyNames malformed as a number", { a: 1 }, { type: "object", propertyNames: 3 }, ["<root>: schema error: propertyNames must be a schema object"]],
+  ["propertyNames malformed as null", { a: 1 }, { type: "object", propertyNames: null }, ["<root>: schema error: propertyNames must be a schema object"]],
+  ["propertyNames true allows every key", { a: 1, b: 2 }, { type: "object", propertyNames: true }, []],
+  ["propertyNames false refuses every key", { a: 1, b: 2 }, { type: "object", propertyNames: false }, [keyFault('"a"'), keyFault('"b"')]],
+  ["propertyNames with an invalid pattern reports it once", { a: 1, b: 2 }, { type: "object", propertyNames: { pattern: "(" } }, ["<root>: schema error: invalid pattern ("]],
+  [
+    "propertyNames with an invalid pattern beside an enum still reports the failing key",
+    { claim: "x", evidence: "y" },
+    { type: "object", propertyNames: { pattern: "(", enum: ["claim"] } },
+    ["<root>: schema error: invalid pattern (", keyFault('"evidence"')],
+  ],
+  ["propertyNames unknown type in a union reports once", { a: 1, b: 2 }, { type: "object", propertyNames: { type: ["strng"] } }, ["<root>: schema error: unknown type strng"]],
+  ["propertyNames escapes a newline and an ESC character", { "a\n\u001bPASS": 1 }, namesSchema, [keyFault('"a\\n\\u001bPASS"')]],
+  ["propertyNames escapes a double quote and a backslash", { 'a"b\\c': 1 }, namesSchema, [keyFault('"a\\"b\\\\c"')]],
+  ["propertyNames escapes U+009B and U+2028", { "x\u009by\u2028z": 1 }, namesSchema, [keyFault('"x\\u009by\\u2028z"')]],
+  ["propertyNames escapes U+007F, U+009F and U+2029", { "a\u007fb\u009fc\u2029d": 1 }, namesSchema, [keyFault('"a\\u007fb\\u009fc\\u2029d"')]],
+  [
+    "propertyNames under an ancestor key that looks like a schema error",
+    { "a: schema error: b": { claim: "x", evidence: "y" } },
+    { type: "object", properties: { "a: schema error: b": namesSchema } },
+    ['a: schema error: b: property name "evidence" does not match propertyNames'],
+  ],
+  ["propertyNames nested inside properties", { m: { evidence: 1 } }, { type: "object", properties: { m: namesSchema } }, ['m: property name "evidence" does not match propertyNames']],
+  [
+    "propertyNames and additionalProperties false both report the same key",
+    { claim: 1, evidence: 2 },
+    { type: "object", properties: { claim: {} }, additionalProperties: false, propertyNames: { enum: NAMES } },
+    ['<root>: additional property "evidence" not allowed', keyFault('"evidence"')],
+  ],
+  ["propertyNames never prints a value", { claim: SENTINEL, evidence: SENTINEL }, namesSchema, [keyFault('"evidence"')]],
+  [
+    "propertyNames comes after a properties violation on the same node",
+    { a: { x: 1 }, b: 2 },
+    { type: "object", properties: { a: { type: "string" } }, propertyNames: { enum: ["a"] } },
+    ["a: expected type string, got object", keyFault('"b"')],
+  ],
+  [
+    "propertyNames comes after the object checks and before the discriminator",
+    { schema: 1, a: 5, z: 1 },
+    { ...discriminated, required: ["schema", "q"], propertyNames: { enum: ["schema", "a"] } },
+    ['<root>: missing required property "q"', keyFault('"z"'), '<root>: additional property "z" not allowed', "a: expected type string, got number"],
+  ],
+  ["uniqueItems reports a duplicate string", ["claim", "claim"], { type: "array", items: { enum: NAMES }, uniqueItems: true }, ["<root>: expected unique items, items 0 and 1 are equal"]],
+  ["uniqueItems applies without a declared type", ["a", "a"], { uniqueItems: true }, ["<root>: expected unique items, items 0 and 1 are equal"]],
+  ["uniqueItems passes distinct items", ["a", "b"], uniqueSchema, []],
+  ["uniqueItems passes empty and one-item arrays", [[], ["a"]], { type: "array", items: uniqueSchema }, []],
+  ["uniqueItems treats 1 and 1.0 as equal", [1, 1.0], uniqueSchema, ["<root>: expected unique items, items 0 and 1 are equal"]],
+  ["uniqueItems ignores object key order", [{ a: 1, b: 2 }, { b: 2, a: 1 }], uniqueSchema, ["<root>: expected unique items, items 0 and 1 are equal"]],
+  ["uniqueItems respects array order", [[1, 2], [2, 1]], uniqueSchema, []],
+  ["uniqueItems reports two nulls", [null, null], uniqueSchema, ["<root>: expected unique items, items 0 and 1 are equal"]],
+  ["uniqueItems keeps 1 and the string 1 apart", [1, "1"], uniqueSchema, []],
+  ["uniqueItems names the first equal pair", [1, 2, 1, 2], uniqueSchema, ["<root>: expected unique items, items 0 and 2 are equal"]],
+  ["uniqueItems never prints a value", [SENTINEL, SENTINEL], uniqueSchema, ["<root>: expected unique items, items 0 and 1 are equal"]],
+  ["uniqueItems false checks nothing", ["a", "a"], { type: "array", uniqueItems: false }, []],
+  ["uniqueItems malformed", ["a", "a"], { type: "array", uniqueItems: "yes" }, ["<root>: schema error: uniqueItems must be a boolean"]],
+  ["uniqueItems ignored for non-arrays", "a", { uniqueItems: true }, []],
+  ["uniqueItems nested inside properties", { list: ["a", "a"] }, { type: "object", properties: { list: uniqueSchema } }, ["list: expected unique items, items 0 and 1 are equal"]],
+  [
+    "uniqueItems comes after maxItems and before items",
+    [1, 1, 1],
+    { type: "array", maxItems: 2, uniqueItems: true, items: { type: "string" } },
+    [
+      "<root>: expected at most 2 items, got 3",
+      "<root>: expected unique items, items 0 and 1 are equal",
+      "<root>[0]: expected type string, got number",
+      "<root>[1]: expected type string, got number",
+      "<root>[2]: expected type string, got number",
+    ],
+  ],
 ];
 
 for (const [name, data, schema, expected] of CASES) {
@@ -92,4 +176,82 @@ test("validator-parity: importing validate-schema.mjs does not run main()", () =
 test("validator-parity: validate-schema.mjs --selftest still exits 0", () => {
   const r = spawnSync(process.execPath, [VALIDATOR, "--selftest"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("validator-parity: detailed records keep their shape and place a propertyNames fault at the key", () => {
+  const schema = { type: "object", properties: { m: { type: "object", propertyNames: { pattern: "(", enum: ["claim"] } } } };
+  const records = validateAgainstSchemaDetailed({ m: { claim: "x", evidence: "y" } }, schema);
+  assert.deepStrictEqual(records, [
+    { path: ["m"], message: "m: schema error: invalid pattern (" },
+    { path: ["m", "evidence"], message: 'm: property name "evidence" does not match propertyNames' },
+  ]);
+});
+
+test("validator-parity: a uniqueItems fault is at the array's own path", () => {
+  const records = validateAgainstSchemaDetailed({ list: ["a", "a"] }, { type: "object", properties: { list: uniqueSchema } });
+  assert.deepStrictEqual(records, [{ path: ["list"], message: "list: expected unique items, items 0 and 1 are equal" }]);
+});
+
+test("validator-parity: the standalone CLI enforces propertyNames and uniqueItems on a spec-review-verdict-shaped schema", () => {
+  const dir = mkdtempSync(join(tmpdir(), "faff-1607-"));
+  try {
+    const schemaFile = join(dir, "schema.json");
+    writeFileSync(
+      schemaFile,
+      JSON.stringify({
+        type: "object",
+        properties: {
+          as_written: { type: "object", propertyNames: { enum: NAMES }, additionalProperties: { type: "string" } },
+          defaulted: { type: "array", items: { enum: NAMES }, uniqueItems: true },
+        },
+      }),
+    );
+    const run = (data) => {
+      const dataFile = join(dir, "data.json");
+      writeFileSync(dataFile, JSON.stringify(data));
+      return spawnSync(process.execPath, [VALIDATOR, dataFile, schemaFile], { encoding: "utf8" });
+    };
+
+    const badKey = run({ as_written: { evidence: "x" } });
+    assert.equal(badKey.status, 1, badKey.stdout + badKey.stderr);
+    assert.match(badKey.stderr, /as_written: property name "evidence" does not match propertyNames/);
+
+    const duplicate = run({ defaulted: ["claim", "claim"] });
+    assert.equal(duplicate.status, 1, duplicate.stdout + duplicate.stderr);
+    assert.match(duplicate.stderr, /defaulted: expected unique items, items 0 and 1 are equal/);
+
+    const conformant = run({ as_written: { claim: "x" }, defaulted: ["claim"] });
+    assert.equal(conformant.status, 0, conformant.stdout + conformant.stderr);
+    assert.match(conformant.stdout, /^PASS/);
+
+    const forged = run({ as_written: { "evidence\nPASS": "x" } });
+    assert.equal(forged.status, 1);
+    assert.ok(forged.stderr.split("\n").every((line) => !line.startsWith("PASS")), forged.stderr);
+    assert.match(forged.stderr, /"evidence\\nPASS"/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("validator-parity: the smoke schema reports both violations through the CLI and through contract-engine", () => {
+  const dir = mkdtempSync(join(tmpdir(), "faff-1607-"));
+  try {
+    const schema = {
+      type: "object",
+      properties: {
+        obj: { type: "object", propertyNames: { enum: ["a", "b"] } },
+        arr: { type: "array", uniqueItems: true },
+      },
+    };
+    const data = { obj: { c: 1 }, arr: [1, 1] };
+    writeFileSync(join(dir, "schema.json"), JSON.stringify(schema));
+    writeFileSync(join(dir, "data.json"), JSON.stringify(data));
+    const r = spawnSync(process.execPath, [VALIDATOR, join(dir, "data.json"), join(dir, "schema.json")], { encoding: "utf8" });
+    const expected = ['obj: property name "c" does not match propertyNames', "arr: expected unique items, items 0 and 1 are equal"];
+    assert.equal(r.status, 1);
+    for (const message of expected) assert.ok(r.stderr.includes(message), r.stderr);
+    assert.deepStrictEqual(validateCjs(data, schema), expected);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 3,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "test/validator-parity.test.mjs::untested escape of u+007f, u+009f and u+2029 in escapekey",
+      "title": "Untested escape of U+007F, U+009F and U+2029 in escapeKey",
+      "location": "test/validator-parity.test.mjs:103",
+      "action": "Add a parity row whose key holds U+007F, U+009F and U+2029 and expects each written as a lowercase \\uXXXX escape.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Untested escape of U+007F, U+009F and U+2029 in escapeKey",
+          "location": "test/validator-parity.test.mjs:103",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "test/validator-parity.test.mjs::untested order of propertynames after a properties violation",
+      "title": "Untested order of propertyNames after a properties violation",
+      "location": "test/validator-parity.test.mjs:119",
+      "action": "Add a parity row with a properties subschema violation and a propertyNames violation on the same node, expecting the properties message first.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Untested order of propertyNames after a properties violation",
+          "location": "test/validator-parity.test.mjs:119",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/contract-engine.js::stale no-data-value comment on validateagainstschemadetailed",
+      "title": "Stale no-data-value comment on validateAgainstSchemaDetailed",
+      "location": "plugin/skills/faff/bin/lib/contract-engine.js:62",
+      "action": "Extend the sentence in both validator copies to say that a propertyNames miss names the failing key, escaped.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Stale no-data-value comment on validateAgainstSchemaDetailed",
+          "location": "plugin/skills/faff/bin/lib/contract-engine.js:62",
+          "severity": "observation",
+          "disposition": "open"
+        }
+      ]
+    }
+  ]
+}

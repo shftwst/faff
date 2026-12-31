@@ -15,36 +15,42 @@ runtime defaults.
 
 ## Development feedback
 
-Work in the target checkout. Review `git status --short` and the changes,
-including new files. Never send untrusted code or secrets to a shared engine.
+Work in the target Git worktree. Read its `AGENTS.md` if you started in a
+parent directory. Review `git status --short` and the changes, including
+new files. Never send untrusted code or secrets to a shared engine.
 
-- Run `./scripts/unit-dagger.mjs --status` before testing. Check the target
-  against the operator's choice. Never opt a branch into a shared engine
-  without approval.
-- `Dagger local image` uses the configured container runtime. Check where
-  it runs before comparing times. On macOS, one UNIT can cover both Linux
-  suites. See [how to read a timeout](CONTRIBUTING.md#reading-a-unit-timeout)
-  before retrying. Run one live integration suite per Docker host.
-- For edit feedback, preview `./scripts/unit-dagger.mjs --affected --quick --list`
-  and check the base, selected tests and any fallback to the full suite. Drop
-  `--list` to run. Omit `--quick` to include broader checks. Report failures
-  and skips. Run explicit paths for dependencies the
-  [selector](CONTRIBUTING.md#tests-affected-by-an-edit) cannot see.
-- Before a PR, use the normal faff gates. `faff gates discover --json` lists
-  that script as UNIT. `faff graft verify-build` already runs the full gate.
-  Outside graft, run `faff gates run --resume --json` and repeat on exit 3.
-  Focused feedback alone cannot satisfy this step.
-- If the status line reads `host Node (default)`, nobody has selected an
-  engine in this clone. A full gate then runs the whole host suite as one
-  unit, and `faff graft verify-build` can report that unit as over its call
-  budget with no test failing. Do not rerun it unchanged, and do not pick an
-  engine yourself. Ask the operator which engine to use. A clone you made
-  yourself starts with no selection, even when the operator's own checkout
-  has one.
+```sh
+uname -s
+./scripts/unit-dagger.mjs --status
+node plugin/skills/faff/bin/faff gates discover --json
+```
 
-The [runner](CONTRIBUTING.md#optional-linux-checks) checks the environment,
-branch and clone in that order. Host Node is the default. Report the target
-and any skipped Docker tests. Keep GitHub checks and governance in place.
+- **Inside Linux**, stay in the current box. Keep the supplied
+  `DAGGER_ENGINE`. A box with a mounted socket reports
+  `Dagger Unix socket (environment)`. Check `docker info` for the
+  separate daemon needed by live tests. Never mount the host Docker
+  socket or forward SSH keys to make tests pass.
+- **On macOS**, use the approved engine for edit feedback. To run the
+  Linux gates, [launch a container from the Mac](CONTRIBUTING.md#launch-the-linux-gates-from-macos)
+  with `CODEX_BOX_EXEC=1` or `CLAUDE_BOX_EXEC=1`. Native gate selection
+  can leave one UNIT command covering both Linux suites. Report any
+  `os-mismatch` exclusions.
+- **Check the target** before a full run. `--status` reads settings only.
+  A fresh clone can report `host Node (default)`. `Dagger local image`
+  can mean AMD64 emulation on Apple Silicon. If the target differs from
+  the approved setup, ask the operator before selecting another engine.
+
+For [edit feedback](CONTRIBUTING.md#tests-affected-by-an-edit), preview
+`./scripts/unit-dagger.mjs --affected --quick --list`. Check the base,
+selected files and any full fallback. Drop `--list` to run. Omit `--quick`
+for broader coverage. Pass explicit test paths for missed dependencies.
+
+Before a PR, `faff graft verify-build` runs the gate in graft. Outside graft,
+run `FAFF_REQUIRE_DOCKER=1 node plugin/skills/faff/bin/faff gates run --resume --json`
+in the chosen environment. Resume only on `incomplete` (exit 3). Report
+[timeouts](CONTRIBUTING.md#reading-a-unit-timeout), failures, deferred
+checks and skips. Run one live integration suite per Docker host. Focused
+tests leave the full gate outstanding. GitHub checks remain required.
 
 ## Skill-authoring standard
 

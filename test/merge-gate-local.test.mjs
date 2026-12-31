@@ -878,11 +878,13 @@ test("FAFF-1493: an unattended run that skipped a human-only criterion lists it 
   git(repo, "add", "-A");
   git(repo, "commit", "-qm", "commit anchor");
   movedByHand(repo, git(repo, "rev-parse", "feature").stdout.trim());
+  const cv = writeCustodyVerdict(runDir, ISSUE);
 
-  const { code, stdout } = runCli(baseArgs(runDir), { cwd: repo });
+  const { code, stdout } = runCli(baseArgs(runDir, custodyArgs(cv)), { cwd: repo });
   assert.equal(code, 0, stdout);
   const out = JSON.parse(stdout);
   assert.equal(out.verdict, "merge-ok");
+  assert.equal(out.integrity, "custody-trusted");
   assert.deepEqual(out.ac_called_out, [AC_HUMAN]);
   assert.deepEqual(JSON.parse(readFileSync(mergeRecordFile(runDir), "utf8")).ac_called_out, [AC_HUMAN]);
 });

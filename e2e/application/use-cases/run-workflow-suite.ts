@@ -105,7 +105,7 @@ export class RunWorkflowSuite implements RunSuite {
 
     const setUp = await this.#snapshotAll(request.source, runFolder.value, begun, catalogueText);
     const ended = await setUp.match({
-      ok: () => this.#runCases(runFolder.value, plan, begun, { environment: request.environment, runUntrustedCodeOnHost: request.runUntrustedCodeOnHost }),
+      ok: () => this.#runCases(runFolder.value, plan, begun, { environment: request.environment, runUntrustedCodeUnsandboxed: request.runUntrustedCodeUnsandboxed }),
       err: async (cause): Promise<Result<SuiteReport, WorkflowSuiteError>> => Result.ok({ ...begun, stopped: Maybe.some<SuiteStop>({ kind: "snapshots-not-made", cause }) }),
     });
     return ended

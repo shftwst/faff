@@ -3,8 +3,7 @@ import { test } from "node:test";
 import type { UntrustedNodeRun } from "../../../application/ports/outbound/untrusted-code.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { DEFAULT_LIMITS, containerArguments, removalArguments } from "./container-command.ts";
-import { DEFAULT_IMAGE, type RuntimeAvailability, imageNamed } from "./container-runtime.ts";
-import { chooseIsolation, choiceVariable, hostChosenIn } from "./untrusted-code-choice.ts";
+import { DEFAULT_IMAGE, imageNamed } from "./container-runtime.ts";
 
 const settings = { runtime: "docker", image: "node:22-bookworm-slim", user: Maybe.some("1000:1000"), limits: DEFAULT_LIMITS };
 const probe: UntrustedNodeRun = { args: ["--input-type=module"], checkout: "/tmp/checkout-1", stdin: Maybe.some("script"), timeoutMs: 20_000, confinement: "one-process-reading-the-checkout" };
@@ -64,22 +63,4 @@ test("the image is the default unless the operator names one", () => {
   assert.equal(imageNamed(new Map()), DEFAULT_IMAGE);
   assert.equal(imageNamed(new Map([["FAFF_E2E_SANDBOX_IMAGE", ""]])), DEFAULT_IMAGE);
   assert.equal(imageNamed(new Map([["FAFF_E2E_SANDBOX_IMAGE", "registry.example/node:22"]])), "registry.example/node:22");
-});
-
-const ready: RuntimeAvailability = { kind: "ready", settings };
-const kindOf = (onHost: boolean, availability: RuntimeAvailability): string => chooseIsolation(onHost, availability).match({ ok: (isolation) => isolation.kind, err: (reason) => reason });
-
-test("a container is used when one is ready, the host only at the operator's word, and otherwise nothing runs", () => {
-  assert.equal(kindOf(false, ready), "container");
-  assert.equal(kindOf(true, ready), "host");
-  assert.equal(kindOf(true, { kind: "no-runtime" }), "host");
-  assert.match(kindOf(false, { kind: "no-runtime" }), /will not run it on this machine unasked\.\nNeither docker nor podman is on the PATH\. Install one, or pass --run-untrusted-code-on-host /);
-  assert.match(kindOf(false, { kind: "runtime-not-answering", runtime: "docker", detail: "no daemon" }), /docker is on the PATH and does not answer \(no daemon\)\. Start it, or pass --run-untrusted-code-on-host/);
-  assert.match(kindOf(false, { kind: "image-missing", runtime: "podman", image: "node:22" }), /podman has no image node:22\. Pull it \(podman pull node:22\), or name another image that holds node in FAFF_E2E_SANDBOX_IMAGE, or pass --run-untrusted-code-on-host/);
-});
-
-test("the choice travels to the fake forge in one variable, and only the word for the host means the host", () => {
-  assert.deepEqual(choiceVariable({ kind: "host" }), ["FAFF_E2E_UNTRUSTED_CODE", "host"]);
-  assert.deepEqual(choiceVariable({ kind: "container", settings }), ["FAFF_E2E_UNTRUSTED_CODE", "container"]);
-  assert.deepEqual([hostChosenIn(new Map([["FAFF_E2E_UNTRUSTED_CODE", "host"]])), hostChosenIn(new Map([["FAFF_E2E_UNTRUSTED_CODE", "container"]])), hostChosenIn(new Map())], [true, false, false]);
 });

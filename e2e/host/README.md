@@ -65,6 +65,16 @@ That command is a separate tool and no part of the suite, which never starts it.
 
 Each run's causes are kept in `red_causes`, in its `summary.json` and in its row of `records/runs.jsonl` (`run`, `sha`, `pr`, `result`, `red`, `red_causes`), which a job that watches the trend can count by cause. `history.csv` keeps its columns, and its `result` says what the steps alone said, as it always did.
 
+## What a step's container must keep true
+
+The installed run's forge and scorer run code the run's agent wrote. They run it inside the step's container, with no flag, because `faff container-check --gate` admits that container (see "Code the harness did not write" in [../README.md](../README.md)). That holds only while all of these stay true:
+
+- The step runs in a container Docker started, so `/.dockerenv` is there.
+- No engine socket of the host is mounted into it. faff looks at `/var/run/docker.sock` and `/run/docker.sock`, and a socket at either path, or one it cannot read, makes the installed run exit 4.
+- `DOCKER_HOST` in the step points at a socket that does not exist (`unix:///nonexistent/faff-e2e.sock`), and the image holds no container runtime, so nothing in the step reaches the host's engine by another path.
+
+If a step is ever given a container runtime of its own (a rootless engine inside the container), the harness uses it for an inner container and the check is not asked.
+
 ## The network
 
 A step's container has the default Docker network. The `e2e-check` step uses it to install the type checker from the npm registry (`npm ci` in `plugin/skills/faff`) before it runs `e2e/check.sh`; the npm cache goes to the run's own `home/` folder. The launcher cuts a step off only from the host's container runtime.

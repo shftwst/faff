@@ -145,7 +145,7 @@ test("the installed run is due on its day, or when the tier is named, and needs 
   const sequential = runOf(sunday, "wave-sequential");
   assert.deepEqual(sequential.argv, [
     "node", "/root/work/suite/e2e/run.ts", "installed-run", "sequential", "--snapshot", "/root/repo", "--ref", "c0ffee", "--model", "claude-sonnet-5-5",
-    "--review-model", "review", "--judge-model", "judge", "--output", "/root/runs/r1/wave-sequential", "--run-untrusted-code-on-host",
+    "--review-model", "review", "--judge-model", "judge", "--output", "/root/runs/r1/wave-sequential",
   ]);
   assert.deepEqual([sequential.exitRule, sequential.advisory, sequential.paid, sequential.usage.unwrapOr("scenario"), sequential.timeoutSeconds], ["installed", true, true, "installed", 9000]);
   assert.deepEqual(sequential.removeWhenUnsafe, ["/root/runs/r1/wave-sequential"]);

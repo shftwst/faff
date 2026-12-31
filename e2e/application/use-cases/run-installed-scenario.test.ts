@@ -12,6 +12,7 @@ import { Result } from "../../kernel/result.ts";
 import { describeRunInstalledScenarioError } from "../ports/inbound/run-installed-scenario.ts";
 import { INSTALL_PATH, KEY, REQUEST, RUN_FOLDER, RUN_ID, SESSION_ID, SHORT_SESSION, SNAPSHOT, TOKEN, observed, world } from "./testing/installed-run-world.ts";
 import { describePluginSnapshotError } from "../../domain/failure/plugin-snapshot.ts";
+import { IN_A_TEST_CONTAINER, TEST_PLACEMENT_DOCUMENT } from "../../domain/untrusted-code/testing/placements.ts";
 
 const refusal = async (run: ReturnType<typeof world>, request = REQUEST): Promise<string> => (await run.useCase.execute(request)).match({ ok: () => "the run was kept", err: describeRunInstalledScenarioError });
 
@@ -21,7 +22,7 @@ test("a run snapshots faff, builds the fixture on it, installs and runs in an is
   assert.ok(outcome.isOk(), await refusal(world()));
   assert.deepEqual(
     { ...outcome.value, returnCode: outcome.value.returnCode.unwrapOr(-1), sessionError: outcome.value.sessionError.unwrapOr("none") },
-    { runFolder: RUN_FOLDER, revision: "abc123", installed: true, terminal: true, returnCode: 0, sessionError: "none", verdict: "passed", scrubbed: ["tracker.json"], leftBehind: [] },
+    { runFolder: RUN_FOLDER, revision: "abc123", installed: true, terminal: true, returnCode: 0, sessionError: "none", verdict: "passed", untrustedCode: IN_A_TEST_CONTAINER, scrubbed: ["tracker.json"], leftBehind: [] },
   );
   assert.deepEqual(run.asked.fixtures.map((request) => [request.runFolder, request.mode, request.programs.faff, request.programs.forge]), [[RUN_FOLDER, "sequential", "/snap/source/plugin/skills/faff/bin/faff", "/e2e/fake-gh.ts"]]);
   assert.deepEqual([run.asked.scoredFolders, run.asked.discarded, run.asked.homesClosed], [[RUN_FOLDER], [SNAPSHOT], ["/scratch"]]);
@@ -37,6 +38,7 @@ test("a run snapshots faff, builds the fixture on it, installs and runs in an is
     run_metrics: false,
     guarded_run: false,
     revision: "abc123",
+    untrusted_code: TEST_PLACEMENT_DOCUMENT,
     secret_scrubbed: ["tracker.json"],
     secret_in_git: false,
   });

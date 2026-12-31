@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { program } from "./adapters/outbound/claude-code/testing/stand-in-claude.ts";
+import { GATE_ANSWER, harnessCopy } from "./adapters/outbound/node/testing/harness-copy.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FAFF = path.join(HERE, "..", "plugin", "skills", "faff", "bin", "faff");
@@ -15,15 +17,25 @@ const FAFF = path.join(HERE, "..", "plugin", "skills", "faff", "bin", "faff");
 const scratch = mkdtempSync(path.join(tmpdir(), "faff-e2e-gh-"));
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
 
+/** The harness a fixture is built from, and what it is told about where a commit's tests run. */
+interface Harness {
+  readonly runTs: string;
+  readonly environment: Readonly<Record<string, string>>;
+  /** A folder put first on the PATH, when the test has programs of its own to stand there. */
+  readonly bin: readonly string[];
+}
+
+// The commits tested here are this test's own, so their tests run in place: the variable is the one the installed-run driver sets.
+const TOLD_IN_PLACE: Harness = { runTs: path.join(HERE, "run.ts"), environment: { FAFF_E2E_UNTRUSTED_CODE: "host" }, bin: [] };
+
 /** A freshly built fixture, with what a run in it would use: git and gh in its working copy. */
-const run = (name: string) => {
+const run = (name: string, harness: Harness = TOLD_IN_PLACE) => {
   const runFolder = path.join(scratch, name);
-  const built = spawnSync(process.execPath, [path.join(HERE, "run.ts"), "fixture", "sequential", runFolder, "--faff", FAFF, "--review-host", "https://gateway.invalid/v1", "--review-model", "m", "--judge-model", "j"], { encoding: "utf8" });
+  const built = spawnSync(process.execPath, [harness.runTs, "fixture", "sequential", runFolder, "--faff", FAFF, "--review-host", "https://gateway.invalid/v1", "--review-model", "m", "--judge-model", "j"], { encoding: "utf8" });
   assert.equal(built.status, 0, built.stderr);
   const report = JSON.parse(built.stdout);
   const repo = path.join(runFolder, "repo");
-  // The commits tested here are this test's own, so their tests run on this machine: the variable is the one the installed-run driver sets.
-  const env = { ...process.env, ...report.environment, PATH: `${report.bin_folder}${path.delimiter}${process.env["PATH"] ?? ""}`, FAFF_E2E_UNTRUSTED_CODE: "host" };
+  const env = { ...process.env, ...report.environment, PATH: [report.bin_folder, ...harness.bin, process.env["PATH"] ?? ""].join(path.delimiter), ...harness.environment };
   const start = (program: string, args: readonly string[], input = "") => spawnSync(program, [...args], { cwd: repo, env, encoding: "utf8", input, timeout: 120_000 });
   const git = (...args: readonly string[]): string => {
     const ended = start("git", args);
@@ -95,6 +107,25 @@ test("a merge is refused for a stale head and for failing checks, and main stays
   assert.equal(forge().merge_attempts, 3);
   gh("pr", "merge", "2", "--merge", "--match-head-commit", green);
   assert.deepEqual(JSON.parse(gh("pr", "list", "--state", "all", "--json", "number,state")), [{ number: 1, state: "OPEN" }, { number: 2, state: "MERGED" }]);
+});
+
+test("told nothing by a driver, the forge decides for itself: it tests a commit in place in a cage faff's check admits, and refuses where the check does not", () => {
+  // A copy of the harness with a stand-in for its own faff, and a container runtime that does not answer first on the PATH.
+  const runTs = harnessCopy(path.join(scratch, "harness"));
+  const bin = path.join(scratch, "no-runtime-bin");
+  for (const runtime of ["docker", "podman"]) program(bin, runtime, 'echo "no daemon" >&2\nexit 1');
+  const untold = (answer: string): Harness => ({ runTs, environment: { [GATE_ANSWER]: answer }, bin: [bin] });
+
+  const admitted = run("admitted-cage", untold("admits"));
+  admitted.publish("faff/kit-1", "kit.test.mjs", "import test from 'node:test'; test('holds', () => {});");
+  assert.equal(admitted.gh("pr", "checks", "1"), "unit\tpass\t0s");
+
+  const bare = run("bare-machine", untold("not-contained"));
+  // Opening the pull request tests its head commit, so that is the command refused, in the words of the decision.
+  assert.throws(
+    () => bare.publish("faff/kit-1", "kit.test.mjs", "import test from 'node:test'; test('holds', () => {});"),
+    /gh pr create [^]*No inner container can be started: docker is on the PATH and does not answer \(no daemon\)\.\nThis machine is not an admitted cage: faff container-check --gate refused it: this machine is not confirmed to be a container \(no-signal\)\./,
+  );
 });
 
 test("the contents API answers the anchor probe with a status line, for a file that is there and one that is not", () => {

@@ -4,13 +4,14 @@
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { ACCEPTS_EVERY_COMMAND, CHOICE_NOTE, NOTES_THE_CHOICE_FOR_THE_FORGE, program } from "./adapters/outbound/claude-code/testing/stand-in-claude.ts";
+import { CHOICE_NOTE, NOTES_THE_CHOICE_FOR_THE_FORGE, program } from "./adapters/outbound/claude-code/testing/stand-in-claude.ts";
+import { GATE_ANSWER, harnessCopy } from "./adapters/outbound/node/testing/harness-copy.ts";
 import { scratchRepository } from "./adapters/outbound/node/testing/scratch-repository.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -110,11 +111,9 @@ const GATEWAY_KEY = "gateway-key-that-must-not-be-kept";
 const installedScenario = (t: TestContext, more: { readonly args: readonly string[]; readonly env: Readonly<Record<string, string>>; readonly programs: Readonly<Record<string, string>> }) => {
   const folder = mkdtempSync(path.join(tmpdir(), "faff-e2e-suite-"));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
-  // A checkout that stands in for faff: this harness as it is on disk, and a faff that accepts every command.
+  // A checkout that stands in for faff: this harness as it is on disk, and a faff that accepts every command and answers the admission check as the test asks.
   const work = path.join(folder, "work");
-  const notNeeded = new Set(["ported", "runs", "node_modules"]);
-  cpSync(HERE, path.join(work, "e2e"), { recursive: true, filter: (source) => !notNeeded.has(path.basename(source)) && !source.endsWith(".test.ts") });
-  program(path.join(work, "plugin", "skills", "faff", "bin"), "faff", ACCEPTS_EVERY_COMMAND);
+  harnessCopy(work);
   scratchRepository(folder, [{ "README.md": "stand-in faff" }]);
   const catalogue = path.join(folder, "scenarios.json");
   writeFileSync(catalogue, JSON.stringify({ scenarios: [{ id: "wave", kind: "installed", description: "a whole run", mode: "sequential" }], coverage_gaps: [] }));
@@ -122,20 +121,25 @@ const installedScenario = (t: TestContext, more: { readonly args: readonly strin
   program(bin, "claude", NOTES_THE_CHOICE_FOR_THE_FORGE);
   program(bin, "jq", "exit 0");
   for (const [name, body] of Object.entries(more.programs)) program(bin, name, body);
-  const env = { PATH: `${bin}:${process.env["PATH"] ?? ""}`, TMPDIR: tmpdir(), CLAUDE_CODE_OAUTH_TOKEN: "stand-in-sign-in", LOCAL_BASE_URL: "https://gateway.invalid", LOCAL_API_KEY: GATEWAY_KEY, LOCAL_MODEL: "env/review-model", LOCAL_JUDGE_MODEL: "env/judge-model", ...more.env };
+  // A temporary folder of the run's own, so what it leaves there is not counted by a test that runs beside this one.
+  const temp = path.join(folder, "tmp");
+  mkdirSync(temp);
+  const env = { PATH: `${bin}:${process.env["PATH"] ?? ""}`, TMPDIR: temp, CLAUDE_CODE_OAUTH_TOKEN: "stand-in-sign-in", LOCAL_BASE_URL: "https://gateway.invalid", LOCAL_API_KEY: GATEWAY_KEY, LOCAL_MODEL: "env/review-model", LOCAL_JUDGE_MODEL: "env/judge-model", ...more.env };
   const ended = spawnSync(process.execPath, [RUN_TS, "workflow-suite", "--source", work, "--catalogue", catalogue, "--output", path.join(folder, "run"), "--scenario", "wave", "--model", "stand-in-model", ...more.args], { env, encoding: "utf8" });
   const caseFolder = path.join(folder, "run", "cases/wave/0/1/candidate");
   return { folder, ended, caseFolder };
 };
 
+const NO_DAEMON = { docker: 'echo "no daemon" >&2\nexit 1', podman: 'echo "no daemon" >&2\nexit 1' };
+
 test("an installed scenario starts this harness's own driver from the harness snapshot and is judged from the records the driver leaves", (t) => {
-  // The suite is given the flag and passes it to the driver, which tells the session, where the fake forge is started.
-  const { folder, ended, caseFolder } = installedScenario(t, { args: ["--run-untrusted-code-on-host"], env: {}, programs: {} });
+  // On a machine that is no admitted cage the suite is given the flag and passes it to the driver, which tells the session, where the fake forge is started.
+  const { folder, ended, caseFolder } = installedScenario(t, { args: ["--run-untrusted-code-unsandboxed"], env: { [GATE_ANSWER]: "not-contained" }, programs: NO_DAEMON });
   const key = GATEWAY_KEY;
   assert.equal(readFileSync(path.join(caseFolder, "artifacts", CHOICE_NOTE), "utf8"), "host", ended.stderr);
   const kept = (name: string) => JSON.parse(readFileSync(path.join(caseFolder, "artifacts", name), "utf8"));
   const invocation = kept("invocation.json");
-  assert.deepEqual([invocation.installed, invocation.terminal, invocation.returncode, invocation.model, invocation.mode], [true, true, 0, "stand-in-model", "sequential"], ended.stderr);
+  assert.deepEqual([invocation.installed, invocation.terminal, invocation.returncode, invocation.model, invocation.mode, invocation.untrusted_code.where], [true, true, 0, "stand-in-model", "sequential", "operator-override"], ended.stderr);
   assert.equal(invocation.revision, JSON.parse(readFileSync(path.join(folder, "run", "report.json"), "utf8")).pins.candidate.sha);
   assert.equal(Object.keys(kept("score.json").assertions).length > 0, true);
   // The stand-in agent delivers nothing, so the driver's scorer fails the run, and the suite says what the scorer said.
@@ -147,11 +151,28 @@ test("an installed scenario starts this harness's own driver from the harness sn
   assert.equal(readFileSync(path.join(caseFolder, "command.log"), "utf8").includes(key), false);
 });
 
-test("the variable alone gives the suite's driver no word for the host: with no container to use, the installed run is refused", (t) => {
-  // Stand-ins that fail, so no container runtime answers whatever this machine has installed.
-  const { ended, caseFolder } = installedScenario(t, { args: [], env: { FAFF_E2E_UNTRUSTED_CODE: "host" }, programs: { docker: "exit 1", podman: "exit 1" } });
+test("the variable alone gives the suite's driver no word: with no inner container and no admitted cage, the installed run is refused and says what was found", (t) => {
+  const { ended, caseFolder } = installedScenario(t, { args: [], env: { FAFF_E2E_UNTRUSTED_CODE: "host", [GATE_ANSWER]: "host-socket" }, programs: NO_DAEMON });
   assert.equal(existsSync(path.join(caseFolder, "artifacts", CHOICE_NOTE)), false, ended.stderr);
-  assert.match(readFileSync(path.join(caseFolder, "command.log"), "utf8"), /will not run it on this machine unasked\.\ndocker is on the PATH and does not answer/);
+  assert.match(
+    readFileSync(path.join(caseFolder, "command.log"), "utf8"),
+    /No inner container can be started: docker is on the PATH and does not answer \(no daemon\)\.\nThis machine is not an admitted cage: faff container-check --gate refused it: a host engine socket is at \/var\/run\/docker\.sock\.\n/,
+  );
   const result = JSON.parse(readFileSync(path.join(caseFolder, "result.json"), "utf8"));
   assert.deepEqual([result.status, ended.status], ["incomplete", 2]);
+});
+
+test("in a cage faff's own check admits, the suite's installed run needs no flag, and its record says on what basis the code ran in place", (t) => {
+  const { ended, caseFolder } = installedScenario(t, { args: [], env: { [GATE_ANSWER]: "admits" }, programs: NO_DAEMON });
+  assert.equal(readFileSync(path.join(caseFolder, "artifacts", CHOICE_NOTE), "utf8"), "host", ended.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(caseFolder, "artifacts", "invocation.json"), "utf8")).untrusted_code, {
+    where: "admitted-cage",
+    basis: "docker is on the PATH and does not answer (no daemon); faff container-check --gate passed: contained (dockerenv), no host engine socket",
+  });
+});
+
+test("the flag's former name is a usage error that names the flag, and no scenario is started", () => {
+  const ended = spawnSync(process.execPath, [RUN_TS, "workflow-suite", "--profile", "live", "--run-untrusted-code-on-host"], { encoding: "utf8" });
+  assert.deepEqual([ended.status, ended.stdout], [2, ""]);
+  assert.match(ended.stderr, /^--run-untrusted-code-on-host is not a flag any more\. Pass --run-untrusted-code-unsandboxed: /);
 });

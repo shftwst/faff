@@ -6,16 +6,20 @@ import type { Verdict } from "../../../domain/scoring/check.ts";
 import { Result } from "../../../kernel/result.ts";
 import type { CommandOutput } from "./command.ts";
 import { renderReport } from "./report.ts";
+import { retiredFlagNotice } from "./retired-flag.ts";
 
 export const EXIT_CODES = { passed: 0, failed: 1, usage: 2, unscorable: 3, runFolderUnusable: 4 } as const;
 
 export const SCORE_USAGE =
-  `usage: score {${MODES.join(",")}} <run folder> [--run-untrusted-code-on-host]\nScores the saved records of one finished installed run.\n` +
-  "  --run-untrusted-code-on-host  scoring loads code the run's agent wrote; without a container runtime it is run on this machine only with this flag\n";
+  `usage: score {${MODES.join(",")}} <run folder> [--run-untrusted-code-unsandboxed]\nScores the saved records of one finished installed run.\n` +
+  "  --run-untrusted-code-unsandboxed  scoring loads code the run's agent wrote. It runs in an inner container, or in place when faff container-check --gate\n" +
+  "                  admits this machine. Where neither holds, it runs in place, with no sandbox around it, only with this flag\n";
 
 const exitCodeFor: Readonly<Record<Verdict, number>> = { passed: EXIT_CODES.passed, failed: EXIT_CODES.failed, unscorable: EXIT_CODES.unscorable };
 
 const parseArguments = (args: readonly string[]): Result<ScoreRunRequest, string> => {
+  const retired = retiredFlagNotice(args);
+  if (retired.isSome()) return Result.err(`${SCORE_USAGE}score: ${retired.value}`);
   const [mode = "", runFolder = "", ...extra] = args;
   if (runFolder === "" || extra.length > 0) return Result.err(SCORE_USAGE);
   return parseMode(mode)

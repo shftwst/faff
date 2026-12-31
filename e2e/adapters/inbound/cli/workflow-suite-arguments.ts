@@ -3,17 +3,18 @@
 import path from "node:path";
 import { parseArgs } from "node:util";
 import type { WorkflowSuiteRequest } from "../../../application/ports/inbound/run-suite.ts";
-import { RUN_ON_HOST_FLAG } from "../../../application/ports/outbound/untrusted-code.ts";
+import { RUN_UNSANDBOXED_FLAG } from "../../../application/ports/outbound/untrusted-code.ts";
 import { PROFILES, parseProfile } from "../../../domain/workflow-suite/profile.ts";
 import { DEFAULT_MODEL, DEFAULT_REVISION, DEFAULT_TIMEOUT_SECONDS } from "../../../domain/workflow-suite/suite-options.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import { messageOf } from "../../../kernel/thrown.ts";
+import { retiredFlagNotice } from "./retired-flag.ts";
 
 export const WORKFLOW_SUITE_USAGE =
   `usage: workflow-suite [--profile {${PROFILES.join(",")}}] [--scenario ID]... [--ref REVISION] [--baseline REVISION]\n` +
   "                      [--model MODEL]... [--repeat N] [--timeout SECONDS] [--output NEW_FOLDER] [--catalogue FILE] [--source CHECKOUT] [--list]\n" +
-  `                      [${RUN_ON_HOST_FLAG}]\n` +
+  `                      [${RUN_UNSANDBOXED_FLAG}]\n` +
   "Runs the catalogue's workflow scenarios against committed revisions of this checkout and writes report.json and REPORT.md.\n" +
   "  --profile    quick: the scenarios that need no model (the default); live: the installed runs; release: both\n" +
   "  --scenario   run this scenario in place of a profile; repeat for several\n" +
@@ -26,7 +27,8 @@ export const WORKFLOW_SUITE_USAGE =
   "  --catalogue  the catalogue to run (default test/workflow-suite/scenarios.json)\n" +
   "  --source     the checkout whose revisions are tested (default: the one this program is in)\n" +
   "  --list       print the selected scenarios and start nothing\n" +
-  `  ${RUN_ON_HOST_FLAG}  an installed run tests and scores code its agent wrote; without a container runtime it does so on this machine only with this flag\n` +
+  `  ${RUN_UNSANDBOXED_FLAG}  an installed run tests and scores code its agent wrote, in an inner container or in place when faff container-check --gate\n` +
+  "               admits this machine. Where neither holds, it does so in place, with no sandbox around it, only with this flag\n" +
   "Exit code: 0 every selected scenario passed, 1 a scenario failed, 2 the run was incomplete or could not begin.\n";
 
 /** What the command cannot learn from its arguments. */
@@ -44,7 +46,7 @@ export interface WorkflowSuiteArguments {
 }
 
 /** The flag without its dashes, as the argument parser names it. */
-const HOST_OPTION = "run-untrusted-code-on-host";
+const UNSANDBOXED_OPTION = "run-untrusted-code-unsandboxed";
 
 const OPTIONS = {
   profile: { type: "string", default: "quick" },
@@ -58,15 +60,16 @@ const OPTIONS = {
   catalogue: { type: "string" },
   source: { type: "string" },
   list: { type: "boolean", default: false },
-  [HOST_OPTION]: { type: "boolean", default: false },
+  [UNSANDBOXED_OPTION]: { type: "boolean", default: false },
 } as const;
 
 const wholeNumber = (flag: string, text: string): Result<number, string> =>
   /^\d+$/.test(text) ? Result.ok(Number(text)) : Result.err(`--${flag} takes a whole number, not "${text}"`);
 
 export const parseWorkflowSuiteArguments = (args: readonly string[], settings: WorkflowSuiteSettings): Result<WorkflowSuiteArguments, string> =>
-  Result.attempt(() => parseArgs({ args: [...args], allowPositionals: false, options: OPTIONS }).values)
-    .mapErr(messageOf)
+  retiredFlagNotice(args)
+    .match({ some: (notice): Result<readonly string[], string> => Result.err(notice.trimEnd()), nothing: () => Result.ok(args) })
+    .andThen((given) => Result.attempt(() => parseArgs({ args: [...given], allowPositionals: false, options: OPTIONS }).values).mapErr(messageOf))
     .andThen((values) =>
       Result.struct({
         profile: parseProfile(values.profile).toResult(() => `--profile takes one of ${PROFILES.join(", ")}, not "${values.profile}"`),
@@ -91,7 +94,7 @@ export const parseWorkflowSuiteArguments = (args: readonly string[], settings: W
             output: Maybe.fromNullable(values.output).map((output) => path.resolve(output)),
             environment: settings.environment,
             // The flag alone: nothing in the environment stands in for it.
-            runUntrustedCodeOnHost: values[HOST_OPTION],
+            runUntrustedCodeUnsandboxed: values[UNSANDBOXED_OPTION],
           },
         };
       }),

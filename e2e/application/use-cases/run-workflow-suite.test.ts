@@ -77,7 +77,7 @@ const setUp = (setup: Setup = {}) => {
     options: { profile: "quick", scenarioNames: [], candidate: "HEAD", baseline: Maybe.nothing(), models: ["model-a"], repeat: 1, timeoutSeconds: 60, ...setup.options },
     output: setup.output ?? Maybe.some("/runs/one"),
     environment: new Map([["PATH", "/bin"], ["NODE_TEST_CONTEXT", "child"]]),
-    runUntrustedCodeOnHost: false,
+    runUntrustedCodeUnsandboxed: false,
   };
   return { disk, snapshots, processes, installedRuns, progress, suite, request };
 };
@@ -169,7 +169,7 @@ test("an installed scenario is handed to the installed-run port with its folders
     artefactsFolder: "/runs/one/cases/wave/1/1/candidate/artifacts",
     environment: { PATH: "/bin", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "commit.gpgSign", GIT_CONFIG_VALUE_0: "false", TMPDIR: "/scratch/case" },
     timeoutMs: 7_500_000,
-    runUntrustedCodeOnHost: false,
+    runUntrustedCodeUnsandboxed: false,
   });
   assert.deepEqual(run.report.results.map((result) => [result.model.unwrapOr(""), result.status]), [["model-a", "pass"], ["model-b", "pass"]]);
   assert.equal(run.report.scope, "installed workflows plus deterministic checks");
@@ -177,13 +177,13 @@ test("an installed scenario is handed to the installed-run port with its folders
   assert.equal(disk.text("/runs/one/cases/wave/0/1/candidate/command.log"), "driver output\n");
 });
 
-test("the word for the host reaches the installed-run port from the request alone, whatever the environment holds", async () => {
+test("the operator's word to run code unsandboxed reaches the installed-run port from the request alone, whatever the environment holds", async () => {
   const withVariable = setUp({ options: { profile: "live" } });
   await withVariable.suite.execute({ ...withVariable.request, environment: new Map([...withVariable.request.environment, ["FAFF_E2E_UNTRUSTED_CODE", "host"]]) });
-  assert.deepEqual(withVariable.installedRuns.started.map((started) => [started.runUntrustedCodeOnHost, started.environment["FAFF_E2E_UNTRUSTED_CODE"]]), [[false, "host"]]);
+  assert.deepEqual(withVariable.installedRuns.started.map((started) => [started.runUntrustedCodeUnsandboxed, started.environment["FAFF_E2E_UNTRUSTED_CODE"]]), [[false, "host"]]);
   const withFlag = setUp({ options: { profile: "live" } });
-  await withFlag.suite.execute({ ...withFlag.request, runUntrustedCodeOnHost: true });
-  assert.deepEqual(withFlag.installedRuns.started.map((started) => started.runUntrustedCodeOnHost), [true]);
+  await withFlag.suite.execute({ ...withFlag.request, runUntrustedCodeUnsandboxed: true });
+  assert.deepEqual(withFlag.installedRuns.started.map((started) => started.runUntrustedCodeUnsandboxed), [true]);
 });
 
 test("an installed run that cannot start, does not finish or leaves a malformed receipt is incomplete", async () => {

@@ -15,6 +15,7 @@ import { WAVE_SCENARIO } from "../../../domain/scenario/wave-scenario.ts";
 import { Defect } from "../../../kernel/defect.ts";
 import { Result } from "../../../kernel/result.ts";
 import { ScoreInstalledRun } from "../score-installed-run.ts";
+import { IN_A_TEST_CONTAINER } from "../../../domain/untrusted-code/testing/placements.ts";
 
 const CORPUS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../domain/scoring/testing/corpus");
 const GIT_FACTS = "git-facts.json";
@@ -74,6 +75,7 @@ export const scoreCorpusRun = async (run: CorpusRun): Promise<CorpusScore> => {
     git: new MemoryGitRepository({ refs: new Map([[main, run.git.main]]), commits: new Set(run.git.commits), reachable: new Map([[main, new Set(run.git.onMain)]]) }),
     probe: new ScriptedBehaviourProbe(probeFrom(run.git)),
     digest: new NodeHashes(),
+    untrustedCode: IN_A_TEST_CONTAINER,
   }).execute({ mode: run.mode, runFolder: FOLDER });
   if (scored.isErr()) throw new Defect(`the corpus run could not be scored: ${scored.error.kind}`);
   const { verdict, results } = scored.value.score;

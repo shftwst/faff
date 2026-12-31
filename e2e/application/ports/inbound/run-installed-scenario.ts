@@ -8,6 +8,7 @@ import { type KeptFilesFault, describeKeptFilesFault } from "../../../domain/ins
 import type { Mode } from "../../../domain/scenario/mode.ts";
 import type { ReviewBackends } from "../../../domain/scenario/wave-config.ts";
 import type { Verdict } from "../../../domain/scoring/check.ts";
+import type { UntrustedCodePlacement } from "../../../domain/untrusted-code/placement.ts";
 import { type BuildFixtureError, describeBuildFixtureError, type FakePrograms } from "./build-fixture.ts";
 import { describeScoreRunError, type ScoreRunError } from "./score-run.ts";
 import { describeRecordError, type RecordError } from "../../../domain/failure/run-recorder.ts";
@@ -41,6 +42,8 @@ export interface InstalledRunOutcome {
   /** What stopped the session short, when something did. The run is scored all the same. */
   readonly sessionError: Maybe<string>;
   readonly verdict: Verdict;
+  /** Where the forge and the scorer ran the code the agent wrote, and why there. */
+  readonly untrustedCode: UntrustedCodePlacement;
   /** The kept files a secret was removed from. */
   readonly scrubbed: readonly string[];
   /** Scratch folders outside the run folder that could not be removed: each failure names its folder. */
@@ -49,7 +52,7 @@ export interface InstalledRunOutcome {
 
 export type RunInstalledScenarioError =
   | { readonly kind: "prerequisite-missing"; readonly program: string; readonly neededFor: string; readonly fault: ProgramFault }
-  /** The run's forge and its scorer run code the agent wrote, and there is nowhere it may run. `reason` says why and what to do. */
+  /** The run's forge and its scorer run code the agent wrote, and there is nowhere it may run. `reason` says what was found and what to do. */
   | { readonly kind: "untrusted-code-refused"; readonly reason: string }
   /** The session is given a home of its own, so the sign-in reaches it only through one of these variables, and none is set. */
   | { readonly kind: "sign-in-missing"; readonly variables: readonly string[] }

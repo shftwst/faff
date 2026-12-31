@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { FinishedInstalledRun, InstalledRunError, InstalledRunRequest, InstalledRunStarter } from "../../../application/ports/outbound/installed-run-starter.ts";
 import type { ProcessRunner } from "../../../application/ports/outbound/process.ts";
-import { RUN_ON_HOST_FLAG } from "../../../application/ports/outbound/untrusted-code.ts";
+import { RUN_UNSANDBOXED_FLAG } from "../../../application/ports/outbound/untrusted-code.ts";
 import { commandLog } from "../../../domain/workflow-suite/test-run.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
@@ -24,21 +24,21 @@ export interface InstalledRunCommand {
   readonly workingFolder: string;
   /** Programs that must be on the PATH for the run to be worth starting. */
   readonly needs: readonly string[];
-  /** The argument that gives this driver the operator's word for the host. Nothing for a driver that has no such argument. */
-  readonly hostFlag: Maybe<string>;
+  /** The argument that gives this driver the operator's word to run code unsandboxed. Nothing for a driver that has no such argument. */
+  readonly overrideFlag: Maybe<string>;
 }
 
 /**
  * The driver in the harness snapshot: `node e2e/run.ts installed-run`. It refuses an output folder
  * that is already there, so nothing may make the artefacts folder before it. `jq` is what its fake
- * forge answers `gh --jq` with. It takes the word for the host as a flag and from nowhere else.
+ * forge answers `gh --jq` with. It takes the operator's word to run code unsandboxed as a flag and from nowhere else.
  */
 export const INSTALLED_RUN_DRIVER: InstalledRunCommand = {
   program: "node",
   args: ["{harness}/e2e/run.ts", "installed-run", "{mode}", "--snapshot", "{snapshot}", "--ref", "HEAD", "--model", "{model}", "--output", "{artefacts}"],
   workingFolder: "{harness}",
   needs: ["claude", "jq"],
-  hostFlag: Maybe.some(RUN_ON_HOST_FLAG),
+  overrideFlag: Maybe.some(RUN_UNSANDBOXED_FLAG),
 };
 
 /** The Python driver in the harness snapshot, which the Python suite used. Kept while a harness commit may still hold only this one. */
@@ -47,7 +47,7 @@ export const PYTHON_WAVE_DRIVER: InstalledRunCommand = {
   args: ["{harness}/test/beep-boop-e2e/waves.py", "{mode}", "--snapshot", "{snapshot}", "--ref", "HEAD", "--model", "{model}", "--output", "{artefacts}"],
   workingFolder: "{harness}",
   needs: ["claude"],
-  hostFlag: Maybe.nothing(),
+  overrideFlag: Maybe.nothing(),
 };
 
 const DRIVERS: Readonly<Record<string, InstalledRunCommand>> = { typescript: INSTALLED_RUN_DRIVER, python: PYTHON_WAVE_DRIVER };
@@ -84,7 +84,7 @@ export class CommandInstalledRunStarter implements InstalledRunStarter {
     }
     const ran = await this.#processes.run({
       program: this.#command.program,
-      args: [...this.#command.args.map((arg) => filled(arg, request)), ...(request.runUntrustedCodeOnHost ? Maybe.values([this.#command.hostFlag]) : [])],
+      args: [...this.#command.args.map((arg) => filled(arg, request)), ...(request.runUntrustedCodeUnsandboxed ? Maybe.values([this.#command.overrideFlag]) : [])],
       cwd: Maybe.some(filled(this.#command.workingFolder, request)),
       env: Maybe.some(request.environment),
       stdin: Maybe.nothing(),

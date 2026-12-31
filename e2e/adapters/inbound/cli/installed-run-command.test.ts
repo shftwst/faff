@@ -6,11 +6,12 @@ import type { Verdict } from "../../../domain/scoring/check.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import { INSTALLED_RUN_USAGE, InstalledRunCommand } from "./installed-run-command.ts";
+import { IN_A_TEST_CONTAINER, TEST_PLACEMENT_DOCUMENT } from "../../../domain/untrusted-code/testing/placements.ts";
 
 const GATEWAY = new Map([["LOCAL_BASE_URL", "https://gateway.invalid"], ["LOCAL_API_KEY", "k"], ["LOCAL_MODEL", "env/review-model"], ["LOCAL_JUDGE_MODEL", "env/judge-model"]]);
 const DEFAULTS = { source: "/checkout/faff", runsFolder: "/checkout/faff/e2e/runs", model: "default-model", fakes: { node: "/usr/bin/node", tracker: "/e2e/fake-tracker.ts", forge: "/e2e/fake-gh.ts" } };
 
-const outcomeWith = (verdict: Verdict): InstalledRunOutcome => ({ runFolder: "/runs/one", revision: "abc123", installed: true, terminal: true, returnCode: Maybe.some(0), sessionError: Maybe.nothing(), verdict, scrubbed: ["tracker.json"], leftBehind: [] });
+const outcomeWith = (verdict: Verdict): InstalledRunOutcome => ({ runFolder: "/runs/one", revision: "abc123", installed: true, terminal: true, returnCode: Maybe.some(0), sessionError: Maybe.nothing(), verdict, untrustedCode: IN_A_TEST_CONTAINER, scrubbed: ["tracker.json"], leftBehind: [] });
 
 /** A command whose use case notes each request and answers with `answer`. */
 const commandWith = (answer: Result<InstalledRunOutcome, RunInstalledScenarioError>, environment: ReadonlyMap<string, string> = GATEWAY) => {
@@ -51,7 +52,7 @@ test("every choice can be made on the command line", async () => {
 test("the report is a short account of the run as JSON, and the exit code is the verdict's", async () => {
   const output = await commandWith(Result.ok({ ...outcomeWith("failed"), sessionError: Maybe.some("the session was killed by SIGKILL"), returnCode: Maybe.nothing() })).command.run(["sequential"]);
   assert.equal(output.exitCode, 1);
-  assert.deepEqual(JSON.parse(output.stdout), { run_folder: "/runs/one", revision: "abc123", verdict: "failed", installed: true, terminal: true, returncode: null, session_error: "the session was killed by SIGKILL", secret_scrubbed: ["tracker.json"], left_behind: [] });
+  assert.deepEqual(JSON.parse(output.stdout), { run_folder: "/runs/one", revision: "abc123", verdict: "failed", installed: true, terminal: true, returncode: null, session_error: "the session was killed by SIGKILL", untrusted_code: TEST_PLACEMENT_DOCUMENT, secret_scrubbed: ["tracker.json"], left_behind: [] });
   assert.equal((await commandWith(Result.ok(outcomeWith("unscorable"))).command.run(["sequential"])).exitCode, 3);
 });
 
@@ -69,6 +70,9 @@ test("wrong arguments exit 2 without starting a run: no mode, an unknown mode, a
     assert.deepEqual([output.exitCode, output.stdout, output.stderr.startsWith(INSTALLED_RUN_USAGE), requests.length], [2, "", true, 0], args.join(" "));
   }
   assert.match((await commandWith(Result.ok(outcomeWith("passed"))).command.run(["sequential", "--fast"])).stderr, /unrecognised argument: --fast\n$/);
+  const formerName = commandWith(Result.ok(outcomeWith("passed")));
+  const refused = await formerName.command.run(["sequential", "--run-untrusted-code-on-host"]);
+  assert.deepEqual([refused.exitCode, refused.stdout, refused.stderr, formerName.requests.length], [2, "", `${INSTALLED_RUN_USAGE}installed-run: --run-untrusted-code-on-host is not a flag any more. Pass --run-untrusted-code-unsandboxed: it runs the code with no sandbox around it, where no inner container can be started and the machine is not an admitted cage.\n`, 0]);
 });
 
 test("without the review gateway the run does not start, and each missing setting is named", async () => {

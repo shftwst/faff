@@ -22,6 +22,7 @@ import type { PluginInstallRequest } from "../../ports/outbound/agent-harness.ts
 import type { PluginSnapshot } from "../../ports/outbound/plugin-snapshot.ts";
 import type { Command } from "../../ports/outbound/process.ts";
 import { RunInstalledScenarioUseCase } from "../run-installed-scenario.ts";
+import { IN_A_TEST_CONTAINER } from "../../../domain/untrusted-code/testing/placements.ts";
 
 export const RUN_FOLDER = "/runs/one";
 export const TOKEN = "harness-token-that-must-not-be-kept";
@@ -125,7 +126,7 @@ export const world = (changes: WorldChanges = {}) => {
     scorer: {
       execute: async (request) => {
         asked.scoredFolders.push(request.runFolder);
-        return Result.ok({ mode: request.mode, runFolder: request.runFolder, run: Maybe.nothing(), faff: { version: Maybe.nothing(), revision: Maybe.nothing() }, score: { verdict: verdictOf(scored), results: scored } });
+        return Result.ok({ mode: request.mode, runFolder: request.runFolder, run: Maybe.nothing(), faff: { version: Maybe.nothing(), revision: Maybe.nothing() }, score: { verdict: verdictOf(scored), results: scored }, untrustedCode: IN_A_TEST_CONTAINER });
       },
     },
     snapshots: new ScriptedPluginSnapshots({
@@ -153,6 +154,7 @@ export const world = (changes: WorldChanges = {}) => {
     }),
     clock: new FixedClock(NOON),
     ids: { fresh: () => freshIds.shift() ?? "no id left" },
+    untrustedCode: IN_A_TEST_CONTAINER,
   });
   return { useCase, recorder, asked, json: (path: string) => JSON.parse(recorder.text(path).unwrapOr("null")) };
 };

@@ -21,6 +21,7 @@ import type { TextDigest } from "../ports/outbound/text-digest.ts";
 import { GitFactsGatherer } from "./git-facts-gatherer.ts";
 import { RunLayout } from "./run-layout.ts";
 import { RunRecordsReader } from "./run-records-reader.ts";
+import type { UntrustedCodePlacement } from "../../domain/untrusted-code/placement.ts";
 
 export interface ScoreInstalledRunDependencies {
   readonly scenario: Scenario;
@@ -28,6 +29,8 @@ export interface ScoreInstalledRunDependencies {
   readonly git: GitRepository;
   readonly probe: BehaviourProbe;
   readonly digest: TextDigest;
+  /** Where the probe runs the code the run's agent wrote, as decided before scoring. */
+  readonly untrustedCode: UntrustedCodePlacement;
 }
 
 const requestError = (runFolder: string, error: StoreError): ScoreRunError =>
@@ -39,6 +42,7 @@ export class ScoreInstalledRun implements ScoreRun {
   readonly #records: RunRecordsReader;
   readonly #gitFacts: GitFactsGatherer;
   readonly #digest: TextDigest;
+  readonly #untrustedCode: UntrustedCodePlacement;
 
   constructor(dependencies: ScoreInstalledRunDependencies) {
     this.#scenario = dependencies.scenario;
@@ -46,6 +50,7 @@ export class ScoreInstalledRun implements ScoreRun {
     this.#records = new RunRecordsReader(dependencies.store);
     this.#gitFacts = new GitFactsGatherer(dependencies.git, dependencies.probe);
     this.#digest = dependencies.digest;
+    this.#untrustedCode = dependencies.untrustedCode;
     Object.freeze(this);
   }
 
@@ -60,6 +65,7 @@ export class ScoreInstalledRun implements ScoreRun {
       run: evidence.run.map((run) => run.name).toMaybe(),
       faff: faffBuildOf(evidence),
       score: score(installedRunChecks(this.#scenario, request.mode), evidence),
+      untrustedCode: this.#untrustedCode,
     });
   }
 

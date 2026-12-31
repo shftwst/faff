@@ -9,6 +9,7 @@ import { invocationDocument, startedInvocation, withError } from "../../../domai
 import { stopHookFault } from "../../../domain/scoring/stop-hooks.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { NodeRunRecorder } from "./node-run-recorder.ts";
+import { IN_A_TEST_CONTAINER } from "../../../domain/untrusted-code/testing/placements.ts";
 
 const scratch = mkdtempSync(path.join(tmpdir(), "faff-e2e-recorder-"));
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -54,7 +55,7 @@ test("a record that cannot be written is an error that names it", async () => {
 test("the scorer reads the invocation record the driver writes: a guarded run's counts come back as written and are judged clean", async () => {
   const runFolder = folderNamed("scored");
   await recorder.open(file(runFolder, ""));
-  const started = startedInvocation({ model: "model-a", reviewModel: "review-m", judgeModel: "judge-m", mode: "sequential", runMetrics: true, guardedRun: true, revision: "abc123" });
+  const started = startedInvocation({ model: "model-a", reviewModel: "review-m", judgeModel: "judge-m", mode: "sequential", runMetrics: true, guardedRun: true, revision: "abc123", untrustedCode: IN_A_TEST_CONTAINER });
   const counts = { started: 6, completed: 6, errors: 0, blocks: 1, terminalBlocks: 0 };
   const finished = { ...started, prompts: ["/faff:faff-beep-boop"], installed: true, terminal: true, returnCode: Maybe.some(0), reservedRunId: Maybe.some("run-1"), stopHooks: Maybe.some(counts) };
   await recorder.save(file(runFolder, "invocation.json"), invocationDocument(finished));
@@ -72,7 +73,7 @@ test("the scorer reads the invocation record the driver writes: a guarded run's 
 test("the scorer reads every stage of the record: before the install, after a failed one, and an unguarded run has no guard", async () => {
   const runFolder = folderNamed("stages");
   await recorder.open(file(runFolder, ""));
-  const started = startedInvocation({ model: "model-a", reviewModel: "review-m", judgeModel: "judge-m", mode: "parallel", runMetrics: false, guardedRun: false, revision: "abc123" });
+  const started = startedInvocation({ model: "model-a", reviewModel: "review-m", judgeModel: "judge-m", mode: "parallel", runMetrics: false, guardedRun: false, revision: "abc123", untrustedCode: IN_A_TEST_CONTAINER });
   for (const record of [started, withError(started, "Plugin administration failed at install: no marketplace")]) {
     await recorder.save(file(runFolder, "invocation.json"), invocationDocument(record));
     const read = parseInvocation("invocation.json", readFileSync(path.join(runFolder, "invocation.json"), "utf8"));

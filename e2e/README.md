@@ -74,11 +74,11 @@ Each command prints its usage when its arguments are wrong.
 
 | Command | Example |
 |---|---|
-| `score` | `node e2e/run.ts score sequential <run folder> [--run-untrusted-code-on-host]` |
+| `score` | `node e2e/run.ts score sequential <run folder> [--run-untrusted-code-unsandboxed]` |
 | `fixture` | `node e2e/run.ts fixture sequential <new folder> --faff <faff program> --review-host <url> --review-model <model> --judge-model <model>` |
 | `installed-run` | `node e2e/run.ts installed-run parallel --ref HEAD --output <new folder>` |
 | `analyse` | `node e2e/run.ts analyse <run folder> [<run folder> ...]` |
-| `workflow-suite` | `node e2e/run.ts workflow-suite --profile quick [--run-untrusted-code-on-host]` |
+| `workflow-suite` | `node e2e/run.ts workflow-suite --profile quick [--run-untrusted-code-unsandboxed]` |
 | `decision-models` | `node e2e/run.ts decision-models compare --key <key.json> --a <run file> --b <run file>` |
 | `scenario-trial` | `node e2e/run.ts scenario-trial review-comment single --repo <checkout> --ref <commit> --out <new folder>` |
 | `daily-suite` | `node e2e/run.ts daily-suite ledger --repo <checkout> --ref <commit> --history <ledger.csv> --out <ledger.json>` |
@@ -121,7 +121,7 @@ Builds the fixture an installed run starts from, in a fresh run folder. It seeds
 Runs faff's unattended run once, as installed, and scores what it left:
 
 ```
-node e2e/run.ts installed-run {sequential,parallel} [--snapshot <repository>] [--ref <commit or tag>] [--output <new folder>] [--model <model>] [--review-model <model>] [--judge-model <model>] [--run-metrics] [--guarded-run] [--run-untrusted-code-on-host]
+node e2e/run.ts installed-run {sequential,parallel} [--snapshot <repository>] [--ref <commit or tag>] [--output <new folder>] [--model <model>] [--review-model <model>] [--judge-model <model>] [--run-metrics] [--guarded-run] [--run-untrusted-code-unsandboxed]
 ```
 
 It checks out one commit of faff into a scratch folder, builds the fixture in a fresh run folder, installs the plugin into an isolated home of the agent harness, and starts one session on `/faff:faff-beep-boop` against the two fakes. The review gateway comes from `LOCAL_BASE_URL` and `LOCAL_API_KEY`, and the two models from the flags or from `LOCAL_MODEL` and `LOCAL_JUDGE_MODEL`. The session is signed in only through `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token` prints one): a sign-in kept in the operator's own home does not reach the isolated home, so a run without the variable exits 4 before it builds anything. `jq` must be installed: the fake forge answers `gh --jq` with it.
@@ -148,7 +148,7 @@ Two parts of the harness run code an agent wrote during a run: the scorer loads 
 
 | What is found | Where the code runs |
 |---|---|
-| `--run-untrusted-code-on-host` | on this machine, hardened but not isolated |
+| `--run-untrusted-code-unsandboxed` | on this machine, hardened but not isolated |
 | otherwise, `docker` or `podman` on the PATH, answering, and holding the image | in a container |
 | otherwise | nowhere: `score` and `installed-run` exit 4 with the reason before doing anything, and the fake forge refuses a command that needs a commit tested |
 

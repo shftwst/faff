@@ -3,8 +3,9 @@ import { test } from "node:test";
 import { Maybe } from "../../kernel/maybe.ts";
 import { invocationDocument, startedInvocation, withError } from "./invocation-record.ts";
 import type { KeptFilesFault } from "./secret-scrub.ts";
+import { IN_A_TEST_CONTAINER, TEST_PLACEMENT_DOCUMENT } from "../untrusted-code/testing/placements.ts";
 
-const STARTED = startedInvocation({ model: "model-a", reviewModel: "review-m", judgeModel: "judge-m", mode: "parallel", runMetrics: false, guardedRun: true, revision: "abc123" });
+const STARTED = startedInvocation({ model: "model-a", reviewModel: "review-m", judgeModel: "judge-m", mode: "parallel", runMetrics: false, guardedRun: true, revision: "abc123", untrustedCode: IN_A_TEST_CONTAINER });
 const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value, (_key, each) => (each?.kind === "some" ? each.value : each?.kind === "nothing" ? null : each)));
 
 test("a run that has only started is written with nothing installed, no exit code, and no field that does not apply yet", () => {
@@ -20,6 +21,7 @@ test("a run that has only started is written with nothing installed, no exit cod
     run_metrics: false,
     guarded_run: true,
     revision: "abc123",
+    untrusted_code: TEST_PLACEMENT_DOCUMENT,
   });
 });
 

@@ -5,6 +5,7 @@ import { faffBuildDocument } from "../../../domain/evidence/faff-build.ts";
 import type { Document, DocumentValue } from "../../../domain/json/document.ts";
 import { jsonFile } from "../../../domain/json/json-text.ts";
 import type { CheckResult, Outcome } from "../../../domain/scoring/check.ts";
+import { placementDocument } from "../../../domain/untrusted-code/placement.ts";
 
 const detailOf = (outcome: Outcome): DocumentValue => (outcome.kind === "passed" ? outcome.note : outcome.reason);
 
@@ -18,6 +19,7 @@ export const renderReport = (scored: ScoredRun): string => {
     run_folder: scored.runFolder,
     run: scored.run,
     faff: faffBuildDocument(scored.faff),
+    untrusted_code: placementDocument(scored.untrustedCode),
     gates: results.filter((result) => result.role === "gate").map(reported),
     observations: results.filter((result) => result.role === "observation").map(reported),
     could_not_score: results.filter((result) => result.outcome.kind === "unscorable").map((result) => result.name),

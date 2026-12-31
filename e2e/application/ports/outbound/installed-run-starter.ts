@@ -21,7 +21,7 @@ export interface InstalledRunRequest {
   readonly environment: Readonly<Record<string, string>>;
   readonly timeoutMs: number;
   /** The operator's word, given to the suite, that the run may run code it did not write on this machine. */
-  readonly runUntrustedCodeOnHost: boolean;
+  readonly runUntrustedCodeUnsandboxed: boolean;
 }
 
 export interface FinishedInstalledRun {

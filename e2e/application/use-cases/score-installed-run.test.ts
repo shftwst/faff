@@ -13,6 +13,7 @@ import type { ScoredRun } from "../ports/inbound/score-run.ts";
 import type { GitRepository } from "../ports/outbound/git-repository.ts";
 import { ScoreInstalledRun } from "./score-installed-run.ts";
 import { MAIN, RUN, SEED, headOf, mergeOf, storedRun } from "./testing/stored-run.ts";
+import { IN_A_TEST_CONTAINER } from "../../domain/untrusted-code/testing/placements.ts";
 
 const FOLDER = "/runs/one";
 const BUILT = ["KIT-17", "KIT-18", "KIT-21"];
@@ -44,6 +45,7 @@ const scoreWith = async (setup: Setup = {}, runFolder: string = FOLDER) =>
     git: setup.git ?? new MemoryGitRepository(REPOSITORY),
     probe: new ScriptedBehaviourProbe(setup.probe ?? EVERYTHING_LANDED),
     digest: new NodeHashes(),
+    untrustedCode: IN_A_TEST_CONTAINER,
   }).execute({ mode: "sequential", runFolder });
 
 const scored = async (setup: Setup = {}): Promise<ScoredRun> => {

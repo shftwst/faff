@@ -9,7 +9,7 @@ export type UntrustedRunError =
   | { readonly kind: "process-failed"; readonly cause: ProcessError }
   /** The sandbox itself did not start or did not hold, so nothing is known about the code. */
   | { readonly kind: "sandbox-failed"; readonly sandbox: string; readonly detail: string }
-  /** No isolation is available and the operator has not agreed to run the code on this machine. */
+  /** No inner container can be started, the machine is not an admitted cage, and the operator has not agreed to run the code unsandboxed. */
   | { readonly kind: "refused"; readonly reason: string };
 
 export const describeUntrustedRunError = (error: UntrustedRunError): string => {

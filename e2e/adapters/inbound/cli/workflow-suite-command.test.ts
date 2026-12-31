@@ -36,19 +36,21 @@ test("with no arguments the request is the quick profile on HEAD with the shippe
       options: { profile: "quick", scenarioNames: [], candidate: "HEAD", baseline: Maybe.nothing(), models: ["claude-opus-5-5"], repeat: 1, timeoutSeconds: 7500 },
       output: Maybe.nothing(),
       environment: SETTINGS.environment,
-      runUntrustedCodeOnHost: false,
+      runUntrustedCodeUnsandboxed: false,
     },
   });
 });
 
-test("only the flag gives the word for the host: the variable the driver sets for the fake forge gives the suite nothing", () => {
+test("only the flag gives the operator's word: the variable the driver sets for the fake forge gives the suite nothing", () => {
   const withVariable: WorkflowSuiteSettings = { ...SETTINGS, environment: new Map([...SETTINGS.environment, ["FAFF_E2E_UNTRUSTED_CODE", "host"]]) };
-  const asked = (args: readonly string[], settings: WorkflowSuiteSettings): boolean => parseWorkflowSuiteArguments(args, settings).unwrapOr((error) => assert.fail(error)).request.runUntrustedCodeOnHost;
+  const asked = (args: readonly string[], settings: WorkflowSuiteSettings): boolean => parseWorkflowSuiteArguments(args, settings).unwrapOr((error) => assert.fail(error)).request.runUntrustedCodeUnsandboxed;
   assert.equal(asked([], withVariable), false);
   assert.equal(asked(["--profile", "live"], withVariable), false);
-  assert.equal(asked(["--run-untrusted-code-on-host"], SETTINGS), true);
-  assert.equal(asked(["--profile", "live", "--run-untrusted-code-on-host"], withVariable), true);
-  assert.match(WORKFLOW_SUITE_USAGE, /\[--run-untrusted-code-on-host\]/);
+  assert.equal(asked(["--run-untrusted-code-unsandboxed"], SETTINGS), true);
+  assert.equal(asked(["--profile", "live", "--run-untrusted-code-unsandboxed"], withVariable), true);
+  assert.match(WORKFLOW_SUITE_USAGE, /\[--run-untrusted-code-unsandboxed\]/);
+  const formerName = parseWorkflowSuiteArguments(["--profile", "live", "--run-untrusted-code-on-host"], SETTINGS);
+  assert.match(formerName.match({ ok: () => "parsed", err: (error) => error }), /^--run-untrusted-code-on-host is not a flag any more\. Pass --run-untrusted-code-unsandboxed: /);
 });
 
 test("every option reaches the request", () => {

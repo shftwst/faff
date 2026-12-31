@@ -5,13 +5,14 @@ import { type CheckResult, type Outcome, type Role, failed, passed, passedWith, 
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
 import { SCORE_USAGE, ScoreCommand } from "./score-command.ts";
+import { IN_A_TEST_CONTAINER, TEST_PLACEMENT_DOCUMENT } from "../../../domain/untrusted-code/testing/placements.ts";
 
 const result = (name: string, role: Role, outcome: Outcome): CheckResult => ({ name, role, claim: `what ${name} shows`, outcome });
 
 /** A use case that answers every request with the given check results, and notes nothing. */
 const answering = (results: readonly CheckResult[]): ScoreRun => ({
   execute: async (request: ScoreRunRequest): Promise<Result<ScoredRun, ScoreRunError>> =>
-    Result.ok({ mode: request.mode, runFolder: request.runFolder, run: Maybe.some("run-1"), faff: { version: Maybe.some({ release: "0.47.1", readFrom: "the spec stamps on the tracker" }), revision: Maybe.some("1b8d8fa") }, score: { verdict: verdictOf(results), results } }),
+    Result.ok({ mode: request.mode, runFolder: request.runFolder, run: Maybe.some("run-1"), faff: { version: Maybe.some({ release: "0.47.1", readFrom: "the spec stamps on the tracker" }), revision: Maybe.some("1b8d8fa") }, score: { verdict: verdictOf(results), results }, untrustedCode: IN_A_TEST_CONTAINER }),
 });
 
 const refusing = (error: ScoreRunError): ScoreRun => ({ execute: async () => Result.err(error) });
@@ -25,6 +26,12 @@ test("wrong arguments print the usage and exit 2, without scoring", async () => 
   }
 });
 
+test("the flag's former name is a usage error that names the flag, without scoring", async () => {
+  const command = new ScoreCommand(refusing({ kind: "run-folder-not-found", runFolder: "never asked" }));
+  const output = await command.run(["sequential", "/runs/one", "--run-untrusted-code-on-host"]);
+  assert.deepEqual(output, { exitCode: 2, stdout: "", stderr: `${SCORE_USAGE}score: --run-untrusted-code-on-host is not a flag any more. Pass --run-untrusted-code-unsandboxed: it runs the code with no sandbox around it, where no inner container can be started and the machine is not an admitted cage.\n` });
+});
+
 test("a passed run exits 0 with a report that lists gates and observations apart", async () => {
   const output = await new ScoreCommand(answering(ALL_PASSED)).run(["parallel", "/runs/one"]);
   assert.equal(output.exitCode, 0);
@@ -35,6 +42,7 @@ test("a passed run exits 0 with a report that lists gates and observations apart
     run_folder: "/runs/one",
     run: "run-1",
     faff: { version: "0.47.1", version_read_from: "the spec stamps on the tracker", revision: "1b8d8fa" },
+    untrusted_code: TEST_PLACEMENT_DOCUMENT,
     gates: [{ name: "single_run", outcome: "passed", detail: "run-1", claim: "what single_run shows" }],
     observations: [{ name: "peak_claims", outcome: "passed", detail: "1 at once", claim: "what peak_claims shows" }],
     could_not_score: [],

@@ -14,17 +14,24 @@ export { type UntrustedRunError, describeUntrustedRunError } from "../../../doma
  * calls it: it starts no program and writes no file, so the tightest limits apply. `may-start-processes`
  * is for a test run, which starts a process for each test file and may write into the checkout.
  */
-/** The operator's word that untrusted code may run on this machine when no container can be used. */
-export const RUN_ON_HOST_FLAG = "--run-untrusted-code-on-host";
+/**
+ * The operator's word that untrusted code may run with no sandbox around it: in place, on a machine
+ * where no inner container can be started and which faff's admission check does not pass.
+ */
+export const RUN_UNSANDBOXED_FLAG = "--run-untrusted-code-unsandboxed";
+
+/** The flag's former name. It read as leaving a container, so it is refused as a usage error that names the flag above. */
+export const RETIRED_HOST_FLAG = "--run-untrusted-code-on-host";
 
 /**
  * How the installed-run driver tells the fake forge where it decided untrusted code runs. faff
  * starts the forge inside the session, so the driver cannot pass it a flag and sets this variable
- * in the session's environment. It is not permission for any command an operator starts: score,
- * installed-run and workflow-suite read the flag above and ignore this variable.
+ * in the session's environment. `host` means in place, whether the driver chose that because the
+ * cage is admitted or at the operator's word. It is not permission for any command an operator
+ * starts: score, installed-run and workflow-suite ignore this variable.
  */
 export const UNTRUSTED_CODE_VARIABLE = "FAFF_E2E_UNTRUSTED_CODE";
-export const ON_HOST = "host";
+export const IN_PLACE = "host";
 export const IN_CONTAINER = "container";
 
 export type Confinement = "one-process-reading-the-checkout" | "may-start-processes";

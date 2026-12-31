@@ -271,8 +271,8 @@ const installed = (inputs: PlanInputs, mode: "sequential" | "parallel"): readonl
             ...PLAIN,
             timeoutSeconds: 9000,
             workdir: paths.suite,
-            // The step's container is the isolation, and it holds no container runtime of its own, so the run's own code runs in it.
-            argv: [...suiteProgram(paths), "installed-run", mode, "--snapshot", paths.repo, "--ref", commit, "--model", settings.installedModel, "--review-model", review, "--judge-model", judge, "--output", output, "--run-untrusted-code-on-host"],
+            // The step's container holds no container runtime and reaches no engine socket, so faff's admission check passes it and the run's own code runs in it with no flag.
+            argv: [...suiteProgram(paths), "installed-run", mode, "--snapshot", paths.repo, "--ref", commit, "--model", settings.installedModel, "--review-model", review, "--judge-model", judge, "--output", output],
             exitRule: "installed",
             advisory: advisory(inputs, name),
             paid: true,

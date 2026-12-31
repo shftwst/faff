@@ -16,19 +16,22 @@ import { jsonFile } from "../../../domain/json/json-text.ts";
 import type { CommandOutput } from "./command.ts";
 import { EXIT_CODES } from "./score-command.ts";
 import { describePluginSnapshotError } from "../../../domain/failure/plugin-snapshot.ts";
+import { placementDocument } from "../../../domain/untrusted-code/placement.ts";
+import { retiredFlagNotice } from "./retired-flag.ts";
 
 const FLAGS_WITH_A_VALUE = ["--snapshot", "--ref", "--output", "--model", "--review-model", "--judge-model"];
 const SWITCHES = ["--run-metrics", "--guarded-run"];
 
 export const INSTALLED_RUN_USAGE =
   `usage: installed-run {${MODES.join(",")}} [--snapshot <repository>] [--ref <commit or tag>] [--output <new folder>] [--model <model>]\n` +
-  "                     [--review-model <model>] [--judge-model <model>] [--run-metrics] [--guarded-run] [--run-untrusted-code-on-host]\n" +
+  "                     [--review-model <model>] [--judge-model <model>] [--run-metrics] [--guarded-run] [--run-untrusted-code-unsandboxed]\n" +
   "Runs faff's unattended run once, as installed, in a fresh run folder, then scores the folder.\n" +
   "  --review-model  the model the default reviewers use on the gateway at LOCAL_BASE_URL (default: $LOCAL_MODEL)\n" +
   "  --judge-model   a different model on the same gateway for the spec and build judges (default: $LOCAL_JUDGE_MODEL)\n" +
   "  --run-metrics   let the harness keep transcripts in its temporary home, so faff can collect run metrics\n" +
   "  --guarded-run   reserve the run's folder name and require evidence from the three installed Stop checks\n" +
-  "  --run-untrusted-code-on-host  the run's forge and scorer run code the agent wrote; without a container runtime it is run on this machine only with this flag\n";
+  "  --run-untrusted-code-unsandboxed  the run's forge and scorer run code the agent wrote. It runs in an inner container, or in place when faff container-check --gate\n" +
+  "                  admits this machine. Where neither holds, it runs in place, with no sandbox around it, only with this flag\n";
 
 /** As `score` exits for the verdict, with two more: the run could not be made at all, and its folder is not safe to keep. */
 export const INSTALLED_RUN_EXIT_CODES = { ...EXIT_CODES, notRun: 4, unsafeToKeep: 5 } as const;
@@ -69,6 +72,7 @@ const report = (outcome: InstalledRunOutcome): string =>
     terminal: outcome.terminal,
     returncode: outcome.returnCode,
     session_error: outcome.sessionError,
+    untrusted_code: placementDocument(outcome.untrustedCode),
     secret_scrubbed: outcome.scrubbed,
     left_behind: outcome.leftBehind.map(describePluginSnapshotError),
   });
@@ -103,9 +107,10 @@ export class InstalledRunCommand {
     const [modeText = "", ...flags] = args;
     const { environment, clock } = this.#surroundings;
     const mode = parseMode(modeText).toResult(() => INSTALLED_RUN_USAGE);
+    const retired = retiredFlagNotice(flags).match({ some: (notice) => Result.err(`${INSTALLED_RUN_USAGE}installed-run: ${notice}`), nothing: () => Result.ok(flags) });
     const stray = strayArgument(flags).match({ some: (argument) => Result.err(`${INSTALLED_RUN_USAGE}installed-run: unrecognised argument: ${argument}\n`), nothing: () => Result.ok(flags) });
     const review = reviewSettings({ reviewModel: flagValue(flags, "--review-model"), judgeModel: flagValue(flags, "--judge-model") }, environment).mapErr((error) => `${describeReviewSettingsError(error)}\n`);
-    return Result.struct({ mode, stray, review }).map((read) => ({
+    return Result.struct({ mode, retired, stray, review }).map((read) => ({
       mode: read.mode,
       source: path.resolve(flagValue(flags, "--snapshot").unwrapOr(this.#defaults.source)),
       ref: flagValue(flags, "--ref").unwrapOr("HEAD"),

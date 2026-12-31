@@ -24,6 +24,7 @@ import { type SecretSweep, describeSweepError } from "../ports/outbound/secret-s
 import { InstalledSession } from "./installed-session.ts";
 import { RunLayout } from "./run-layout.ts";
 import type { ProgramFault } from "../../domain/failure/process.ts";
+import type { UntrustedCodePlacement } from "../../domain/untrusted-code/placement.ts";
 
 export interface RunInstalledScenarioDependencies {
   readonly scenario: Scenario;
@@ -37,6 +38,8 @@ export interface RunInstalledScenarioDependencies {
   readonly processes: ProcessRunner;
   readonly clock: Clock;
   readonly ids: IdSource;
+  /** Where the forge and the scorer run the code the agent writes, as decided before the run. */
+  readonly untrustedCode: UntrustedCodePlacement;
 }
 
 /** The fake forge answers `gh --jq` with the jq on this machine, and faff asks for it throughout a run. */
@@ -55,6 +58,7 @@ export class RunInstalledScenarioUseCase implements RunInstalledScenario {
   readonly #sweep: SecretSweep;
   readonly #processes: ProcessRunner;
   readonly #session: InstalledSession;
+  readonly #untrustedCode: UntrustedCodePlacement;
 
   constructor(dependencies: RunInstalledScenarioDependencies) {
     this.#harness = dependencies.harness;
@@ -65,6 +69,7 @@ export class RunInstalledScenarioUseCase implements RunInstalledScenario {
     this.#sweep = dependencies.sweep;
     this.#processes = dependencies.processes;
     this.#session = new InstalledSession(dependencies);
+    this.#untrustedCode = dependencies.untrustedCode;
     Object.freeze(this);
   }
 
@@ -110,6 +115,7 @@ export class RunInstalledScenarioUseCase implements RunInstalledScenario {
       runMetrics: request.keepTranscripts,
       guardedRun: request.guarded,
       revision: snapshot.revision,
+      untrustedCode: this.#untrustedCode,
     });
     const noted = await this.#save(layout, layout.invocation(), invocationDocument(started));
     if (noted.isErr()) return Result.err(noted.error);
@@ -148,6 +154,7 @@ export class RunInstalledScenarioUseCase implements RunInstalledScenario {
       returnCode: ended.returnCode,
       sessionError: ended.error,
       verdict: run.score.verdict,
+      untrustedCode: this.#untrustedCode,
       scrubbed: scrub.changed,
       leftBehind: [],
     }));

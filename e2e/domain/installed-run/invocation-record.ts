@@ -7,6 +7,7 @@ import type { StopHookCounts } from "../evidence/invocation.ts";
 import type { Mode } from "../scenario/mode.ts";
 import type { Document } from "../json/document.ts";
 import { type KeptFilesFault, describeKeptFilesFault } from "./secret-scrub.ts";
+import { type UntrustedCodePlacement, placementDocument } from "../untrusted-code/placement.ts";
 
 /** What the sweep of the kept files did. */
 export interface ScrubRecord {
@@ -30,6 +31,8 @@ export interface InvocationRecord {
   readonly guardedRun: boolean;
   /** The commit of faff under test. */
   readonly revision: string;
+  /** Where the forge and the scorer run the code the agent writes. */
+  readonly untrustedCode: UntrustedCodePlacement;
   readonly reservedRunId: Maybe<string>;
   readonly stopHooks: Maybe<StopHookCounts>;
   /** What stopped the run short, when something did. */
@@ -45,6 +48,7 @@ export interface InvocationStart {
   readonly runMetrics: boolean;
   readonly guardedRun: boolean;
   readonly revision: string;
+  readonly untrustedCode: UntrustedCodePlacement;
 }
 
 export const startedInvocation = (start: InvocationStart): InvocationRecord => ({
@@ -94,6 +98,7 @@ export const invocationDocument = (record: InvocationRecord): Document => ({
   run_metrics: record.runMetrics,
   guarded_run: record.guardedRun,
   revision: record.revision,
+  untrusted_code: placementDocument(record.untrustedCode),
   ...optional(record.reservedRunId, (id) => ({ reserved_run_id: id })),
   ...optional(record.stopHooks, (counts) => ({ stop_hooks: stopHooksDocument(counts) })),
   ...optional(record.error, (error) => ({ error })),

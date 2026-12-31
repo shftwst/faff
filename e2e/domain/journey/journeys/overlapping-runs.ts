@@ -35,7 +35,8 @@ const unfiled = (fork: string, fault: string, step: string): KnownFault => ({ ti
 
 const SCHEDULED = "run-20261220-010000-l3-cron";
 const NEXT_SCHEDULED = "run-20261225-030000-l3-cron";
-const LONG_AGO = "2026-12-20T01:00:00.000Z";
+/** Old on any clock a journey will run under, so the runs that "died" are stale whenever the journeys run. */
+const LONG_AGO = "2020-12-20T01:00:00.000Z";
 const FAR_AHEAD = "2099-01-01T00:00:00.000Z";
 
 const folderOf = (run: string): string => `{runs}/${run}`;
@@ -47,9 +48,9 @@ const mintScheduled = (run: string): RunStep =>
 
 /** The run stops ticking: its last heartbeat is days old, as after a crash or a kill. Its owner still says running. */
 const dies = (run: string): readonly Step[] => [
-  setJson(`${run} last ticked on 20 December`, ledgerOf(run), "owner.last_heartbeat", LONG_AGO),
+  setJson(`${run} last ticked on 20 December 2020`, ledgerOf(run), "owner.last_heartbeat", LONG_AGO),
   removeFile(`${run} has no heartbeat file`, `${folderOf(run)}/heartbeat`),
-  setModifiedTime(`${run}'s folder was last changed on 20 December`, folderOf(run), LONG_AGO),
+  setModifiedTime(`${run}'s folder was last changed on 20 December 2020`, folderOf(run), LONG_AGO),
 ];
 
 const FINISHED_GRAFT = "run-20261225-040000-graft-KIT-3";
@@ -183,7 +184,9 @@ const liveRunHiddenFromInteractiveMint: Journey = waitingOn(
 
 const OWNED = "run-20261225-060000-l3-cron";
 const FOREIGN = "run-20261225-061500-graft-KIT-7";
-const FOREIGN_HEARTBEAT = "2026-12-25T06:15:00.000Z";
+/** When the declined issue was looked at: a time in the past on any clock. */
+const OBSERVED = "2020-12-25T06:20:00Z";
+const FOREIGN_HEARTBEAT = "2020-12-25T06:15:00.000Z";
 
 /** The environment the scheduler templates start the session with: the run folder variable empty, and the reserved run id as the session id. */
 const RESERVATION = { FAFF_RUN_DIR: "", FAFF_SESSION_ID: OWNED, FAFF_SELF_DRAIN_ID: OWNED } as const;
@@ -230,7 +233,7 @@ const declineFiledInForeignRun: Journey = waitingOn(
     steps: [
       ...ownedRunBesideNewerForeignRun,
       withEnv(
-        faff("the session records a decline without naming its run", ["run-ledger", "record-declined", "--issue", "KIT-4", "--reason", "claimed-by-peer", "--observed-at", "2026-12-25T06:20:00Z", "--json"], [
+        faff("the session records a decline without naming its run", ["run-ledger", "record-declined", "--issue", "KIT-4", "--reason", "claimed-by-peer", "--observed-at", OBSERVED, "--json"], [
           fileJson("the operator's ledger holds no decline", ledgerOf(FOREIGN), "declined", ABSENT),
         ]),
         RESERVATION,
@@ -247,11 +250,11 @@ const declineWithRunFolder: Journey = journey({
   steps: [
     ...ownedRunBesideNewerForeignRun,
     withEnv(
-      faff("the session records a decline in its own run", ["run-ledger", "record-declined", "--run-dir", folderOf(OWNED), "--issue", "KIT-4", "--reason", "claimed-by-peer", "--observed-at", "2026-12-25T06:20:00Z", "--json"], [
+      faff("the session records a decline in its own run", ["run-ledger", "record-declined", "--run-dir", folderOf(OWNED), "--issue", "KIT-4", "--reason", "claimed-by-peer", "--observed-at", OBSERVED, "--json"], [
         exits("the decline is recorded", 0),
         prints("the answer names the session's own run", "run_id", equals(OWNED)),
         fileJson("the session's ledger holds the decline with its reason", ledgerOf(OWNED), "declined.KIT-4.reason", equals("claimed-by-peer")),
-        fileJson("the decline keeps the time the issue was observed", ledgerOf(OWNED), "declined.KIT-4.at", equals("2026-12-25T06:20:00.000Z")),
+        fileJson("the decline keeps the time the issue was observed", ledgerOf(OWNED), "declined.KIT-4.at", equals("2020-12-25T06:20:00.000Z")),
         fileJson("the operator's ledger holds no decline", ledgerOf(FOREIGN), "declined", ABSENT),
       ]),
       RESERVATION,

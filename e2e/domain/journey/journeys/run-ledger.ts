@@ -79,7 +79,7 @@ const otherSchemaVersion: Journey = journey({
       fileJson("the ledger holds no outcome", LEDGER, "outcomes.KIT-19", ABSENT),
       fileJson("the ledger keeps its version", LEDGER, "schema_version", equals(2)),
     ]),
-    faff("a decline is recorded", ["run-ledger", "record-declined", "--run-dir", RUN_FOLDER, "--issue", "KIT-21", "--reason", "claimed-by-peer", "--observed-at", "2026-12-26T01:10:00Z"], [
+    faff("a decline is recorded", ["run-ledger", "record-declined", "--run-dir", RUN_FOLDER, "--issue", "KIT-21", "--reason", "claimed-by-peer", "--observed-at", "2020-12-26T01:10:00Z"], [
       exits("the write is refused", 1, 3),
       stderr("the refusal says nothing was written", contains("nothing written")),
       fileJson("the ledger holds no decline", LEDGER, "declined", ABSENT),

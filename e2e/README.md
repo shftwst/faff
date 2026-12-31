@@ -2,10 +2,11 @@
 
 TypeScript harnesses that run faff as an operator would and score what it did. Node 22.18 or later runs the `.ts` files directly; there is no build step and no dependency.
 
-There are five harnesses and two fakes:
+There are six harnesses and two fakes:
 
 | Part | What it does |
 |---|---|
+| Scripted journeys | drive the real `faff` command line step by step against a seeded repository and the two fakes, with no model, and say after each step what faff must have done |
 | Installed run | runs faff's unattended run once, as installed, against a seeded repository, then scores what it left |
 | Workflow suite | says which workflow contracts in `test/workflow-suite/scenarios.json` hold for a committed revision |
 | Decision-model study | compares two models on review findings, blinded and paired |
@@ -21,8 +22,8 @@ The code is laid out to [ADR 0144](../records/adr/0144-typescript-is-written-as-
 |---|---|
 | `kernel/` | `Result`, `Maybe`, `Defect`, and `messageOf` for what an API threw |
 | `domain/` | types and pure rules; the table below lists its folders |
-| `application/ports/inbound/` | what the application offers, one interface for each use case: score a run, build a fixture, run an installed scenario, analyse a run, run the suite, call the tracker, answer a `gh` command, and the study's prepare, run, compare and history check |
-| `application/ports/outbound/` | what the application needs: processes, run folders, state files, the daily suite's files, the gauges file, git, an agent harness, decision models, the label gateway, a clock, ids, digests |
+| `application/ports/inbound/` | what the application offers, one interface for each use case: score a run, build a fixture, run an installed scenario, analyse a run, run the suite, run the journeys, call the tracker, answer a `gh` command, and the study's prepare, run, compare and history check |
+| `application/ports/outbound/` | what the application needs: processes, run folders, state files, the daily suite's files, the gauges file, git, an agent harness, decision models, the label gateway, a journey's folder and its faults, a clock, ids, digests |
 | `application/use-cases/` | one class for each thing offered: it gathers through the ports, then asks the pure rules |
 | `adapters/inbound/` | `cli/` holds the commands of `run.ts` and the chat adapter, `mcp/` the tracker and the scenario lab as MCP servers, `gh/` the forge as the `gh` command line |
 | `adapters/outbound/` | `node/` holds the ports on this machine (disk, git, processes, clock), `claude-code/` the one agent harness, `decision-models/` the study's model providers and files, `daily-suite/` the label gateway, `memory/` the in-memory ports tests use |
@@ -40,6 +41,7 @@ A `testing/` folder inside a layer holds helpers that only tests use.
 | `session/` | what an agent's session reported: the entries of its stream, the response timeline, and the usage and request figures |
 | `installed-run/` | the installed run's own rules: the launch plan, the session's environment, the guarded run, the records the driver writes, and the rules for sweeping secrets |
 | `workflow-suite/` | the catalogue and its parser, profiles, the plan of cases, reading a test run, judging an installed run from its records, and the report |
+| `journey/` | a journey as data, the short ways to write one (`build.ts`), filling its placeholders, judging an expectation against what a step left, the verdict rules, and the journeys themselves under `journeys/` |
 | `decision-models/` | cases, blinded packets and the answer key, the seeded order, what a model is sent and how its answer is read, the run file, the comparison, an arm's identity, and the history check |
 | `daily-suite/` | the scheduled suite's rules: the settings, the plan of steps and what comes next, a step's status, the summary, the record store's rows, the baseline and its comparison, the findings, the labels, the size ledger, token use, pull request triage, the gauges, the weekly roll-up and which files the off-host copy takes |
 | `paired-trial/` | what every scenario shares: the trials a run makes in each mode, a session's stream, the trial record, the counts and the verdict, and how a session is started and signed in |
@@ -79,6 +81,7 @@ Each command prints its usage when its arguments are wrong.
 | `installed-run` | `node e2e/run.ts installed-run parallel --ref HEAD --output <new folder>` |
 | `analyse` | `node e2e/run.ts analyse <run folder> [<run folder> ...]` |
 | `workflow-suite` | `node e2e/run.ts workflow-suite --profile quick [--run-untrusted-code-unsandboxed]` |
+| `journeys` | `node e2e/run.ts journeys [--only <name>] [--json]` |
 | `decision-models` | `node e2e/run.ts decision-models compare --key <key.json> --a <run file> --b <run file>` |
 | `scenario-trial` | `node e2e/run.ts scenario-trial review-comment single --repo <checkout> --ref <commit> --out <new folder>` |
 | `daily-suite` | `node e2e/run.ts daily-suite ledger --repo <checkout> --ref <commit> --history <ledger.csv> --out <ledger.json>` |
@@ -199,6 +202,91 @@ An installed scenario starts the `installed-run` command above from the harness 
 
 The driver is a setting. `FAFF_E2E_INSTALLED_DRIVER=python` starts the Python driver in the harness snapshot (`test/beep-boop-e2e/waves.py`), for a harness commit that holds only that one.
 
+### journeys
+
+```
+node e2e/run.ts journeys [--only NAME]... [--list] [--json] [--plugin FOLDER] [--jobs N] [--keep]
+```
+
+A scripted journey is a short story about faff told as data: a seeded world, a list of steps, and after each step what must hold. It starts no model and makes no request to an outside service, so it costs nothing and gives the same answer every time. `bash e2e/journeys.sh` runs the whole set against this checkout's plugin, as CI does on any change under `plugin/` or `e2e/`.
+
+A step is one of three things:
+
+| Step | What it is | When it fails |
+|---|---|---|
+| a program | `faff`, `git`, `gh` (the fake forge) or `node`, with its arguments, extra environment and standard input | an expectation that is not met breaks the journey |
+| a write to the world | a file written, removed or aged, one field of a JSON record changed, a git command that arranges the repository, a call to the fake tracker | the journey could not be set up: it is not run |
+| a look | expectations about files, with nothing run | an expectation that is not met breaks the journey |
+
+An expectation is a claim about faff in words, and one check: the exit code, a text on standard output or standard error, a field of the JSON on standard output, or a file (absent, present, its text, a field of its JSON, or how many of its JSON lines hold given values). The tracker's and the forge's states are files in the journey's folder (`tracker.json`, `forge.json`), so the same checks read them, the forge's call log included.
+
+Each journey runs in a folder of its own under the system's temporary folder, which is removed afterwards unless `--keep` is given. Its programs get an environment built from nothing: the journey's own `HOME`, no setting of the operator's git, and no `FAFF_` or `CLAUDE_` variable of the session the journeys were started from. A journey starts from one of two fixtures:
+
+| Fixture | Holds |
+|---|---|
+| `empty-repository` | a git repository with one empty commit and no remote |
+| `timer-kit` | the fixture an installed run starts from: the Timer Kit repository with its origin, the tracker's tickets and an empty forge |
+
+The fake forge tests a commit by running the commit's own tests. In a journey every commit is made by the journey's steps from text in this repository, so the runner tells the forge to run those tests on this machine (`FAFF_E2E_UNTRUSTED_CODE=host`), with the hardening described under "Code the harness did not write".
+
+#### What a run says
+
+| Status | Meaning | Does the set fail? |
+|---|---|---|
+| `held` | every expectation of every step was met | no |
+| `broken` | faff did the wrong thing: the report names the step, the claim and what was seen | yes, exit code 1 |
+| `not-run` | the journey could not be set up, or a fault it injects was never reached. This says nothing about faff | exit code 3, when nothing is broken |
+| `known-broken` | the journey is marked as waiting on a ticket, and broke at the step the mark names | no |
+| `now-holds` | the journey is marked as waiting on a ticket, and held | yes, exit code 1 |
+
+Exit code 2 is for wrong arguments or a name that is not a journey.
+
+#### A journey that waits on a known fault
+
+A journey always states the correct behaviour. When faff does not behave that way yet, the journey carries a mark: the ticket, the fault in one sentence, and the step at which it is expected to break.
+
+```ts
+export const alreadyMerged: Journey = waitingOn(
+  { ticket: "FAFF-1493", fault: "the already-merged shortcut writes a merge record without ...", step: "the gate is asked again after the branch is already on the base" },
+  { name: "...", proves: "...", forks: [], fixture: "empty-repository", steps: [...] },
+);
+```
+
+The mark is kept honest in both directions:
+
+- While the journey breaks at the marked step it is `known-broken` and the set passes.
+- A break at any other step is `broken`: the mark covers one fault and no other.
+- On the day faff is fixed the journey holds, and the set fails with "this journey is marked as waiting on FAFF-1493 and now holds: remove the mark". Change `waitingOn(...)` to `journey(...)` in the same pull request as the fix.
+
+A fault that has no ticket yet is marked `an unfiled fault (catalogue fork <id>)` or `an unfiled fault (found while writing this journey)`. Replace that with the ticket once one is filed.
+
+#### Faults a step can carry
+
+| Fault | How it is made | What is real about it |
+|---|---|---|
+| stop at a write | Node loads `adapters/outbound/node/stop-at-write.ts` into the step's program before faff's own code. On the numbered write to a path that ends with the given text it kills the process with SIGKILL, before the write or after it | the kill is real: nothing is flushed, no exit handler runs and locks are left behind. A write is one of Node's synchronous file calls (write, append, rename, copy, link, or the close of a file opened for writing); writes through promises, streams or another program such as git are not seen |
+| the forge refuses | a `gh` is put ahead of the fake forge on the step's PATH. It refuses the calls whose first words are given, with the message given and exit code 1, and hands every other call on | faff sees a real failed `gh` call. The fake forge does not log the refused call |
+| a file that cannot be read | a world step puts a folder where the file was, or takes the file's permissions away | the read really fails. Taking permissions away is refused where it would not stop the read, as for root |
+| a record that is wrong | a world step writes the file, or sets one field of its JSON | the change is made between two steps, never while faff runs |
+| the launch environment | a step's own variables, such as an empty `FAFF_RUN_DIR` beside the scheduler's reservation | the program is started with exactly that environment |
+
+A step with a fault is judged only if the fault was reached. If the program ran to its end without coming to the fault, the journey is `not-run`.
+
+Not offered: a fault at a point in time (faff's clock is the system's, so a journey ages a record by writing an old time into it), a fault inside a model's session, and a tracker that refuses a call an agent makes (no agent runs; the journey makes the tracker calls itself).
+
+#### Adding a journey
+
+1. Find the decision in faff's source and read it. The catalogue of decision points is a list of leads, not of facts.
+2. Write the journey in a file under `domain/journey/journeys/` with the helpers of `domain/journey/build.ts`, and add it to its file's export. `catalogue.ts` lists the files.
+3. Give every expectation a claim that reads as a sentence about faff. Prefer what faff left behind (a ledger field, an event, the forge's state) to what it printed.
+4. Run it: `node e2e/run.ts journeys --only <name> --keep` leaves the folder to look at.
+5. Show that it can fail. Copy the plugin (`git archive HEAD plugin | tar -x -C <scratch>`), break the decision the journey is about, and run `node e2e/run.ts journeys --only <name> --plugin <scratch>/plugin`. A journey that still holds is worth nothing.
+6. If faff has the fault today, mark the journey with `waitingOn` and the ticket.
+
+`domain/journey/catalogue.test.ts` holds every journey to the rules the runner cannot check until it runs: names of its own, a mark that points at a step the journey has, placeholders that an earlier step gives a value, and patterns that compile.
+
+A text of a journey may name a place in braces: `{folder}` (the journey's folder), `{repo}`, `{runs}` (the repository's `.faff/runs`), `{origin}`, `{home}`, `{plugin}`, and any name an earlier step kept from its output.
+
 ### decision-models
 
 Compares two models on review findings. The cases and the study's own README are in `verification/decision-models/`:
@@ -309,7 +397,7 @@ Type-check and run the tests from the repository root (uses the compiler install
 (cd plugin/skills/faff && npm ci) && bash e2e/check.sh
 ```
 
-`check.sh` compiles `e2e/` under `tsconfig.json` and runs every `*.test.ts` with `node --test`. The tests start no model and make no request to an outside service. Where a test needs `claude`, a small program stands in for it (`adapters/outbound/claude-code/testing/stand-in-claude.ts`, and the one in `scenario-trial.test.ts`, which plays a model's tool calls through the real lab). `daily-suite.test.ts` runs the host launcher through whole runs with a stand-in `docker`; it needs `flock` and `timeout`, and is skipped with the reason where they are missing. `host-dashboard.test.ts` holds every query of the Grafana dashboard and of the suggested alert rules to the gauges the suite writes and the fields a record row holds.
+`check.sh` compiles `e2e/` under `tsconfig.json` and runs every `*.test.ts` with `node --test`. The tests start no model and make no request to an outside service. They run two of the journeys against this checkout, to hold the command together; `bash e2e/journeys.sh` runs them all and needs only git, jq and Node. Where a test needs `claude`, a small program stands in for it (`adapters/outbound/claude-code/testing/stand-in-claude.ts`, and the one in `scenario-trial.test.ts`, which plays a model's tool calls through the real lab). `daily-suite.test.ts` runs the host launcher through whole runs with a stand-in `docker`; it needs `flock` and `timeout`, and is skipped with the reason where they are missing. `host-dashboard.test.ts` holds every query of the Grafana dashboard and of the suggested alert rules to the gauges the suite writes and the fields a record row holds.
 
 TypeScript lives here and not under `test/`, where `test/no-typescript-under-test.test.mjs` refuses it.
 

@@ -101,6 +101,7 @@ const CASES = [
   ["propertyNames escapes a newline and an ESC character", { "a\n\u001bPASS": 1 }, namesSchema, [keyFault('"a\\n\\u001bPASS"')]],
   ["propertyNames escapes a double quote and a backslash", { 'a"b\\c': 1 }, namesSchema, [keyFault('"a\\"b\\\\c"')]],
   ["propertyNames escapes U+009B and U+2028", { "x\u009by\u2028z": 1 }, namesSchema, [keyFault('"x\\u009by\\u2028z"')]],
+  ["propertyNames escapes U+007F, U+009F and U+2029", { "a\u007fb\u009fc\u2029d": 1 }, namesSchema, [keyFault('"a\\u007fb\\u009fc\\u2029d"')]],
   [
     "propertyNames under an ancestor key that looks like a schema error",
     { "a: schema error: b": { claim: "x", evidence: "y" } },
@@ -115,6 +116,12 @@ const CASES = [
     ['<root>: additional property "evidence" not allowed', keyFault('"evidence"')],
   ],
   ["propertyNames never prints a value", { claim: SENTINEL, evidence: SENTINEL }, namesSchema, [keyFault('"evidence"')]],
+  [
+    "propertyNames comes after a properties violation on the same node",
+    { a: { x: 1 }, b: 2 },
+    { type: "object", properties: { a: { type: "string" } }, propertyNames: { enum: ["a"] } },
+    ["a: expected type string, got object", keyFault('"b"')],
+  ],
   [
     "propertyNames comes after the object checks and before the discriminator",
     { schema: 1, a: 5, z: 1 },

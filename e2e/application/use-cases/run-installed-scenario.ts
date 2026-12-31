@@ -69,6 +69,8 @@ export class RunInstalledScenarioUseCase implements RunInstalledScenario {
   }
 
   async execute(request: RunInstalledScenarioRequest): Promise<Result<InstalledRunOutcome, RunInstalledScenarioError>> {
+    const signedIn = this.#signInReachesTheSession(request.hostEnvironment);
+    if (signedIn.isErr()) return Result.err(signedIn.error);
     const ready = await this.#forgeFilterWorks();
     if (ready.isErr()) return Result.err(ready.error);
     const snapshot = await this.#snapshots.take(request.source, request.ref);
@@ -77,6 +79,13 @@ export class RunInstalledScenarioUseCase implements RunInstalledScenario {
     const discarded = await this.#snapshots.discard(snapshot.value);
     const leftBehind = discarded.match({ ok: () => [], err: (error) => [error] });
     return outcome.map((run) => ({ ...run, leftBehind }));
+  }
+
+  /** A run without it builds a run folder and then ends at the harness's first answer, "not logged in", with nothing to score. */
+  #signInReachesTheSession(hostEnvironment: ReadonlyMap<string, string>): Result<readonly string[], RunInstalledScenarioError> {
+    const variables = this.#harness.credentialVariables;
+    const held = secretsIn(hostEnvironment, variables);
+    return variables.length === 0 || held.length > 0 ? Result.ok(variables) : Result.err({ kind: "sign-in-missing", variables });
   }
 
   /** A run without it would start a model and then fail at faff's first filtered `gh` call. */

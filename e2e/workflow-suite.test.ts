@@ -122,7 +122,7 @@ const installedScenario = (t: TestContext, more: { readonly args: readonly strin
   program(bin, "claude", NOTES_THE_CHOICE_FOR_THE_FORGE);
   program(bin, "jq", "exit 0");
   for (const [name, body] of Object.entries(more.programs)) program(bin, name, body);
-  const env = { PATH: `${bin}:${process.env["PATH"] ?? ""}`, TMPDIR: tmpdir(), LOCAL_BASE_URL: "https://gateway.invalid", LOCAL_API_KEY: GATEWAY_KEY, LOCAL_MODEL: "env/review-model", LOCAL_JUDGE_MODEL: "env/judge-model", ...more.env };
+  const env = { PATH: `${bin}:${process.env["PATH"] ?? ""}`, TMPDIR: tmpdir(), CLAUDE_CODE_OAUTH_TOKEN: "stand-in-sign-in", LOCAL_BASE_URL: "https://gateway.invalid", LOCAL_API_KEY: GATEWAY_KEY, LOCAL_MODEL: "env/review-model", LOCAL_JUDGE_MODEL: "env/judge-model", ...more.env };
   const ended = spawnSync(process.execPath, [RUN_TS, "workflow-suite", "--source", work, "--catalogue", catalogue, "--output", path.join(folder, "run"), "--scenario", "wave", "--model", "stand-in-model", ...more.args], { env, encoding: "utf8" });
   const caseFolder = path.join(folder, "run", "cases/wave/0/1/candidate");
   return { folder, ended, caseFolder };

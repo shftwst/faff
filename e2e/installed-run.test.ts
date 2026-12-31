@@ -39,7 +39,7 @@ const installedRun = (name: string, claude: string, ...args: readonly string[]):
   program(bin, "claude", claude);
   program(bin, "jq", "exit 0");
   mkdirSync(temp, { recursive: true });
-  const env = { PATH: `${bin}:${process.env["PATH"] ?? ""}`, TMPDIR: temp, LOCAL_BASE_URL: "https://gateway.invalid", LOCAL_API_KEY: KEY, LOCAL_MODEL: "env/review-model", LOCAL_JUDGE_MODEL: "env/judge-model" };
+  const env = { PATH: `${bin}:${process.env["PATH"] ?? ""}`, TMPDIR: temp, CLAUDE_CODE_OAUTH_TOKEN: "stand-in-sign-in", LOCAL_BASE_URL: "https://gateway.invalid", LOCAL_API_KEY: KEY, LOCAL_MODEL: "env/review-model", LOCAL_JUDGE_MODEL: "env/judge-model" };
   // The code a run here tests and scores is the fixture's own, so it runs on this machine.
   const ended = spawnSync(process.execPath, [RUN_TS, "installed-run", ...args, "--snapshot", source, "--output", runFolder, "--run-untrusted-code-on-host"], { env, encoding: "utf8" });
   return { status: ended.status, stdout: ended.stdout, stderr: ended.stderr, runFolder, temp };
@@ -110,13 +110,17 @@ test("a guarded session is recorded, scored and swept: the Stop checks are count
   assert.deepEqual([JSON.parse(analysed.stdout).guarded.total.responses, JSON.parse(analysed.stdout).guarded.merges], [1, 0]);
 });
 
-test("a run does not start in a folder that is already there, or without the review gateway", () => {
+test("a run does not start in a folder that is already there, without the review gateway, or without the sign-in", () => {
   const again = installedRun("refused", REFUSES_TO_INSTALL, "parallel");
   assert.deepEqual([again.status, again.stdout], [4, ""]);
   assert.match(again.stderr, /could not be made: the run folder already exists\n$/);
   const bare = spawnSync(process.execPath, [RUN_TS, "installed-run", "sequential", "--output", path.join(scratch, "never")], { env: { PATH: process.env["PATH"] ?? "" }, encoding: "utf8" });
   assert.deepEqual([bare.status, existsSync(path.join(scratch, "never"))], [2, false]);
   assert.match(bare.stderr, /LOCAL_BASE_URL, LOCAL_API_KEY/);
+  const unsigned = { PATH: process.env["PATH"] ?? "", LOCAL_BASE_URL: "https://gateway.invalid", LOCAL_API_KEY: KEY, LOCAL_MODEL: "m", LOCAL_JUDGE_MODEL: "j" };
+  const notSignedIn = spawnSync(process.execPath, [RUN_TS, "installed-run", "sequential", "--snapshot", source, "--output", path.join(scratch, "unsigned"), "--run-untrusted-code-on-host"], { env: unsigned, encoding: "utf8" });
+  assert.deepEqual([notSignedIn.status, notSignedIn.stdout, existsSync(path.join(scratch, "unsigned"))], [4, "", false]);
+  assert.match(notSignedIn.stderr, /Set CLAUDE_CODE_OAUTH_TOKEN\.\n$/);
 });
 
 test("the flag reaches the session as the variable the fake forge reads", () => {
@@ -129,7 +133,7 @@ test("with no container runtime and no flag for the host, neither command runs a
   const bin = path.join(scratch, "node-only-bin");
   mkdirSync(bin);
   symlinkSync(process.execPath, path.join(bin, "node"));
-  const env = { PATH: bin, LOCAL_BASE_URL: "https://gateway.invalid", LOCAL_API_KEY: KEY, LOCAL_MODEL: "m", LOCAL_JUDGE_MODEL: "j" };
+  const env = { PATH: bin, CLAUDE_CODE_OAUTH_TOKEN: "stand-in-sign-in", LOCAL_BASE_URL: "https://gateway.invalid", LOCAL_API_KEY: KEY, LOCAL_MODEL: "m", LOCAL_JUDGE_MODEL: "j" };
   const refused = /will not run it on this machine unasked\.\nNeither docker nor podman is on the PATH\. Install one, or pass --run-untrusted-code-on-host /;
   // The variable is the driver's note to the fake forge. Left set in an operator's shell, it grants nothing.
   for (const [name, given] of [["no variable", env], ["the variable set to host", { ...env, FAFF_E2E_UNTRUSTED_CODE: "host" }]] as const) {

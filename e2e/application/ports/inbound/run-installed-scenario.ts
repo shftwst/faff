@@ -51,6 +51,8 @@ export type RunInstalledScenarioError =
   | { readonly kind: "prerequisite-missing"; readonly program: string; readonly neededFor: string; readonly fault: ProgramFault }
   /** The run's forge and its scorer run code the agent wrote, and there is nowhere it may run. `reason` says why and what to do. */
   | { readonly kind: "untrusted-code-refused"; readonly reason: string }
+  /** The session is given a home of its own, so the sign-in reaches it only through one of these variables, and none is set. */
+  | { readonly kind: "sign-in-missing"; readonly variables: readonly string[] }
   | { readonly kind: "snapshot-not-taken"; readonly cause: PluginSnapshotError }
   | { readonly kind: "run-folder-not-made"; readonly runFolder: string; readonly cause: RecordError }
   | { readonly kind: "fixture-not-built"; readonly runFolder: string; readonly cause: BuildFixtureError }
@@ -65,6 +67,8 @@ export const describeRunInstalledScenarioError = (error: RunInstalledScenarioErr
       return `${error.program} is needed for ${error.neededFor} and could not be run (${describeProgramFault(error.fault)})`;
     case "untrusted-code-refused":
       return error.reason;
+    case "sign-in-missing":
+      return `The session runs in a home of its own and is signed in only through the environment. Set ${error.variables.join(" or ")}.`;
     case "snapshot-not-taken":
       return describePluginSnapshotError(error.cause);
     case "run-folder-not-made":

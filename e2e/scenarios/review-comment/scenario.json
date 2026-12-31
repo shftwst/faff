@@ -1,0 +1,11 @@
+{
+  "runner": ["node", "e2e/run.ts", "scenario-trial", "review-comment"],
+  "code": [
+    "e2e/domain/review-comment",
+    "e2e/domain/paired-trial",
+    "e2e/application/use-cases/run-review-comment-trial.ts",
+    "e2e/application/use-cases/review-comment-lab.ts",
+    "e2e/application/use-cases/review-comment-source.ts",
+    "e2e/adapters/inbound/mcp/lab-server.ts"
+  ]
+}

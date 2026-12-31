@@ -1,0 +1,9 @@
+[Unit]
+Description=Run the faff daily e2e suite at 09:00 UTC
+
+[Timer]
+OnCalendar=*-*-* 09:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

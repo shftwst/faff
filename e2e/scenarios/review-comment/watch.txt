@@ -1,0 +1,3 @@
+plugin/skills/faff-graft/SKILL.md
+plugin/skills/faff/references/review.md
+plugin/skills/faff/bin

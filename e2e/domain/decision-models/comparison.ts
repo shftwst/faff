@@ -18,10 +18,10 @@ export const parseSplitChoice = (value: string): Maybe<SplitChoice> => Maybe.fro
 export const DEFAULT_THRESHOLD = 0.9;
 
 export const PAIRED_OUTCOMES = ["both_correct", "only_a_correct", "only_b_correct", "both_wrong"] as const;
-export type PairedOutcome = (typeof PAIRED_OUTCOMES)[number];
+export type ScenarioOutcome = (typeof PAIRED_OUTCOMES)[number];
 
 export interface OutcomeCount {
-  readonly outcome: PairedOutcome;
+  readonly outcome: ScenarioOutcome;
   readonly cases: number;
 }
 
@@ -110,7 +110,7 @@ const answered = (key: AnswerKey, a: RunRecord, b: RunRecord): readonly Answered
       .match({ some: (entry) => [entry], nothing: () => [] }),
   );
 
-const outcomeOf = (entry: Answered): PairedOutcome => {
+const outcomeOf = (entry: Answered): ScenarioOutcome => {
   const aRight = entry.a.label === entry.row.expected;
   const bRight = entry.b.label === entry.row.expected;
   if (aRight) return bRight ? "both_correct" : "only_a_correct";

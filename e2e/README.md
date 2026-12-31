@@ -2,13 +2,15 @@
 
 TypeScript harnesses that run faff as an operator would and score what it did. Node 22.18 or later runs the `.ts` files directly; there is no build step and no dependency.
 
-There are three harnesses and two fakes:
+There are five harnesses and two fakes:
 
 | Part | What it does |
 |---|---|
 | Installed run | runs faff's unattended run once, as installed, against a seeded repository, then scores what it left |
 | Workflow suite | says which workflow contracts in `test/workflow-suite/scenarios.json` hold for a committed revision |
 | Decision-model study | compares two models on review findings, blinded and paired |
+| Scenario trial | gives a model one piece of skill prose and a fixed task, at one commit or at two, and scores what it did |
+| Daily suite | runs the harnesses above and the repository's own checks on a schedule, keeps every result, and pools the results into findings |
 | Fake tracker, fake forge | stand in for the issue tracker and for GitHub during an installed run |
 
 ## Layout
@@ -20,10 +22,10 @@ The code is laid out to [ADR 0144](../records/adr/0144-typescript-is-written-as-
 | `kernel/` | `Result`, `Maybe`, `Defect`, and `messageOf` for what an API threw |
 | `domain/` | types and pure rules; the table below lists its folders |
 | `application/ports/inbound/` | what the application offers, one interface for each use case: score a run, build a fixture, run an installed scenario, analyse a run, run the suite, call the tracker, answer a `gh` command, and the study's prepare, run, compare and history check |
-| `application/ports/outbound/` | what the application needs: processes, run folders, state files, git, an agent harness, decision models, a clock, ids, digests |
+| `application/ports/outbound/` | what the application needs: processes, run folders, state files, the daily suite's files, git, an agent harness, decision models, the label gateway, a clock, ids, digests |
 | `application/use-cases/` | one class for each thing offered: it gathers through the ports, then asks the pure rules |
-| `adapters/inbound/` | `cli/` holds the commands of `run.ts` and the chat adapter, `mcp/` the tracker as an MCP server, `gh/` the forge as the `gh` command line |
-| `adapters/outbound/` | `node/` holds the ports on this machine (disk, git, processes, clock), `claude-code/` the one agent harness, `decision-models/` the study's model providers and files, `memory/` the in-memory ports tests use |
+| `adapters/inbound/` | `cli/` holds the commands of `run.ts` and the chat adapter, `mcp/` the tracker and the scenario lab as MCP servers, `gh/` the forge as the `gh` command line |
+| `adapters/outbound/` | `node/` holds the ports on this machine (disk, git, processes, clock), `claude-code/` the one agent harness, `decision-models/` the study's model providers and files, `daily-suite/` the label gateway, `memory/` the in-memory ports tests use |
 | top of `e2e/` | the programs and their composition, described under "Programs" |
 
 A `testing/` folder inside a layer holds helpers that only tests use.
@@ -39,6 +41,9 @@ A `testing/` folder inside a layer holds helpers that only tests use.
 | `installed-run/` | the installed run's own rules: the launch plan, the session's environment, the guarded run, the records the driver writes, and the rules for sweeping secrets |
 | `workflow-suite/` | the catalogue and its parser, profiles, the plan of cases, reading a test run, judging an installed run from its records, and the report |
 | `decision-models/` | cases, blinded packets and the answer key, the seeded order, what a model is sent and how its answer is read, the run file, the comparison, an arm's identity, and the history check |
+| `daily-suite/` | the scheduled suite's rules: the settings, the plan of steps and what comes next, a step's status, the summary, the record store's rows, the baseline and its comparison, the findings, the labels, the size ledger, token use and pull request triage |
+| `paired-trial/` | what every scenario shares: the trials a run makes in each mode, a session's stream, the trial record, the counts and the verdict, and how a session is started and signed in |
+| `review-comment/` | the one scenario there is: its cases and words, the comment thread and its tools, the scorer, the prose excerpt, and the calls that prove the scorer |
 | `time/`, `command-line/` | the timestamp the fakes write, and reading flags from arguments |
 | `failure/` | the failures the outbound ports return, each with the one function that puts it into words. They are kept in the domain so that a use case's own error, which an inbound port declares, can carry one as its `cause` |
 
@@ -60,6 +65,7 @@ A failure whose last link is the operating system's own message (`detail` on a f
 | `run.ts` | the harness's own commands as one program. It dispatches by the command's name and prints every command's usage when the name is not one of them |
 | `compose-<command>.ts` | one for each command of `run.ts`: it builds the adapters and hands them to the use cases. Nothing is built until the command is asked for |
 | `fake-tracker.ts`, `fake-gh.ts` | the two fakes, which faff starts as programs of their own |
+| `review-comment-lab.ts` | the scenario's MCP server, which a trial's model session starts |
 | `chat-adapter.ts` | an adapter program the study starts once for each packet |
 
 ## Commands
@@ -74,6 +80,8 @@ Each command prints its usage when its arguments are wrong.
 | `analyse` | `node e2e/run.ts analyse <run folder> [<run folder> ...]` |
 | `workflow-suite` | `node e2e/run.ts workflow-suite --profile quick [--run-untrusted-code-on-host]` |
 | `decision-models` | `node e2e/run.ts decision-models compare --key <key.json> --a <run file> --b <run file>` |
+| `scenario-trial` | `node e2e/run.ts scenario-trial review-comment single --repo <checkout> --ref <commit> --out <new folder>` |
+| `daily-suite` | `node e2e/run.ts daily-suite ledger --repo <checkout> --ref <commit> --history <ledger.csv> --out <ledger.json>` |
 
 ### score
 
@@ -198,6 +206,58 @@ node e2e/run.ts decision-models verify-history [--repo <checkout>]
 
 A run file belongs to one arm. The arm's identity covers the harness's own source and what an adapter program runs (the rule is written in `domain/decision-models/arm.ts`), so a run file is resumed only by the same source: a change to a file the arm runs, or a run file started by the Python harness, makes `run` say so and leave the file as it is. `compare` still reads such a file. Reports write a whole-valued rate as `1` or `0`, where Python wrote `1.0` or `0.0`; the numbers are equal.
 
+### scenario-trial
+
+```
+node e2e/run.ts scenario-trial review-comment single --repo <checkout> [--ref <commit>] --out <new folder> [options]
+node e2e/run.ts scenario-trial review-comment paired --repo <checkout> --candidate-ref <commit> --baseline-ref <commit> --out <new folder> [options]
+```
+
+A scenario gives a model one piece of skill prose and a fixed task, and scores every trial by code. `single` runs the prose at one commit and records each model's pass rate; the daily suite runs it on main. `paired` runs it at two commits and says whether the candidate is worse than the control beyond chance; a person runs it to confirm a drop, and the suite runs it when it checks a pull request against its base. Both modes share one scorer and one trial record. `--help` lists the options and exit codes, [scenarios/README.md](scenarios/README.md) says what a scenario is, and [scenarios/review-comment/README.md](scenarios/review-comment/README.md) describes the one there is. `--selfcheck` proves the scorer against the real lab with no model.
+
+### daily-suite
+
+The scheduled suite. On its host everything runs in Docker, and the host has no Node, so a small shell launcher (`host/run-daily.sh`) fetches main and then asks this command for every decision:
+
+```
+launcher                              daily-suite (in the suite image)
+fetch main, and a PR's refs
+  begin    ------------------------>  check out what is under test, plan the steps
+  advance  ------------------------>  skip what is not due; print the next step
+  docker run <step>
+  advance --finished <id> --exit .. >  record it, count its tokens, mark it; print the next step
+  ...
+  finish   ------------------------>  summary, baseline comparison, record store, labels, findings, pruning
+run NOTIFY_CMD for each notification
+```
+
+| Subcommand | What it does |
+|---|---|
+| `begin` | works out what is under test (main's head, or a pull request merged into its base), checks it out, and keeps the plan in the run folder |
+| `advance` | records the step that ended, then prints the next step for the launcher, or that the plan is done |
+| `finish` | writes `summary.json` and `summary.md`, compares the run with the baseline file, brings the record store, the labels and the findings up to date, and removes old run folders |
+| `ledger` | measures one commit's skill prose, CLI modules and TypeScript drift counters from git, and adds a row to `ledger.csv` |
+| `baseline` | captures a baseline file from finished runs at one commit |
+| `pr-triage` | sorts the open pull requests by risk and names the checks each needs; needs `gh` unless `--input` is given |
+
+The exit code is 0 when done, 1 when the run is red (a step failed or timed out, or the run is worse than its baseline) or the ledger's limit was passed, 2 for wrong arguments or settings, and 4 when the work could not be done.
+
+What a run does:
+
+| Tier | Steps | Model use |
+|---|---|---|
+| offline | `unit`, `e2e-check` (this folder's own tests), `validate-adapters`, `lint-cli-coverage`, `regions-check`, `prompt-size-gate`, `workflow-suite-quick` | none |
+| ledger | `size-ledger` | none |
+| scenarios | `scenario-<name>` for each folder under `scenarios/`: single-arm at main's head | hosted and local models |
+| local | `local-<name>`: the same single-arm run on the local models alone, only when the tier is named | local models |
+| waves | `wave-sequential`, `wave-parallel`: the installed run, on its day | hosted, with local reviewers and judges; long |
+
+Main is run single-arm because the daily run's job is to notice a drop, and a pass rate against the baseline does that with half the trials of a paired run. The rule: a model's pass rate on a scenario is compared with the rate the baseline file holds for that model, by a one-sided Fisher exact test at 0.05, once each side holds 10 trials. One run is compared in its summary, and a drop there makes the run red. The findings apply the same rule to the trials pooled over 14 days on main's current prose and scorer, so a drop too small for one run still shows. A drop names the paired command that confirms it (the scenario, main's head, and the baseline's commit); the suite never starts it, because it costs tokens. For a pull request the scenario step is `paired-<name>`: the pull request merged into its base against the base.
+
+A step is skipped, with the reason in its log, when main has not moved since it last ran, when a scenario's fingerprint is unchanged, when a pull request leaves a scenario's files alone, when the week's tokens have reached the cap, or when the installed run's two models are not set. Three rules read otherwise than the Python suite's did: a step log line that cannot be read fails the run; a baseline file that is named and cannot be read fails the run; and an installed run that reports a secret in its folder fails the run and has the folder removed.
+
+The files a host keeps are the Python suite's, so results from before the switch pool with those after it: `records/{trials,steps,checks,labels}.jsonl`, `history.csv`, `ledger.csv`, `usage.csv`, `pr-checks.csv`, the baseline files, and `findings/`. A trial row has gained `mode` (`single` or `paired`; a row without it is from a paired run), and a check row gains `unscorable` when the installed run could not score that gate. [host/README.md](host/README.md) describes the host.
+
 ## The fakes
 
 The fakes stand in for the issue tracker and for GitHub during a run. Each call is one exclusive read-modify-write of a state file, so several programs can share a run folder:
@@ -225,7 +285,7 @@ Type-check and run the tests from the repository root (uses the compiler install
 (cd plugin/skills/faff && npm ci) && bash e2e/check.sh
 ```
 
-`check.sh` compiles `e2e/` under `tsconfig.json` and runs every `*.test.ts` with `node --test`. The tests start no model and make no request to an outside service. Where a test needs `claude`, a small shell program stands in for it (`adapters/outbound/claude-code/testing/stand-in-claude.ts`).
+`check.sh` compiles `e2e/` under `tsconfig.json` and runs every `*.test.ts` with `node --test`. The tests start no model and make no request to an outside service. Where a test needs `claude`, a small program stands in for it (`adapters/outbound/claude-code/testing/stand-in-claude.ts`, and the one in `scenario-trial.test.ts`, which plays a model's tool calls through the real lab). `daily-suite.test.ts` runs the host launcher through whole runs with a stand-in `docker`; it needs `flock` and `timeout`, and is skipped with the reason where they are missing.
 
 TypeScript lives here and not under `test/`, where `test/no-typescript-under-test.test.mjs` refuses it.
 
@@ -236,4 +296,4 @@ TypeScript lives here and not under `test/`, where `test/no-typescript-under-tes
 | The workflow suite's fixture scenario | still runs `python3 -m unittest discover -s test/beep-boop-e2e` from the harness snapshot |
 | `test/workflow-suite/README.md` | still shows the Python commands (`python3 test/workflow-suite/run.py ...`) |
 | `verification/decision-models/README.md` | still shows the Python commands (`python3 suite.py ...`) |
-| The daily suite | not rebuilt; it runs the Python harnesses |
+| The daily suite's host | still runs the Python suite from the branch `test/e2e-suite` until an operator switches it (`host/README.md`) |

@@ -57,6 +57,10 @@ function carryTriple(target, source) {
     }
   }
   if (source && Object.hasOwn(source, "remediation")) target.remediation = source.remediation;
+  // FAFF-1559: what the reviewer wrote where faff read it differently (`as_written`), and the fields
+  // that took a documented default (`defaulted`), ride along unchanged. They gate nothing.
+  if (source && typeof source.as_written === "object" && source.as_written !== null && !Array.isArray(source.as_written)) target.as_written = source.as_written;
+  if (source && Array.isArray(source.defaulted)) target.defaulted = source.defaulted;
   return target;
 }
 export function aggregate(refutations, nEnabled) {

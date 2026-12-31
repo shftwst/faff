@@ -40,9 +40,11 @@ test("the retry records its actual serving backend and leaves the original pin i
     for await (const chunk of req) chunks.push(chunk);
     const request = JSON.parse(Buffer.concat(chunks));
     calls.push(request.model);
-    const content = request.model === "primary" ? "### major: Missing claim" : "### observation: no findings";
+    // A clipped objection with no claim on a truncated answer is the one parser fault left (FAFF-990).
+    const primary = request.model === "primary";
+    const content = primary ? "### major: Missing claim" : "### observation: no findings";
     res.writeHead(200, { "content-type": "text/event-stream" });
-    res.end("data: " + JSON.stringify({ choices: [{ delta: { content }, finish_reason: "stop" }] }) + "\n\ndata: [DONE]\n\n");
+    res.end("data: " + JSON.stringify({ choices: [{ delta: { content }, finish_reason: primary ? "length" : "stop" }] }) + "\n\ndata: [DONE]\n\n");
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -65,7 +67,7 @@ test("the retry records its actual serving backend and leaves the original pin i
   available = "fallback";
   const retry = await f.dispatch("--retry-lenses", "QA");
   assert.deepEqual(JSON.parse(retry), [{ lens: "QA", outcome: "clear", objections: [], model: "openai/fallback" }]);
-  assert.deepEqual(calls, ["primary", "fallback"]);
+  assert.deepEqual(calls, ["primary", "primary", "fallback"], "the transport asks again once when an answer is cut off");
   assert.equal(backendIdentity(json(pinned)), backendIdentity(backends[0]));
   assert.equal(json(join(f.dir, "served-2.json")).served_identity, backendIdentity(backends[1]));
   const governed = await f.cli("spec-review-window", "--govern", "--dir", f.dir, "--round", "2", "--any-served");

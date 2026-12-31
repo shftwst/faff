@@ -51,10 +51,11 @@ function readBatch(file, lenses) {
 function unavailable(lens, kind = "config-fault") {
     return { lens, outcome: "unavailable", kind, objections: [] };
 }
-function writeTranscript(dir, round, lens, diagnostic) {
+function writeTranscript(dir, round, lens, diagnostic, notes) {
     const base = (0, node_path_1.join)(dir, `round-${round}-${lens.lens}`);
+    const diagnostics = [...(diagnostic ? [diagnostic] : []), ...notes];
     const full = lens.stdout + (lens.exit !== 0 ? `\n\n## Transport outcome\nexit: ${lens.exit}\n` : "") + (lens.stderr ? "\n\n## Transport stderr\n" + lens.stderr : "") +
-        (diagnostic ? "\n\n## Parser diagnostics\n" + diagnostic + "\n" : "");
+        (diagnostics.length > 0 ? "\n\n## Parser diagnostics\n" + diagnostics.join("\n") + "\n" : "");
     for (let attempt = 0; attempt <= 1000; attempt++) {
         const path = (attempt === 0 ? base : `${base}.retry-${attempt}`) + ".md";
         try {
@@ -117,9 +118,12 @@ function cmdRecordResults(argv, tools, retainVotes, enabledLenses, consume) {
     }
     try {
         const results = resultsFile ? readBatch(resultsFile, lenses) : [];
+        const noReAsk = enabledLenses === undefined ? "no re-ask in standalone record-results" : "no re-ask yet";
+        const noReadings = [];
         const refutations = results.map(row => row.exit === 0
-            ? tools.classifyRefutation(row.stdout, row.lens, row.truncated)
-            : { entry: unavailable(row.lens, [5, 8, 12].includes(row.exit) ? "infra-configured" : "config-fault") });
+            ? tools.classifyRefutation(row.stdout, row.lens, row.truncated, [], noReAsk)
+            : { entry: unavailable(row.lens, [5, 8, 12].includes(row.exit) ? "infra-configured" : "config-fault"), readings: noReadings });
+        const laneNotes = refutations.map(item => item.readings.map(note => tools.formatReadingNote(note)));
         const noResultsKind = noResultsCause === "fan-out-failed" || noResultsCause === "fan-out-empty"
             ? "infra-configured" : "config-fault";
         const entries = noResults ? lenses.map(lens => unavailable(lens, noResultsKind)) : refutations.map(item => item.entry);
@@ -129,7 +133,7 @@ function cmdRecordResults(argv, tools, retainVotes, enabledLenses, consume) {
         (0, node_fs_1.mkdirSync)(dir, { recursive: true });
         for (const [index, row] of results.entries()) {
             const parsed = refutations[index];
-            writeTranscript(dir, round, row, parsed && "diagnostic" in parsed ? parsed.diagnostic : undefined);
+            writeTranscript(dir, round, row, parsed && "diagnostic" in parsed ? parsed.diagnostic : undefined, laneNotes[index] ?? []);
         }
         withFileLock((0, node_path_1.join)(dir, "spec-review-capture.lock"), () => {
             if (served.length === 0) {
@@ -153,10 +157,14 @@ function cmdRecordResults(argv, tools, retainVotes, enabledLenses, consume) {
                 process.stderr.write(message + "\n");
             process.stderr.write("spec-review: served " + served.length + "/" + lenses.length + " lenses\n");
         }
+        const notes = laneNotes.flat();
         if (consume)
-            consume(output, served.length);
-        else
+            consume(output, served.length, notes);
+        else {
+            for (const note of notes)
+                process.stderr.write(note + "\n");
             process.stdout.write(output);
+        }
         return 0;
     }
     catch (error) {

@@ -41,7 +41,8 @@ const {
 // routeRejectApproach(record) -> { route } | { error }. Pure partition of a validated
 // `reject-approach` verdict's objections: methodology blockers and majors without explicit
 // revise-spec remediation go to plot (carrying design objections as {lens, severity});
-// anything else re-specs in place on prep (nothing carried). Accepts the raw block body or the
+// anything else re-specs in place on prep (nothing carried). A methodology objection whose severity
+// took the documented default (`defaulted` holds "severity") is left out of that plot scope. Accepts the raw block body or the
 // `faff contract spec-review-verdict` stdout. No fs, no network.
 function routeRejectApproach(record) {
   if (record === null || typeof record !== "object" || Array.isArray(record)) return { error: "verdict record must be a JSON object" };
@@ -56,7 +57,10 @@ function routeRejectApproach(record) {
     if (o && Object.hasOwn(o, "remediation") && !SPEC_REVIEW_REMEDIATIONS.includes(o.remediation)) return { error: `objection[${i}] remediation must be revise-spec or reslice` };
     if (!SPEC_REVIEW_SEVERITIES.includes(severity)) return { error: `objection[${i}] severity ${JSON.stringify(severity)} not in {${SPEC_REVIEW_SEVERITIES.join(",")}}` };
   }
-  const scope = record.objections.filter((o) => o.lens === "methodology" && (o.severity === "blocker" || o.severity === "major"));
+  // FAFF-1559: a severity faff could not read took the documented default (blocker); that default is a
+  // fallback, not a finding the reviewer rated, so it never sends the round to plot.
+  const defaultedSeverity = (o) => Array.isArray(o.defaulted) && o.defaulted.includes("severity");
+  const scope = record.objections.filter((o) => o.lens === "methodology" && (o.severity === "blocker" || o.severity === "major") && !defaultedSeverity(o));
   if (scope.some((o) => o.severity === "blocker" || o.remediation !== "revise-spec")) {
     const design = record.objections.filter((o) => o.lens !== "methodology").map((o) => ({ lens: o.lens, severity: o.severity }));
     return { route: { destination: "plot", reason: "methodology-major-or-above", carried_design_objections: design } };

@@ -125,11 +125,11 @@ export async function cmdDispatch(argv: string[], faff: string, fanOut: string, 
       }
       let retryFile: string | undefined;
       const saveVotes = retainVotes && ((entries: unknown[]) => { retryFile = retainVotes(entries); });
-      return recorder(recordArgs, lenses, saveVotes, (verdictText, served) => {
+      return recorder(recordArgs, lenses, saveVotes, (verdictText, served, notes) => {
         const decision = runRound({
           actionGuide: values["--action-guide"] === true,
           issue, dir, verdictText, mode, occupant: "adversarial", served: served ? "any" : "none",
-          runDir: runDir ?? null, root, appetite: null, retryLimit: null, retryEntries: retryFile, reviewedSha,
+          runDir: runDir ?? null, root, appetite: null, retryLimit: null, retryEntries: retryFile, reviewedSha, extraWarnings: notes,
         });
         process.stdout.write(JSON.stringify(decision) + "\n");
       });

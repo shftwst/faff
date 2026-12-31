@@ -79,26 +79,36 @@ test("FAFF-990: a claim-ONLY gating objection (no evidence, no predicted_consequ
   assert.deepEqual(r.entry.objections, [{ severity: "major", claim: "the plan bundles two epics" }]);
 });
 
-test("FAFF-990: a gating objection with NO claim is the one residual fault (missing_field:claim)", () => {
+test("FAFF-990: on a truncated answer, a gating objection with NO claim is the residual fault (missing_field:claim)", () => {
   const section = ["### major: something", "- evidence: only evidence, no claim"].join("\n");
-  const r = parseRefutation(fixture(section), "architectural");
+  const r = parseRefutation(fixture(section), "architectural", { truncated: true });
   assert.equal(r.ok, false);
   assert.equal(r.fault.lens, "architectural");
   assert.equal(r.fault.severity, "major");
   assert.equal(r.fault.missing_field, "claim");
 });
 
-test("a gating objection with an empty (whitespace-only) claim fails loud, same as absent", () => {
+test("FAFF-1559: on an answer that is not truncated, a gating objection with NO claim takes its heading title as the claim", () => {
+  const section = ["### major: something", "- evidence: only evidence, no claim"].join("\n");
+  const r = parseRefutation(fixture(section), "architectural");
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.entry.objections, [{ severity: "major", claim: "something", evidence: "only evidence, no claim", defaulted: ["claim"] }]);
+  assert.deepEqual(r.entry.readings.map((n) => [n.kind, n.field]), [["unread", "claim"], ["default", "claim"]]);
+});
+
+test("a gating objection with an empty (whitespace-only) claim on a truncated answer fails loud, same as absent", () => {
   const section = [
     "### critical: broken",
     "- claim:    ",
     "- evidence: e",
     "- predicted_consequence: p",
   ].join("\n");
-  const r = parseRefutation(fixture(section), "infosec");
+  const r = parseRefutation(fixture(section), "infosec", { truncated: true });
   assert.equal(r.ok, false);
   assert.equal(r.fault.missing_field, "claim");
   assert.equal(r.fault.severity, "critical");
+  assert.equal(r.fault.as_written, "- claim:");
+  assert.equal(r.fault.reading, "empty");
 });
 
 test('predicted_consequence: "not separately stated" is a present value, not a fault', () => {
@@ -116,7 +126,7 @@ test('predicted_consequence: "not separately stated" is a present value, not a f
 test("the transport's canonical clean token parses to outcome clear, no objections, no required-field check", () => {
   const r = parseRefutation(fixture(CANONICAL_NO_FINDINGS), "QA");
   assert.equal(r.ok, true);
-  assert.deepEqual(r.entry, { lens: "QA", outcome: "clear", objections: [], model: "openai/gpt-4" });
+  assert.deepEqual(r.entry, { lens: "QA", outcome: "clear", objections: [], model: "openai/gpt-4", readings: [] });
 });
 
 test("a genuine non-clean observation (not the canonical token) is carried, outcome clear, no fault", () => {
@@ -208,8 +218,8 @@ test("a field label wrapped in markdown emphasis is still read as that field", (
     assert.equal(r.entry.objections[0].claim, "the retry loop has no bound.", label);
   }
   const unrelated = parseRefutation(fixture(["### major: t", "- **Note:** not a field"].join("\n")), "QA");
-  assert.equal(unrelated.ok, false, "an emphasised label outside the closed vocabulary is still not a field");
-  assert.equal(unrelated.fault.missing_field, "claim");
+  assert.equal(unrelated.ok, true, "an emphasised label outside the closed vocabulary is still not a field");
+  assert.deepEqual(unrelated.entry.objections, [{ severity: "major", claim: "t", defaulted: ["claim"] }]);
 });
 
 test("a repeated bullet key: last one wins", () => {
@@ -225,20 +235,22 @@ test("a repeated bullet key: last one wins", () => {
   assert.equal(r.entry.objections[0].claim, "second version");
 });
 
-test("two gating objections, one with no claim: the whole lens fails loud (not a partial pass)", () => {
+test("two gating objections, one with no claim, on a truncated answer: the whole lens fails loud (not a partial pass)", () => {
   const good = majorSection("first");
   const bad = ["### critical: second", "- evidence: e", "- predicted_consequence: p"].join("\n");  // no claim
-  const r = parseRefutation(fixture(good, bad), "architectural");
+  const r = parseRefutation(fixture(good, bad), "architectural", { truncated: true });
   assert.equal(r.ok, false);
   assert.equal(r.fault.title, "second");
   assert.equal(r.fault.missing_field, "claim");
 });
 
-test("a heading naming no recognised severity fails loud (defensive — the shape-gate should already reject it)", () => {
+test("a finding-shaped heading naming no recognised severity takes the documented default, critical, and keeps the heading", () => {
   const section = ["### not-a-severity: weird heading", "- claim: c"].join("\n");
   const r = parseRefutation(fixture(section), "QA");
-  assert.equal(r.ok, false);
-  assert.equal(r.fault.missing_field, null);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.entry.objections, [{
+    severity: "critical", claim: "c", as_written: { severity: "### not-a-severity: weird heading" }, defaulted: ["severity"],
+  }]);
 });
 
 test("no ### section at all fails loud rather than silently passing as clean (defensive)", () => {
@@ -309,11 +321,14 @@ test("FAFF-1056: a body whose `###` sections are ALL severity-less still FAULTS 
   assert.doesNotMatch(r.fault.reason, /names no known severity/, "the old per-section reason is gone — the one-directional property");
 });
 
-test("FAFF-1222: a lone severity-less heading with a full finding body still faults, no severity assigned", () => {
+test("FAFF-1222: a lone severity-less heading with a full finding body is a finding at the default severity, never lower", () => {
   const body = "## Refutation — QA\n\n### Appetite semantics undefined\n- claim: the mapping is asserted\n- evidence: WHAT\n- predicted_consequence: done cannot be decided\n- spec_anchor: what";
   const r = parseRefutation(body, "QA");
-  assert.equal(r.ok, false);
-  assert.match(r.fault.reason, /no recognised finding section/);
+  assert.equal(r.ok, true);
+  assert.equal(r.entry.outcome, "refuted");
+  assert.equal(r.entry.objections[0].severity, "critical");
+  assert.deepEqual(r.entry.objections[0].defaulted, ["severity"]);
+  assert.equal(r.entry.objections[0].as_written.severity, "### Appetite semantics undefined");
 });
 
 test("FAFF-1056: headerModel still extracts the model past a severity-less `### Analysis` preamble", () => {
@@ -361,83 +376,88 @@ test("FAFF-1056 (documented residual, out of scope): a severity-WORDED off-gramm
   assert.equal(r.entry.objections[0].severity, "major");
 });
 
-// ---- FAFF-1223: a finding-shaped severity-less section faults the lens ----
+// ---- FAFF-1223, changed by FAFF-1559: a finding-shaped severity-less section is a finding at the default severity ----
 
-const NEW_REASON = /finding section without a recognised severity/;
 function bearerSection(title = "Logging raw bearer token", extra = "- claim: the token is logged") {
   return [`### ${title}`, extra].join("\n");
 }
+const defaultedCritical = (claim, title, extra = {}) => ({
+  severity: "critical", claim, ...extra, as_written: { severity: `### ${title}` }, defaulted: ["severity"],
+});
 
-test("FAFF-1223: the canonical clean token beside a finding-shaped severity-less section faults, never clear", () => {
+test("FAFF-1223: the canonical clean token beside a finding-shaped severity-less section is never clear", () => {
   const r = parseRefutation(fixture(CANONICAL_NO_FINDINGS, bearerSection()), "infosec");
-  assert.equal(r.ok, false);
-  assert.deepEqual(r.fault, {
-    lens: "infosec",
-    severity: "unknown",
-    title: "Logging raw bearer token",
-    missing_field: null,
-    reason: "finding section without a recognised severity (### <severity>: ...)",
-  });
-  assert.doesNotMatch(r.fault.reason, /no recognised finding section/);
-  assert.doesNotMatch(r.fault.reason, /names no known severity/);
+  assert.equal(r.ok, true);
+  assert.equal(r.entry.outcome, "refuted");
+  assert.deepEqual(r.entry.objections, [defaultedCritical("the token is logged", "Logging raw bearer token")]);
 });
 
-test("FAFF-1223: a severity-less `- claim:` section beside a well-formed `### major:` faults, naming the section", () => {
+test("FAFF-1223: a severity-less `- claim:` section beside a well-formed `### major:` is read at the default severity, in document order", () => {
   const r = parseRefutation(fixture(bearerSection("Appetite semantics undefined"), majorSection()), "architectural");
-  assert.equal(r.ok, false);
-  assert.match(r.fault.reason, NEW_REASON);
-  assert.equal(r.fault.title, "Appetite semantics undefined");
+  assert.equal(r.ok, true);
+  assert.equal(r.entry.objections.length, 2);
+  assert.equal(r.entry.objections[0].severity, "critical");
+  assert.equal(r.entry.objections[0].as_written.severity, "### Appetite semantics undefined");
+  assert.equal(r.entry.objections[1].severity, "major");
+  assert.deepEqual(r.entry.readings.filter((n) => n.title === "Appetite semantics undefined").map((n) => [n.kind, n.field]), [["unread", "severity"], ["default", "severity"]]);
 });
 
-test("FAFF-1223: a severity-less section with only `- evidence:` (no claim) faults", () => {
+test("FAFF-1223: a severity-less section with only `- evidence:` (no claim) takes the default severity and its title as the claim", () => {
   const r = parseRefutation(fixture(bearerSection("Gap", "- evidence: WHAT"), majorSection()), "QA");
-  assert.equal(r.ok, false);
-  assert.match(r.fault.reason, NEW_REASON);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.entry.objections[0], {
+    severity: "critical", claim: "Gap", evidence: "WHAT", as_written: { severity: "### Gap" }, defaulted: ["severity", "claim"],
+  });
 });
 
 test("FAFF-1223: any key counts, including an empty `- spec_anchor:`", () => {
   const r = parseRefutation(fixture(bearerSection("Anchor only", "- spec_anchor:"), majorSection()), "QA");
-  assert.equal(r.ok, false);
-  assert.match(r.fault.reason, NEW_REASON);
+  assert.equal(r.ok, true);
+  assert.equal(r.entry.objections.length, 2);
+  assert.equal(r.entry.objections[0].claim, "Anchor only");
 });
 
 test("FAFF-1223: an emphasised `- **claim:**` bullet is finding-shaped", () => {
   const r = parseRefutation(fixture(bearerSection("Emphasised", "- **claim:** the mapping is asserted"), majorSection()), "QA");
-  assert.equal(r.ok, false);
-  assert.match(r.fault.reason, NEW_REASON);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.entry.objections[0], defaultedCritical("the mapping is asserted", "Emphasised"));
 });
 
-test("FAFF-1223 (residual pin): an indented `  - claim:` bullet is not finding-shaped, the section is still skipped as prose", () => {
+test("FAFF-1559: an indented `  - claim:` bullet is finding-shaped when the section has no field line at column zero", () => {
   const r = parseRefutation(fixture(bearerSection("Indented", "  - claim: indented bullet"), majorSection()), "QA");
   assert.equal(r.ok, true);
-  assert.equal(r.entry.objections.length, 1);
+  assert.equal(r.entry.objections.length, 2);
+  assert.equal(r.entry.objections[0].claim, "indented bullet");
 });
 
-test("FAFF-1223: a mid-line `claim:` or a `*` bullet is not finding-shaped", () => {
-  const r = parseRefutation(fixture(bearerSection("Mid", "The claim: here is prose.\n* claim: star bullet"), majorSection()), "QA");
-  assert.equal(r.ok, true);
-  assert.equal(r.entry.objections.length, 1);
+test("FAFF-1559: a `*` bullet is finding-shaped; a mid-line `claim:` is not", () => {
+  const star = parseRefutation(fixture(bearerSection("Star", "* claim: star bullet"), majorSection()), "QA");
+  assert.equal(star.entry.objections.length, 2);
+  assert.equal(star.entry.objections[0].claim, "star bullet");
+  const prose = parseRefutation(fixture(bearerSection("Mid", "The claim: here is prose."), majorSection()), "QA");
+  assert.equal(prose.ok, true);
+  assert.equal(prose.entry.objections.length, 1);
 });
 
-test("FAFF-1223: with two finding-shaped severity-less sections, the first in document order is named", () => {
+test("FAFF-1223: with two finding-shaped severity-less sections, both are findings in document order", () => {
   const r = parseRefutation(fixture(bearerSection("First one"), bearerSection("Second one"), majorSection()), "QA");
-  assert.equal(r.ok, false);
-  assert.equal(r.fault.title, "First one");
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.entry.readings.filter((n) => n.kind === "unread" && n.field === "severity").map((n) => n.title), ["First one", "Second one"]);
 });
 
-test("FAFF-1223: a finding-shaped severity-less section beside a claim-less gating section faults with the new reason (step 4 runs first)", () => {
+test("FAFF-1223: a finding-shaped severity-less section beside a claim-less gating section: both are read, no fault", () => {
   const claimless = ["### major: no claim here", "- evidence: e"].join("\n");
   const r = parseRefutation(fixture(bearerSection(), claimless), "QA");
-  assert.equal(r.ok, false);
-  assert.match(r.fault.reason, NEW_REASON);
-  assert.equal(r.fault.missing_field, null);
+  assert.equal(r.ok, true);
+  assert.equal(r.entry.objections[1].claim, "no claim here");
+  assert.deepEqual(r.entry.objections[1].defaulted, ["claim"]);
 });
 
-test("FAFF-1223: `### Critical Issue Found` with a `- claim:` body beside a well-formed `### major:` faults", () => {
+test("FAFF-1223: `### Critical Issue Found` with a `- claim:` body is a finding with an unread severity", () => {
   const r = parseRefutation(fixture(bearerSection("Critical Issue Found", "- claim: teardown never runs"), majorSection()), "infosec");
-  assert.equal(r.ok, false);
-  assert.match(r.fault.reason, NEW_REASON);
-  assert.equal(r.fault.title, "Critical Issue Found");
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.entry.objections[0], defaultedCritical("teardown never runs", "Critical Issue Found"));
+  assert.equal(r.entry.readings.find((n) => n.kind === "unread").reason, "no-separator");
 });
 
 test("FAFF-1223: a leaked prose-only `### Analysis` beside a well-formed `### major:` still parses exactly as before", () => {
@@ -447,17 +467,19 @@ test("FAFF-1223: a leaked prose-only `### Analysis` beside a well-formed `### ma
   assert.equal(r.entry.objections[0].severity, "major");
 });
 
-test("FAFF-1223 CLI: the mixed body exits 1 with a model-transient record and the new reason on stderr", () => {
+test("FAFF-1223 CLI: the mixed body exits 0 with the finding at the default severity and no reading notes in the entry", () => {
   const input = fixture(bearerSection("Appetite semantics undefined", "- **claim:** the mapping is asserted"), majorSection());
   const res = spawnSync(process.execPath, [PARSE, "--lens", "architectural"], { input, encoding: "utf8" });
-  assert.equal(res.status, 1);
-  assert.deepEqual(JSON.parse(res.stdout), { lens: "architectural", outcome: "unavailable", kind: "model-transient", objections: [] });
-  assert.match(res.stderr, /reason=finding section without a recognised severity/);
-  assert.match(res.stderr, /Appetite semantics undefined/);
+  assert.equal(res.status, 0, res.stderr);
+  const entry = JSON.parse(res.stdout);
+  assert.equal(entry.outcome, "refuted");
+  assert.equal(entry.objections[0].severity, "critical");
+  assert.deepEqual(entry.objections[0].defaulted, ["severity"]);
+  assert.ok(!("readings" in entry));
 });
 
-test("FAFF-1223 CLI: the same body WITH --truncated exits 3 with kind infra-configured", () => {
-  const input = fixture(CANONICAL_NO_FINDINGS, bearerSection());
+test("FAFF-1223 CLI: a body with no finding section at all WITH --truncated exits 3 with kind infra-configured", () => {
+  const input = fixture(reasoningHeading("Analysis"));
   const res = spawnSync(process.execPath, [PARSE, "--lens", "infosec", "--truncated"], { input, encoding: "utf8" });
   assert.equal(res.status, 3);
   assert.deepEqual(JSON.parse(res.stdout), { lens: "infosec", outcome: "unavailable", kind: "infra-configured", objections: [] });
@@ -505,16 +527,24 @@ test("FAFF-990 CLI: predicted_consequence absent now DEGRADES to exit 0 with the
   assert.ok(!("predicted_consequence" in entry.objections[0]));
 });
 
-test("FAFF-1056 CLI: a residual fault (no claim) WITHOUT --truncated -> exit 1, stdout kind model-transient (was config-fault)", () => {
-  const section = ["### major: something", "- evidence: e"].join("\n");  // no claim
-  const res = spawnSync(process.execPath, [PARSE, "--lens", "qa"], { input: fixture(section), encoding: "utf8" });
+test("FAFF-1056 CLI: a body with no finding section at all WITHOUT --truncated -> exit 1, stdout kind model-transient (was config-fault)", () => {
+  const res = spawnSync(process.execPath, [PARSE, "--lens", "qa"], { input: fixture(reasoningHeading("Analysis")), encoding: "utf8" });
   assert.equal(res.status, 1);
   // FAFF-1056: a served, shape-valid, off-grammar body is a model-quality transient, not a human
   // config bug — so the non-truncated residual fault now carries `model-transient` and routes to the
   // swing `unavailable` verdict (retry/hold), never the config-fault floor -> needs-human park.
   assert.deepEqual(JSON.parse(res.stdout), { lens: "qa", outcome: "unavailable", kind: "model-transient", objections: [] });
-  assert.match(res.stderr, /missing_field=claim/);
+  assert.match(res.stderr, /reason=no recognised finding section/);
   assert.match(res.stderr, /truncated=false/);
+});
+
+test("FAFF-1559 CLI: a gating section with no claim WITHOUT --truncated exits 0 with its title as the claim", () => {
+  const section = ["### major: something", "- evidence: e"].join("\n");  // no claim
+  const res = spawnSync(process.execPath, [PARSE, "--lens", "qa"], { input: fixture(section), encoding: "utf8" });
+  assert.equal(res.status, 0, res.stderr);
+  const entry = JSON.parse(res.stdout);
+  assert.equal(entry.objections[0].claim, "something");
+  assert.deepEqual(entry.objections[0].defaulted, ["claim"]);
 });
 
 test("FAFF-990 CLI: the same residual fault WITH --truncated -> exit 3, stdout kind infra-configured", () => {
@@ -701,7 +731,7 @@ test("FAFF-1240: a whitespace-only line and a lone CR line each end a prose valu
 });
 
 // Gating equivalence: hard-coded expectations captured from the pre-change parser for these bodies.
-test("FAFF-1240: gating is identical to the pre-change parser over real-shaped bodies", () => {
+test("FAFF-1240: gating is identical to the pre-change parser over real-shaped bodies, apart from the two FAFF-1559 claim defaults", () => {
   const closing = ["", "No objection beyond this: the slice is otherwise sound."];
   const cases = [
     { name: "clean canonical", body: [HEADER, "", CANONICAL_NO_FINDINGS].join("\n"), lens: "QA",
@@ -710,10 +740,10 @@ test("FAFF-1240: gating is identical to the pre-change parser over real-shaped b
       ok: true, outcome: "refuted", objections: [{ severity: "major", claim: true }] },
     { name: "empty claim, blank, text", body: fixture("### major: t\n- claim:\n\nthe text\n- evidence: e"), lens: "QA",
       ok: true, outcome: "refuted", objections: [{ severity: "major", claim: true }] },
-    { name: "fault: gating section with no claim", body: fixture("### major: t\n- evidence: e\n\ntrailing prose"), lens: "QA",
-      ok: false },
-    { name: "fault: claim bullet empty, next bullet follows directly", body: fixture("### critical: t\n- claim:\n- evidence: e"), lens: "QA",
-      ok: false },
+    { name: "gating section with no claim takes its title (FAFF-1559)", body: fixture("### major: t\n- evidence: e\n\ntrailing prose"), lens: "QA",
+      ok: true, outcome: "refuted", objections: [{ severity: "major", claim: true }] },
+    { name: "claim bullet empty, next bullet follows directly: title as claim (FAFF-1559)", body: fixture("### critical: t\n- claim:\n- evidence: e"), lens: "QA",
+      ok: true, outcome: "refuted", objections: [{ severity: "critical", claim: true }] },
     { name: "observation only with auto-refuted splice", body: fixture("### observation: [auto-refuted] t\n- claim: c\n- spec_anchor: a\n> auto-refuted: x"), lens: "architectural",
       ok: true, outcome: "clear", objections: [{ severity: "observation", claim: true }] },
     { name: "two objections, leaked reasoning between", body: fixture(majorSection("one") + "\n\nHmm, wait.\n", minorWith("- spec_anchor: a")), lens: "methodology",

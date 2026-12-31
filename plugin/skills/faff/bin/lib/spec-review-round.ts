@@ -467,6 +467,7 @@ type RoundOpts = {
   root: string;
   reviewedSha?: string;
   actionGuide?: boolean;
+  extraWarnings?: string[];
 };
 
 // The one injectable seam: window governance, so a test can reach the record-missing branch that
@@ -516,7 +517,7 @@ function runRound(o: RoundOpts, deps: RoundDeps = realDeps()): RoundResult {
   }
   const capLimitRes = { cap: capLimit };
   const level = readLevel(o.runDir);
-  const warnings: string[] = [];
+  const warnings: string[] = [...(o.extraWarnings ?? [])];
 
   // 3. Window governance, adversarial occupant only.
   let governance: RoundResult["governance"] = null;

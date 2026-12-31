@@ -120,6 +120,7 @@
     "bin/lib/delivery-scope-reader.ts",
     "bin/lib/merge-gate-declaration.ts",
     "bin/lib/phase2-attribution.ts",
-    "bin/lib/merge-gate-inherited-anchor.ts"
+    "bin/lib/merge-gate-inherited-anchor.ts",
+    "bin/lib/answer-reading.ts"
   ]
 }

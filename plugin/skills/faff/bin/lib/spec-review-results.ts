@@ -19,8 +19,20 @@ const argumentSpec = {
 };
 
 type LensResult = { lens: string; exit: number; stdout: string; stderr: string; truncated: boolean; ttftMs?: number | null };
+type ReadingNote = {
+  kind: "read" | "unread" | "re-ask" | "default";
+  lens: string;
+  title: string;
+  field: string;
+  as_written: string;
+  value?: string;
+  reason?: string;
+  reply?: string;
+  why?: string;
+};
 type Tools = {
-  classifyRefutation: (stdout: string, lens: string, truncated: boolean) => { entry: unknown; diagnostic?: string };
+  classifyRefutation: (stdout: string, lens: string, truncated: boolean, resolutions?: unknown[], defaultWhy?: string) => { entry: unknown; readings: ReadingNote[]; diagnostic?: string };
+  formatReadingNote: (note: ReadingNote) => string;
   servingAttribution: (stdout: string) => { model: string; index: number } | null;
   aggregate: (entries: unknown[], enabled: number) => unknown;
   renderBlock: (verdict: unknown) => string;
@@ -61,10 +73,11 @@ function unavailable(lens: string, kind = "config-fault") {
   return { lens, outcome: "unavailable", kind, objections: [] };
 }
 
-function writeTranscript(dir: string, round: number, lens: LensResult, diagnostic?: string): void {
+function writeTranscript(dir: string, round: number, lens: LensResult, diagnostic: string | undefined, notes: string[]): void {
   const base = join(dir, `round-${round}-${lens.lens}`);
+  const diagnostics = [...(diagnostic ? [diagnostic] : []), ...notes];
   const full = lens.stdout + (lens.exit !== 0 ? `\n\n## Transport outcome\nexit: ${lens.exit}\n` : "") + (lens.stderr ? "\n\n## Transport stderr\n" + lens.stderr : "") +
-    (diagnostic ? "\n\n## Parser diagnostics\n" + diagnostic + "\n" : "");
+    (diagnostics.length > 0 ? "\n\n## Parser diagnostics\n" + diagnostics.join("\n") + "\n" : "");
   for (let attempt = 0; attempt <= 1000; attempt++) {
     const path = (attempt === 0 ? base : `${base}.retry-${attempt}`) + ".md";
     try {
@@ -99,7 +112,7 @@ export function validLensSet(lenses: string[]): boolean {
   return lenses.length > 0 && new Set(lenses).size === lenses.length && lenses.every(lens => SPEC_REVIEW_LENSES.includes(lens));
 }
 
-export type ReviewOutput = (text: string, served: number) => void;
+export type ReviewOutput = (text: string, served: number, notes: string[]) => void;
 
 export function cmdRecordResults(argv: string[], tools: Tools, retainVotes?: (entries: unknown[]) => void, enabledLenses?: string[], consume?: ReviewOutput): number {
   const { values, errors } = parseArgs(argv, argumentSpec);
@@ -129,9 +142,12 @@ export function cmdRecordResults(argv: string[], tools: Tools, retainVotes?: (en
 
   try {
     const results = resultsFile ? readBatch(resultsFile, lenses) : [];
+    const noReAsk = enabledLenses === undefined ? "no re-ask in standalone record-results" : "no re-ask yet";
+    const noReadings: ReadingNote[] = [];
     const refutations = results.map(row => row.exit === 0
-      ? tools.classifyRefutation(row.stdout, row.lens, row.truncated)
-      : { entry: unavailable(row.lens, [5, 8, 12].includes(row.exit) ? "infra-configured" : "config-fault") });
+      ? tools.classifyRefutation(row.stdout, row.lens, row.truncated, [], noReAsk)
+      : { entry: unavailable(row.lens, [5, 8, 12].includes(row.exit) ? "infra-configured" : "config-fault"), readings: noReadings });
+    const laneNotes = refutations.map(item => item.readings.map(note => tools.formatReadingNote(note)));
     const noResultsKind = noResultsCause === "fan-out-failed" || noResultsCause === "fan-out-empty"
       ? "infra-configured" : "config-fault";
     const entries = noResults ? lenses.map(lens => unavailable(lens, noResultsKind)) : refutations.map(item => item.entry);
@@ -142,7 +158,7 @@ export function cmdRecordResults(argv: string[], tools: Tools, retainVotes?: (en
     mkdirSync(dir, { recursive: true });
     for (const [index, row] of results.entries()) {
       const parsed = refutations[index];
-      writeTranscript(dir, round, row, parsed && "diagnostic" in parsed ? parsed.diagnostic : undefined);
+      writeTranscript(dir, round, row, parsed && "diagnostic" in parsed ? parsed.diagnostic : undefined, laneNotes[index] ?? []);
     }
     withFileLock(join(dir, "spec-review-capture.lock"), () => {
       if (served.length === 0) {
@@ -162,8 +178,12 @@ export function cmdRecordResults(argv: string[], tools: Tools, retainVotes?: (en
       if (message) process.stderr.write(message + "\n");
       process.stderr.write("spec-review: served " + served.length + "/" + lenses.length + " lenses\n");
     }
-    if (consume) consume(output, served.length);
-    else process.stdout.write(output);
+    const notes = laneNotes.flat();
+    if (consume) consume(output, served.length, notes);
+    else {
+      for (const note of notes) process.stderr.write(note + "\n");
+      process.stdout.write(output);
+    }
     return 0;
   } catch (error) {
     process.stderr.write("faff spec-review record-results: " + (error instanceof Error ? error.message : String(error)) + "\n");

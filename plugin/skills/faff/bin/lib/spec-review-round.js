@@ -419,7 +419,7 @@ function runRound(o, deps = realDeps()) {
     }
     const capLimitRes = { cap: capLimit };
     const level = readLevel(o.runDir);
-    const warnings = [];
+    const warnings = [...(o.extraWarnings ?? [])];
     // 3. Window governance, adversarial occupant only.
     let governance = null;
     if (o.occupant === "adversarial") {

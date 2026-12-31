@@ -8,6 +8,7 @@ import type { Result } from "../../../kernel/result.ts";
 import { type TierError, describeTierError } from "../../../domain/daily-suite/plan.ts";
 import { type ScenarioError } from "../../../domain/daily-suite/scenario.ts";
 import type { Settings } from "../../../domain/daily-suite/settings.ts";
+import type { RedCause } from "../../../domain/daily-suite/summary.ts";
 import { type GitFault, describeGitFault } from "../../../domain/failure/git-command.ts";
 import { type FilesError, describeFilesError } from "../../../domain/failure/suite-files.ts";
 import { type ParseError, describeParseError } from "../../../domain/json/parse-error.ts";
@@ -60,6 +61,8 @@ export type Notification = { readonly kind: "red" | "findings"; readonly file: s
 export interface FinishedRun {
   /** Whether a step failed or timed out, or the run is worse than its baseline. */
   readonly red: boolean;
+  /** Why it is red. Empty for a green run. */
+  readonly causes: readonly RedCause[];
   /** The run's summary, as it was written. */
   readonly summary: string;
   /** What the operator is to be told, each with the file to read. */

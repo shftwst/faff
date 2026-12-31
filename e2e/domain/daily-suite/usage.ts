@@ -11,7 +11,7 @@ const TOKEN_FIELDS = ["input_tokens", "cache_read_input_tokens", "cache_creation
 
 export const tokensIn = (usage: JsonObject): number => sum(TOKEN_FIELDS.map((field) => at(usage, field, aNumber).unwrapOr(0)));
 
-/** The tokens of a paired scenario: each trial record's own count. */
+/** The tokens of a scenario step: each trial record's own count. */
 export const pairedTokens = (trialRecords: readonly JsonObject[]): number => sum(trialRecords.map((record) => tokensIn(objectAt(record, "usage"))));
 
 /**

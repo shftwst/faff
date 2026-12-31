@@ -213,7 +213,7 @@ node e2e/run.ts scenario-trial review-comment single --repo <checkout> [--ref <c
 node e2e/run.ts scenario-trial review-comment paired --repo <checkout> --candidate-ref <commit> --baseline-ref <commit> --out <new folder> [options]
 ```
 
-A scenario gives a model one piece of skill prose and a fixed task, and scores every trial by code. `single` runs the prose at one commit and records each model's pass rate; the daily suite runs it on main. `paired` runs it at two commits and says whether the candidate is worse than the control beyond chance; a person runs it to confirm a drop, and the suite runs it when it checks a pull request against its base. Both modes share one scorer and one trial record. `--help` lists the options and exit codes, [scenarios/README.md](scenarios/README.md) says what a scenario is, and [scenarios/review-comment/README.md](scenarios/review-comment/README.md) describes the one there is. `--selfcheck` proves the scorer against the real lab with no model.
+A scenario gives a model one piece of skill prose and a fixed task, and scores every trial by code. `single` runs the prose at one commit and records each model's pass rate; it is the only mode the daily suite uses, for main and for a pull request. `paired` runs it at two commits and says whether the candidate is worse than the control beyond chance. It is a separate tool: a person runs it once the standard tests or real use have found a defect, and the suite never starts it. Both modes share one scorer and one trial record. `--help` lists the options and exit codes, [scenarios/README.md](scenarios/README.md) says what a scenario is, and [scenarios/review-comment/README.md](scenarios/review-comment/README.md) describes the one there is. `--selfcheck` proves the scorer against the real lab with no model.
 
 ### daily-suite
 
@@ -242,21 +242,33 @@ run NOTIFY_CMD for each notification
 
 The exit code is 0 when done, 1 when the run is red (a step failed or timed out, or the run is worse than its baseline) or the ledger's limit was passed, 2 for wrong arguments or settings, and 4 when the work could not be done.
 
+A red run is recorded with its causes, in `red_causes` of the run's `summary.json` and of its row in `records/runs.jsonl`:
+
+| Cause | The operator is told at once |
+|---|---|
+| `step-failed`: a step failed or timed out, which includes an installed run that found a secret | yes |
+| `step-log-unreadable`: a step's result is unknown | yes |
+| `baseline-unreadable`: the baseline file named is missing or damaged | yes |
+| `worse-than-baseline`: a step, the unit test failures or a size counter is worse | yes |
+| `scenario-pass-rate`: a scenario's pass rate dropped in this one run | no |
+
+A pass rate varies by chance, so a red from that cause alone is expected now and then: the run is still marked red, the notify command is not run for it, and a job that watches the trend can count reds by cause from `runs.jsonl`. A new pooled finding is always announced.
+
 What a run does:
 
 | Tier | Steps | Model use |
 |---|---|---|
 | offline | `unit`, `e2e-check` (this folder's own tests), `validate-adapters`, `lint-cli-coverage`, `regions-check`, `prompt-size-gate`, `workflow-suite-quick` | none |
 | ledger | `size-ledger` | none |
-| scenarios | `scenario-<name>` for each folder under `scenarios/`: single-arm at main's head | hosted and local models |
+| scenarios | `scenario-<name>` for each folder under `scenarios/`: single-arm at the commit under test | hosted and local models |
 | local | `local-<name>`: the same single-arm run on the local models alone, only when the tier is named | local models |
 | waves | `wave-sequential`, `wave-parallel`: the installed run, on its day | hosted, with local reviewers and judges; long |
 
-Main is run single-arm because the daily run's job is to notice a drop, and a pass rate against the baseline does that with half the trials of a paired run. The rule: a model's pass rate on a scenario is compared with the rate the baseline file holds for that model, by a one-sided Fisher exact test at 0.05, once each side holds 10 trials. One run is compared in its summary, and a drop there makes the run red. The findings apply the same rule to the trials pooled over 14 days on main's current prose and scorer, so a drop too small for one run still shows. A drop names the paired command that confirms it (the scenario, main's head, and the baseline's commit); the suite never starts it, because it costs tokens. For a pull request the scenario step is `paired-<name>`: the pull request merged into its base against the base.
+Scenarios are run single-arm because the suite's job is to notice a drop, and a pass rate against the baseline does that with half the trials of a run at two commits. The rule: a model's pass rate on a scenario is compared with the rate the baseline file holds for that model, by a one-sided Fisher exact test at 0.05, once each side holds 10 trials. One run is compared in its summary, and a drop there makes the run red. The findings apply the same rule to the trials pooled over 14 days on main's current prose and scorer, so a drop too small for one run still shows. A pull request is checked the same way, at the pull request merged into its base. After a drop, the summary or the finding names the `scenario-trial ... paired` command to run next (the scenario, the commit tested, and the baseline's commit). That line is the suite's only mention of a paired run.
 
 A step is skipped, with the reason in its log, when main has not moved since it last ran, when a scenario's fingerprint is unchanged, when a pull request leaves a scenario's files alone, when the week's tokens have reached the cap, or when the installed run's two models are not set. Three rules read otherwise than the Python suite's did: a step log line that cannot be read fails the run; a baseline file that is named and cannot be read fails the run; and an installed run that reports a secret in its folder fails the run and has the folder removed.
 
-The files a host keeps are the Python suite's, so results from before the switch pool with those after it: `records/{trials,steps,checks,labels}.jsonl`, `history.csv`, `ledger.csv`, `usage.csv`, `pr-checks.csv`, the baseline files, and `findings/`. A trial row has gained `mode` (`single` or `paired`; a row without it is from a paired run), and a check row gains `unscorable` when the installed run could not score that gate. [host/README.md](host/README.md) describes the host.
+The files a host keeps are the Python suite's, so results from before the switch pool with those after it: `records/{trials,steps,checks,labels}.jsonl`, `history.csv`, `ledger.csv`, `usage.csv`, `pr-checks.csv`, the baseline files, and `findings/`. `records/runs.jsonl` is new, with one row for each run. A trial row has gained `mode` (`single` or `paired`; a row without it is from a paired run of the Python suite, and is still pooled), and a check row gains `unscorable` when the installed run could not score that gate. [host/README.md](host/README.md) describes the host.
 
 ## The fakes
 

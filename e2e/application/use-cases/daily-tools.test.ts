@@ -46,7 +46,7 @@ test("the open pull requests are fetched with gh, sorted by risk, and the data c
   const files = new MemorySuiteFiles(FILES);
   const processes = new ScriptedProcessRunner(gh);
   const triaged = (await new TriageOpenPullRequests({ files, processes }).execute({ ...REQUEST, save: Maybe.some("/out/prs.json"), markdownOut: Maybe.some("/out/triage.md"), jsonOut: Maybe.some("/out/triage.json") })).unwrapOr((error) => assert.fail(describeToolError(error)));
-  assert.deepEqual(triaged.rows.map((row) => [row.number, row.risk, row.order, row.needs.at(-1)]), [[7, "high", "ready to check", "paired trial: review-comment"], [8, "low", "rebase first", "offline tier"]]);
+  assert.deepEqual(triaged.rows.map((row) => [row.number, row.risk, row.order, row.needs.at(-1)]), [[7, "high", "ready to check", "scenario: review-comment"], [8, "low", "rebase first", "offline tier"]]);
   assert.deepEqual(triaged.rows[0]?.reasons, ["prose in 1 skill file(s)", "58 lines of prose removed with no CLI code in the same PR", "CI failing"]);
   assert.deepEqual([processes.started.length, processes.started.every((command) => command.program === "gh" && command.cwd.unwrapOr("") === "/repo")], [5, true]);
   assert.equal(files.text("/out/triage.md"), triaged.markdown);

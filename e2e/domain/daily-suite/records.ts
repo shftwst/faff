@@ -16,11 +16,11 @@ const RECORD_LINE: JsonStyle = { layout: "spaced", sortKeys: true, asciiOnly: tr
 
 export const recordLine = (row: Document): string => `${jsonText(row, RECORD_LINE)}\n`;
 
-/** A step that ran a scenario: `scenario-` and `local-` on main, `paired-` for a pull request and in runs from before main ran single-arm. */
+/** A step that ran a scenario: `scenario-` and `local-` today, and `paired-` in runs from before the suite ran scenarios single-arm. */
 export const isTrialStep = (name: string): boolean => ["scenario-", "paired-", "local-"].some((prefix) => name.startsWith(prefix));
 export const isInstalledStep = (name: string): boolean => name.startsWith("wave-");
 
-/** The part of a step's name after its first hyphen: the scenario of a paired step. */
+/** The part of a step's name after its first hyphen: the scenario the step ran. */
 export const scenarioOf = (step: string): string => step.slice(step.indexOf("-") + 1);
 
 /** A trial record as it was found in a run folder. */
@@ -40,6 +40,8 @@ export interface StepFiles {
 }
 
 export interface RunRows {
+  /** One row for the run itself: whether it was red, and why. */
+  readonly run: Document;
   readonly trials: readonly Document[];
   readonly steps: readonly Document[];
   readonly checks: readonly Document[];
@@ -88,7 +90,10 @@ export const runRows = (run: string, summary: JsonObject, files: ReadonlyMap<str
   const base: Document = { run, sha: stored.commit, pr: pullRequestOf(run).unwrapOr("") };
   const named = stored.steps.flatMap((step) => textAt(step, "name").match({ some: (name) => [{ name, step }], nothing: () => [] }));
   const filesOf = (name: string): StepFiles => Maybe.fromNullable(files.get(name)).unwrapOr({ summary: Maybe.nothing(), trials: [], workflow: Maybe.nothing() });
+  // A summary from before causes were kept says only what its steps said.
+  const causes = Array.isArray(summary["red_causes"]) ? textsAt(summary, "red_causes") : stored.result.filter((result) => result === "fail").match({ some: () => ["step-failed"], nothing: () => [] });
   return {
+    run: { ...base, result: stored.result, red: causes.length > 0, red_causes: causes },
     steps: named.map(({ name, step }) => ({
       ...base, tier: documentValueOf(step["tier"]), name, status: documentValueOf(step["status"]), seconds: documentValueOf(step["seconds"]), detail: textAt(step, "detail").unwrapOr(""),
     })),

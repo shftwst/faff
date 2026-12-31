@@ -118,7 +118,7 @@ const assess = (pullRequest: PullRequest, governance: ReadonlySet<string>, scena
       : NOTHING,
     prose.length > 0 ? part(2, [`prose in ${prose.length} skill file(s)`], []) : NOTHING,
     prose.length > 0 && cut >= 20 ? (lib.length === 0 ? part(3, [`${cut} lines of prose removed with no CLI code in the same PR`], []) : part(1, [`${cut} lines of prose moved to the CLI`], [])) : NOTHING,
-    prose.length === 0 ? NOTHING : covered.length > 0 ? part(0, [], [`paired trial: ${covered.join(", ")}`]) : part(1, [], ["a paired scenario for this prose, which does not exist yet"]),
+    prose.length === 0 ? NOTHING : covered.length > 0 ? part(0, [], [`scenario: ${covered.join(", ")}`]) : part(1, [], ["a scenario for this prose, which does not exist yet"]),
     lib.length > 0 && !hasTests ? part(2, ["CLI code with no test in the PR"], []) : NOTHING,
     paths.some((path) => DEFAULTS.some((prefix) => path.startsWith(prefix))) ? part(2, ["shipped defaults"], []) : NOTHING,
     size > 800 ? part(1, [`${size} changed lines`], []) : NOTHING,
@@ -142,7 +142,7 @@ const assess = (pullRequest: PullRequest, governance: ReadonlySet<string>, scena
   };
 };
 
-/** Every pull request assessed, highest score first, then the ones lower in a stack, then by number. `scenarios` holds the prose each paired scenario watches. */
+/** Every pull request assessed, highest score first, then the ones lower in a stack, then by number. `scenarios` holds the prose each scenario watches. */
 export const triage = (pullRequests: readonly PullRequest[], regionsText: string, scenarios: ReadonlyMap<string, readonly string[]>): readonly Assessment[] => {
   const byHead = new Map(pullRequests.map((pullRequest) => [pullRequest.head, pullRequest] as const));
   const governance = governanceModules(regionsText);

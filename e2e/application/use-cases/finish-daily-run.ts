@@ -4,14 +4,14 @@
 
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { type Measured, compare, comparisonMarkdown, confirmCommand, droppedScenarios, isWorse, ledgerCounters, measure, parseBaseline } from "../../domain/daily-suite/baseline.ts";
+import { type Measured, compare, comparisonMarkdown, confirmCommand, droppedScenarios, ledgerCounters, measure, parseBaseline, worseKinds } from "../../domain/daily-suite/baseline.ts";
 import { DEFAULT_THRESHOLDS } from "../../domain/daily-suite/findings.ts";
 import { describeLabelCounts } from "../../domain/daily-suite/labels.ts";
 import { objectIn, textAt } from "../../domain/daily-suite/loose.ts";
 import { PR_CHECKS_HEADER, prCheckRow } from "../../domain/daily-suite/pr-check.ts";
 import { type RunContext, STEP_LOG_FILE } from "../../domain/daily-suite/run-state.ts";
 import { parseStepLog } from "../../domain/daily-suite/step.ts";
-import { type RunSummary, historyHeader, historyRow, stepDetail, summarise, summaryDocument, summaryMarkdown } from "../../domain/daily-suite/summary.ts";
+import { type RedCause, type RunSummary, historyHeader, historyRow, stepCauses, stepDetail, summarise, summaryDocument, summaryMarkdown, tellsTheOperator } from "../../domain/daily-suite/summary.ts";
 import { jsonFile } from "../../domain/json/json-text.ts";
 import { type DailyRunError, type FinishRun, type FinishRunRequest, type FinishedRun, type Notification, describeDailyRunError } from "../ports/inbound/daily-run.ts";
 import type { Clock } from "../ports/outbound/clock.ts";
@@ -37,7 +37,8 @@ const UNKNOWN_COMMIT = "unknown";
 
 interface Compared {
   readonly markdown: string;
-  readonly worse: boolean;
+  /** Why the comparison makes the run red. Empty when it does not. */
+  readonly causes: readonly RedCause[];
 }
 
 export class FinishDailyRun implements FinishRun {
@@ -64,22 +65,27 @@ export class FinishDailyRun implements FinishRun {
     if (summary.isErr()) return Result.err(summary.error);
     const compared = await this.#compare(request, context);
     if (compared.isErr()) return Result.err(compared.error);
+    const causes: readonly RedCause[] = [...stepCauses(summary.value), ...compared.value.map((each) => each.causes).unwrapOr([])];
+    // Written again with the causes, now that the comparison has been made from the first writing.
+    const kept = await this.#files.writeText(`${run}/summary.json`, jsonFile(summaryDocument(summary.value, causes)));
+    if (kept.isErr()) return Result.err(filesError(kept.error));
     const text = summaryMarkdown(summary.value, context.note) + compared.value.map((each) => each.markdown).unwrapOr("");
     const written = (await this.#files.writeText(`${run}/summary.md`, text)).mapErr(filesError);
     if (written.isErr()) return Result.err(written.error);
-    const worse = compared.value.map((each) => each.worse).unwrapOr(false);
-    const kept = await context.candidate.match({
+    const worse = compared.value.map((each) => each.causes.length > 0).unwrapOr(false);
+    const logged = await context.candidate.match({
       some: (pullRequest) => this.#keepPullRequestCheck(root, pullRequest, summary.value, context, worse),
       nothing: () => this.#keepHistory(root, run, summary.value),
     });
-    if (kept.isErr()) return Result.err(kept.error);
+    if (logged.isErr()) return Result.err(logged.error);
 
-    const red = summary.value.result === "fail" || worse;
+    const red = causes.length > 0;
     const after = await this.#afterwards(request);
-    const notifications: readonly Notification[] = [...(red ? [{ kind: "red", file: `${run}/summary.md` } as const] : []), ...after.notifications];
+    // A red that comes only from a scenario's pass rate is recorded and not announced: one is expected now and then, and a trend is another job's to watch.
+    const notifications: readonly Notification[] = [...(causes.some(tellsTheOperator) ? [{ kind: "red", file: `${run}/summary.md` } as const] : []), ...after.notifications];
     // The launcher runs the operator's notify command for each line of this file.
     const told = await this.#files.writeText(`${run}/${NOTIFICATIONS_FILE}`, notifications.map((each) => `${each.kind}\t${each.file}\n`).join(""));
-    return told.mapErr(filesError).map(() => ({ red, summary: text, notifications, afterwards: after.problems }));
+    return told.mapErr(filesError).map(() => ({ red, causes, summary: text, notifications, afterwards: after.problems }));
   }
 
   async #summarise(run: string, context: RunContext): Promise<Result<RunSummary, DailyRunError>> {
@@ -88,7 +94,7 @@ export class FinishDailyRun implements FinishRun {
     const { steps, unreadable } = parseStepLog(log.value);
     const detailed = await Promise.all(steps.map(async (step) => ({ ...step, detail: stepDetail(step.name, await this.#runFiles.evidence(run, step.name)) })));
     const summary = summarise(nameOf(run), context.commit.unwrapOr(UNKNOWN_COMMIT), detailed, unreadable);
-    return (await this.#files.writeText(`${run}/summary.json`, jsonFile(summaryDocument(summary)))).map(() => summary).mapErr(filesError);
+    return (await this.#files.writeText(`${run}/summary.json`, jsonFile(summaryDocument(summary, stepCauses(summary))))).map(() => summary).mapErr(filesError);
   }
 
   /** The comparison with the baseline file the settings name. Nothing when they name none. */
@@ -98,16 +104,16 @@ export class FinishDailyRun implements FinishRun {
     const path = `${root}/${BASELINES}/${settings.baselineFile.value}`;
     const base = await this.#baseline(request);
     // A baseline that is named and cannot be read means the comparison did not happen, which is not a pass.
-    if (base.isNothing()) return Result.ok(Maybe.some({ markdown: `\n## Against the baseline\n\nThe baseline file \`${path}\` is missing or is not a JSON object, so this run was compared with nothing and is counted as failed.\n`, worse: true }));
+    if (base.isNothing()) return Result.ok(Maybe.some({ markdown: `\n## Against the baseline\n\nThe baseline file \`${path}\` is missing or is not a JSON object, so this run was compared with nothing and is counted as failed.\n`, causes: ["baseline-unreadable"] }));
     const summary = await this.#runFiles.object(`${run}/summary.json`);
     const now = measure(nameOf(run), summary.unwrapOr({}), await this.#runFiles.stepFiles(root, run, summary.unwrapOr({})), await this.#runFiles.object(`${run}/ledger.json`));
     // A pull request is sized against its own base, measured in this run, not against the baseline commit.
     const ownBase = context.candidate.isSome() ? await this.#runFiles.object(`${run}/ledger-base.json`) : Maybe.nothing();
     const against: Measured = ownBase.match({ some: (ledger) => ({ ...base.value, ledger: ledgerCounters(ledger) }), nothing: () => base.value });
     const rows = compare(against, now);
-    // A drop on main names the paired trial that confirms it. A pull request's run is that trial already.
-    const confirm = context.candidate.isSome() ? [] : droppedScenarios(against, now).map((scenario) => confirmCommand(scenario, context.commit.unwrapOr("<main's head>"), against.commit.unwrapOr("<the baseline commit>")));
-    return Result.ok(Maybe.some({ markdown: comparisonMarkdown(against, rows, ownBase.map((ledger) => textAt(ledger, "sha")), confirm), worse: isWorse(rows) }));
+    // A drop names the paired trial that confirms it, for a person to run.
+    const confirm = droppedScenarios(against, now).map((scenario) => confirmCommand(scenario, context.commit.unwrapOr("<the commit tested>"), against.commit.unwrapOr("<the baseline commit>")));
+    return Result.ok(Maybe.some({ markdown: comparisonMarkdown(against, rows, ownBase.map((ledger) => textAt(ledger, "sha")), confirm), causes: worseKinds(rows).map((kind): RedCause => (kind === "scenario" ? "scenario-pass-rate" : "worse-than-baseline")).filter((cause, at, all) => all.indexOf(cause) === at) }));
   }
 
   /** The baseline file the settings name, read. Nothing when they name none, or it is missing or is not a JSON object. */

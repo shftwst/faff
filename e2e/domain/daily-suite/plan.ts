@@ -21,14 +21,10 @@ export interface Wanted {
   readonly named: readonly Tier[];
 }
 
-/** The scenario tier's name before it ran single-arm on main. A host's own scripts may still use it. */
-const OLD_NAMES: ReadonlyMap<string, string> = new Map([["paired", "scenarios"]]);
-
 export const parseTiers = (names: readonly string[]): Result<Wanted, TierError> =>
   Result.all(
     names
       .filter((name) => name !== EVERY_TIER)
-      .map((name) => Maybe.fromNullable(OLD_NAMES.get(name)).unwrapOr(name))
       .map((name) => Maybe.fromNullable(TIERS.find((tier) => tier === name)).toResult((): TierError => ({ kind: "unknown-tier", name }))),
   ).map((named) => ({ all: names.length === 0 || names.includes(EVERY_TIER), named }));
 
@@ -44,7 +40,7 @@ export interface Mark {
   readonly when: "always" | "judged";
 }
 
-export type UsageSource = "paired" | "installed";
+export type UsageSource = "scenario" | "installed";
 
 export interface StepRun {
   readonly timeoutSeconds: number;
@@ -98,7 +94,7 @@ export interface PlanInputs {
   readonly wanted: Wanted;
   readonly candidate: Maybe<string>;
   readonly commit: string;
-  /** For a pull request: its base, which it is compared with. */
+  /** For a pull request: its base, which its sizes are measured against and which says whether it touches a scenario's files. */
   readonly control: Maybe<string>;
   /** 1 is Monday and 7 is Sunday, in UTC. */
   readonly weekday: number;
@@ -208,31 +204,26 @@ interface TrialModels {
 }
 
 /**
- * A scenario's command. Against main it is a single-arm run at the commit under test: the daily
- * suite's job is to notice a drop, and it does that by comparing pass rates with the baseline.
- * For a pull request it is a paired run, because whether the pull request is worse than its base
- * is a question about two commits.
+ * A scenario's command: a single-arm run at the commit under test, for main and for a pull request
+ * alike. The suite's job is to notice a drop, and it does that by comparing pass rates with the
+ * baseline file. Running a scenario at two commits is a separate tool for a person to reach for
+ * once a drop is known, and the suite never plans it.
  */
 const scenarioArgv = (inputs: PlanInputs, scenario: ScenarioFacts, out: string, models: TrialModels): readonly string[] => [
   ...scenario.runner,
-  ...inputs.control.match({
-    nothing: () => ["single", "--repo", inputs.paths.repo, "--ref", inputs.commit],
-    some: (control) => ["paired", "--repo", inputs.paths.repo, "--candidate-ref", inputs.commit, "--baseline-ref", control],
-  }),
+  "single", "--repo", inputs.paths.repo, "--ref", inputs.commit,
   "--models", models.hosted, "--local-models", models.local, "--repeats", String(models.repeats),
   ...models.localRepeats.match({ some: (repeats) => ["--local-repeats", String(repeats)], nothing: () => [] }),
   "--fanout", String(inputs.settings.pairedFanout), "--out", out,
-  ...(inputs.control.isSome() ? ["--skip-identical"] : []),
 ];
 
 const SCENARIO: Omit<StepRun, "timeoutSeconds" | "workdir" | "argv"> = { ...PLAIN, exitRule: "scenario" };
 
-/** A step's name says what it ran: `paired-` for a pull request's two commits, `scenario-` for main's one. */
-export const scenarioStepName = (inputs: PlanInputs, scenario: ScenarioFacts): string => `${inputs.control.isSome() ? "paired" : "scenario"}-${scenario.name}`;
+export const scenarioStepName = (scenario: ScenarioFacts): string => `scenario-${scenario.name}`;
 
 const scenarios = (inputs: PlanInputs): readonly Draft[] =>
   inputs.scenarios.map((scenario) => {
-    const name = scenarioStepName(inputs, scenario);
+    const name = scenarioStepName(scenario);
     if (scenario.untouched) return skip("scenarios", name, UNTOUCHED);
     const unchanged = inputs.candidate.isNothing() && inputs.settings.pairedOnlyOnChange && scenario.lastFingerprint.filter((last) => last === scenario.fingerprint).isSome();
     if (unchanged) return skip("scenarios", name, "prose, CLI and settings unchanged since the last run");
@@ -243,7 +234,7 @@ const scenarios = (inputs: PlanInputs): readonly Draft[] =>
       workdir: paths.suite,
       argv: scenarioArgv(inputs, scenario, `${paths.run}/${name}`, { hosted: settings.pairedModels.join(","), local: localModels(inputs), repeats: settings.pairedRepeats, localRepeats: Maybe.some(settings.pairedLocalRepeats) }),
       paid: true,
-      usage: Maybe.some("paired"),
+      usage: Maybe.some("scenario"),
       marks: marksFor(inputs, [{ file: `${name}.fingerprint`, value: scenario.fingerprint, when: "judged" }]),
     });
   });

@@ -170,7 +170,7 @@ export class BeginDailyRun implements BeginRun {
   async #scenarios(request: BeginRunRequest, commit: string, control: Maybe<string>): Promise<Result<readonly ScenarioFacts[], DailyRunError>> {
     const folder = `${request.suite}/${SCENARIOS_FOLDER}`;
     const listed = await this.#files.list(folder);
-    // A suite with no scenarios folder has no paired scenarios.
+    // A suite with no scenarios folder has no scenarios.
     const names = listed.orElse((error) => (error.kind === "not-found" ? Result.ok([]) : Result.err(filesError(error)))).map((items) => items.filter((item) => item.isFolder).map((item) => item.name));
     if (names.isErr()) return Result.err(names.error);
     const facts: ScenarioFacts[] = [];

@@ -3,11 +3,11 @@ import { test } from "node:test";
 import { Maybe } from "../../kernel/maybe.ts";
 import { jsonFile } from "../json/json-text.ts";
 import type { JsonObject } from "../json/shapes.ts";
-import { type ComparisonRow, type Measured, baselineText, compare, comparisonMarkdown, confirmCommand, droppedScenarios, isWorse, measure, mergeMeasured, parseBaseline, rateVerdict } from "./baseline.ts";
+import { type ComparisonRow, type Measured, baselineText, compare, comparisonMarkdown, confirmCommand, droppedScenarios, isWorse, measure, worseKinds, mergeMeasured, parseBaseline, rateVerdict } from "./baseline.ts";
 import { prCheckRow } from "./pr-check.ts";
 import { type StepFiles, recordLine, runRows } from "./records.ts";
 import type { StepRecord } from "./step.ts";
-import { type StepEvidence, type SummarisedStep, historyHeader, historyRow, stepDetail, summarise, summaryDocument, summaryMarkdown } from "./summary.ts";
+import { type StepEvidence, type SummarisedStep, stepCauses, tellsTheOperator, RED_CAUSES, historyHeader, historyRow, stepDetail, summarise, summaryDocument, summaryMarkdown } from "./summary.ts";
 
 const NOTHING: StepEvidence = { log: Maybe.nothing(), ledger: Maybe.nothing(), trialSummary: Maybe.nothing(), workflow: Maybe.nothing(), suiteReport: Maybe.nothing() };
 const log = (text: string): StepEvidence => ({ ...NOTHING, log: Maybe.some(text) });
@@ -30,6 +30,7 @@ test("the ledger step's detail is the prose size and its growth", () => {
 test("a paired step's detail is the scenario's verdict and reasons, or the log's last line when it left no summary", () => {
   assert.equal(stepDetail("paired-x", { ...NOTHING, trialSummary: Maybe.some({ verdict: "regression", reasons: ["haiku: worse", "sonnet: worse"] }) }), "regression haiku: worse; sonnet: worse");
   assert.equal(stepDetail("local-x", { ...NOTHING, trialSummary: Maybe.some({}) }), "no summary");
+  assert.equal(stepDetail("scenario-x", { ...NOTHING, trialSummary: Maybe.some({ verdict: "measured", reasons: [] }) }), "measured");
   assert.equal(stepDetail("paired-x", log("starting\nerror: cannot resolve ref\n\n")), "error: cannot resolve ref");
 });
 
@@ -67,8 +68,8 @@ test("a step log with a line that cannot be read fails the run and the summary s
 
 test("the summary files and the history row keep the Python suite's layout", () => {
   const summary = summarise("20261231T090000Z", "abc", STEPS.slice(0, 2), []);
-  assert.deepEqual(JSON.parse(jsonFile(summaryDocument(summary))), {
-    run: "20261231T090000Z", sha: "abc", result: "fail",
+  assert.deepEqual(JSON.parse(jsonFile(summaryDocument(summary, stepCauses(summary)))), {
+    run: "20261231T090000Z", sha: "abc", result: "fail", red: true, red_causes: ["step-failed"],
     steps: [{ tier: "offline", name: "unit", status: "pass", exit: 0, seconds: 5, detail: "tests 2, pass 2" }, { tier: "offline", name: "regions-check", status: "fail", exit: 1, seconds: 5, detail: "a | b" }],
   });
   assert.equal(
@@ -144,14 +145,14 @@ test("growth, new failures and a lower pass rate are worse, and the rest is a no
 test("a step is compared only when the baseline has it and one of the two did not pass", () => {
   const rows = (steps: JsonObject, base: Measured = BASE): readonly ComparisonRow[] => compare(base, now({ steps, unit: {} })).filter((row) => row.check.startsWith("step "));
   assert.deepEqual(rows({ unit: "pass", fresh: "fail" }), []);
-  assert.deepEqual(rows({ unit: "timeout" }), [{ check: "step unit", baseline: "pass", now: "timeout", verdict: "worse" }]);
+  assert.deepEqual(rows({ unit: "timeout" }), [{ kind: "step", check: "step unit", baseline: "pass", now: "timeout", verdict: "worse" }]);
   const failing = parseBaseline({ steps: { a: "fail", b: "warn", c: "fail" } });
   assert.deepEqual(rows({ a: "pass", b: "fail", c: "timeout" }, failing).map((row) => row.verdict), ["better", "same", "note"]);
 });
 
 test("an installed run that lost a check is a note, because the run flips on identical code", () => {
   const lost = compare(BASE, now({ installed: { "wave-sequential": { queue: true, reviews: false } } })).find((row) => row.check.startsWith("wave-"));
-  assert.deepEqual(lost, { check: "wave-sequential checks passing", baseline: "2", now: "1", verdict: "note" });
+  assert.deepEqual(lost, { kind: "installed", check: "wave-sequential checks passing", baseline: "2", now: "1", verdict: "note" });
 });
 
 test("a better pass rate, fewer failures and a smaller size are better or the same", () => {
@@ -194,7 +195,7 @@ test("a pass rate is judged against the baseline only when each side holds ten t
   assert.equal(rateVerdict({ trials: 9, passed: 9 }, { trials: 18, passed: 0 }), "note");
   assert.equal(rateVerdict({ trials: 18, passed: 18 }, { trials: 9, passed: 0 }), "note");
   const thin = compare(BASE, now({ paired: { s: { haiku: { candidate: { trials: 6, passed: 0 } } } } })).find((row) => row.check.startsWith("s on haiku, trials"));
-  assert.deepEqual(thin, { check: "s on haiku, trials passed (fewer than 10 a side, not judged)", baseline: "18/18", now: "0/6", verdict: "note" });
+  assert.deepEqual(thin, { kind: "scenario", check: "s on haiku, trials passed (fewer than 10 a side, not judged)", baseline: "18/18", now: "0/6", verdict: "note" });
 });
 
 test("a drop on main names the paired trial that confirms it, with the scenario and both commits", () => {
@@ -214,4 +215,15 @@ test("a single-arm step on main is read like a paired one: its name says which s
   const measured = measure("r", summary, files, Maybe.nothing());
   assert.deepEqual([...(measured.paired.get("demo") ?? new Map()).keys()], ["haiku", "qwen"]);
   assert.deepEqual(JSON.parse(baselineText(measured)).paired.demo.qwen.candidate.passed, 12);
+});
+
+test("a red run's causes are kept, and only a scenario's pass rate is left out of what the operator is told at once", () => {
+  assert.deepEqual(stepCauses(summarise("r", "abc", [step("unit", "fail"), step("lint", "timeout")], ["garbage"])), ["step-failed", "step-log-unreadable"]);
+  assert.deepEqual(stepCauses(summarise("r", "abc", [step("unit", "pass"), step("wave-sequential", "warn")], [])), []);
+  assert.deepEqual(RED_CAUSES.filter((cause) => !tellsTheOperator(cause)), ["scenario-pass-rate"]);
+  assert.deepEqual(worseKinds(compare(BASE, now({ steps: { unit: "fail" }, ledger: { skill_md_bytes: 1200 }, paired: { s: { haiku: { candidate: { trials: 18, passed: 9 } } } } }))), ["step", "ledger", "scenario"]);
+  const older = runRows("r", { sha: "c1", result: "fail", steps: [] }, new Map()).run;
+  assert.deepEqual([older["red"], older["red_causes"]], [true, ["step-failed"]]);
+  const newer = runRows("r", { sha: "c1", result: "pass", red: true, red_causes: ["scenario-pass-rate"], steps: [] }, new Map()).run;
+  assert.equal(recordLine(newer), '{"pr": "", "red": true, "red_causes": ["scenario-pass-rate"], "result": "pass", "run": "r", "sha": "c1"}\n');
 });

@@ -1,5 +1,5 @@
 // A baseline is what the suite measured at one commit: step results, unit test counts, size and
-// TypeScript counters, the pass rate of every model on every paired scenario, and the installed
+// TypeScript counters, the pass rate of every model on every scenario, and the installed
 // run's checks. A later run is compared with it by the rules in `compare`. The file layout is the
 // Python suite's, so committed baseline files are read as they are.
 
@@ -111,7 +111,7 @@ export const measure = (run: string, summary: JsonObject, files: ReadonlyMap<str
   };
 };
 
-/** Several runs at one commit as one baseline. A later run's value replaces an earlier one's, model by model for the paired scenarios. */
+/** Several runs at one commit as one baseline. A later run's value replaces an earlier one's, model by model for the scenarios. */
 export const mergeMeasured = (parts: readonly Measured[]): Measured =>
   parts.reduce<Measured>(
     (merged, part) => ({
@@ -168,7 +168,11 @@ export const parseBaseline = (file: JsonObject): Measured => ({
 
 export type Verdict = "same" | "better" | "worse" | "note";
 
+/** What a row compares. A scenario's pass rate varies from run to run by chance; the others do not. */
+export type RowKind = "step" | "unit" | "ledger" | "scenario" | "installed";
+
 export interface ComparisonRow {
+  readonly kind: RowKind;
   readonly check: string;
   readonly baseline: string;
   readonly now: string;
@@ -188,7 +192,7 @@ const stepRows = (base: Measured, now: Measured): readonly ComparisonRow[] =>
           some: (before): readonly ComparisonRow[] => {
             const alike = status === before || [status, before].every((each) => each === "fail" || each === "warn");
             const verdict: Verdict = alike ? "same" : before === "pass" ? "worse" : status === "pass" ? "better" : "note";
-            return [{ check: `step ${name}`, baseline: before, now: status, verdict }];
+            return [{ kind: "step", check: `step ${name}`, baseline: before, now: status, verdict }];
           },
         }),
     );
@@ -197,8 +201,8 @@ const unitRows = (base: Measured, now: Measured): readonly ComparisonRow[] => {
   if (now.unit.size === 0 || base.unit.size === 0) return [];
   const [testsBefore, testsNow, failBefore, failNow] = [count(base.unit, "tests"), count(now.unit, "tests"), count(base.unit, "fail"), count(now.unit, "fail")];
   return [
-    { check: "unit tests run", baseline: String(testsBefore), now: String(testsNow), verdict: testsNow < testsBefore ? "note" : testsNow === testsBefore ? "same" : "better" },
-    { check: "unit tests failing", baseline: String(failBefore), now: String(failNow), verdict: failNow > failBefore ? "worse" : "same" },
+    { kind: "unit", check: "unit tests run", baseline: String(testsBefore), now: String(testsNow), verdict: testsNow < testsBefore ? "note" : testsNow === testsBefore ? "same" : "better" },
+    { kind: "unit", check: "unit tests failing", baseline: String(failBefore), now: String(failNow), verdict: failNow > failBefore ? "worse" : "same" },
   ];
 };
 
@@ -209,7 +213,7 @@ const ledgerRows = (base: Measured, now: Measured): readonly ComparisonRow[] =>
       .match({
         nothing: () => [],
         some: ({ before, after }): readonly ComparisonRow[] => [
-          { check: key, baseline: String(before), now: String(after), verdict: after > before ? (MUST_NOT_RISE.includes(key) ? "worse" : "note") : after === before ? "same" : "better" },
+          { kind: "ledger", check: key, baseline: String(before), now: String(after), verdict: after > before ? (MUST_NOT_RISE.includes(key) ? "worse" : "note") : after === before ? "same" : "better" },
         ],
       }),
   );
@@ -252,8 +256,8 @@ const enough = (pair: ScenarioPair): boolean => Math.min(pair.ref.trials, pair.c
 
 const pairedRows = (base: Measured, now: Measured): readonly ComparisonRow[] =>
   scenarioPairs(base, now).flatMap(({ scenario, model, cell, ref }): readonly ComparisonRow[] => [
-    { check: `${scenario} on ${model}, trials passed${enough({ scenario, model, cell, ref }) ? "" : ` (fewer than ${MIN_TRIALS} a side, not judged)`}`, baseline: `${ref.passed}/${ref.trials}`, now: `${cell.passed}/${cell.trials}`, verdict: rateVerdict(ref, cell) },
-    { check: `${scenario} on ${model}, requests a trial`, baseline: shown(ref.meanRequests), now: shown(cell.meanRequests), verdict: "note" },
+    { kind: "scenario", check: `${scenario} on ${model}, trials passed${enough({ scenario, model, cell, ref }) ? "" : ` (fewer than ${MIN_TRIALS} a side, not judged)`}`, baseline: `${ref.passed}/${ref.trials}`, now: `${cell.passed}/${cell.trials}`, verdict: rateVerdict(ref, cell) },
+    { kind: "scenario", check: `${scenario} on ${model}, requests a trial`, baseline: shown(ref.meanRequests), now: shown(cell.meanRequests), verdict: "note" },
   ]);
 
 /** The scenarios whose pass rate dropped against the baseline on some model, in name order. */
@@ -274,12 +278,15 @@ const installedRows = (base: Measured, now: Measured): readonly ComparisonRow[] 
     const before = Maybe.fromNullable(base.installed.get(name)).unwrapOr(new Map<string, boolean>());
     const lost = [...checks].some(([check, passed]) => before.get(check) === true && !passed);
     // The installed run gives different results on identical code, so a lost check is for a person to read.
-    return { check: `${name} checks passing`, baseline: String(passing(before)), now: String(passing(checks)), verdict: lost ? "note" : "same" };
+    return { kind: "installed", check: `${name} checks passing`, baseline: String(passing(before)), now: String(passing(checks)), verdict: lost ? "note" : "same" };
   });
 
 export const compare = (base: Measured, now: Measured): readonly ComparisonRow[] => [...stepRows(base, now), ...unitRows(base, now), ...ledgerRows(base, now), ...pairedRows(base, now), ...installedRows(base, now)];
 
 export const isWorse = (rows: readonly ComparisonRow[]): boolean => rows.some((row) => row.verdict === "worse");
+
+/** The kinds of row that are worse than the baseline, each once. */
+export const worseKinds = (rows: readonly ComparisonRow[]): readonly RowKind[] => [...new Set(rows.filter((row) => row.verdict === "worse").map((row) => row.kind))];
 
 const short = (commit: Maybe<string>): string => commit.unwrapOr("unknown").slice(0, 9);
 

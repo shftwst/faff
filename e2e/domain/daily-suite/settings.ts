@@ -9,7 +9,7 @@ import { Result } from "../../kernel/result.ts";
 export const SCHEDULES = ["daily", "weekly", "off"] as const;
 export type Schedule = (typeof SCHEDULES)[number];
 
-/** A local model as the paired trials name it, and the id the gateway serves it under. */
+/** A local model as the scenario trials name it, and the id the gateway serves it under. */
 export interface LocalModel {
   readonly name: string;
   readonly served: string;

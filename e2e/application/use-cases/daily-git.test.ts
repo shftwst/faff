@@ -140,7 +140,7 @@ const pullRequest = (at: Host, files: Readonly<Record<string, string>>): { reado
   return { head, merge, base };
 };
 
-test("a pull request is tested as GitHub's merge of it into its base, with the base as the control, and its scenarios run paired", async (t) => {
+test("a pull request is tested as GitHub's merge of it into its base, sized against the base, and its scenarios run single-arm at the merge", async (t) => {
   const at = host(t);
   const { head, merge, base } = pullRequest(at, { "plugin/skills/faff-graft/SKILL.md": "prose from the pull request\n" });
   at.fetch();
@@ -148,9 +148,9 @@ test("a pull request is tested as GitHub's merge of it into its base, with the b
   (await begin(at, { candidate: "12" })).unwrapOr((error) => assert.fail(describeDailyRunError(error)));
   const state = stateOf(at);
   assert.deepEqual([state.context.commit.unwrapOr(""), state.context.control.unwrapOr(""), state.context.note.unwrapOr("")], [merge, base, `PR #12 merged into its base at ${base.slice(0, 9)}`]);
-  assert.deepEqual(state.steps.map((step) => step.name), ["size-ledger-base", "size-ledger", "paired-demo"]);
-  const paired = state.steps[2]?.action;
-  assert.deepEqual(paired?.kind === "run" && paired.run.argv.slice(4, 11), ["paired", "--repo", at.repo, "--candidate-ref", merge, "--baseline-ref", base]);
+  assert.deepEqual(state.steps.map((step) => step.name), ["size-ledger-base", "size-ledger", "scenario-demo"]);
+  const scenario = state.steps[2]?.action;
+  assert.deepEqual(scenario?.kind === "run" && scenario.run.argv.slice(4, 9), ["single", "--repo", at.repo, "--ref", merge]);
 });
 
 test("a pull request that leaves a scenario's files alone skips the scenario", async (t) => {
@@ -159,7 +159,7 @@ test("a pull request that leaves a scenario's files alone skips the scenario", a
   at.fetch();
   fetchPullRequest(at, "12", head, merge);
   await begin(at, { candidate: "12" });
-  assert.deepEqual(stateOf(at).steps.map((step) => `${step.name} ${step.action.kind}`), ["size-ledger-base run", "size-ledger run", "paired-demo skip"]);
+  assert.deepEqual(stateOf(at).steps.map((step) => `${step.name} ${step.action.kind}`), ["size-ledger-base run", "size-ledger run", "scenario-demo skip"]);
 });
 
 test("a merge GitHub made of an older head says nothing about this one, so the head is tested as it is", async (t) => {

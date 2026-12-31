@@ -18,7 +18,7 @@ export interface RunContext {
   readonly candidate: Maybe<string>;
   /** The commit under test. Nothing when the run could not check one out. */
   readonly commit: Maybe<string>;
-  /** For a pull request: the commit it is compared with, which is its base. A run against main has none. */
+  /** For a pull request: its base, which its sizes are measured against. A run against main has none. */
   readonly control: Maybe<string>;
   /** What was checked, in words, when the run is for a pull request. */
   readonly note: Maybe<string>;
@@ -67,7 +67,7 @@ const oneOf = <T extends string>(choices: readonly T[], expected: string): Shape
 });
 
 const EXIT_RULES: readonly ExitRule[] = ["plain", "scenario", "installed"];
-const USAGE_SOURCES: readonly UsageSource[] = ["paired", "installed"];
+const USAGE_SOURCES: readonly UsageSource[] = ["scenario", "installed"];
 const anExitRule = oneOf(EXIT_RULES, "an exit rule");
 const aUsageSource = oneOf(USAGE_SOURCES, "a usage source");
 const aMarkCondition = oneOf<Mark["when"]>(["always", "judged"], "always or judged");

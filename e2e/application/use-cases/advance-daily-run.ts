@@ -101,7 +101,7 @@ export class AdvanceDailyRun implements AdvanceRun {
 
   async #tokens(request: AdvanceRunRequest, step: string, source: UsageSource): Promise<number> {
     const folder = `${request.run}/${step}`;
-    if (source === "paired") return pairedTokens((await this.#runFiles.trialRecords(request.root, request.run, step)).map((trial) => trial.record));
+    if (source === "scenario") return pairedTokens((await this.#runFiles.trialRecords(request.root, request.run, step)).map((trial) => trial.record));
     const responses = (await this.#runFiles.text(`${folder}/responses.jsonl`)).map((text) => objectsInLines(text).rows).unwrapOr([]);
     return installedTokens(await this.#runFiles.object(`${folder}/session.json`), responses);
   }

@@ -3,7 +3,7 @@
 # image) which step comes next, runs that step in a container, and hands the result back, until the
 # plan is done. Every decision is the TypeScript's: e2e/README.md, "Daily suite".
 # Usage: run-daily.sh [all|offline|ledger|scenarios|waves|local]...   (local runs only when named)
-#        CANDIDATE=<PR number> run-daily.sh [tiers]   checks that PR merged into its base, against the base
+#        CANDIDATE=<PR number> run-daily.sh [tiers]   checks that PR merged into its base
 # Exit code: 0 the run passed, 1 it did not, 75 another run holds the lock.
 set -uo pipefail
 

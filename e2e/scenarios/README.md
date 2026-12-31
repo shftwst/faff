@@ -6,10 +6,10 @@ A scenario runs in one of two modes, which share one scorer and one trial record
 
 | Mode | What it runs | Who starts it |
 |---|---|---|
-| `single` | the prose at one commit, and records each model's pass rate | the daily suite, on main's head |
-| `paired` | the prose at a candidate commit and at a control commit, and says whether the candidate is worse | a person, to confirm a drop the daily suite reported; and the suite when it checks a pull request against its base |
+| `single` | the prose at one commit, and records each model's pass rate | the daily suite, for main and for a pull request |
+| `paired` | the prose at a candidate commit and at a control commit, and says whether the candidate is worse | a person, once the standard tests or real use have found a defect |
 
-The daily suite's job is to notice a drop on main, which a pass rate against the baseline does at half the trials. A paired run answers a question about two commits, so it is run when there is such a question.
+The suite's job is to notice a drop, which a pass rate against the baseline does at half the trials. A paired run is a second-level tool and no part of the suite: no plan holds one, and the suite's only mention of it is the command it names after a drop.
 
 ## What a scenario is
 
@@ -27,12 +27,13 @@ The suite reruns a scenario on main's hosted models only when its fingerprint ch
 
 ## What a runner takes and gives
 
-The suite adds the mode and its flags to the runner's command:
+The suite adds the mode and its flags to the runner's command, and the mode is always `single`:
 
 ```
 <runner> single --repo <checkout> --ref <commit> --models <list> --local-models <pairs> --repeats <n> --local-repeats <n> --fanout <n> --out <folder>
-<runner> paired --repo <checkout> --candidate-ref <commit> --baseline-ref <commit> ... --out <folder> --skip-identical
 ```
+
+A runner also takes `paired --candidate-ref <commit> --baseline-ref <commit>`, for a person to run.
 
 A runner writes, under `--out`:
 

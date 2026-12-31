@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check several PRs one after another. Each run adds one line to pr-checks.csv, which is printed.
-# Usage: check-prs.sh "<tiers>" <PR number>...     for example: check-prs.sh "offline ledger paired" 1502 1504
+# Usage: check-prs.sh "<tiers>" <PR number>...     for example: check-prs.sh "offline ledger scenarios" 1502 1504
 set -uo pipefail
 
 ROOT="${FAFF_E2E_ROOT:-$HOME/faff-e2e}"

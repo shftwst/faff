@@ -41,23 +41,33 @@ The suite's code comes from `work/suite`, never from the commit under test, so a
 ```sh
 ~/faff-e2e/host/run-daily.sh                        # every tier that is due
 ~/faff-e2e/host/run-daily.sh offline ledger         # named tiers: offline, ledger, scenarios, waves, local
-CANDIDATE=1465 ~/faff-e2e/host/run-daily.sh offline ledger scenarios   # one pull request against its base
+CANDIDATE=1465 ~/faff-e2e/host/run-daily.sh offline ledger scenarios   # one pull request
 ~/faff-e2e/host/check-prs.sh "offline ledger scenarios" 1502 1504
 ```
 
-The exit code is 0 when the run passed, 1 when it did not, and 75 when another run holds the lock. `paired` is still accepted as a name for the `scenarios` tier.
+The exit code is 0 when the run passed, 1 when it did not, and 75 when another run holds the lock.
 
-A pull request is tested as GitHub's merge of it into its base, and the base is what it is compared with. When that merge is against an older main the head is merged into today's main on the host; when there is no merge of the current head, or the merge conflicts, the head is tested as it is and the summary says to rebase. Nothing from a pull request's run enters the findings.
+A pull request is tested as GitHub's merge of it into its base. Its sizes are compared with that base, and everything else, its scenarios' pass rates among them, with the baseline file, exactly as main is. When that merge is against an older main the head is merged into today's main on the host; when there is no merge of the current head, or the merge conflicts, the head is tested as it is and the summary says to rebase. Nothing from a pull request's run enters the findings.
 
 ## When a scenario's pass rate drops
 
-A run against main runs each scenario at main's head alone and compares each model's pass rate with the baseline file's. When a rate drops beyond chance, `summary.md` and `findings/latest.md` name the command that confirms it:
+A run takes each scenario at the commit under test alone and compares each model's pass rate with the baseline file's. When a rate drops beyond chance the run is red, and `summary.md` names the command to run next, as `findings/latest.md` does for a drop pooled over several runs:
 
 ```
-node e2e/run.ts scenario-trial <scenario> paired --repo <checkout of faff> --candidate-ref <main's head> --baseline-ref <the baseline's commit> --out <new folder>
+node e2e/run.ts scenario-trial <scenario> paired --repo <checkout of faff> --candidate-ref <the commit tested> --baseline-ref <the baseline's commit> --out <new folder>
 ```
 
-The suite does not start it. It costs tokens, and whether to spend them is the operator's call. Run it in the suite image from `work/suite`, with `CLAUDE_CODE_OAUTH_TOKEN` set, or from any checkout with Node 22.18 and the `claude` CLI.
+That command is a separate tool and no part of the suite, which never starts it. It costs tokens, and whether to spend them is the operator's call. Run it in the suite image from `work/suite`, with `CLAUDE_CODE_OAUTH_TOKEN` set, or from any checkout with Node 22.18 and the `claude` CLI.
+
+## What the operator is told
+
+`NOTIFY_CMD` is run for a red run and for a new pooled finding. A run that is red only because a scenario's pass rate dropped in that one run is not announced: a pass rate varies by chance, so such a red is expected now and then. Every other cause is announced: a step that failed or timed out (an installed run that found a secret is one), a step log or a baseline file that cannot be read, and a step, unit test count or size worse than the baseline.
+
+Each run's causes are kept in `red_causes`, in its `summary.json` and in its row of `records/runs.jsonl` (`run`, `sha`, `pr`, `result`, `red`, `red_causes`), which a job that watches the trend can count by cause. `history.csv` keeps its columns, and its `result` says what the steps alone said, as it always did.
+
+## The network
+
+A step's container has the default Docker network. The `e2e-check` step uses it to install the type checker from the npm registry (`npm ci` in `plugin/skills/faff`) before it runs `e2e/check.sh`; the npm cache goes to the run's own `home/` folder. The launcher cuts a step off only from the host's container runtime.
 
 ## Settings
 
@@ -85,7 +95,7 @@ The suite does not start it. It costs tokens, and whether to spend them is the o
 | `ONLY_ON_CHANGE` | `yes` | skip the offline tier, the ledger and the installed run when main has not moved |
 | `KEEP_RUNS` | `120` | run folders kept |
 
-The scenario settings keep the names they had when main ran paired, so a host's `suite.local.conf` needs no change.
+The scenario settings keep the names the Python suite gave them, so a host's `suite.local.conf` needs no change.
 
 ## Setting a new baseline
 

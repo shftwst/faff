@@ -18,7 +18,7 @@ interface Seen {
 
 const COUNTERS = { skill_md_bytes: 1030, skill_md_lines: 1, skills_markdown_bytes: 1, cli_lib_ts_files: 1, cli_lib_js_files: 1, cli_lib_bytes: 1, test_files: 1, legacy_js_modules: 1, ts_untyped_local_requires: 1, ts_files_naming_claude: 1 };
 const entry = (limit: number): LedgerEntry => ({ commit: "c1", measure: { counters: COUNTERS, perSkillBytes: [] }, previous: Maybe.some({ commit: "c0", counters: { ...COUNTERS, skill_md_bytes: 1000 } }), growthLimitPercent: limit });
-const FINISHED: FinishedRun = { red: false, summary: "# faff e2e run r1\n", notifications: [], afterwards: [] };
+const FINISHED: FinishedRun = { red: false, causes: [], summary: "# faff e2e run r1\n", notifications: [], afterwards: [] };
 
 const command = (environment: Readonly<Record<string, string>> = {}, overrides: Partial<DailySuiteUseCases> = {}) => {
   const seen: Seen = { begin: [], advance: [], finish: [], ledger: [], baseline: [], triage: [] };
@@ -55,7 +55,7 @@ test("advance prints the launcher's instruction as it is, and hands on the step 
 
 test("finish prints the summary, exits 1 for a red run, and reports what went wrong afterwards without changing the exit code", async () => {
   assert.deepEqual(await command().run(["finish", ...PLACE]), { exitCode: 0, stdout: "# faff e2e run r1\n", stderr: "" });
-  const red = command({}, { finish: { execute: async () => Result.ok({ ...FINISHED, red: true, afterwards: ["the findings were not written: disk full"] }) } });
+  const red = command({}, { finish: { execute: async () => Result.ok({ ...FINISHED, red: true, causes: ["step-failed"], afterwards: ["the findings were not written: disk full"] }) } });
   assert.deepEqual(await red.run(["finish", ...PLACE]), { exitCode: 1, stdout: "# faff e2e run r1\n", stderr: "daily-suite: the findings were not written: disk full\n" });
 });
 

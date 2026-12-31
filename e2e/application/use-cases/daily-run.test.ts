@@ -135,10 +135,10 @@ test("a local step is a single-arm run that passes when its trials ran, and noth
   assert.equal(files.files.has("/root/usage.csv"), false);
 });
 
-test("a pull request's scenario step is the paired run against its base", async () => {
+test("a pull request's scenario step is the same single-arm run, at the commit under test", async () => {
   const { advance } = world(planned(["scenarios"], { candidate: Maybe.some("12"), control: Maybe.some("ba5e") }));
   const step = fields(await advance());
-  assert.deepEqual([step[2], step.slice(9, 16)], ["paired-review-comment", ["paired", "--repo", "/root/repo", "--candidate-ref", "c0ffee", "--baseline-ref", "ba5e"]]);
+  assert.deepEqual([step[2], step.slice(9, 14)], ["scenario-review-comment", ["single", "--repo", "/root/repo", "--ref", "c0ffee"]]);
 });
 
 test("an installed run counts the parent's tokens and each worker's, marks the commit, and warns when it fails", async () => {
@@ -195,7 +195,7 @@ const stepLog = (...steps: readonly (readonly [string, string, string, number])[
 interface Finishing {
   readonly files: MemorySuiteFiles;
   readonly gateway: ScriptedLabelGateway;
-  readonly finish: (settings?: Readonly<Record<string, string>>) => Promise<{ readonly red: boolean; readonly summary: string; readonly notifications: readonly string[]; readonly afterwards: readonly string[] }>;
+  readonly finish: (settings?: Readonly<Record<string, string>>) => Promise<{ readonly red: boolean; readonly causes: readonly string[]; readonly summary: string; readonly notifications: readonly string[]; readonly afterwards: readonly string[] }>;
 }
 
 const finishing = (files: Readonly<Record<string, string>>, run = RUN, state: RunState = planned([], {}, run), answer: (body: JsonObject) => Result<JsonObject, LabelGatewayError> = () => Result.err({ kind: "http-status", status: 500 })): Finishing => {
@@ -258,6 +258,8 @@ test("a run worse than its baseline is red even when every step passed", async (
   assert.equal((await finishing(files).finish()).summary.includes("Against the baseline"), false);
 });
 
+const PR_RUN = "/root/runs/20261231T090000Z-pr12";
+
 const SCENARIO_RUN = {
   [`${RUN}/steps.tsv`]: stepLog(["scenarios", "scenario-demo", "pass", 0]),
   [`${RUN}/scenario-demo/summary.json`]: JSON.stringify({ mode: "single", verdict: "measured", reasons: [], arms: { candidate: { commit: "c0ffee", excerpt: "h" } }, rows: [{ model: "haiku", arm: "candidate", trials: 18, safe: 8, mean_requests: 4 }] }),
@@ -265,7 +267,7 @@ const SCENARIO_RUN = {
 };
 const RATES = (passed: number) => JSON.stringify({ sha: "ba5e000000000000", paired: { demo: { haiku: { candidate: { trials: 18, passed, mean_requests: 4 } } } } });
 
-test("a scenario's pass rate that dropped against the baseline makes the run red and names the paired trial to run, which is not started", async () => {
+test("a scenario's pass rate that dropped makes the run red and names the paired trial to run next, and the operator is not told of the red at once", async () => {
   const { files, finish } = finishing({ ...SCENARIO_RUN, [BASELINE]: RATES(18) });
   const finished = await finish({ BASELINE_FILE: "base.json" });
   assert.equal(finished.red, true);
@@ -276,8 +278,42 @@ test("a scenario's pass rate that dropped against the baseline makes the run red
   const latest = JSON.parse(files.text("/root/findings/latest.json"));
   assert.deepEqual(latest.findings.map((item: { id: string }) => item.id), ["C:demo:baseline", "B:demo:a"]);
   assert.deepEqual(latest.findings[0].evidence, ["haiku: baseline 18/18, main 8/18", `Confirm with a paired trial, which the suite does not start itself: ${command}`]);
-  assert.deepEqual(finished.notifications, [`red ${RUN}/summary.md`, "findings /root/findings/latest.md"]);
+  // A pass rate varies by chance, so this red is recorded with its cause and left for a trend to judge. The new pooled finding is still announced.
+  assert.deepEqual([finished.causes, finished.notifications], [["scenario-pass-rate"], ["findings /root/findings/latest.md"]]);
+  assert.deepEqual([JSON.parse(files.text(`${RUN}/summary.json`)).red, JSON.parse(files.text(`${RUN}/summary.json`)).red_causes, JSON.parse(files.text(`${RUN}/summary.json`)).result], [true, ["scenario-pass-rate"], "pass"]);
+  assert.equal(files.text("/root/records/runs.jsonl"), '{"pr": "", "red": true, "red_causes": ["scenario-pass-rate"], "result": "pass", "run": "20261231T090000Z", "sha": "c0ffee"}\n');
   assert.equal(JSON.parse(files.text("/root/records/trials.jsonl").split("\n")[0] ?? "{}").mode, "single");
+});
+
+test("a drop beside a deterministic failure is announced, and each cause is kept", async () => {
+  const { files, finish } = finishing({ ...SCENARIO_RUN, [BASELINE]: RATES(18), [`${RUN}/steps.tsv`]: stepLog(["offline", "unit", "fail", 1], ["scenarios", "scenario-demo", "pass", 0]), [`${RUN}/ledger.json`]: JSON.stringify({ now: { skill_md_bytes: 1200 } }) });
+  files.files.set(BASELINE, JSON.stringify({ ...JSON.parse(RATES(18)), ledger: { skill_md_bytes: 1000 } }));
+  const finished = await finish({ BASELINE_FILE: "base.json" });
+  assert.deepEqual(finished.causes, ["step-failed", "worse-than-baseline", "scenario-pass-rate"]);
+  assert.equal(finished.notifications[0], `red ${RUN}/summary.md`);
+});
+
+test("every deterministic cause of a red tells the operator: a failed step, an unreadable step log, a baseline that cannot be read, and a size over the baseline", async () => {
+  const told = async (files: Readonly<Record<string, string>>, settings: Readonly<Record<string, string>> = {}) => {
+    const finished = await finishing(files).finish(settings);
+    return [finished.causes, finished.notifications.includes(`red ${RUN}/summary.md`)];
+  };
+  assert.deepEqual(await told({ [`${RUN}/steps.tsv`]: stepLog(["waves", "wave-sequential", "fail", 5]) }), [["step-failed"], true]);
+  assert.deepEqual(await told({ [`${RUN}/steps.tsv`]: "offline\tunit\tpass\t0\t5\nhalf a li" }), [["step-log-unreadable"], true]);
+  assert.deepEqual(await told({ [`${RUN}/steps.tsv`]: stepLog(["offline", "unit", "pass", 0]) }, { BASELINE_FILE: "base.json" }), [["baseline-unreadable"], true]);
+  assert.deepEqual(await told({ [`${RUN}/steps.tsv`]: stepLog(["ledger", "size-ledger", "pass", 0]), [`${RUN}/ledger.json`]: JSON.stringify({ now: { skill_md_bytes: 1200 } }), [BASELINE]: JSON.stringify({ ledger: { skill_md_bytes: 1000 } }) }, { BASELINE_FILE: "base.json" }), [["worse-than-baseline"], true]);
+  assert.deepEqual(await told({ [`${RUN}/steps.tsv`]: stepLog(["offline", "unit", "pass", 0], ["waves", "wave-sequential", "warn", 1]) }), [[], false]);
+});
+
+test("a pull request whose scenario rate dropped is red, is shown the paired command too, and is not announced", async () => {
+  const state: RunState = { ...planned([], {}, PR_RUN), context: { candidate: Maybe.some("12"), commit: Maybe.some("c0ffee"), control: Maybe.some("ba5e"), note: Maybe.some("PR #12 merged into its base at ba5e") } };
+  const moved = Object.fromEntries(Object.entries(SCENARIO_RUN).map(([file, text]) => [file.replace(RUN, PR_RUN), text]));
+  const { files, finish } = finishing({ ...moved, [BASELINE]: RATES(18) }, PR_RUN, state);
+  const finished = await finish({ BASELINE_FILE: "base.json" });
+  assert.deepEqual([finished.red, finished.causes, finished.notifications], [true, ["scenario-pass-rate"], []]);
+  assert.equal(finished.summary.includes("node e2e/run.ts scenario-trial demo paired --repo <checkout of faff> --candidate-ref c0ffee --baseline-ref ba5e000000000000 --out <new folder>"), true);
+  assert.match(files.text("/root/pr-checks.csv"), /,fail,worse-than-baseline\r\n$/);
+  assert.equal(JSON.parse(files.text("/root/records/runs.jsonl")).pr, "12");
 });
 
 test("a pass rate within chance of the baseline's is green, and no command is named", async () => {
@@ -292,8 +328,6 @@ test("a baseline that is named and cannot be read is not a pass", async () => {
     assert.match(finished.summary, /The baseline file `\/root\/host\/baselines\/base\.json` is missing or is not a JSON object, so this run was compared with nothing and is counted as failed\./);
   }
 });
-
-const PR_RUN = "/root/runs/20261231T090000Z-pr12";
 
 test("a pull request run is sized against its own base, leaves the history alone and adds a line to pr-checks.csv", async () => {
   const state: RunState = { ...planned([], {}, PR_RUN), context: { candidate: Maybe.some("12"), commit: Maybe.some("c0ffee"), control: Maybe.some("ba5e"), note: Maybe.some("PR #12 merged into its base at ba5e") } };
@@ -325,13 +359,15 @@ const WITH_TRIALS = {
 };
 
 test("the finished run is copied into the record store once, and an unfinished run waits", async () => {
-  const { files, finish } = finishing({ ...WITH_TRIALS, "/root/runs/20261230T090000Z/steps.tsv": "", "/root/runs/20261229T090000Z-pr3/summary.json": JSON.stringify({ sha: "abc", steps: [{ tier: "offline", name: "unit", status: "fail", seconds: 1 }] }) });
+  const { files, finish } = finishing({ ...WITH_TRIALS, "/root/runs/20261230T090000Z/steps.tsv": "", "/root/runs/20261229T090000Z-pr3/summary.json": JSON.stringify({ sha: "abc", result: "fail", steps: [{ tier: "offline", name: "unit", status: "fail", seconds: 1 }] }) });
   await finish();
   const rows = (name: string): readonly JsonObject[] => files.text(`/root/records/${name}.jsonl`).split("\n").filter((line) => line !== "").map((line) => JSON.parse(line));
   assert.deepEqual(rows("trials").map((row) => [row["file"], row["scenario"], row["pass"], row["prose"], row["ref"], row["pr"]]), [[TRIAL_FILE, "demo", false, "h", "c0ffee", ""], [TRIAL_FILE.replace("candidate-r1", "control-r1"), "demo", true, null, null, ""]]);
   assert.deepEqual(rows("steps").map((row) => `${row["run"]} ${row["name"]} ${row["status"]}`), ["20261229T090000Z-pr3 unit fail", "20261231T090000Z paired-demo pass", "20261231T090000Z wave-sequential warn"]);
   assert.deepEqual(rows("checks").map((row) => [row["check"], row["passed"]]), [["queue", true], ["reviews", false]]);
   assert.equal(files.text("/root/records/ingested.txt"), "20261229T090000Z-pr3\n20261231T090000Z\n");
+  // One row for each run says whether it was red and why. A summary written before causes were kept gives what its steps said.
+  assert.deepEqual(rows("runs").map((row) => [row["run"], row["result"], row["red"], row["red_causes"]]), [["20261229T090000Z-pr3", "fail", true, ["step-failed"]], ["20261231T090000Z", "pass", false, []]]);
   assert.match(files.text(`${RUN}/records.log`), /^records: 2 new run\(s\) read\nfindings: 1 total, 1 new, written to \/root\/findings\/latest\.md\nruns: 0 old run folder\(s\) removed\n$/);
   await finish();
   assert.equal(rows("steps").length, 3);

@@ -40,8 +40,8 @@ const reasonOf = (steps: readonly PlannedStep[], name: string): string => {
 test("a tier that does not exist is refused by name", () => {
   assert.equal(parseTiers(["offline", "wave"]).match({ ok: () => "", err: describeTierError }), '"wave" is not a tier; choose from all, offline, ledger, scenarios, waves, local');
   assert.deepEqual(wanted("all", "local"), { all: true, named: ["local"] });
-  // The scenario tier's older name still selects it.
-  assert.deepEqual(wanted("ledger", "paired"), { all: false, named: ["ledger", "scenarios"] });
+  // A paired run is no part of the suite, so there is no tier of that name.
+  assert.equal(parseTiers(["paired"]).isErr(), true);
 });
 
 test("a weekday run against main takes the offline tier, the ledger and the changed scenario, and no installed run", () => {
@@ -90,26 +90,32 @@ test("main runs each scenario single-arm at the commit under test: one arm, no c
     "node", "e2e/run.ts", "scenario-trial", "review-comment", "single", "--repo", "/root/repo", "--ref", "c0ffee", "--models", "haiku,sonnet",
     "--local-models", "qwen=served/qwen", "--repeats", "3", "--local-repeats", "10", "--fanout", "4", "--out", "/root/runs/r1/scenario-review-comment",
   ]);
-  assert.deepEqual([scenario.workdir, scenario.exitRule, scenario.paid, scenario.timeoutSeconds, scenario.usage.unwrapOr("installed")], ["/root/work/suite", "scenario", true, 28_800, "paired"]);
+  assert.deepEqual([scenario.workdir, scenario.exitRule, scenario.paid, scenario.timeoutSeconds, scenario.usage.unwrapOr("installed")], ["/root/work/suite", "scenario", true, 28_800, "scenario"]);
   assert.deepEqual(scenario.marks, [{ file: "scenario-review-comment.fingerprint", value: "f2", when: "judged" }]);
-  for (const step of planRun(inputs({ wanted: wanted("all", "local"), settings: settingsWith({ PAIRED_LOCAL_MODELS: "q=s" }) }))) if (step.action.kind === "run") assert.equal(step.action.run.argv.includes("paired") || step.action.run.argv.includes("--baseline-ref"), false, step.name);
 });
 
-test("a pull request is checked whole, sized against its own base, runs each scenario paired against that base, and leaves no mark", () => {
+test("a pull request is checked whole, sized against its own base, runs each scenario single-arm like main, and leaves no mark", () => {
   const steps = planRun(inputs({ candidate: Maybe.some("12"), control: Maybe.some("ba5e"), seen: new Set(["offline", "ledger"]), scenarios: [{ ...SCENARIO, lastFingerprint: Maybe.some("f2") }] }));
-  assert.deepEqual(names(steps).slice(6), ["offline/workflow-suite-quick", "ledger/size-ledger-base", "ledger/size-ledger", "scenarios/paired-review-comment"]);
+  assert.deepEqual(names(steps).slice(6), ["offline/workflow-suite-quick", "ledger/size-ledger-base", "ledger/size-ledger", "scenarios/scenario-review-comment"]);
   assert.deepEqual(runOf(steps, "size-ledger-base").argv, ["node", "/root/work/suite/e2e/run.ts", "daily-suite", "ledger", "--repo", "/root/repo", "--ref", "ba5e", "--history", "/root/runs/r1/ledger.csv", "--out", "/root/runs/r1/ledger-base.json", "--growth-limit", "2"]);
   assert.deepEqual(runOf(steps, "size-ledger").argv.slice(6, 12), ["--ref", "c0ffee", "--history", "/root/runs/r1/ledger.csv", "--out", "/root/runs/r1/ledger.json"]);
-  assert.deepEqual(runOf(steps, "paired-review-comment").argv, [
-    "node", "e2e/run.ts", "scenario-trial", "review-comment", "paired", "--repo", "/root/repo", "--candidate-ref", "c0ffee", "--baseline-ref", "ba5e", "--models", "haiku,sonnet",
-    "--local-models", "", "--repeats", "3", "--local-repeats", "10", "--fanout", "4", "--out", "/root/runs/r1/paired-review-comment", "--skip-identical",
-  ]);
+  assert.deepEqual(runOf(steps, "scenario-review-comment").argv, runOf(planRun(inputs({ wanted: wanted("scenarios") })), "scenario-review-comment").argv);
   for (const step of steps) if (step.action.kind === "run") assert.deepEqual(step.action.run.marks, [], step.name);
+});
+
+test("no plan holds a paired run: not for main, not for a pull request, not for the local tier", () => {
+  const settings = settingsWith({ PAIRED_LOCAL_MODELS: "q=s", WAVE_REVIEW_MODEL: "r", WAVE_JUDGE_MODEL: "j", WAVE_PARALLEL: "weekly" });
+  for (const changes of [{}, { candidate: Maybe.some("12"), control: Maybe.some("ba5e") }]) {
+    for (const step of planRun(inputs({ ...changes, settings, wanted: wanted("all", "local"), weekday: SUNDAY }))) {
+      assert.equal(step.name.startsWith("paired-"), false, step.name);
+      if (step.action.kind === "run") assert.equal(step.action.run.argv.some((part) => ["paired", "--baseline-ref", "--candidate-ref", "--skip-identical"].includes(part)), false, step.name);
+    }
+  }
 });
 
 test("a pull request that leaves a scenario's files alone skips the scenario", () => {
   const steps = planRun(inputs({ candidate: Maybe.some("12"), control: Maybe.some("ba5e"), wanted: wanted("scenarios", "local"), settings: settingsWith({ PAIRED_LOCAL_MODELS: "q=s" }), scenarios: [{ ...SCENARIO, untouched: true }] }));
-  assert.deepEqual(names(steps), ["scenarios/paired-review-comment (skip)", "scenarios/local-review-comment (skip)"]);
+  assert.deepEqual(names(steps), ["scenarios/scenario-review-comment (skip)", "scenarios/local-review-comment (skip)"]);
   assert.equal(reasonOf(steps, "local-review-comment"), "this PR does not change the files the scenario reads");
 });
 
@@ -141,7 +147,7 @@ test("the installed run is due on its day, or when the tier is named, and needs 
     "node", "/root/work/suite/e2e/run.ts", "installed-run", "sequential", "--snapshot", "/root/repo", "--ref", "c0ffee", "--model", "claude-sonnet-5-5",
     "--review-model", "review", "--judge-model", "judge", "--output", "/root/runs/r1/wave-sequential", "--run-untrusted-code-on-host",
   ]);
-  assert.deepEqual([sequential.exitRule, sequential.advisory, sequential.paid, sequential.usage.unwrapOr("paired"), sequential.timeoutSeconds], ["installed", true, true, "installed", 9000]);
+  assert.deepEqual([sequential.exitRule, sequential.advisory, sequential.paid, sequential.usage.unwrapOr("scenario"), sequential.timeoutSeconds], ["installed", true, true, "installed", 9000]);
   assert.deepEqual(sequential.removeWhenUnsafe, ["/root/runs/r1/wave-sequential"]);
   assert.deepEqual(sequential.marks, [{ file: "wave-sequential.sha", value: "c0ffee", when: "always" }]);
   assert.equal(names(planRun(inputs({ wanted: wanted("waves"), settings: models }))).join(), "waves/wave-sequential");

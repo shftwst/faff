@@ -35,7 +35,7 @@ export class RecordStore {
       const summary = await this.#runFiles.object(`${folder}/summary.json`);
       if (summary.isNothing()) continue;
       const rows = runRows(run.name, summary.value, await this.#runFiles.stepFiles(root, folder, summary.value));
-      for (const [name, items] of [["trials", rows.trials], ["steps", rows.steps], ["checks", rows.checks]] as const) {
+      for (const [name, items] of [["runs", [rows.run]], ["trials", rows.trials], ["steps", rows.steps], ["checks", rows.checks]] as const) {
         const appended = await this.#files.appendText(`${store}/${name}.jsonl`, items.map(recordLine).join(""));
         if (appended.isErr()) return Result.err(filesError(appended.error));
       }

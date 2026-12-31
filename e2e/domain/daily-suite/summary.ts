@@ -13,7 +13,7 @@ export interface StepEvidence {
   readonly log: Maybe<string>;
   /** The run's ledger.json. */
   readonly ledger: Maybe<JsonObject>;
-  /** The step folder's summary.json, which a paired scenario writes. */
+  /** The step folder's summary.json, which a scenario writes. */
   readonly trialSummary: Maybe<JsonObject>;
   /** The step folder's workflow.json, which an installed run writes. */
   readonly workflow: Maybe<JsonObject>;
@@ -28,7 +28,8 @@ export interface SummarisedStep extends StepRecord {
 const NODE_TOTALS = /^(?:#|ℹ) (tests|pass|fail|skipped|cancelled) (\d+)\s*$/gm;
 /** Steps whose log ends with the totals `node --test` prints. */
 const NODE_TEST_STEPS: readonly string[] = ["unit", "e2e-check"];
-const TRIAL_STEP = /^(paired|local)-/;
+/** `paired-` is the step's name in runs the Python suite made. */
+const TRIAL_STEP = /^(scenario|local|paired)-/;
 const INSTALLED_STEP = /^wave-/;
 
 const lastLine = (text: string): string =>
@@ -113,10 +114,40 @@ export const summarise = (run: string, commit: string, steps: readonly Summarise
   return { run, commit, result: failed ? "fail" : "pass", steps, unreadableSteps };
 };
 
-export const summaryDocument = (summary: RunSummary): Document => ({
+/**
+ * Why a run is red. A run can be red for several causes at once, and a later job that counts reds
+ * by cause reads them from `red_causes` in summary.json and in the record store's runs.jsonl.
+ */
+export const RED_CAUSES = [
+  /** A step failed or timed out. */
+  "step-failed",
+  /** A line of the step log could not be read, so a step's result is unknown. */
+  "step-log-unreadable",
+  /** The baseline file the settings name is missing or is not a JSON object. */
+  "baseline-unreadable",
+  /** A step, the unit test failures or a size counter is worse than the baseline. */
+  "worse-than-baseline",
+  /** A scenario's pass rate dropped against the baseline's. */
+  "scenario-pass-rate",
+] as const;
+export type RedCause = (typeof RED_CAUSES)[number];
+
+/**
+ * Whether the operator is told at once. A pass rate varies by chance from run to run, so a drop in
+ * one run makes the run red and is left for a trend to judge; every other cause is deterministic.
+ */
+export const tellsTheOperator = (cause: RedCause): boolean => cause !== "scenario-pass-rate";
+
+/** The causes a run's own steps give, before it is compared with a baseline. */
+export const stepCauses = (summary: RunSummary): readonly RedCause[] => [...(failingSteps(summary).length > 0 ? ["step-failed" as const] : []), ...(summary.unreadableSteps.length > 0 ? ["step-log-unreadable" as const] : [])];
+
+/** `result` is what the steps alone say, as it always was. `red` also counts the comparison with the baseline. */
+export const summaryDocument = (summary: RunSummary, causes: readonly RedCause[]): Document => ({
   run: summary.run,
   sha: summary.commit,
   result: summary.result,
+  red: causes.length > 0,
+  red_causes: causes,
   steps: summary.steps.map((step) => ({ tier: step.tier, name: step.name, status: step.status, exit: step.exit, seconds: step.seconds, detail: step.detail })),
 });
 

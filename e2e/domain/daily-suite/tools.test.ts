@@ -143,9 +143,9 @@ test("risk follows what a pull request touches", () => {
   );
   assert.deepEqual([rows.get(1)?.risk, rows.get(2)?.risk, rows.get(3)?.risk], ["low", "medium", "high"]);
   assert.deepEqual(rows.get(2)?.reasons, ["governance: evidence", "CLI code with no test in the PR"]);
-  assert.deepEqual(rows.get(3)?.needs, ["offline tier", "a paired scenario for this prose, which does not exist yet"]);
+  assert.deepEqual(rows.get(3)?.needs, ["offline tier", "a scenario for this prose, which does not exist yet"]);
   assert.deepEqual(rows.get(3)?.reasons, ["prose in 1 skill file(s)", "58 lines of prose removed with no CLI code in the same PR"]);
-  assert.deepEqual([rows.get(4)?.needs, rows.get(4)?.order, rows.get(4)?.reasons], [["offline tier", "paired trial: review-comment"], "after #3 (stack depth 1)", ["prose in 1 skill file(s)", "58 lines of prose moved to the CLI"]]);
+  assert.deepEqual([rows.get(4)?.needs, rows.get(4)?.order, rows.get(4)?.reasons], [["offline tier", "scenario: review-comment"], "after #3 (stack depth 1)", ["prose in 1 skill file(s)", "58 lines of prose moved to the CLI"]]);
   assert.equal(rows.get(5)?.order, "rebase first");
   assert.equal(rows.get(1)?.order, "ready to check");
 });
@@ -164,7 +164,7 @@ test("the rows are sorted by score, then stack depth, then number, and written a
   assert.equal(
     triageMarkdown(rows),
     "# Open pull requests by risk\n\n4 open: 0 high, 1 medium, 3 low. 0 conflict with their base, 1 sit on another PR.\n\n| PR | Risk | Why | Needs before merge | Order |\n|---|---|---|---|---|\n" +
-      "| #7 pr 7 | medium (3) | prose in 1 skill file(s) | offline tier; a paired scenario for this prose, which does not exist yet | ready to check |\n| #2 a / b | low (0) | tests, docs or tooling only | offline tier | ready to check |\n" +
+      "| #7 pr 7 | medium (3) | prose in 1 skill file(s) | offline tier; a scenario for this prose, which does not exist yet | ready to check |\n| #2 a / b | low (0) | tests, docs or tooling only | offline tier | ready to check |\n" +
       "| #9 pr 9 | low (0) | tests, docs or tooling only | offline tier | ready to check |\n| #3 pr 3 | low (0) | tests, docs or tooling only | offline tier | after #9 (stack depth 1) |\n",
   );
   assert.deepEqual(Object.keys(triageDocument(rows)[0] ?? {}), ["number", "title", "risk", "score", "reasons", "needs", "order", "depth", "conflicting", "scenarios"]);

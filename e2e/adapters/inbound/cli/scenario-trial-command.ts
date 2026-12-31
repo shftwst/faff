@@ -24,7 +24,7 @@ export const SCENARIO_TRIAL_USAGE =
   "                [--local-timeout SECONDS] [--fanout N] [--cli-source TREE] [--selfcheck]\n" +
   "Runs one piece of skill prose on a fixed task, repeated for each model, and scores what each model did.\n" +
   "  single            the prose at one commit: records each model's pass rate, which the daily suite compares with its baseline\n" +
-  "  paired            the prose at two commits: says whether the candidate is worse than the control. Run it to confirm a drop, or to check a pull request\n" +
+  "  paired            the prose at two commits: says whether the candidate is worse than the control. A tool for a person, once a defect is known; the daily suite never runs it\n" +
   "  --repo            a checkout of faff; it is read with git and never changed\n" +
   "  --ref             single: the commit whose prose and CLI are run (default HEAD)\n" +
   "  --candidate-ref   paired: the commit whose prose and CLI are under test\n" +

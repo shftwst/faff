@@ -65,6 +65,14 @@ test("writeAttribution creates a private folder and file, and a later write repl
   assert.deepEqual([saved.model, saved.chain_index, saved.completed_at], ["other", 0, "2026-12-30T13:00:00.000Z"]);
 });
 
+test("writeAttribution writes into a folder another writer has already created", (t) => {
+  const run = sandbox(t);
+  mkdirSync(join(run, "phase2-attribution"), { mode: 0o700 });
+  writeAttribution(run, buildAttribution(hash, winner, new Date("2026-12-30T12:00:00Z")));
+  assert.deepEqual(readdirSync(join(run, "phase2-attribution")), [hash + ".json"]);
+  assert.equal(JSON.parse(readFileSync(attributionPath(run, hash), "utf8")).model, "gpt-x");
+});
+
 test("writeAttribution refuses a folder that is a symlink or a plain file and writes nothing through either", (t) => {
   const run = sandbox(t);
   const elsewhere = join(run, "elsewhere");

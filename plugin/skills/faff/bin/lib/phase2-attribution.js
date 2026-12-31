@@ -38,10 +38,14 @@ function buildAttribution(diffSha256, winner, completedAt) {
 function writeAttribution(runDir, record) {
     const target = attributionPath(runDir, record.diff_sha256);
     const folder = (0, node_path_1.join)(runDir, FOLDER);
-    const folderStat = (0, node_fs_1.lstatSync)(folder, { throwIfNoEntry: false });
-    if (folderStat === undefined)
+    try {
         (0, node_fs_1.mkdirSync)(folder, { mode: 0o700 });
-    else if (!folderStat.isDirectory())
+    }
+    catch (error) {
+        if (!isRecord(error) || error.code !== "EEXIST")
+            throw error;
+    }
+    if (!(0, node_fs_1.lstatSync)(folder).isDirectory())
         throw new Error(FOLDER + " is not a real directory");
     const targetStat = (0, node_fs_1.lstatSync)(target, { throwIfNoEntry: false });
     if (targetStat !== undefined && !targetStat.isFile())

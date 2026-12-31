@@ -51,9 +51,9 @@ export function buildAttribution(diffSha256: string, winner: unknown, completedA
 export function writeAttribution(runDir: string, record: Phase2Attribution): void {
   const target = attributionPath(runDir, record.diff_sha256);
   const folder = join(runDir, FOLDER);
-  const folderStat = lstatSync(folder, { throwIfNoEntry: false });
-  if (folderStat === undefined) mkdirSync(folder, { mode: 0o700 });
-  else if (!folderStat.isDirectory()) throw new Error(FOLDER + " is not a real directory");
+  try { mkdirSync(folder, { mode: 0o700 }); }
+  catch (error) { if (!isRecord(error) || error.code !== "EEXIST") throw error; }
+  if (!lstatSync(folder).isDirectory()) throw new Error(FOLDER + " is not a real directory");
   const targetStat = lstatSync(target, { throwIfNoEntry: false });
   if (targetStat !== undefined && !targetStat.isFile()) throw new Error("existing record is not a regular file");
   const temp = join(folder, "." + record.diff_sha256 + "." + randomBytes(6).toString("hex") + ".tmp");

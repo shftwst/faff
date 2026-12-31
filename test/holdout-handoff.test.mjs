@@ -318,4 +318,7 @@ test("a binding manifest that does not parse gives the hedged notice, also on a 
   const accepted = checked(offer(f, "interactive", "--holdout"));
   assert.equal(accepted.decision, "accept");
   assert.equal(accepted.notice, asked.notice);
+  const declined = checked(offer(f, "interactive", "--answer", "no"));
+  assert.equal(declined.decision, "decline");
+  assert.equal("notice" in declined, false);
 });

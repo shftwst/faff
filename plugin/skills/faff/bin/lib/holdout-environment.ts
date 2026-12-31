@@ -77,7 +77,9 @@ export function readEnvironmentSources(root: string, specText: string, config: u
   try {
     const configured = dig(config, ENV_SLOT_KEY);
     // Unset or blank means the default. Any other value, a non-string included, names another occupant.
-    const named = configured === undefined || configured === null ? "" : String(configured).trim();
+    // A non-string is kept in its JSON form, so a list holding the default's name is never read as the default.
+    const named = configured === undefined || configured === null ? ""
+      : typeof configured === "string" ? configured.trim() : JSON.stringify(configured) ?? "non-string";
     envSlot = named !== "" ? named : defaultSlot;
     read.architecture_proposal = readProposal(specText);
     read.infra_profile = readProfile(root, config);
@@ -101,7 +103,7 @@ export function environmentNotice(
       `If you accept, the holdout is expected to judge nothing (${counts}).${tail}`;
   }
   const values = SOURCE_NAMES.map((name) => environment.sources[name]);
-  const defaultSlot = DEFAULTS[ENV_SLOT_KEY];
+  const defaultSlot = DEFAULTS[ENV_SLOT_KEY] ?? "";
   if (environment.state === "unknown" && environment.env_slot === defaultSlot &&
       !values.includes("present") && !values.includes("unread") && values.includes("unusable")) {
     const names = SOURCE_NAMES.filter((name) => environment.sources[name] === "unusable").map((name) => SOURCE_LABELS[name]);

@@ -133,6 +133,8 @@ test("a slots.env value that is not a string names another occupant, so the stat
   assert.equal(withSlot(["some-other"]).state, "unknown");
   assert.equal(environmentNotice(withSlot(["some-other"]), 3, 1), null);
   assert.equal(withSlot({ name: "x" }).state, "unknown");
+  assert.equal(withSlot([DEFAULT]).state, "unknown");
+  assert.equal(environmentNotice(withSlot([DEFAULT]), 3, 1), null);
   for (const blank of [undefined, null, "", "  "]) assert.equal(withSlot(blank).state, "none");
 });
 

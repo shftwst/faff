@@ -44,7 +44,7 @@
     "bin/lib/graft-return-fields.ts": "6ddd0c9635acac9ec2aca852a578973f200432071f18deb4bb81f99dcd337f4d",
     "bin/lib/graft-settle-review.ts": "08bf956e733b1aa3a26dd9261f079b978649d1df86e435a79f59b37299df05c0",
     "bin/lib/graft-verify-build.ts": "4c7307a079ae45eed484024e0c8b1808712bb0205f286bbe13c24b53a0f1a7da",
-    "bin/lib/holdout-environment.ts": "1b0941d9c3eb33f83d6263099caee790a0bd13f82eb2dfbf9efc7b923133a280",
+    "bin/lib/holdout-environment.ts": "bc72201deed717a223258d28ca3bb4c9065a9abbedce29cc75865e1567595081",
     "bin/lib/holdout-handoff.ts": "b595f366d4e1a93d240576b0101313909044671bb52f66f0ce4a6ee4bdaca3b2",
     "bin/lib/human-only-acs.ts": "a133dd350629f28fc564768c589dd56099fd3a80e4e6335c9b2f44700859e990",
     "bin/lib/ids.ts": "720d6b6aec20128bf7e7433407fd399610e64663f81418d418cc7f705de196d6",
@@ -143,7 +143,7 @@
     "bin/lib/graft-return-fields.js": "3f81c6867406e5540ce95c0122de9db6ac7d09b7b135cc3b41750e48ebf6868f",
     "bin/lib/graft-settle-review.js": "d82af2d94dd8888625302d26b7e25bc1726b75783761ca0a47d53991002f990c",
     "bin/lib/graft-verify-build.js": "27303d12b3cc79a306521ea46e4ba1d6f8de304606eeb7450851203a03187bfe",
-    "bin/lib/holdout-environment.js": "3a294ee16dcf69fc22dc721b08da77fa8abf86ad41203d80f82901a583da783e",
+    "bin/lib/holdout-environment.js": "5de19faa21e08ecca920d02bacc63c0e46e5691000d6cccf4d0614212f81b6ea",
     "bin/lib/holdout-handoff.js": "277a63adc25832c278ebe6b6b86e9e9c1a288779f5d6afee20d934b34c964ca0",
     "bin/lib/human-only-acs.js": "3972c683d4f34c9c9da60aff42ec903e64216fe05c8cc882b781cd3764b8c622",
     "bin/lib/ids.js": "ab49dd55a6a4aba4d2cfed5a9d5fa1a58da7c6da88ed4bced94085b92931fe40",
@@ -210,5 +210,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "fc43174834f740db59e7be43b05ccc4143b1698705e6bf1cc955ba662f5e9c02"
+  "output_digest": "7865776bd134e470ed36306b6342ac7232b0cdb2b1a04abe49f353d37b4033d1"
 }

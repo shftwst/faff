@@ -147,53 +147,67 @@ the script. GitHub checks remain unchanged.
 
 ### Tests affected by an edit
 
-For repeated edits on a trusted branch, learn the test inputs once on a
-clean checkout of the base with Dagger selected. The first call runs both
-Linux suites with tracing and can take several minutes. The engine can
-reuse that result for other clients. The local map is keyed by the base
-Git tree, so another checkout on the same machine can use it. A repeated
-call for that tree reads the local map without contacting the engine.
-Remove the matching `~/.cache/faff-dagger/test-inputs-<tree>.json` to
-download it again.
+In a trusted checkout, preview the selection before sending code to an engine.
 
 ```sh
 ./scripts/unit-dagger.mjs --status
-./scripts/unit-dagger.mjs --learn
-```
-
-In the working checkout, review all inputs and the selected target again.
-
-```sh
-./scripts/unit-dagger.mjs --affected --list
+./scripts/unit-dagger.mjs --affected --quick --list
+./scripts/unit-dagger.mjs --affected --quick
 ./scripts/unit-dagger.mjs --affected
 ```
 
-The preview works offline. It compares the current files with the common
-ancestor of HEAD and the local `origin/main` ref. Fetch first if that ref
-is stale. Use `--base=HEAD` for uncommitted edits only, or `--base=<ref>`
-to compare with another branch. Both commands include staged, unstaged
-and nonignored untracked files. The working bytes take precedence.
-An unchanged tree runs nothing and the execution command exits nonzero.
+The preview works offline and shows one path from a change to each selected
+test. The default base is the common ancestor of HEAD and the local
+`origin/main`. Fetch first if that ref is stale. Use `--base=HEAD` for
+uncommitted changes or `--base=<ref>` for another branch. Both modes
+include staged, unstaged and nonignored untracked files. The working bytes
+take precedence. With no changes the preview reports `none` and execution
+exits nonzero.
 
-The map joins file reads and modules loaded by tests and their Node
-children on both runtimes. It includes indirect imports. A changed test
-selects itself even without a map. For TypeScript edits the runner also
-looks up consumers of the committed JavaScript. Unknown inputs, deletions,
-shared configuration, live integration tests and selections above 80 files
-use the full runner. The preview explains which mode it chose.
+| Mode | What runs |
+| --- | --- |
+| `--affected --quick` | Tests with a specific dependency on the edit, including transitive imports. The runner reports how many broader tests it deferred. It keeps broad checks for an edit with no narrower match. |
+| `--affected` | All known consumers, including repository scans, indirect CLI calls and tests with computed inputs. |
+| Full fallback | The normal UNIT runner, including host integration checks. Allow for Docker and the full suite. |
 
-For a quick check with the installed Node version, use
-`DAGGER_ENGINE= ./scripts/unit-dagger.mjs --affected`. A focused host run
-uses a temporary home so Git fixtures avoid personal signing settings.
-It checks the working files on this machine. Select Dagger to check both
-Linux runtimes, the compiler and the rebuilt output. A temporary home
-does not isolate untrusted code. Full host checks retain the normal
-environment for Docker and other integrations.
+For a test-only edit, `--quick` runs the edited files. The normal selection
+also includes the CLI coverage test if it reads an edited test. Without
+the compiler it includes that reader for every test-only edit.
+For source analysis install the existing
+build tools once per checkout with
+`npm ci --ignore-scripts --prefix plugin/skills/faff`. The selector reads
+the working files with the TypeScript parser. It follows imports, re-exports,
+literal `require` calls and CLI handlers, including branches that did not run.
+It joins the CLI registry to `TEST_FILE_COVERAGE` and links TypeScript edits
+to the committed JavaScript. Rebuild changed TypeScript before testing.
 
-This is feedback for editing. Dynamic paths, branches the last run missed,
-non-Node processes and platform differences can escape observation.
-Use an explicit test path for a suspected dependency. A focused result
-never replaces `faff gates run --resume --json` or GitHub validation.
+The selector reads each source file on every call. It can reuse parsing
+work for identical bytes in this worktree. The file inventory, CLI registry,
+parser version and selection rules also have to match. The private file at
+`git rev-parse --git-path faff-affected-syntax` is disposable. Pass
+`--fresh` to bypass it and request fresh verification from Dagger.
+
+The [input rules](scripts/affected-inputs.mjs) cover non-import dependencies
+such as copied fixtures, skill references and directory scans. Update them
+and add a regression test when introducing a new dynamic input. The
+[graph](scripts/affected-graph.mjs) can select extra tests for a literal path
+or command name. It can miss paths assembled by arbitrary code.
+
+Missing build tools for source analysis, unsupported inputs, parse failures,
+new non-test files, deletions, renames, shared configuration, live integration
+tests and selections over 128 files use the full runner. Check the reason
+in the preview. To run specific tests, pass their paths to the script.
+
+`DAGGER_ENGINE= ./scripts/unit-dagger.mjs --affected --quick` uses the installed
+Node version. Focused host tests get a temporary home to avoid personal Git
+settings. They can miss stale generated output and Linux differences. A
+temporary home does not isolate untrusted code. Full host checks keep the
+normal environment. With Dagger selected, both Linux runtimes, the compiler
+and the rebuilt output are checked.
+
+Use these results while editing. Before a PR run
+`faff gates run --resume --json` and repeat on exit 3. The full gate and
+GitHub checks always run independently of this selection.
 
 ## Dependency updates
 

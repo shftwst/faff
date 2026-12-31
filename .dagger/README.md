@@ -36,7 +36,6 @@ verification. Always select a fallback explicitly.
 | `test-file --path=test/faff-1051-diff-kind.test.mjs` | A single Node 20 file with full TAP output. Requires a passing test. |
 | `feedback --paths=test/ci-feedback.test.mjs,test/faff-1051-diff-kind.test.mjs` | Check types and the committed emit, then report selected tests on Node 20 and 24 |
 | `report --shard=3 export --path=/tmp/shard3` | TAP and raw V8 coverage from a successful Node 20 shard |
-| `test-inputs` | Separate diagnostic runs on Node 20 and 24 for [affected tests](../CONTRIBUTING.md#tests-affected-by-an-edit) |
 | `typecheck` | Node 24 compiler check without emitting |
 | `verify-emit` | Delete declared outputs and manifest, run the existing npm build, verify the result |
 | `compiler-tests` | Check that the compiler-dependent tests run and none skip |

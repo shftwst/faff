@@ -20,6 +20,10 @@ function fixture(t) {
   const dir = repo({
     [script]: readFileSync(new URL(script, here)),
     "scripts/affected-tests.mjs": readFileSync(new URL("scripts/affected-tests.mjs", here)),
+    "scripts/affected-graph.mjs": readFileSync(new URL("scripts/affected-graph.mjs", here)),
+    "scripts/affected-cache.mjs": readFileSync(new URL("scripts/affected-cache.mjs", here)),
+    "scripts/affected-inputs.mjs": readFileSync(new URL("scripts/affected-inputs.mjs", here)),
+    "scripts/check-no-boundary-cast.mjs": readFileSync(new URL("scripts/check-no-boundary-cast.mjs", here)),
     [selection]: readFileSync(new URL(selection, here)),
     [library]: "module.exports = require(" + JSON.stringify(fileURLToPath(new URL(library, here))) + ");",
     ".github/workflows/ci.yml": "on: pull_request\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n" +
@@ -55,13 +59,6 @@ const privateFile = [".env", "test/secret.pem"].some(p => fs.existsSync(p));
 const credentials = !!(process.env.DAGGER_SESSION_TOKEN || process.env.GH_TOKEN);
 fs.appendFileSync(control("calls"), JSON.stringify({args, bytes, stamp, privateFile, credentials}) + "\n");
 if (action === "fail") process.exit(13);
-if (args.includes("test-inputs")) {
-  const folder = args.at(-1).slice("--path=".length);
-  fs.mkdirSync(folder);
-  for (const n of [20, 24]) fs.writeFileSync(path.join(folder, "node" + n + ".json"),
-    JSON.stringify({ tests: ["test/host.test.mjs", "test/local.test.mjs"], inputs: n === 20 ? {} : {"test/input.txt":[1]} }));
-  process.exit(0);
-}
 if (action === "overlap") {
   fs.writeFileSync(control("engine-ready"), "");
   const end = Date.now() + 5000;
@@ -255,33 +252,26 @@ test("unsafe or unreviewed inputs stop before connecting", posix, t => {
   assert.equal(existsSync(f.log), false);
 });
 
-test("a learned base includes CLI reads on either runtime and never narrows a normal gate", posix, t => {
+test("affected feedback uses the branch diff and never narrows the full gate", posix, t => {
   const f = fixture(t);
   git(f.dir, "commit", "--allow-empty", "-qam", "executable runner");
   git(f.dir, "update-ref", "refs/remotes/origin/main", "HEAD");
-  assert.notEqual(f.run("--learn").status, 0);
   f.options.DAGGER_ENGINE = "image://";
-  const learned = f.run("--learn");
-  assert.equal(learned.status, 0, learned.stderr);
-  assert.match(learned.stdout, /Learned inputs for 2 test files/);
-  assert.match(f.run("--learn").stdout, /local map/);
-  assert.equal(existsSync(f.host), false);
   assert.equal(f.run("--affected", "--list").status, 0);
   assert.notEqual(f.run("--affected").status, 0, "no changes cannot produce a passing run");
-  writeFileSync(join(f.dir, "test/input.txt"), "new");
-  assert.notEqual(f.run("--learn").status, 0);
-  const list = f.run("--affected", "--list");
+  writeFileSync(join(f.dir, "test/local.test.mjs"), "// changed test");
+  const list = f.run("--affected", "--quick", "--list");
   assert.match(list.stdout, /test\/local\.test\.mjs/);
   assert.doesNotMatch(list.stdout, /test\/host\.test\.mjs/);
-  assert.equal(f.calls().length, 1, "preview does not contact the engine");
-  git(f.dir, "commit", "-qam", "changed fixture");
-  const run = f.run("--affected", "--fresh");
+  assert.equal(existsSync(f.log), false, "preview does not contact the engine");
+  git(f.dir, "commit", "-qam", "changed test");
+  const run = f.run("--affected", "--quick", "--fresh");
   assert.equal(run.status, 0, run.stderr);
-  assert.deepEqual(f.calls()[1].args.slice(3, 5), ["feedback", "--paths=test/local.test.mjs"]);
-  assert.match(f.calls()[1].args.at(-1), /^--fresh=/);
+  assert.deepEqual(f.calls()[0].args.slice(3, 5), ["feedback", "--paths=test/local.test.mjs"]);
+  assert.match(f.calls()[0].args.at(-1), /^--fresh=/);
   assert.equal(existsSync(f.host), false);
   assert.equal(f.gate().status, 0);
-  assert.equal(f.calls()[2].args.at(-1), "check");
+  assert.equal(f.calls()[1].args.at(-1), "check");
   assert.equal(readFileSync(f.host, "utf8"), "H");
   writeFileSync(f.action, "fail");
   assert.equal(f.run("--affected").status, 13);
@@ -322,6 +312,16 @@ test("affected host tests use a disposable home without personal Git settings or
     assert.equal(existsSync(home), false);
   }
   assert.equal(existsSync(f.log), false);
+});
+
+test("changing an already modified file during host feedback invalidates a pass", posix, t => {
+  const f = fixture(t);
+  git(f.dir, "commit", "--allow-empty", "-qam", "executable runner");
+  writeFileSync(join(f.dir, "test/local.test.mjs"),
+    'import { appendFileSync } from "node:fs"; appendFileSync("test/local.test.mjs", " ");');
+  const run = f.run("--affected", "--quick", "--base=HEAD");
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /STALE/);
 });
 
 test("affected preview covers the branch, index, dirty files and untracked tests", posix, t => {

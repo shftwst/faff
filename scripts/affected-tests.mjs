@@ -1,7 +1,8 @@
-// Contributor feedback only. A trace describes a particular Git tree and the
-// code paths exercised in that run. It cannot certify a later change.
+// Select contributor feedback from the working tree. The gate always runs the whole suite.
 import { execFileSync } from "node:child_process";
 import { selected } from "../.dagger/modules/ci/src/feedback.mjs";
+import { broad, eligible } from "./affected-inputs.mjs";
+import { dependencyGraph } from "./affected-graph.mjs";
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 16 << 20 });
 const paths = (...args) => git(...args).split("\0").filter(Boolean);
@@ -15,9 +16,7 @@ export function baseline(ref) {
   const head = git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}").trim();
   const bases = git("merge-base", "--all", "HEAD", head).trim().split("\n");
   if (bases.length !== 1) throw new Error("Choose one common ancestor with --base=<ref>");
-  const commit = bases[0];
-  const tree = git("rev-parse", commit + "^{tree}").trim();
-  return { commit, tree };
+  return bases[0];
 }
 
 export function changedFiles(commit) {
@@ -29,45 +28,56 @@ export function changedFiles(commit) {
   return changes;
 }
 
-export function combine(tree, traces) {
-  const tests = traces[0]?.tests;
-  if (traces.length !== 2 || !Array.isArray(tests) || !tests.length ||
-      JSON.stringify(selected(tests)) !== JSON.stringify(tests)) throw new Error("Invalid test inventory");
-  const all = new Map();
-  for (const trace of traces) {
-    if (JSON.stringify(trace.tests) !== JSON.stringify(tests)) throw new Error("Test inventories differ");
-    for (const [file, ids] of Object.entries(trace.inputs)) {
-      if (!Array.isArray(ids) || ids.some(i => !Number.isInteger(i) || !tests[i])) throw new Error("Invalid test index");
-      if (!all.has(file)) all.set(file, new Set());
-      for (const id of ids) all.get(file).add(id);
-    }
-  }
-  const inputs = Object.fromEntries([...all].map(([f, ids]) => [f, [...ids].sort((a, b) => a - b)]));
-  return { tree, tests, inputs };
+export function workingGraph({ fresh = true, testsOnly = false } = {}) {
+  const files = new Set(paths("ls-files", "--cached", "--others", "--exclude-standard", "-z"));
+  const cachePath = fresh ? undefined : git("rev-parse", "--git-path", "faff-affected-syntax").trim();
+  return dependencyGraph(files, { cachePath, testsOnly });
 }
 
-export function plan(changes, tree, trace) {
-  const full = reason => ({ mode: "full", reason });
-  if (!changes.size) return { mode: "none", reason: "No changes from the base. No tests ran." };
-  if (trace && trace.tree !== tree) return full("The input map belongs to a different base");
-  const tests = new Set();
-  for (const [file, status] of changes) {
-    if (status !== "A" && status !== "M") return full("Removed, renamed or replaced input");
-    if (testFile(file)) tests.add(file);
-    else if (status === "A" || file === "test/hermetic-env.mjs" ||
-        /^(?:\.github\/|\.dagger\/|\.faff\/|dagger[.]|scripts\/(?:unit-dagger|affected-tests|record-inputs)\.)/.test(file) ||
-        /(^|\/)(package(-lock)?|tsconfig)\.json$/.test(file)) return full("New or shared input");
-    // TypeScript consumers load the committed JavaScript. Include it even
-    // before the contributor rebuilds. Dagger will still reject a stale emit.
-    const inputs = [file];
-    if (/^plugin\/skills\/faff\/bin\/lib\/.+\.ts$/.test(file)) inputs.push(file.slice(0, -3) + ".js");
-    for (const input of inputs) {
-      const ids = trace && Object.hasOwn(trace.inputs, input) ? trace.inputs[input] : [];
-      if (!ids.length && !testFile(input)) return full(trace ? "Unobserved input" : "No input map for this base. Run --learn on its clean checkout.");
-      for (const id of ids) tests.add(trace.tests[id]);
+function dependants(file, graph, quick = false) {
+  const queue = new Map([[file, [file]]]);
+  for (const [input, chain] of queue) {
+    // Selecting a test does not change its contents for the coverage reader.
+    if (input !== file && testFile(input)) continue;
+    for (const next of graph.get(input) ?? []) {
+      if (quick && broad(next)) continue;
+      if (!queue.has(next)) queue.set(next, [...chain, next]);
     }
   }
-  if ([...tests].some(test => integration.has(test))) return full("Live integration tests may be affected");
-  if (tests.size > 80) return full("More than 80 test files depend on these inputs");
-  return { mode: "focused", files: selected([...tests]) };
+  return [...queue].filter(([name]) => testFile(name));
+}
+
+const full = reason => ({ mode: "full", reason });
+
+export function plan(changes, { quick = false, fresh = false, build = workingGraph } = {}) {
+  if (!changes.size) return { mode: "none", reason: "No changes from the base. No tests ran." };
+  for (const [file, status] of changes) {
+    if (status === "A" && testFile(file)) continue;
+    if (status !== "M") return full("New, removed, renamed or replaced input " + file);
+    if (!testFile(file) && !eligible(file)) return full("Shared or unknown input " + file);
+  }
+
+  const testsOnly = [...changes.keys()].every(testFile);
+  let graph;
+  try {
+    graph = testsOnly && quick ? new Map() : build({ fresh, testsOnly });
+  } catch (error) {
+    return full("Cannot resolve dependencies. " + error.message);
+  }
+  const tests = new Map();
+  const all = new Set();
+  for (const file of changes.keys()) {
+    const matches = dependants(file, graph);
+    if (!matches.length) return full("No known consumers of " + file);
+    for (const [test] of matches) all.add(test);
+    // A quick pass can defer broad scans only if each edit still has coverage.
+    const specific = quick ? dependants(file, graph, true) : [];
+    for (const [test, chain] of specific.length ? specific : matches) {
+      if (!tests.has(test) || tests.get(test).length > chain.length) tests.set(test, chain);
+    }
+  }
+  if ([...all].some(test => integration.has(test))) return full("Live integration tests may be affected");
+  if (tests.size > 128) return full(tests.size + " test files depend on these inputs");
+  const files = selected([...tests.keys()]);
+  return { mode: "focused", files, reasons: files.map(file => tests.get(file)), deferred: all.size - tests.size };
 }

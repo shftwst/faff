@@ -132,33 +132,20 @@ export class Ci {
     return [types, "Rebuilt outputs match the input tree", "Focused tests only", ...results].join("\n")
   }
 
-  private runSuite(version: 20 | 24, shard: string, fresh: string, observe = false) {
+  private runSuite(version: 20 | 24, shard: string, fresh: string) {
     if (shard !== "all" && !shards.includes(shard)) throw new Error("Choose all or a shard from 1 to " + shards.length)
     const flags = shard === "all" ? "--test-concurrency=16" : "--test-concurrency=3 --test-shard=" + shard + "/" + shards.length
     const base = version === 20 ? this.workspace(20) : this.compiledWorkspace(fresh)
     let c = verification(base, fresh)
-    if (version === 20 && !observe) c = c.withEnvVariable("NODE_V8_COVERAGE", "/tmp/v8")
-    const preload = observe ? "--require ./scripts/record-inputs.cjs " : ""
+    if (version === 20) c = c.withEnvVariable("NODE_V8_COVERAGE", "/tmp/v8")
     return shell(c, `
-      node ${preload}--import ./test/hermetic-env.mjs --test --test-reporter=tap ${flags} > /tmp/report.tap 2>&1 || {
+      node --import ./test/hermetic-env.mjs --test --test-reporter=tap ${flags} > /tmp/report.tap 2>&1 || {
         grep -A 16 '^not ok' /tmp/report.tap | head -200 || true
         tail -15 /tmp/report.tap
         exit 1
       }
       tail -9 /tmp/report.tap
     `)
-  }
-
-  // Separate diagnostic runs. No observation hooks in check, feedback or report.
-  @func()
-  testInputs(): Directory {
-    let inputs = dag.directory()
-    for (const version of [20, 24] as const) {
-      const result = shell(this.runSuite(version, "all", "", true),
-        "node scripts/record-inputs.cjs > /tmp/inputs.json")
-      inputs = inputs.withFile("node" + version + ".json", result.file("/tmp/inputs.json"))
-    }
-    return inputs
   }
 
   private async suite(version: 20 | 24, shard: string, fresh: string) {

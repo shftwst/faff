@@ -83,7 +83,7 @@ fi
 # The launcher and the other host files are taken from main before a run uses them.
 if [[ "${SELF_UPDATE:-yes}" == yes && -z "${FAFF_E2E_UPDATED:-}" && -f "$suite/e2e/host/run-daily.sh" ]] &&
   ! diff -rq "$suite/e2e/host" "$HOST" >/dev/null 2>&1; then
-  rsync -a --delete "$suite/e2e/host/" "$HOST/"
+  rm -rf "$HOST.new" && cp -a "$suite/e2e/host" "$HOST.new" && rm -rf "$HOST" && mv "$HOST.new" "$HOST"
   docker build --quiet --tag "$IMAGE" "$HOST/image" >/dev/null
   rm -rf "$run"
   FAFF_E2E_UPDATED=1 exec "$HOST/run-daily.sh" "$@"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install or update the e2e suite on a host reachable over ssh. Usage: install.sh <ssh-host>
 # After the first install the host updates itself from e2e/host on origin/main before each run.
-# The host needs docker, git, rsync, flock, the claude CLI, and CLAUDE_CODE_OAUTH_TOKEN in ~/.zshenv.
+# The host needs docker, git, flock, the claude CLI, and CLAUDE_CODE_OAUTH_TOKEN in ~/.zshenv; this machine and the host need rsync for the copy below.
 set -euo pipefail
 
 host="${1:?usage: install.sh <ssh-host>}"

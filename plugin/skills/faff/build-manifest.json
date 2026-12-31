@@ -13,7 +13,7 @@
     "package.json": "249331b02133d368292b2a867c07f4fce92083acd3d892850b74e23f95b2ea7c"
   },
   "inputs": {
-    "bin/lib/ac-tool-evidence.ts": "f252966c0e2a85e1b1cf4c124c2447ecfedef601204affb671dcdb8226ed4879",
+    "bin/lib/ac-tool-evidence.ts": "6c9a0b0306b2db45d4f5dbcc3e08ab2892a20893dfae06ac8714b58a6331a54f",
     "bin/lib/ac-verification-policy.ts": "155c409e943d0bb46a6b688b6a095e78f22985e4cd7d5d1cbf1ab2f35883bee8",
     "bin/lib/adr-finalize.ts": "45f03c97080731088843836131d43cb7b989794f43319a3f0c10719f337f2959",
     "bin/lib/adr-promotion.ts": "419048bb3b61b9d3b6af0d2dc543bb09c66102076a640354df840b595fc4f0d1",
@@ -110,7 +110,7 @@
     "bin/lib/worktree-ensure.ts": "fb87cd52679b5bdf2a8f15c063ff54d37abd5ac0a25a05a07f6debfd4a3dc27d"
   },
   "outputs": {
-    "bin/lib/ac-tool-evidence.js": "32972b8fcd538f2cd172d678c412579a143e3435f4bdfcc47d21461883987957",
+    "bin/lib/ac-tool-evidence.js": "88f840e09ed47fa3bd9bf4fe89ba70bc71f7d1900bf8c09622c7beeb55de2c25",
     "bin/lib/ac-verification-policy.js": "fdef5235223ffc36b97aa4d4fdd37849efa19b220455319f80096d8bee5d9f1a",
     "bin/lib/adr-finalize.js": "3f3abd53e46cd2121b7bc3a44ac14c12ea91d3493e4f68c68f1b3da9c2a77c61",
     "bin/lib/adr-promotion.js": "a5838508a9b16963b4835c8019d4edd014125d10b58b42803db0fe5a0d98576d",
@@ -206,5 +206,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "73074bcfb08892e6afa0c4a622c8c2473ddd0a435f64b9dc79fedd0cb36c8d2c"
+  "output_digest": "7cf5440f9015f0f271aa1c2d6d0c0ef4f7be3f1cc3c650fe6ba056dc7ed2bfcb"
 }

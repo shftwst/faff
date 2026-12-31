@@ -1,4 +1,4 @@
-# ADR 0143 — TypeScript is written as a functional core in a hexagonal structure, with Result and Maybe in place of exceptions and nulls
+# ADR 0144 — TypeScript is written as a functional core in a hexagonal structure, with Result and Maybe in place of exceptions and nulls
 
 - **Status:** Accepted
 - **Provenance:** human

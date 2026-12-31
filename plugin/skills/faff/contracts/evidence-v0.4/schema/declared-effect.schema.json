@@ -1037,6 +1037,237 @@
                         "governor",
                         null
                       ]
+                    },
+                    "required_decisions": {
+                      "type": "array",
+                      "minItems": 1,
+                      "description": "Required decisions listed at admission. Each applies to every unit in the run. More may be added during the run by required-decision records; none may be removed.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "holds"
+                        ],
+                        "properties": {
+                          "holds": {
+                            "type": "string",
+                            "enum": [
+                              "effect-and-verdict",
+                              "verdict-only"
+                            ]
+                          }
+                        },
+                        "discriminator": {
+                          "field": "holds",
+                          "mapping": {
+                            "effect-and-verdict": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "meaning",
+                                "subject",
+                                "who_may_decide",
+                                "minimum_authentication",
+                                "holds",
+                                "effect_kinds"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                                },
+                                "meaning": {
+                                  "type": "string",
+                                  "enum": [
+                                    "approve",
+                                    "amend",
+                                    "waive"
+                                  ]
+                                },
+                                "subject": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "kind",
+                                    "sha256"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                                    },
+                                    "sha256": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "pattern": "^[a-f0-9]{64}$"
+                                    }
+                                  }
+                                },
+                                "who_may_decide": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "principal_kinds",
+                                    "roles"
+                                  ],
+                                  "properties": {
+                                    "principal_kinds": {
+                                      "type": "array",
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "person",
+                                          "agent"
+                                        ]
+                                      }
+                                    },
+                                    "roles": {
+                                      "type": "array",
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                                      }
+                                    }
+                                  }
+                                },
+                                "minimum_authentication": {
+                                  "type": "string",
+                                  "enum": [
+                                    "credential",
+                                    "signature",
+                                    "signature-with-presence"
+                                  ]
+                                },
+                                "holds": {
+                                  "type": "string",
+                                  "enum": [
+                                    "effect-and-verdict"
+                                  ]
+                                },
+                                "effect_kinds": {
+                                  "type": "array",
+                                  "minItems": 1,
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "merge",
+                                      "branch-delete",
+                                      "deploy",
+                                      "db-migration",
+                                      "secret-rotation",
+                                      "email",
+                                      "webhook",
+                                      "registry-publish",
+                                      "force-push",
+                                      "prod-script",
+                                      "label-write",
+                                      "tracker-write",
+                                      "file-write",
+                                      "pr-create",
+                                      "push",
+                                      "other"
+                                    ]
+                                  }
+                                }
+                              }
+                            },
+                            "verdict-only": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "meaning",
+                                "subject",
+                                "who_may_decide",
+                                "minimum_authentication",
+                                "holds"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                                },
+                                "meaning": {
+                                  "type": "string",
+                                  "enum": [
+                                    "approve",
+                                    "amend",
+                                    "waive"
+                                  ]
+                                },
+                                "subject": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "kind",
+                                    "sha256"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                                    },
+                                    "sha256": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "pattern": "^[a-f0-9]{64}$"
+                                    }
+                                  }
+                                },
+                                "who_may_decide": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "principal_kinds",
+                                    "roles"
+                                  ],
+                                  "properties": {
+                                    "principal_kinds": {
+                                      "type": "array",
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "person",
+                                          "agent"
+                                        ]
+                                      }
+                                    },
+                                    "roles": {
+                                      "type": "array",
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                                      }
+                                    }
+                                  }
+                                },
+                                "minimum_authentication": {
+                                  "type": "string",
+                                  "enum": [
+                                    "credential",
+                                    "signature",
+                                    "signature-with-presence"
+                                  ]
+                                },
+                                "holds": {
+                                  "type": "string",
+                                  "enum": [
+                                    "verdict-only"
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
                     }
                   }
                 }
@@ -2210,6 +2441,121 @@
                     },
                     "pure_reason": {
                       "type": "string"
+                    },
+                    "decision_check": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "pass",
+                        "requirements"
+                      ],
+                      "properties": {
+                        "pass": {
+                          "type": "boolean"
+                        },
+                        "requirements": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "status"
+                            ],
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "met",
+                                  "missing"
+                                ]
+                              }
+                            },
+                            "discriminator": {
+                              "field": "status",
+                              "mapping": {
+                                "met": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "id",
+                                    "listed_at_seq",
+                                    "status",
+                                    "decision_seq",
+                                    "decision_sha256",
+                                    "achieved_authentication"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                                    },
+                                    "listed_at_seq": {
+                                      "type": "integer"
+                                    },
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "met"
+                                      ]
+                                    },
+                                    "decision_seq": {
+                                      "type": "integer"
+                                    },
+                                    "decision_sha256": {
+                                      "type": "string",
+                                      "pattern": "^[a-f0-9]{64}$"
+                                    },
+                                    "achieved_authentication": {
+                                      "type": "string",
+                                      "enum": [
+                                        "credential",
+                                        "signature",
+                                        "signature-with-presence"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "missing": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "id",
+                                    "listed_at_seq",
+                                    "status",
+                                    "decision_seq",
+                                    "decision_sha256",
+                                    "achieved_authentication"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                                    },
+                                    "listed_at_seq": {
+                                      "type": "integer"
+                                    },
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "missing"
+                                      ]
+                                    },
+                                    "decision_seq": {
+                                      "type": "null"
+                                    },
+                                    "decision_sha256": {
+                                      "type": "null"
+                                    },
+                                    "achieved_authentication": {
+                                      "type": "null"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "description": "The check Commissaire ran over the unit's required decisions when it wrote this record. Absent on a record that predates the check."
                     }
                   }
                 }
@@ -2380,6 +2726,1541 @@
                     },
                     "escapes_checked": {
                       "type": "boolean"
+                    },
+                    "decision_check": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "pass",
+                        "requirements"
+                      ],
+                      "properties": {
+                        "pass": {
+                          "type": "boolean"
+                        },
+                        "requirements": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "status"
+                            ],
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "met",
+                                  "missing"
+                                ]
+                              }
+                            },
+                            "discriminator": {
+                              "field": "status",
+                              "mapping": {
+                                "met": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "id",
+                                    "listed_at_seq",
+                                    "status",
+                                    "decision_seq",
+                                    "decision_sha256",
+                                    "achieved_authentication"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                                    },
+                                    "listed_at_seq": {
+                                      "type": "integer"
+                                    },
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "met"
+                                      ]
+                                    },
+                                    "decision_seq": {
+                                      "type": "integer"
+                                    },
+                                    "decision_sha256": {
+                                      "type": "string",
+                                      "pattern": "^[a-f0-9]{64}$"
+                                    },
+                                    "achieved_authentication": {
+                                      "type": "string",
+                                      "enum": [
+                                        "credential",
+                                        "signature",
+                                        "signature-with-presence"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "missing": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "id",
+                                    "listed_at_seq",
+                                    "status",
+                                    "decision_seq",
+                                    "decision_sha256",
+                                    "achieved_authentication"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                                    },
+                                    "listed_at_seq": {
+                                      "type": "integer"
+                                    },
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "missing"
+                                      ]
+                                    },
+                                    "decision_seq": {
+                                      "type": "null"
+                                    },
+                                    "decision_sha256": {
+                                      "type": "null"
+                                    },
+                                    "achieved_authentication": {
+                                      "type": "null"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "description": "The check Commissaire ran over the unit's required decisions when it wrote this record. Absent on a record that predates the check."
+                    }
+                  }
+                }
+              }
+            },
+            "decision": {
+              "title": "declared-effects.jsonl schema-3 record, kind_of_entry decision",
+              "description": "A decision made by a person or an agent about one subject (FAFF-1546). Any admitted producer, the runner included, registers the record; the registering producer is the envelope's producer_id. No command writes it yet. The later writer and check, not this schema, enforce that context.unit_id equals the record's unit, that the stated method matches what the proof shows, that a proof verifies, that the namespace inside the signature is commissaire-decision-v1@shftwst.dev and not only the proof.namespace field, and that reason and context.reference hold no known secret value and a URL reference has no query string. The proof signs the payload without authentication.proof, serialised with canonicalStringify (producer-auth.ts) and encoded as UTF-8. A declared decision carries no proof and never counts. independence is the level the decider claims for itself, which no check counts.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "schema",
+                "run_id",
+                "seq",
+                "ts",
+                "author",
+                "producer_id",
+                "contract_revision",
+                "kind_of_entry",
+                "step",
+                "prev",
+                "producer_hmac",
+                "payload"
+              ],
+              "properties": {
+                "schema": {
+                  "type": "integer",
+                  "enum": [
+                    3
+                  ]
+                },
+                "run_id": {
+                  "type": "string"
+                },
+                "seq": {
+                  "type": "integer"
+                },
+                "ts": {
+                  "type": "string"
+                },
+                "author": {
+                  "type": "string",
+                  "enum": [
+                    "producer"
+                  ]
+                },
+                "producer_id": {
+                  "type": "string"
+                },
+                "contract_revision": {
+                  "type": "string"
+                },
+                "kind_of_entry": {
+                  "type": "string",
+                  "enum": [
+                    "decision"
+                  ]
+                },
+                "step": {
+                  "type": "string"
+                },
+                "prev": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "unit_id": {
+                  "type": "string"
+                },
+                "issue": {
+                  "type": "string"
+                },
+                "producer_hmac": {
+                  "type": "string"
+                },
+                "payload": {
+                  "type": "object",
+                  "required": [
+                    "meaning"
+                  ],
+                  "properties": {
+                    "meaning": {
+                      "type": "string",
+                      "enum": [
+                        "approve",
+                        "reject",
+                        "amend",
+                        "waive"
+                      ]
+                    }
+                  },
+                  "discriminator": {
+                    "field": "meaning",
+                    "mapping": {
+                      "approve": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "meaning",
+                          "subject",
+                          "decider",
+                          "authentication",
+                          "independence",
+                          "context",
+                          "reason"
+                        ],
+                        "properties": {
+                          "meaning": {
+                            "type": "string",
+                            "enum": [
+                              "approve"
+                            ]
+                          },
+                          "subject": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "kind",
+                              "sha256"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            }
+                          },
+                          "decider": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "principal",
+                              "principal_kind",
+                              "role",
+                              "authority"
+                            ],
+                            "properties": {
+                              "principal": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9][A-Za-z0-9._@+-]{0,253}$"
+                              },
+                              "principal_kind": {
+                                "type": "string",
+                                "enum": [
+                                  "person",
+                                  "agent"
+                                ]
+                              },
+                              "role": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                              },
+                              "authority": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              }
+                            }
+                          },
+                          "authentication": {
+                            "type": "object",
+                            "required": [
+                              "method"
+                            ],
+                            "properties": {
+                              "method": {
+                                "type": "string",
+                                "enum": [
+                                  "declared",
+                                  "signature",
+                                  "signature-with-presence"
+                                ]
+                              }
+                            },
+                            "discriminator": {
+                              "field": "method",
+                              "mapping": {
+                                "declared": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "method"
+                                  ],
+                                  "properties": {
+                                    "method": {
+                                      "type": "string",
+                                      "enum": [
+                                        "declared"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "signature": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "method",
+                                    "proof"
+                                  ],
+                                  "properties": {
+                                    "method": {
+                                      "type": "string",
+                                      "enum": [
+                                        "signature"
+                                      ]
+                                    },
+                                    "proof": {
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "required": [
+                                        "format",
+                                        "namespace",
+                                        "signature"
+                                      ],
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "sshsig"
+                                          ]
+                                        },
+                                        "namespace": {
+                                          "type": "string",
+                                          "enum": [
+                                            "commissaire-decision-v1@shftwst.dev"
+                                          ]
+                                        },
+                                        "signature": {
+                                          "type": "string",
+                                          "pattern": "^U1NIU0lH[A-Za-z0-9+/]*={0,2}$"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "signature-with-presence": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "method",
+                                    "proof"
+                                  ],
+                                  "properties": {
+                                    "method": {
+                                      "type": "string",
+                                      "enum": [
+                                        "signature-with-presence"
+                                      ]
+                                    },
+                                    "proof": {
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "required": [
+                                        "format",
+                                        "namespace",
+                                        "signature"
+                                      ],
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "sshsig"
+                                          ]
+                                        },
+                                        "namespace": {
+                                          "type": "string",
+                                          "enum": [
+                                            "commissaire-decision-v1@shftwst.dev"
+                                          ]
+                                        },
+                                        "signature": {
+                                          "type": "string",
+                                          "pattern": "^U1NIU0lH[A-Za-z0-9+/]*={0,2}$"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "independence": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "separate-call",
+                              "separate-custody",
+                              "diverse-and-qualified",
+                              "different-operator",
+                              null
+                            ]
+                          },
+                          "context": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "unit_id",
+                              "contract_revision",
+                              "rule_version",
+                              "decided_at",
+                              "reference"
+                            ],
+                            "properties": {
+                              "unit_id": {
+                                "type": "string",
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              },
+                              "contract_revision": {
+                                "type": "string",
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              },
+                              "rule_version": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              },
+                              "decided_at": {
+                                "type": "string",
+                                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+                              },
+                              "reference": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              }
+                            }
+                          },
+                          "reason": {
+                            "type": "string",
+                            "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                          }
+                        }
+                      },
+                      "reject": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "meaning",
+                          "subject",
+                          "decider",
+                          "authentication",
+                          "independence",
+                          "context",
+                          "reason"
+                        ],
+                        "properties": {
+                          "meaning": {
+                            "type": "string",
+                            "enum": [
+                              "reject"
+                            ]
+                          },
+                          "subject": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "kind",
+                              "sha256"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            }
+                          },
+                          "decider": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "principal",
+                              "principal_kind",
+                              "role",
+                              "authority"
+                            ],
+                            "properties": {
+                              "principal": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9][A-Za-z0-9._@+-]{0,253}$"
+                              },
+                              "principal_kind": {
+                                "type": "string",
+                                "enum": [
+                                  "person",
+                                  "agent"
+                                ]
+                              },
+                              "role": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                              },
+                              "authority": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              }
+                            }
+                          },
+                          "authentication": {
+                            "type": "object",
+                            "required": [
+                              "method"
+                            ],
+                            "properties": {
+                              "method": {
+                                "type": "string",
+                                "enum": [
+                                  "declared",
+                                  "signature",
+                                  "signature-with-presence"
+                                ]
+                              }
+                            },
+                            "discriminator": {
+                              "field": "method",
+                              "mapping": {
+                                "declared": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "method"
+                                  ],
+                                  "properties": {
+                                    "method": {
+                                      "type": "string",
+                                      "enum": [
+                                        "declared"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "signature": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "method",
+                                    "proof"
+                                  ],
+                                  "properties": {
+                                    "method": {
+                                      "type": "string",
+                                      "enum": [
+                                        "signature"
+                                      ]
+                                    },
+                                    "proof": {
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "required": [
+                                        "format",
+                                        "namespace",
+                                        "signature"
+                                      ],
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "sshsig"
+                                          ]
+                                        },
+                                        "namespace": {
+                                          "type": "string",
+                                          "enum": [
+                                            "commissaire-decision-v1@shftwst.dev"
+                                          ]
+                                        },
+                                        "signature": {
+                                          "type": "string",
+                                          "pattern": "^U1NIU0lH[A-Za-z0-9+/]*={0,2}$"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "signature-with-presence": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "method",
+                                    "proof"
+                                  ],
+                                  "properties": {
+                                    "method": {
+                                      "type": "string",
+                                      "enum": [
+                                        "signature-with-presence"
+                                      ]
+                                    },
+                                    "proof": {
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "required": [
+                                        "format",
+                                        "namespace",
+                                        "signature"
+                                      ],
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "sshsig"
+                                          ]
+                                        },
+                                        "namespace": {
+                                          "type": "string",
+                                          "enum": [
+                                            "commissaire-decision-v1@shftwst.dev"
+                                          ]
+                                        },
+                                        "signature": {
+                                          "type": "string",
+                                          "pattern": "^U1NIU0lH[A-Za-z0-9+/]*={0,2}$"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "independence": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "separate-call",
+                              "separate-custody",
+                              "diverse-and-qualified",
+                              "different-operator",
+                              null
+                            ]
+                          },
+                          "context": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "unit_id",
+                              "contract_revision",
+                              "rule_version",
+                              "decided_at",
+                              "reference"
+                            ],
+                            "properties": {
+                              "unit_id": {
+                                "type": "string",
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              },
+                              "contract_revision": {
+                                "type": "string",
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              },
+                              "rule_version": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              },
+                              "decided_at": {
+                                "type": "string",
+                                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+                              },
+                              "reference": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              }
+                            }
+                          },
+                          "reason": {
+                            "type": "string",
+                            "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                          }
+                        }
+                      },
+                      "amend": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "meaning",
+                          "subject",
+                          "decider",
+                          "authentication",
+                          "independence",
+                          "context",
+                          "reason"
+                        ],
+                        "properties": {
+                          "meaning": {
+                            "type": "string",
+                            "enum": [
+                              "amend"
+                            ]
+                          },
+                          "subject": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "kind",
+                              "sha256"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            }
+                          },
+                          "decider": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "principal",
+                              "principal_kind",
+                              "role",
+                              "authority"
+                            ],
+                            "properties": {
+                              "principal": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9][A-Za-z0-9._@+-]{0,253}$"
+                              },
+                              "principal_kind": {
+                                "type": "string",
+                                "enum": [
+                                  "person",
+                                  "agent"
+                                ]
+                              },
+                              "role": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                              },
+                              "authority": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              }
+                            }
+                          },
+                          "authentication": {
+                            "type": "object",
+                            "required": [
+                              "method"
+                            ],
+                            "properties": {
+                              "method": {
+                                "type": "string",
+                                "enum": [
+                                  "declared",
+                                  "signature",
+                                  "signature-with-presence"
+                                ]
+                              }
+                            },
+                            "discriminator": {
+                              "field": "method",
+                              "mapping": {
+                                "declared": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "method"
+                                  ],
+                                  "properties": {
+                                    "method": {
+                                      "type": "string",
+                                      "enum": [
+                                        "declared"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "signature": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "method",
+                                    "proof"
+                                  ],
+                                  "properties": {
+                                    "method": {
+                                      "type": "string",
+                                      "enum": [
+                                        "signature"
+                                      ]
+                                    },
+                                    "proof": {
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "required": [
+                                        "format",
+                                        "namespace",
+                                        "signature"
+                                      ],
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "sshsig"
+                                          ]
+                                        },
+                                        "namespace": {
+                                          "type": "string",
+                                          "enum": [
+                                            "commissaire-decision-v1@shftwst.dev"
+                                          ]
+                                        },
+                                        "signature": {
+                                          "type": "string",
+                                          "pattern": "^U1NIU0lH[A-Za-z0-9+/]*={0,2}$"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "signature-with-presence": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "method",
+                                    "proof"
+                                  ],
+                                  "properties": {
+                                    "method": {
+                                      "type": "string",
+                                      "enum": [
+                                        "signature-with-presence"
+                                      ]
+                                    },
+                                    "proof": {
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "required": [
+                                        "format",
+                                        "namespace",
+                                        "signature"
+                                      ],
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "sshsig"
+                                          ]
+                                        },
+                                        "namespace": {
+                                          "type": "string",
+                                          "enum": [
+                                            "commissaire-decision-v1@shftwst.dev"
+                                          ]
+                                        },
+                                        "signature": {
+                                          "type": "string",
+                                          "pattern": "^U1NIU0lH[A-Za-z0-9+/]*={0,2}$"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "independence": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "separate-call",
+                              "separate-custody",
+                              "diverse-and-qualified",
+                              "different-operator",
+                              null
+                            ]
+                          },
+                          "context": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "unit_id",
+                              "contract_revision",
+                              "rule_version",
+                              "decided_at",
+                              "reference"
+                            ],
+                            "properties": {
+                              "unit_id": {
+                                "type": "string",
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              },
+                              "contract_revision": {
+                                "type": "string",
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              },
+                              "rule_version": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              },
+                              "decided_at": {
+                                "type": "string",
+                                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+                              },
+                              "reference": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              }
+                            }
+                          },
+                          "reason": {
+                            "type": "string",
+                            "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                          }
+                        }
+                      },
+                      "waive": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "meaning",
+                          "subject",
+                          "decider",
+                          "authentication",
+                          "independence",
+                          "context",
+                          "reason",
+                          "waiver"
+                        ],
+                        "properties": {
+                          "meaning": {
+                            "type": "string",
+                            "enum": [
+                              "waive"
+                            ]
+                          },
+                          "subject": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "kind",
+                              "sha256"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            }
+                          },
+                          "decider": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "principal",
+                              "principal_kind",
+                              "role",
+                              "authority"
+                            ],
+                            "properties": {
+                              "principal": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9][A-Za-z0-9._@+-]{0,253}$"
+                              },
+                              "principal_kind": {
+                                "type": "string",
+                                "enum": [
+                                  "person",
+                                  "agent"
+                                ]
+                              },
+                              "role": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                              },
+                              "authority": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              }
+                            }
+                          },
+                          "authentication": {
+                            "type": "object",
+                            "required": [
+                              "method"
+                            ],
+                            "properties": {
+                              "method": {
+                                "type": "string",
+                                "enum": [
+                                  "declared",
+                                  "signature",
+                                  "signature-with-presence"
+                                ]
+                              }
+                            },
+                            "discriminator": {
+                              "field": "method",
+                              "mapping": {
+                                "declared": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "method"
+                                  ],
+                                  "properties": {
+                                    "method": {
+                                      "type": "string",
+                                      "enum": [
+                                        "declared"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "signature": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "method",
+                                    "proof"
+                                  ],
+                                  "properties": {
+                                    "method": {
+                                      "type": "string",
+                                      "enum": [
+                                        "signature"
+                                      ]
+                                    },
+                                    "proof": {
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "required": [
+                                        "format",
+                                        "namespace",
+                                        "signature"
+                                      ],
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "sshsig"
+                                          ]
+                                        },
+                                        "namespace": {
+                                          "type": "string",
+                                          "enum": [
+                                            "commissaire-decision-v1@shftwst.dev"
+                                          ]
+                                        },
+                                        "signature": {
+                                          "type": "string",
+                                          "pattern": "^U1NIU0lH[A-Za-z0-9+/]*={0,2}$"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "signature-with-presence": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "method",
+                                    "proof"
+                                  ],
+                                  "properties": {
+                                    "method": {
+                                      "type": "string",
+                                      "enum": [
+                                        "signature-with-presence"
+                                      ]
+                                    },
+                                    "proof": {
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "required": [
+                                        "format",
+                                        "namespace",
+                                        "signature"
+                                      ],
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "sshsig"
+                                          ]
+                                        },
+                                        "namespace": {
+                                          "type": "string",
+                                          "enum": [
+                                            "commissaire-decision-v1@shftwst.dev"
+                                          ]
+                                        },
+                                        "signature": {
+                                          "type": "string",
+                                          "pattern": "^U1NIU0lH[A-Za-z0-9+/]*={0,2}$"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "independence": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "separate-call",
+                              "separate-custody",
+                              "diverse-and-qualified",
+                              "different-operator",
+                              null
+                            ]
+                          },
+                          "context": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "unit_id",
+                              "contract_revision",
+                              "rule_version",
+                              "decided_at",
+                              "reference"
+                            ],
+                            "properties": {
+                              "unit_id": {
+                                "type": "string",
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              },
+                              "contract_revision": {
+                                "type": "string",
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              },
+                              "rule_version": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              },
+                              "decided_at": {
+                                "type": "string",
+                                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+                              },
+                              "reference": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                              }
+                            }
+                          },
+                          "reason": {
+                            "type": "string",
+                            "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                          },
+                          "waiver": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "scope",
+                              "expires_at"
+                            ],
+                            "properties": {
+                              "scope": {
+                                "type": "array",
+                                "minItems": 1,
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+                                }
+                              },
+                              "expires_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "required-decision": {
+              "title": "declared-effects.jsonl schema-3 record, kind_of_entry required-decision",
+              "description": "A required decision added during a run (FAFF-1546); the payload is one required decision, the same shape as an entry of the admission's required_decisions. Any admitted producer registers the record; no command writes it yet. The requirement applies to the unit in the envelope, or to every unit when that unit is -. The later writer and check, not this schema, enforce that the id is unique across the admission and every addition. No record removes a requirement.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "schema",
+                "run_id",
+                "seq",
+                "ts",
+                "author",
+                "producer_id",
+                "contract_revision",
+                "kind_of_entry",
+                "step",
+                "prev",
+                "producer_hmac",
+                "payload"
+              ],
+              "properties": {
+                "schema": {
+                  "type": "integer",
+                  "enum": [
+                    3
+                  ]
+                },
+                "run_id": {
+                  "type": "string"
+                },
+                "seq": {
+                  "type": "integer"
+                },
+                "ts": {
+                  "type": "string"
+                },
+                "author": {
+                  "type": "string",
+                  "enum": [
+                    "producer"
+                  ]
+                },
+                "producer_id": {
+                  "type": "string"
+                },
+                "contract_revision": {
+                  "type": "string"
+                },
+                "kind_of_entry": {
+                  "type": "string",
+                  "enum": [
+                    "required-decision"
+                  ]
+                },
+                "step": {
+                  "type": "string"
+                },
+                "prev": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "unit_id": {
+                  "type": "string"
+                },
+                "issue": {
+                  "type": "string"
+                },
+                "producer_hmac": {
+                  "type": "string"
+                },
+                "payload": {
+                  "type": "object",
+                  "required": [
+                    "holds"
+                  ],
+                  "properties": {
+                    "holds": {
+                      "type": "string",
+                      "enum": [
+                        "effect-and-verdict",
+                        "verdict-only"
+                      ]
+                    }
+                  },
+                  "discriminator": {
+                    "field": "holds",
+                    "mapping": {
+                      "effect-and-verdict": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "meaning",
+                          "subject",
+                          "who_may_decide",
+                          "minimum_authentication",
+                          "holds",
+                          "effect_kinds"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                          },
+                          "meaning": {
+                            "type": "string",
+                            "enum": [
+                              "approve",
+                              "amend",
+                              "waive"
+                            ]
+                          },
+                          "subject": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "kind",
+                              "sha256"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                              },
+                              "sha256": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            }
+                          },
+                          "who_may_decide": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "principal_kinds",
+                              "roles"
+                            ],
+                            "properties": {
+                              "principal_kinds": {
+                                "type": "array",
+                                "minItems": 1,
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "person",
+                                    "agent"
+                                  ]
+                                }
+                              },
+                              "roles": {
+                                "type": "array",
+                                "minItems": 1,
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                                }
+                              }
+                            }
+                          },
+                          "minimum_authentication": {
+                            "type": "string",
+                            "enum": [
+                              "credential",
+                              "signature",
+                              "signature-with-presence"
+                            ]
+                          },
+                          "holds": {
+                            "type": "string",
+                            "enum": [
+                              "effect-and-verdict"
+                            ]
+                          },
+                          "effect_kinds": {
+                            "type": "array",
+                            "minItems": 1,
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "merge",
+                                "branch-delete",
+                                "deploy",
+                                "db-migration",
+                                "secret-rotation",
+                                "email",
+                                "webhook",
+                                "registry-publish",
+                                "force-push",
+                                "prod-script",
+                                "label-write",
+                                "tracker-write",
+                                "file-write",
+                                "pr-create",
+                                "push",
+                                "other"
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      "verdict-only": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "meaning",
+                          "subject",
+                          "who_may_decide",
+                          "minimum_authentication",
+                          "holds"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                          },
+                          "meaning": {
+                            "type": "string",
+                            "enum": [
+                              "approve",
+                              "amend",
+                              "waive"
+                            ]
+                          },
+                          "subject": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "kind",
+                              "sha256"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                              },
+                              "sha256": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            }
+                          },
+                          "who_may_decide": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "principal_kinds",
+                              "roles"
+                            ],
+                            "properties": {
+                              "principal_kinds": {
+                                "type": "array",
+                                "minItems": 1,
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "person",
+                                    "agent"
+                                  ]
+                                }
+                              },
+                              "roles": {
+                                "type": "array",
+                                "minItems": 1,
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                                }
+                              }
+                            }
+                          },
+                          "minimum_authentication": {
+                            "type": "string",
+                            "enum": [
+                              "credential",
+                              "signature",
+                              "signature-with-presence"
+                            ]
+                          },
+                          "holds": {
+                            "type": "string",
+                            "enum": [
+                              "verdict-only"
+                            ]
+                          }
+                        }
+                      }
                     }
                   }
                 }

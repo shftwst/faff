@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 2,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "test/commissaire-decision-schema.test.mjs::decider.role rejection values missing from the accept and reject rows",
+      "title": "decider.role rejection values missing from the accept and reject rows",
+      "location": "test/commissaire-decision-schema.test.mjs:188",
+      "action": "Add REJECTS rows that set p.decider.role to \"Spec\" and to \"review verdict\", so every value of the subject.kind and decider.role row is tested under both validators.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "reviewer-r1",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "decider.role rejection values missing from the accept and reject rows",
+          "location": "test/commissaire-decision-schema.test.mjs:188",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    }
+  ]
+}

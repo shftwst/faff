@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "revise",
+  "final_verdict": "revise",
+  "rounds_total": 2,
+  "objections": [
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The signed-bytes definition lets one person-signed decision satisfy a requirement in a run the person never saw, and the spec's stated dedup rule does not catch it.",
+      "evidence": "Section 3 \"The proof\" (payload excludes the envelope), the `Context` record (no run id), `RequiredDecision.subject` (`sha256: null` accepts any subject of the kind), and section 4 \"Edge cases\" (\"One decision digest; the check counts it once\").",
+      "predicted_consequence": "A decision signed for run A is registered in run B under a reused `contract_revision`, satisfies run B's null-subject requirement at rating `signature`, and no ledger field, digest, or signature distinguishes it from a decision made for run B.",
+      "spec_anchor": "edge-cases",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Section 4 has an edge case saying the signed bytes carry no run id on purpose, because a decision can come before its run, and that the check slice must set what binds a requirement whose subject digest is null.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "claim": "The signed-bytes definition lets one person-signed decision satisfy a requirement in a run the person never saw, and the spec's stated dedup rule does not catch it.",
+          "spec_anchor": "edge-cases"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "Free-text fields carried from the acceptance record arrive without the redaction and no-query-string writer rules the mapping table declares equivalent.",
+      "evidence": "The mapping table rows for `reason` and `decision_ref`; the acceptance schema's description (\"reason and decision_ref hold no known secret value and a URL decision_ref has no query string\"); the DoD bullet that lists what the new descriptions must name.\n- fix: one sentence in the schema description.\n- anchor: from-what",
+      "predicted_consequence": null,
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The decision schema's description now carries the rules that reason and context.reference hold no known secret value and that a URL reference has no query string, as the review acceptance writer requires.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "Free-text fields carried from the acceptance record arrive without the redaction and no-query-string writer rules the mapping table declares equivalent.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "A self-reported independence level sits inside the decider's signature without the description saying whose wording it is.",
+      "evidence": "Section 3 \"Independence\" (\"This slice records only the level the decider claims... and that claim never counts\") and the record shape (`independence` inside `payload`, signed).\n- minor: one description sentence; no behavior change.\n- anchor: 3-what-vocabulary-types-and-interfaces",
+      "predicted_consequence": null,
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The description now says independence is the level the decider claims for itself, which no check counts.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "A self-reported independence level sits inside the decider's signature without the description saying whose wording it is.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "minor",
+      "remediation": "revise-spec",
+      "claim": "The spec's own follow-up section discovers a concrete defect on the surface this slice touches — governor admissions carry `runner_checks`, the v0.4 admission schema rejects the field, and the runner refuses a governor admission that fails the schema (\"This looks like a defect in governor custody today\") — and then files no ticket for it, leaving the finding to survive only in this spec's prose.",
+      "evidence": "\"## Follow-up tickets — Not filed by this prep … The governor's `runner_checks` on admissions … the runner refuses a governor admission that fails the schema (`commissaire.ts`, lines 754 to 757). This looks like a defect in governor custody today.\" The critique's own surface-dependencies note: \"The runner checks gap above has no ticket.\"",
+      "predicted_consequence": "the finding merges into silence — once review context is gone, no tracker item records that governor-custody admissions fail the v0.4 schema, and the next governor-custody admission refusal has no tracked cause or owner.",
+      "spec_anchor": "follow-up-tickets",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The runner_checks defect now has a ticket: FAFF-1552 (the v0.4 admission schema rejects the governor's runner_checks field), filed on 30 December 2026 at the operator's word. It stays out of this slice.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "remediation": "revise-spec",
+          "claim": "The spec's own follow-up section discovers a concrete defect on the surface this slice touches — governor admissions carry `runner_checks`, the v0.4 admission schema rejects the field, and the runner refuses a governor admission that fails the schema (\"This looks like a defect in governor custody today\") — and then files no ticket for it, leaving the finding to survive only in this spec's prose.",
+          "spec_anchor": "follow-up-tickets"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "minor",
+      "remediation": "revise-spec",
+      "claim": "The build is ordered after PR 1695 (FAFF-1540's build) only as prose, and the stated fallback — editing `test/review-acceptance-schema.test.mjs` to the heading lookup if 1695 has not merged — folds another ticket's concern into this vocabulary slice's diff. DOU item 2 (\"lists exactly the files in Appendix A, counting its conditional row only when its condition holds\") is then only conditionally checkable, and the same prose also leaves the FAFF-1539 same-README conflict unordered.",
+      "evidence": "section 4 \"Delivery constraints\" bullets on PR 1695 and FAFF-1539; Appendix A's conditional ninth row; methodology critique: \"FAFF-1540's build, pull request 1695, changes the test that pins the first changelog entry, so this build follows it or makes the same change.\"",
+      "predicted_consequence": "if PR 1695 has not merged at build time, the merged PR carries a test edit outside the Appendix A baseline and no tracker link or ordering metadata tells the pipeline or a reviewer that the ninth file is expected.",
+      "spec_anchor": "delivery-constraints",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Pull request 1695 merged on 29 December 2026, so the fallback, the conditional ninth row of Appendix A and the conditional completion wording were removed. The build starts from a main that includes it.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "remediation": "revise-spec",
+          "claim": "The build is ordered after PR 1695 (FAFF-1540's build) only as prose, and the stated fallback — editing `test/review-acceptance-schema.test.mjs` to the heading lookup if 1695 has not merged — folds another ticket's concern into this vocabulary slice's diff. DOU item 2 (\"lists exactly the files in Appendix A, counting its conditional row only when its condition holds\") is then only conditionally checkable, and the same prose also leaves the FAFF-1539 same-README conflict unordered.",
+          "spec_anchor": "delivery-constraints"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec excludes `credential` from the decision record's `authentication` discriminator on the argument that \"a claim with nothing to check would only ever rate `declared`\" — but it keeps `credential` in `minimum_authentication`, where the identical argument applies with the polarity reversed: a requirement whose minimum has no satisfying record shape can only ever hold. The asymmetry is stated (\"credential stays a valid minimum and a valid rating\") but never argued, and the guard is left to the unbuilt check slice.",
+      "evidence": "Section 3, `RequiredDecision` (`minimum_authentication: \"credential\" | \"signature\" | \"signature-with-presence\"`) vs the `Authentication` discriminator with exactly three mappings; section 6, \"How are the stated authentication and the proof kept consistent?\".",
+      "predicted_consequence": "Between this slice and the credential-proof slice, a contract (FAFF-1548) or operator can state a requirement the shipped vocabulary makes permanently unsatisfiable; the run's verdict is held with no schema-level signal, and the check slice must remember to refuse the case the schema itself invited. A one-line spec edit — drop `credential` from the minimum enum until its proof exists (same in-place rule the spec already relies on for the method), or state in the schema `description`/`logs.md` that the check refuses a `credential` minimum until then — removes the footgun.",
+      "spec_anchor": "how-are-the-stated-authentication-and-the-proof-kept-consistent",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Section 3, 'A minimum needs an order', and the Chosen bullet on the order of authentication values say a minimum is met by its own value or any later one. A signature decision therefore meets a credential minimum, so a credential minimum is not unsatisfiable. The operator recorded this as refuted on 30 December 2026.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The spec excludes `credential` from the decision record's `authentication` discriminator on the argument that \"a claim with nothing to check would only ever rate `declared`\" — but it keeps `credential` in `minimum_authentication`, where the identical argument applies with the polarity reversed: a requirement whose minimum has no satisfying record shape can only ever hold. The asymmetry is stated (\"credential stays a valid minimum and a valid rating\") but never argued, and the guard is left to the unbuilt check slice.",
+          "spec_anchor": "how-are-the-stated-authentication-and-the-proof-kept-consistent"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The schema carries `proof.namespace` as a stated, schema-checked field (`enum: [\"commissaire-decision-v1@shftwst.dev\"]`) while the actual namespace lives inside the SSHSIG blob the field claims to describe. A record whose stated field names the decision namespace but whose blob was signed under `git` (a replayed commit signature) passes the schema, because the two are never tied together. The spec's list of consistency rules the later writer and check must enforce names method-vs-proof agreement but not namespace agreement, so the one place a verifier could be misled — trusting the stated field instead of the blob — is left open.",
+      "evidence": "Spec §3, \"The proof\" (`namespace: \"commissaire-decision-v1@shftwst.dev\"` as a schema field beside `signature`); §3's source `description` rule list (\"that the stated method matches what the proof shows, that a proof verifies\" — namespace absent); the mitigating control, the fixed `-n` in the verifier command, lives only in the verifier's own invocation, not in any rule the record's schema or description states.",
+      "predicted_consequence": "A git-commit or file signature produced by the decider's ordinary key is registered as a decision proof; a check implemented from the record's stated field rather than the fixed namespace accepts it, defeating the replay defence the namespace exists for.",
+      "spec_anchor": "the-proof",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Section 3 now lists, among the rules the later writer and check enforce, that the namespace inside the signature is commissaire-decision-v1@shftwst.dev and not only the record's proof.namespace field. The clause was added on 30 December 2026 in revision 3 (sha256 268a0126...), after round 2; no review round has seen it.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The schema carries `proof.namespace` as a stated, schema-checked field (`enum: [\"commissaire-decision-v1@shftwst.dev\"]`) while the actual namespace lives inside the SSHSIG blob the field claims to describe. A record whose stated field names the decision namespace but whose blob was signed under `git` (a replayed commit signature) passes the schema, because the two are never tied together. The spec's list of consistency rules the later writer and check must enforce names method-vs-proof agreement but not namespace agreement, so the one place a verifier could be misled — trusting the stated field instead of the blob — is left open.",
+          "spec_anchor": "the-proof"
+        }
+      ]
+    }
+  ]
+}

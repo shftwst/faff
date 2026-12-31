@@ -95,6 +95,121 @@
         },
         "escapes_checked": {
           "type": "boolean"
+        },
+        "decision_check": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pass",
+            "requirements"
+          ],
+          "properties": {
+            "pass": {
+              "type": "boolean"
+            },
+            "requirements": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "met",
+                      "missing"
+                    ]
+                  }
+                },
+                "discriminator": {
+                  "field": "status",
+                  "mapping": {
+                    "met": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "listed_at_seq",
+                        "status",
+                        "decision_seq",
+                        "decision_sha256",
+                        "achieved_authentication"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                        },
+                        "listed_at_seq": {
+                          "type": "integer"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "met"
+                          ]
+                        },
+                        "decision_seq": {
+                          "type": "integer"
+                        },
+                        "decision_sha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "achieved_authentication": {
+                          "type": "string",
+                          "enum": [
+                            "credential",
+                            "signature",
+                            "signature-with-presence"
+                          ]
+                        }
+                      }
+                    },
+                    "missing": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "listed_at_seq",
+                        "status",
+                        "decision_seq",
+                        "decision_sha256",
+                        "achieved_authentication"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                        },
+                        "listed_at_seq": {
+                          "type": "integer"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "missing"
+                          ]
+                        },
+                        "decision_seq": {
+                          "type": "null"
+                        },
+                        "decision_sha256": {
+                          "type": "null"
+                        },
+                        "achieved_authentication": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "description": "The check Commissaire ran over the unit's required decisions when it wrote this record. Absent on a record that predates the check."
         }
       }
     }

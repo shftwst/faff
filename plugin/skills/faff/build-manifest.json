@@ -23,7 +23,7 @@
     "bin/lib/commissaire-governor-client.ts": "90e01905816c4e12ea1a24eab1ed9b6d6e6106c29bb322e3988ca50b6604604b",
     "bin/lib/commissaire-trust.ts": "c2d4bffa2f153db70746395cf708195cc11ba0aa51b5ccc25e9f181c08555a65",
     "bin/lib/commissaire-verify.ts": "acd14993082da3d214eda5fc69b604e0bdb5ce654de2733d0e25876e64756114",
-    "bin/lib/commissaire.ts": "eccd6ce0ebb776f30d2c6c476d29f0c5c1508a71ddff3175aae74c43b86888d3",
+    "bin/lib/commissaire.ts": "a20e0dea8e1aa18199ee146c15038c1793482e1c8ae9596d7613e6d90d3f8aa7",
     "bin/lib/decision-policy.ts": "bdae9ebbaf8b55c1434c6d5e2e19f1e242e73399cd1a470a823faadc2a5edc85",
     "bin/lib/delivery-scope-reader.ts": "40826177d278beddcb760748618441752df1ce7431343a826a708d3be3078d08",
     "bin/lib/delivery-scope.ts": "9cbdaefcc629d10d8b134f56c64addcb2e43a652f94df2b527dd5f9110654863",
@@ -120,7 +120,7 @@
     "bin/lib/commissaire-governor-client.js": "9e14c9ebe762d860b0249f853dd308a4abc3ef9d3e92a416d1ad8decd44d0885",
     "bin/lib/commissaire-trust.js": "c69b5fb8ffb57c7195bc795b1aeb6a77c90e3145457a5b6b78da94589c197572",
     "bin/lib/commissaire-verify.js": "18fb7d91fdf58433053a543580bb0d6225d133255a7ee53c90f1f97c512292d7",
-    "bin/lib/commissaire.js": "b9d84eef9b4918c7168b8ce2524d6ec058ca00ca280a21cb49d5bbd3bcc83cd5",
+    "bin/lib/commissaire.js": "4b5b9986ee1ec2458293e721a4bc4878a2f92c5fdb3e3aad7442dad79b0e492f",
     "bin/lib/decision-policy.js": "f734a0f4a670ebd738bf476e0b5c9c9f6a44c59c1dafca1c5d31c3bb33a43095",
     "bin/lib/delivery-scope-reader.js": "648d3abfbf025d440466801765e2733740faaee9bfae93b46700556ce0b91f06",
     "bin/lib/delivery-scope.js": "5179d819e8e0cc902b9b243fde2fda9d4a6cc4f233ca271099000fc77fe8800e",
@@ -206,5 +206,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "0382f2d1c03eeee092a87b4c86d676ff1f8d9505be4624333c9b004e4c9416af"
+  "output_digest": "73074bcfb08892e6afa0c4a622c8c2473ddd0a435f64b9dc79fedd0cb36c8d2c"
 }

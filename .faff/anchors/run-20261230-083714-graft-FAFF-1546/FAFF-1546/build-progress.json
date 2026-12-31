@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1546",
+  "build": {
+    "status": "complete",
+    "diff_hash": "ac727ced7863e98a5a29aa0979fdb65e58e381e49cfc7b3a15866b67d731611f",
+    "branch": "FAFF-1546-the-evidence-schemas-define-commissaires-decision-record-and-the-decisions-a-contract-requires",
+    "pushed_at": "2026-12-30T09:25:43.552Z"
+  },
+  "updated_at": "2026-12-30T09:25:43.552Z"
+}

@@ -214,3 +214,85 @@ test("a pull request that adds skill prose is worse than its base, which makes i
   assert.match(ran.stdout, /Result: \*\*pass\*\*\.[^]*\| skill_md_bytes \| 1000 \| 1010 \| worse \|/);
   assert.match(at.read("pr-checks.csv"), /,fail,worse-than-baseline\r\n$/);
 });
+
+test("with METRICS_DIR set a run leaves its gauges there, and only the suite's own calls are given the folder", { skip }, (t) => {
+  const at = host(t);
+  const folder = path.join(at.root, "collector", "textfile");
+  const ran = at.launch(["ledger"], { METRICS_DIR: folder });
+  assert.equal(ran.code, 0, ran.stdout + ran.stderr);
+  const run = newest(at);
+  const text = readFileSync(path.join(folder, "faff-e2e.prom"), "utf8");
+  const began = Date.UTC(Number(run.slice(0, 4)), Number(run.slice(4, 6)) - 1, Number(run.slice(6, 8)), Number(run.slice(9, 11)), Number(run.slice(11, 13)), Number(run.slice(13, 15))) / 1000;
+  assert.equal(text.includes(`\nfaff_e2e_last_run_timestamp_seconds{cadence="daily"} ${began}\n`), true, text);
+  assert.equal(text.includes('\nfaff_e2e_last_run_red{cadence="daily"} 0\n'), true);
+  assert.equal(text.includes('\nfaff_e2e_ledger{counter="skill_md_bytes"} 1000\n'), true);
+  assert.deepEqual(readdirSync(folder), ["faff-e2e.prom"]);
+  assert.match(at.read("runs", run, "records.log"), /\ngauges: written to .*\/collector\/textfile\/faff-e2e\.prom\n/);
+  const calls = at.read("docker.log").trim().split("\n").filter((call) => call.startsWith("run "));
+  const mount = `--volume ${folder}:${folder}`;
+  assert.deepEqual(calls.map((call) => [/ daily-suite (begin|advance|finish) /.test(call), call.includes(mount)]).filter(([own, mounted]) => own !== mounted), []);
+  assert.equal(calls.some((call) => call.includes(mount)), true);
+  assert.equal(at.read("runs", run, "summary.json").includes('"tiers": [\n    "ledger"\n  ]'), true);
+});
+
+test("a run with no METRICS_DIR leaves no gauges, and one whose folder cannot be made still passes and says so", { skip }, (t) => {
+  const at = host(t);
+  assert.equal(at.launch(["ledger"]).code, 0);
+  assert.equal(at.read("docker.log").includes("--volume " + path.join(at.root, "collector")), false);
+  assert.equal(at.read("runs", newest(at), "records.log").includes("gauges"), false);
+  writeFileSync(path.join(at.root, "a-file"), "");
+  nextSecond();
+  const blocked = at.launch(["ledger"], { METRICS_DIR: path.join(at.root, "a-file", "metrics") });
+  assert.equal(blocked.code, 0, blocked.stdout + blocked.stderr);
+  assert.match(blocked.stderr, /METRICS_DIR \(.*\/a-file\/metrics\) cannot be written, so this run leaves no gauges/);
+  assert.equal(at.read("runs", newest(at), "records.log").includes("gauges"), false);
+});
+
+test("with OFFHOST_REPO set the launcher clones the repository, the suite commits the named files, and the launcher pushes them", { skip }, (t) => {
+  const at = host(t);
+  const remote = path.join(at.root, "data.git");
+  git(at.root, "init", "--quiet", "--bare", "--initial-branch=main", remote);
+  const settings = { OFFHOST_REPO: remote, OFFHOST_PATH: "daily-suite/test-host", CLAUDE_CODE_OAUTH_TOKEN: "host-token" };
+  const ran = at.launch(["ledger"], settings);
+  assert.equal(ran.code, 0, ran.stdout + ran.stderr);
+  const first = newest(at);
+  const pushed = (): readonly string[] => git(remote, "ls-tree", "-r", "--name-only", "HEAD").split("\n");
+  // Nothing of a run folder, the checkout, the state marks or the settings file is among them.
+  assert.deepEqual(pushed().map((name) => name.replace(/\d{4}-W\d\d/, "WEEK")), ["findings/WEEK.json", "findings/WEEK.md", "findings/latest.json", "findings/latest.md", "findings/state.json", "history.csv", "ledger.csv", "records/checks.jsonl", "records/runs.jsonl", "records/steps.jsonl", "records/trials.jsonl"].map((name) => `daily-suite/test-host/${name}`));
+  assert.equal(git(remote, "show", "HEAD:daily-suite/test-host/records/runs.jsonl"), at.read("records", "runs.jsonl").trim());
+  assert.equal(git(remote, "log", "-1", "--format=%s"), `daily suite: 11 file(s) after run ${first}`);
+  assert.match(at.read("runs", first, "records.log"), /\noff-host copy: 11 file\(s\) copied and committed as [0-9a-f]{9}; the launcher pushes it\n/);
+  assert.equal(git(remote, "log", "--all", "--patch").includes("host-token"), false);
+
+  at.commit({ "plugin/skills/faff/SKILL.md": "x".repeat(1001) });
+  nextSecond();
+  assert.equal(at.launch(["ledger"], settings).code, 0);
+  assert.equal(git(remote, "rev-list", "--count", "HEAD"), "2");
+  assert.equal(git(remote, "show", "HEAD:daily-suite/test-host/records/runs.jsonl").split("\n").length, 2);
+});
+
+test("an off-host repository that cannot be reached leaves the run's result alone and its reason in the run's logs", { skip }, (t) => {
+  const at = host(t);
+  const ran = at.launch(["ledger"], { OFFHOST_REPO: path.join(at.root, "no-such-repository.git") });
+  assert.equal(ran.code, 0, ran.stdout + ran.stderr);
+  const run = newest(at);
+  assert.match(at.read("runs", run, "offhost.log"), /no-such-repository\.git/);
+  assert.match(at.read("runs", run, "records.log"), /the off-host copy was not made: .*\/offhost is not a clone of the repository/);
+  assert.match(at.read("runs", run, "records.log"), /^records: 1 new run\(s\) read\n/);
+  const off = host(t);
+  off.launch(["ledger"]);
+  assert.match(off.read("runs", newest(off), "records.log"), /\noff-host copy: skipped: not configured\n/);
+  assert.equal(existsSync(path.join(off.root, "offhost")), false);
+});
+
+test("the roll-ups are written on demand from the record store a run left", { skip }, (t) => {
+  const at = host(t);
+  at.launch(["ledger"]);
+  const rolledUp = spawnSync("node", [path.join(HERE, "run.ts"), "daily-suite", "rollup", "--root", at.root], { encoding: "utf8" });
+  assert.equal(rolledUp.status, 0, rolledUp.stderr);
+  assert.match(rolledUp.stdout, /^1 week\(s\) rolled up in .*\/rollups; the newest is \d{4}-W\d\d\n$/);
+  const week = /newest is (\S+)\n/.exec(rolledUp.stdout)?.[1] ?? "";
+  assert.equal(at.read("rollups", "latest.md"), at.read("rollups", `${week}.md`));
+  assert.match(at.read("rollups", "latest.md"), /\| Runs \| Daily \| Local tier \| Red \|[^\n]*\n\|[-|]*\n\| 1 \| 1 \| 0 \| 0 \| 0 \| 0 \|/);
+  assert.equal(JSON.parse(at.read("rollups", `${week}.json`)).ledger.counters.skill_md_bytes.after, 1000);
+});

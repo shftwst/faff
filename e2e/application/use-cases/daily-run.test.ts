@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FixedClock } from "../../adapters/outbound/memory/fixed-clock.ts";
+import { MemoryMetricsSink } from "../../adapters/outbound/memory/memory-metrics-sink.ts";
 import { MemorySuiteFiles } from "../../adapters/outbound/memory/memory-suite-files.ts";
+import { ScriptedProcessRunner } from "../../adapters/outbound/memory/scripted-process-runner.ts";
 import { ScriptedLabelGateway } from "../../adapters/outbound/memory/scripted-label-gateway.ts";
 import { type PlanInputs, parseTiers, planRun } from "../../domain/daily-suite/plan.ts";
 import { type RunState, runStateDocument } from "../../domain/daily-suite/run-state.ts";
@@ -16,13 +18,15 @@ import { AdvanceDailyRun } from "./advance-daily-run.ts";
 import { FinishDailyRun } from "./finish-daily-run.ts";
 
 const NOW = Date.UTC(2026, 11, 31, 9, 0, 0);
+/** No test here sets OFFHOST_REPO, so finishing a run starts no program. */
+const NO_PROCESSES = new ScriptedProcessRunner((command) => assert.fail(`${command.program} was started`));
 const ROOT = "/root";
 const RUN = "/root/runs/20261231T090000Z";
 const settingsWith = (values: Readonly<Record<string, string>>) => parseSettings(new Map(Object.entries(values))).unwrapOr(() => assert.fail("settings"));
 const MODELS = { WAVE_REVIEW_MODEL: "review", WAVE_JUDGE_MODEL: "judge", PAIRED_LOCAL_MODELS: "q=s" };
 
 const planned = (tiers: readonly string[], changes: Partial<PlanInputs> = {}, run = RUN): RunState => ({
-  context: { candidate: changes.candidate ?? Maybe.nothing(), commit: Maybe.some("c0ffee"), control: changes.control ?? Maybe.nothing(), note: Maybe.nothing() },
+  context: { candidate: changes.candidate ?? Maybe.nothing(), commit: Maybe.some("c0ffee"), control: changes.control ?? Maybe.nothing(), note: Maybe.nothing(), tiers: Maybe.nothing() },
   steps: planRun({
     settings: settingsWith(MODELS), wanted: parseTiers(tiers).unwrapOr(() => assert.fail("tiers")), candidate: Maybe.nothing(), commit: "c0ffee", control: Maybe.nothing(), weekday: 4,
     paths: { root: ROOT, run, repo: "/root/repo", suite: "/root/work/suite" }, seen: new Set(),
@@ -201,7 +205,7 @@ interface Finishing {
 const finishing = (files: Readonly<Record<string, string>>, run = RUN, state: RunState = planned([], {}, run), answer: (body: JsonObject) => Result<JsonObject, LabelGatewayError> = () => Result.err({ kind: "http-status", status: 500 })): Finishing => {
   const memory = new MemorySuiteFiles({ [`${run}/run-state.json`]: jsonFile(runStateDocument(state)), ...files });
   const gateway = new ScriptedLabelGateway((body) => answer(JSON.parse(jsonFile(body))));
-  const useCase = new FinishDailyRun({ files: memory, gateway, clock: new FixedClock(NOW) });
+  const useCase = new FinishDailyRun({ files: memory, gateway, clock: new FixedClock(NOW), metrics: new MemoryMetricsSink(), processes: NO_PROCESSES });
   return {
     files: memory,
     gateway,
@@ -306,7 +310,7 @@ test("every deterministic cause of a red tells the operator: a failed step, an u
 });
 
 test("a pull request whose scenario rate dropped is red, is shown the paired command too, and is not announced", async () => {
-  const state: RunState = { ...planned([], {}, PR_RUN), context: { candidate: Maybe.some("12"), commit: Maybe.some("c0ffee"), control: Maybe.some("ba5e"), note: Maybe.some("PR #12 merged into its base at ba5e") } };
+  const state: RunState = { ...planned([], {}, PR_RUN), context: { candidate: Maybe.some("12"), commit: Maybe.some("c0ffee"), control: Maybe.some("ba5e"), note: Maybe.some("PR #12 merged into its base at ba5e"), tiers: Maybe.some(["ledger"]) } };
   const moved = Object.fromEntries(Object.entries(SCENARIO_RUN).map(([file, text]) => [file.replace(RUN, PR_RUN), text]));
   const { files, finish } = finishing({ ...moved, [BASELINE]: RATES(18) }, PR_RUN, state);
   const finished = await finish({ BASELINE_FILE: "base.json" });
@@ -330,7 +334,7 @@ test("a baseline that is named and cannot be read is not a pass", async () => {
 });
 
 test("a pull request run is sized against its own base, leaves the history alone and adds a line to pr-checks.csv", async () => {
-  const state: RunState = { ...planned([], {}, PR_RUN), context: { candidate: Maybe.some("12"), commit: Maybe.some("c0ffee"), control: Maybe.some("ba5e"), note: Maybe.some("PR #12 merged into its base at ba5e") } };
+  const state: RunState = { ...planned([], {}, PR_RUN), context: { candidate: Maybe.some("12"), commit: Maybe.some("c0ffee"), control: Maybe.some("ba5e"), note: Maybe.some("PR #12 merged into its base at ba5e"), tiers: Maybe.some(["ledger"]) } };
   const { files, finish } = finishing(
     {
       [`${PR_RUN}/steps.tsv`]: stepLog(["ledger", "size-ledger-base", "pass", 0], ["ledger", "size-ledger", "pass", 0], ["paired", "paired-x", "skipped", 0]),
@@ -368,7 +372,7 @@ test("the finished run is copied into the record store once, and an unfinished r
   assert.equal(files.text("/root/records/ingested.txt"), "20261229T090000Z-pr3\n20261231T090000Z\n");
   // One row for each run says whether it was red and why. A summary written before causes were kept gives what its steps said.
   assert.deepEqual(rows("runs").map((row) => [row["run"], row["result"], row["red"], row["red_causes"]]), [["20261229T090000Z-pr3", "fail", true, ["step-failed"]], ["20261231T090000Z", "pass", false, []]]);
-  assert.match(files.text(`${RUN}/records.log`), /^records: 2 new run\(s\) read\nfindings: 1 total, 1 new, written to \/root\/findings\/latest\.md\nruns: 0 old run folder\(s\) removed\n$/);
+  assert.match(files.text(`${RUN}/records.log`), /^records: 2 new run\(s\) read\nfindings: 1 total, 1 new, written to \/root\/findings\/latest\.md\noff-host copy: skipped: not configured\nruns: 0 old run folder\(s\) removed\n$/);
   await finish();
   assert.equal(rows("steps").length, 3);
   assert.match(files.text(`${RUN}/records.log`), /^records: 0 new run\(s\) read\nfindings: 1 total, 0 new/);
@@ -451,6 +455,6 @@ test("a record store that cannot be written is reported beside the result, which
 test("a summary that cannot be written is an error, because the run would have no result", async () => {
   const memory = new MemorySuiteFiles({ [`${RUN}/steps.tsv`]: stepLog(["offline", "unit", "pass", 0]) });
   memory.unwritable.add(`${RUN}/summary.json`);
-  const outcome = await new FinishDailyRun({ files: memory, gateway: new ScriptedLabelGateway(() => Result.err({ kind: "http-status", status: 500 })), clock: new FixedClock(NOW) }).execute({ root: ROOT, run: RUN, settings: settingsWith({}) });
+  const outcome = await new FinishDailyRun({ files: memory, gateway: new ScriptedLabelGateway(() => Result.err({ kind: "http-status", status: 500 })), clock: new FixedClock(NOW), metrics: new MemoryMetricsSink(), processes: NO_PROCESSES }).execute({ root: ROOT, run: RUN, settings: settingsWith({}) });
   assert.equal(outcome.match({ ok: () => "", err: describeDailyRunError }), `${RUN}/summary.json could not be written (no space left)`);
 });

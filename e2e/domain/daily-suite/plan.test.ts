@@ -154,7 +154,7 @@ test("the installed run is due on its day, or when the tier is named, and needs 
   assert.equal(reasonOf(planRun(inputs({ wanted: wanted("waves"), settings: models, seen: new Set(["wave-sequential"]) })), "wave-sequential"), "origin/main is unchanged since this last ran");
 });
 
-const stateOf = (steps: readonly PlannedStep[]): RunState => ({ context: { candidate: Maybe.nothing(), commit: Maybe.some("c0ffee"), control: Maybe.nothing(), note: Maybe.nothing() }, steps, next: 0, outcomes: new Map() });
+const stateOf = (steps: readonly PlannedStep[]): RunState => ({ context: { candidate: Maybe.nothing(), commit: Maybe.some("c0ffee"), control: Maybe.nothing(), note: Maybe.nothing(), tiers: Maybe.nothing() }, steps, next: 0, outcomes: new Map() });
 const WITHIN = { used: 10, cap: 100 };
 const OVER = { used: 100, cap: 100 };
 
@@ -183,12 +183,12 @@ test("a paid step is skipped once the weekly cap is reached, and a free one is n
 
 test("a run's state is read back as it was written", () => {
   const steps = planRun(inputs({ wanted: wanted("all", "local"), weekday: SUNDAY, seen: new Set(["ledger"]), settings: settingsWith({ WAVE_REVIEW_MODEL: "r", WAVE_JUDGE_MODEL: "j", PAIRED_LOCAL_MODELS: "q=s" }) }));
-  const state: RunState = { context: { candidate: Maybe.some("12"), commit: Maybe.some("c0ffee"), control: Maybe.some("ba5e"), note: Maybe.some("PR #12 merged into its base at ba5e") }, steps, next: 3, outcomes: new Map([[0, "pass"], [1, "warn"], [2, "skipped"]]) };
+  const state: RunState = { context: { candidate: Maybe.some("12"), commit: Maybe.some("c0ffee"), control: Maybe.some("ba5e"), note: Maybe.some("PR #12 merged into its base at ba5e"), tiers: Maybe.some(["ledger"]) }, steps, next: 3, outcomes: new Map([[0, "pass"], [1, "warn"], [2, "skipped"]]) };
   const read = parseRunState("run-state.json", jsonFile(runStateDocument(state))).unwrapOr(() => assert.fail("did not parse"));
   assert.equal(jsonFile(runStateDocument(read)), jsonFile(runStateDocument(state)));
   assert.deepEqual([...read.outcomes], [...state.outcomes]);
   assert.equal(read.context.note.unwrapOr(""), "PR #12 merged into its base at ba5e");
-  const empty = parseRunState("run-state.json", jsonFile(runStateDocument({ ...stateOf([]), context: { candidate: Maybe.nothing(), commit: Maybe.nothing(), control: Maybe.nothing(), note: Maybe.nothing() } }))).unwrapOr(() => assert.fail("did not parse"));
+  const empty = parseRunState("run-state.json", jsonFile(runStateDocument({ ...stateOf([]), context: { candidate: Maybe.nothing(), commit: Maybe.nothing(), control: Maybe.nothing(), note: Maybe.nothing(), tiers: Maybe.nothing() } }))).unwrapOr(() => assert.fail("did not parse"));
   assert.equal(empty.context.commit.isNothing() && empty.steps.length === 0, true);
 });
 

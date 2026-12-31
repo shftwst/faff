@@ -22,6 +22,8 @@ export interface RunContext {
   readonly control: Maybe<string>;
   /** What was checked, in words, when the run is for a pull request. */
   readonly note: Maybe<string>;
+  /** The tiers the launcher asked for, as it named them; none named means every tier that is due. Nothing when the run's state could not be read. */
+  readonly tiers: Maybe<readonly string[]>;
 }
 
 export interface RunState {
@@ -51,6 +53,7 @@ export const runStateDocument = (state: RunState): Document => ({
   commit: state.context.commit,
   control: state.context.control,
   note: state.context.note,
+  tiers: state.context.tiers,
   next: state.next,
   outcomes: Object.fromEntries([...state.outcomes].map(([id, status]) => [String(id), status])),
   steps: state.steps.map((step) => ({
@@ -116,6 +119,7 @@ export const parseRunState = (source: string, text: string): Result<RunState, Pa
       commit: fields.optional("commit", aText),
       control: fields.optional("control", aText),
       note: fields.optional("note", aText),
+      tiers: fields.optional("tiers", aTextList),
       next: fields.required("next", anInteger),
       outcomes: fields.required("outcomes", statusesById),
       steps: fields.children("steps", parseStep),

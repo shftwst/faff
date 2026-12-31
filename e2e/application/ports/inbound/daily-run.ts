@@ -78,7 +78,13 @@ export type DailyRunError =
   | { readonly kind: "run-state-unreadable"; readonly cause: ParseError }
   | { readonly kind: "commit-not-found"; readonly name: string; readonly what: string }
   | { readonly kind: "scenario-invalid"; readonly scenario: string; readonly cause: ScenarioError }
-  | { readonly kind: "step-not-expected"; readonly id: number; readonly expected: number };
+  | { readonly kind: "step-not-expected"; readonly id: number; readonly expected: number }
+  /** The clone the off-host copy is committed in is not there. The launcher makes it, with the host's git credential. */
+  | { readonly kind: "off-host-clone-missing"; readonly clone: string }
+  /** The clone is of another repository than the settings name. */
+  | { readonly kind: "off-host-clone-elsewhere"; readonly clone: string; readonly wanted: string; readonly found: string }
+  | { readonly kind: "off-host-address-holds-credential" }
+  | { readonly kind: "off-host-file-holds-credential"; readonly path: string; readonly what: string };
 
 const describeScenarioError = (error: ScenarioError): string => (error.kind === "no-runner" ? `${error.source} names no runner` : describeParseError(error.cause));
 
@@ -98,10 +104,33 @@ export const describeDailyRunError = (error: DailyRunError): string => {
       return `scenario ${error.scenario} cannot be run: ${describeScenarioError(error.cause)}`;
     case "step-not-expected":
       return `step ${error.id} was reported as finished, but the run was waiting on step ${error.expected}`;
+    case "off-host-clone-missing":
+      return `${error.clone} is not a clone of the repository; the launcher makes it, and its log (offhost.log in the run folder) says why it could not`;
+    case "off-host-clone-elsewhere":
+      return `${error.clone} is a clone of ${error.found}, and OFFHOST_REPO names ${error.wanted}; move the clone away and the launcher makes a new one`;
+    case "off-host-address-holds-credential":
+      return "OFFHOST_REPO holds a password or a token; give the host's git a credential and name the repository without one";
+    case "off-host-file-holds-credential":
+      return `${error.path} holds what looks like ${error.what}, so nothing was copied`;
     default:
       return unreachable(error, "describeDailyRunError");
   }
 };
+
+export interface RollUpRequest {
+  /** The suite's root, which holds records/ and the csv files, and where rollups/ is written. */
+  readonly root: string;
+}
+
+export interface RolledUp {
+  readonly folder: string;
+  /** The weeks written, oldest first, as 2026-W53. */
+  readonly weeks: readonly string[];
+}
+
+export interface RollUp {
+  execute(request: RollUpRequest): Promise<Result<RolledUp, DailyRunError>>;
+}
 
 export interface BeginRun {
   execute(request: BeginRunRequest): Promise<Result<BegunRun, DailyRunError>>;

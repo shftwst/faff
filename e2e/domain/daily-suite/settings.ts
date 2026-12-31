@@ -44,6 +44,12 @@ export interface Settings {
   readonly keepRuns: number;
   /** Whether the launcher was given a local model gateway. */
   readonly gatewaySet: boolean;
+  /** The folder the run's gauges are written to, for a Prometheus textfile collector. Nothing writes none. */
+  readonly metricsFolder: Maybe<string>;
+  /** The git repository the records are copied to after a run. Nothing makes no copy. */
+  readonly offHostRepository: Maybe<string>;
+  /** The folder inside that repository the copy is kept in. */
+  readonly offHostPath: string;
 }
 
 /** Every variable the settings are read from. The launcher passes exactly these into the suite's container. */
@@ -51,12 +57,14 @@ export const SETTING_NAMES = [
   "ADVISORY_STEPS", "LEDGER_GROWTH_LIMIT", "BASELINE_FILE", "PAIRED_MODELS", "PAIRED_REPEATS", "PAIRED_FANOUT", "PAIRED_ONLY_ON_CHANGE",
   "PAIRED_LOCAL_REPEATS", "PAIRED_LOCAL_MODELS", "LABEL_MODEL", "LABEL_THRESHOLD", "LABEL_BUDGET_SECONDS", "WAVE_MODEL", "WAVE_REVIEW_MODEL", "WAVE_JUDGE_MODEL",
   "WAVE_SEQUENTIAL", "WAVE_PARALLEL", "WEEKLY_DAY", "WEEKLY_TOKEN_CAP", "ONLY_ON_CHANGE", "KEEP_RUNS", "LOCAL_BASE_URL",
+  "METRICS_DIR", "OFFHOST_REPO", "OFFHOST_PATH",
 ] as const;
 
 export type SettingsError =
   | { readonly kind: "not-a-number"; readonly name: string; readonly value: string; readonly wanted: string }
   | { readonly kind: "not-a-choice"; readonly name: string; readonly value: string; readonly choices: readonly string[] }
-  | { readonly kind: "local-models-malformed"; readonly value: string };
+  | { readonly kind: "local-models-malformed"; readonly value: string }
+  | { readonly kind: "not-a-folder-in-a-repository"; readonly name: string; readonly value: string };
 
 export const describeSettingsError = (error: SettingsError): string => {
   switch (error.kind) {
@@ -66,6 +74,8 @@ export const describeSettingsError = (error: SettingsError): string => {
       return `${error.name} takes one of ${error.choices.join(", ")}, not "${error.value}"`;
     case "local-models-malformed":
       return `PAIRED_LOCAL_MODELS takes name=served-id pairs, comma separated, not "${error.value}"`;
+    case "not-a-folder-in-a-repository":
+      return `${error.name} takes a folder inside the repository, such as daily-suite/cilab, not "${error.value}"`;
     default:
       return unreachable(error, "describeSettingsError");
   }
@@ -106,6 +116,14 @@ export const parseLocalModels = (value: string): Result<readonly LocalModel[], S
   return pairs.every((pair) => pair.name !== "" && pair.served !== "") ? Result.ok(pairs) : Result.err({ kind: "local-models-malformed", value });
 };
 
+const FOLDER_PART = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/** A path of plain folder names: none of them hidden, none of them `..`, so the copy stays inside the repository and out of its .git. */
+const folderInRepository = (environment: Environment, name: string, fallback: string): Result<string, SettingsError> => {
+  const value = set(environment, name).map((given) => given.trim()).unwrapOr(fallback);
+  return value.split("/").every((part) => FOLDER_PART.test(part)) ? Result.ok(value) : Result.err({ kind: "not-a-folder-in-a-repository", name, value });
+};
+
 export const parseSettings = (environment: Environment): Result<Settings, SettingsError> =>
   Result.struct({
     ledgerGrowthLimit: decimal(environment, "LEDGER_GROWTH_LIMIT", 2),
@@ -122,6 +140,7 @@ export const parseSettings = (environment: Environment): Result<Settings, Settin
     weeklyTokenCap: wholeNumber(environment, "WEEKLY_TOKEN_CAP", 80_000_000, 0),
     onlyOnChange: yesOrNo(environment, "ONLY_ON_CHANGE", "yes"),
     keepRuns: wholeNumber(environment, "KEEP_RUNS", 120, 1),
+    offHostPath: folderInRepository(environment, "OFFHOST_PATH", "daily-suite"),
   }).map(
     (read): Settings => ({
       ...read,
@@ -134,5 +153,7 @@ export const parseSettings = (environment: Environment): Result<Settings, Settin
       installedReviewModel: set(environment, "WAVE_REVIEW_MODEL"),
       installedJudgeModel: set(environment, "WAVE_JUDGE_MODEL"),
       gatewaySet: set(environment, "LOCAL_BASE_URL").isSome(),
+      metricsFolder: set(environment, "METRICS_DIR").map((folder) => folder.trim()),
+      offHostRepository: set(environment, "OFFHOST_REPO").map((repository) => repository.trim()),
     }),
   );

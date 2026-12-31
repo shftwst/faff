@@ -1,5 +1,5 @@
 // Composes the `daily-suite` command for run.ts:
-//   node e2e/run.ts daily-suite {begin,advance,finish,ledger,baseline,pr-triage} ... (--help lists the options)
+//   node e2e/run.ts daily-suite {begin,advance,finish,ledger,baseline,rollup,pr-triage} ... (--help lists the options)
 // The host launcher starts it inside the suite's container and hands the settings in as environment
 // variables. The label model's gateway is read from LOCAL_BASE_URL and LOCAL_API_KEY.
 
@@ -10,6 +10,7 @@ import { DAILY_SUITE_USAGE, DailySuiteCommand } from "./adapters/inbound/cli/dai
 import { BUSY_WAITS_MS, HttpLabelGateway, NoLabelGateway } from "./adapters/outbound/daily-suite/http-label-gateway.ts";
 import { hostEnvironment } from "./adapters/outbound/node/host-environment.ts";
 import { NodeHashes } from "./adapters/outbound/node/node-hashes.ts";
+import { NodeMetricsSink } from "./adapters/outbound/node/node-metrics-sink.ts";
 import { NodeProcessRunner } from "./adapters/outbound/node/node-process-runner.ts";
 import { NodeSuiteFiles } from "./adapters/outbound/node/node-suite-files.ts";
 import { StderrProgress } from "./adapters/outbound/node/stderr-progress.ts";
@@ -21,6 +22,7 @@ import { CaptureBaselineFromRuns } from "./application/use-cases/capture-baselin
 import { FinishDailyRun } from "./application/use-cases/finish-daily-run.ts";
 import { MeasureLedgerAtCommit } from "./application/use-cases/measure-ledger.ts";
 import { TriageOpenPullRequests } from "./application/use-cases/triage-pull-requests.ts";
+import { WriteRollups } from "./application/use-cases/write-rollups.ts";
 import { GATEWAY_KEY, GATEWAY_URL } from "./domain/paired-trial/worker.ts";
 import { Maybe } from "./kernel/maybe.ts";
 
@@ -41,9 +43,10 @@ const dailySuiteCommand = (): DailySuiteCommand => {
     {
       begin: new BeginDailyRun({ files, processes, digest: new NodeHashes(), clock }),
       advance: new AdvanceDailyRun({ files, clock, progress: new StderrProgress() }),
-      finish: new FinishDailyRun({ files, gateway, clock }),
+      finish: new FinishDailyRun({ files, gateway, clock, metrics: new NodeMetricsSink(), processes }),
       ledger: new MeasureLedgerAtCommit({ files, processes, clock }),
       baseline: new CaptureBaselineFromRuns(files),
+      rollup: new WriteRollups(files),
       triage: new TriageOpenPullRequests({ files, processes }),
     },
     { suite: REPOSITORY, environment },

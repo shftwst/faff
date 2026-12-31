@@ -68,7 +68,7 @@ test("a step log with a line that cannot be read fails the run and the summary s
 
 test("the summary files and the history row keep the Python suite's layout", () => {
   const summary = summarise("20261231T090000Z", "abc", STEPS.slice(0, 2), []);
-  assert.deepEqual(JSON.parse(jsonFile(summaryDocument(summary, stepCauses(summary)))), {
+  assert.deepEqual(JSON.parse(jsonFile(summaryDocument(summary, stepCauses(summary), Maybe.nothing()))), {
     run: "20261231T090000Z", sha: "abc", result: "fail", red: true, red_causes: ["step-failed"],
     steps: [{ tier: "offline", name: "unit", status: "pass", exit: 0, seconds: 5, detail: "tests 2, pass 2" }, { tier: "offline", name: "regions-check", status: "fail", exit: 1, seconds: 5, detail: "a | b" }],
   });

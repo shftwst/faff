@@ -24,7 +24,8 @@ set +a
 # The variables the suite reads its settings from: SETTING_NAMES in e2e/domain/daily-suite/settings.ts.
 SETTINGS=(ADVISORY_STEPS LEDGER_GROWTH_LIMIT BASELINE_FILE PAIRED_MODELS PAIRED_REPEATS PAIRED_FANOUT PAIRED_ONLY_ON_CHANGE
   PAIRED_LOCAL_REPEATS PAIRED_LOCAL_MODELS LABEL_MODEL LABEL_THRESHOLD LABEL_BUDGET_SECONDS WAVE_MODEL WAVE_REVIEW_MODEL WAVE_JUDGE_MODEL
-  WAVE_SEQUENTIAL WAVE_PARALLEL WEEKLY_DAY WEEKLY_TOKEN_CAP ONLY_ON_CHANGE KEEP_RUNS LOCAL_BASE_URL)
+  WAVE_SEQUENTIAL WAVE_PARALLEL WEEKLY_DAY WEEKLY_TOKEN_CAP ONLY_ON_CHANGE KEEP_RUNS LOCAL_BASE_URL
+  METRICS_DIR OFFHOST_REPO OFFHOST_PATH)
 setting_env=()
 for name in "${SETTINGS[@]}"; do setting_env+=(--env "$name"); done
 
@@ -92,10 +93,47 @@ fi
 in_container=(--rm --init --user "$(id -u):$(id -g)" --volume "$ROOT:$ROOT" --env HOME="$run/home" --env LOCAL_BASE_URL --env LOCAL_API_KEY
   --env NODE_EXTRA_CA_CERTS --add-host host.docker.internal:host-gateway "${gateway_host[@]}")
 
+# METRICS_DIR, when set, is where the suite leaves its gauges for the host's textfile collector. Only
+# the suite's own calls get the folder: a step, which runs the code under test, does not.
+metrics_mount=()
+if [[ -n "${METRICS_DIR:-}" ]]; then
+  if mkdir -p "$METRICS_DIR" 2>>"$run/control.log" && [[ -w "$METRICS_DIR" ]]; then
+    metrics_mount=(--volume "$METRICS_DIR:$METRICS_DIR")
+  else
+    echo "METRICS_DIR ($METRICS_DIR) cannot be written, so this run leaves no gauges" | tee -a "$run/control.log" >&2
+    METRICS_DIR=""
+  fi
+fi
+
 # control <subcommand> <arguments...>: one call to the suite's TypeScript. It gets the settings and never the agent harness's sign-in.
 control() {
-  docker run "${in_container[@]}" "${setting_env[@]}" --workdir "$suite" "$IMAGE" \
+  docker run "${in_container[@]}" "${metrics_mount[@]}" "${setting_env[@]}" --workdir "$suite" "$IMAGE" \
     node "$suite/e2e/run.ts" daily-suite "$@" --root "$ROOT" --run "$run"
+}
+
+# OFFHOST_REPO, when set, names a git repository the suite's records are copied to. The suite's
+# finish call copies the files into a clone under the root and commits them there. Making the clone
+# and pushing it need the host's git credential, which no container is given, so the launcher does
+# both. Neither can change the run's result: what goes wrong is in the run's offhost.log.
+offhost="$ROOT/offhost"
+offhost_git() {
+  GIT_TERMINAL_PROMPT=0 timeout 300 git -c user.name=faff-e2e -c user.email=faff-e2e@localhost -c commit.gpgsign=false "$@" >>"$run/offhost.log" 2>&1
+}
+offhost_prepare() {
+  [[ -n "${OFFHOST_REPO:-}" ]] || return 0
+  if [[ -e "$offhost/.git" ]]; then
+    # Brings in what others pushed, and puts a commit an earlier run could not push on top of it.
+    offhost_git -C "$offhost" pull --quiet --rebase || offhost_git -C "$offhost" rebase --abort
+  else
+    offhost_git clone --quiet "$OFFHOST_REPO" "$offhost"
+  fi
+  return 0
+}
+offhost_push() {
+  [[ -n "${OFFHOST_REPO:-}" && -e "$offhost/.git" ]] || return 0
+  git -C "$offhost" rev-parse --verify --quiet HEAD >/dev/null 2>&1 || return 0
+  offhost_git -C "$offhost" push --quiet origin HEAD || echo "the off-host copy was not pushed; see $run/offhost.log" >&2
+  return 0
 }
 
 # A call that fails leaves the run without a result the suite recorded, so the launcher records one itself.
@@ -139,8 +177,10 @@ else
 fi
 rm -f "$run/.next"
 
+offhost_prepare
 control finish 2>>"$run/control.log"
 rc=$?
+offhost_push
 if [[ -f "$run/notifications.tsv" ]]; then
   while IFS=$'\t' read -r kind file; do
     notify "$kind" "$file"

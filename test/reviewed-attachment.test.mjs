@@ -812,13 +812,37 @@ function approvedAttached(t, options = {}) {
   return { f, a, spec: a.spec_path };
 }
 
-function standaloneEvidence(f, name = "standalone-comment.md") {
+function collatedEvidence(f, name = "standalone-comment.md") {
   const rendered = f.cli(["spec-review", "collate-evidence", "--dir", f.dir, "--comment"]);
   assert.equal(rendered.status, 0, rendered.stderr);
   const source = join(f.root, name);
   writeFileSync(source, rendered.stdout);
-  return f.ok(["spec-review", "prepare-comment", "--dir", f.dir, "--file", source]);
+  return source;
 }
+
+const prepareComment = (f, source) => ["spec-review", "prepare-comment", "--dir", f.dir, "--file", source];
+
+function standaloneEvidence(f, name) {
+  return f.ok(prepareComment(f, collatedEvidence(f, name)));
+}
+
+const uncoveredMessage = "faff spec-review prepare-comment: review-evidence-uncovered: no review round covers the prep record's current text; run a review round, then collate again\n";
+const evidenceFiles = f => ["spec-review-verdict.json", "review-comment.md"].map(name => existsSync(join(f.dir, name)) ? readFileSync(join(f.dir, name)) : null);
+
+// prepare-comment refuses, and the marker, the anchored evidence and the prepared comment stay as they were.
+function assertUncovered(f, source) {
+  const marker = readFileSync(f.marker);
+  const files = evidenceFiles(f);
+  const r = f.cli(prepareComment(f, source));
+  assert.equal(r.status, 2);
+  assert.equal(r.stderr, uncoveredMessage);
+  assert.deepEqual(readFileSync(f.marker), marker);
+  assert.deepEqual(evidenceFiles(f), files);
+}
+
+const reviewReceipt = (path = "/nowhere/comment.md") => ({ path, sha256: "a".repeat(64), kind: "comment", comment_id: "old-review", confirmed_at: "2026-12-30T00:00:00.000Z" });
+const historyEntry = receipt => ({ receipt, confirmed: true, superseded_at: "2026-12-30T00:00:00.000Z", staged_sha256: "b".repeat(64) });
+const withoutLegacyFields = m => { delete m.review_evidence.covers_sha256; delete m.content_sha256; delete m.review_round_floor; delete m.review_state; };
 
 const confirmStandalone = (f, id = "standalone-review") => f.ok(["spec-review", "confirm-comment", "--dir", f.dir, "--comment-id", id]);
 
@@ -967,9 +991,10 @@ test("a new paragraph supersedes the receipt and drops the unbacked approval lin
   assert.deepEqual(outsideFences(text).filter(l => l.startsWith("spec-review:")), []);
   assert.ok(text.includes("spec-review: pretend"), "a fenced example stays");
   const marker = json(f.marker);
-  assert.equal(marker.content_sha256, restaged.review_state && marker.content_sha256);
+  assert.match(marker.content_sha256, /^[a-f0-9]{64}$/);
   assert.equal(marker.spec_sha256, digest(text));
   assert.equal(marker.review_evidence, undefined);
+  assert.equal(marker.superseded_reviews[0].staged_sha256, digest(text), "the history entry names the written bytes");
 });
 
 test("text after the approval keyword supersedes the receipt and is removed", t => {
@@ -1001,7 +1026,7 @@ test("a restage that fails before its final write never leaves the marker curren
   assert.equal(JSON.parse(confirm.stdout).reason, "spec-changed-since-stage");
 });
 
-test("a pending standalone receipt stays pending but superseded after a restage of changed text", t => {
+test("a pending standalone receipt is superseded by a restage of changed text and never published", t => {
   const f = fixture(t);
   f.round(approve);
   const prepared = standaloneEvidence(f);
@@ -1011,16 +1036,38 @@ test("a pending standalone receipt stays pending but superseded after a restage 
   assert.equal(bound.review_evidence.covers_sha256, bound.content_sha256);
   writeFileSync(f.file, readFileSync(f.file, "utf8").replace("# Order\n", "# Order\n\nA new paragraph.\n"));
   const restaged = f.stage(f.file);
+  assert.equal(restaged.token, "ready-to-post");
   assert.equal(restaged.review_state, "superseded");
+  assert.deepEqual(restaged.warnings, ["review evidence superseded before it was published"]);
+  assert.deepEqual(restaged.superseded_review, { comment_id: null, confirmed: false, covers_sha256: bound.review_evidence.covers_sha256 });
   const marker = json(f.marker);
-  assert.equal(marker.review_evidence.comment_id, undefined);
-  assert.equal(marker.review_evidence.path, prepared.body_path);
-  assert.equal(marker.superseded_reviews, undefined);
+  assert.equal(marker.review_evidence, undefined);
+  assert.equal(marker.superseded_reviews.length, 1);
+  assert.equal(marker.superseded_reviews[0].confirmed, false);
+  assert.equal(marker.superseded_reviews[0].receipt.path, prepared.body_path);
+  const refused = f.cli(["spec-review", "confirm-comment", "--dir", f.dir, "--comment-id", "never-published"]);
+  assert.equal(refused.status, 2);
+  assert.match(refused.stderr, /prepared review comment is missing or changed/);
   assert.equal(f.ok(prepArgs("--confirm", "--comment-id", "plain-post")).review_state, "superseded");
-  assert.equal(state(), "open");
-  confirmStandalone(f);
   assert.equal(state(), "attached");
-  assert.equal(json(f.marker).review_state, "superseded");
+});
+
+test("a restage of the same text twice keeps a pending standalone receipt after a failed restage", t => {
+  const f = fixture(t);
+  pendingStandalone(f);
+  const before = json(f.marker).review_evidence;
+  const first = f.stage(f.file);
+  assert.equal(first.token, "ready-to-post");
+  assert.equal(first.review_state, "current");
+  writeFileSync(f.file, "# No readiness yet\n");
+  assert.equal(f.stage(f.file).token, "needs-judgement");
+  writeFileSync(f.file, spec);
+  const second = f.stage(f.file);
+  assert.equal(second.token, "ready-to-post");
+  assert.equal(second.review_state, "current");
+  assert.deepEqual(json(f.marker).review_evidence, before);
+  assert.equal(json(f.marker).review_evidence.comment_id, undefined);
+  assert.equal(JSON.parse(f.cli(["prepcheck", "--issue", issue, "--json"]).stdout).state, "open");
 });
 
 for (const covers of [null, "f".repeat(64)]) test("a plain confirm refuses a live receipt that does not cover the staged text, covers=" + covers, t => {
@@ -1058,9 +1105,11 @@ test("a receipt written before the change covers the last confirmed text of an a
   assert.equal(json(f.marker).superseded_reviews[0].confirmed, true);
 });
 
-test("a review folder that cannot be listed refuses a restage and changes nothing", t => {
+test("a review folder that cannot be listed refuses a restage and leaves the early marker", t => {
   const f = standaloneAttached(t);
+  mutate(f, m => { m.superseded_reviews = [historyEntry(reviewReceipt())]; });
   const receipt = json(f.marker).review_evidence;
+  const history = json(f.marker).superseded_reviews;
   rmSync(f.dir, { recursive: true, force: true });
   writeFileSync(f.dir, "not a folder");
   writeFileSync(f.file, readFileSync(f.file, "utf8").replace("# Order\n", "# Order\n\nA new paragraph.\n"));
@@ -1069,6 +1118,8 @@ test("a review folder that cannot be listed refuses a restage and changes nothin
   assert.equal(r.status, 2);
   assert.match(JSON.parse(r.stdout).reason, /^review-history-unreadable/);
   assert.deepEqual(json(f.marker).review_evidence, receipt);
+  assert.deepEqual(json(f.marker).superseded_reviews, history);
+  assert.equal(json(f.marker).review_state, "superseded");
   assert.deepEqual(readFileSync(f.file), text);
 });
 
@@ -1081,6 +1132,8 @@ test("a different prep owner replaces a confirmed receipt and starts with no his
   const marker = json(f.marker);
   assert.equal(marker.review_evidence, undefined);
   assert.equal(marker.superseded_reviews, undefined);
+  assert.equal(marker.content_sha256, undefined);
+  assert.equal(marker.review_round_floor, undefined);
 });
 
 // A directory move that classifyRefresh accepts: the old folder is gone and the new one holds the file.
@@ -1146,18 +1199,56 @@ test("rounds that ran before a text change never bind to the changed text", t =>
   writeFileSync(f.file, readFileSync(f.file, "utf8").replace("# Order\n", "# Order\n\nA new paragraph.\n"));
   f.stage(f.file);
   assert.equal(json(f.marker).review_round_floor, 1);
-  standaloneEvidence(f);
-  const marker = json(f.marker);
-  assert.equal(marker.review_evidence.covers_sha256, null);
-  assert.notEqual(marker.review_state, "current");
+  assertUncovered(f, collatedEvidence(f));
+  assert.equal(existsSync(join(f.dir, "review-comment.md")), false);
 });
 
-test("a standalone receipt for text that no longer matches the marker covers nothing", t => {
+test("a body file edited after the stage covers nothing when no confirmed copy exists", t => {
+  const f = fixture(t, { confirmed: false });
+  f.round(approve);
+  writeFileSync(f.file, "edited after staging");
+  assertUncovered(f, collatedEvidence(f));
+});
+
+test("a body file edited after the stage falls through to the confirmed copy", t => {
   const f = fixture(t);
   f.round(approve);
   writeFileSync(f.file, "edited after staging");
   standaloneEvidence(f);
-  assert.equal(json(f.marker).review_evidence.covers_sha256, null);
+  const marker = json(f.marker);
+  assert.equal(marker.review_evidence.covers_sha256, marker.content_sha256);
+  assert.equal(marker.review_state, "current");
+});
+
+test("evidence from before a later approving round is refused and the later evidence binds", t => {
+  const f = fixture(t);
+  f.round(approve);
+  const early = collatedEvidence(f, "round-one-comment.md");
+  writeFileSync(f.file, readFileSync(f.file, "utf8").replace("# Order\n", "# Order\n\nA new paragraph.\n"));
+  f.stage(f.file);
+  f.round(approve);
+  assertUncovered(f, early);
+  standaloneEvidence(f, "round-two-comment.md");
+  const marker = json(f.marker);
+  assert.equal(marker.review_evidence.covers_sha256, marker.content_sha256);
+  assert.equal(marker.review_state, "current");
+});
+
+test("a marker written before the change keeps floor 0 on an unchanged restage and then binds evidence", t => {
+  const f = fixture(t);
+  f.round(approve);
+  const confirmedCopy = join(f.root, ".faff", "prep", issue + ".confirmed.md");
+  const laterDay = readFileSync(f.file, "utf8").replace(/(> Spec: [^·]*· )\d{4}-\d{2}-\d{2}/, "$11999-01-01");
+  writeFileSync(f.file, laterDay);
+  writeFileSync(confirmedCopy, laterDay);
+  mutate(f, m => { m.spec_sha256 = digest(laterDay); delete m.content_sha256; delete m.review_round_floor; delete m.review_state; });
+  const restaged = f.stage(f.file);
+  assert.equal(restaged.review_state, "none");
+  assert.equal(json(f.marker).review_round_floor, 0);
+  standaloneEvidence(f);
+  const marker = json(f.marker);
+  assert.equal(marker.review_evidence.covers_sha256, marker.content_sha256);
+  assert.equal(marker.review_state, "current");
 });
 
 test("preparing evidence on a marker written before the change digests the bytes it reads", t => {
@@ -1206,7 +1297,13 @@ test("a marker left by a plain restage of approved bytes recovers through a revi
   assert.equal(json(f.marker).review_evidence.comment_id, "recovered-evidence");
 });
 
-for (const fault of ["confirmed copy changed", "approved spec edited", "receipt moved", "proof present"]) test("the recovery arm refuses when a proof fails: " + fault, t => {
+const recoveryRefusals = {
+  "confirmed copy changed": "source attachment is unconfirmed",
+  "approved spec edited": "source attachment is unconfirmed",
+  "receipt moved": "review evidence receipt changed or malformed",
+  "proof present": "source attachment is unconfirmed",
+};
+for (const [fault, message] of Object.entries(recoveryRefusals)) test("the recovery arm refuses when a proof fails: " + fault, t => {
   const { f, a } = plainRestageState(t);
   if (fault === "confirmed copy changed") writeFileSync(join(f.root, ".faff", "prep", issue + ".confirmed.md"), readFileSync(join(f.root, ".faff", "prep", issue + ".confirmed.md"), "utf8") + "x");
   if (fault === "approved spec edited") writeFileSync(a.spec_path, readFileSync(a.spec_path, "utf8") + "\n");
@@ -1215,7 +1312,7 @@ for (const fault of ["confirmed copy changed", "approved spec edited", "receipt 
   const before = readFileSync(f.marker);
   const r = f.cli(prepArgs("--spec", a.spec_path, "--mode", "autonomous", "--reviewed"));
   assert.equal(r.status, 2);
-  assert.match(JSON.parse(r.stdout).reason, /^stale-reviewed-attachment/);
+  assert.equal(JSON.parse(r.stdout).reason, "stale-reviewed-attachment: " + message);
   assert.deepEqual(readFileSync(f.marker), before);
 });
 
@@ -1249,4 +1346,148 @@ test("an earlier approving round does not stop the next approval from preparing 
   assert.equal(f.round(approve, f.flag).attachment.status, "prepared");
   assert.equal(f.round(receipt("revise", objections), f.flag).attachment, undefined);
   assert.equal(f.round(approve, f.flag).attachment.status, "manual", "an earlier objecting round that no later reviewer cleared still needs dispositions");
+});
+
+const withApprovalLine = text => text.replace(/(admissibility:[^\n]*\n)/, "$1spec-review: approve\n");
+
+test("a receipt written before the change stays current through an approval-line-only restage of an attached marker", t => {
+  const f = standaloneAttached(t);
+  mutate(f, withoutLegacyFields);
+  writeFileSync(f.file, withApprovalLine(readFileSync(f.file, "utf8")));
+  const restaged = f.stage(f.file);
+  assert.equal(restaged.token, "ready-to-post");
+  assert.equal(restaged.review_state, "current");
+  const marker = json(f.marker);
+  assert.equal(marker.review_evidence.covers_sha256, marker.content_sha256);
+});
+
+test("a receipt written before the change is superseded by new text on an attached marker and a plain confirm attaches", t => {
+  const f = standaloneAttached(t);
+  const receipt = json(f.marker).review_evidence;
+  mutate(f, withoutLegacyFields);
+  writeFileSync(f.file, readFileSync(f.file, "utf8").replace("# Order\n", "# Order\n\n## New section\n\nNobody reviewed this.\n"));
+  const restaged = f.stage(f.file);
+  assert.equal(restaged.review_state, "superseded");
+  const { covers_sha256: _, ...legacy } = receipt;
+  assert.deepEqual(json(f.marker).superseded_reviews[0].receipt, legacy);
+  assert.equal(json(f.marker).superseded_reviews[0].confirmed, true);
+  const confirmed = f.ok(prepArgs("--confirm", "--comment-id", "plain-post"));
+  assert.equal(confirmed.review_state, "superseded");
+  assert.equal(json(f.marker).review_evidence, undefined);
+});
+
+test("a receipt written before the change covers nothing on an unattached marker", t => {
+  const f = standaloneAttached(t);
+  mutate(f, m => { withoutLegacyFields(m); m.attached = false; });
+  writeFileSync(f.file, withApprovalLine(readFileSync(f.file, "utf8")));
+  assert.equal(f.stage(f.file).review_state, "superseded");
+  assert.equal(json(f.marker).superseded_reviews[0].confirmed, true);
+});
+
+test("a git-only restage refuses when the review folder cannot be listed", t => {
+  const f = fixture(t, { gitOnly: true });
+  rmSync(f.dir, { recursive: true, force: true });
+  writeFileSync(f.dir, "not a folder");
+  writeFileSync(f.file, readFileSync(f.file, "utf8").replace("# Order\n", "# Order\n\nA new paragraph.\n"));
+  const r = f.cli(prepArgs("--spec", f.file, "--mode", "autonomous", "--git-only"));
+  assert.equal(r.status, 2);
+  assert.match(JSON.parse(r.stdout).reason, /^review-history-unreadable/);
+});
+
+test("a plain confirm refuses a marker that reads superseded and still holds a confirmed receipt", t => {
+  const f = standaloneAttached(t);
+  f.stage(f.file);
+  mutate(f, m => { m.review_state = "superseded"; });
+  const before = readFileSync(f.marker);
+  const r = f.cli(prepArgs("--confirm", "--comment-id", "plain-post"));
+  assert.equal(r.status, 2);
+  assert.match(JSON.parse(r.stdout).reason, /^review-evidence-superseded/);
+  assert.deepEqual(readFileSync(f.marker), before);
+});
+
+test("a plain early return leaves the receipt and the history unchanged and reads superseded", t => {
+  const f = standaloneAttached(t);
+  mutate(f, m => { m.superseded_reviews = [historyEntry(reviewReceipt())]; });
+  const before = json(f.marker);
+  writeFileSync(f.file, readFileSync(f.file, "utf8").replace("# Order\n", "\nA new paragraph.\n"));
+  const r = f.ok(prepArgs("--spec", f.file, "--mode", "autonomous"));
+  assert.equal(r.token, "invalid");
+  assert.equal(r.reason, "no-h1");
+  const after = json(f.marker);
+  assert.deepEqual(after.review_evidence, before.review_evidence);
+  assert.deepEqual(after.superseded_reviews, before.superseded_reviews);
+  assert.equal(after.review_state, "superseded");
+});
+
+test("a reviewed early return writes review state none for a marker that has none", t => {
+  const f = fixture(t, { body: sourceBody, sourceDescription });
+  const d = f.round(approve, f.flag);
+  f.stage(d.attachment.spec_path, "--reviewed");
+  const pending = json(f.marker).review_evidence;
+  mutate(f, m => { delete m.review_state; });
+  edit(d.attachment.spec_path, "- [ ] [ac-7] needs-human: Review colours by eye", "");
+  const r = f.ok(prepArgs("--spec", d.attachment.spec_path, "--mode", "autonomous", "--reviewed"));
+  assert.equal(r.token, "invalid");
+  assert.equal(r.reason, "source-human-acs-not-preserved");
+  const after = json(f.marker);
+  assert.deepEqual(after.review_evidence, pending);
+  assert.equal(after.review_state, "none");
+});
+
+test("a reviewed restage binds the approval to the staged text and writes a floor of 0 when the marker has none", t => {
+  const f = fixture(t);
+  const a = f.round(approve, f.flag).attachment;
+  mutate(f, m => { delete m.content_sha256; delete m.review_round_floor; delete m.review_state; });
+  const staged = f.stage(a.spec_path, "--reviewed");
+  assert.equal(staged.token, "ready-to-post");
+  assert.equal(staged.review_state, "current");
+  const marker = json(f.marker);
+  assert.equal(marker.review_state, "current");
+  assert.match(marker.content_sha256, /^[a-f0-9]{64}$/);
+  assert.equal(marker.review_evidence.covers_sha256, marker.content_sha256);
+  assert.equal(marker.review_round_floor, 0);
+});
+
+test("a byte-identical restage of a marker with no review state reads none and keeps the pending pair", t => {
+  const f = fixture(t, { stageFlags: ["--stage-on-approval"] });
+  const a = f.round(approve, f.flag).attachment;
+  mutate(f, m => { delete m.review_state; delete m.content_sha256; delete m.review_round_floor; });
+  const before = json(f.marker);
+  const restaged = f.stage(a.spec_path);
+  assert.equal(restaged.token, "ready-to-post");
+  assert.equal(restaged.review_state, "none");
+  const after = json(f.marker);
+  assert.equal(after.review_state, "none");
+  assert.deepEqual(after.review_evidence, before.review_evidence);
+  assert.deepEqual(after.reviewed_attachment, before.reviewed_attachment);
+});
+
+test("a paths-only restage after an unchanged unconfirmed restage carries from the confirmed copy", t => {
+  const { f, spec: specPath } = movedPathFixture(t);
+  const covered = json(f.marker).review_evidence.covers_sha256;
+  assert.equal(f.stage(specPath).review_state, "current");
+  assert.equal(json(f.marker).attached, false);
+  edit(specPath, "docs/old-area/notes.md", "docs/new-area/notes.md");
+  const moved = f.stage(specPath);
+  assert.equal(moved.review_state, "current");
+  assert.equal(json(f.marker).review_evidence.carried_from_sha256, covered);
+});
+
+test("a path move supersedes a standalone receipt whose confirmed copy has no approval line", t => {
+  const body = spec.replace("**Chosen:** Keep both entries.", "**Chosen:** Keep both entries.\n\nNotes live in docs/old-area/notes.md only.");
+  const f = standaloneAttached(t, { body });
+  mkdirSync(join(f.root, "docs", "new-area"), { recursive: true });
+  writeFileSync(join(f.root, "docs", "new-area", "notes.md"), "notes\n");
+  edit(f.file, "docs/old-area/notes.md", "docs/new-area/notes.md");
+  assert.equal(f.stage(f.file).review_state, "superseded");
+  assert.equal(json(f.marker).superseded_reviews[0].confirmed, true);
+});
+
+test("a confidence change from high to medium supersedes the receipt", t => {
+  const f = standaloneAttached(t);
+  writeFileSync(f.file, readFileSync(f.file, "utf8").replace("confidence: high\n", "confidence: medium\n").replace('"confidence":"high"', '"confidence":"medium"'));
+  const restaged = f.stage(f.file);
+  assert.equal(restaged.token, "ready-to-post");
+  assert.equal(restaged.review_state, "superseded");
+  assert.equal(json(f.marker).review_evidence, undefined);
 });

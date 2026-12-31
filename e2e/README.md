@@ -13,7 +13,7 @@ There are three harnesses and two fakes:
 
 ## Layout
 
-The code is laid out to [ADR 0143](../records/adr/0143-typescript-is-written-as-a-functional-core-in-a-hexagonal-structure-with-result-.md): pure rules in the middle, input and output at the edges, and imports that point inward only. `architecture.test.ts` holds the code to it.
+The code is laid out to [ADR 0144](../records/adr/0144-typescript-is-written-as-a-functional-core-in-a-hexagonal-structure-with-result-.md): pure rules in the middle, input and output at the edges, and imports that point inward only. `architecture.test.ts` holds the code to it.
 
 | Layer | Holds |
 |---|---|
@@ -44,7 +44,7 @@ A `testing/` folder inside a layer holds helpers that only tests use.
 
 ## Errors
 
-An error is a tagged union that carries what its caller needs to recover or report (ADR 0143, rule 6). A use case that fails because a port failed keeps the port's error as a typed `cause`; it does not turn it into text. Each error type has one `describe` function, and the words are made once, where a person will read them:
+An error is a tagged union that carries what its caller needs to recover or report (ADR 0144, rule 6). A use case that fails because a port failed keeps the port's error as a typed `cause`; it does not turn it into text. Each error type has one `describe` function, and the words are made once, where a person will read them:
 
 | Where the words are made | What is written |
 |---|---|

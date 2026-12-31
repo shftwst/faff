@@ -1,4 +1,4 @@
-// Holds the code under e2e/ to ADR 0143: which layer may import which, and which language features
+// Holds the code under e2e/ to ADR 0144: which layer may import which, and which language features
 // are kept out of the core. It reads each source with the TypeScript compiler's parser, so a rule
 // sees the syntax tree and not the spelling: either kind of quote, a type-only import, and the
 // expressions inside a template all count.
@@ -236,7 +236,7 @@ const listed = (found: readonly Breach[]): readonly string[] =>
 // The code under e2e/
 // ---------------------------------------------------------------------------------------------
 
-test("every source file sits in a layer or is a composition root, and each imports only what ADR 0143 allows", () => {
+test("every source file sits in a layer or is a composition root, and each imports only what ADR 0144 allows", () => {
   assert.deepEqual(listed(FILES.flatMap(({ file, text }) => importBreaches(file, text))), []);
 });
 

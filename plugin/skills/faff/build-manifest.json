@@ -6,7 +6,7 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "fd95a6ac4644d1592e9518bcd113c0803fcf3a1f5abc3fbe4d3daeac2587ebf6"
+    "tsconfig.json": "8ef3232afa046fcc039a938ad19c61d1a552f8125d72254e3c6650c79f24bfc9"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
@@ -60,6 +60,7 @@
     "bin/lib/next-prep-queue.ts": "2e8ee709e985a4b551bda0c2da16f8e64e36f090c061a376fafed39d6bf94e42",
     "bin/lib/park-finalize.ts": "72a906237ad66ae2f5661c1308f8a015408f409912603bbc741cedd6f073bfd3",
     "bin/lib/peer-cred.ts": "cae4373dd609abe1198786cbb4099792e128d9e1cded88b69d0ebfbee534ab95",
+    "bin/lib/phase2-attribution.ts": "0bcc6fa0c151db22a49b4463cd3648ae4412a946765a47e6ae6377a19e75d3a7",
     "bin/lib/planning-graph.ts": "c61d8a17ea216b76206f44546c40be20c057b094fb9ae76febb71478ed98eef1",
     "bin/lib/post-merge-rollup.ts": "2158f9c0f9a6ea3ebf6f01971929b9850f78692cb8979c130404fd23740f1ac5",
     "bin/lib/pr-narrative-evidence.ts": "e12e30387d612298c68312ff92aaeaa11e0fd0469423affe558f1a5142fc2154",
@@ -157,6 +158,7 @@
     "bin/lib/next-prep-queue.js": "e5f7aec8f55bdb00873223530ee76d0a65fe5b85432aef6ca435e88eb51ee3fb",
     "bin/lib/park-finalize.js": "8f0b5524416dc7ff7461effbf42d86643354b2d58e4d6255ff6e1938bc955bf0",
     "bin/lib/peer-cred.js": "ff6a21e82bfa839e2aa234687e37b7267fa164d49a58ff41ea6986b50ea536de",
+    "bin/lib/phase2-attribution.js": "257064224e8cb8564158fae964057b1a1294ebe5da47365d26ed50fc6170bfd5",
     "bin/lib/planning-graph.js": "4e487a45f7e579b4fd8168f937f21a043a6209dde53290003ab043586f5e6c30",
     "bin/lib/post-merge-rollup.js": "7cc114caa8fe22595aef12ea4cdad9c291fd8ab99d219c2ec70f50f411c5ee54",
     "bin/lib/pr-narrative-evidence.js": "af8378acf0a0ab8e897327fd02cdfa3597d7d056d38c7b49df2519dec5cdece6",
@@ -206,5 +208,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "7cf5440f9015f0f271aa1c2d6d0c0ef4f7be3f1cc3c650fe6ba056dc7ed2bfcb"
+  "output_digest": "7cef79bfc67d7c583d40cfbdbca5f4b561f345ced32d3c334dfb08e385f63971"
 }

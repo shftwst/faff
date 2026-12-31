@@ -58,7 +58,8 @@ function escapeKey(key) {
 }
 
 // Returns an array of human-readable violation strings (empty = valid). No message
-// contains a data value: enum, pattern and discriminator misses name the schema text only.
+// contains a data value: enum, pattern and discriminator misses name the schema text only,
+// and a propertyNames miss names the failing key, escaped.
 export function validateAgainstSchema(data, schema, path = "") {
   return walkSchema(data, schema, path).map((v) => v.message);
 }

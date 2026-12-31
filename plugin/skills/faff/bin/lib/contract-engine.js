@@ -57,9 +57,10 @@ function escapeKey(key) {
 
 // Returns Violation records { path: (string|number)[], message } (empty = valid). The path is the
 // segment list from the document root; a `required` violation reports the missing property's own
-// path and an `additionalProperties` violation the extra property's own path, every other keyword
-// the node's path. No message contains a data value: enum, pattern and discriminator misses name
-// the schema text only.
+// path, an `additionalProperties` violation the extra property's own path and a `propertyNames`
+// violation the failing key's own path, every other keyword the node's path. No message contains
+// a data value: enum, pattern and discriminator misses name the schema text only, and a
+// propertyNames miss names the failing key, escaped.
 function validateAgainstSchemaDetailed(data, schema, path = "", segs = []) {
   return walkSchema(data, schema, path, segs).map(({ path: at, message }) => ({ path: at, message }));
 }

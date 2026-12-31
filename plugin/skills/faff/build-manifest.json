@@ -76,7 +76,7 @@
     "bin/lib/result.ts": "9faed77603fd2095150b6b405444d9fe4c6783a0da9339e8dc6121cb1921c4a3",
     "bin/lib/review-hold.ts": "abc8c91ca27cbd3206fffae3ea1daace0047e231b6f29761b0894bec051319f4",
     "bin/lib/review-progress-resume.ts": "8d18dc02c284ed100257a60de893d2a24d706ce4e6689f8ff59ffca21651b4e9",
-    "bin/lib/reviewed-attachment.ts": "f0e62431bb3d2caf85cf14c24c1ee6650d3e89a2fae9267ba89921cc6a8235b4",
+    "bin/lib/reviewed-attachment.ts": "1420bbdecbcb0d622192093b32813b91ddcc3ccbdcf41aafbd519ad54c2d926d",
     "bin/lib/rule-inventory.ts": "c4cb6d85b49519c4bca68d3b30b63a603eaf0590b8d31edbd7eaffe60dff4621",
     "bin/lib/run-checkpoint.ts": "a30a244dacc89953285baa76990fc9a1f643780a5f1346c940e90d93b5e3eb25",
     "bin/lib/run-close.ts": "fa09a5bfdbf5834a3193a6ed3e9e983f60a55d46f0e7d8dc748f3a851840d7be",
@@ -176,7 +176,7 @@
     "bin/lib/result.js": "09f1ec919a2ff84a38e1fe1e8ac5ed983ddabb90f75bfa8647cfccce561ff03e",
     "bin/lib/review-hold.js": "6600cdba79cc804dc94e52cf00a438a1732d72c03a996c3ccc0918a2eb6c2979",
     "bin/lib/review-progress-resume.js": "e731d8670cb7a3fdfbaffa96b01c8fde7aa6967bb32239a3157439aabfde6315",
-    "bin/lib/reviewed-attachment.js": "c61313dd73c97fd15bc58edafa99bba66375e81282b8d905e6d19467c8df88c2",
+    "bin/lib/reviewed-attachment.js": "d49ab7dcbeea4d6dd4a616fe1333e210cf920e023ea016ca86d9187c64c8fd02",
     "bin/lib/rule-inventory.js": "e4cc399a8b003fb062065d612f5b28b578fb14cc371611568f68b47150b9e69d",
     "bin/lib/run-checkpoint.js": "be4b9943c0a512e3234ce041c1e15ff637023578b0293aa5eeac28d5de0b1354",
     "bin/lib/run-close.js": "78a716ced14c0cd2fe59a1692a0dcd566bdb45461327a4f08630e15dbb751ab9",
@@ -212,5 +212,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "fe6e5ff43295fab08ec87185f9d43640a4f8819a0f6f33e6ff7b0d8c5baf48ef"
+  "output_digest": "634929df4d3267c4e6868d57f46bc9b240b12d43a5f48aa80437e4b1b8ec85ec"
 }

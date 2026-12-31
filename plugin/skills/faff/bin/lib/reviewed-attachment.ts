@@ -179,7 +179,9 @@ export function checkReviewedStage(root: string, issue: string, file: string, bo
       a.spec_path !== path || a.session_id !== session || a.mode !== mode) throw new Error("no matching reviewed attachment");
   if (a.comment_path && sha256(readFileSync(a.comment_path)) !== a.comment_sha256) throw new Error("review comment changed");
   if (!ownedStage(marker, issue, session, runDir) || marker.mode !== mode) throw new Error("reviewed stage marker or owner changed");
-  if (a.comment_path && (marker.body_path === path || Object.hasOwn(marker, "review_evidence"))) {
+  const attached = marker.attached === true;
+  const plainRestageCandidate = !gitOnly && !attached && marker.body_path !== path;
+  if (a.comment_path && !plainRestageCandidate && (marker.body_path === path || Object.hasOwn(marker, "review_evidence"))) {
     const evidence = marker.review_evidence;
     if (!record(evidence) || evidence.path !== a.comment_path || evidence.sha256 !== a.comment_sha256 ||
         (evidence.comment_id !== undefined && (typeof evidence.comment_id !== "string" || !evidence.comment_id.trim() ||
@@ -188,7 +190,6 @@ export function checkReviewedStage(root: string, issue: string, file: string, bo
       throw new Error("review evidence receipt changed or malformed");
     }
   }
-  const attached = marker.attached === true;
   if (gitOnly && (!attached || sha256(readFileSync(join(root, ".faff", "specs", issue + ".md"))) !== marker.spec_sha256)) {
     throw new Error("git-only attachment changed");
   }

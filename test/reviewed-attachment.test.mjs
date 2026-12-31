@@ -1300,7 +1300,7 @@ test("a marker left by a plain restage of approved bytes recovers through a revi
 const recoveryRefusals = {
   "confirmed copy changed": "source attachment is unconfirmed",
   "approved spec edited": "source attachment is unconfirmed",
-  "receipt moved": "review evidence receipt changed or malformed",
+  "receipt moved": "source attachment is unconfirmed",
   "proof present": "source attachment is unconfirmed",
 };
 for (const [fault, message] of Object.entries(recoveryRefusals)) test("the recovery arm refuses when a proof fails: " + fault, t => {
@@ -1490,4 +1490,61 @@ test("a confidence change from high to medium supersedes the receipt", t => {
   assert.equal(restaged.token, "ready-to-post");
   assert.equal(restaged.review_state, "superseded");
   assert.equal(json(f.marker).review_evidence, undefined);
+});
+
+test("a superseding stage writes one text to the file, the post body and both digests, and dates the history entry", t => {
+  const f = standaloneAttached(t);
+  writeFileSync(f.file, readFileSync(f.file, "utf8").replace("confidence: high\n", "confidence: high\nspec-review: approve\n").replace("# Order\n", "# Order\n\nA new paragraph nobody reviewed.\n"));
+  const restaged = f.ok(prepArgs("--spec", f.file, "--mode", "autonomous", "--include-body"));
+  assert.equal(restaged.token, "ready-to-post");
+  assert.equal(restaged.review_state, "superseded");
+  assert.deepEqual(restaged.removed_spec_review_lines, ["spec-review: approve"]);
+  const text = readFileSync(f.file, "utf8");
+  assert.deepEqual(outsideFences(text).filter(l => l.startsWith("spec-review:")), []);
+  assert.equal(restaged.post_body, text);
+  assert.equal(restaged.body_path, f.file);
+  assert.equal(restaged.spec_sha256, digest(text));
+  const marker = json(f.marker);
+  assert.equal(marker.spec_sha256, digest(text));
+  assert.equal(marker.body_path, f.file);
+  assert.equal(marker.review_evidence, undefined);
+  assert.match(marker.superseded_reviews[0].superseded_at, /^\d{4}-\d{2}-\d{2}T/);
+});
+
+test("a marker written before the change raises the floor on its first restage of changed text", t => {
+  const f = fixture(t);
+  f.round(approve);
+  mutate(f, m => { delete m.content_sha256; delete m.review_round_floor; delete m.review_state; });
+  writeFileSync(f.file, readFileSync(f.file, "utf8").replace("# Order\n", "# Order\n\nA new paragraph.\n"));
+  f.stage(f.file);
+  assert.equal(json(f.marker).review_round_floor, 1);
+});
+
+test("an early marker carries the digest and floor only from a marker of the same owner", t => {
+  const f = standaloneAttached(t);
+  const before = json(f.marker);
+  writeFileSync(f.file, readFileSync(f.file, "utf8").replace("# Order\n", "\nA new paragraph.\n"));
+  assert.equal(f.ok(prepArgs("--spec", f.file, "--mode", "autonomous")).token, "invalid");
+  const early = json(f.marker);
+  assert.equal(early.content_sha256, before.content_sha256);
+  assert.equal(early.review_round_floor, before.review_round_floor);
+  assert.equal(early.spec_sha256, undefined);
+  const g = standaloneAttached(t);
+  writeFileSync(g.file, readFileSync(g.file, "utf8").replace("# Order\n", "\nA new paragraph.\n"));
+  assert.equal(g.ok(prepArgs("--spec", g.file, "--mode", "autonomous"), "", { FAFF_SESSION_ID: "next-session" }).token, "invalid");
+  const foreign = json(g.marker);
+  assert.equal(foreign.content_sha256, undefined);
+  assert.equal(foreign.review_round_floor, undefined);
+});
+
+test("a git-only reviewed restage reads current and holds no tracker receipt", t => {
+  const f = fixture(t, { gitOnly: true, owned: true });
+  const a = f.round(approve, f.flag).attachment;
+  const staged = f.stage(a.spec_path, "--reviewed");
+  assert.equal(staged.review_state, "current");
+  const marker = json(f.marker);
+  assert.equal(marker.review_state, "current");
+  assert.equal(marker.review_evidence, undefined);
+  assert.match(marker.content_sha256, /^[a-f0-9]{64}$/);
+  assert.equal(marker.review_round_floor, 0);
 });

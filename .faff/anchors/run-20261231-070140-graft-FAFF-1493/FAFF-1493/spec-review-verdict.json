@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "unavailable",
+  "final_verdict": "approve",
+  "rounds_total": 2,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The stated problem is that \"a check script running as the same OS user\" moves the base branch and turns a failed run into `merge-ok`. The proposed fix gates the merge record on the run's records — but those records (`review-verdict.json`, `ac-checklist.json`, holdout facts) live in `<run-dir>/<issue>/` as plain files writable by that same OS user. An adversary who can `git update-ref` can equally rewrite the records to passing before invoking the gate; the reconcile then passes and writes the record. The spec's own edge table confirms the trust source: \"Run directory missing or records unreadable → the readers fail closed\", i.e. the reconcile reads the live run directory, not the tamper-evident committed anchor the vocabulary section defines. The change therefore converts an unconditional forged `merge-ok` into a conditionally forged one, without closing the route the Why section names.",
+      "evidence": "§1 \"Problem\" (\"a check script running as the same OS user\"); §4 edge-case row \"Run directory missing or records unreadable\"; §3 vocabulary \"Anchor — the snapshot of the run's evidence committed with the change\" (a tamper-evident source the reconcile does not grade); out-of-scope row 1 hands only \"stopping a check script from moving the base branch\" to FAFF-1498, not the records-rewrite route, which needs no code execution at all.",
+      "predicted_consequence": "The ticket's repro adversary (a malicious check script) still yields `merge-ok` with a merge record by rewriting `review-verdict.json` to `pass` in the run dir before the gate runs; the spec ships claiming the FAFF-690 check set closes the hole and the follow-up audit finds it open.",
+      "spec_anchor": "what",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A design principle now says the change narrows the gap and does not close it, and the out-of-scope table names the tickets that hold record rewriting. Round 2 raised no objection.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "claim": "The stated problem is that \"a check script running as the same OS user\" moves the base branch and turns a failed run into `merge-ok`. The proposed fix gates the merge record on the run's records — but those records (`review-verdict.json`, `ac-checklist.json`, holdout facts) live in `<run-dir>/<issue>/` as plain files writable by that same OS user. An adversary who can `git update-ref` can equally rewrite the records to passing before invoking the gate; the reconcile then passes and writes the record. The spec's own edge table confirms the trust source: \"Run directory missing or records unreadable → the readers fail closed\", i.e. the reconcile reads the live run directory, not the tamper-evident committed anchor the vocabulary section defines. The change therefore converts an unconditional forged `merge-ok` into a conditionally forged one, without closing the route the Why section names.",
+          "spec_anchor": "what"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The out-of-scope table states that on both paths the already-merged case is answered \"before they read the mode, so `--check-only` writes the record too\". After this change that record is the governance artifact `faff merge observe` requires and `faff reconcile` counts against — produced by a mode whose name promises no write, with `ci_state` reporting checks \"not-observed\". The spec perpetuates a write side effect in a read-only verb while simultaneously strengthening that record's meaning; a builder cannot fix this without a spec change, and the deferral rests on \"existing behaviour\", not on a decision that the behaviour is right.",
+      "evidence": "Out-of-scope table row \"`--check-only` on an already-merged branch\"; §1 \"Later steps take the record as proof of a gated merge: `faff merge observe` requires it\".",
+      "predicted_consequence": "An operator runs `--check-only` to preview, gets a merge record written for a run whose repository checks never ran; `faff merge observe` later accepts it as proof of a gated merge.",
+      "spec_anchor": "out-of-scope",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Operator decision of 30 December 2026: a follow-up ticket (FAFF-1584) fixes --check-only on both paths; this spec names it.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The out-of-scope table states that on both paths the already-merged case is answered \"before they read the mode, so `--check-only` writes the record too\". After this change that record is the governance artifact `faff merge observe` requires and `faff reconcile` counts against — produced by a mode whose name promises no write, with `ci_state` reporting checks \"not-observed\". The spec perpetuates a write side effect in a read-only verb while simultaneously strengthening that record's meaning; a builder cannot fix this without a spec change, and the deferral rests on \"existing behaviour\", not on a decision that the behaviour is right.",
+          "spec_anchor": "out-of-scope"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The Tests table's repro row and the \"Review alone fails\" row cannot be followed as written, because the fixture instruction \"no `lane-boundary.json`\" names a file that appears nowhere else in the spec. The vocabulary defines the custody stamp as `custody-verdict.json`; whether \"lane-boundary.json\" is a typo for that, or a different file the builder must invent, is undecidable from the spec. This matters because both rows' expected blocker sets hinge on it: if the omitted file is (or governs) the custody stamp and the scaffold's committed config declares runs unattended, the repro produces the integrity line and the committed-declaration line in addition to the two named lines — so \"both blocker lines\" (repro row) and \"only the review line\" (review-only row) become pass-or-fail depending on which file the builder omits and what config the scaffold carries. Neither row states whether the integrity lines must be absent.",
+      "evidence": "Tests table rows \"The ticket's repro\" and \"Review alone fails\" in `## 4. How`; compare the vocabulary entry \"Custody stamp … (`custody-verdict.json`)\" and edge-case row \"L3 run, no stamp, base declares unattended\".",
+      "predicted_consequence": "Two of the six new tests can be built with different fixtures (stamp omitted vs. an unknown file omitted, config declaring vs. not) that produce different blocker sets, so the rows \"both blocker lines\" and \"only the review line\" cannot be adjudicated without asking the author — the DONE items covering those lines are decidable only after an off-spec guess.",
+      "spec_anchor": "`4-how`",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The vocabulary defines a dispatched run by lane-boundary.json and the Tests note states the default fixture; the repro row lists its exact blockers.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The Tests table's repro row and the \"Review alone fails\" row cannot be followed as written, because the fixture instruction \"no `lane-boundary.json`\" names a file that appears nowhere else in the spec. The vocabulary defines the custody stamp as `custody-verdict.json`; whether \"lane-boundary.json\" is a typo for that, or a different file the builder must invent, is undecidable from the spec. This matters because both rows' expected blocker sets hinge on it: if the omitted file is (or governs) the custody stamp and the scaffold's committed config declares runs unattended, the repro produces the integrity line and the committed-declaration line in addition to the two named lines — so \"both blocker lines\" (repro row) and \"only the review line\" (review-only row) become pass-or-fail depending on which file the builder omits and what config the scaffold carries. Neither row states whether the integrity lines must be absent.",
+          "spec_anchor": "`4-how`"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "Section 3 states the merge record \"now also carries `ac_called_out` when an unattended run skipped human-only criteria, which today's shortcut drops\" — a change from current behaviour. Nothing verifies it: no Tests-table row seeds a run with called-out human-only criteria, no Scenario asserts the record's content, and no DONE criterion names it. A build that drops `ac_called_out` (or never passes `humanOnly` into the record path in a way that preserves it) passes every DONE item.",
+      "evidence": "\"Merge record\" paragraph in `## 3. What`; absent from the Tests table (`## 4. How`), the Scenarios section, and both DONE checklists in `## 8. Done`.",
+      "predicted_consequence": "The one field-level delta on the merge-ok path ships unverified; the spec's claim and the built behaviour can silently diverge with all checkboxes green.",
+      "spec_anchor": "`3-what`",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A seventh test and a DONE item cover ac_called_out in the result and the merge record.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "Section 3 states the merge record \"now also carries `ac_called_out` when an unattended run skipped human-only criteria, which today's shortcut drops\" — a change from current behaviour. Nothing verifies it: no Tests-table row seeds a run with called-out human-only criteria, no Scenario asserts the record's content, and no DONE criterion names it. A build that drops `ac_called_out` (or never passes `humanOnly` into the record path in a way that preserves it) passes every DONE item.",
+          "spec_anchor": "`3-what`"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": null,
+      "evidence": null,
+      "predicted_consequence": null,
+      "spec_anchor": null,
+      "disposition": "refuted",
+      "refutation": "No claim was made: the entry is the record of an unreadable reviewer answer, not a finding.",
+      "disposition_rationale": "The infosec reviewer returned no finding text in round 1; that round was recorded as a reviewer outage. In round 2 all four reviewers answered and infosec raised nothing.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "claim": null,
+          "spec_anchor": null
+        }
+      ]
+    }
+  ]
+}

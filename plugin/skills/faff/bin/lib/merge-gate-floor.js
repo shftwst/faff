@@ -120,7 +120,9 @@ function anchorRefusal(runDir, issue, headSha, status) {
   return `faff merge-gate: no trusted committed anchor level for run ${path.basename(runDir)} issue ${issue} at head ${headSha} (${status}) — ${remedy}\n`;
 }
 
-// FAFF-690 (F3): an already-MERGED PR re-derives the RETROSPECTIVE run-substrate floor (AC + review +
+// FAFF-690 (F3): an already-merged change (a merged PR, or since FAFF-1493 a branch the git-only
+// gate finds already in its base; both paths call this function) re-derives the RETROSPECTIVE
+// run-substrate floor (AC + review +
 // at-L4 holdout + integrity) from the SAME persisted artifacts + the SAME readers merge-gate itself
 // uses (no forked rule, and — critically — no `require("./governance-check")`, which would cycle:
 // governance-check.js already requires this module). Live CI is deliberately NOT re-observed: it is

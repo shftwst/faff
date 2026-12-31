@@ -442,20 +442,21 @@ test("a human override of the refusal records the whole blocker list, the commit
   assert.match(lineAfterIntegrity(record.blockers), /base branch main declares the run unattended/);
 });
 
-test("the already-merged shortcut keeps its verdict and record, and reports the committed read", () => {
+test("the already-merged branch refuses an unstamped L3 run on an unattended base, reports the committed read and writes no merge record", () => {
   const repo = declaredRepo();
   writeOverlay(repo.dir, false);
   git(repo.dir, "update-ref", "refs/heads/main", repo.tip);
 
   const r = runGate(repo);
 
-  assert.equal(r.code, 0, r.stdout + r.stderr);
-  assert.equal(r.out.verdict, "merge-ok");
+  assert.equal(r.code, 1, r.stdout + r.stderr);
+  assert.equal(r.out.verdict, "refuse");
   assert.equal(r.out.merged, true);
-  assert.equal(r.out.note, "already merged");
-  assert.deepEqual(r.out.blockers, []);
+  assert.equal(r.out.blockers.length, 2);
+  assert.match(r.out.blockers[0], INTEGRITY_BLOCKER);
+  assert.match(r.out.blockers[1], /base branch main declares the run unattended/);
   assert.equal(r.out.committed_declaration.state, "declared");
-  assert.equal(existsSync(join(repo.runDir, ISSUE, "merge-record.json")), true);
+  assert.equal(existsSync(join(repo.runDir, ISSUE, "merge-record.json")), false);
 });
 
 test("the base-moved refusal lists only its own blocker, and reports the committed read", () => {

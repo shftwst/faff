@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "reject-approach",
+  "final_verdict": "approve",
+  "rounds_total": 3,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The pseudocode pins \"IF validating the string key against schema.propertyNames returns **any violation**: add ONE violation … does not match propertyNames\". That collapses *schema-error* violations produced inside the subschema (e.g. an invalid `pattern`, or a union with an unknown type name) into a data-shaped \"property name X does not match propertyNames\" message — exactly the silently-misreported-rule fault the spec's design principles section forbids (\"A declared rule is enforced or reported … a malformed keyword value is reported as a schema error\"). The one-per-key rationale in §5 only argues against passing through *data* violations (path-to-a-key shape); it never considers schema-error violations, which name the schema, not the key, and would pass through safely.",
+      "evidence": "§3 WHAT, `propertyNames` pseudocode (\"returns any violation → add ONE violation\"); §3 Design principles, third bullet; §5 \"Message shape for `propertyNames`\".",
+      "predicted_consequence": "A schema author with a typo'd pattern inside `propertyNames` (e.g. `{\"pattern\": \"(\"}`) gets one `property name \"<key>\" does not match propertyNames` per key — the schema fault is diagnosed as data non-conformance on keys that may be perfectly fine, and the exit is attributed to the wrong layer. Fails closed, but misdiagnosed by construction, for every key.\n- fix-sized: one clause — \"collapse data violations into the per-key message; pass through violations whose message begins `schema error`\".",
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Round 2 text: a schema error inside the propertyNames subschema passes through once per node, unchanged, and is not folded into the per-key message. Kept in round 3 and approved with no objection.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The pseudocode pins \"IF validating the string key against schema.propertyNames returns **any violation**: add ONE violation … does not match propertyNames\". That collapses *schema-error* violations produced inside the subschema (e.g. an invalid `pattern`, or a union with an unknown type name) into a data-shaped \"property name X does not match propertyNames\" message — exactly the silently-misreported-rule fault the spec's design principles section forbids (\"A declared rule is enforced or reported … a malformed keyword value is reported as a schema error\"). The one-per-key rationale in §5 only argues against passing through *data* violations (path-to-a-key shape); it never considers schema-error violations, which name the schema, not the key, and would pass through safely.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "DONE requires \"Both copies apply `uniqueItems` to array data whether or not the schema declares `type`\", but the HOW test list enumerates a `propertyNames` without-type row and no `uniqueItems` without-type row. Because every enumerated `uniqueItems` row declares `type: array`, a build where one copy guards `uniqueItems` by declared type (following the existing `minItems`/`maxItems` sibling pattern the spec explicitly rejected) and the other by data kind passes the entire parity suite — the exact one-copy-only divergence the anti-pattern section names.",
+      "evidence": "§7 DONE, \"From HOW (tests)\" row list (no uniqueItems-without-type row) vs. \"From WHAT (`uniqueItems`)\" bullet \"Both copies apply `uniqueItems` to array data whether or not the schema declares `type`\"; §4 HOW anti-pattern \"editing one copy only\".",
+      "predicted_consequence": "the parity table — the spec's named guard — cannot detect a by-type-only implementation of `uniqueItems` in either copy; the guarantee ships untested.",
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A parity row for uniqueItems without type was added to the done list in round 2 and kept in round 3, which approved with no objection.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "DONE requires \"Both copies apply `uniqueItems` to array data whether or not the schema declares `type`\", but the HOW test list enumerates a `propertyNames` without-type row and no `uniqueItems` without-type row. Because every enumerated `uniqueItems` row declares `type: array`, a build where one copy guards `uniqueItems` by declared type (following the existing `minItems`/`maxItems` sibling pattern the spec explicitly rejected) and the other by data kind passes the entire parity suite — the exact one-copy-only divergence the anti-pattern section names.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Step (c) fires only when \"the key produced no schema error AND at least one data violation.\" A key evaluated under a partly-broken subschema can produce both — e.g. `propertyNames: { pattern: \"(\", enum: [\"severity\",\"remediation\",\"claim\"] }` with key `\"evidence\"`: the invalid pattern yields the schema error, the enum miss yields a data violation. Under the pseudocode the enum violation is silently dropped; only the schema error is reported (deduped to once per node). This contradicts the spec's own design principle (\"A declared rule is enforced or reported\") at the margin, and it is broader than the DONE bullet, which scopes suppression to \"the keys it affects\" — an invalid pattern does not affect the enum check, yet rule (c) suppresses its violation anyway. The pseudocode is also ambiguous on its own terms: \"produced\" is undefined as to whether a schema-error message that was deduplicated (already added by an earlier key) still counts as produced by this key. Both readings suppress, so the copies won't diverge, but the shipped behavior is one no DONE bullet pins and no parity row covers (the DONE row \"an invalid `pattern` inside `propertyNames` with two keys\" exercises only the pure schema-error case). The gate still refuses the document (exit 1), so this is under-reporting, not a false pass — but the acceptance criterion and the build instruction disagree, and the builder cannot satisfy both without a spec clarification.",
+      "evidence": "`### Keyword propertyNames` pseudocode step (c) (\"IF the key produced no schema error AND at least one data violation\"); DONE bullet \"A schema error inside the `propertyNames` ... adds no per-key message for the keys it affects\"; design principle \"A declared rule is enforced or reported.\"",
+      "predicted_consequence": "a contract data document failing both a broken subschema keyword and an independent keyword under the same `propertyNames` reports only the schema error; the data violation surfaces only after the schema is fixed, costing a second review round-trip, and the acceptance test for DONE bullet 4 can be written against either reading.",
+      "spec_anchor": "3-what",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Round 3 text: a key gets its per-key violation whenever its check returns a data violation, even when the same subschema also has a schema error; schema errors are told apart by a flag set where each is created, not by message text. A parity row and a scenario cover the mixed case. Round 3 approved with no objection.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "Step (c) fires only when \"the key produced no schema error AND at least one data violation.\" A key evaluated under a partly-broken subschema can produce both — e.g. `propertyNames: { pattern: \"(\", enum: [\"severity\",\"remediation\",\"claim\"] }` with key `\"evidence\"`: the invalid pattern yields the schema error, the enum miss yields a data violation. Under the pseudocode the enum violation is silently dropped; only the schema error is reported (deduped to once per node). This contradicts the spec's own design principle (\"A declared rule is enforced or reported\") at the margin, and it is broader than the DONE bullet, which scopes suppression to \"the keys it affects\" — an invalid pattern does not affect the enum check, yet rule (c) suppresses its violation anyway. The pseudocode is also ambiguous on its own terms: \"produced\" is undefined as to whether a schema-error message that was deduplicated (already added by an earlier key) still counts as produced by this key. Both readings suppress, so the copies won't diverge, but the shipped behavior is one no DONE bullet pins and no parity row covers (the DONE row \"an invalid `pattern` inside `propertyNames` with two keys\" exercises only the pure schema-error case). The gate still refuses the document (exit 1), so this is under-reporting, not a false pass — but the acceptance criterion and the build instruction disagree, and the builder cannot satisfy both without a spec clarification.",
+          "spec_anchor": "3-what"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The spec mandates the message `\"<where>: property name \\\"<key>\\\" does not match propertyNames\"` with the key interpolated raw, and explicitly exempts keys from the no-data-value rule (\"A key is part of the document's shape\"). JSON property names are arbitrary strings and can contain newlines, quotes, and terminal control/ANSI escape sequences. A crafted document therefore gets multi-line content emitted into the validator's stderr under the validator's identity, forging output lines (e.g. a fake `PASS — valid against schema` line or fake violation entries) in any log or agent-consumed transcript of a `faff contract` / standalone-CLI run. The spec's own guard confirms the gap rather than closing it: the parity test's sentinel check asserts only that *values* never appear in messages, and the spec says so — keys bypass the no-value invariant the design principles establish. The grounding is concrete, not hypothetical: the motivating schema (FAFF-1559's `as_written`) takes its property names from a reviewer's free-text answer, i.e. exactly the untrusted-input class this validator screens.",
+      "evidence": "WHAT §Keyword `propertyNames`, step c message template; Design decisions \"Name the key in the message? **Chosen:** yes… the sentinel check in the parity test still holds for values\"; the `additionalProperties` precedent the spec cites prints keys the same way, but this spec *extends* key printing to nodes where `additionalProperties` is permissive, so keys that would never be printed today become printed.",
+      "predicted_consequence": "a reviewer-supplied field name containing `\\n` (or ANSI escapes) in a document checked against a `propertyNames` schema produces forged lines in the validator's stderr output / any transcript that captures it; a consumer or human skimming the output can be shown a violation list (or pass/fail text) the validator never emitted.",
+      "spec_anchor": "keyword-propertynames",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Round 3 text: the key is printed escaped (JSON.stringify plus U+007F to U+009F, U+2028 and U+2029), so it cannot add a line or a terminal control sequence; parity rows and a scenario cover newline, ESC, quote, backslash, U+009B and U+2028. Round 3 approved with no objection.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The spec mandates the message `\"<where>: property name \\\"<key>\\\" does not match propertyNames\"` with the key interpolated raw, and explicitly exempts keys from the no-data-value rule (\"A key is part of the document's shape\"). JSON property names are arbitrary strings and can contain newlines, quotes, and terminal control/ANSI escape sequences. A crafted document therefore gets multi-line content emitted into the validator's stderr under the validator's identity, forging output lines (e.g. a fake `PASS — valid against schema` line or fake violation entries) in any log or agent-consumed transcript of a `faff contract` / standalone-CLI run. The spec's own guard confirms the gap rather than closing it: the parity test's sentinel check asserts only that *values* never appear in messages, and the spec says so — keys bypass the no-value invariant the design principles establish. The grounding is concrete, not hypothetical: the motivating schema (FAFF-1559's `as_written`) takes its property names from a reviewer's free-text answer, i.e. exactly the untrusted-input class this validator screens.",
+          "spec_anchor": "keyword-propertynames"
+        }
+      ]
+    }
+  ]
+}

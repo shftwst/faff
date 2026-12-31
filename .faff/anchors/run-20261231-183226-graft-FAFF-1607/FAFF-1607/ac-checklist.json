@@ -1,0 +1,557 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "An objection schema with the FAFF-1559 shape for `as_written` and `defaulted` refuses `as_written: {\"evidence\": \"x\"}` and `defaulted: [\"claim\", \"claim\"]` and accepts `as_written: {\"claim\": \"x\"}` with `defaulted: [\"claim\"]`, through both validator copies.",
+      "verified": "The CLI test refuses as_written {evidence} and defaulted [claim, claim] (exit 1 each) and accepts as_written {claim} with defaulted [claim] (exit 0) on a schema with the FAFF-1559 shape; the parity rows give the same messages through both copies (91 of 91 pass on commit 12b300d0).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: the standalone CLI enforces propertyNames and uniqueItems on a spec-review-verdict-shaped schema"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames reports a failing key"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: uniqueItems reports a duplicate string"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames passes allowed keys"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Both copies report `<where>: property name <escaped key> does not match propertyNames` for each key whose check returns at least one data violation, at the key's own path in `validateAgainstSchemaDetailed`, and nothing for keys that pass.",
+      "verified": "Both copies return the per-key message for a failing key and nothing for passing keys; validateAgainstSchemaDetailed places it at path [m, evidence].",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames reports a failing key"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames passes allowed keys"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames passes an empty object"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: detailed records keep their shape and place a propertyNames fault at the key"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The escaped key is `JSON.stringify(key)` with U+007F to U+009F, U+2028 and U+2029 also written as lowercase `\\uXXXX`; a key with a newline, ESC, double quote, backslash, U+009B or U+2028 produces a one-line message with those characters escaped, and a plain key prints as `\"<key>\"`.",
+      "verified": "Keys holding a newline and ESC, a double quote and a backslash, U+009B and U+2028, and U+007F, U+009F and U+2029 print as one-line escaped JSON strings with lowercase \\uXXXX; a plain key prints in double quotes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames escapes a newline and an ESC character"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames escapes a double quote and a backslash"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames escapes U+009B and U+2028"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames escapes U+007F, U+009F and U+2029"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames reports a failing key"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Both copies apply `propertyNames` to object data whether or not the schema declares `type`.",
+      "verified": "A schema with propertyNames and no type refuses the failing key in both copies; non-object data is left alone.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames applies without a declared type"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames ignored for non-objects"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Both copies report `<where>: schema error: propertyNames must be a schema object` when the keyword value is an array, string, number or null and the data is an object; `propertyNames: true` reports nothing and `propertyNames: false` reports every key.",
+      "verified": "An array, string, number or null as the keyword value reports the schema error in both copies; true reports nothing and false reports every key.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames malformed as an array"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames malformed as a string"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames malformed as a number"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames malformed as null"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames true allows every key"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames false refuses every key"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A schema error inside the `propertyNames` subschema (for example an invalid `pattern`) is reported once per node, unchanged; a key whose check returns only that schema error gets no per-key message, and a key whose check also returns a data violation gets its per-key message after it.",
+      "verified": "An invalid pattern inside propertyNames is reported once for two keys with no per-key message; beside an enum, the schema error comes first and only the failing key gets its per-key message.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames with an invalid pattern reports it once"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames with an invalid pattern beside an enum still reports the failing key"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames unknown type in a union reports once"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Schema errors are told apart by a flag set where each is created (unknown union type, invalid pattern, malformed `propertyNames`, malformed `uniqueItems`); neither copy tests message text to decide anything.",
+      "verified": "Each copy sets schemaError on the internal record at the four places named (unknown union type, invalid pattern, malformed propertyNames, malformed uniqueItems) and branches only on that flag; neither file matches on message text; an ancestor key containing ': schema error: ' does not change the result.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames under an ancestor key that looks like a schema error"
+        },
+        {
+          "kind": "command",
+          "locator": "git grep -n -e schemaError -e 'schema error' HEAD -- plugin/skills/faff/bin/lib/contract-engine.js plugin/skills/faff/contracts/validate-schema.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The exported functions keep their return shapes: `validateAgainstSchemaDetailed` returns `{ path, message }` records with no new field, and both `validateAgainstSchema` functions return strings.",
+      "verified": "validateAgainstSchemaDetailed returns records equal to { path, message } under deepStrictEqual, so no extra field; both validateAgainstSchema functions return strings compared with deepStrictEqual in every parity row.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: detailed records keep their shape and place a propertyNames fault at the key"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: a uniqueItems fault is at the array's own path"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/validator-parity.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "With `uniqueItems: true`, both copies report one `<where>: expected unique items, items <i> and <j> are equal` for the first JSON-equal pair, and nothing for an array with no equal items.",
+      "verified": "With uniqueItems true both copies report one message for the first equal pair ([1, 2, 1, 2] names items 0 and 2) and nothing for distinct items.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: uniqueItems reports a duplicate string"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: uniqueItems names the first equal pair"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: uniqueItems passes distinct items"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: uniqueItems passes empty and one-item arrays"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "JSON equality ignores object key order and respects array order, as in the edge cases above.",
+      "verified": "Objects equal in another key order are equal, arrays in another order are not, 1 and 1.0 are equal, two nulls are equal, 1 and the string 1 are not.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: uniqueItems ignores object key order"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: uniqueItems respects array order"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: uniqueItems treats 1 and 1.0 as equal"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: uniqueItems reports two nulls"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: uniqueItems keeps 1 and the string 1 apart"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`uniqueItems: false` checks nothing; any other non-boolean value reports `<where>: schema error: uniqueItems must be a boolean` when the data is an array.",
+      "verified": "uniqueItems false reports nothing for a repeated item; the string value reports the schema error.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: uniqueItems false checks nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: uniqueItems malformed"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Both copies apply `uniqueItems` to array data whether or not the schema declares `type`.",
+      "verified": "A schema with uniqueItems and no type refuses a repeated item in both copies; non-array data is left alone.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: uniqueItems applies without a declared type"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: uniqueItems ignored for non-arrays"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`propertyNames` violations come after the existing object checks and before `discriminator`; `uniqueItems` violations come after `minItems` and `maxItems` and before `items`, in both copies.",
+      "verified": "The propertyNames message comes after the required, additionalProperties and properties messages and before the discriminator's mapped schema messages; the uniqueItems message comes after maxItems and before the items messages, in both copies.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames comes after the object checks and before the discriminator"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames comes after a properties violation on the same node"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames and additionalProperties false both report the same key"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: uniqueItems comes after maxItems and before items"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The header comment of each copy lists all twelve enforced keywords, `maxItems` included.",
+      "verified": "The header comment of each copy lists type, required, properties, enum, additionalProperties, items, minItems, maxItems, pattern, discriminator, propertyNames and uniqueItems.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:14",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git show HEAD:plugin/skills/faff/bin/lib/contract-engine.js | sed -n 13,18p"
+        },
+        {
+          "kind": "command",
+          "locator": "git show HEAD:plugin/skills/faff/contracts/validate-schema.mjs | sed -n 8,12p"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/validator-parity.test.mjs` has rows for: a failing key, passing keys, an empty object, `propertyNames` with a `pattern` subschema, `propertyNames` without `type`, a malformed `propertyNames`, `propertyNames: true`, `propertyNames: false`, an invalid `pattern` inside `propertyNames` with two keys, an invalid `pattern` beside an `enum` inside `propertyNames` with one passing and one failing key, a key with a newline and an ESC character, a key with a double quote and a backslash, a key with U+009B and U+2028, a nested `propertyNames` under an ancestor key containing `: schema error: `, a duplicate string, `uniqueItems` without `type`, `[1, 1.0]`, objects equal in another key order, arrays in another order, `[null, null]`, `[1, \"1\"]`, `uniqueItems: false`, a malformed `uniqueItems`, and a nested use inside `properties`; every row passes through both copies with the sentinel check.",
+      "verified": "The CASES table has a row for each of the 24 listed cases and every row runs through both copies with the sentinel check (91 of 91 pass on commit 12b300d0).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:15",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/validator-parity.test.mjs"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames nested inside properties"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: uniqueItems nested inside properties"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames with a pattern subschema"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test runs `validate-schema.mjs` as a CLI on the FAFF-1559-shaped schema and asserts exit 1 for each refused input and exit 0 for a conformant one.",
+      "verified": "The CLI test runs validate-schema.mjs on the FAFF-1559-shaped schema: exit 1 for each of the two refused inputs, exit 0 and PASS for the conformant one.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: the standalone CLI enforces propertyNames and uniqueItems on a spec-review-verdict-shaped schema"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: the smoke schema reports both violations through the CLI and through contract-engine"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No `--selftest` block is added or extended.",
+      "verified": "The diff adds or changes no line containing selftest in either validator file (count 0); the existing selftest still exits 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:17",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- plugin/skills/faff | grep -c '^[+-].*selftest'"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: validate-schema.mjs --selftest still exits 0"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The existing suites that use the validator pass unchanged, including `test/validator-parity.test.mjs`, `test/contract-defs.test.mjs` and the evidence tests.",
+      "verified": "The whole unit suite passed in the gate ladder on commit 12b300d0; rerun on the same commit: validator-parity 91 of 91, contract-defs 665 of 665, evidence-validate 64 of 64, evidence-spec 161 of 161, contract-golden 81 of 81, validator-extension-sweep 145 of 145. No existing parity row changed.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:18",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "./scripts/unit-dagger.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/contract-defs.test.mjs test/evidence-validate.test.mjs test/evidence-spec.test.mjs test/contract-golden.test.mjs test/validator-extension-sweep.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/validator-parity.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The change edits `contract-engine.js` and `validate-schema.mjs` in place as JavaScript; no new `bin/lib` module, and `faff regions check` passes.",
+      "verified": "The branch changes contract-engine.js and validate-schema.mjs in place, the parity test and the spec file, and nothing else; no new bin/lib module; faff regions check passed in the gate ladder.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:19",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions check"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`evidence.js` is unchanged.",
+      "verified": "evidence.js is not in the branch's changed files.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1607#done:20",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD -- plugin/skills/faff/bin/lib/evidence.js"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

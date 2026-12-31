@@ -79,8 +79,8 @@ test("spec_bytes_match is unscorable on a marker field that is not there, and a 
 
 test("the spec checks leave a ticket with no build-start to the check that claims it", () => {
   const neverBuilt = changeEvents(run, (events) => events.filter((each) => !(each.type === "build-start" && each.issue.unwrapOr("") === FIRST)));
-  assert.equal(outcomeOf("sequential", attached, neverBuilt), `could not score: KIT-17 has no build-start event${MAY_NOT_WRITE}`);
-  assert.equal(outcomeOf("sequential", bytes, neverBuilt), `could not score: KIT-17 has no build-start event${MAY_NOT_WRITE}`);
+  assert.equal(outcomeOf("sequential", attached, neverBuilt), `could not score: KIT-17 has no build-start event, so this point has no time to be judged against; the check on the step itself reports the missing event`);
+  assert.equal(outcomeOf("sequential", bytes, neverBuilt), `could not score: KIT-17 has no build-start event, so this point has no time to be judged against; the check on the step itself reports the missing event`);
 });
 
 test("spec_bytes_match is unscorable when the spec records cannot be read", () => {

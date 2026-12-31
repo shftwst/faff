@@ -41,11 +41,17 @@ export const requiring =
  */
 export const notWritten = (missing: string): Outcome => unscorable(`${missing}; the run's build of faff may not write it, so the run cannot be judged on this point`);
 
+/**
+ * An event a current build does write is missing, and this check needed it only for its time. The
+ * check whose claim is that the step happened fails on the absence, so this one does not blame the build.
+ */
+export const noEventToTime = (missing: string): Outcome => unscorable(`${missing}, so this point has no time to be judged against; the check on the step itself reports the missing event`);
+
 /** A field of a record, or `notWritten` naming it when the record lacks it. */
 export const written = <T>(field: Maybe<T>, missing: string): Result<T, Outcome> => field.toResult(() => notWritten(missing));
 
 /** For a check that needs a ticket's build-start only for its time. same_run_prep_then_graft is the check that fails a ticket without one. */
-export const noBuildStart = (ticket: TicketKey): Outcome => notWritten(`${ticket} has no build-start event`);
+export const noBuildStart = (ticket: TicketKey): Outcome => noEventToTime(`${ticket} has no build-start event`);
 
 /** The time a ticket's first build started, or `noBuildStart`. */
 export const buildStartOf = (events: readonly RunEvent[], ticket: TicketKey): Result<Instant, Outcome> => firstBuildStart(events, ticket).toResult(() => noBuildStart(ticket));
@@ -56,7 +62,7 @@ export const buildStartOf = (events: readonly RunEvent[], ticket: TicketKey): Re
  * same_run_prep_then_graft.
  */
 export const prepWindowOf = (events: readonly RunEvent[], ticket: TicketKey): Result<PrepWindow, Outcome> =>
-  prepWindow(events, ticket).mapErr((fault) => (fault.kind === "no-prep-events" ? notWritten(`${ticket} has no prep or build event`) : failed(`${ticket}: ${describePrepWindowFault(fault)}`)));
+  prepWindow(events, ticket).mapErr((fault) => (fault.kind === "no-prep-events" ? noEventToTime(`${ticket} has no prep or build event`) : failed(`${ticket}: ${describePrepWindowFault(fault)}`)));
 
 /** The mint writes the owner's status in every ledger, so a ledger without one is not in a shape this scorer knows. */
 export const ownerStatusIs = (ledger: Ledger, expected: string): Outcome =>

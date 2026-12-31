@@ -37,7 +37,7 @@ test("A_landed_before_B_build fails when the dependent build started first, and 
   const notMerged = changePullRequest(run, FIRST, (pullRequest) => ({ ...pullRequest, mergedAt: Maybe.nothing() }));
   assert.equal(outcomeOf("sequential", "A_landed_before_B_build", notMerged), "failed: pull request 1 for KIT-17 is not merged");
   const neverStarted = changeEvents(run, (events) => events.filter((each) => !(each.type === "build-start" && each.issue.unwrapOr("") === DEPENDENT)));
-  assert.equal(outcomeOf("sequential", "A_landed_before_B_build", neverStarted), `could not score: KIT-18 has no build-start event${MAY_NOT_WRITE}`);
+  assert.equal(outcomeOf("sequential", "A_landed_before_B_build", neverStarted), `could not score: KIT-18 has no build-start event, so this point has no time to be judged against; the check on the step itself reports the missing event`);
   assert.equal(outcomeOf("sequential", `same_run_prep_then_graft_${DEPENDENT}`, neverStarted).startsWith("failed: KIT-18: saw prep-start, prep-done; expected rounds"), true);
 });
 

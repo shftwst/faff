@@ -1,15 +1,20 @@
-// FAFF-1559: the rows the answer reader and the spec review parser are tested over. Each row says
-// where its form was seen. A row marked "FAFF-1559 spec table" is a form the spec's own tables list;
-// the real reviewer samples behind them belong to the tickets named in the spec (FAFF-1545,
-// FAFF-1546, FAFF-1561, FAFF-1568) and are not copied here.
+// FAFF-1559: the rows the answer reader and the spec review parser are tested over. The last entry of
+// each row says where its form was seen: a real reviewer answer (ticket, round and lens), a pattern
+// named in an earlier ticket, or "FAFF-1559 spec table" when the form comes from the spec's own tables
+// and no sample of it was found. A citation names the form only. The sample's own text is not copied.
 
 const ROUND_3 = "FAFF-1561 round 3 methodology answer";
 const ROUND_1 = "FAFF-1544 round 1 case";
 const TABLE = "FAFF-1559 spec table";
+const HEADING_SEEN = "FAFF-1545 round 1 architectural answer";
+const CLAIM_SEEN = "FAFF-1545 round 1 architectural answer";
+const REVISE_SEEN = "FAFF-1546 round 1 methodology answer";
+const RESLICE_SEEN = "FAFF-1561 round 1 methodology answer";
+const ADVISORY_SEEN = "FAFF-1545 round 1 methodology answer";
 
 // [line, severity value or null, status, reason, title]
 export const HEADING_ROWS = [
-  ["### major: t", "major", "exact", null, "t", TABLE],
+  ["### major: t", "major", "exact", null, "t", HEADING_SEEN],
   ["### Major: t", "major", "changed", null, "t", TABLE],
   ["### MAJOR — t", "major", "changed", null, "t", TABLE],
   ["### [major]: t", "major", "changed", null, "t", TABLE],
@@ -42,7 +47,7 @@ export const NOT_HEADINGS = ["## major: t", "#### major: t", "major: t", "- majo
 
 // [line, key, value, separator]
 export const FIELD_ROWS = [
-  ["- claim: C", "claim", "C", "colon", TABLE],
+  ["- claim: C", "claim", "C", "colon", CLAIM_SEEN],
   ["- **claim:** C", "claim", "C", "colon", TABLE],
   ["- **claim**: C", "claim", "C", "colon", TABLE],
   ["- _claim_: C", "claim", "C", "colon", TABLE],
@@ -65,8 +70,8 @@ export const NOT_FIELD_LINES = ["- remedy: revise-spec", "- claims are weak", "T
 
 // [text, value or null, status, reason, rest]
 export const REMEDIATION_ROWS = [
-  ["revise-spec", "revise-spec", "exact", null, null, TABLE],
-  ["reslice", "reslice", "exact", null, null, TABLE],
+  ["revise-spec", "revise-spec", "exact", null, null, REVISE_SEEN],
+  ["reslice", "reslice", "exact", null, null, RESLICE_SEEN],
   ["`revise-spec`", "revise-spec", "changed", null, null, TABLE],
   ["**revise-spec**", "revise-spec", "changed", null, null, TABLE],
   ["\"revise-spec\"", "revise-spec", "changed", null, null, TABLE],
@@ -86,7 +91,7 @@ export const REMEDIATION_ROWS = [
   ["not reslice", null, "unreadable", "negated", null, TABLE],
   ["none", null, "unreadable", "unknown-word", null, TABLE],
   ["n/a", null, "unreadable", "unknown-word", null, TABLE],
-  ["none (advisory)", null, "unreadable", "unknown-word", null, TABLE],
+  ["none (advisory)", null, "unreadable", "unknown-word", null, ADVISORY_SEEN],
   ["", null, "unreadable", "empty", null, TABLE],
   ["revise-specification", null, "unreadable", "unknown-word", null, TABLE],
 ];

@@ -235,52 +235,79 @@ test("a severity reply of observation never lowers the finding: the default crit
 });
 
 // --- a re-ask that could not be answered ---
+// Each of the three fields has the same four conditions: a failed re-ask, one cut short, no budget left,
+// and a serving backend that is unknown or does not match the chain.
 
-test("a failed re-ask takes the default and names the exit", (t) => {
-  const { run, decision, record, files } = dispatchRound(t, { answers: methodology(noneRemediation), replies: { remediation: { exit: 2 } } });
-  assert.equal(run.status, 0, run.stderr);
-  assert.deepEqual(record.objections[0].defaulted, ["remediation"]);
-  assert.match(warningsWith(decision, "default: methodology")[0], /\(re-ask failed: exit 2\); documented default revise-spec applied$/);
-  assert.equal(decision.action, "fix-and-rerun");
-  assert.ok(files.includes("round-1-methodology.reask-1.md"), "a re-ask that was sent keeps its transcript");
-});
+const NOT_ANSWERED = {
+  severity: { section: DEFAULTS.severity.section, other: "critical", defaulted: ["severity"], quoted: /severity "### High: the slice has no owner"/ },
+  remediation: { section: noneRemediation, other: "revise-spec", defaulted: ["remediation"], quoted: /remediation "none"/ },
+  claim: { section: DEFAULTS.claim.section, other: '"the cache has no owner"', defaulted: ["claim"], quoted: /claim ""/ },
+};
+const defaultApplied = (_field, other) => new RegExp(`\\); documented default ${other.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} applied$`);
 
-test("a re-ask that outlives the turn budget is cut short, takes the default, and the dispatch does not return 124", (t) => {
-  const { run, decision, record } = dispatchRound(t, { answers: methodology(noneRemediation), replies: { remediation: { hang: true } }, budget: 3 });
-  assert.equal(run.status, 0, run.stderr);
-  assert.deepEqual(record.objections[0].defaulted, ["remediation"]);
-  assert.match(warningsWith(decision, "default: methodology")[0], /\(re-ask cut short by the turn budget\); documented default revise-spec applied$/);
-  assert.equal(decision.action, "fix-and-rerun");
-});
+for (const [field, spec] of Object.entries(NOT_ANSWERED)) {
+  test(`a failed re-ask for the ${field} takes the default and names the exit`, (t) => {
+    const { run, decision, record, files } = dispatchRound(t, { answers: methodology(spec.section), replies: { [field]: { exit: 2 } } });
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(record.objections[0].defaulted, spec.defaulted);
+    const note = warningsWith(decision, "default: methodology");
+    assert.equal(note.length, 1);
+    assert.match(note[0], /\(re-ask failed: exit 2\); documented default /);
+    assert.match(note[0], defaultApplied(field, spec.other));
+    assert.equal(decision.action, "fix-and-rerun");
+    assert.ok(files.includes("round-1-methodology.reask-1.md"), "a re-ask that was sent keeps its transcript");
+  });
 
-test("with no turn budget left no re-ask is sent and the default applies", (t) => {
-  const { run, decision, calls, record, files } = dispatchRound(t, { answers: methodology(noneRemediation), replies: { remediation: "reslice" }, budget: 4, fanOutDelayMs: 3300 });
-  assert.equal(run.status, 0, run.stderr);
-  assert.equal(calls.length, 0);
-  assert.deepEqual(record.objections[0].defaulted, ["remediation"]);
-  assert.match(warningsWith(decision, "default: methodology")[0], /\(no turn budget left\); documented default revise-spec applied$/);
-  assert.equal(files.filter((name) => name.includes(".reask-")).length, 0);
-});
+  test(`a re-ask for the ${field} that outlives the turn budget is cut short, takes the default, and the dispatch does not return 124`, (t) => {
+    const { run, decision, record } = dispatchRound(t, { answers: methodology(spec.section), replies: { [field]: { hang: true } }, budget: 3 });
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(record.objections[0].defaulted, spec.defaulted);
+    const note = warningsWith(decision, "default: methodology");
+    assert.equal(note.length, 1);
+    assert.match(note[0], /\(re-ask cut short by the turn budget\); documented default /);
+    assert.match(note[0], defaultApplied(field, spec.other));
+    assert.equal(decision.action, "fix-and-rerun");
+  });
+
+  test(`with no turn budget left no re-ask is sent for the ${field} and the default applies`, (t) => {
+    const { run, decision, calls, record, files } = dispatchRound(t, { answers: methodology(spec.section), replies: { [field]: "reslice" }, budget: 4, fanOutDelayMs: 3300 });
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(calls.length, 0);
+    assert.deepEqual(record.objections[0].defaulted, spec.defaulted);
+    const note = warningsWith(decision, "default: methodology");
+    assert.equal(note.length, 1);
+    assert.match(note[0], /\(no turn budget left\); documented default /);
+    assert.match(note[0], defaultApplied(field, spec.other));
+    assert.equal(files.filter((name) => name.includes(".reask-")).length, 0);
+  });
+}
 
 // --- the serving backend must be known ---
 
-const unknownBackends = {
-  "a header with host default": `## Adversarial findings — openai/second (chain[1], host: default)\n\n${noneRemediation}`,
-  "a header naming a model that is not the chain entry's": `## Adversarial findings — openai/other (chain[1], host: config)\n\n${noneRemediation}`,
-  "a header naming an index outside the chain": `## Adversarial findings — openai/second (chain[7], host: config)\n\n${noneRemediation}`,
-  "no header at all": noneRemediation,
+const unknownHeaders = {
+  "a header with host default": "## Adversarial findings — openai/second (chain[1], host: default)",
+  "a header naming a model that is not the chain entry's": "## Adversarial findings — openai/other (chain[1], host: config)",
+  "a header naming an index outside the chain": "## Adversarial findings — openai/second (chain[7], host: config)",
+  "no header at all": null,
 };
 // The pin capture refuses a header that does not match the prepared chain, so the round is not recorded
 // (exit 2); the note that the value took its default is still in the lens transcript.
-for (const [what, raw] of Object.entries(unknownBackends)) {
-  test(`${what}: no re-ask is sent and the default applies with the reason serving backend unknown`, (t) => {
-    const { run, calls, dir } = dispatchRound(t, { answers: { methodology: { raw } }, replies: { remediation: "reslice" } });
-    assert.equal(calls.length, 0);
-    assert.equal(run.status, 2);
-    const transcript = readFileSync(join(dir, "round-1-methodology.md"), "utf8");
-    assert.match(transcript, /default: methodology "the slice has no owner" remediation "none" unreadable after re-ask \(serving backend unknown\); documented default revise-spec applied/);
-    assert.equal(readdirSync(dir).filter((name) => name.includes(".reask-")).length, 0);
-  });
+for (const [field, spec] of Object.entries(NOT_ANSWERED)) {
+  for (const [what, head] of Object.entries(unknownHeaders)) {
+    test(`${what}, ${field}: no re-ask is sent and the default applies with the reason serving backend unknown`, (t) => {
+      const raw = head === null ? spec.section : `${head}\n\n${spec.section}`;
+      const { run, calls, dir } = dispatchRound(t, { answers: { methodology: { raw } }, replies: { [field]: "reslice" } });
+      assert.equal(calls.length, 0);
+      assert.equal(run.status, 2);
+      const transcript = readFileSync(join(dir, "round-1-methodology.md"), "utf8");
+      const line = transcript.split("\n").find((l) => l.startsWith("default: methodology"));
+      assert.ok(line, "the lens transcript names the default");
+      assert.match(line, spec.quoted);
+      assert.match(line, /unreadable after re-ask \(serving backend unknown\); documented default /);
+      assert.match(line, defaultApplied(field, spec.other));
+      assert.equal(readdirSync(dir).filter((name) => name.includes(".reask-")).length, 0);
+    });
+  }
 }
 
 // --- the limit ---

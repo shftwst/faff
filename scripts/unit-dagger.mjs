@@ -14,6 +14,8 @@ import gates from "../plugin/skills/faff/bin/lib/gates.js";
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const runner = "./scripts/unit-dagger.mjs";
 const suite = "node --import ./test/hermetic-env.mjs --test";
+const unselected = "No Dagger engine is selected. A full run uses the host suite as one unit, which is slower and can pass a gate's call budget. " +
+  "The operator selects an engine: see CONTRIBUTING.md, Optional Linux checks.";
 
 function localSetting(key) {
   const r = spawnSync("git", ["config", "--local", "--no-includes", "--get", key], { encoding: "utf8" });
@@ -211,8 +213,11 @@ function main() {
   const args = process.argv.slice(2);
   const { engine, source } = engineChoice();
   console.log("UNIT: " + target(engine) + " (" + source + ")");
-  if (args.length === 1 && args[0] === "--status") return 0;
+  const status = args.length === 1 && args[0] === "--status";
   const paths = args.filter(p => p !== "--fresh");
+  // Nobody chose host Node here, so say what a full run costs and where the choice is made.
+  if (source === "default" && (status || !paths.length)) console.log(unselected);
+  if (status) return 0;
   const files = paths.length ? selected(paths) : [];
   if (engine) return runDagger(engine, files, args.includes("--fresh"));
   if (!files.length) return runHost(false);

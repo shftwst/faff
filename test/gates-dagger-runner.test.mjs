@@ -123,7 +123,8 @@ test("status reports the active target without a connection, checkout upload or 
     assert.equal(r.stdout.trim(), expected);
     assert.equal(r.stderr, "");
   };
-  status("UNIT: host Node (default)");
+  status("UNIT: host Node (default)\nNo Dagger engine is selected. A full run uses the host suite as one unit, which is slower and can pass a gate's call budget. " +
+    "The operator selects an engine: see CONTRIBUTING.md, Optional Linux checks.");
   git(f.dir, "config", "--local", "dagger.engine", "image://");
   status("UNIT: Dagger local image (clone)");
   git(f.dir, "config", "--local", "branch." + branch + ".daggerEngine", "unix:///private/engine.sock");

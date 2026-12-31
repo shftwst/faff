@@ -108,6 +108,8 @@ The suite does not send its records anywhere. A log agent on the host tails `rec
 
 `grafana/alerts.md` suggests three alert rules. The operator adds them where the alerts are kept.
 
+This file is the dashboard's source, and `e2e/host-dashboard.test.ts` holds every query to the suite's record types. A host that provisions Grafana from files keeps its own copy with its data sources named in place of the two variables, and its alert rules in its own format. Change the dashboard here first, then refresh that copy.
+
 ### Weekly roll-ups
 
 At the end of each run against main on `WEEKLY_DAY`, and whenever it is asked for, the suite writes one roll-up for every ISO week the record store holds, and `rollups/latest.md`:

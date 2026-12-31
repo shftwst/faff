@@ -1,0 +1,300 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "revise",
+  "final_verdict": "revise",
+  "admission": {
+    "decision": "accepted",
+    "source": "human",
+    "decided_by": "alechill",
+    "rationale": "Five review rounds ran; round 5 was parked by the churn check on one minor QA finding, fixed in revision 8. Three of four reviewers had no gating findings in rounds 4 and 5, and no blocker or major is open. The operator chose \"Admit it yourself\".",
+    "decision_ref": "linear-comment:6c09920a-7b75-4c23-acce-d84bc8ece27d",
+    "issue": "FAFF-1522",
+    "spec_sha256": "c4a45a157a0271c3b09fde32672e6d6c61aee37e1a705454739850f93552e6ec",
+    "review_sha256": "1c9b7f914bfe13d435e2c5f00f906359d4a4773306e388cc2d3b1a848e9366eb",
+    "round": 5,
+    "recorded_at": "2026-12-31T21:42:03.364Z"
+  },
+  "rounds_total": 5,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The notice's entire value rests on the guarantee in design principle 2 (\"say 'nothing can be stood up' only when that is certain\"). That certainty is established by a fresh enumeration, inside the new module, of exactly four inputs — the proposal fence tag, `.faff/infra-profile.json` conditions re-derived from `profile.js`, the four compose names, and `.faff/binding-manifest.json`. This is a second, hand-copied implementation of a contract whose authority lives elsewhere: `lib/env.js` names a reusable lookup for compose only, while the profile conditions, the fence tag and the manifest rule are re-derived logic, and the actual authority — what the default occupant skill consumes — is prose the module never reads and no test compares against. If the default occupant's input set ever changes (it gains a seed file, or the compose lookup moves or narrows), the module keeps asserting `none` from a stale snapshot: the offer records `environment.state: none` and tells the operator, with claimed certainty, that nothing can be stood up when an environment exists. The spec's own anti-pattern 2 forbids \"showing the notice when... claiming something it has not established\", and its follow-up list covers one drift case only (checkout mismatch), not input-set drift. No DONE item can catch this, because no test in section 8 compares the module's enumeration to the occupant's actual inputs — there is no machine-readable contract to compare against.",
+      "evidence": null,
+      "predicted_consequence": "The first change to the default provisioner's consumed inputs (a new file, a renamed config key, a fifth compose name) silently converts the notice from \"certain\" to false-positive; operators on those runs are advised the holdout is pointless and decline, and no gate, test or lint in the shipped design detects the divergence.",
+      "spec_anchor": "`3-what-vocabulary-types-and-interfaces`",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "claim": "The notice's entire value rests on the guarantee in design principle 2 (\"say 'nothing can be stood up' only when that is certain\"). That certainty is established by a fresh enumeration, inside the new module, of exactly four inputs — the proposal fence tag, `.faff/infra-profile.json` conditions re-derived from `profile.js`, the four compose names, and `.faff/binding-manifest.json`. This is a second, hand-copied implementation of a contract whose authority lives elsewhere: `lib/env.js` names a reusable lookup for compose only, while the profile conditions, the fence tag and the manifest rule are re-derived logic, and the actual authority — what the default occupant skill consumes — is prose the module never reads and no test compares against. If the default occupant's input set ever changes (it gains a seed file, or the compose lookup moves or narrows), the module keeps asserting `none` from a stale snapshot: the offer records `environment.state: none` and tells the operator, with claimed certainty, that nothing can be stood up when an environment exists. The spec's own anti-pattern 2 forbids \"showing the notice when... claiming something it has not established\", and its follow-up list covers one drift case only (checkout mismatch), not input-set drift. No DONE item can catch this, because no test in section 8 compares the module's enumeration to the occupant's actual inputs — there is no machine-readable contract to compare against.",
+          "spec_anchor": "`3-what-vocabulary-types-and-interfaces`"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "`read_environment_sources` step 4 says on any unexpected error to return \"every unread source: unusable\". But the `EnvironmentSources` record annotates `architecture_proposal` and `compose_file` as \"present | absent only\", and anti-pattern 2 states the offer must not record a source as unusable when it has not established that — an unread source is precisely that case. The spec *requires* the builder to write a false fact into the marker (a source labelled `unusable` that was never read), and the recorded value then conflicts with the constraint table a later reader of the marker would use to interpret states. This is not a build-time choice; the procedure text pins it.",
+      "evidence": null,
+      "predicted_consequence": "Markers from error-path runs carry `unread → unusable` for sources whose usability was never established, and any consumer (including the FAFF-1611 follow-up, which is expected to read exactly this field) must invent its own interpretation of an `unusable` value the spec's own type says that field cannot hold.",
+      "spec_anchor": "`4-how-behaviour`",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "`read_environment_sources` step 4 says on any unexpected error to return \"every unread source: unusable\". But the `EnvironmentSources` record annotates `architecture_proposal` and `compose_file` as \"present | absent only\", and anti-pattern 2 states the offer must not record a source as unusable when it has not established that — an unread source is precisely that case. The spec *requires* the builder to write a false fact into the marker (a source labelled `unusable` that was never read), and the recorded value then conflicts with the constraint table a later reader of the marker would use to interpret states. This is not a build-time choice; the procedure text pins it.",
+          "spec_anchor": "`4-how-behaviour`"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Three normative statements in the spec say the state is `unknown` whenever a replacement provisioner is configured, but the classify ladder, the `EnvironmentState` comment's own precedence rule, the RECORD constraint `state == some IFF at least one source == present`, and the DONE checklist (\"`some` when any source is present\") force `some` whenever any of the four files exists — regardless of which occupant is configured. The builder cannot satisfy both; the spec must say which wins.",
+      "evidence": "The classify ladder's step 1 (`IF any source == present: state := some`) has no slot precondition. The edge-case table row \"A configured `env` occupant other than the default → State `unknown`, no notice\" states `unknown` unconditionally. The `EnvironmentState` enum comment lists \"another provisioner is configured\" under `unknown`. Out of scope promises \"the offer reports `unknown` for it\" for a replacement occupant. For a repo with a `compose.yaml` at the root and a non-default occupant, the ladder yields `some` while three other clauses promise `unknown`.",
+      "predicted_consequence": "The marker file for replacement-provisioner runs records `some` where the spec's own prose told a future FAFF-1611 merge-gate reader to expect `unknown`; whichever rule the builder implements, one normative clause of the shipped spec is false, and the discrepancy surfaces only as a disagreement between the marker facts and the documentation — discovered after runs are already recorded.\n- Fix is one clause (scope the edge-table row and the enum comment to \"no source present\", or make the non-default check precede the any-present check). As written it is a contradiction a builder must resolve by guesswork, so it is minor, not observation.",
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "Three normative statements in the spec say the state is `unknown` whenever a replacement provisioner is configured, but the classify ladder, the `EnvironmentState` comment's own precedence rule, the RECORD constraint `state == some IFF at least one source == present`, and the DONE checklist (\"`some` when any source is present\") force `some` whenever any of the four files exists — regardless of which occupant is configured. The builder cannot satisfy both; the spec must say which wins.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "minor",
+      "remediation": "revise-spec",
+      "claim": "The critique's finding 6 required re-reading the merge-gate citations at `f55fdd0ab`, and the section 1 list was corrected — but the spec's opening still asserts that *every* file and line reference was read at `cf6e15890`. The citation set is now drawn from two commits while the spec declares one, so the builder cannot verify any line reference against the stated read commit without guessing which commit each citation belongs to.",
+      "evidence": "Spec opening paragraph: \"Every file and line reference was read at commit `cf6e15890` on 31 December 2026\" versus section 1: \"The line numbers in this list are from `origin/main` at `f55fdd0ab`, after pull request 1721 merged\". The methodology critique (finding 6) corrected the citations but its disposition (\"5 and 6 corrected in the text\") did not reconcile the blanket claim with them.",
+      "predicted_consequence": "A reviewer or builder checking the gate-behaviour citations that justify the notice's triggering design (e.g. `resolveHoldoutPosture` at `lib/contract-defs-floor.js` 68–79) against `cf6e15890` finds them off by the 2 lines PR 1721 added, cannot confirm the claims, and burns a review round re-deriving them — or worse, silently accepts stale numbers as verified.",
+      "spec_anchor": "1-why-problem-and-principles",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "remediation": "revise-spec",
+          "claim": "The critique's finding 6 required re-reading the merge-gate citations at `f55fdd0ab`, and the section 1 list was corrected — but the spec's opening still asserts that *every* file and line reference was read at `cf6e15890`. The citation set is now drawn from two commits while the spec declares one, so the builder cannot verify any line reference against the stated read commit without guessing which commit each citation belongs to.",
+          "spec_anchor": "1-why-problem-and-principles"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "minor",
+      "remediation": "revise-spec",
+      "claim": "The slice's value proposition is deliberately partial — it ships the notice and defers the run-time case (FAFF-1611), the L3 automated-run check (FAFF-1612), and the CLI surface trial (folded into FAFF-1237). The critique's finding 1 remediation explicitly demanded that FAFF-1611 be \"linked … as related to FAFF-1522\", but its own preamble states \"The tracker was not read, so project placement and existing links are not assessed\", and the dispositions for findings 1–3 record only that the tickets were filed/updated — not that the link edges exist. If those edges are prose assertions only, the pipeline sees three independent tickets and the run-time ticket loses the deferred-choice context the critique said it must carry.",
+      "evidence": "Methodology critique preamble (\"The tracker was not read, so project placement and existing links are not assessed\") and finding 1's action (\"link it as related to FAFF-1522\"); spec's \"Follow-up tickets\" section asserting FAFF-1611, FAFF-1612 and the FAFF-1237 description update as already done on 31 December 2026, with no link metadata.",
+      "predicted_consequence": "FAFF-1611 or FAFF-1612 gets prepped independently of FAFF-1522, and whoever picks it up does not find the deferred choice (commit-and-reverify vs. merge-gate refusal) or the section 1 gate analysis it depends on — the exact failure mode finding 1 was raised to prevent, reintroduced by an unverified link.",
+      "spec_anchor": "follow-up-tickets",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "remediation": "revise-spec",
+          "claim": "The slice's value proposition is deliberately partial — it ships the notice and defers the run-time case (FAFF-1611), the L3 automated-run check (FAFF-1612), and the CLI surface trial (folded into FAFF-1237). The critique's finding 1 remediation explicitly demanded that FAFF-1611 be \"linked … as related to FAFF-1522\", but its own preamble states \"The tracker was not read, so project placement and existing links are not assessed\", and the dispositions for findings 1–3 record only that the tickets were filed/updated — not that the link edges exist. If those edges are prose assertions only, the pipeline sees three independent tickets and the run-time ticket loses the deferred-choice context the critique said it must carry.",
+          "spec_anchor": "follow-up-tickets"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The type invariants cannot all hold at once, so a table-driven test of `classifyEnvironment` has no spec-consistent expected value for a record with one `present` source and one `unread` source. The RECORD says `state == some IFF at least one source == present` and `any source == unread IMPLIES state == unknown`; the section 4 procedure makes `present` win (step 1 fires before the unread condition is considered), and the `read_environment_sources` ON-error return explicitly emits `state: unknown` alongside sources already read as `present`. Both of those outputs violate one of the two constraints as written. The DONE item \"returns `none` only for the default slot with all four sources absent, `some` when any source is present, and `unknown` otherwise\" sides with the procedure, so the DONE text and the RECORD constraints disagree on the same input.",
+      "evidence": "The ENUM/RECORD block constraints in section 3 versus the `classify_environment` procedure and its ON-error clause in section 4, and the classify DONE bullet in section 8.\n- predicted consequence: A builder writing the mandated table-driven test cannot derive the expected state for a present+unread fixture from the spec; two builders (or the builder and a reviewer) can each cite a different spec sentence and both claim the DONE item passes, so that edge case's correctness is not decidable from the text.",
+      "predicted_consequence": null,
+      "spec_anchor": "3-what-vocabulary-types-and-interfaces",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The type invariants cannot all hold at once, so a table-driven test of `classifyEnvironment` has no spec-consistent expected value for a record with one `present` source and one `unread` source. The RECORD says `state == some IFF at least one source == present` and `any source == unread IMPLIES state == unknown`; the section 4 procedure makes `present` win (step 1 fires before the unread condition is considered), and the `read_environment_sources` ON-error return explicitly emits `state: unknown` alongside sources already read as `present`. Both of those outputs violate one of the two constraints as written. The DONE item \"returns `none` only for the default slot with all four sources absent, `some` when any source is present, and `unknown` otherwise\" sides with the procedure, so the DONE text and the RECORD constraints disagree on the same input.",
+          "spec_anchor": "3-what-vocabulary-types-and-interfaces"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The offer asserts \"nothing in this checkout can be stood up\" from sources read under `findRoot()` at build start, but the environment step that consumes those sources runs later and the spec nowhere states that the two resolve the same checkout. The spec's own failure mode treats divergence as conditional (\"if the offer runs in a worktree…\"), and the self-review concedes the identity \"was not verified by a run.\" In this repository the infra profile is git-ignored, so the only profile-bearing checkout is main; any worktree build gets `environment.state: none` and a notice telling the operator the holdout \"is expected to judge nothing\" — and the operator's rational response is to decline a build that would have stood. The hedge (\"in this checkout\", \"is expected to\") protects the letter of the claim but not the operator decision the feature exists to inform; it is the inverse failure of the one being fixed.",
+      "evidence": "Failure modes, first row (\"A false 'nothing can be stood up'… narrow the read to the checkout the environment step uses\"); self_review entry `{\"severity\": \"minor\", \"disposition\": \"accepted-risk\", \"disposition_rationale\": \"Whether the offer and the environment step stand up the same checkout root was not verified by a run\"}`; §3 `readEnvironmentSources(root, …)` with root from `findRoot()`.",
+      "predicted_consequence": "The first worktree build in a profile-bearing repository records `environment.state: none`, the operator declines on the strength of the notice, and the feature's first real-world signal is a false positive — with the \"narrow the read\" fix deferred until the marker/ledger mismatch is observed in the wild.\n- Should be fixed in the spec before build: run the offer once in a worktree of a profile-bearing checkout and record the result (or gate the notice on the verified identity). It is a five-minute check that decides whether the shipped notice is trustworthy or hedged-noise.",
+      "spec_anchor": null,
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The offer asserts \"nothing in this checkout can be stood up\" from sources read under `findRoot()` at build start, but the environment step that consumes those sources runs later and the spec nowhere states that the two resolve the same checkout. The spec's own failure mode treats divergence as conditional (\"if the offer runs in a worktree…\"), and the self-review concedes the identity \"was not verified by a run.\" In this repository the infra profile is git-ignored, so the only profile-bearing checkout is main; any worktree build gets `environment.state: none` and a notice telling the operator the holdout \"is expected to judge nothing\" — and the operator's rational response is to decline a build that would have stood. The hedge (\"in this checkout\", \"is expected to\") protects the letter of the claim but not the operator decision the feature exists to inform; it is the inverse failure of the one being fixed.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "§3 states \"The new module holds no file name list and no parse rule of its own,\" and the lookup table cites an existing exported function for infra profile, compose names, and manifest. For `architecture_proposal` it cites only the fence tag and says \"None\" — but no existing extractor is named, so the module must itself implement fence-scanning, JSON parsing, and the \"malformed block counts as absent\" rule, which today lives as prose in a skill file (`plugin/skills/faff-beep-boop/SKILL.md` line 264). That is a second, drift-prone home for exactly the kind of rule the one-home principle exists to prevent, and the DONE list tests only the parseable branch of this source.",
+      "evidence": "§3, \"One home for each lookup\" table, last row; §3 source table row 1 (`unusable: Not used`); DONE items for `test/holdout-environment.test.mjs` cover unparseable profile and invalid manifest but never an unparseable proposal block.",
+      "predicted_consequence": "If the holdout procedure's fence rule ever changes (e.g. malformed becomes unusable, or the fence tag gains a variant), the offer's embedded copy silently diverges and the marker records `absent` for a state the provisioner will treat differently — an `environment.state: none` that misstates what the run will do, undetectable by any test in the DONE list.",
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "§3 states \"The new module holds no file name list and no parse rule of its own,\" and the lookup table cites an existing exported function for infra profile, compose names, and manifest. For `architecture_proposal` it cites only the fence tag and says \"None\" — but no existing extractor is named, so the module must itself implement fence-scanning, JSON parsing, and the \"malformed block counts as absent\" rule, which today lives as prose in a skill file (`plugin/skills/faff-beep-boop/SKILL.md` line 264). That is a second, drift-prone home for exactly the kind of rule the one-home principle exists to prevent, and the DONE list tests only the parseable branch of this source.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The notice fires only on state `none`; any single `present` source suppresses it. The spec fixes the compose-file signal as bare name-existence at the repository root — no parse, no content check, no ownership check — and the \"one home for each lookup\" rule explicitly forbids the new module from holding a parse rule of its own. An untracked, zero-byte `compose.yaml` (invisible to `git diff` and to review) flips a genuinely empty checkout to `some` and suppresses the notice. The actor with the strongest incentive to avoid a code-blind holdout — the builder whose scenarios an accept withholds — can therefore strip the operator's only warning before consent, and the printed output and the run-dir marker will both record a false `environment.state: \"some\"` as the audit fact. The spec's own failure-mode table only analyses the opposite (false-`none`) direction; the spoof direction is unexamined.",
+      "evidence": "Section 3 source table, row `compose_file`: `present` = \"One of the names in ENV_COMPOSE_NAMES exists at the repository root\"; the \"One home for each lookup\" table and Chosen paragraph \"The new module holds no file name list and no parse rule of its own\"; section 1 flow (\"accept: holdout-marked scenarios are withheld from the builder\"); section 4 failure mode \"A false 'nothing can be stood up'\" treats only the false-negative direction.",
+      "predicted_consequence": "An operator accepts on a checkout where nothing can be stood up; the holdout judges nothing and the merge gate passes, with the marker affirmatively recording `some` — no trace that the notice was defeated by a file any writer to the checkout could create in one command.",
+      "spec_anchor": "3-what-vocabulary-types-and-interfaces",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "major",
+          "claim": "The notice fires only on state `none`; any single `present` source suppresses it. The spec fixes the compose-file signal as bare name-existence at the repository root — no parse, no content check, no ownership check — and the \"one home for each lookup\" rule explicitly forbids the new module from holding a parse rule of its own. An untracked, zero-byte `compose.yaml` (invisible to `git diff` and to review) flips a genuinely empty checkout to `some` and suppresses the notice. The actor with the strongest incentive to avoid a code-blind holdout — the builder whose scenarios an accept withholds — can therefore strip the operator's only warning before consent, and the printed output and the run-dir marker will both record a false `environment.state: \"some\"` as the audit fact. The spec's own failure-mode table only analyses the opposite (false-`none`) direction; the spoof direction is unexamined.",
+          "spec_anchor": "3-what-vocabulary-types-and-interfaces"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "`classify_environment` routes `unusable` and `unread` to `unknown`, and `unknown` never carries a notice — including the case where the default provisioner is configured, no source is present, and the only irregularity is a source that exists but cannot be read or parsed. Those are precisely the certain-nothing cases (a provisioner cannot use an unparseable profile or an unreadable manifest), yet the operator gets today's unqualified question. A warning mechanism whose every failure mode suppresses the warning is fail-silent, not fail-safe. The spec's stated rationale (\"never asserts something untrue\") does not bind a hedged notice on `unknown`; the design never considers one.",
+      "evidence": "Section 4 `classify_environment` steps 2 and 5; edge-case rows \"An unusable profile or manifest and no present source → State `unknown`, no notice\" and \"An environment read throws → State `unknown`, no notice\"; section 6 \"Every other case gives `unknown` or `some` and today's question\"; anti-pattern \"showing the notice when a source is unusable\".",
+      "predicted_consequence": "A checkout whose binding manifest exists but is unreadable, or whose infra profile exists but does not parse, reports `unknown` with no notice; the operator accepts without the warning this ticket exists to deliver, and the withheld scenarios go unjudged exactly as on today's unmitigated path.",
+      "spec_anchor": "4-how-behaviour",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "`classify_environment` routes `unusable` and `unread` to `unknown`, and `unknown` never carries a notice — including the case where the default provisioner is configured, no source is present, and the only irregularity is a source that exists but cannot be read or parsed. Those are precisely the certain-nothing cases (a provisioner cannot use an unparseable profile or an unreadable manifest), yet the operator gets today's unqualified question. A warning mechanism whose every failure mode suppresses the warning is fail-silent, not fail-safe. The spec's stated rationale (\"never asserts something untrue\") does not bind a hedged notice on `unknown`; the design never considers one.",
+          "spec_anchor": "4-how-behaviour"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "minor",
+      "remediation": "revise-spec",
+      "claim": "The slice's dependency story rests on tracker state the spec asserts as fact but nothing in the build or the DONE checklist confirms. The critique explicitly could not check this (\"The tracker was not read, so project placement and existing links are not assessed\"), and finding 2's remediation demanded the FAFF-1237 update be verified and its owner named — the disposition records only \"2 done (FAFF-1237's description updated and linked)\", with no named owner and no verification item anywhere in section 8.",
+      "evidence": "Critique lens \"Workstream fit\" (\"Project placement not checked\") and finding 2; spec section 7: \"the tickets below were filed during prep, and each is linked as related to FAFF-1522 on the tracker (FAFF-1611 is also linked to FAFF-1237)\"; section 8 has no checkout item covering any of these links.",
+      "predicted_consequence": "If any claimed link or the FAFF-1237 description edit did not actually land, the failure findings 1–3 were raised to prevent recurs: whoever preps FAFF-1611 or FAFF-1237 finds no record of the deferred run-time decision or the CLI trial, and the withheld-scenario fault continues past this slice's merge with no tracker trace. This is checkable in one tracker read.",
+      "spec_anchor": "follow-up-tickets",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "remediation": "revise-spec",
+          "claim": "The slice's dependency story rests on tracker state the spec asserts as fact but nothing in the build or the DONE checklist confirms. The critique explicitly could not check this (\"The tracker was not read, so project placement and existing links are not assessed\"), and finding 2's remediation demanded the FAFF-1237 update be verified and its owner named — the disposition records only \"2 done (FAFF-1237's description updated and linked)\", with no named owner and no verification item anywhere in section 8.",
+          "spec_anchor": "follow-up-tickets"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Section 3 defines two notices — the `none` notice and the broken-source notice (state `unknown` with an unusable profile/manifest) — and says `OfferAsk`'s `notice` is \"present when environment.state == none, **or for the broken-source case**\". But the `recorded` path is specified as: notice is printed only \"when the output is `recorded`, the decision is `accept` **and `environment.state` is `none`**\", and the DONE item hardens this: \"A `recorded` output carries `notice` only when the decision is `accept` and the state is `none`.\" Since the broken-source case is by definition state `unknown`, the broken-source notice can never appear on a `recorded` output. The concrete loss: a pre-accepted run (`--holdout` / `verification.holdout: true`) with an unparseable infra profile or an invalid binding manifest never asks and never prints the notice — the operator sees nothing, which is precisely the case the broken-source notice was added for (the security reviewer's round 3 finding). The scenario list has a `--holdout` + `none` case but no `--holdout` + broken-source case, so the tests would not catch it either.",
+      "evidence": "`### Command output` (\"When the output is `recorded`, the decision is `accept` and `environment.state` is `none`, the printed object also carries `notice`\"), the `**Chosen:** add the hedged line for this one case` paragraph, and the DONE item `a-recorded-output-carries-notice-only-when-the-decision-is-accept-and-the-state-is-none`.",
+      "predicted_consequence": "an operator who pre-accepts on a checkout with a broken profile or manifest gets an accepted holdout that judges nothing, with no notice ever printed and no test asserting otherwise — the exact fault class this ticket exists to surface, reintroduced through the output contract's own wording.",
+      "spec_anchor": "command-output",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "Section 3 defines two notices — the `none` notice and the broken-source notice (state `unknown` with an unusable profile/manifest) — and says `OfferAsk`'s `notice` is \"present when environment.state == none, **or for the broken-source case**\". But the `recorded` path is specified as: notice is printed only \"when the output is `recorded`, the decision is `accept` **and `environment.state` is `none`**\", and the DONE item hardens this: \"A `recorded` output carries `notice` only when the decision is `accept` and the state is `none`.\" Since the broken-source case is by definition state `unknown`, the broken-source notice can never appear on a `recorded` output. The concrete loss: a pre-accepted run (`--holdout` / `verification.holdout: true`) with an unparseable infra profile or an invalid binding manifest never asks and never prints the notice — the operator sees nothing, which is precisely the case the broken-source notice was added for (the security reviewer's round 3 finding). The scenario list has a `--holdout` + `none` case but no `--holdout` + broken-source case, so the tests would not catch it either.",
+          "spec_anchor": "command-output"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The DONE criterion \"`plugin/skills/faff-graft/SKILL.md` line 142 reads as section 4 says and the file has no other change. Checked by `git diff --numstat <merge-base>` reporting 1 line added and 1 removed\" binds a check that only verifies the second clause. `--numstat` reports line counts, never content: a build that replaces line 142 with any other single line — including the old literal question, or a sentence that does not mention `notice` at all — passes numstat, `faff prose-size check` (the replacement is still shorter), and the rule-inventory check (the command still returns `question`), so no named check in the definition of done fails while the criterion is unmet.",
+      "evidence": "DONE item under \"From HOW (behaviour)\": \"`plugin/skills/faff-graft/SKILL.md` line 142 reads as section 4 says and the file has no other change. Checked by `git diff --numstat <merge-base>` reporting 1 line added and 1 removed for that file.\"",
+      "predicted_consequence": "A build can ship a graft procedure line that differs from the exact replacement text in section 4, and every gate the DONE section names exits 0; \"done\" for this item is decided only by an unstated manual diff read that the spec never assigns to anyone.",
+      "spec_anchor": "from-how-behaviour",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The DONE criterion \"`plugin/skills/faff-graft/SKILL.md` line 142 reads as section 4 says and the file has no other change. Checked by `git diff --numstat <merge-base>` reporting 1 line added and 1 removed\" binds a check that only verifies the second clause. `--numstat` reports line counts, never content: a build that replaces line 142 with any other single line — including the old literal question, or a sentence that does not mention `notice` at all — passes numstat, `faff prose-size check` (the replacement is still shorter), and the rule-inventory check (the command still returns `question`), so no named check in the definition of done fails while the criterion is unmet.",
+          "spec_anchor": "from-how-behaviour"
+        }
+      ]
+    }
+  ]
+}

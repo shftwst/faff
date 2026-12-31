@@ -28,7 +28,7 @@ export interface WorkflowSuiteRequest {
   readonly output: Maybe<string>;
   /** The environment the run's commands inherit. */
   readonly environment: ReadonlyMap<string, string>;
-  /** The operator's word that an installed run may run code it did not write on this machine. It is passed on to the driver. */
+  /** The operator's word that an installed run may run code it did not write with no sandbox around it. It is passed on to the driver, which decides. */
   readonly runUntrustedCodeUnsandboxed: boolean;
 }
 

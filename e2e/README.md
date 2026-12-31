@@ -144,17 +144,25 @@ The agent harness is a port (`application/ports/outbound/agent-harness.ts`). Cla
 
 ### Code the harness did not write
 
-Two parts of the harness run code an agent wrote during a run: the scorer loads each delivered module to see whether it behaves as its ticket asks, and the fake forge runs a commit's own tests. Neither is started through the plain process runner. Both go through one port (`application/ports/outbound/untrusted-code.ts`), and `score`, `installed-run` and the fake forge decide where that code runs before any of it does:
+Two parts of the harness run code an agent wrote during a run: the scorer loads each delivered module to see whether it behaves as its ticket asks, and the fake forge runs a commit's own tests. Neither is started through the plain process runner. Both go through one port (`application/ports/outbound/untrusted-code.ts`), and `score`, `installed-run` and the fake forge decide where that code runs before any of it does. The first case that holds is taken:
 
-| What is found | Where the code runs |
-|---|---|
-| `--run-untrusted-code-unsandboxed` | on this machine, hardened but not isolated |
-| otherwise, `docker` or `podman` on the PATH, answering, and holding the image | in a container |
-| otherwise | nowhere: `score` and `installed-run` exit 4 with the reason before doing anything, and the fake forge refuses a command that needs a commit tested |
+| Case | What is found | Where the code runs | Reported as |
+|---|---|---|---|
+| 1 | `docker` or `podman` on the PATH, answering, and holding the image | in an inner container: no network, a read-only root, the checkout as the only mount | `inner-container` |
+| 2 | no inner container, and `faff container-check --gate` admits the machine the harness is on | in place, with the hardened adapter, with no flag | `admitted-cage` |
+| 3 | neither | nowhere: `score` and `installed-run` exit 4 before doing anything, and the fake forge refuses a command that needs a commit tested. With `--run-untrusted-code-unsandboxed` the code runs in place as in case 2 | `operator-override` when the flag was passed |
 
-The image is `node:22-bookworm-slim`, or the one named in `FAFF_E2E_SANDBOX_IMAGE`. It is never pulled by the harness. Only the flag gives the word for the host, to `score`, `installed-run` and `workflow-suite`; the workflow suite passes its flag on to the driver it starts. The installed-run driver puts its choice into the session's environment as `FAFF_E2E_UNTRUSTED_CODE`, replacing whatever that variable held, which is how the choice reaches the fake forge: faff starts the forge inside the session, so it has no command line an operator types. No command an operator starts reads that variable as permission.
+The admission check in case 2 is faff's own, the one it uses for unattended runs. It passes when the process is in a container (Kubernetes, `/.dockerenv`, `/run/.containerenv`, or `container=` in the first process's environment) and no engine socket of the host is at `/var/run/docker.sock` or `/run/docker.sock`. A rootless engine inside the cage does not count as a host socket, and when it holds the image it is case 1. The harness asks the faff in its own checkout (`plugin/skills/faff/bin/faff container-check --gate --json`), never the revision under test, so a pull request cannot change the check that decides where its code runs. An answer that cannot be had (the command is missing, prints no JSON, or exits with anything but 0 or 1) counts as not admitted.
 
-| | Container | Host with the flag |
+A refusal in case 3 says what was found (no container runtime, one that does not answer, or a missing image; a machine that is not confirmed to be a container, or an engine socket of the host at a named path) and the two ways forward: give the harness a container runtime, or run it inside a cage that passes `faff container-check --gate`.
+
+The image is `node:22-bookworm-slim`, or the one named in `FAFF_E2E_SANDBOX_IMAGE`. It is never pulled by the harness. The flag matters only in case 3: where a container can be started or the cage is admitted, it changes nothing. Only the flag gives the operator's word, to `score`, `installed-run` and `workflow-suite`; the workflow suite passes its flag on to the driver it starts, and the driver decides. The flag's former name, `--run-untrusted-code-on-host`, is a usage error that names the new one.
+
+Each command says where the code ran and on what basis, in a field `untrusted_code` with `where` (one of the three names above) and `basis` (what was found, with the sign of a container faff went by). `score` prints it in its report. `installed-run` prints it in its account and writes it to `invocation.json`, which is also what the workflow suite keeps for each installed case.
+
+The installed-run driver puts its choice into the session's environment as `FAFF_E2E_UNTRUSTED_CODE` (`container`, or `host` for in place), replacing whatever that variable held, which is how the choice reaches the fake forge: faff starts the forge inside the session, so it has no command line an operator types. No command an operator starts reads that variable as permission. A forge started with the variable unset decides by cases 1 and 2 itself, and has no override.
+
+| | Inner container | In place (cases 2 and 3) |
 |---|---|---|
 | Environment | none of the host's | emptied, then `LANG`, `LC_ALL`, a fixed `PATH`, and `HOME` and `TMPDIR` in a fresh empty folder |
 | Files | a read-only root and the checkout (read-only for the scorer's script) | everything the user can read, except for the scorer's script, which Node's permission model holds to reading the checkout |
@@ -162,7 +170,7 @@ The image is `node:22-bookworm-slim`, or the one named in `FAFF_E2E_SANDBOX_IMAG
 | Processes, memory | limited | the user's limits |
 | Time limit, output limit | the container is removed | the whole process group is killed |
 
-Node's permission model (`--permission`) stops the scorer's script from reading outside the checkout, writing, starting a program or a worker, and opening the inspector. On Node 22 it does not cover the network, and Node's documentation says it is not a defence against malicious code. Treat the host as hardening for code you would run anyway.
+Node's permission model (`--permission`) stops the scorer's script from reading outside the checkout, writing, starting a program or a worker, and opening the inspector. On Node 22 it does not cover the network, and Node's documentation says it is not a defence against malicious code. Treat running in place as hardening for code you would run anyway: in case 2 the cage is the boundary, and in case 3 nothing is.
 
 The scorer does not trust its script's exit code. The script reports its outcome on a line that starts with a token made for that one run, after the last assertion, and only that line is believed (`adapters/outbound/node/probe-script.ts`). A module that ends the process early gives no observation, and the check that needed it is unscorable.
 
@@ -277,7 +285,7 @@ The fakes stand in for the issue tracker and for GitHub during a run. Each call 
 | Fake | Started as | State | Reads from the run |
 |---|---|---|---|
 | tracker | `node e2e/fake-tracker.ts --state <tracker.json>`, an MCP server | `tracker.json`: issues, comments, attachments, spec reviews, and a log of every call | nothing else |
-| forge | `gh ...` with `QUAL_ARM` naming the run folder | `forge.json`: pull requests, the check of every commit tested, and a log of every call | `origin.git`: it tests a commit by running `node --test --test-reporter=tap` on a checkout, where `FAFF_E2E_UNTRUSTED_CODE` allows, and merges by moving the refs |
+| forge | `gh ...` with `QUAL_ARM` naming the run folder | `forge.json`: pull requests, the check of every commit tested, and a log of every call | `origin.git`: it tests a commit by running `node --test --test-reporter=tap` on a checkout, where the decision under "Code the harness did not write" puts it, and merges by moving the refs |
 
 The fake forge accepts nothing the real `gh` rejects. An option `gh` does not have is refused in `gh`'s own words (`gh api -I` gives `unknown shorthand flag: 'I' in -I`), an unknown `--json` field likewise, and an option or field `gh` has that the fake does not model is refused with "the faff test forge does not support ...". Nothing is accepted and then ignored.
 

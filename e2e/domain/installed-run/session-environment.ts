@@ -4,7 +4,7 @@
 import { Maybe } from "../../kernel/maybe.ts";
 
 /**
- * What the fake forge needs to run a commit's tests where the operator chose: the choice itself,
+ * What the fake forge needs to run a commit's tests where the driver decided: the choice itself,
  * the image a container is made from, and where a container runtime's client finds its daemon.
  */
 const UNTRUSTED_CODE_SETTINGS = ["FAFF_E2E_UNTRUSTED_CODE", "FAFF_E2E_SANDBOX_IMAGE", "DOCKER_HOST", "CONTAINER_HOST", "XDG_RUNTIME_DIR"] as const;

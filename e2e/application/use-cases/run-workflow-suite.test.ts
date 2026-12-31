@@ -177,7 +177,7 @@ test("an installed scenario is handed to the installed-run port with its folders
   assert.equal(disk.text("/runs/one/cases/wave/0/1/candidate/command.log"), "driver output\n");
 });
 
-test("the word for the host reaches the installed-run port from the request alone, whatever the environment holds", async () => {
+test("the operator's word to run code unsandboxed reaches the installed-run port from the request alone, whatever the environment holds", async () => {
   const withVariable = setUp({ options: { profile: "live" } });
   await withVariable.suite.execute({ ...withVariable.request, environment: new Map([...withVariable.request.environment, ["FAFF_E2E_UNTRUSTED_CODE", "host"]]) });
   assert.deepEqual(withVariable.installedRuns.started.map((started) => [started.runUntrustedCodeUnsandboxed, started.environment["FAFF_E2E_UNTRUSTED_CODE"]]), [[false, "host"]]);

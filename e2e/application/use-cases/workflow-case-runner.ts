@@ -27,7 +27,7 @@ export interface WorkflowCaseRunnerPorts {
 /** What every case of a run is given from the machine the suite runs on. */
 export interface CaseHost {
   readonly environment: ReadonlyMap<string, string>;
-  /** The operator's word for the host, which only an installed run's driver is given. */
+  /** The operator's word to run code unsandboxed, which only an installed run's driver is given. */
   readonly runUntrustedCodeUnsandboxed: boolean;
 }
 

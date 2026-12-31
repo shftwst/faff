@@ -20,7 +20,7 @@ export interface InstalledRunRequest {
   readonly artefactsFolder: string;
   readonly environment: Readonly<Record<string, string>>;
   readonly timeoutMs: number;
-  /** The operator's word, given to the suite, that the run may run code it did not write on this machine. */
+  /** The operator's word, given to the suite, that the run may run code it did not write with no sandbox around it. */
   readonly runUntrustedCodeUnsandboxed: boolean;
 }
 

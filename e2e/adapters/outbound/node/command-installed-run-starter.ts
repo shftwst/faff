@@ -24,14 +24,14 @@ export interface InstalledRunCommand {
   readonly workingFolder: string;
   /** Programs that must be on the PATH for the run to be worth starting. */
   readonly needs: readonly string[];
-  /** The argument that gives this driver the operator's word for the host. Nothing for a driver that has no such argument. */
+  /** The argument that gives this driver the operator's word to run code unsandboxed. Nothing for a driver that has no such argument. */
   readonly overrideFlag: Maybe<string>;
 }
 
 /**
  * The driver in the harness snapshot: `node e2e/run.ts installed-run`. It refuses an output folder
  * that is already there, so nothing may make the artefacts folder before it. `jq` is what its fake
- * forge answers `gh --jq` with. It takes the word for the host as a flag and from nowhere else.
+ * forge answers `gh --jq` with. It takes the operator's word to run code unsandboxed as a flag and from nowhere else.
  */
 export const INSTALLED_RUN_DRIVER: InstalledRunCommand = {
   program: "node",

@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
@@ -110,7 +110,7 @@ test("record-results writes each note to stderr and into the lens transcript's p
 // --- the reading notes reach the round result through the dispatch ---
 
 
-function dispatchRound(t, answers) {
+function dispatchRound(t, answers, reply = "") {
   const root = mkdtempSync(join(tmpdir(), "faff-spec-review-dispatch-reading-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const dir = join(root, ".faff", "spec-review", "FAFF-9001");
@@ -124,6 +124,7 @@ function dispatchRound(t, answers) {
   writeFileSync(chain, JSON.stringify([{ provider: "openai", model: "gpt-4", host: "https://example.invalid/v1" }]));
   writeFileSync(join(root, "prepare.mjs"), `console.log(JSON.stringify({ round: 1, requests_path: ${JSON.stringify(requests)}, backends_path: ${JSON.stringify(chain)}, strategy: "parallel" }));\n`);
   writeFileSync(join(root, "fan-out.mjs"), `import { readFileSync } from "node:fs";\nconst at = process.argv.indexOf("--requests");\nprocess.stdout.write(readFileSync(process.argv[at + 1], "utf8"));\n`);
+  writeFileSync(join(root, "review-call.mjs"), `process.stdout.write(${JSON.stringify(reply + "\n")});\n`);
   const lib = (name) => pathToFileURL(join(ROOT, "plugin", "skills", "faff", "bin", "lib", name)).href;
   const skill = (name) => pathToFileURL(join(ROOT, "plugin", "skills", "faffter-dark-spec-review", name)).href;
   writeFileSync(join(root, "driver.mjs"), `
@@ -134,9 +135,9 @@ const fold = await import(${JSON.stringify(skill("aggregate.mjs"))});
 const { runKillable } = await import(${JSON.stringify(lib("killable-spawn.mjs"))});
 const results = require(${JSON.stringify(lib("spec-review-results.js").replace("file://", ""))});
 const { cmdDispatch } = require(${JSON.stringify(lib("spec-review-dispatch.js").replace("file://", ""))});
-const record = (argv, enabledLenses, retainVotes, consume) => results.cmdRecordResults(argv, { ...parser, ...fold }, retainVotes, enabledLenses, consume);
+const record = (argv, enabledLenses, retainVotes, consume, reasks) => results.cmdRecordResults(argv, { ...parser, ...fold }, retainVotes, enabledLenses, consume, reasks);
 process.exitCode = await cmdDispatch(["--dir", ${JSON.stringify(dir)}, "--spec", ${JSON.stringify(join(root, "spec.md"))}, "--root", ${JSON.stringify(root)},
-  "--record-round", "autonomous", "--issue", "FAFF-9001", "--turn-budget-secs", "60"], ${JSON.stringify(join(root, "prepare.mjs"))}, ${JSON.stringify(join(root, "fan-out.mjs"))}, runKillable, record);
+  "--record-round", "autonomous", "--issue", "FAFF-9001", "--turn-budget-secs", "60"], ${JSON.stringify(join(root, "prepare.mjs"))}, ${JSON.stringify(join(root, "fan-out.mjs"))}, runKillable, record, parser);
 `);
   const env = { ...process.env, FAFF_RUN_DIR: "", FAFF_APPETITE: "" };
   const run = spawnSync(process.execPath, [join(root, "driver.mjs")], { cwd: root, encoding: "utf8", env });
@@ -156,13 +157,14 @@ test("dispatch: the reading notes of every lens reach the round result's warning
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "decision-1.json"), "utf8")).warnings, decision.warnings);
 });
 
-test("dispatch: an unreadable remediation takes its documented default with the reason no re-ask yet, and the round revises", (t) => {
+test("dispatch: an unreadable remediation is re-asked first and takes its documented default when the reply is unreadable, and the round revises", (t) => {
   const bad = answer(finding("### major: the slice has no owner", "- claim: nobody owns the slice", "- remediation: none"));
   const { run, decision, dir } = dispatchRound(t, { methodology: bad });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(decision.action, "fix-and-rerun");
   assert.ok(decision.warnings.includes('unread: methodology "the slice has no owner" remediation "none" (unknown-word)'));
-  assert.ok(decision.warnings.includes('default: methodology "the slice has no owner" remediation "none" unreadable after re-ask (no re-ask yet); documented default revise-spec applied'));
+  assert.ok(decision.warnings.includes('default: methodology "the slice has no owner" remediation "none" unreadable after re-ask (reply unreadable); documented default revise-spec applied'));
+  assert.ok(existsSync(join(dir, "round-1-methodology.reask-1.md")));
   const record = JSON.parse(readFileSync(join(dir, "round-1.json"), "utf8"));
   assert.deepEqual(record.objections, [{
     lens: "methodology", severity: "major", claim: "nobody owns the slice", remediation: "revise-spec",
@@ -183,6 +185,7 @@ test("standalone record-results applies the default with no re-ask and says so o
   assert.equal(record.status, 0, record.stderr);
   const note = 'default: methodology "the slice has no owner" remediation "none" unreadable after re-ask (no re-ask in standalone record-results); documented default revise-spec applied';
   assert.deepEqual(record.stderr.split("\n").filter(Boolean), ['unread: methodology "the slice has no owner" remediation "none" (unknown-word)', note]);
+  assert.deepEqual(readdirSync(dir).filter((name) => name.includes(".reask-")), [], "standalone record-results sends no re-ask and keeps no re-ask file");
   assert.match(readFileSync(join(dir, "round-1-methodology.md"), "utf8"), new RegExp("## Parser diagnostics\\nunread: .*\\n" + note.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\n$"));
   const verdict = JSON.parse(record.stdout.match(/```faff-contract:spec-review-verdict\n([^\n]+)\n```/)[1]);
   assert.deepEqual(verdict.objections, [{
@@ -201,7 +204,7 @@ test("dispatch: a remediation with a reason in brackets reads as the keyword and
   assert.ok(decision.warnings.some((w) => w.startsWith("read: methodology")));
 });
 
-// --- documented defaults (this pull request: no re-ask, so every unread value takes its default) ---
+// --- documented defaults (no re-ask: a standalone record, the parser alone) ---
 
 test("an unreadable remediation on a methodology finding takes revise-spec, keeps the text and names the default", () => {
   for (const text of ["none", "revise-spec or reslice", "", "n/a", "either revise-spec or reslice", "revise-specification"]) {
@@ -211,7 +214,7 @@ test("an unreadable remediation on a methodology finding takes revise-spec, keep
     assert.deepEqual(objection.defaulted, ["remediation"], text);
     assert.equal(objection.as_written.remediation, text === "" ? "- remediation:" : text, text);
     assert.deepEqual(parsed.entry.readings.map((n) => n.kind), ["unread", "default"], text);
-    assert.match(noteLines(parsed.entry)[1], /^default: methodology "t" remediation ".*" unreadable after re-ask \(no re-ask yet\); documented default revise-spec applied$/);
+    assert.match(noteLines(parsed.entry)[1], /^default: methodology "t" remediation ".*" unreadable after re-ask \(no re-ask in standalone record-results\); documented default revise-spec applied$/);
   }
 });
 
@@ -257,7 +260,7 @@ test("a finding-shaped heading with an unreadable severity takes critical, never
 test("a gating section with no readable claim takes its heading title as the claim; the title is not checked", () => {
   const parsed = methodology([finding("### major: the cache has no owner", "- evidence: section 3")]);
   assert.deepEqual(parsed.entry.objections, [{ severity: "major", claim: "the cache has no owner", evidence: "section 3", defaulted: ["claim"] }]);
-  assert.match(noteLines(parsed.entry)[1], /^default: methodology "the cache has no owner" claim "" unreadable after re-ask \(no re-ask yet\); documented default "the cache has no owner" applied$/);
+  assert.match(noteLines(parsed.entry)[1], /^default: methodology "the cache has no owner" claim "" unreadable after re-ask \(no re-ask in standalone record-results\); documented default "the cache has no owner" applied$/);
 });
 
 test("a claim read through a dash or equals separator keeps its line in as_written.claim", () => {
@@ -302,7 +305,7 @@ test("resolutions: a readable re-ask reply is used, any other reply takes the de
   assert.match(formatReadingNote(observation.readings[1]), /\(reply unreadable\); documented default critical applied$/);
   const failed = classifyRefutation(body, "methodology", false, [{ section: 0, field: "severity", via: "default", why: "no turn budget left" }]);
   assert.match(formatReadingNote(failed.readings[1]), /\(no turn budget left\); documented default critical applied$/);
-  const standalone = classifyRefutation(body, "methodology", false, [], "no re-ask in standalone record-results");
+  const standalone = classifyRefutation(body, "methodology", false, []);
   assert.match(formatReadingNote(standalone.readings[1]), /\(no re-ask in standalone record-results\); documented default critical applied$/);
 });
 

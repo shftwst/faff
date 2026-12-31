@@ -51,15 +51,11 @@ function readBatch(file, lenses) {
 function unavailable(lens, kind = "config-fault") {
     return { lens, outcome: "unavailable", kind, objections: [] };
 }
-function writeTranscript(dir, round, lens, diagnostic, notes) {
-    const base = (0, node_path_1.join)(dir, `round-${round}-${lens.lens}`);
-    const diagnostics = [...(diagnostic ? [diagnostic] : []), ...notes];
-    const full = lens.stdout + (lens.exit !== 0 ? `\n\n## Transport outcome\nexit: ${lens.exit}\n` : "") + (lens.stderr ? "\n\n## Transport stderr\n" + lens.stderr : "") +
-        (diagnostics.length > 0 ? "\n\n## Parser diagnostics\n" + diagnostics.join("\n") + "\n" : "");
+function writeUnique(base, text, label) {
     for (let attempt = 0; attempt <= 1000; attempt++) {
         const path = (attempt === 0 ? base : `${base}.retry-${attempt}`) + ".md";
         try {
-            (0, node_fs_1.writeFileSync)(path, full, { flag: "wx", mode: 0o600 });
+            (0, node_fs_1.writeFileSync)(path, text, { flag: "wx", mode: 0o600 });
             return;
         }
         catch (error) {
@@ -67,7 +63,17 @@ function writeTranscript(dir, round, lens, diagnostic, notes) {
                 throw error;
         }
     }
-    throw new Error("too many transcript retries for " + lens.lens);
+    throw new Error("too many transcript retries for " + label);
+}
+function writeTranscript(dir, round, lens, diagnostic, notes) {
+    const diagnostics = [...(diagnostic ? [diagnostic] : []), ...notes];
+    const full = lens.stdout + (lens.exit !== 0 ? `\n\n## Transport outcome\nexit: ${lens.exit}\n` : "") + (lens.stderr ? "\n\n## Transport stderr\n" + lens.stderr : "") +
+        (diagnostics.length > 0 ? "\n\n## Parser diagnostics\n" + diagnostics.join("\n") + "\n" : "");
+    writeUnique((0, node_path_1.join)(dir, `round-${round}-${lens.lens}`), full, lens.lens);
+}
+function writeReAsk(dir, round, attempt) {
+    const text = `## Re-ask request\n\n${attempt.request}\n\n## Re-ask reply\n\n${attempt.reply}\n\n## Re-ask outcome\n\n${attempt.status}\n`;
+    writeUnique((0, node_path_1.join)(dir, `round-${round}-${attempt.lens}.reask-${attempt.k}`), text, `${attempt.lens} re-ask ${attempt.k}`);
 }
 function captureServed(dir, round, rows, file, tools) {
     const chain = JSON.parse((0, node_fs_1.readFileSync)(file, "utf8"));
@@ -91,7 +97,7 @@ function captureServed(dir, round, rows, file, tools) {
 function validLensSet(lenses) {
     return lenses.length > 0 && new Set(lenses).size === lenses.length && lenses.every(lens => SPEC_REVIEW_LENSES.includes(lens));
 }
-function cmdRecordResults(argv, tools, retainVotes, enabledLenses, consume) {
+function cmdRecordResults(argv, tools, retainVotes, enabledLenses, consume, reasks) {
     const { values, errors } = parseArgs(argv, argumentSpec);
     if (errors.length)
         return usageError(errors, usage);
@@ -118,10 +124,9 @@ function cmdRecordResults(argv, tools, retainVotes, enabledLenses, consume) {
     }
     try {
         const results = resultsFile ? readBatch(resultsFile, lenses) : [];
-        const noReAsk = enabledLenses === undefined ? "no re-ask in standalone record-results" : "no re-ask yet";
         const noReadings = [];
         const refutations = results.map(row => row.exit === 0
-            ? tools.classifyRefutation(row.stdout, row.lens, row.truncated, [], noReAsk)
+            ? tools.classifyRefutation(row.stdout, row.lens, row.truncated, (reasks?.resolutions ?? []).filter(item => item.lens === row.lens))
             : { entry: unavailable(row.lens, [5, 8, 12].includes(row.exit) ? "infra-configured" : "config-fault"), readings: noReadings });
         const laneNotes = refutations.map(item => item.readings.map(note => tools.formatReadingNote(note)));
         const noResultsKind = noResultsCause === "fan-out-failed" || noResultsCause === "fan-out-empty"
@@ -135,6 +140,8 @@ function cmdRecordResults(argv, tools, retainVotes, enabledLenses, consume) {
             const parsed = refutations[index];
             writeTranscript(dir, round, row, parsed && "diagnostic" in parsed ? parsed.diagnostic : undefined, laneNotes[index] ?? []);
         }
+        for (const attempt of reasks?.attempts ?? [])
+            writeReAsk(dir, round, attempt);
         withFileLock((0, node_path_1.join)(dir, "spec-review-capture.lock"), () => {
             if (served.length === 0) {
                 captureNoLensServed(dir, round);

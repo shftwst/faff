@@ -276,11 +276,11 @@ function cmdSpecReview(args) {
     const refutations = import(pathToFileURL(path.join(skillDir, "parse-refutation.mjs")).href);
     const aggregate = import(pathToFileURL(path.join(skillDir, "aggregate.mjs")).href);
     return Promise.all([refutations, aggregate]).then(async ([parser, fold]) => {
-      const record = (argv, enabledLenses, retainVotes, consume) => require("./spec-review-results").cmdRecordResults(argv, { ...parser, ...fold }, retainVotes, enabledLenses, consume);
+      const record = (argv, enabledLenses, retainVotes, consume, reasks) => require("./spec-review-results").cmdRecordResults(argv, { ...parser, ...fold }, retainVotes, enabledLenses, consume, reasks);
       if (args[0] === "record-results") return record(args.slice(1));
       const { runKillable } = await import(pathToFileURL(path.join(__dirname, "killable-spawn.mjs")).href);
       const fanOut = path.resolve(skillDir, "../faffter-dark-adversarial-review/fan-out.mjs");
-      return require("./spec-review-dispatch").cmdDispatch(args.slice(1), path.join(__dirname, "../faff"), fanOut, runKillable, record);
+      return require("./spec-review-dispatch").cmdDispatch(args.slice(1), path.join(__dirname, "../faff"), fanOut, runKillable, record, parser);
     });
   }
   if (args[0] === "round") return require("./spec-review-round").cmdSpecReviewRound(args.slice(1));

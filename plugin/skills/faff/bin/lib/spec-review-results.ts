@@ -30,8 +30,33 @@ type ReadingNote = {
   reply?: string;
   why?: string;
 };
+export type ReAskField = "severity" | "remediation" | "claim";
+export type UnreadValue = {
+  lens: string;
+  section: number;
+  title: string;
+  field: ReAskField;
+  as_written: string;
+  heading: string;
+  excerpt: string;
+};
+// The outcome of one unread value: a value read from the re-ask reply (`via: "re-ask"`), or the
+// documented default with the reason it applies (`via: "default"`, `why`).
+export type Resolution = {
+  lens: string;
+  section: number;
+  field: ReAskField;
+  via: "re-ask" | "default";
+  value?: string;
+  reply?: string;
+  why?: string;
+};
+// One re-ask that was sent: what was asked, what came back and how it ended.
+export type ReAskAttempt = { lens: string; k: number; request: string; reply: string; status: string };
+export type ReAsks = { resolutions: Resolution[]; attempts: ReAskAttempt[] };
+
 type Tools = {
-  classifyRefutation: (stdout: string, lens: string, truncated: boolean, resolutions?: unknown[], defaultWhy?: string) => { entry: unknown; readings: ReadingNote[]; diagnostic?: string };
+  classifyRefutation: (stdout: string, lens: string, truncated: boolean, resolutions?: Resolution[]) => { entry: unknown; readings: ReadingNote[]; diagnostic?: string };
   formatReadingNote: (note: ReadingNote) => string;
   servingAttribution: (stdout: string) => { model: string; index: number } | null;
   aggregate: (entries: unknown[], enabled: number) => unknown;
@@ -73,21 +98,29 @@ function unavailable(lens: string, kind = "config-fault") {
   return { lens, outcome: "unavailable", kind, objections: [] };
 }
 
-function writeTranscript(dir: string, round: number, lens: LensResult, diagnostic: string | undefined, notes: string[]): void {
-  const base = join(dir, `round-${round}-${lens.lens}`);
-  const diagnostics = [...(diagnostic ? [diagnostic] : []), ...notes];
-  const full = lens.stdout + (lens.exit !== 0 ? `\n\n## Transport outcome\nexit: ${lens.exit}\n` : "") + (lens.stderr ? "\n\n## Transport stderr\n" + lens.stderr : "") +
-    (diagnostics.length > 0 ? "\n\n## Parser diagnostics\n" + diagnostics.join("\n") + "\n" : "");
+function writeUnique(base: string, text: string, label: string): void {
   for (let attempt = 0; attempt <= 1000; attempt++) {
     const path = (attempt === 0 ? base : `${base}.retry-${attempt}`) + ".md";
     try {
-      writeFileSync(path, full, { flag: "wx", mode: 0o600 });
+      writeFileSync(path, text, { flag: "wx", mode: 0o600 });
       return;
     } catch (error) {
       if (!record(error) || error.code !== "EEXIST") throw error;
     }
   }
-  throw new Error("too many transcript retries for " + lens.lens);
+  throw new Error("too many transcript retries for " + label);
+}
+
+function writeTranscript(dir: string, round: number, lens: LensResult, diagnostic: string | undefined, notes: string[]): void {
+  const diagnostics = [...(diagnostic ? [diagnostic] : []), ...notes];
+  const full = lens.stdout + (lens.exit !== 0 ? `\n\n## Transport outcome\nexit: ${lens.exit}\n` : "") + (lens.stderr ? "\n\n## Transport stderr\n" + lens.stderr : "") +
+    (diagnostics.length > 0 ? "\n\n## Parser diagnostics\n" + diagnostics.join("\n") + "\n" : "");
+  writeUnique(join(dir, `round-${round}-${lens.lens}`), full, lens.lens);
+}
+
+function writeReAsk(dir: string, round: number, attempt: ReAskAttempt): void {
+  const text = `## Re-ask request\n\n${attempt.request}\n\n## Re-ask reply\n\n${attempt.reply}\n\n## Re-ask outcome\n\n${attempt.status}\n`;
+  writeUnique(join(dir, `round-${round}-${attempt.lens}.reask-${attempt.k}`), text, `${attempt.lens} re-ask ${attempt.k}`);
 }
 
 function captureServed(dir: string, round: number, rows: LensResult[], file: string, tools: Tools): void {
@@ -114,7 +147,7 @@ export function validLensSet(lenses: string[]): boolean {
 
 export type ReviewOutput = (text: string, served: number, notes: string[]) => void;
 
-export function cmdRecordResults(argv: string[], tools: Tools, retainVotes?: (entries: unknown[]) => void, enabledLenses?: string[], consume?: ReviewOutput): number {
+export function cmdRecordResults(argv: string[], tools: Tools, retainVotes?: (entries: unknown[]) => void, enabledLenses?: string[], consume?: ReviewOutput, reasks?: ReAsks): number {
   const { values, errors } = parseArgs(argv, argumentSpec);
   if (errors.length) return usageError(errors, usage);
   const dir: string | undefined = values["--dir"];
@@ -142,10 +175,9 @@ export function cmdRecordResults(argv: string[], tools: Tools, retainVotes?: (en
 
   try {
     const results = resultsFile ? readBatch(resultsFile, lenses) : [];
-    const noReAsk = enabledLenses === undefined ? "no re-ask in standalone record-results" : "no re-ask yet";
     const noReadings: ReadingNote[] = [];
     const refutations = results.map(row => row.exit === 0
-      ? tools.classifyRefutation(row.stdout, row.lens, row.truncated, [], noReAsk)
+      ? tools.classifyRefutation(row.stdout, row.lens, row.truncated, (reasks?.resolutions ?? []).filter(item => item.lens === row.lens))
       : { entry: unavailable(row.lens, [5, 8, 12].includes(row.exit) ? "infra-configured" : "config-fault"), readings: noReadings });
     const laneNotes = refutations.map(item => item.readings.map(note => tools.formatReadingNote(note)));
     const noResultsKind = noResultsCause === "fan-out-failed" || noResultsCause === "fan-out-empty"
@@ -160,6 +192,7 @@ export function cmdRecordResults(argv: string[], tools: Tools, retainVotes?: (en
       const parsed = refutations[index];
       writeTranscript(dir, round, row, parsed && "diagnostic" in parsed ? parsed.diagnostic : undefined, laneNotes[index] ?? []);
     }
+    for (const attempt of reasks?.attempts ?? []) writeReAsk(dir, round, attempt);
     withFileLock(join(dir, "spec-review-capture.lock"), () => {
       if (served.length === 0) {
         captureNoLensServed(dir, round);

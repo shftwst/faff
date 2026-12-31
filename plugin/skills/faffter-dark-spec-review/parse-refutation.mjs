@@ -51,7 +51,8 @@ const ANY_HEADING_RE = /^#{2,}\s(?!#)/;
 // remediation that sends the spec back for a revision, and (for the claim) the heading title.
 const DEFAULT_SEVERITY = "critical";
 const DEFAULT_REMEDIATION = "revise-spec";
-const DEFAULT_WHY = "no re-ask yet";
+const DEFAULT_WHY = "no re-ask in standalone record-results";
+const REASK_LINES = 20;
 
 // PURE: split content on `### ` heading lines into an ordered list of sections. Each section spans
 // from its heading to (exclusive) the next `### ` heading or EOF.
@@ -172,20 +173,21 @@ export function formatReadingNote(note) {
 // PURE: parseRefutation(content, lens, options) -> { ok: true, entry: RefutationEntry }
 //                                                 | { ok: false, fault: ParseFault }
 //
-// options: { truncated, resolutions, defaultWhy }. `resolutions` are the answers to a re-ask of one
-// unread value ({ lens, section, field, value, via: "re-ask" | "default", reply?, why? }, `section` the
-// position among the `### ` sections). An unread value with no resolution takes its documented default,
-// with `defaultWhy` as the reason.
+// options: { truncated, resolutions }. `resolutions` are the answers to a re-ask of one unread value
+// ({ lens, section, field, value, via: "re-ask" | "default", reply?, why? }, `section` the position among
+// the `### ` sections, `why` the reason a `default` resolution gives). An unread value with no resolution
+// takes its documented default, with the standalone reason.
 //
 // RefutationEntry: { lens, outcome: "refuted"|"clear", objections: [Objection], model?: string, readings: [ReadingNote] }
 // Objection:       { severity, claim, evidence, predicted_consequence, spec_anchor?, remediation?, as_written?, defaulted? }  (gating)
 //                   { severity, claim?, evidence?, predicted_consequence?, spec_anchor? }  (observation)
 // ReadingNote:      { kind: "read"|"unread"|"re-ask"|"default", lens, title, field, as_written, value?, reason?, reply?, why? }
+// UnreadValue:      { lens, section, title, field, as_written, heading, excerpt }  (a re-askable unread value)
 // ParseFault:       { lens, severity, title, missing_field: "claim"|null, reason?, readings, as_written?, reading? }
 //                   FAFF-1559: the only faults are a body with no finding section at all and, on a truncated
 //                   answer, a gating section with no claim (the FAFF-990 hold).
 export function parseRefutation(content, lens, options = {}) {
-  const { truncated = false, resolutions = [], defaultWhy = DEFAULT_WHY } = options;
+  const { truncated = false, resolutions = [] } = options;
   const text = String(content == null ? "" : content);
   const sections = splitSections(text).map((s) => ({ ...s, ...parseBullets(s.body) }));
   const model = headerModel(text);
@@ -199,6 +201,7 @@ export function parseRefutation(content, lens, options = {}) {
     return {
       ok: false,
       fault: { lens, severity: "unknown", title: "(none)", missing_field: null, reason: "no recognised finding section (### <severity>: ...)", readings: [] },
+      unread: [],
     };
   }
 
@@ -207,10 +210,11 @@ export function parseRefutation(content, lens, options = {}) {
     const entry = { lens, outcome: "clear", objections: [] };
     if (model) entry.model = model;
     entry.readings = [];
-    return { ok: true, entry };
+    return { ok: true, entry, unread: [] };
   }
 
   const readings = [];
+  const unread = [];
   const objections = [];
   for (const s of findings) {
     // The `### observation: no findings` sentinel is the clean marker and is NEVER pushed as an
@@ -219,8 +223,13 @@ export function parseRefutation(content, lens, options = {}) {
     if (s.heading === CANONICAL_NO_FINDINGS) continue;
     const note = (extra) => readings.push({ lens, title: s.title, ...extra });
     const settle = (field, written, accept, fallback) => {
+      const claimText = typeof s.fields.claim === "string" ? s.fields.claim.trim() : "";
+      unread.push({
+        lens, section: s.index, title: s.title, field, as_written: written, heading: s.heading,
+        excerpt: claimText !== "" ? claimText : s.body.split("\n").slice(0, REASK_LINES).join("\n").trim(),
+      });
       const resolution = resolutions.find((r) => r && r.section === s.index && r.field === field && (r.lens === undefined || r.lens === lens));
-      let why = defaultWhy;
+      let why = DEFAULT_WHY;
       if (resolution && resolution.via === "re-ask") {
         const accepted = accept(resolution.value);
         if (accepted !== null) {
@@ -266,7 +275,7 @@ export function parseRefutation(content, lens, options = {}) {
       if (truncated) {
         const fault = { lens, severity, title: s.title, missing_field: "claim", readings };
         if (claimLine) Object.assign(fault, { as_written: written, reading: "empty" });
-        return { ok: false, fault };
+        return { ok: false, fault, unread: [] };
       }
       if (claimLine) asWritten.claim = written;
       note({ kind: "unread", field: "claim", as_written: written, reason: "empty" });
@@ -318,7 +327,17 @@ export function parseRefutation(content, lens, options = {}) {
   const entry = { lens, outcome, objections };
   if (model) entry.model = model;
   entry.readings = readings;
-  return { ok: true, entry };
+  return { ok: true, entry, unread };
+}
+
+// PURE: the values of one served answer that the reader could not read and that a re-ask can settle, in
+// section order: the severity of a finding-shaped section, the claim of a gating section with none, and
+// the remediation of a gating methodology finding. Each carries the heading and the claim (or the first
+// lines of the section) that the re-ask sends back to the reviewer. `truncated` is the transport's flag:
+// a clipped answer that holds a claim-less gating section is the FAFF-990 hold and has no unread values.
+export function unreadValues(content, lens, truncated = false) {
+  const result = parseRefutation(content, lens, { truncated: !!truncated });
+  return result.ok ? result.unread : [];
 }
 
 // ---- CLI ------------------------------------------------------------------------------------
@@ -354,11 +373,11 @@ function faultMessage(f, truncated) {
   return `parse-refutation: parse fault — ${parts.join(" ")}`;
 }
 
-// classifyRefutation(content, lens, truncated, resolutions, defaultWhy) -> { entry, readings, diagnostic?, exit }.
+// classifyRefutation(content, lens, truncated, resolutions) -> { entry, readings, diagnostic?, exit }.
 // `readings` are the reading notes (entry's on success, the fault's on a fault); the entry itself
 // stays the shape `aggregate.mjs` and the retry votes already carry.
-export function classifyRefutation(content, lens, truncated, resolutions, defaultWhy) {
-  const result = parseRefutation(content, lens, { truncated: !!truncated, resolutions: resolutions ?? [], defaultWhy: defaultWhy ?? DEFAULT_WHY });
+export function classifyRefutation(content, lens, truncated, resolutions) {
+  const result = parseRefutation(content, lens, { truncated: !!truncated, resolutions: resolutions ?? [] });
   if (result.ok) {
     const { readings, ...entry } = result.entry;
     return { entry, readings, exit: 0 };

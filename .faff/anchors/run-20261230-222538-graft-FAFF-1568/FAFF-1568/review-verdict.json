@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 2,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/phase2-attribution.ts::concurrent first creation of the phase2-attribution folder loses a completed record",
+      "title": "Concurrent first creation of the phase2-attribution folder loses a completed record",
+      "location": "plugin/skills/faff/bin/lib/phase2-attribution.ts:55",
+      "action": "Create the folder first, tolerate EEXIST, then apply the existing lstat real-directory check so a racing writer still records its review.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Concurrent first creation of the phase2-attribution folder loses a completed record",
+          "location": "plugin/skills/faff/bin/lib/phase2-attribution.ts:55",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/phase2-attribution.ts::stray temp file left by a killed writeattribution",
+      "title": "Stray temp file left by a killed writeAttribution",
+      "location": "plugin/skills/faff/bin/lib/phase2-attribution.ts:63",
+      "action": "Leave the temp-and-rename write as the spec chose it; a sweep of older temp files could remove a concurrent writer's live file.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "True only when the process is killed between the exclusive create and the rename. The spec chooses temp file and rename, readers look a record up by its hash name and are told not to list the folder, and the orphan is a 0600 file in the gitignored run folder. Sweeping temp files would risk deleting the live temp file of the concurrent writer that round 1's fix protects.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Stray temp file left by a killed writeAttribution",
+          "location": "plugin/skills/faff/bin/lib/phase2-attribution.ts:63",
+          "severity": "minor",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faffter-dark-adversarial-review/review-call.mjs::symlink followed by writewinnerreport",
+      "title": "Symlink followed by writeWinnerReport",
+      "location": "plugin/skills/faffter-dark-adversarial-review/review-call.mjs:897",
+      "action": "No change: the exclusive-create flag already refuses a symlink.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "writeFileSync with flag wx opens with O_CREAT and O_EXCL, which fails with EEXIST when the path is a symlink. Checked on this host: a wx write to a dangling symlink was refused with EEXIST and created nothing.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Symlink followed by writeWinnerReport",
+          "location": "plugin/skills/faffter-dark-adversarial-review/review-call.mjs:897",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faffter-dark-adversarial-review/code-review.mjs::undefined error code in the resolverundir message",
+      "title": "Undefined error code in the resolveRunDir message",
+      "location": "plugin/skills/faffter-dark-adversarial-review/code-review.mjs:101",
+      "action": "No change: the errors realpathSync and statSync throw carry a code.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Checked on this host: realpathSync on a path with a NUL byte throws with code ERR_INVALID_ARG_VALUE, and file system failures carry codes such as ENOENT, so the message does not print undefined.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Undefined error code in the resolveRunDir message",
+          "location": "plugin/skills/faffter-dark-adversarial-review/code-review.mjs:101",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/phase2-attribution.ts::mode of an existing phase2-attribution folder kept by writeattribution",
+      "title": "Mode of an existing phase2-attribution folder kept by writeAttribution",
+      "location": "plugin/skills/faff/bin/lib/phase2-attribution.ts:55",
+      "action": "No change: the spec sets mode 0700 only when the folder is created.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The spec's writeAttribution comment says the folder is created with mode 0700 if absent, and states that the only actor able to create it beforehand is the session, which may already write the records. The code does what the spec says; the record files are 0600 in every case.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Mode of an existing phase2-attribution folder kept by writeAttribution",
+          "location": "plugin/skills/faff/bin/lib/phase2-attribution.ts:55",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,198 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "revise",
+  "final_verdict": "approve",
+  "rounds_total": 5,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The design couples a purely informational audit artifact (the attribution record) to the review gate: any failure to write it converts a successfully completed second opinion into exit 2 / needs-human, overriding the actual review outcome.",
+      "evidence": "\"Write failure. **Chosen:** exit 2 with a stderr reason… a completed review with no record is the exact gap this ticket closes\" (design decisions in the flow); the flow's step 9c sets `exit = 2` after the backend already answered, and `codeReviewHandoff` maps 2 to `needs-human` (code-review.mjs).",
+      "predicted_consequence": "A read-only run directory, full disk, or an unwritable `phase2-attribution/` path turns a healthy, findings-producing review into a needs-human park; graft stops a build that was actually reviewed, on every such write fault, with no retry path — and the checkpoint-path variant additionally discards a completed attempt directory whose findings are good.",
+      "spec_anchor": "design-decisions-in-the-flow",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Moved to the operator, who answered on 30 December 2026: warn on stderr and keep exit 0 on a record failure. The spec now says so in the flow, scenarios and done items; the round 5 review approved.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The design couples a purely informational audit artifact (the attribution record) to the review gate: any failure to write it converts a successfully completed second opinion into exit 2 / needs-human, overriding the actual review outcome.",
+          "spec_anchor": "design-decisions-in-the-flow"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec widens `FAFF_RUN_DIR` from a read-only ambient input (mandatory-review check, code-review.mjs line 181) into a write destination, and its stated fallback means a stale-but-existing `FAFF_RUN_DIR` — exported by an earlier faff invocation still alive in the shell — silently writes the record into the wrong run directory with no error and no signal to the caller.",
+      "evidence": "\"Run directory source. **Chosen:** `--run-dir`, else `FAFF_RUN_DIR`… a run directory that does not exist is a record failure (exit 2) rather than silent no-record, because a named but missing run directory is a fault.\" The spec handles only the *missing*-directory case (its accepted-risk self-review row covers \"stale or wrong `FAFF_RUN_DIR`\" solely as \"naming a missing directory\"); the wrong-but-existing case is unaddressed.",
+      "predicted_consequence": "An interactive session that inherits a stale `FAFF_RUN_DIR` (e.g. a developer shell where an earlier run minted it) records reviewer attribution under a different run's `phase2-attribution/`; the FAFF-1561 reader in *that* run finds records for diffs it never reviewed, and nobody is told. A run-dir sanity check (e.g. require it to contain `run-ledger.json`, as the L4 path already needs) or restricting the fallback to the checkpoint path would close it in a line of spec.",
+      "spec_anchor": "run-directory-source",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The record is written only for an explicit --run-dir; FAFF_RUN_DIR never chooses its location. Confirmed by the round 5 approval.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The spec widens `FAFF_RUN_DIR` from a read-only ambient input (mandatory-review check, code-review.mjs line 181) into a write destination, and its stated fallback means a stale-but-existing `FAFF_RUN_DIR` — exported by an earlier faff invocation still alive in the shell — silently writes the record into the wrong run directory with no error and no signal to the caller.",
+          "spec_anchor": "run-directory-source"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The spec ratifies `<run dir>/phase2-attribution/<diff_sha256>.json` as the record a consumer (FAFF-1561, \"a change made outside a build is reviewed\") will treat as proof a second opinion completed, gated only by `readAttribution(...).state == \"completed\"`. The very actor the record is meant to police — the session that made the change — has write access to the gitignored run directory and can pre-plant or post-edit a byte-valid record (`schema_version: 1`, `status: \"completed\"`, matching `diff_sha256`, non-empty `provider`/`model`) without any review ever running. `readAttribution` cannot distinguish a faff-written record from a session-forged one: there is no anchor, no signature, no cross-check against anything the helper alone could produce. The spec's own trust-level line admits \"nothing stops a later edit\", yet the interface section is titled \"Interface FAFF-1561 can rely on\" and instructs readers to \"accept only `readAttribution(...).state == 'completed'`\" — a check that passes on forged input. This is a fail-open path in the interface being designed now, not a careless-build risk in a later ticket: the spec both creates the forgeable artifact and names the consumer that gates on it, while open question 2 recommends away the only control (anchoring) that would close it.",
+      "evidence": "\"### Interface FAFF-1561 can rely on\" — \"accept only `readAttribution(...).state == 'completed'`\"; \"Trust level. The record lives in a gitignored folder the session can write to... it is not anchored evidence under the recommended answers\"; Open question 2 recommended answer (a); \"Reader function\" points FAFF-1561 at exactly this file.",
+      "predicted_consequence": "A session that skips or sabotages the second opinion writes a valid-looking record naming any provider/model; FAFF-1561's \"was this change reviewed?\" check returns `completed` and an unreviewed change ships with a fabricated reviewer on record.",
+      "spec_anchor": "interface-faff-1561-can-rely-on",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Added the trust level and what the record does not prove: report-only use, never alone for an evidence check. The operator placed anchoring and verdict attribution in FAFF-1564. Infosec raised no objection from round 2 on.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "claim": "The spec ratifies `<run dir>/phase2-attribution/<diff_sha256>.json` as the record a consumer (FAFF-1561, \"a change made outside a build is reviewed\") will treat as proof a second opinion completed, gated only by `readAttribution(...).state == \"completed\"`. The very actor the record is meant to police — the session that made the change — has write access to the gitignored run directory and can pre-plant or post-edit a byte-valid record (`schema_version: 1`, `status: \"completed\"`, matching `diff_sha256`, non-empty `provider`/`model`) without any review ever running. `readAttribution` cannot distinguish a faff-written record from a session-forged one: there is no anchor, no signature, no cross-check against anything the helper alone could produce. The spec's own trust-level line admits \"nothing stops a later edit\", yet the interface section is titled \"Interface FAFF-1561 can rely on\" and instructs readers to \"accept only `readAttribution(...).state == 'completed'`\" — a check that passes on forged input. This is a fail-open path in the interface being designed now, not a careless-build risk in a later ticket: the spec both creates the forgeable artifact and names the consumer that gates on it, while open question 2 recommends away the only control (anchoring) that would close it.",
+          "spec_anchor": "interface-faff-1561-can-rely-on"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec declares \"a reader of the record\" out of scope and confirms nothing in faff reads the record under the recommended answers, yet it specifies a full `readAttribution`/`ReadResult` three-state API (completed/absent/invalid with reasons), a \"Reader function\" contract section, and mandates unit tests for it. The first consumer is a superseded ticket's draft (FAFF-1561) that no longer reads this record. This is speculative generality: the write path is the ticket's deliverable; the read path is a second deliverable nobody calls, whose taxonomy cannot be validated against a real consumer and may need reshaping when one arrives (e.g. if open question 2 lands (b) and the record moves under `<run>/<issue>/`, `attributionPath`'s signature is the first thing rewritten).",
+      "evidence": "§2 \"A reader of the record\" is listed out of scope; §3 exports `readAttribution` and `ReadResult` with a full error-state contract and DONE items requiring unit tests for it, while \"Interface a reader can rely on\" says no reader exists; the methodology critique itself files the other-callers reader work as a separate Backlog ticket.",
+      "predicted_consequence": "the first real reader (other callers, or a (b) follow-up) forces a revision of `readAttribution`'s contract and its tests before it can be used; until then it is dead, tested surface that constrains the record's shape without a consumer to justify it.",
+      "spec_anchor": "interface-a-reader-can-rely-on",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "readAttribution dropped at the operator's answer; the file shape, reader checks and attributionPath are the interface.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The spec declares \"a reader of the record\" out of scope and confirms nothing in faff reads the record under the recommended answers, yet it specifies a full `readAttribution`/`ReadResult` three-state API (completed/absent/invalid with reasons), a \"Reader function\" contract section, and mandates unit tests for it. The first consumer is a superseded ticket's draft (FAFF-1561) that no longer reads this record. This is speculative generality: the write path is the ticket's deliverable; the read path is a second deliverable nobody calls, whose taxonomy cannot be validated against a real consumer and may need reshaping when one arrives (e.g. if open question 2 lands (b) and the record moves under `<run>/<issue>/`, `attributionPath`'s signature is the first thing rewritten).",
+          "spec_anchor": "interface-a-reader-can-rely-on"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "Two scenarios end with \"exits as the open question on write failure decides\" / a parenthetical alternative instead of a single observable outcome, so a holdout cannot decide pass/fail from the scenario text alone; the decision is a flagged punt, not a settled value in the spec.",
+      "evidence": "Scenarios \"Given a run directory whose phase2-attribution path cannot be created…\" and \"Given --run-dir naming a path that does not exist…\", plus DONE item \"A record failure … leaves the exit code as the open question on write failure decides (exit 0 under the recommended answer)\".",
+      "predicted_consequence": "A build cannot be accepted against the scenarios as written until the operator answers open question 3; if it ships unchanged and the answer lands differently from the recommendation, the scenarios and the DONE item both assert the wrong exit and the review-verdict routing (needs-human vs pass) is unverifiable at acceptance time.",
+      "spec_anchor": "scenarios",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "With the write-failure answer folded in, each scenario and done item states exit 0 and the stderr line.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "Two scenarios end with \"exits as the open question on write failure decides\" / a parenthetical alternative instead of a single observable outcome, so a holdout cannot decide pass/fail from the scenario text alone; the decision is a flagged punt, not a settled value in the spec.",
+          "spec_anchor": "scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The prescribed procedure is unexecutable as sequenced. The winner file is created inside `dispatchCodeReview`'s temp directory and step 11 states it is \"removed in the existing finally block\" — but that `finally` (in `dispatchCodeReview`, which owns the temp dir and `rmSync`s it) runs before `dispatchCodeReview` returns, while steps 9a–9b (read the winner file, write the record) live in `performReview` and run only *after* step 7 receives the final exit. By the time `performReview` regains control, the file it is told to read no longer exists; every run would end as a record failure (\"winner file missing\"), which is exactly the failure mode the spec's own step 9c anticipates but attributes to unusual conditions. The spec cannot be built without either restructuring (moving the read/record-write into `dispatchCodeReview` before its `finally`, extending the temp dir's lifetime, or relocating the winner file out of that dir) — i.e. changing the flow the spec fixes.",
+      "evidence": "Spec step 11 \"Temp dir (with winner_file) is removed in the existing finally block\" vs. step 9a \"read winner_file\" following step 7 \"exit = final exit after runBounded and mandatoryRemap\"; the code shows `dispatchCodeReview` performs `mandatoryRemap` inside its own `try` and `rmSync(tmp, …)` in its `finally` before returning (`code-review.mjs` lines 176–188). The Types section compounds it: WinnerReport's file is defined as living in \"code-review.mjs's own temp directory\", but that temp directory belongs to `dispatchCodeReview`, not the record-writing caller, and no step copies the file out before deletion.",
+      "predicted_consequence": "As written, every exit-0 run with a run directory emits \"attribution record not written: winner file missing\" and produces no record — the ticket's entire purpose fails its first DONE item; the builder must silently restructure the spec's flow (moving record-writing into `dispatchCodeReview`), which then contradicts the spec's own rationale that only `performReview` \"sees the final exit after the hard kill and mandatory remap\" and writes the record.",
+      "spec_anchor": "flow",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Verified against code-review.mjs lines 166 and 186. The winner file now lives in performReview's snapshot directory, removed in performReview's finally after the record step.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "major",
+          "claim": "The prescribed procedure is unexecutable as sequenced. The winner file is created inside `dispatchCodeReview`'s temp directory and step 11 states it is \"removed in the existing finally block\" — but that `finally` (in `dispatchCodeReview`, which owns the temp dir and `rmSync`s it) runs before `dispatchCodeReview` returns, while steps 9a–9b (read the winner file, write the record) live in `performReview` and run only *after* step 7 receives the final exit. By the time `performReview` regains control, the file it is told to read no longer exists; every run would end as a record failure (\"winner file missing\"), which is exactly the failure mode the spec's own step 9c anticipates but attributes to unusual conditions. The spec cannot be built without either restructuring (moving the read/record-write into `dispatchCodeReview` before its `finally`, extending the temp dir's lifetime, or relocating the winner file out of that dir) — i.e. changing the flow the spec fixes.",
+          "spec_anchor": "flow"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The design's guarantee \"the record is written only after the whole wrapper has returned 0\" depends on where the record-write sits relative to `runBounded`'s process-group supervision and `mandatoryRemap`, but the spec's step 9 placement is described at the wrong function level (see the major above). Once the builder relocates the write to make it executable, the spec's stated rationale for choosing `code-review.mjs` as the writer (\"only it sees the final exit after the hard kill and mandatory remap\") no longer pins the write location, and a future reader cannot tell from the spec whether a `runBounded`-fired exit 8 correctly suppresses the record — the suppression now rests on unspecified call structure rather than on any stated rule.",
+      "evidence": "Design decision \"Which process writes the record?\" (rationale section) fixes the writer and its reason; the flow steps 7–9 fix the write point; neither states the invariant (\"record written iff the remapped final exit is 0 and no kill fired\") independently of the broken sequencing, so the builder's necessary restructuring has no stated contract to preserve.",
+      "predicted_consequence": "A future change to `runBounded`'s outcome mapping (e.g. a new wrapper-fired exit) silently starts writing records for non-completed runs, because the invariant lives only in the now-invalidated step ordering, not in a stated rule.",
+      "spec_anchor": "design-decision-rationale",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The write invariant is stated independently of call structure: a record only when the exit dispatchCodeReview returns is 0 and a valid winner file exists.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The design's guarantee \"the record is written only after the whole wrapper has returned 0\" depends on where the record-write sits relative to `runBounded`'s process-group supervision and `mandatoryRemap`, but the spec's step 9 placement is described at the wrong function level (see the major above). Once the builder relocates the write to make it executable, the spec's stated rationale for choosing `code-review.mjs` as the writer (\"only it sees the final exit after the hard kill and mandatory remap\") no longer pins the write location, and a future reader cannot tell from the spec whether a `runBounded`-fired exit 8 correctly suppresses the record — the suppression now rests on unspecified call structure rather than on any stated rule.",
+          "spec_anchor": "design-decision-rationale"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The DONE item asserts replacement behaviour (\"A later completed run on the same diff replaces the record\"), but no scenario exercises a second *completed* run writing over an existing record; the only same-diff re-review scenario is the holdout where the second run exits 5 and the record must survive. A builder could implement \"never overwrite\" (e.g. exclusive create) and pass every named scenario while failing the DONE item.",
+      "evidence": "Done item under `### From how (behaviour)` vs. the holdout scenario `Given a completed attribution record ... second run ... exits 5`.",
+      "predicted_consequence": "done cannot be decided for the replacement half of that DONE item by any listed scenario; the build's test suite has no specified expected outcome for the overwrite case.",
+      "spec_anchor": "done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Added a scenario where a second completed run on the same diff replaces the record.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The DONE item asserts replacement behaviour (\"A later completed run on the same diff replaces the record\"), but no scenario exercises a second *completed* run writing over an existing record; the only same-diff re-review scenario is the holdout where the second run exits 5 and the record must survive. A builder could implement \"never overwrite\" (e.g. exclusive create) and pass every named scenario while failing the DONE item.",
+          "spec_anchor": "done"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The scenario \"review-call.mjs unable to write the winner file (its path is an existing directory)\" cannot be executed by any test of the wrapper as specified, because the winner file's path is chosen by the code itself — `performReview` creates it inside a `mkdtempSync` snapshot directory (step 5/6 of the flow, and the round-3 fix), whose random name the test cannot know or pre-populate. A black-box test running `review-spawn.mjs code-review` can never make that path an existing directory; the impure harness runs the installed script as a subprocess with no injection point.",
+      "evidence": "Scenarios unit \"Given a run directory and a backend that answers, with review-call.mjs unable to write the winner file (its path is an existing directory)\"; DONE item \"Tests in `test/` … cover every scenario above\".",
+      "predicted_consequence": "A builder cannot satisfy the \"cover every scenario above\" DONE item for this unit; either the scenario is silently dropped or the test fakes the condition, so the winner-file warn path (and code-review's downstream \"attribution record not written\" on a missing winner file) ships untested.",
+      "spec_anchor": "scenarios",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Verified: the winner path is in a random mkdtemp directory. Split into a direct review-call.mjs scenario and a runCodeReview scenario whose injected runBounded fake receives the --winner-out path.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The scenario \"review-call.mjs unable to write the winner file (its path is an existing directory)\" cannot be executed by any test of the wrapper as specified, because the winner file's path is chosen by the code itself — `performReview` creates it inside a `mkdtempSync` snapshot directory (step 5/6 of the flow, and the round-3 fix), whose random name the test cannot know or pre-populate. A black-box test running `review-spawn.mjs code-review` can never make that path an existing directory; the impure harness runs the installed script as a subprocess with no injection point.",
+          "spec_anchor": "scenarios"
+        }
+      ]
+    }
+  ]
+}

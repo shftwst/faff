@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1568",
+  "build": {
+    "status": "complete",
+    "diff_hash": "1677bbf28625e08a7db6796147b3c87633a64a6d27a5aea93f4562c17972a9d9",
+    "branch": "FAFF-1568-a-code-reviews-second-opinion-records-which-provider-and-model-gave-it",
+    "pushed_at": "2026-12-31T07:30:05.714Z"
+  },
+  "updated_at": "2026-12-31T07:30:05.714Z"
+}

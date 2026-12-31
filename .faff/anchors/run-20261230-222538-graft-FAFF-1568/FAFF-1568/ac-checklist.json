@@ -1,0 +1,455 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "A second opinion that exits 0 with a run directory leaves `<run dir>/phase2-attribution/<diff_sha256>.json`, whether or not it found anything.",
+      "verified": "A clean pass and a pass with findings each left phase2-attribution/<diff sha256>.json in the run directory (25 of 25 attribution tests pass on commit 44713c9a).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::a clean second opinion leaves a record naming the configured provider and model"
+        },
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::a second opinion with findings leaves a record and the findings keep the canonical header"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The recorded provider and model are those of the backend that answered, after any fallback.",
+      "verified": "With chain [missing, available] the record names model \"available\" and chain_index 1, the backend that answered (integration smoke test).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::integration smoke: the fallback that answers is the one recorded"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The record has exactly the fields of `Phase2Attribution`, with `status` \"completed\", 64-hex `diff_sha256` equal to the file name, and no host URL or reply text; a missing provider or host source is \"unknown\".",
+      "verified": "The record carries exactly the Phase2Attribution keys in order, status completed, a 64-hex diff_sha256 equal to the file name, no host URL; a missing provider or host source is \"unknown\".",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::a clean second opinion leaves a record naming the configured provider and model"
+        },
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::a chain element with no provider is recorded as unknown"
+        },
+        {
+          "kind": "test",
+          "locator": "test/phase2-attribution.test.mjs::buildAttribution returns exactly the record fields"
+        },
+        {
+          "kind": "test",
+          "locator": "test/phase2-attribution.test.mjs::buildAttribution records a missing provider or host source as unknown and takes nothing else from the report"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`review-call.mjs --winner-out FILE` writes `WinnerReport` only in the findings-mode OK branch; a winner with no model or a failed write prints \"winner file not written\" and leaves stdout and exit unchanged; without the flag its stdout and exit codes are unchanged.",
+      "verified": "--winner-out writes only in the findings-mode OK branch; contract mode writes nothing; a directory target or a winner with no model prints \"winner file not written\" with stdout and exit unchanged; without the flag the control request and output are unchanged.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::review-call with --winner-out naming a directory warns and changes neither stdout nor the exit code"
+        },
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::writeWinnerReport records unknown for a missing provider or host source and refuses a winner with no model"
+        },
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::a run with a run directory sends the control request and prints the control output"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/adversarial-call.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`plugin/skills/faff/bin/lib/phase2-attribution.ts` exports `attributionPath`, `buildAttribution` and `writeAttribution`, has a committed `.js` emit and `build-manifest.json` entry, and `faff regions check` passes.",
+      "verified": "phase2-attribution.ts exports the three functions, its .js emit and both build-manifest.json entries are committed on the branch (head 44713c9a), and faff regions check passed in the gate ladder.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:5",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions check"
+        },
+        {
+          "kind": "command",
+          "locator": "npx tsc --noEmit -p tsconfig.json"
+        },
+        {
+          "kind": "test",
+          "locator": "test/phase2-attribution.test.mjs::attributionPath puts the record under the run directory and refuses a hash that is not 64 lowercase hex"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The diff is hashed and snapshotted once whenever a run directory is given, and the snapshot is what `review-call.mjs` receives.",
+      "verified": "The recorded hash and the reviewed bytes are the diff as first read even when the file is rewritten during the review, so the snapshot is what review-call.mjs receives.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::the recorded hash and the reviewed bytes are the diff as it was read, even when the file is rewritten during the review"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Exits 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12 and 13 write no record.",
+      "verified": "Exits 1, 3, 4, 5, 6, 7, 8, 9, 11, 12 and 13, and exit 2 before dispatch, each left nothing under phase2-attribution/.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::every backend refusing connections writes no record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::an L4 run with every backend unreachable exits 9 and writes no record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::a rate-limited chain exits 12 or 8 and writes no record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::an unset configuration exits 3 and writes no record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::a stale checkpoint exits 13 and writes no record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::other exits written by a winner file write no record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::a checkpoint run with a run directory that does not exist exits 2 before any backend call"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A record failure prints \"attribution record not written\" on stderr, writes nothing through a symlink, and the helper exits 0 with stdout unchanged; on the checkpoint path `checkpoint(\"complete\")` still runs and the attempt directory is kept.",
+      "verified": "A plain file or symlink at phase2-attribution, or a missing run directory, prints \"attribution record not written\", writes nothing through the link and exits 0 with the findings; on the checkpoint path checkpoint complete still runs and the attempt directory is kept.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::a run directory whose phase2-attribution path is a plain file still exits 0 with the findings and no handoff line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::a phase2-attribution symlink is not followed"
+        },
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::a run directory that does not exist warns, exits 0 and creates nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::an automated review records the second opinion and keeps its checkpoint when the record cannot be written"
+        },
+        {
+          "kind": "test",
+          "locator": "test/phase2-attribution.test.mjs::writeAttribution refuses a folder that is a symlink or a plain file and writes nothing through either"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "With `--checkpoint-issue`, an unresolvable `--run-dir` still exits 2 before dispatch, as today.",
+      "verified": "With --checkpoint-issue and an unresolvable --run-dir the helper exits 2 before any backend call.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::a checkpoint run with a run directory that does not exist exits 2 before any backend call"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Without `--run-dir` the helper writes no record, whatever `FAFF_RUN_DIR` holds, and its stdout and exit code are unchanged.",
+      "verified": "Without --run-dir and with FAFF_RUN_DIR set, no record is written and stdout and exit match today.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::without --run-dir no record is written, whatever FAFF_RUN_DIR holds"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A later completed run on the same diff replaces the record; a later run that does not complete leaves it.",
+      "verified": "A second completed run on the same diff replaced the record; a following run that did not complete left it in place.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::a later completed run on the same diff replaces the record and a run that does not complete leaves it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/phase2-attribution.test.mjs::writeAttribution creates a private folder and file, and a later write replaces the record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/phase2-attribution.test.mjs::writeAttribution writes into a folder another writer has already created"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No skill prose is added.",
+      "verified": "No .md file under plugin/skills/ changed between origin/main and HEAD, and validate-adapters reports that no covered prose file grew.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:12",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD -- 'plugin/skills/**/*.md' 'plugin/skills/*/SKILL.md'"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff validate-adapters --prose-base origin/main"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A model reply that carries a forged attribution header does not change the recorded provider or model.",
+      "verified": "A reply carrying a forged attribution header leaves the record naming the configured provider and model.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::a forged header in the reply does not change the recorded provider or model"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A wrapper hard kill (final exit 8) writes no record even when the winner file was already written.",
+      "verified": "A hard kill after the winner file was written ended with exit 8 and no record.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::a hard kill after the winner file was written exits 8 and writes no record"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The winner file is still present when `performReview` reads it, and is removed by `performReview`'s finally; a test checks that a successful run leaves no winner file behind.",
+      "verified": "The winner file is present when the record is written and gone when the review returns; a missing or malformed winner file warns, writes no record and keeps exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::the winner file lives until the record is written and is gone when the review returns"
+        },
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::a missing or malformed winner file warns, writes no record and keeps exit 0"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Tests in `test/` (the impure pattern in `test/impure/code-review-dispatch.test.mjs`, with its local HTTP stub) cover every scenario above, plus a rate-limited chain (exit 12), a needs-human configuration fault (exit 3, unset configuration), a stale checkpoint (exit 13), and exits 1, 4, 6, 7 and 11 through the injected `runBounded` fake, each asserting no file under `phase2-attribution/`; a `WinnerReport` with no host source is unit-tested to record \"unknown\". Unit tests cover `attributionPath`, `buildAttribution` and `writeAttribution`.",
+      "verified": "The impure tests use the local HTTP stub and the injected runBounded fake for every listed scenario and exit, and the unit file covers attributionPath, buildAttribution and writeAttribution (25 and 9 tests pass).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:16",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/impure/code-review-attribution.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/phase2-attribution.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The new tests run the helper with `FAFF_RUN_DIR` removed from the child environment unless a test sets it, so a developer's live run directory is never written.",
+      "verified": "The attribution tests remove FAFF_RUN_DIR from the child environment unless a test sets it and use temporary run directories; the FAFF_RUN_DIR test sets it on purpose and asserts nothing is written there.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:17",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/code-review-attribution.test.mjs::without --run-dir no record is written, whatever FAFF_RUN_DIR holds"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/impure/code-review-attribution.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The existing `test/impure/code-review-dispatch.test.mjs`, `test/adversarial-call.test.mjs`, `test/code-review-handoff.test.mjs` and `test/review-spawn.test.mjs` pass unchanged.",
+      "verified": "The four existing files pass unchanged: code-review-dispatch 2 of 2, adversarial-call 383 of 383, code-review-handoff 7 of 7, review-spawn 9 of 9; none is modified on the branch.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1568#done:18",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/impure/code-review-dispatch.test.mjs test/adversarial-call.test.mjs test/code-review-handoff.test.mjs test/review-spawn.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

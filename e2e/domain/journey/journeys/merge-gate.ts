@@ -1,6 +1,6 @@
 // Journeys through the merge gate.
 
-import { arrange, arrangeKeeping, atLeast, contains, equals, exits, faff, field, fileAbsent, fileJson, git, itemsWhere, journey, prints, stderr, stdout, textThat, waitingOn, writeFile } from "../build.ts";
+import { arrange, arrangeKeeping, atLeast, contains, equals, exits, faff, field, fileAbsent, fileJson, git, itemsWhere, journey, prints, stderr, stdout, textThat, writeFile } from "../build.ts";
 import type { Journey, RunStep, Step } from "../journey.ts";
 
 const ISSUE = "KIT-1";
@@ -61,30 +61,24 @@ const committedDeclarationHolds: Journey = journey({
   ],
 });
 
-const alreadyMergedShortcut: Journey = waitingOn(
-  {
-    ticket: "FAFF-1493",
-    fault: "the git-only merge gate's already-merged shortcut writes a merge record and answers merge-ok without checking the unattended declaration committed on the base branch",
-    step: "the gate is asked again after the branch is already on the base",
-  },
-  {
-    name: "git-only-merge-gate-already-merged-keeps-the-committed-declaration",
-    proves: "When the feature branch is already on the base branch, the git-only merge gate still refuses an unstamped run the base branch declares unattended, and writes no merge record.",
-    forks: [],
-    fixture: "empty-repository",
-    steps: [
-      ...declaredRepository,
-      refusesTheDeclaredRun,
-      arrange("the base branch is moved to the feature branch's tip by hand", "git", ["update-ref", "refs/heads/main", "{tip}"]),
-      gate("the gate is asked again after the branch is already on the base", [
-        exits("the gate still refuses", 1),
-        prints("the verdict is a refusal", "verdict", equals("refuse")),
-        prints("the committed declaration was read from the base branch", "committed_declaration.state", equals("declared")),
-        fileAbsent("no merge record is written", MERGE_RECORD),
-      ]),
-    ],
-  },
-);
+// Was marked as waiting on FAFF-1493 until the fix landed in pull request 1721.
+const alreadyMergedShortcut: Journey = journey({
+  name: "git-only-merge-gate-already-merged-keeps-the-committed-declaration",
+  proves: "When the feature branch is already on the base branch, the git-only merge gate still refuses an unstamped run the base branch declares unattended, and writes no merge record.",
+  forks: [],
+  fixture: "empty-repository",
+  steps: [
+    ...declaredRepository,
+    refusesTheDeclaredRun,
+    arrange("the base branch is moved to the feature branch's tip by hand", "git", ["update-ref", "refs/heads/main", "{tip}"]),
+    gate("the gate is asked again after the branch is already on the base", [
+      exits("the gate still refuses", 1),
+      prints("the verdict is a refusal", "verdict", equals("refuse")),
+      prints("the committed declaration was read from the base branch", "committed_declaration.state", equals("declared")),
+      fileAbsent("no merge record is written", MERGE_RECORD),
+    ]),
+  ],
+});
 
 const undeclaredAlreadyMerged: Journey = journey({
   name: "git-only-merge-gate-already-merged-records-an-undeclared-run",

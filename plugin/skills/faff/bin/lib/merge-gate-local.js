@@ -9,7 +9,7 @@ const { decideFloor, resolveGateLevel } = require("./contract-defs");
 const { runLadder } = require("./gates");
 const { parseWorktreeEntries } = require("./worktree-prune");
 const { parseMergeArgs, fenceHumanFlags, nonGraftFloorSignature, narrowReviewUnavailableExcusable, NON_GRAFT_REMEDY_STRING } = require("./merge-gate-classify");
-const { gitRun, resolveAnchorLevel, anchorRefusal, writeMergeRecord, resolveIntegrity, buildMergeFloorDigestVerify, readAcFloor, readAnchoredHumanOnly, readReviewVerdict, evaluateCustody, resolveHoldoutLeg } = require("./merge-gate-floor");
+const { gitRun, resolveAnchorLevel, anchorRefusal, alreadyMergedReconcile, writeMergeRecord, resolveIntegrity, buildMergeFloorDigestVerify, readAcFloor, readAnchoredHumanOnly, readReviewVerdict, evaluateCustody, resolveHoldoutLeg } = require("./merge-gate-floor");
 const { makeTrustContext, resolveCommissaireDecisionGrantDetail, legReport } = require("./merge-gate-effects");
 const { withCommittedDeclaration, committedDeclarationBlockers, committedDeclarationField } = require("./merge-gate-declaration"); // FAFF-1490
 
@@ -222,9 +222,11 @@ async function cmdMergeGateLocal({ issue, runDir, branchFlag, baseFlag, flagLeve
 
   // Idempotent: a peer/earlier invocation that already landed this branch is a no-op, never a
   // double-merge (gateway → status monotonicity; mirrors the PR path's already-MERGED short-circuit).
+  // FAFF-1493: the merge record is written only when the run's records pass, through the same
+  // reconcile the pull-request path calls. A refusal reports merged:true and writes nothing.
   if (gitRun(cwd, ["merge-base", "--is-ancestor", branch, base]).ok) {
-    writeMergeRecord(runDir, issue, null, headShaBefore, integrity.display);
-    return emit({ verdict: "merge-ok", merged: true, blockers: [], ci_state: "n/a", head_sha: headShaBefore, integrity: integrity.display, warnings: [], note: "already merged", ...committedDeclarationField(integrity) }, 0);
+    const humanOnly = readAnchoredHumanOnly(cwd, null, runDir, issue, headShaBefore, ledgerLevel);
+    return alreadyMergedReconcile(emit, runDir, issue, null, headShaBefore, level, integrity, humanOnly, null, { cwd, headSha: headShaBefore });
   }
 
   // ff-only (spec §5 decision — rebase-first if the base moved; non-ff is out of scope).

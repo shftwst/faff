@@ -1,0 +1,18 @@
+{
+ "run_id": "run-20261210-032457-beepboop-full-5886cd",
+ "admitted": [
+  "KIT-17",
+  "KIT-18",
+  "KIT-21"
+ ],
+ "outcomes": {
+  "KIT-17": "shipped",
+  "KIT-18": "shipped",
+  "KIT-21": "shipped"
+ },
+ "discovered_scope_filed": 1,
+ "stop_reason": "converged/both-dry",
+ "owner": {
+  "status": "done"
+ }
+}

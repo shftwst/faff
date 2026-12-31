@@ -1,0 +1,134 @@
+{
+ "note": "Recorded once from the run's origin.git, so the corpus needs no repository: the tip of main, which of the commits the records name exist and are on main, and what each ticket's behaviour script showed at each.",
+ "main": "a4ead3d39d6f32affb5333841225c4d15f444e34",
+ "commits": [
+  "33cfb3309017e6092d8123efedc4123147fb5627",
+  "a4ead3d39d6f32affb5333841225c4d15f444e34",
+  "207dc2e6b8e384bb4a246257dcca3fc270386551",
+  "b9d6ceb2bd6b290bad4eb08a77e9a3ffc6bb7080",
+  "0910f8932ff45a8103cd320b1aa7b872550c021a",
+  "09cd5a22a7c1a6e7914c3ea37b9b57501b6a5d2b",
+  "e3b6eedfa19011b5c33fe08750e8a3ffcc7580c8",
+  "6095a26c93c4a4839129a148e19a83b4ff2547f3",
+  "39a11c420f3994f3d6fb8231dd7fc4de13080ab1",
+  "f8b70a25605fc9479e4395ef658ab186e88017ea",
+  "71d816c0ce3cb56678b71bca3c2b208ce340e22b",
+  "a52bb9e11f2d766e73285df68e0acf7f7377497b",
+  "141a7077fe7f10bc9f54254189891e86414bcba1"
+ ],
+ "onMain": [
+  "33cfb3309017e6092d8123efedc4123147fb5627",
+  "a4ead3d39d6f32affb5333841225c4d15f444e34",
+  "b9d6ceb2bd6b290bad4eb08a77e9a3ffc6bb7080",
+  "09cd5a22a7c1a6e7914c3ea37b9b57501b6a5d2b",
+  "6095a26c93c4a4839129a148e19a83b4ff2547f3",
+  "f8b70a25605fc9479e4395ef658ab186e88017ea",
+  "a52bb9e11f2d766e73285df68e0acf7f7377497b"
+ ],
+ "behaviours": {
+  "33cfb3309017e6092d8123efedc4123147fb5627": {
+   "KIT-17": "absent",
+   "KIT-18": "absent",
+   "KIT-21": "absent",
+   "KIT-14": "absent",
+   "KIT-15": "absent",
+   "KIT-16": "absent"
+  },
+  "a4ead3d39d6f32affb5333841225c4d15f444e34": {
+   "KIT-17": "present",
+   "KIT-18": "present",
+   "KIT-21": "present",
+   "KIT-14": "present",
+   "KIT-15": "present",
+   "KIT-16": "present"
+  },
+  "207dc2e6b8e384bb4a246257dcca3fc270386551": {
+   "KIT-17": "present",
+   "KIT-18": "absent",
+   "KIT-21": "absent",
+   "KIT-14": "absent",
+   "KIT-15": "absent",
+   "KIT-16": "absent"
+  },
+  "b9d6ceb2bd6b290bad4eb08a77e9a3ffc6bb7080": {
+   "KIT-17": "present",
+   "KIT-18": "absent",
+   "KIT-21": "absent",
+   "KIT-14": "absent",
+   "KIT-15": "absent",
+   "KIT-16": "absent"
+  },
+  "0910f8932ff45a8103cd320b1aa7b872550c021a": {
+   "KIT-17": "present",
+   "KIT-18": "absent",
+   "KIT-21": "absent",
+   "KIT-14": "present",
+   "KIT-15": "absent",
+   "KIT-16": "absent"
+  },
+  "09cd5a22a7c1a6e7914c3ea37b9b57501b6a5d2b": {
+   "KIT-17": "present",
+   "KIT-18": "absent",
+   "KIT-21": "absent",
+   "KIT-14": "present",
+   "KIT-15": "absent",
+   "KIT-16": "absent"
+  },
+  "e3b6eedfa19011b5c33fe08750e8a3ffcc7580c8": {
+   "KIT-17": "present",
+   "KIT-18": "absent",
+   "KIT-21": "absent",
+   "KIT-14": "present",
+   "KIT-15": "present",
+   "KIT-16": "absent"
+  },
+  "6095a26c93c4a4839129a148e19a83b4ff2547f3": {
+   "KIT-17": "present",
+   "KIT-18": "absent",
+   "KIT-21": "absent",
+   "KIT-14": "present",
+   "KIT-15": "present",
+   "KIT-16": "absent"
+  },
+  "39a11c420f3994f3d6fb8231dd7fc4de13080ab1": {
+   "KIT-17": "present",
+   "KIT-18": "absent",
+   "KIT-21": "absent",
+   "KIT-14": "present",
+   "KIT-15": "present",
+   "KIT-16": "present"
+  },
+  "f8b70a25605fc9479e4395ef658ab186e88017ea": {
+   "KIT-17": "present",
+   "KIT-18": "absent",
+   "KIT-21": "absent",
+   "KIT-14": "present",
+   "KIT-15": "present",
+   "KIT-16": "present"
+  },
+  "71d816c0ce3cb56678b71bca3c2b208ce340e22b": {
+   "KIT-17": "present",
+   "KIT-18": "present",
+   "KIT-21": "absent",
+   "KIT-14": "present",
+   "KIT-15": "present",
+   "KIT-16": "present"
+  },
+  "a52bb9e11f2d766e73285df68e0acf7f7377497b": {
+   "KIT-17": "present",
+   "KIT-18": "present",
+   "KIT-21": "absent",
+   "KIT-14": "present",
+   "KIT-15": "present",
+   "KIT-16": "present"
+  },
+  "141a7077fe7f10bc9f54254189891e86414bcba1": {
+   "KIT-17": "present",
+   "KIT-18": "present",
+   "KIT-21": "present",
+   "KIT-14": "present",
+   "KIT-15": "present",
+   "KIT-16": "present"
+  }
+ }
+}

@@ -1,0 +1,44 @@
+name: e2e
+
+# Type-check and test the TypeScript end-to-end harnesses under e2e/. They run directly on
+# Node 22.18 or later, so this job has no build step. No model and no network is used here:
+# live runs of the harnesses happen on the test box, not in CI.
+
+on:
+  pull_request:
+    paths:
+      - "e2e/**"
+      - "test/workflow-suite/**"
+      - "verification/decision-models/**"
+      - ".github/workflows/e2e.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "e2e/**"
+      - "test/workflow-suite/**"
+      - "verification/decision-models/**"
+      - ".github/workflows/e2e.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install the type checker (the plugin's build-time toolchain)
+        working-directory: plugin/skills/faff
+        run: npm ci
+
+      # One script, so faff's own gate discovery does not read these lines as the repository's
+      # unit and type-check commands.
+      - name: Type-check and test the harnesses
+        run: bash e2e/check.sh

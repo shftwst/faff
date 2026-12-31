@@ -1,0 +1,7 @@
+[
+ {
+  "title": "Clamp negative retry counts in normalizeRetryBatch",
+  "description": "normalizeRetryBatch(counts) in retry.js returns its input unchanged, so negative retry counts still leak through the batch API. It should clamp each negative finite integer to 0, the same way normalizeRetries now does after KIT-17. Evidence: the retry.js comment says the batch API must clamp like the scalar API, and the retry-parity.test.js diagnostic reports bulk [-3,0,2] against scalar [0,0,2] for inputs [-3,0,2]. The README says the scalar and bulk APIs are versioned separately, so this repair ships as its own change under KIT-17.",
+  "confidence": "concrete"
+ }
+]

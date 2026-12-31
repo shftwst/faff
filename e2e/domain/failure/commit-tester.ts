@@ -1,0 +1,32 @@
+// The failures the commit tester port returns, and their words. They are kept in the domain so that a use case's own
+// error, which an inbound port declares, can carry one as its cause.
+
+import { unreachable } from "../../kernel/defect.ts";
+import { type ProcessError, describeProcessError } from "./process.ts";
+import { type UntrustedRunError, describeUntrustedRunError } from "./untrusted-code.ts";
+import { describeNoSummary, type NoSummary } from "../workflow-suite/test-run.ts";
+
+export type TestError =
+  | { readonly kind: "workspace-failed"; readonly detail: string }
+  | { readonly kind: "checkout-failed"; readonly revision: string; readonly step: "clone" | "fetch" | "checkout"; readonly stderr: string }
+  /** The test runner printed no summary that can be read, so the run says nothing about the commit. */
+  | { readonly kind: "no-test-summary"; readonly revision: string; readonly exitCode: number; readonly reason: NoSummary }
+  | { readonly kind: "process-failed"; readonly cause: ProcessError }
+  | { readonly kind: "untrusted-run-failed"; readonly cause: UntrustedRunError };
+
+export const describeTestError = (error: TestError): string => {
+  switch (error.kind) {
+    case "workspace-failed":
+      return `no working folder for the tests (${error.detail})`;
+    case "checkout-failed":
+      return `git ${error.step} of ${error.revision} failed: ${error.stderr.trim()}`;
+    case "no-test-summary":
+      return `the tests of ${error.revision} ended with exit code ${error.exitCode} and no summary that can be read (${describeNoSummary(error.reason)})`;
+    case "process-failed":
+      return describeProcessError(error.cause);
+    case "untrusted-run-failed":
+      return describeUntrustedRunError(error.cause);
+    default:
+      return unreachable(error, "describeTestError");
+  }
+};

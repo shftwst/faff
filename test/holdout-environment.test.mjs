@@ -115,6 +115,27 @@ test("readEnvironmentSources returns unknown with unread sources when a read fai
   assert.deepEqual(failed, { state: "unknown", env_slot: "", sources: all("unread") });
 });
 
+test("a failed infra profile read is unread, not unusable, and brings no notice", (t) => {
+  const root = scratch(t);
+  mkdirSync(join(root, ".faff", "infra-profile.json"));
+  assert.equal(profileSources(root, {}).storedState, "unreadable");
+  const result = readEnvironmentSources(root, "# Spec\n", {});
+  assert.deepEqual(result, {
+    state: "unknown", env_slot: DEFAULT,
+    sources: { architecture_proposal: "absent", infra_profile: "unread", compose_file: "unread", binding_manifest: "unread" },
+  });
+  assert.equal(environmentNotice(result, 3, 1), null);
+});
+
+test("a slots.env value that is not a string names another occupant, so the state is unknown", (t) => {
+  const root = scratch(t);
+  const withSlot = (env) => readEnvironmentSources(root, "# Spec\n", { slots: { env } });
+  assert.equal(withSlot(["some-other"]).state, "unknown");
+  assert.equal(environmentNotice(withSlot(["some-other"]), 3, 1), null);
+  assert.equal(withSlot({ name: "x" }).state, "unknown");
+  for (const blank of [undefined, null, "", "  "]) assert.equal(withSlot(blank).state, "none");
+});
+
 test("environmentNotice returns whole strings and stays quiet when it has not established the fact", () => {
   const none = classifyEnvironment(DEFAULT, DEFAULT, all("absent"));
   const nothing = "Nothing in this checkout can be stood up for the holdout: the spec has no architecture proposal, and there is no infra profile, compose file or binding manifest. ";

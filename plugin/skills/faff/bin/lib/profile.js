@@ -265,15 +265,18 @@ function validateProfile(obj) {
 }
 
 // The two places an infra profile can come from: the stored file and the config `infra` override.
-// storedState is "absent", "parsed" or "unparseable". `show` and the holdout offer both read it here.
+// storedState is "absent", "parsed", "unparseable" or "unreadable" (the file is there and the read failed). `show` and the holdout offer both read it here.
 function profileSources(root, config) {
   const profPath = path.join(root, ".faff", "infra-profile.json");
   const hasStored = fs.existsSync(profPath);
   let stored = {};
   let storedState = hasStored ? "parsed" : "absent";
   if (hasStored) {
-    try { stored = JSON.parse(fs.readFileSync(profPath, "utf8")); }
-    catch { storedState = "unparseable"; }
+    let text = null;
+    try { text = fs.readFileSync(profPath, "utf8"); } catch { storedState = "unreadable"; }
+    if (text !== null) {
+      try { stored = JSON.parse(text); } catch { storedState = "unparseable"; }
+    }
   }
   const override = dig(config, "infra");
   const hasOverride = override !== null && override !== undefined
@@ -331,7 +334,7 @@ function cmdProfile(args) {
     let cfg = {}; let cfgError = null;
     try { cfg = loadConfig(root)[0]; } catch (e) { cfgError = e; }
     const { hasStored, stored, storedState, override, hasOverride } = profileSources(root, cfg);
-    if (storedState === "unparseable") {
+    if (storedState === "unparseable" || storedState === "unreadable") {
       process.stderr.write(`faff profile show: malformed ${path.join(".faff", "infra-profile.json")} (invalid JSON)\n`);
       return 2;
     }

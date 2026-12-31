@@ -52,6 +52,8 @@ function readProfile(root: string, config: unknown): SourceState {
   const found = profileSources(root, config);
   if (found.hasOverride) return "present";
   if (found.storedState === "parsed") return "present";
+  // A failed read is not a broken source: throw so the caller records the profile as unread.
+  if (found.storedState === "unreadable") throw new Error("infra profile unreadable");
   return found.storedState === "unparseable" ? "unusable" : "absent";
 }
 
@@ -74,7 +76,9 @@ export function readEnvironmentSources(root: string, specText: string, config: u
   let envSlot = "";
   try {
     const configured = dig(config, ENV_SLOT_KEY);
-    envSlot = typeof configured === "string" && configured.trim() !== "" ? configured.trim() : defaultSlot;
+    // Unset or blank means the default. Any other value, a non-string included, names another occupant.
+    const named = configured === undefined || configured === null ? "" : String(configured).trim();
+    envSlot = named !== "" ? named : defaultSlot;
     read.architecture_proposal = readProposal(specText);
     read.infra_profile = readProfile(root, config);
     read.compose_file = readCompose(root);

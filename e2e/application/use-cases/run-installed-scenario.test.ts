@@ -214,7 +214,16 @@ test("a snapshot folder that cannot be removed is named in the outcome", async (
 });
 
 test("with no secret in the operator's environment there is nothing to sweep for", async () => {
-  const run = world();
+  const run = world({ harness: { credentialVariables: [] } });
   const outcome = await run.useCase.execute({ ...REQUEST, hostEnvironment: new Map([["PATH", "/usr/bin"]]) });
   assert.deepEqual([outcome.map((kept) => kept.scrubbed).unwrapOr(() => ["?"]), run.asked.sweeps.length], [[], 0]);
+});
+
+test("a harness whose sign-in is not in the operator's environment is refused before anything is built", async () => {
+  const run = world();
+  for (const hostEnvironment of [new Map([["PATH", "/usr/bin"], ["LOCAL_API_KEY", "k"]]), new Map([["HARNESS_TOKEN", ""]])]) {
+    const outcome = await run.useCase.execute({ ...REQUEST, hostEnvironment });
+    assert.deepEqual(outcome.match({ ok: () => "ran", err: (error) => describeRunInstalledScenarioError(error) }), "The session runs in a home of its own and is signed in only through the environment. Set HARNESS_TOKEN.");
+  }
+  assert.deepEqual([run.asked.commands.length, run.asked.fixtures.length, run.asked.plans.length], [0, 0, 0]);
 });

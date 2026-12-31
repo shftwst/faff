@@ -116,7 +116,7 @@ Runs faff's unattended run once, as installed, and scores what it left:
 node e2e/run.ts installed-run {sequential,parallel} [--snapshot <repository>] [--ref <commit or tag>] [--output <new folder>] [--model <model>] [--review-model <model>] [--judge-model <model>] [--run-metrics] [--guarded-run] [--run-untrusted-code-on-host]
 ```
 
-It checks out one commit of faff into a scratch folder, builds the fixture in a fresh run folder, installs the plugin into an isolated home of the agent harness, and starts one session on `/faff:faff-beep-boop` against the two fakes. The review gateway comes from `LOCAL_BASE_URL` and `LOCAL_API_KEY`, and the two models from the flags or from `LOCAL_MODEL` and `LOCAL_JUDGE_MODEL`. `jq` must be installed: the fake forge answers `gh --jq` with it.
+It checks out one commit of faff into a scratch folder, builds the fixture in a fresh run folder, installs the plugin into an isolated home of the agent harness, and starts one session on `/faff:faff-beep-boop` against the two fakes. The review gateway comes from `LOCAL_BASE_URL` and `LOCAL_API_KEY`, and the two models from the flags or from `LOCAL_MODEL` and `LOCAL_JUDGE_MODEL`. The session is signed in only through `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token` prints one): a sign-in kept in the operator's own home does not reach the isolated home, so a run without the variable exits 4 before it builds anything. `jq` must be installed: the fake forge answers `gh --jq` with it.
 
 The run folder then holds:
 

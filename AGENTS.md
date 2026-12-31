@@ -35,6 +35,10 @@ node plugin/skills/faff/bin/faff gates discover --json
   with `CODEX_BOX_EXEC=1` or `CLAUDE_BOX_EXEC=1`. Native gate selection
   can leave one UNIT command covering both Linux suites. Report any
   `os-mismatch` exclusions.
+- **For a [scratch graft on macOS](CONTRIBUTING.md#verify-a-graft-in-a-scratch-build)**,
+  use the approved profile for the verification command only. Keep the
+  original worktree and run directory together. Leave other checkouts
+  and the code-blind evaluator outside the box.
 - **Check the target** before a full run. `--status` reads settings only.
   A fresh clone can report `host Node (default)`. `Dagger local image`
   can mean AMD64 emulation on Apple Silicon. If the target differs from

@@ -122,6 +122,9 @@ the same worktree and environment. See [timeouts](#reading-a-unit-timeout).
 
 #### Launch the Linux gates from macOS
 
+For an active graft, [verify the existing build](#verify-a-graft-in-a-scratch-build).
+The standalone example below runs the gates outside graft.
+
 This example uses an existing [agent-box](https://github.com/shftwst/agent-box)
 installation with an operator-approved Dagger socket. Start the guest
 using the operator's instructions first. The box runs the command without
@@ -162,6 +165,73 @@ independent `dagger --engine=image:// call ci check` runs the module.
 It omits local gate discovery and the live integration tests. On Apple
 Silicon [check the architecture](.dagger/README.md#run-from-the-checkout-root)
 before comparing timings.
+
+#### Verify a graft in a scratch build
+
+Keep each build in its own directory. An ordinary box reads project
+settings from its launch directory. If `--status` reports
+`Dagger local image (clone)`, the runner selected the clone's `image://`
+setting. The guest profile supplies a socket for this command only.
+Never copy another project's env files, move branches into the main
+checkout or mount a broader directory to get past this check.
+
+For a Mac harness, use a **command-only** box with an approved
+[clean home profile](https://github.com/shftwst/agent-box#clean-home).
+Only the child command gets a temporary home. The parent agent keeps its
+login and history. Confirm the launcher supports `--clean-home` first.
+The profile runs on the Mac, so use only an operator-supplied file outside
+the build. It must supply the Linux CLI and the isolated guest socket.
+
+Use the current graft's `wt`, `repo_root`, `run_dir` and `issue`. Set
+`build_dir` to the dedicated parent containing the worktree, Git metadata,
+controlling clone and run. Set `check_profile` to the approved absolute
+profile path. The example uses the controlling clone's CLI for the
+bundled gates. Pass the captured spec by path only.
+
+```sh
+(
+  set -eu
+  wt=$(cd -P -- "${wt:?}" && pwd -P)
+  repo=$(cd -P -- "${repo_root:?}" && pwd -P)
+  run=$(cd -P -- "${run_dir:?}" && pwd -P)
+  cd -P -- "${build_dir:?}"
+  for dir in "$wt" "$repo" "$run"; do
+    case "$dir/" in
+      "$PWD/"*) ;;
+      *) echo "Outside the build directory" >&2; exit 1 ;;
+    esac
+  done
+  CLAUDE_BOX_EXEC=1 claude-box --no-ssh --engine rootless \
+    --clean-home="${check_profile:?}" -- bash -euc '
+      cd -P -- "$1"
+      repo=$2 run=$3 issue=$4
+      spec="$repo/.faff/graft/$issue/captured-spec.md"
+      test -r "$spec" || { echo "Missing captured spec" >&2; exit 1; }
+      test -r "$run/run-ledger.json" || { echo "Missing run ledger" >&2; exit 1; }
+      git rev-parse --verify HEAD >&2
+      ./scripts/unit-dagger.mjs --status >&2
+      case ${DAGGER_ENGINE:-} in
+        unix://*) test -S "${DAGGER_ENGINE#unix://}" ;;
+        *) echo "Expected the guest socket" >&2; exit 1 ;;
+      esac
+      docker info >/dev/null
+      npm ci --ignore-scripts --no-audit --no-fund --prefix plugin/skills/faff >&2
+      export FAFF_REQUIRE_DOCKER=1
+      exec node "$repo/plugin/skills/faff/bin/faff" graft verify-build \
+        --worktree "$PWD" --spec "$spec" --run-dir "$run" --issue "$issue"
+    ' faff-verify "$wt" "$repo" "$run" "${issue:?}"
+)
+```
+
+For Codex replace `CLAUDE_BOX_EXEC=1 claude-box` with
+`CODEX_BOX_EXEC=1 codex-box`. Preserve any delivery arguments from the
+active attempt. Follow the graft's resume and stop rules. If any path
+falls outside the authorised build directory, stop and report the missing
+input. Never substitute another run or an independent gate result.
+
+Use this only for trusted builds. The box can read and write the whole
+build directory and can use the guest cache. Keep code-blind evaluation
+in its separate environment without access to either.
 
 #### Select an engine
 

@@ -182,8 +182,9 @@ It joins the CLI registry to `TEST_FILE_COVERAGE` and links TypeScript edits
 to the committed JavaScript. Rebuild changed TypeScript before testing.
 
 The selector reads each source file on every call. It can reuse parsing
-work for identical bytes in this worktree. The file inventory, CLI registry,
-parser version and selection rules also have to match. The private file at
+work for identical bytes in this worktree. The Node major version, exact
+TypeScript version, file inventory, CLI registry and selection rules must
+match. The runner selects tests again on every call. The private file at
 `git rev-parse --git-path faff-affected-syntax` is disposable. Pass
 `--fresh` to bypass it and request fresh verification from Dagger.
 

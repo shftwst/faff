@@ -21,11 +21,12 @@ function load(path, version) {
   return new Map();
 }
 
-export function syntaxCache(path, files, compiler, cliSource) {
+export function syntaxCache(path, files, compiler, cliSource, nodeVersion = process.version) {
   if (!path) return;
   const rules = ["affected-graph", "affected-inputs", "affected-cache"].map(name =>
     digest(readFileSync(new URL("./" + name + ".mjs", import.meta.url))));
-  const version = digest(JSON.stringify([process.version, compiler, rules, cliSource, [...files].sort()]));
+  const nodeMajor = nodeVersion.split(".")[0];
+  const version = digest(JSON.stringify([nodeMajor, compiler, rules, cliSource, [...files].sort()]));
   const entries = load(path, version);
   if (!entries) return;
   let dirty = false;

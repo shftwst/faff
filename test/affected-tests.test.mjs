@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { plan, workingGraph } from "../scripts/affected-tests.mjs";
 import { dependencyGraph } from "../scripts/affected-graph.mjs";
+import { syntaxCache } from "../scripts/affected-cache.mjs";
 import { resolveTypescript } from "../scripts/check-no-boundary-cast.mjs";
 
 const bin = "plugin/skills/faff/bin/";
@@ -127,6 +128,26 @@ test("quick feedback defers scans only where a more specific path covers that ed
   assert.equal(quick.deferred, 1);
   const live = () => new Map([...build(), ["library scans", ["test/env.test.mjs"]]]);
   assert.equal(plan(edits, { build: live, quick: true }).mode, "full");
+});
+
+test("syntax reuse spans Node minor releases but stops at a major or compiler change", t => {
+  const dir = mkdtempSync(join(tmpdir(), "faff-syntax-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = "test/consumer.test.mjs";
+  let parses = 0;
+  function analyse(node, compilerVersion = "5.9.2") {
+    const cache = syntaxCache(join(dir, "syntax"), [file], compilerVersion, "cli", node);
+    cache.get(file, "import './input.mjs'", () => {
+      parses++;
+      return [["test/input.mjs", file]];
+    });
+    cache.save();
+    return parses;
+  }
+  assert.equal(analyse("v26.0.0"), 1);
+  assert.equal(analyse("v26.15.1"), 1);
+  assert.equal(analyse("v24.12.0"), 2);
+  assert.equal(analyse("v24.12.1", "5.9.3"), 3);
 });
 
 test("the parser cache follows source bytes and registry changes, and recovers from corruption", compiler, t => {

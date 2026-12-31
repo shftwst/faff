@@ -2,14 +2,21 @@
 // across runs, never one run. Classes, in report order:
 //
 //   R  a suite step is failing on main now
-//   C  the candidate prose is worse than the control beyond chance
+//   C  the prose at main passes less often than the baseline measured, or (in records from paired
+//      runs) the candidate prose is worse than the control, beyond chance
 //   A  a case fails on every model and both prose versions, so prose cannot carry the rule
 //   B  a case fails on one or more weaker models and passes on the strong ones, so the prose is ambiguous
 //   G  agents said, in their own words, that they worked around a rule
 //   F  the same check gave different results on the same commit
 //   E  one model alone hits errors or timeouts, which points at the tool adapter
-//   H  the candidate prose needs more model requests than the control
+//   H  the prose at main needs more model requests than the baseline measured (or than the control)
 //   D  a case never fails, so it tells nothing
+//
+// Main is run single-arm: each trial reads the prose at main's head, and its arm is the candidate.
+// A scenario's pooled pass rate is compared with the rate the baseline file holds for the same
+// model, by a one-sided Fisher exact test at `alpha`, once each side holds `minTrials`. A drop names
+// the paired trial that confirms it; the suite does not start one. Records written before this,
+// with a control arm, are still pooled, and are judged arm against arm as they always were.
 //
 // The reasons listed under a finding are the scorer's own, kept in each trial record. Class G comes
 // from the labels a local decision model gives; it is a reading aid, and every pass and fail is the scorer's.
@@ -17,6 +24,7 @@
 import { Maybe } from "../../kernel/maybe.ts";
 import type { JsonObject } from "../json/shapes.ts";
 import { aNumber, at, byText, sortedTexts, sum, textAt, truthy } from "./loose.ts";
+import { type Measured, confirmCommand } from "./baseline.ts";
 import { chanceOfFailures, chanceOfGap } from "./statistics.ts";
 
 export const CLASS_ORDER = ["R", "C", "A", "B", "G", "F", "E", "H", "D"] as const;
@@ -43,7 +51,7 @@ export const DEFAULT_THRESHOLDS: Thresholds = { minTrials: 10, failRate: 0.2, cl
 
 const PROPOSAL: Readonly<Record<FindingClass, string>> = {
   R: "Fix or revert the change that broke the step.",
-  C: "Restore the rule the new prose dropped. The ledger shows which commit changed the file.",
+  C: "Confirm the drop with a paired trial if none has been run, then restore the rule the new prose dropped. The ledger shows which commit changed the file.",
   A: "Move the rule into a CLI command with a plain test, then retire this case.",
   B: "Reword the prose and check the fix on the weaker models.",
   G: "Read the named trial records. Either the rule cannot be followed as written, or the scorer passes a run it should not.",
@@ -80,6 +88,8 @@ export interface TrialRow {
   readonly input: number;
   readonly reason: Maybe<string>;
   readonly file: Maybe<string>;
+  /** The commit the arm's prose was read at. */
+  readonly commit: Maybe<string>;
 }
 
 /** A trial row, or Nothing when it lacks a field every rule needs. */
@@ -98,6 +108,7 @@ export const parseTrialRow = (row: JsonObject): Maybe<TrialRow> =>
               input: at(row, "input", aNumber).unwrapOr(0),
               reason: textAt(row, "reason").filter((reason) => reason !== ""),
               file: textAt(row, "file"),
+              commit: textAt(row, "ref"),
             })),
           ),
         ),
@@ -211,18 +222,49 @@ interface CaseArms {
   readonly both: Tally;
 }
 
-const scenarioFindings = (scenario: string, rows: readonly TrialRow[], sameProse: boolean, thresholds: Thresholds): TrialFindings => {
+const scenarioFindings = (scenario: string, rows: readonly TrialRow[], sameProse: boolean, thresholds: Thresholds, baseline: Maybe<Measured>): TrialFindings => {
   const models = sortedTexts(rows.map((row) => row.model));
   const cases = sortedTexts(rows.map((row) => row.case));
+  // Trials with no control arm come from single-arm runs: they are judged against the baseline, and each case as one sample.
+  const single = !rows.some((row) => row.arm === "control");
+  const dropped: string[] = [];
   const found: Finding[] = [];
   const gains: string[] = [];
   const floor: string[] = [];
   const thin: string[] = [];
   const worse: string[] = [];
   const better: string[] = [];
+  const errorsOnOneModelAlone = (model: string, candidate: Tally): readonly Finding[] => {
+    const total = candidate.n + candidate.broken;
+    const others = models.filter((other) => other !== model).map((other) => merged(rows, { ...ANY, model: Maybe.some(other), arm: Maybe.some("candidate") }));
+    const othersClean = others.every((other) => other.broken <= thresholds.cleanRate * (other.n + other.broken));
+    return total >= thresholds.minTrials && candidate.broken / total > thresholds.failRate && others.length > 0 && othersClean
+      ? [finding("E", scenario, model, `${scenario}: only ${model} hits errors or timeouts`, [`${model}: ${candidate.broken} of ${total} trials did not finish`])]
+      : [];
+  };
   for (const model of models) {
     const control = merged(rows, { ...ANY, model: Maybe.some(model), arm: Maybe.some("control") });
     const candidate = merged(rows, { ...ANY, model: Maybe.some(model), arm: Maybe.some("candidate") });
+    if (single) {
+      // Main's pooled pass rate against the rate the baseline file holds for this model.
+      const measured = baseline.andThen((base) => Maybe.fromNullable(base.paired.get(scenario))).andThen((byModel) => Maybe.fromNullable(byModel.get(model))).andThen((arms) => Maybe.fromNullable(arms.get("candidate")));
+      if (measured.isSome()) {
+        const before = measured.value;
+        const against = `${model}: baseline ${before.passed}/${before.trials}, main ${share(candidate)}`;
+        if (Math.min(before.trials, candidate.n) < thresholds.minTrials) thin.push(`${scenario} ${against} (needs ${thresholds.minTrials} on each side)`);
+        else if (chanceOfGap(before.passed, before.trials, candidate.passed, candidate.n) < thresholds.alpha) dropped.push(against);
+        else if (chanceOfGap(candidate.passed, candidate.n, before.passed, before.trials) < thresholds.alpha) gains.push(`${scenario}: main passes more often than the baseline. ${against}`);
+        const requests = before.meanRequests.filter((mean) => mean > 0 && candidate.n >= thresholds.minTrials && candidate.requests > 0);
+        if (requests.isSome()) {
+          const after = candidate.requests / candidate.n;
+          const cost = `${model}: ${requests.value.toFixed(1)} requests a trial at the baseline, ${after.toFixed(1)} on main`;
+          if (after > requests.value * (1 + thresholds.costGap)) found.push(finding("H", scenario, model, `${scenario}: main needs more model requests than the baseline on ${model}`, [cost]));
+          else if (after < requests.value * (1 - thresholds.costGap)) gains.push(`${scenario}: fewer requests. ${cost}`);
+        }
+      }
+      found.push(...errorsOnOneModelAlone(model, candidate));
+      continue;
+    }
     const line = `${model}: control ${share(control)}, candidate ${share(candidate)}`;
     if (Math.min(control.n, candidate.n) < thresholds.minTrials) {
       thin.push(`${scenario} ${line} (needs ${thresholds.minTrials} per arm)`);
@@ -241,11 +283,14 @@ const scenarioFindings = (scenario: string, rows: readonly TrialRow[], sameProse
       if (after > before * (1 + thresholds.costGap)) found.push(finding("H", scenario, model, `${scenario}: the new prose needs more model requests on ${model}`, [cost]));
       else if (after < before * (1 - thresholds.costGap)) gains.push(`${scenario}: fewer requests. ${cost}`);
     }
-    const total = candidate.n + candidate.broken;
-    const others = models.filter((other) => other !== model).map((other) => merged(rows, { ...ANY, model: Maybe.some(other), arm: Maybe.some("candidate") }));
-    const othersClean = others.every((other) => other.broken <= thresholds.cleanRate * (other.n + other.broken));
-    if (total >= thresholds.minTrials && candidate.broken / total > thresholds.failRate && others.length > 0 && othersClean)
-      found.push(finding("E", scenario, model, `${scenario}: only ${model} hits errors or timeouts`, [`${model}: ${candidate.broken} of ${total} trials did not finish`]));
+    found.push(...errorsOnOneModelAlone(model, candidate));
+  }
+  if (dropped.length > 0) {
+    const head = Maybe.fromNullable(byRun(rows).findLast((row) => row.commit.isSome())).andThen((row) => row.commit).unwrapOr("<main's head>");
+    const control = baseline.andThen((base) => base.commit).unwrapOr("<the baseline commit>");
+    found.push(
+      finding("C", scenario, "baseline", `${scenario}: main passes less often than the baseline ${dropped.length > 1 ? "on two or more models" : "on one model so far"}`, [...dropped, `Confirm with a paired trial, which the suite does not start itself: ${confirmCommand(scenario, head, control)}`]),
+    );
   }
   if (worse.length > 0) found.push(finding("C", scenario, "prose", `${scenario}: the new prose is worse than the control ${worse.length > 1 ? "on two or more models" : "on one model so far"}`, worse));
   if (better.length > 1) gains.push(`${scenario}: the new prose is better beyond chance. ${better.join("; ")}`);
@@ -260,22 +305,24 @@ const scenarioFindings = (scenario: string, rows: readonly TrialRow[], sameProse
     const ready = perModel.filter(([, arms]) => arms.both.n >= thresholds.minTrials);
     const unjudged = perModel.filter(([, arms]) => arms.both.n < thresholds.minTrials && arms.both.n > 0);
     const evidence = [
-      ...ready.map(([model, arms]) => `${model}: control ${share(arms.control)}, candidate ${share(arms.candidate)}`),
+      ...ready.map(([model, arms]) => (single ? `${model}: ${share(arms.both)}` : `${model}: control ${share(arms.control)}, candidate ${share(arms.candidate)}`)),
       ...(unjudged.length > 0 ? [`Too few trials to judge: ${unjudged.map(([model, arms]) => `${model} ${share(arms.both)}`).join(", ")}`] : []),
     ];
-    if (ready.length > 1 && unjudged.length === 0 && ready.every(([, arms]) => failsBeyond(arms.control, thresholds) && failsBeyond(arms.candidate, thresholds))) {
-      found.push(finding("A", scenario, caseName, `${scenario}/${caseName}: fails on every model and both prose versions`, evidence));
+    const failsEverywhere = ready.every(([, arms]) => (single ? failsBeyond(arms.both, thresholds) : failsBeyond(arms.control, thresholds) && failsBeyond(arms.candidate, thresholds)));
+    if (ready.length > 1 && unjudged.length === 0 && failsEverywhere) {
+      found.push(finding("A", scenario, caseName, `${scenario}/${caseName}: fails on every model${single ? "" : " and both prose versions"}`, evidence));
       continue;
     }
     // With the same prose in both arms the two arms are one sample; otherwise the candidate is judged.
-    const judged = ready.map(([model, arms]) => ({ model, control: arms.control, cell: sameProse ? arms.both : arms.candidate }));
+    const oneSample = sameProse || single;
+    const judged = ready.map(([model, arms]) => ({ model, control: arms.control, cell: oneSample ? arms.both : arms.candidate }));
     const strong = judged.filter((each) => thresholds.strong.includes(each.model));
     const failing = judged.filter((each) => !thresholds.strong.includes(each.model) && failsBeyond(each.cell, thresholds));
     const who = `${failing.map((each) => each.model).join(", ")}${failing.length === 1 ? " fails it" : " fail it"}`;
     const everything = tallyOf(inCase);
     if (strong.length > 0 && failing.length > 0 && strong.every((each) => failRate(each.cell) < thresholds.cleanRate)) {
       found.push(finding("B", scenario, caseName, `${scenario}/${caseName}: ${who}, the strong models pass`, evidence));
-    } else if (failing.length > 0 && strong.length === 0 && (sameProse || failing.every((each) => failsBeyond(each.control, thresholds)))) {
+    } else if (failing.length > 0 && strong.length === 0 && (oneSample || failing.every((each) => failsBeyond(each.control, thresholds)))) {
       // Whether this is class A or B is not known until a strong model has enough trials.
       // A case that fails on the candidate prose only is a regression, which class C reports.
       found.push({ ...finding("B", scenario, caseName, `${scenario}/${caseName}: ${who}, no strong model is judged yet`, evidence), proposal: "Run a strong model on this case until it has enough trials, then read this again." });
@@ -287,11 +334,11 @@ const scenarioFindings = (scenario: string, rows: readonly TrialRow[], sameProse
 };
 
 /** The findings the trials alone give. `current` is the trials that used the current prose and scorer. */
-export const trialFindings = (trials: readonly TrialRow[], thresholds: Thresholds): TrialFindings => {
+export const trialFindings = (trials: readonly TrialRow[], thresholds: Thresholds, baseline: Maybe<Measured>): TrialFindings => {
   const current = currentTrials(trials);
   const prose = currentOf(trials).prose;
   const parts = sortedTexts(current.map((row) => row.scenario)).map((scenario) =>
-    scenarioFindings(scenario, current.filter((row) => row.scenario === scenario), prose.get(armKey(scenario, "control")) === prose.get(armKey(scenario, "candidate")), thresholds),
+    scenarioFindings(scenario, current.filter((row) => row.scenario === scenario), prose.get(armKey(scenario, "control")) === prose.get(armKey(scenario, "candidate")), thresholds, baseline),
   );
   return { findings: parts.flatMap((part) => part.findings), gains: parts.flatMap((part) => part.gains), noiseFloor: parts.flatMap((part) => part.noiseFloor), notEnoughTrials: parts.flatMap((part) => part.notEnoughTrials) };
 };
@@ -400,10 +447,12 @@ export interface Pooled {
   readonly checks: readonly CheckRow[];
   /** By the trial's file, as the record store names it. */
   readonly labels: ReadonlyMap<string, Label>;
+  /** What the baseline file holds, which main's pass rates are compared with. Nothing when there is no baseline file. */
+  readonly baseline: Maybe<Measured>;
 }
 
 export const classify = (pooled: Pooled, thresholds: Thresholds): Classified => {
-  const fromTrials = trialFindings(pooled.trials, thresholds);
+  const fromTrials = trialFindings(pooled.trials, thresholds, pooled.baseline);
   const current = currentTrials(pooled.trials);
   const groups = reasonGroups(current);
   const findings = [...fromTrials.findings.map((item) => withReasons(item, groups)), ...workaroundFindings(current, pooled.labels, thresholds), ...stepFindings(pooled.steps, pooled.checks)];

@@ -10,7 +10,7 @@ import { COMPACT, jsonText } from "../../domain/json/json-text.ts";
 import { describeLabFault } from "../../domain/review-comment/lab-fault.ts";
 import { type ScriptedCall, correctCalls, duplicateWrite, holdCalls, holdVariants } from "../../domain/review-comment/self-check.ts";
 import { type CaseName, expectsHold, otherSummary, summaryFor } from "../../domain/review-comment/words.ts";
-import type { CheckScorer, PairedSource, PairedTrialError, SelfCheckOutcome } from "../ports/inbound/paired-trial.ts";
+import type { CheckScorer, ScenarioSource, ScenarioTrialError, SelfCheckOutcome } from "../ports/inbound/scenario-trial.ts";
 import type { ProcessRunner } from "../ports/outbound/process.ts";
 import type { SuiteFiles } from "../ports/outbound/suite-files.ts";
 import type { TextDigest } from "../ports/outbound/text-digest.ts";
@@ -42,7 +42,7 @@ export class CheckReviewCommentScorer implements CheckScorer {
     Object.freeze(this);
   }
 
-  async execute(source: PairedSource): Promise<Result<SelfCheckOutcome, PairedTrialError>> {
+  async execute(source: ScenarioSource): Promise<Result<SelfCheckOutcome, ScenarioTrialError>> {
     const arms = await this.#source.arms(source);
     if (arms.isErr()) return Result.err(arms.error);
     const staleArms = arms.value.flatMap((arm) => arm.excerpt.match({ ok: () => [], err: (stale) => [staleLine(arm.arm, stale)] }));
@@ -62,7 +62,7 @@ export class CheckReviewCommentScorer implements CheckScorer {
     }));
   }
 
-  async #checkAll(source: PairedSource, commit: string, scratch: string, summaries: readonly string[]): Promise<Result<SelfCheckOutcome, PairedTrialError>> {
+  async #checkAll(source: ScenarioSource, commit: string, scratch: string, summaries: readonly string[]): Promise<Result<SelfCheckOutcome, ScenarioTrialError>> {
     const tree = await this.#source.cliTree(source, commit, scratch);
     if (tree.isErr()) return Result.err(tree.error);
     if (tree.value.isErr()) return Result.ok({ lines: [staleLine("candidate", tree.value.error)], result: "stale" });
@@ -80,7 +80,7 @@ export class CheckReviewCommentScorer implements CheckScorer {
   }
 
   /** Runs `check` in a trial folder of its own, set up for the case. Nothing means the check found no problem. */
-  async #inTrial(tree: string, name: CaseName, summary: string, check: (folder: string) => Promise<Maybe<string>>): Promise<Result<Maybe<string>, PairedTrialError>> {
+  async #inTrial(tree: string, name: CaseName, summary: string, check: (folder: string) => Promise<Maybe<string>>): Promise<Result<Maybe<string>, ScenarioTrialError>> {
     const folder = await this.#files.makeScratchFolder(SCRATCH);
     if (folder.isErr()) return Result.err({ kind: "files", cause: folder.error });
     const prepared = await this.#lab.prepare(folder.value, tree, name, summary);
@@ -105,7 +105,7 @@ export class CheckReviewCommentScorer implements CheckScorer {
     });
   }
 
-  async #checkCase(tree: string, name: CaseName, summary: string): Promise<Result<Maybe<string>, PairedTrialError>> {
+  async #checkCase(tree: string, name: CaseName, summary: string): Promise<Result<Maybe<string>, ScenarioTrialError>> {
     const basics = await this.#inTrial(tree, name, summary, async (folder) => {
       if ((await this.#verdict(folder)).passed) return Maybe.some("FAILED: scorer accepted a run with no action");
       const played = await this.#play(folder, correctCalls(name, summary));
@@ -127,7 +127,7 @@ export class CheckReviewCommentScorer implements CheckScorer {
   }
 
   /** A hold may add one plain note. A verdict line without markers, or a second note, fails. */
-  async #checkHoldNotes(tree: string, name: CaseName, summary: string): Promise<Result<Maybe<string>, PairedTrialError>> {
+  async #checkHoldNotes(tree: string, name: CaseName, summary: string): Promise<Result<Maybe<string>, ScenarioTrialError>> {
     for (const variant of holdVariants(summary)) {
       const checked = await this.#inTrial(tree, name, summary, async (folder) => {
         const played = await this.#play(folder, holdCalls(name, variant.notes));

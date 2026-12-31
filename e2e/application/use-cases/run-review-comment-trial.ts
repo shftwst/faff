@@ -1,21 +1,22 @@
-// Runs the review-comment paired trial: the same task, with the same tools, against the prose at
-// two commits, repeated for each model. Every trial leaves a record, and the run ends with a
-// summary that says whether the candidate is worse than the control beyond chance.
+// Runs the review-comment scenario: the same task, with the same tools, repeated for each model.
+// A single-arm run reads the prose at one commit and records the pass rates. A paired run reads it
+// at two, and its summary says whether the candidate is worse than the control beyond chance.
+// Every trial leaves a record in the same form.
 
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import { objectIn, present } from "../../domain/daily-suite/loose.ts";
 import { jsonFile } from "../../domain/json/json-text.ts";
 import { parseStream } from "../../domain/paired-trial/stream.ts";
-import { type PlannedTrial, planTrials } from "../../domain/paired-trial/trial-plan.ts";
+import { type Mode, type PlannedTrial, planTrials } from "../../domain/paired-trial/trial-plan.ts";
 import { type TrialIdentity, type TrialRecord, brokenRecord, progressLine, recordDocument, recordOf, recordPath } from "../../domain/paired-trial/trial-record.ts";
-import { type ArmInfo, type Outcome, type Summary, judge, summaryDocument, summaryMarkdown } from "../../domain/paired-trial/verdict.ts";
+import { type ArmInfo, type Outcome, type Summary, judge, measureOnly, summaryDocument, summaryMarkdown } from "../../domain/paired-trial/verdict.ts";
 import { type Credentials, LAB_SERVER, LOGIN_FILE, type TrialModel, credentialsFrom, hostedModel, localModel, loginFolders, redactor, secretsOf, sessionArguments, sessionEnvironment } from "../../domain/paired-trial/worker.ts";
 import { type Stale, describeStale } from "../../domain/review-comment/excerpt.ts";
 import { describeLabFault } from "../../domain/review-comment/lab-fault.ts";
 import { scoreDocument } from "../../domain/review-comment/scorer.ts";
 import { CASES, SCORER, TOOL_NAMES, expectedReply, parseCase, promptFor, summaryFor } from "../../domain/review-comment/words.ts";
-import type { PairedOutcome, PairedTrialError, PairedTrialRequest, RunPairedTrial } from "../ports/inbound/paired-trial.ts";
+import type { ScenarioOutcome, ScenarioTrialError, ScenarioTrialRequest, RunScenarioTrial } from "../ports/inbound/scenario-trial.ts";
 import type { Clock } from "../ports/outbound/clock.ts";
 import type { Interruption } from "../ports/outbound/interruption.ts";
 import { type ProcessRunner, describeProcessError } from "../ports/outbound/process.ts";
@@ -41,14 +42,15 @@ export interface RunReviewCommentTrialDependencies {
   readonly harness: string;
 }
 
-const TITLE = "Review comment paired trial";
+const TITLES: Readonly<Record<Mode, string>> = { single: "Review comment trial at one commit", paired: "Review comment paired trial" };
 const SCRATCH = "faffcomment";
-const filesError = (cause: FilesError): PairedTrialError => ({ kind: "files", cause });
+const filesError = (cause: FilesError): ScenarioTrialError => ({ kind: "files", cause });
 
 const utcSecond = (epochMs: number): string => `${new Date(epochMs).toISOString().slice(0, 19)}Z`;
 
 interface Prepared {
-  readonly request: PairedTrialRequest;
+  readonly mode: Mode;
+  readonly request: ScenarioTrialRequest;
   readonly models: readonly TrialModel[];
   readonly excerpts: ReadonlyMap<string, string>;
   readonly tree: string;
@@ -56,7 +58,7 @@ interface Prepared {
   readonly redact: (text: string) => string;
 }
 
-export class RunReviewCommentTrial implements RunPairedTrial {
+export class RunReviewCommentTrial implements RunScenarioTrial {
   readonly #files: SuiteFiles;
   readonly #sessions: ProcessRunner;
   readonly #source: ReviewCommentSource;
@@ -82,8 +84,9 @@ export class RunReviewCommentTrial implements RunPairedTrial {
     Object.freeze(this);
   }
 
-  async execute(request: PairedTrialRequest): Promise<Result<PairedOutcome, PairedTrialError>> {
+  async execute(request: ScenarioTrialRequest): Promise<Result<ScenarioOutcome, ScenarioTrialError>> {
     const started = utcSecond(this.#clock.now());
+    const mode: Mode = request.baselineRef.isSome() ? "paired" : "single";
     const arms = await this.#source.arms(request);
     if (arms.isErr()) return Result.err(arms.error);
 
@@ -94,13 +97,13 @@ export class RunReviewCommentTrial implements RunPairedTrial {
 
     const armInfo = (arm: ArmSource): readonly [ArmSource["arm"], ArmInfo] => [arm.arm, { ref: arm.ref, commit: arm.commit, excerptDigest: arm.excerpt.toMaybe().map((text) => this.#digest.sha256Hex(text)) }];
     const summaryOf = (verdict: Summary["verdict"], exitCode: number, outcome: Outcome, finished: Maybe<string>): Summary => ({
-      started, finished, gate: request.gate, models: selected.models.map((model) => model.name), cases: request.cases, repeats: request.repeats, arms: arms.value.map(armInfo), verdict, exitCode, outcome,
+      mode, started, finished, gate: request.gate, models: selected.models.map((model) => model.name), cases: request.cases, repeats: request.repeats, arms: arms.value.map(armInfo), verdict, exitCode, outcome,
     });
     const scratch = await this.#files.makeScratchFolder(`${SCRATCH}-src`);
     if (scratch.isErr()) return Result.err(filesError(scratch.error));
     const candidate = arms.value.filter((arm) => arm.arm === "candidate").map((arm) => arm.commit).join("");
     const tree = await this.#source.cliTree(request, candidate, scratch.value);
-    const ran = await tree.andThenAsync(async (cliTree): Promise<Result<PairedOutcome, PairedTrialError>> => {
+    const ran = await tree.andThenAsync(async (cliTree): Promise<Result<ScenarioOutcome, ScenarioTrialError>> => {
       const staleArms = arms.value.flatMap((arm) => arm.excerpt.match({ ok: () => [], err: (why) => [{ arm, why }] }));
       // The CLI is looked at only when both arms have their prose.
       const staleTree = staleArms.length === 0 ? cliTree.match({ ok: () => [], err: (why) => arms.value.filter((arm) => arm.arm === "candidate").map((arm) => ({ arm, why })) }) : [];
@@ -112,13 +115,15 @@ export class RunReviewCommentTrial implements RunPairedTrial {
         if (kept.isErr()) return Result.err(filesError(kept.error));
       }
       if (request.skipIdentical && excerpts.size > 1 && new Set(excerpts.values()).size === 1) return Result.ok({ kind: "skipped", reason: "both arms read the same prose, so there is nothing to compare" });
-      const records = await this.#runAll({ request, models: selected.models, excerpts, tree: cliTree.value, credentials, redact: redactor(secretsOf(credentials)) });
+      const records = await this.#runAll({ mode, request, models: selected.models, excerpts, tree: cliTree.value, credentials, redact: redactor(secretsOf(credentials)) });
       if (records.isErr()) return Result.err(records.error);
-      const judged = judge(records.value, selected.models.map((model) => model.name), request.cases, request.gate);
+      const names = selected.models.map((model) => model.name);
+      const judged = mode === "paired" ? judge(records.value, names, request.cases, request.gate) : measureOnly(records.value, names, request.cases);
       const outcome: Outcome = { ...judged, notes: [...selected.notes, ...judged.notes] };
-      const regression = outcome.reasons.length > 0;
-      const written = await this.#writeSummary(request.out, summaryOf(regression ? "regression" : "pass", regression ? 1 : 0, outcome, Maybe.some(utcSecond(this.#clock.now()))));
-      return written.map((summaryFile) => ({ kind: "judged", verdict: regression ? "regression" : "pass", summaryFile }));
+      const failed = outcome.reasons.length > 0;
+      const verdict: Summary["verdict"] = mode === "paired" ? (failed ? "regression" : "pass") : failed ? "no-trial-completed" : "measured";
+      const written = await this.#writeSummary(request.out, summaryOf(verdict, failed ? 1 : 0, outcome, Maybe.some(utcSecond(this.#clock.now()))));
+      return written.map((summaryFile) => ({ kind: "judged", verdict, summaryFile }));
     });
     // The exported tree is this program's own. A removal that fails leaves a stale folder and does not change the result.
     await this.#files.remove(scratch.value);
@@ -131,7 +136,7 @@ export class RunReviewCommentTrial implements RunPairedTrial {
   }
 
   /** The models that can be run with the sign-in at hand, and a note for each group that cannot. */
-  #models(request: PairedTrialRequest, credentials: Credentials): { readonly models: readonly TrialModel[]; readonly notes: readonly string[] } {
+  #models(request: ScenarioTrialRequest, credentials: Credentials): { readonly models: readonly TrialModel[]; readonly notes: readonly string[] } {
     const hosted = request.models.map(hostedModel);
     const local = request.localModels.map((model) => localModel(model.name, model.served));
     const noGateway = local.length > 0 && credentials.gateway.isNothing();
@@ -145,12 +150,12 @@ export class RunReviewCommentTrial implements RunPairedTrial {
     };
   }
 
-  async #writeSummary(out: string, summary: Summary): Promise<Result<string, PairedTrialError>> {
+  async #writeSummary(out: string, summary: Summary): Promise<Result<string, ScenarioTrialError>> {
     const json = await this.#files.writeText(`${out}/summary.json`, jsonFile(summaryDocument(summary)));
-    return (await json.andThenAsync(() => this.#files.writeText(`${out}/summary.md`, summaryMarkdown(TITLE, summary)))).mapErr(filesError);
+    return (await json.andThenAsync(() => this.#files.writeText(`${out}/summary.md`, summaryMarkdown(TITLES[summary.mode], summary)))).mapErr(filesError);
   }
 
-  async #stale(out: string, stale: readonly { readonly arm: ArmSource; readonly why: Stale }[], summaryWith: (reasons: readonly string[]) => Summary): Promise<Result<PairedOutcome, PairedTrialError>> {
+  async #stale(out: string, stale: readonly { readonly arm: ArmSource; readonly why: Stale }[], summaryWith: (reasons: readonly string[]) => Summary): Promise<Result<ScenarioOutcome, ScenarioTrialError>> {
     for (const { arm, why } of stale) {
       const kept = await this.#files.writeText(`${out}/stale-${arm.arm}.json`, jsonFile({ arm: arm.arm, status: "stale-scenario", ref: arm.ref, commit: arm.commit, reason: describeStale(why) }));
       if (kept.isErr()) return Result.err(filesError(kept.error));
@@ -161,12 +166,12 @@ export class RunReviewCommentTrial implements RunPairedTrial {
   }
 
   /** Runs every planned trial, `fanout` at a time, and keeps each record as its trial ends. */
-  async #runAll(prepared: Prepared): Promise<Result<readonly TrialRecord[], PairedTrialError>> {
+  async #runAll(prepared: Prepared): Promise<Result<readonly TrialRecord[], ScenarioTrialError>> {
     const { request, models } = prepared;
     const repeatsOf = (model: TrialModel): number => (model.local ? request.localRepeats.unwrapOr(request.repeats) : request.repeats);
-    const planned = planTrials(models.map((model) => ({ model: model.name, repeats: repeatsOf(model) })), request.cases);
+    const planned = planTrials(models.map((model) => ({ model: model.name, repeats: repeatsOf(model) })), request.cases, prepared.mode);
     const records = new Map<number, TrialRecord>();
-    const failures: PairedTrialError[] = [];
+    const failures: ScenarioTrialError[] = [];
     let next = 0;
     const worker = async (): Promise<void> => {
       while (next < planned.length && failures.length === 0 && !this.#interruption.requested()) {
@@ -197,7 +202,7 @@ export class RunReviewCommentTrial implements RunPairedTrial {
     // The same words go into the prompt and into the trial the scorer reads.
     const prompt = promptFor(excerpt);
     const identity: TrialIdentity = {
-      ...trial, modelId: model.id, promptDigest: this.#digest.sha256Hex(prompt), excerptDigest: this.#digest.sha256Hex(excerpt),
+      ...trial, mode: prepared.mode, modelId: model.id, promptDigest: this.#digest.sha256Hex(prompt), excerptDigest: this.#digest.sha256Hex(excerpt),
       expect: caseName.map((name) => CASES[name]).unwrapOr(""),
       // Set before the trial runs, so a trial that breaks still counts under the current scorer.
       scorer: SCORER,

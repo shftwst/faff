@@ -1,6 +1,15 @@
-# Paired scenarios
+# Scenarios
 
-A paired scenario tests one piece of skill prose with a model: the same task at two commits, repeated for each model, with every trial scored by code. The daily suite runs every scenario in this folder.
+A scenario tests one piece of skill prose with a model: a fixed task, repeated for each model, with every trial scored by code. The daily suite runs every scenario in this folder.
+
+A scenario runs in one of two modes, which share one scorer and one trial record:
+
+| Mode | What it runs | Who starts it |
+|---|---|---|
+| `single` | the prose at one commit, and records each model's pass rate | the daily suite, on main's head |
+| `paired` | the prose at a candidate commit and at a control commit, and says whether the candidate is worse | a person, to confirm a drop the daily suite reported; and the suite when it checks a pull request against its base |
+
+The daily suite's job is to notice a drop on main, which a pass rate against the baseline does at half the trials. A paired run answers a question about two commits, so it is run when there is such a question.
 
 ## What a scenario is
 
@@ -14,24 +23,29 @@ A scenario is a folder here with three files:
 
 The scenario's code is TypeScript in the layers of `e2e/` like every other harness (`e2e/README.md`), which is why the folder holds no code of its own. `e2e/scenarios.test.ts` checks every folder here against this table.
 
-The suite reruns a scenario on main only when its fingerprint changes: the watched paths at the commit under test, the control commit, the scenario's code, its two files here, and the paired settings.
+The suite reruns a scenario on main's hosted models only when its fingerprint changes: the watched paths at the commit under test, the scenario's code, its two files here, and the scenario settings.
 
 ## What a runner takes and gives
 
-A runner accepts `--repo --candidate-ref --baseline-ref --models --local-models --repeats --local-repeats --fanout --out` and `--skip-identical`.
+The suite adds the mode and its flags to the runner's command:
 
-It writes, under `--out`:
+```
+<runner> single --repo <checkout> --ref <commit> --models <list> --local-models <pairs> --repeats <n> --local-repeats <n> --fanout <n> --out <folder>
+<runner> paired --repo <checkout> --candidate-ref <commit> --baseline-ref <commit> ... --out <folder> --skip-identical
+```
 
-- `summary.json`, with `rows`, `arms`, `verdict` and `reasons`
+A runner writes, under `--out`:
+
+- `summary.json`, with `mode`, `rows`, `arms`, `verdict` and `reasons`. A row holds one model's counts on one arm; a single run has the `candidate` arm alone
 - one JSON record for each trial under `trials/<model>/<case>/`
 
-A trial record carries `reason` (why the scorer failed it, from a short fixed list), `expect` (what a correct run does), `ops` (the tool calls made), `said` and `thought` (the model's own words), and `scorer` (the scorer's version, which changes whenever a verdict could).
+A trial record carries `mode`, `arm`, `reason` (why the scorer failed it, from a short fixed list), `expect` (what a correct run does), `ops` (the tool calls made), `said` and `thought` (the model's own words), and `scorer` (the scorer's version, which changes whenever a verdict could). A record with no `mode` was written before runs had modes, and is one arm of a paired run.
 
 | Exit code | Meaning |
 |---|---|
-| 0 | no regression |
-| 1 | the candidate is worse than the control beyond chance |
-| 3 | nothing was run: no credentials, or both arms read the same prose |
+| 0 | single: the trials were run. paired: no regression |
+| 1 | paired: the candidate is worse than the control beyond chance. Either mode: no trial completed |
+| 3 | nothing was run: no credentials, or both arms of a paired run read the same prose |
 | 4 | the prose the scenario reads is missing at a commit |
 
 Any other code fails the step.

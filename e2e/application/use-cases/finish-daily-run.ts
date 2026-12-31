@@ -4,7 +4,7 @@
 
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
-import { type Measured, compare, comparisonMarkdown, isWorse, ledgerCounters, measure, parseBaseline } from "../../domain/daily-suite/baseline.ts";
+import { type Measured, compare, comparisonMarkdown, confirmCommand, droppedScenarios, isWorse, ledgerCounters, measure, parseBaseline } from "../../domain/daily-suite/baseline.ts";
 import { DEFAULT_THRESHOLDS } from "../../domain/daily-suite/findings.ts";
 import { describeLabelCounts } from "../../domain/daily-suite/labels.ts";
 import { objectIn, textAt } from "../../domain/daily-suite/loose.ts";
@@ -96,7 +96,7 @@ export class FinishDailyRun implements FinishRun {
     const { root, run, settings } = request;
     if (settings.baselineFile.isNothing()) return Result.ok(Maybe.nothing());
     const path = `${root}/${BASELINES}/${settings.baselineFile.value}`;
-    const base = (await this.#runFiles.text(path)).andThen(objectIn).map(parseBaseline);
+    const base = await this.#baseline(request);
     // A baseline that is named and cannot be read means the comparison did not happen, which is not a pass.
     if (base.isNothing()) return Result.ok(Maybe.some({ markdown: `\n## Against the baseline\n\nThe baseline file \`${path}\` is missing or is not a JSON object, so this run was compared with nothing and is counted as failed.\n`, worse: true }));
     const summary = await this.#runFiles.object(`${run}/summary.json`);
@@ -105,7 +105,17 @@ export class FinishDailyRun implements FinishRun {
     const ownBase = context.candidate.isSome() ? await this.#runFiles.object(`${run}/ledger-base.json`) : Maybe.nothing();
     const against: Measured = ownBase.match({ some: (ledger) => ({ ...base.value, ledger: ledgerCounters(ledger) }), nothing: () => base.value });
     const rows = compare(against, now);
-    return Result.ok(Maybe.some({ markdown: comparisonMarkdown(against, rows, ownBase.map((ledger) => textAt(ledger, "sha"))), worse: isWorse(rows) }));
+    // A drop on main names the paired trial that confirms it. A pull request's run is that trial already.
+    const confirm = context.candidate.isSome() ? [] : droppedScenarios(against, now).map((scenario) => confirmCommand(scenario, context.commit.unwrapOr("<main's head>"), against.commit.unwrapOr("<the baseline commit>")));
+    return Result.ok(Maybe.some({ markdown: comparisonMarkdown(against, rows, ownBase.map((ledger) => textAt(ledger, "sha")), confirm), worse: isWorse(rows) }));
+  }
+
+  /** The baseline file the settings name, read. Nothing when they name none, or it is missing or is not a JSON object. */
+  async #baseline(request: FinishRunRequest): Promise<Maybe<Measured>> {
+    return request.settings.baselineFile.match({
+      nothing: async () => Maybe.nothing<Measured>(),
+      some: async (file) => (await this.#runFiles.text(`${request.root}/${BASELINES}/${file}`)).andThen(objectIn).map(parseBaseline),
+    });
   }
 
   async #keepHistory(root: string, run: string, summary: RunSummary): Promise<Result<string, DailyRunError>> {
@@ -136,7 +146,7 @@ export class FinishDailyRun implements FinishRun {
       nothing: async () => Maybe.nothing<Result<Labelled, DailyRunError>>(),
       some: async (name) => Maybe.some(await this.#labels.execute({ root, model: name, threshold: settings.labelThreshold, limit: LABEL_LIMIT, budgetSeconds: settings.labelBudgetSeconds })),
     });
-    const report = await this.#findings.execute({ root, days: FINDINGS_WINDOW_DAYS, thresholds: DEFAULT_THRESHOLDS });
+    const report = await this.#findings.execute({ root, days: FINDINGS_WINDOW_DAYS, thresholds: DEFAULT_THRESHOLDS, baseline: await this.#baseline(request) });
     const pruned = await this.#prune(root, run, settings.keepRuns);
 
     const lines = [

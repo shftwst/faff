@@ -186,10 +186,10 @@ test("a scenario names its runner and its code, and its fingerprint changes with
   assert.deepEqual([kindOf('{"runner":[],"code":[]}'), kindOf('{"runner":["node"]}'), kindOf("{"), kindOf('{"runner":"node","code":[]}')], ["no-runner", "unreadable", "unreadable", "unreadable"]);
   assert.deepEqual(parseWatchList("a/b.md\r\n\n  c/d  \n"), ["a/b.md", "c/d"]);
   const settings = (values: Readonly<Record<string, string>>) => parseSettings(new Map(Object.entries(values))).unwrapOr(() => assert.fail("settings"));
-  const parts = { watched: [["a.md", Maybe.some("o1")] as const, ["gone.md", Maybe.nothing<string>()] as const], control: "ba5e", code: [["e2e/x", Maybe.some("o2")] as const], definition: "{}", settings: settings({}) };
-  assert.equal(fingerprintText(parts), "watched a.md o1\nwatched gone.md absent\ncontrol ba5e\ncode e2e/x o2\ndefinition {}\nsettings haiku,sonnet||3|10|\n");
-  const changed = [{ ...parts, control: "other" }, { ...parts, definition: "{ }" }, { ...parts, watched: [["a.md", Maybe.some("o9")] as const] }, { ...parts, code: [["e2e/x", Maybe.some("o9")] as const] }, { ...parts, settings: settings({ PAIRED_REPEATS: "4" }) }, { ...parts, settings: settings({ LOCAL_BASE_URL: "http://g", PAIRED_LOCAL_MODELS: "q=s" }) }];
-  assert.equal(new Set([parts, ...changed].map(fingerprintText)).size, 7);
+  const parts = { watched: [["a.md", Maybe.some("o1")] as const, ["gone.md", Maybe.nothing<string>()] as const], code: [["e2e/x", Maybe.some("o2")] as const], definition: "{}", settings: settings({}) };
+  assert.equal(fingerprintText(parts), "watched a.md o1\nwatched gone.md absent\ncode e2e/x o2\ndefinition {}\nsettings haiku,sonnet||3|10|\n");
+  const changed = [{ ...parts, definition: "{ }" }, { ...parts, watched: [["a.md", Maybe.some("o9")] as const] }, { ...parts, code: [["e2e/x", Maybe.some("o9")] as const] }, { ...parts, settings: settings({ PAIRED_REPEATS: "4" }) }, { ...parts, settings: settings({ LOCAL_BASE_URL: "http://g", PAIRED_LOCAL_MODELS: "q=s" }) }];
+  assert.equal(new Set([parts, ...changed].map(fingerprintText)).size, 6);
 });
 
 test("a pull request run says what it checked", () => {

@@ -1,12 +1,13 @@
-// Composes the `paired-trial` command for run.ts:
-//   node e2e/run.ts paired-trial review-comment --repo <checkout> --baseline-ref <ref> --out <folder> ... (--help lists the options)
+// Composes the `scenario-trial` command for run.ts:
+//   node e2e/run.ts scenario-trial review-comment single --repo <checkout> --ref <ref> --out <folder> ... (--help lists the options)
+//   node e2e/run.ts scenario-trial review-comment paired --repo <checkout> --candidate-ref <ref> --baseline-ref <ref> --out <folder> ...
 // Composing it starts listening for SIGTERM and SIGINT, which stop the sessions that are running.
 // A trial's model session starts the lab beside this file (review-comment-lab.ts) as its MCP server.
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ComposedCommand } from "./adapters/inbound/cli/command.ts";
-import { PAIRED_TRIAL_USAGE, PairedTrialCommand } from "./adapters/inbound/cli/paired-trial-command.ts";
+import { SCENARIO_TRIAL_USAGE, ScenarioTrialCommand } from "./adapters/inbound/cli/scenario-trial-command.ts";
 import { CLAUDE } from "./adapters/outbound/claude-code/launch-command.ts";
 import { hostEnvironment } from "./adapters/outbound/node/host-environment.ts";
 import { NodeHashes } from "./adapters/outbound/node/node-hashes.ts";
@@ -23,7 +24,7 @@ import { Maybe } from "./kernel/maybe.ts";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LAB_PROGRAM = path.join(HERE, "review-comment-lab.ts");
 
-const pairedTrialCommand = (): PairedTrialCommand => {
+const scenarioTrialCommand = (): ScenarioTrialCommand => {
   const environment = hostEnvironment();
   const files = new NodeSuiteFiles();
   const processes = new NodeProcessRunner();
@@ -41,7 +42,7 @@ const pairedTrialCommand = (): PairedTrialCommand => {
     harness: CLAUDE,
   });
   const check = new CheckReviewCommentScorer({ files, processes, digest, searchPath: Maybe.fromNullable(environment.get("PATH")).unwrapOr("") });
-  return new PairedTrialCommand(run, check, environment);
+  return new ScenarioTrialCommand(run, check, environment);
 };
 
-export const PAIRED_TRIAL: ComposedCommand = { name: "paired-trial", usage: PAIRED_TRIAL_USAGE, compose: pairedTrialCommand };
+export const SCENARIO_TRIAL: ComposedCommand = { name: "scenario-trial", usage: SCENARIO_TRIAL_USAGE, compose: scenarioTrialCommand };

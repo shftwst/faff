@@ -1,6 +1,6 @@
 // The daily suite's settings. The host launcher reads them from its settings files and hands them
-// on as environment variables; a variable that is not set takes the default written here. The two
-// baseline settings have no default: they are committed in e2e/host/suite.conf and change together.
+// on as environment variables; a variable that is not set takes the default written here. The
+// baseline file has no default: it is committed in e2e/host/suite.conf.
 
 import { unreachable } from "../../kernel/defect.ts";
 import { Maybe } from "../../kernel/maybe.ts";
@@ -20,8 +20,6 @@ export interface Settings {
   readonly advisorySteps: readonly string[];
   /** The ledger step fails when total SKILL.md bytes grow by more than this percentage. */
   readonly ledgerGrowthLimit: number;
-  /** The commit whose prose is the control of paired trials on main. A run against main needs it. */
-  readonly baselineRef: Maybe<string>;
   /** The baseline file, under the host folder's baselines/, each run is compared with. */
   readonly baselineFile: Maybe<string>;
   readonly pairedModels: readonly string[];
@@ -50,7 +48,7 @@ export interface Settings {
 
 /** Every variable the settings are read from. The launcher passes exactly these into the suite's container. */
 export const SETTING_NAMES = [
-  "ADVISORY_STEPS", "LEDGER_GROWTH_LIMIT", "BASELINE_REF", "BASELINE_FILE", "PAIRED_MODELS", "PAIRED_REPEATS", "PAIRED_FANOUT", "PAIRED_ONLY_ON_CHANGE",
+  "ADVISORY_STEPS", "LEDGER_GROWTH_LIMIT", "BASELINE_FILE", "PAIRED_MODELS", "PAIRED_REPEATS", "PAIRED_FANOUT", "PAIRED_ONLY_ON_CHANGE",
   "PAIRED_LOCAL_REPEATS", "PAIRED_LOCAL_MODELS", "LABEL_MODEL", "LABEL_THRESHOLD", "LABEL_BUDGET_SECONDS", "WAVE_MODEL", "WAVE_REVIEW_MODEL", "WAVE_JUDGE_MODEL",
   "WAVE_SEQUENTIAL", "WAVE_PARALLEL", "WEEKLY_DAY", "WEEKLY_TOKEN_CAP", "ONLY_ON_CHANGE", "KEEP_RUNS", "LOCAL_BASE_URL",
 ] as const;
@@ -128,7 +126,6 @@ export const parseSettings = (environment: Environment): Result<Settings, Settin
     (read): Settings => ({
       ...read,
       advisorySteps: set(environment, "ADVISORY_STEPS").unwrapOr("workflow-suite-quick wave-sequential wave-parallel").split(/\s+/).filter((name) => name !== ""),
-      baselineRef: set(environment, "BASELINE_REF"),
       baselineFile: set(environment, "BASELINE_FILE"),
       // An empty PAIRED_MODELS turns the hosted models off, so only a variable that is not set takes the default.
       pairedModels: commaList(Maybe.fromNullable(environment.get("PAIRED_MODELS")).unwrapOr("haiku,sonnet")),

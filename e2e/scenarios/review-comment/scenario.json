@@ -1,5 +1,5 @@
 {
-  "runner": ["node", "e2e/run.ts", "paired-trial", "review-comment"],
+  "runner": ["node", "e2e/run.ts", "scenario-trial", "review-comment"],
   "code": [
     "e2e/domain/review-comment",
     "e2e/domain/paired-trial",

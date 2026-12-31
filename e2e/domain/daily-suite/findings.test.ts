@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { Maybe } from "../../kernel/maybe.ts";
 import type { JsonObject } from "../json/shapes.ts";
 import { jsonFile } from "../json/json-text.ts";
+import { type Measured, parseBaseline } from "./baseline.ts";
 import { type CheckRow, DEFAULT_THRESHOLDS, type Label, type StepRow, type TrialRow, classify, parseCheckRow, parseStepRow, parseTrialRow } from "./findings.ts";
 import { findingStateDocument, findingsDocument, findingsMarkdown, findingsReport, parseFindingState } from "./findings-report.ts";
 
@@ -17,13 +18,14 @@ interface Spec {
 const trials = (model: string, arm: string, caseName: string, passed: number, failed: number, prose: string, spec: Spec = {}): TrialRow[] => {
   const row = (index: number, status: string): TrialRow => ({
     run: spec.run ?? "20260101T000000Z", scenario: spec.scenario ?? "s", model, arm, case: caseName, prose: Maybe.some(prose), scorer: spec.scorer ?? "1",
-    status, passed: status !== "timeout" && index < passed, requests: spec.requests ?? 4, input: 100, reason: Maybe.nothing(), file: Maybe.nothing(),
+    status, passed: status !== "timeout" && index < passed, requests: spec.requests ?? 4, input: 100, reason: Maybe.nothing(), file: Maybe.nothing(), commit: Maybe.some("c0ffee"),
   });
   const rows = Array.from({ length: passed + failed }, (_, index) => row(index, index < passed ? "ok" : "fail"));
   return rows.length === 0 ? [] : [...rows, ...Array.from({ length: spec.broken ?? 0 }, () => row(0, "timeout"))];
 };
 
-const classified = (rows: readonly TrialRow[], steps: readonly StepRow[] = [], checks: readonly CheckRow[] = [], labels: ReadonlyMap<string, Label> = new Map()) => classify({ trials: rows, steps, checks, labels }, DEFAULT_THRESHOLDS);
+const classified = (rows: readonly TrialRow[], steps: readonly StepRow[] = [], checks: readonly CheckRow[] = [], labels: ReadonlyMap<string, Label> = new Map(), baseline: Maybe<Measured> = Maybe.nothing()) =>
+  classify({ trials: rows, steps, checks, labels, baseline }, DEFAULT_THRESHOLDS);
 const classes = (...args: Parameters<typeof classified>): readonly string[] => classified(...args).findings.map((item) => item.class);
 const bothArms = (make: (arm: string, prose: string) => TrialRow[]): TrialRow[] => [...make("control", "old"), ...make("candidate", "new")];
 
@@ -149,6 +151,69 @@ test("store rows are read into what the rules need, and a row that lacks a field
   assert.deepEqual(parseStepRow({ run: "r", name: "unit", status: "fail", sha: null }).map((step) => [step.commit, step.detail]).unwrapOr([]), ["None", ""]);
   assert.equal(parseStepRow({ run: "r", status: "fail" }).isNothing(), true);
   assert.equal(parseCheckRow({ sha: "abc", passed: true }).isNothing(), true);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Main run single-arm: every trial is the candidate arm, and the baseline file is what it is set against
+// ---------------------------------------------------------------------------------------------
+
+const baselineOf = (cells: Readonly<Record<string, readonly [number, number, number?]>>): Maybe<Measured> =>
+  Maybe.some(parseBaseline({ sha: "ba5e0000000000", paired: { s: Object.fromEntries(Object.entries(cells).map(([model, [passed, count, requests]]) => [model, { candidate: { passed, trials: count, mean_requests: requests ?? null } }])) } }));
+const onMain = (rows: readonly TrialRow[], baseline: Maybe<Measured>) => classified(rows, [], [], new Map(), baseline);
+
+test("a pass rate on main that dropped against the baseline is class C, and names the paired trial to run", () => {
+  const rows = ["20260101T000000Z", "20260102T000000Z"].flatMap((run) => trials("haiku", "candidate", "a", 4, 5, "new", { run }));
+  const [found] = onMain(rows, baselineOf({ haiku: [18, 18] })).findings;
+  assert.deepEqual([found?.class, found?.id, found?.title], ["C", "C:s:baseline", "s: main passes less often than the baseline on one model so far"]);
+  assert.deepEqual(found?.evidence, [
+    "haiku: baseline 18/18, main 8/18",
+    "Confirm with a paired trial, which the suite does not start itself: node e2e/run.ts scenario-trial s paired --repo <checkout of faff> --candidate-ref c0ffee --baseline-ref ba5e0000000000 --out <new folder>",
+  ]);
+  assert.match(found?.proposal ?? "", /^Confirm the drop with a paired trial if none has been run/);
+});
+
+test("a drop needs ten trials on each side, pooled across runs, and one run alone is not enough", () => {
+  const oneRun = onMain(trials("haiku", "candidate", "a", 0, 6, "new"), baselineOf({ haiku: [18, 18] }));
+  assert.deepEqual([oneRun.findings, oneRun.notEnoughTrials], [[], ["s haiku: baseline 18/18, main 0/6 (needs 10 on each side)"]]);
+  const thinBaseline = onMain(trials("haiku", "candidate", "a", 0, 18, "new"), baselineOf({ haiku: [6, 6] }));
+  assert.deepEqual(thinBaseline.notEnoughTrials, ["s haiku: baseline 6/6, main 0/18 (needs 10 on each side)"]);
+  assert.deepEqual(thinBaseline.findings.filter((item) => item.class === "C"), []);
+});
+
+test("a rate within chance of the baseline is no finding, a higher one is a gain, and a model the baseline lacks is left alone", () => {
+  assert.deepEqual(onMain(trials("haiku", "candidate", "a", 16, 2, "new"), baselineOf({ haiku: [18, 18] })).findings, []);
+  assert.deepEqual(onMain(trials("haiku", "candidate", "a", 18, 0, "new"), baselineOf({ haiku: [9, 18] })).gains, ["s: main passes more often than the baseline. haiku: baseline 9/18, main 18/18"]);
+  const unknown = onMain(trials("haiku", "candidate", "a", 0, 18, "new"), baselineOf({ sonnet: [18, 18] }));
+  assert.deepEqual([unknown.findings.filter((item) => item.class === "C"), unknown.notEnoughTrials], [[], []]);
+  assert.deepEqual(onMain(trials("haiku", "candidate", "a", 0, 18, "new"), Maybe.nothing()).findings.filter((item) => item.class === "C"), []);
+});
+
+test("only the trials on main's current prose are set against the baseline", () => {
+  const rows = [...trials("haiku", "candidate", "a", 0, 18, "broken", { run: "20260101T000000Z" }), ...trials("haiku", "candidate", "a", 18, 0, "fixed", { run: "20260102T000000Z" })];
+  assert.deepEqual(onMain(rows, baselineOf({ haiku: [18, 18] })).findings, []);
+});
+
+test("single-arm trials are one sample for each case: failing on every model is class A, on the weak ones alone class B, and never failing class D", () => {
+  const everywhere = onMain([...trials("haiku", "candidate", "race", 6, 6, "new"), ...trials("sonnet", "candidate", "race", 6, 6, "new")], Maybe.nothing()).findings;
+  assert.deepEqual(everywhere.map((item) => [item.class, item.title, item.evidence]), [["A", "s/race: fails on every model", ["haiku: 6/12", "sonnet: 6/12"]]]);
+  const weak = onMain([...trials("qwen", "candidate", "quote", 6, 6, "new"), ...trials("sonnet", "candidate", "quote", 12, 0, "new")], Maybe.nothing()).findings;
+  assert.deepEqual(weak.map((item) => [item.class, item.title]), [["B", "s/quote: qwen fails it, the strong models pass"]]);
+  const unjudged = onMain(trials("qwen", "candidate", "quote", 6, 6, "new"), Maybe.nothing()).findings;
+  assert.deepEqual(unjudged.map((item) => [item.class, item.title]), [["B", "s/quote: qwen fails it, no strong model is judged yet"]]);
+  assert.deepEqual(onMain([...trials("haiku", "candidate", "new", 30, 0, "new"), ...trials("sonnet", "candidate", "new", 30, 0, "new")], Maybe.nothing()).findings.map((item) => item.class), ["D"]);
+});
+
+test("on main, errors on one model alone are still class E, and more requests than the baseline measured is class H", () => {
+  const errors = onMain([...trials("qwen", "candidate", "a", 10, 0, "new", { broken: 8 }), ...trials("haiku", "candidate", "a", 10, 0, "new")], Maybe.nothing()).findings;
+  assert.deepEqual(errors.map((item) => item.class), ["E"]);
+  const cost = onMain(trials("haiku", "candidate", "a", 12, 0, "new", { requests: 6 }), baselineOf({ haiku: [12, 12, 4] }));
+  assert.deepEqual(cost.findings.map((item) => [item.class, item.title, item.evidence]), [["H", "s: main needs more model requests than the baseline on haiku", ["haiku: 4.0 requests a trial at the baseline, 6.0 on main"]]]);
+  assert.deepEqual(onMain(trials("haiku", "candidate", "a", 12, 0, "new", { requests: 3 }), baselineOf({ haiku: [12, 12, 4] })).gains, ["s: fewer requests. haiku: 4.0 requests a trial at the baseline, 3.0 on main"]);
+});
+
+test("records from paired runs, which have a control arm, are still judged arm against arm and not against the baseline", () => {
+  const rows = [...trials("haiku", "control", "a", 12, 0, "old"), ...trials("haiku", "candidate", "a", 2, 10, "new")];
+  assert.deepEqual(onMain(rows, baselineOf({ haiku: [18, 18] })).findings.map((item) => item.id), ["C:s:prose"]);
 });
 
 const NOW = Date.UTC(2026, 11, 31, 9, 0, 0);

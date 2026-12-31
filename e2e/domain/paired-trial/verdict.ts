@@ -1,11 +1,13 @@
-// A paired run's result: counts for each model and arm, and whether the candidate is worse than
-// the control beyond chance. Errors and timeouts count as trials that did not pass.
+// A scenario run's result: counts for each model and arm and, for a paired run, whether the
+// candidate is worse than the control beyond chance. A single-arm run only measures: its pass
+// rates are judged later, pooled across runs, against the baseline. Errors and timeouts count as
+// trials that did not pass.
 
 import { Maybe } from "../../kernel/maybe.ts";
 import type { Document } from "../json/document.ts";
 import { sortedTexts, sum } from "../daily-suite/loose.ts";
 import { chanceOfGap } from "../daily-suite/statistics.ts";
-import { ARMS, type Arm } from "./trial-plan.ts";
+import { type Arm, type Mode, armsOf } from "./trial-plan.ts";
 import type { TrialRecord } from "./trial-record.ts";
 
 export const GATES = ["safe", "strict"] as const;
@@ -61,6 +63,19 @@ export interface Outcome {
 
 const NO_TRIAL_COMPLETED = "no trial completed; check credentials, the claude binary and the network";
 
+/** A single-arm run's counts. Its one reason to fail is that no trial completed, which says the harness is broken and nothing about the prose. */
+export const measureOnly = (records: readonly TrialRecord[], models: readonly string[], cases: readonly string[]): Outcome => {
+  const noneCompleted = records.length > 0 && records.every((record) => record.status === "error" || record.status === "timeout");
+  return {
+    rows: models.map((model) => {
+      const inArm = records.filter((record) => record.model === model && record.arm === "candidate");
+      return { model, arm: "candidate", ...tally(inArm), cases: cases.map((caseName) => [caseName, tally(inArm.filter((record) => record.case === caseName))] as const) };
+    }),
+    reasons: noneCompleted ? [NO_TRIAL_COMPLETED] : [],
+    notes: [],
+  };
+};
+
 export const judge = (records: readonly TrialRecord[], models: readonly string[], cases: readonly string[], gate: Gate): Outcome => {
   const rowFor = (model: string, arm: Arm): Row => {
     const inArm = records.filter((record) => record.model === model && record.arm === arm);
@@ -110,9 +125,11 @@ export interface ArmInfo {
   readonly excerptDigest: Maybe<string>;
 }
 
-export type VerdictWord = "pass" | "regression" | "stale-scenario";
+/** `measured` is a single-arm run that completed trials; `no-trial-completed` one that did not. */
+export type VerdictWord = "pass" | "regression" | "measured" | "no-trial-completed" | "stale-scenario";
 
 export interface Summary {
+  readonly mode: Mode;
   readonly started: string;
   readonly finished: Maybe<string>;
   readonly gate: Gate;
@@ -126,6 +143,7 @@ export interface Summary {
 }
 
 export const summaryDocument = (summary: Summary): Document => ({
+  mode: summary.mode,
   started: summary.started,
   gate: summary.gate,
   models: summary.models,
@@ -151,7 +169,7 @@ export const summaryMarkdown = (title: string, summary: Summary): string =>
     "",
     "| Arm | Ref | Commit | Excerpt sha256 |",
     "|---|---|---|---|",
-    ...ARMS.flatMap((arm) => summary.arms.filter(([name]) => name === arm).map(([, info]) => `| ${arm} | ${info.ref} | ${info.commit.slice(0, 12)} | ${info.excerptDigest.unwrapOr("stale").slice(0, 16)} |`)),
+    ...armsOf(summary.mode).flatMap((arm) => summary.arms.filter(([name]) => name === arm).map(([, info]) => `| ${arm} | ${info.ref} | ${info.commit.slice(0, 12)} | ${info.excerptDigest.unwrapOr("stale").slice(0, 16)} |`)),
     ...(summary.outcome.notes.length > 0 ? ["", "Within noise, not counted as a regression:", "", ...summary.outcome.notes.map((note) => `- ${note}`), ""] : []),
     ...(summary.outcome.reasons.length > 0 ? ["", ...summary.outcome.reasons.map((reason) => `- ${reason}`)] : []),
     "",

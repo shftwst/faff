@@ -23,22 +23,22 @@ export const NOT_RUN: readonly StepStatus[] = ["skipped", "stale"];
 export type ExitRule =
   /** 0 passes and anything else fails. */
   | "plain"
-  /** A paired scenario: 3 means it had nothing to run and 4 that the prose it reads is gone at a commit. */
-  | "paired"
+  /** A scenario's runner: 3 means it had nothing to run and 4 that the prose it reads is gone at a commit. */
+  | "scenario"
   /** An installed run: 5 means its folder holds a secret, which is never softened to a warning. */
   | "installed";
 
 /** `timeout` exits with 124 when it stopped the step, and 137 when it had to kill it. */
 const TIMED_OUT: readonly number[] = [124, 137];
-export const PAIRED_NOTHING_TO_RUN = 3;
-export const PAIRED_STALE = 4;
+export const SCENARIO_NOTHING_TO_RUN = 3;
+export const SCENARIO_STALE = 4;
 export const INSTALLED_UNSAFE_TO_KEEP = 5;
 
 export const statusOfExit = (exit: number, rule: ExitRule, advisory: boolean): StepStatus => {
   if (exit === 0) return "pass";
   if (TIMED_OUT.includes(exit)) return "timeout";
-  if (rule === "paired" && exit === PAIRED_NOTHING_TO_RUN) return "skipped";
-  if (rule === "paired" && exit === PAIRED_STALE) return "stale";
+  if (rule === "scenario" && exit === SCENARIO_NOTHING_TO_RUN) return "skipped";
+  if (rule === "scenario" && exit === SCENARIO_STALE) return "stale";
   if (rule === "installed" && exit === INSTALLED_UNSAFE_TO_KEEP) return "fail";
   return advisory ? "warn" : "fail";
 };

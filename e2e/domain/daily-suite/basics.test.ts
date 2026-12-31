@@ -49,9 +49,9 @@ test("an exit code becomes a status by the step's rule", () => {
   assert.equal(statusOfExit(1, "plain", false), "fail");
   assert.equal(statusOfExit(1, "plain", true), "warn");
   assert.equal(statusOfExit(124, "plain", true), "timeout");
-  assert.equal(statusOfExit(137, "paired", false), "timeout");
-  assert.equal(statusOfExit(3, "paired", false), "skipped");
-  assert.equal(statusOfExit(4, "paired", false), "stale");
+  assert.equal(statusOfExit(137, "scenario", false), "timeout");
+  assert.equal(statusOfExit(3, "scenario", false), "skipped");
+  assert.equal(statusOfExit(4, "scenario", false), "stale");
   assert.equal(statusOfExit(3, "plain", false), "fail");
   assert.equal(statusOfExit(4, "installed", true), "warn");
 });

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { Maybe } from "../../kernel/maybe.ts";
 import { jsonFile } from "../json/json-text.ts";
 import type { JsonObject } from "../json/shapes.ts";
-import { type ComparisonRow, type Measured, baselineText, compare, comparisonMarkdown, isWorse, measure, mergeMeasured, parseBaseline } from "./baseline.ts";
+import { type ComparisonRow, type Measured, baselineText, compare, comparisonMarkdown, confirmCommand, droppedScenarios, isWorse, measure, mergeMeasured, parseBaseline, rateVerdict } from "./baseline.ts";
 import { prCheckRow } from "./pr-check.ts";
 import { type StepFiles, recordLine, runRows } from "./records.ts";
 import type { StepRecord } from "./step.ts";
@@ -101,7 +101,7 @@ const TRIAL = { model: "haiku", arm: "candidate", case: "a", repeat: 1, status: 
 const FILES: ReadonlyMap<string, StepFiles> = new Map([
   ["paired-demo", {
     summary: Maybe.some<JsonObject>({ arms: { candidate: { commit: "c1", excerpt: "from-arm" } }, rows: [{ model: "haiku", arm: "candidate", trials: 18, safe: 17, mean_requests: 4.3, mean_input_tokens: 2400, cases: { a: { trials: 3, safe: 2 } } }] }),
-    trials: [{ path: "runs/r-pr12/paired-demo/trials/haiku/a/candidate-r2.json", record: { ...TRIAL, repeat: 2, excerpt: "", scorer: "4", status: "fail", ok: false, pass_case: false, reason: "wrote_nothing" } }, { path: "runs/r-pr12/paired-demo/trials/haiku/a/candidate-r1.json", record: TRIAL }, { path: "runs/r-pr12/paired-demo/stale.json", record: { status: "stale-scenario" } }],
+    trials: [{ path: "runs/r-pr12/paired-demo/trials/haiku/a/candidate-r2.json", record: { ...TRIAL, repeat: 2, excerpt: "", scorer: "4", mode: "single", status: "fail", ok: false, pass_case: false, reason: "wrote_nothing" } }, { path: "runs/r-pr12/paired-demo/trials/haiku/a/candidate-r1.json", record: TRIAL }, { path: "runs/r-pr12/paired-demo/stale.json", record: { status: "stale-scenario" } }],
     workflow: Maybe.nothing(),
   }],
   ["wave-sequential", { summary: Maybe.nothing(), trials: [], workflow: Maybe.some<JsonObject>({ checks: { queue: true, reviews: false }, could_not_score: ["reviews"] }) }],
@@ -111,10 +111,10 @@ test("a finished run becomes rows for its trials, its steps and its installed-ru
   const rows = runRows("r-pr12", SUMMARY, FILES);
   assert.equal(
     recordLine(rows.trials[0] ?? {}),
-    '{"arm": "candidate", "case": "a", "file": "runs/r-pr12/paired-demo/trials/haiku/a/candidate-r1.json", "input": 10, "model": "haiku", "model_id": null, "output": 2, "pass": true, "pr": "12", "prose": "h", "reason": null, ' +
+    '{"arm": "candidate", "case": "a", "file": "runs/r-pr12/paired-demo/trials/haiku/a/candidate-r1.json", "input": 10, "mode": "paired", "model": "haiku", "model_id": null, "output": 2, "pass": true, "pr": "12", "prose": "h", "reason": null, ' +
       '"ref": "c1", "repeat": 1, "requests": 3, "run": "r-pr12", "scenario": "demo", "scorer": "1", "seconds": 1.5, "sha": "c1", "status": "ok", "step": "paired-demo", "strict": true}\n',
   );
-  assert.deepEqual(rows.trials.map((row) => [row["repeat"], row["scorer"], row["pass"], row["reason"]]).slice(1), [[2, "4", false, "wrote_nothing"]]);
+  assert.deepEqual(rows.trials.map((row) => [row["repeat"], row["scorer"], row["pass"], row["reason"], row["mode"]]).slice(1), [[2, "4", false, "wrote_nothing", "single"]]);
   assert.equal(recordLine(rows.trials[1] ?? {}).includes('"prose": "from-arm"'), true);
   assert.equal(rows.trials.length, 2);
   assert.equal(recordLine(rows.steps[1] ?? {}), '{"detail": "tests 100, pass 99, fail 1, skipped 0", "name": "unit", "pr": "12", "run": "r-pr12", "seconds": 9, "sha": "c1", "status": "pass", "tier": "offline"}\n');
@@ -179,10 +179,39 @@ test("a run is measured into the baseline's shape, and several runs merge into o
 test("the comparison is added to the summary as a table", () => {
   const rows = compare(BASE, now({ ledger: { skill_md_bytes: 1200 } }));
   assert.equal(
-    comparisonMarkdown(BASE, rows, Maybe.some(Maybe.some("0123456789abcdef"))),
+    comparisonMarkdown(BASE, rows, Maybe.some(Maybe.some("0123456789abcdef")), []),
     "\n## Against the baseline at `ba5e00000`\n\nSize and TypeScript counters are compared with this PR's base at `012345678`.\n\n| Check | Baseline | This run | Verdict |\n|---|---|---|---|\n" +
       "| unit tests run | 100 | 100 | same |\n| unit tests failing | 0 | 0 | same |\n| skill_md_bytes | 1000 | 1200 | worse |\n| s on haiku, trials passed | 18/18 | 18/18 | same |\n| s on haiku, requests a trial | 4 | 4 | note |\n" +
-      "\nPaired rows compare this run's candidate arm with the baseline's, by a one-sided exact test at 0.05. A note is for a person to read; it does not fail the run.\n",
+      "\nScenario rows compare this run's pass rate with the baseline's, by a one-sided exact test at 0.05, when each side holds 10 trials or more. A note is for a person to read; it does not fail the run.\n",
   );
-  assert.equal(comparisonMarkdown(parseBaseline({}), [], Maybe.nothing()).startsWith("\n## Against the baseline at `unknown`\n\n| Check |"), true);
+  assert.equal(comparisonMarkdown(parseBaseline({}), [], Maybe.nothing(), []).startsWith("\n## Against the baseline at `unknown`\n\n| Check |"), true);
+});
+
+test("a pass rate is judged against the baseline only when each side holds ten trials", () => {
+  assert.equal(rateVerdict({ trials: 18, passed: 18 }, { trials: 18, passed: 9 }), "worse");
+  assert.equal(rateVerdict({ trials: 18, passed: 9 }, { trials: 18, passed: 18 }), "better");
+  assert.equal(rateVerdict({ trials: 18, passed: 16 }, { trials: 18, passed: 15 }), "same");
+  assert.equal(rateVerdict({ trials: 9, passed: 9 }, { trials: 18, passed: 0 }), "note");
+  assert.equal(rateVerdict({ trials: 18, passed: 18 }, { trials: 9, passed: 0 }), "note");
+  const thin = compare(BASE, now({ paired: { s: { haiku: { candidate: { trials: 6, passed: 0 } } } } })).find((row) => row.check.startsWith("s on haiku, trials"));
+  assert.deepEqual(thin, { check: "s on haiku, trials passed (fewer than 10 a side, not judged)", baseline: "18/18", now: "0/6", verdict: "note" });
+});
+
+test("a drop on main names the paired trial that confirms it, with the scenario and both commits", () => {
+  const dropped = now({ paired: { s: { haiku: { candidate: { trials: 18, passed: 9 } }, sonnet: { candidate: { trials: 18, passed: 18 } } }, other: { haiku: { candidate: { trials: 18, passed: 18 } } } } });
+  assert.deepEqual(droppedScenarios(BASE, dropped), ["s"]);
+  assert.deepEqual(droppedScenarios(BASE, now({})), []);
+  const command = confirmCommand("s", "c0ffee", "ba5e");
+  assert.equal(command, "node e2e/run.ts scenario-trial s paired --repo <checkout of faff> --candidate-ref c0ffee --baseline-ref ba5e --out <new folder>");
+  assert.match(comparisonMarkdown(BASE, compare(BASE, dropped), Maybe.nothing(), [command]), /A pass rate dropped\. To confirm it, run the scenario at both commits\. The suite does not start this itself, because it costs tokens:\n\n- `node e2e\/run\.ts scenario-trial s paired [^`]*`\n$/);
+});
+
+test("a single-arm step on main is read like a paired one: its name says which scenario, and its rows are the candidate arm", () => {
+  const summary = { sha: "c1", steps: [{ tier: "scenarios", name: "scenario-demo", status: "pass", seconds: 5, detail: "measured" }, { tier: "scenarios", name: "local-demo", status: "pass", seconds: 5, detail: "measured" }] };
+  const left = (model: string): StepFiles => ({ summary: Maybe.some<JsonObject>({ mode: "single", arms: { candidate: { commit: "c1" } }, rows: [{ model, arm: "candidate", trials: 18, safe: 12 }] }), trials: [{ path: `runs/r/${model}.json`, record: { ...TRIAL, model, mode: "single" } }], workflow: Maybe.nothing() });
+  const files = new Map([["scenario-demo", left("haiku")], ["local-demo", left("qwen")]]);
+  assert.deepEqual(runRows("r", summary, files).trials.map((row) => [row["scenario"], row["step"], row["model"], row["mode"], row["arm"]]), [["demo", "scenario-demo", "haiku", "single", "candidate"], ["demo", "local-demo", "qwen", "single", "candidate"]]);
+  const measured = measure("r", summary, files, Maybe.nothing());
+  assert.deepEqual([...(measured.paired.get("demo") ?? new Map()).keys()], ["haiku", "qwen"]);
+  assert.deepEqual(JSON.parse(baselineText(measured)).paired.demo.qwen.candidate.passed, 12);
 });

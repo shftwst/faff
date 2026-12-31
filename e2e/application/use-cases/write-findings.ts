@@ -3,6 +3,7 @@
 
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
+import type { Measured } from "../../domain/daily-suite/baseline.ts";
 import { type Thresholds, classify, parseCheckRow, parseStepRow, parseTrialRow } from "../../domain/daily-suite/findings.ts";
 import { type FindingsReport, findingStateDocument, findingsDocument, findingsMarkdown, findingsReport, parseFindingState } from "../../domain/daily-suite/findings-report.ts";
 import { parseLabels } from "../../domain/daily-suite/labels.ts";
@@ -23,6 +24,8 @@ export interface WriteFindingsRequest {
   readonly root: string;
   readonly days: number;
   readonly thresholds: Thresholds;
+  /** What the baseline file holds, when there is one. */
+  readonly baseline: Maybe<Measured>;
 }
 
 export class WriteFindings {
@@ -49,7 +52,7 @@ export class WriteFindings {
     const parsed = { trials: loaded.value.trials.rows.map(parseTrialRow), steps: loaded.value.steps.rows.map(parseStepRow), checks: loaded.value.checks.rows };
     // A check row left out on purpose (it could not be scored) is not an unreadable one.
     const unparsed = [...parsed.trials, ...parsed.steps].filter((row) => row.isNothing()).length;
-    const classified = classify({ trials: Maybe.values(parsed.trials), steps: Maybe.values(parsed.steps), checks: Maybe.values(parsed.checks.map(parseCheckRow)), labels: parseLabels(loaded.value.labels.rows) }, request.thresholds);
+    const classified = classify({ trials: Maybe.values(parsed.trials), steps: Maybe.values(parsed.steps), checks: Maybe.values(parsed.checks.map(parseCheckRow)), labels: parseLabels(loaded.value.labels.rows), baseline: request.baseline }, request.thresholds);
     const folder = `${request.root}/${FINDINGS}`;
     const previous = (await this.#runFiles.object(`${folder}/state.json`)).map(parseFindingState).unwrapOr(new Map());
     const report = findingsReport(classified, previous, now, {

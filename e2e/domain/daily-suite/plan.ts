@@ -1,7 +1,6 @@
 // Which steps a run takes, in order. The plan is worked out once, after the commit under test is
-// checked out, from the settings and from facts gathered then. Two things are left for the moment a
-// step comes up, because they depend on what ran before it: the weekly token cap, and a step that
-// runs only when another failed (advance.ts).
+// checked out, from the settings and from facts gathered then. One thing is left for the moment a
+// step comes up, because it depends on what ran before it: the weekly token cap (advance.ts).
 
 import { unreachable } from "../../kernel/defect.ts";
 import { Maybe } from "../../kernel/maybe.ts";
@@ -9,7 +8,7 @@ import { Result } from "../../kernel/result.ts";
 import type { ExitRule } from "./step.ts";
 import type { Schedule, Settings } from "./settings.ts";
 
-export const TIERS = ["offline", "ledger", "paired", "waves", "local"] as const;
+export const TIERS = ["offline", "ledger", "scenarios", "waves", "local"] as const;
 export type Tier = (typeof TIERS)[number];
 const EVERY_TIER = "all";
 
@@ -22,10 +21,14 @@ export interface Wanted {
   readonly named: readonly Tier[];
 }
 
+/** The scenario tier's name before it ran single-arm on main. A host's own scripts may still use it. */
+const OLD_NAMES: ReadonlyMap<string, string> = new Map([["paired", "scenarios"]]);
+
 export const parseTiers = (names: readonly string[]): Result<Wanted, TierError> =>
   Result.all(
     names
       .filter((name) => name !== EVERY_TIER)
+      .map((name) => Maybe.fromNullable(OLD_NAMES.get(name)).unwrapOr(name))
       .map((name) => Maybe.fromNullable(TIERS.find((tier) => tier === name)).toResult((): TierError => ({ kind: "unknown-tier", name }))),
   ).map((named) => ({ all: names.length === 0 || names.includes(EVERY_TIER), named }));
 
@@ -51,8 +54,6 @@ export interface StepRun {
   readonly advisory: boolean;
   /** A step that spends hosted tokens is skipped once the weekly cap is reached. */
   readonly paid: boolean;
-  /** The id of a step that must have failed for this one to run. */
-  readonly onlyAfterFailureOf: Maybe<number>;
   /** Where the step leaves its token counts, when it has any. */
   readonly usage: Maybe<UsageSource>;
   readonly marks: readonly Mark[];
@@ -71,7 +72,7 @@ export interface PlannedStep {
   readonly action: StepAction;
 }
 
-/** A paired scenario as the planner sees it. */
+/** A scenario as the planner sees it. */
 export interface ScenarioFacts {
   readonly name: string;
   /** The scenario's runner, to be run from the suite's checkout. */
@@ -97,7 +98,8 @@ export interface PlanInputs {
   readonly wanted: Wanted;
   readonly candidate: Maybe<string>;
   readonly commit: string;
-  readonly control: string;
+  /** For a pull request: its base, which it is compared with. */
+  readonly control: Maybe<string>;
   /** 1 is Monday and 7 is Sunday, in UTC. */
   readonly weekday: number;
   readonly paths: PlanPaths;
@@ -117,7 +119,6 @@ const PLAIN: Omit<StepRun, "timeoutSeconds" | "workdir" | "argv"> = {
   exitRule: "plain",
   advisory: false,
   paid: false,
-  onlyAfterFailureOf: Maybe.nothing(),
   usage: Maybe.nothing(),
   marks: [],
   removeAfter: [],
@@ -185,12 +186,12 @@ const ledgerStep = (inputs: PlanInputs, name: string, ref: string, history: stri
   });
 
 const ledger = (inputs: PlanInputs): readonly Draft[] => {
-  const { paths, commit, control } = inputs;
+  const { paths, commit } = inputs;
   if (seen(inputs, "ledger")) return [skip("ledger", "size-ledger", UNCHANGED)];
   // A pull request is sized against its own base, measured first into the run's own history, so the limit applies to what it adds.
-  if (inputs.candidate.isSome())
+  if (inputs.control.isSome())
     return [
-      ledgerStep(inputs, "size-ledger-base", control, `${paths.run}/ledger.csv`, `${paths.run}/ledger-base.json`, []),
+      ledgerStep(inputs, "size-ledger-base", inputs.control.value, `${paths.run}/ledger.csv`, `${paths.run}/ledger-base.json`, []),
       ledgerStep(inputs, "size-ledger", commit, `${paths.run}/ledger.csv`, `${paths.run}/ledger.json`, []),
     ];
   return [ledgerStep(inputs, "size-ledger", commit, `${paths.root}/ledger.csv`, `${paths.run}/ledger.json`, [{ file: "ledger.sha", value: commit, when: "always" }])];
@@ -198,93 +199,69 @@ const ledger = (inputs: PlanInputs): readonly Draft[] => {
 
 const localModels = (inputs: PlanInputs): string => inputs.settings.pairedLocalModels.map((model) => `${model.name}=${model.served}`).join(",");
 
-interface TrialFlags {
-  readonly models: string;
-  readonly localModels: Maybe<string>;
+/** Which models a scenario step runs on, and how often. */
+interface TrialModels {
+  readonly hosted: string;
+  readonly local: string;
   readonly repeats: number;
   readonly localRepeats: Maybe<number>;
-  readonly skipIdentical: boolean;
 }
 
-const scenarioArgv = (inputs: PlanInputs, scenario: ScenarioFacts, out: string, flags: TrialFlags): readonly string[] => [
+/**
+ * A scenario's command. Against main it is a single-arm run at the commit under test: the daily
+ * suite's job is to notice a drop, and it does that by comparing pass rates with the baseline.
+ * For a pull request it is a paired run, because whether the pull request is worse than its base
+ * is a question about two commits.
+ */
+const scenarioArgv = (inputs: PlanInputs, scenario: ScenarioFacts, out: string, models: TrialModels): readonly string[] => [
   ...scenario.runner,
-  "--repo", inputs.paths.repo, "--candidate-ref", inputs.commit, "--baseline-ref", inputs.control, "--models", flags.models,
-  ...flags.localModels.match({ some: (models) => ["--local-models", models], nothing: () => [] }),
-  "--repeats", String(flags.repeats),
-  ...flags.localRepeats.match({ some: (repeats) => ["--local-repeats", String(repeats)], nothing: () => [] }),
+  ...inputs.control.match({
+    nothing: () => ["single", "--repo", inputs.paths.repo, "--ref", inputs.commit],
+    some: (control) => ["paired", "--repo", inputs.paths.repo, "--candidate-ref", inputs.commit, "--baseline-ref", control],
+  }),
+  "--models", models.hosted, "--local-models", models.local, "--repeats", String(models.repeats),
+  ...models.localRepeats.match({ some: (repeats) => ["--local-repeats", String(repeats)], nothing: () => [] }),
   "--fanout", String(inputs.settings.pairedFanout), "--out", out,
-  ...(flags.skipIdentical ? ["--skip-identical"] : []),
+  ...(inputs.control.isSome() ? ["--skip-identical"] : []),
 ];
 
-const PAIRED: Omit<StepRun, "timeoutSeconds" | "workdir" | "argv"> = { ...PLAIN, exitRule: "paired" };
+const SCENARIO: Omit<StepRun, "timeoutSeconds" | "workdir" | "argv"> = { ...PLAIN, exitRule: "scenario" };
 
-const paired = (inputs: PlanInputs): readonly Draft[] =>
+/** A step's name says what it ran: `paired-` for a pull request's two commits, `scenario-` for main's one. */
+export const scenarioStepName = (inputs: PlanInputs, scenario: ScenarioFacts): string => `${inputs.control.isSome() ? "paired" : "scenario"}-${scenario.name}`;
+
+const scenarios = (inputs: PlanInputs): readonly Draft[] =>
   inputs.scenarios.map((scenario) => {
-    const name = `paired-${scenario.name}`;
-    if (scenario.untouched) return skip("paired", name, UNTOUCHED);
+    const name = scenarioStepName(inputs, scenario);
+    if (scenario.untouched) return skip("scenarios", name, UNTOUCHED);
     const unchanged = inputs.candidate.isNothing() && inputs.settings.pairedOnlyOnChange && scenario.lastFingerprint.filter((last) => last === scenario.fingerprint).isSome();
-    if (unchanged) return skip("paired", name, "prose, CLI and settings unchanged since the last run");
+    if (unchanged) return skip("scenarios", name, "prose, CLI and settings unchanged since the last run");
     const { settings, paths } = inputs;
-    return step("paired", name, {
-      ...PAIRED,
+    return step("scenarios", name, {
+      ...SCENARIO,
       timeoutSeconds: 28_800,
       workdir: paths.suite,
-      argv: scenarioArgv(inputs, scenario, `${paths.run}/${name}`, {
-        models: settings.pairedModels.join(","),
-        localModels: Maybe.some(localModels(inputs)),
-        repeats: settings.pairedRepeats,
-        localRepeats: Maybe.some(settings.pairedLocalRepeats),
-        skipIdentical: inputs.candidate.isSome(),
-      }),
+      argv: scenarioArgv(inputs, scenario, `${paths.run}/${name}`, { hosted: settings.pairedModels.join(","), local: localModels(inputs), repeats: settings.pairedRepeats, localRepeats: Maybe.some(settings.pairedLocalRepeats) }),
       paid: true,
       usage: Maybe.some("paired"),
       marks: marksFor(inputs, [{ file: `${name}.fingerprint`, value: scenario.fingerprint, when: "judged" }]),
     });
   });
 
-/** The local models cost no tokens, so they run whether or not anything changed. A scenario they fail runs again on the hosted models. */
-const local = (inputs: PlanInputs, firstId: number): readonly Draft[] => {
+/** The local models cost no tokens, so they run whether or not anything changed. Their trials pool into the same findings. */
+const local = (inputs: PlanInputs): readonly Draft[] => {
   const { settings, paths } = inputs;
   if (settings.pairedLocalModels.length === 0) return [];
-  const drafts: Draft[] = [];
-  for (const scenario of inputs.scenarios) {
+  return inputs.scenarios.map((scenario) => {
     const name = `local-${scenario.name}`;
-    if (scenario.untouched) {
-      drafts.push(skip("paired", name, UNTOUCHED));
-      continue;
-    }
-    const localId = firstId + drafts.length;
-    drafts.push(
-      step("paired", name, {
-        ...PAIRED,
-        timeoutSeconds: 28_800,
-        workdir: paths.suite,
-        argv: scenarioArgv(inputs, scenario, `${paths.run}/${name}`, {
-          models: "",
-          localModels: Maybe.some(localModels(inputs)),
-          repeats: settings.pairedLocalRepeats,
-          localRepeats: Maybe.nothing(),
-          skipIdentical: inputs.candidate.isSome(),
-        }),
-      }),
-      step("paired", `paired-${scenario.name}`, {
-        ...PAIRED,
-        timeoutSeconds: 5400,
-        workdir: paths.suite,
-        argv: scenarioArgv(inputs, scenario, `${paths.run}/paired-${scenario.name}`, {
-          models: settings.pairedModels.join(","),
-          localModels: Maybe.nothing(),
-          repeats: settings.pairedRepeats,
-          localRepeats: Maybe.nothing(),
-          skipIdentical: false,
-        }),
-        paid: true,
-        onlyAfterFailureOf: Maybe.some(localId),
-        usage: Maybe.some("paired"),
-      }),
-    );
-  }
-  return drafts;
+    if (scenario.untouched) return skip("scenarios", name, UNTOUCHED);
+    return step("scenarios", name, {
+      ...SCENARIO,
+      timeoutSeconds: 28_800,
+      workdir: paths.suite,
+      argv: scenarioArgv(inputs, scenario, `${paths.run}/${name}`, { hosted: "", local: localModels(inputs), repeats: settings.pairedLocalRepeats, localRepeats: Maybe.nothing() }),
+    });
+  });
 };
 
 const installed = (inputs: PlanInputs, mode: "sequential" | "parallel"): readonly Draft[] => {
@@ -324,7 +301,12 @@ const waves = (inputs: PlanInputs): readonly Draft[] => [
 
 export const planRun = (inputs: PlanInputs): readonly PlannedStep[] => {
   const { wanted } = inputs;
-  const before = [...(enabled(wanted, "offline") ? offline(inputs) : []), ...(enabled(wanted, "ledger") ? ledger(inputs) : []), ...(enabled(wanted, "paired") ? paired(inputs) : [])];
-  const drafts = [...before, ...(enabled(wanted, "local") ? local(inputs, before.length) : []), ...(enabled(wanted, "waves") ? waves(inputs) : [])];
+  const drafts = [
+    ...(enabled(wanted, "offline") ? offline(inputs) : []),
+    ...(enabled(wanted, "ledger") ? ledger(inputs) : []),
+    ...(enabled(wanted, "scenarios") ? scenarios(inputs) : []),
+    ...(enabled(wanted, "local") ? local(inputs) : []),
+    ...(enabled(wanted, "waves") ? waves(inputs) : []),
+  ];
   return drafts.map((draft, id) => ({ ...draft, id }));
 };

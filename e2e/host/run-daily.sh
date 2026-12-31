@@ -2,7 +2,7 @@
 # faff e2e suite, host launcher. It fetches main, asks the suite's TypeScript (run inside the suite
 # image) which step comes next, runs that step in a container, and hands the result back, until the
 # plan is done. Every decision is the TypeScript's: e2e/README.md, "Daily suite".
-# Usage: run-daily.sh [all|offline|ledger|paired|waves|local]...   (local runs only when named)
+# Usage: run-daily.sh [all|offline|ledger|scenarios|waves|local]...   (local runs only when named)
 #        CANDIDATE=<PR number> run-daily.sh [tiers]   checks that PR merged into its base, against the base
 # Exit code: 0 the run passed, 1 it did not, 75 another run holds the lock.
 set -uo pipefail
@@ -22,7 +22,7 @@ source "$HOST/suite.conf"
 set +a
 
 # The variables the suite reads its settings from: SETTING_NAMES in e2e/domain/daily-suite/settings.ts.
-SETTINGS=(ADVISORY_STEPS LEDGER_GROWTH_LIMIT BASELINE_REF BASELINE_FILE PAIRED_MODELS PAIRED_REPEATS PAIRED_FANOUT PAIRED_ONLY_ON_CHANGE
+SETTINGS=(ADVISORY_STEPS LEDGER_GROWTH_LIMIT BASELINE_FILE PAIRED_MODELS PAIRED_REPEATS PAIRED_FANOUT PAIRED_ONLY_ON_CHANGE
   PAIRED_LOCAL_REPEATS PAIRED_LOCAL_MODELS LABEL_MODEL LABEL_THRESHOLD LABEL_BUDGET_SECONDS WAVE_MODEL WAVE_REVIEW_MODEL WAVE_JUDGE_MODEL
   WAVE_SEQUENTIAL WAVE_PARALLEL WEEKLY_DAY WEEKLY_TOKEN_CAP ONLY_ON_CHANGE KEEP_RUNS LOCAL_BASE_URL)
 setting_env=()

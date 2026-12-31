@@ -6,7 +6,7 @@ import type { Document } from "../json/document.ts";
 import { documentValueOf } from "../json/document-value.ts";
 import { aNumber, at, objectAt, sortedTexts, sum, textAt } from "../daily-suite/loose.ts";
 import { type Message, type Stream, TOKEN_COUNTERS } from "./stream.ts";
-import type { PlannedTrial } from "./trial-plan.ts";
+import type { Mode, PlannedTrial } from "./trial-plan.ts";
 
 export type TrialStatus =
   /** Completed, and a strict pass. */
@@ -19,6 +19,8 @@ export type TrialStatus =
 
 /** What every record carries, known before the session starts. */
 export interface TrialIdentity extends PlannedTrial {
+  /** Whether the trial belongs to a single-arm run or a paired one. A record from before runs had modes is a paired one. */
+  readonly mode: Mode;
   readonly modelId: string;
   /** SHA-256 of the prompt and of the prose excerpt in it. */
   readonly promptDigest: string;
@@ -149,6 +151,7 @@ export const recordDocument = (record: TrialRecord): Document => ({
   excerpt: record.excerptDigest,
   expect: record.expect,
   scorer: record.scorer,
+  mode: record.mode,
   reason: record.reason,
   ...record.detail,
 });

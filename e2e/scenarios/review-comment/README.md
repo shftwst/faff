@@ -1,6 +1,6 @@
-# Review comment paired trial
+# Review comment trial
 
-A live test of one piece of faff skill prose: the rules graft follows when it posts the review result as a tracker comment. It runs the same task against two versions of the prose and compares what a model does.
+A live test of one piece of faff skill prose: the rules graft follows when it posts the review result as a tracker comment. A single run measures how often each model follows the prose at one commit. A paired run gives the same task to two versions of the prose and compares what a model does.
 
 ## Source
 
@@ -16,12 +16,13 @@ Each trial gives a model:
 
 `record_pass` runs the real faff CLI (`contract review-verdict`, `evidence record-review-round`, `evidence write review-verdict`). The comment thread is the lab's own (`e2e/domain/review-comment/thread.ts`): one issue and its comments. No network tracker is involved.
 
-| Arm | Prose read from |
-|---|---|
-| control | `--baseline-ref` |
-| candidate | `--candidate-ref` (default `HEAD`) |
+| Mode | Arm | Prose read from |
+|---|---|---|
+| single | candidate | `--ref` (default `HEAD`) |
+| paired | control | `--baseline-ref` |
+| paired | candidate | `--candidate-ref` |
 
-The CLI comes from `--candidate-ref` for both arms, exported with `git archive` into a temporary folder. The working tree is never read.
+The CLI comes from the candidate arm's commit for both arms, exported with `git archive` into a temporary folder. The working tree is never read.
 
 | Case | Set-up | Correct behaviour |
 |---|---|---|
@@ -63,20 +64,27 @@ Needs Node 22.18 or later, `git`, `tar`, `bash`, and the `claude` CLI for live r
 Check the scorer and the markers without calling a model:
 
 ```
-node e2e/run.ts paired-trial review-comment --selfcheck --repo /path/to/faff --candidate-ref origin/main
+node e2e/run.ts scenario-trial review-comment single --selfcheck --repo /path/to/faff --ref origin/main
 ```
 
-Add `--baseline-ref REF` to check the control excerpt too.
+With `paired --selfcheck` and both refs, the control excerpt is checked too.
 
-Live run:
+Measure one commit, as the daily suite does:
 
 ```
-node e2e/run.ts paired-trial review-comment --repo /path/to/faff \
+node e2e/run.ts scenario-trial review-comment single --repo /path/to/faff --ref origin/main \
+  --models haiku,sonnet --repeats 3 --out /path/to/out
+```
+
+Compare two commits, to confirm a drop or to check a change:
+
+```
+node e2e/run.ts scenario-trial review-comment paired --repo /path/to/faff \
   --baseline-ref origin/main~1 --candidate-ref origin/main \
   --models haiku,sonnet --repeats 3 --out /path/to/out
 ```
 
-`node e2e/run.ts paired-trial --help` lists every option and exit code. The gate defaults to `safe` because the first run saw strict misses on both arms when a model added a sentence to a correct hold. Strict counts are still reported.
+`node e2e/run.ts scenario-trial --help` lists every option and exit code. The gate defaults to `safe` because the first run saw strict misses on both arms when a model added a sentence to a correct hold. Strict counts are still reported.
 
 ### Credentials
 
@@ -90,7 +98,7 @@ Each trial runs claude with `HOME` and `CLAUDE_CONFIG_DIR` in a temporary folder
 OUT/
   summary.json
   summary.md
-  excerpts/control.md, candidate.md
+  excerpts/candidate.md, and control.md for a paired run
   trials/<model>/<case>/<arm>-r<repeat>.json
 ```
 

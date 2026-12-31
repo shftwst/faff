@@ -18,7 +18,7 @@ export interface RunContext {
   readonly candidate: Maybe<string>;
   /** The commit under test. Nothing when the run could not check one out. */
   readonly commit: Maybe<string>;
-  /** The commit the control prose and the base sizes come from. */
+  /** For a pull request: the commit it is compared with, which is its base. A run against main has none. */
   readonly control: Maybe<string>;
   /** What was checked, in words, when the run is for a pull request. */
   readonly note: Maybe<string>;
@@ -40,7 +40,6 @@ const runDocument = (run: StepRun): Document => ({
   exit_rule: run.exitRule,
   advisory: run.advisory,
   paid: run.paid,
-  only_after_failure_of: run.onlyAfterFailureOf,
   usage: run.usage,
   marks: run.marks.map((mark) => ({ file: mark.file, value: mark.value, when: mark.when })),
   remove_after: run.removeAfter,
@@ -67,7 +66,7 @@ const oneOf = <T extends string>(choices: readonly T[], expected: string): Shape
   narrow: (value) => Maybe.fromNullable(choices.find((choice) => choice === value)),
 });
 
-const EXIT_RULES: readonly ExitRule[] = ["plain", "paired", "installed"];
+const EXIT_RULES: readonly ExitRule[] = ["plain", "scenario", "installed"];
 const USAGE_SOURCES: readonly UsageSource[] = ["paired", "installed"];
 const anExitRule = oneOf(EXIT_RULES, "an exit rule");
 const aUsageSource = oneOf(USAGE_SOURCES, "a usage source");
@@ -84,7 +83,6 @@ const parseRun = (fields: JsonFields): Result<StepRun, ParseError> =>
     exitRule: fields.required("exit_rule", anExitRule),
     advisory: fields.required("advisory", aBoolean),
     paid: fields.required("paid", aBoolean),
-    onlyAfterFailureOf: fields.optional("only_after_failure_of", aCount),
     usage: fields.optional("usage", aUsageSource),
     marks: fields.children("marks", parseMark),
     removeAfter: fields.required("remove_after", aTextList),

@@ -25,7 +25,7 @@ export interface BeginDailyRunDependencies {
 }
 
 interface Resolved {
-  readonly target: RunTarget;
+  readonly target: { readonly commit: string; readonly control: Maybe<string> };
   readonly note: Maybe<string>;
 }
 
@@ -70,7 +70,7 @@ export class BeginDailyRun implements BeginRun {
     const { control } = resolved.value.target;
     const scenarios = await this.#scenarios(request, commit, control);
     if (scenarios.isErr()) return Result.err(scenarios.error);
-    const context: RunContext = { candidate: request.candidate, commit: Maybe.some(commit), control: Maybe.some(control), note: resolved.value.note };
+    const context: RunContext = { candidate: request.candidate, commit: Maybe.some(commit), control, note: resolved.value.note };
     const steps = planRun({
       settings: request.settings,
       wanted: wanted.value,
@@ -101,17 +101,14 @@ export class BeginDailyRun implements BeginRun {
   }
 
   async #resolve(request: BeginRunRequest): Promise<Result<Resolved, DailyRunError>> {
-    const { repo, settings } = request;
+    const { repo } = request;
     const main = await this.#commit(repo, MAIN, "main as it was fetched");
     if (main.isErr()) return Result.err(main.error);
-    if (request.candidate.isNothing()) {
-      const baseline = settings.baselineRef.toResult((): DailyRunError => ({ kind: "baseline-ref-unset" }));
-      const control = await baseline.andThenAsync((ref) => this.#commit(repo, ref, "BASELINE_REF"));
-      return control.map((found) => ({ target: { commit: main.value, control: found }, note: Maybe.nothing() }));
-    }
+    // A run against main tests main's head and has no second commit: its pass rates are compared with the baseline file.
+    if (request.candidate.isNothing()) return Result.ok({ target: { commit: main.value, control: Maybe.nothing() }, note: Maybe.nothing() });
     const pullRequest = request.candidate.value;
     const resolved = await this.#resolveCandidate(repo, pullRequest, main.value);
-    return resolved.map(({ target, basis }) => ({ target, note: Maybe.some(candidateNote(pullRequest, basis, target)) }));
+    return resolved.map(({ target, basis }) => ({ target: { commit: target.commit, control: Maybe.some(target.control) }, note: Maybe.some(candidateNote(pullRequest, basis, target)) }));
   }
 
   async #mergeBase(repo: string, left: string, right: string): Promise<Result<string, DailyRunError>> {
@@ -170,7 +167,7 @@ export class BeginDailyRun implements BeginRun {
     return new Set(marks.filter((mark) => mark.held).map((mark) => mark.key));
   }
 
-  async #scenarios(request: BeginRunRequest, commit: string, control: string): Promise<Result<readonly ScenarioFacts[], DailyRunError>> {
+  async #scenarios(request: BeginRunRequest, commit: string, control: Maybe<string>): Promise<Result<readonly ScenarioFacts[], DailyRunError>> {
     const folder = `${request.suite}/${SCENARIOS_FOLDER}`;
     const listed = await this.#files.list(folder);
     // A suite with no scenarios folder has no paired scenarios.
@@ -190,7 +187,7 @@ export class BeginDailyRun implements BeginRun {
     return Result.all(found).mapErr(gitError);
   }
 
-  async #scenario(request: BeginRunRequest, folder: string, name: string, commit: string, control: string): Promise<Result<ScenarioFacts, DailyRunError>> {
+  async #scenario(request: BeginRunRequest, folder: string, name: string, commit: string, control: Maybe<string>): Promise<Result<ScenarioFacts, DailyRunError>> {
     const definition = (await this.#files.readText(`${folder}/${SCENARIO_FILE}`)).mapErr(filesError);
     if (definition.isErr()) return Result.err(definition.error);
     const scenario = parseScenario(`${name}/${SCENARIO_FILE}`, definition.value).mapErr((cause): DailyRunError => ({ kind: "scenario-invalid", scenario: name, cause }));
@@ -204,15 +201,15 @@ export class BeginDailyRun implements BeginRun {
     const codeObjects = await this.#objects(suite, "HEAD", scenario.value.code);
     if (codeObjects.isErr()) return Result.err(codeObjects.error);
     // True when a pull request leaves every file the scenario reads as it is at the base.
-    const untouched = request.candidate.isSome() && watched.length > 0 ? (await this.#git.succeeds(repo, ["diff", "--quiet", control, commit, "--", ...watched])).mapErr(gitError) : Result.ok(false);
+    const untouched = control.isSome() && watched.length > 0 ? (await this.#git.succeeds(repo, ["diff", "--quiet", control.value, commit, "--", ...watched])).mapErr(gitError) : Result.ok(false);
     if (untouched.isErr()) return Result.err(untouched.error);
-    const fingerprint = this.#digest.sha256Hex(fingerprintText({ watched: watchedObjects.value, control, code: codeObjects.value, definition: `${definition.value}\n${watchText.value}`, settings: request.settings }));
+    const fingerprint = this.#digest.sha256Hex(fingerprintText({ watched: watchedObjects.value, code: codeObjects.value, definition: `${definition.value}\n${watchText.value}`, settings: request.settings }));
     return Result.ok({
       name,
       runner: scenario.value.runner,
       untouched: untouched.value,
       fingerprint,
-      lastFingerprint: (await this.#runFiles.text(`${request.root}/state/paired-${name}.fingerprint`)).map((text) => text.trim()),
+      lastFingerprint: (await this.#runFiles.text(`${request.root}/state/scenario-${name}.fingerprint`)).map((text) => text.trim()),
     });
   }
 }

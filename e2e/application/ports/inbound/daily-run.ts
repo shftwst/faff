@@ -73,7 +73,6 @@ export type DailyRunError =
   | { readonly kind: "files"; readonly cause: FilesError }
   | { readonly kind: "git"; readonly cause: GitFault }
   | { readonly kind: "run-state-unreadable"; readonly cause: ParseError }
-  | { readonly kind: "baseline-ref-unset" }
   | { readonly kind: "commit-not-found"; readonly name: string; readonly what: string }
   | { readonly kind: "scenario-invalid"; readonly scenario: string; readonly cause: ScenarioError }
   | { readonly kind: "step-not-expected"; readonly id: number; readonly expected: number };
@@ -90,8 +89,6 @@ export const describeDailyRunError = (error: DailyRunError): string => {
       return describeGitFault(error.cause);
     case "run-state-unreadable":
       return `the run's state could not be read: ${describeParseError(error.cause)}`;
-    case "baseline-ref-unset":
-      return "BASELINE_REF is not set, so a run against main has no control commit; it is set in e2e/host/suite.conf";
     case "commit-not-found":
       return `${error.name} (${error.what}) names no commit in the checkout`;
     case "scenario-invalid":

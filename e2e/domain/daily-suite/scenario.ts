@@ -1,4 +1,4 @@
-// A paired scenario is a folder under e2e/scenarios with three files: scenario.json, which names
+// A scenario is a folder under e2e/scenarios with three files: scenario.json, which names
 // its runner and the code the runner is made of; watch.txt, the paths in the repository under test
 // that the scenario reads; and a README. The fingerprint changes when any of what a scenario
 // depends on changes, and a scenario whose fingerprint has not changed is not run again on main.
@@ -38,7 +38,6 @@ export const parseWatchList = (text: string): readonly string[] => text.split(/\
 export interface FingerprintParts {
   /** The git object each watched path holds at the commit under test, or Nothing where the path is absent there. */
   readonly watched: readonly (readonly [string, Maybe<string>])[];
-  readonly control: string;
   /** The git object of each path of the scenario's code in the suite's checkout. */
   readonly code: readonly (readonly [string, Maybe<string>])[];
   /** The text of scenario.json and watch.txt. */
@@ -55,7 +54,6 @@ export const fingerprintText = (parts: FingerprintParts): string => {
   const local = settings.pairedLocalModels.map((model) => `${model.name}=${model.served}`).join(",");
   return [
     ...objects("watched", parts.watched),
-    `control ${parts.control}`,
     ...objects("code", parts.code),
     `definition ${parts.definition}`,
     `settings ${settings.pairedModels.join(",")}|${local}|${settings.pairedRepeats}|${settings.pairedLocalRepeats}|${settings.gatewaySet ? "gateway" : ""}`,

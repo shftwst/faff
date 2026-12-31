@@ -1,7 +1,6 @@
 // Advances a run by one call from the launcher: records the step that has just ended and what it
 // left, then deals with the steps that need no container until one does, or the plan is done.
 
-import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import { advanced, decide, instructionFor } from "../../domain/daily-suite/advance.ts";
 import { objectsInLines } from "../../domain/daily-suite/loose.ts";
@@ -53,7 +52,7 @@ export class AdvanceDailyRun implements AdvanceRun {
       const decision = decide(state, { used: usedInWindow(usage.value, this.#clock.now()).tokens, cap: request.settings.weeklyTokenCap });
       const instruction = instructionFor(decision);
       if (instruction.isSome()) return Result.ok(instruction.value);
-      const dealtWith = decision.kind === "skip" ? await this.#skip(request.run, state, decision.step, decision.reason, decision.note) : decision.kind === "leave-out" ? await this.#runFiles.saveState(request.run, advanced(state, decision.step, Maybe.nothing())) : Result.ok<RunState, DailyRunError>(state);
+      const dealtWith = decision.kind === "skip" ? await this.#skip(request.run, state, decision.step, decision.reason, decision.note) : Result.ok<RunState, DailyRunError>(state);
       if (dealtWith.isErr()) return Result.err(dealtWith.error);
       state = dealtWith.value;
     }
@@ -67,7 +66,7 @@ export class AdvanceDailyRun implements AdvanceRun {
     const logged = (await this.#files.writeText(`${run}/${step.name}.log`, `skipped: ${reason}\n`)).mapErr(filesError);
     const recorded = await logged.andThenAsync(() => this.#runFiles.recordStep(run, { tier: step.tier, name: step.name, status: "skipped", exit: 0, seconds: 0 }));
     this.#say(step, `skipped (${note})`);
-    return recorded.andThenAsync(() => this.#runFiles.saveState(run, advanced(state, step, Maybe.some("skipped"))));
+    return recorded.andThenAsync(() => this.#runFiles.saveState(run, advanced(state, step, "skipped")));
   }
 
   async #ended(request: AdvanceRunRequest, state: RunState, finished: StepEnd): Promise<Result<RunState, DailyRunError>> {
@@ -81,7 +80,7 @@ export class AdvanceDailyRun implements AdvanceRun {
     this.#say(step, `${status} (exit ${finished.exit})`);
     const tidied = await this.#afterwards(request, step, run, status, finished.exit);
     if (tidied.isErr()) return Result.err(tidied.error);
-    return this.#runFiles.saveState(request.run, advanced(state, step, Maybe.some(status)));
+    return this.#runFiles.saveState(request.run, advanced(state, step, status));
   }
 
   async #afterwards(request: AdvanceRunRequest, step: PlannedStep, run: StepRun, status: StepStatus, exit: number): Promise<Result<string, DailyRunError>> {

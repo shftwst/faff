@@ -221,24 +221,50 @@ const candidateOf = (paired: ReadonlyMap<string, ByModel>, scenario: string, mod
     .andThen((models) => Maybe.fromNullable(models.get(model)))
     .andThen((arms) => Maybe.fromNullable(arms.get("candidate")));
 
-const pairedRows = (base: Measured, now: Measured): readonly ComparisonRow[] =>
+/** Trials each side needs before a scenario's pass rate is judged against the baseline's. */
+export const MIN_TRIALS = 10;
+
+interface ScenarioPair {
+  readonly scenario: string;
+  readonly model: string;
+  readonly cell: Cell;
+  readonly ref: Cell;
+}
+
+const scenarioPairs = (base: Measured, now: Measured): readonly ScenarioPair[] =>
   sortedTexts(now.paired.keys()).flatMap((scenario) =>
     sortedTexts(Maybe.fromNullable(now.paired.get(scenario)).unwrapOr(new Map()).keys()).flatMap((model) =>
-      candidateOf(now.paired, scenario, model)
-        .andThen((cell) => candidateOf(base.paired, scenario, model).map((ref) => ({ cell, ref })))
-        .match({
-          nothing: () => [],
-          some: ({ cell, ref }): readonly ComparisonRow[] => {
-            const worse = chanceOfGap(ref.passed, ref.trials, cell.passed, cell.trials) < ALPHA;
-            const better = chanceOfGap(cell.passed, cell.trials, ref.passed, ref.trials) < ALPHA;
-            return [
-              { check: `${scenario} on ${model}, trials passed`, baseline: `${ref.passed}/${ref.trials}`, now: `${cell.passed}/${cell.trials}`, verdict: worse ? "worse" : better ? "better" : "same" },
-              { check: `${scenario} on ${model}, requests a trial`, baseline: shown(ref.meanRequests), now: shown(cell.meanRequests), verdict: "note" },
-            ];
-          },
-        }),
+      present(candidateOf(now.paired, scenario, model).andThen((cell) => candidateOf(base.paired, scenario, model).map((ref) => ({ scenario, model, cell, ref })))),
     ),
   );
+
+/**
+ * How a pass rate stands against the baseline's: one-sided Fisher exact test at ALPHA, and only
+ * when each side holds MIN_TRIALS or more. With fewer there is nothing to say yet, which is a note.
+ */
+export const rateVerdict = (ref: CaseCell, cell: CaseCell): Verdict => {
+  if (Math.min(ref.trials, cell.trials) < MIN_TRIALS) return "note";
+  if (chanceOfGap(ref.passed, ref.trials, cell.passed, cell.trials) < ALPHA) return "worse";
+  return chanceOfGap(cell.passed, cell.trials, ref.passed, ref.trials) < ALPHA ? "better" : "same";
+};
+
+const enough = (pair: ScenarioPair): boolean => Math.min(pair.ref.trials, pair.cell.trials) >= MIN_TRIALS;
+
+const pairedRows = (base: Measured, now: Measured): readonly ComparisonRow[] =>
+  scenarioPairs(base, now).flatMap(({ scenario, model, cell, ref }): readonly ComparisonRow[] => [
+    { check: `${scenario} on ${model}, trials passed${enough({ scenario, model, cell, ref }) ? "" : ` (fewer than ${MIN_TRIALS} a side, not judged)`}`, baseline: `${ref.passed}/${ref.trials}`, now: `${cell.passed}/${cell.trials}`, verdict: rateVerdict(ref, cell) },
+    { check: `${scenario} on ${model}, requests a trial`, baseline: shown(ref.meanRequests), now: shown(cell.meanRequests), verdict: "note" },
+  ]);
+
+/** The scenarios whose pass rate dropped against the baseline on some model, in name order. */
+export const droppedScenarios = (base: Measured, now: Measured): readonly string[] => sortedTexts(scenarioPairs(base, now).filter((pair) => rateVerdict(pair.ref, pair.cell) === "worse").map((pair) => pair.scenario));
+
+/**
+ * The paired trial that confirms a drop: the same scenario at the commit that dropped and at the
+ * baseline's commit. It is named for the operator and never started by the suite, because it costs tokens.
+ */
+export const confirmCommand = (scenario: string, candidate: string, control: string): string =>
+  `node e2e/run.ts scenario-trial ${scenario} paired --repo <checkout of faff> --candidate-ref ${candidate} --baseline-ref ${control} --out <new folder>`;
 
 const passing = (checks: ReadonlyMap<string, boolean>): number => [...checks.values()].filter((passed) => passed).length;
 
@@ -257,8 +283,11 @@ export const isWorse = (rows: readonly ComparisonRow[]): boolean => rows.some((r
 
 const short = (commit: Maybe<string>): string => commit.unwrapOr("unknown").slice(0, 9);
 
-/** The comparison as it is added to a run's summary.md. `ownBase` is the commit a pull request's sizes were measured at, when they were. */
-export const comparisonMarkdown = (base: Measured, rows: readonly ComparisonRow[], ownBase: Maybe<Maybe<string>>): string =>
+/**
+ * The comparison as it is added to a run's summary.md. `ownBase` is the commit a pull request's sizes
+ * were measured at, when they were, and `confirm` holds the command for each scenario that dropped.
+ */
+export const comparisonMarkdown = (base: Measured, rows: readonly ComparisonRow[], ownBase: Maybe<Maybe<string>>, confirm: readonly string[]): string =>
   [
     "",
     `## Against the baseline at \`${short(base.commit)}\``,
@@ -268,6 +297,7 @@ export const comparisonMarkdown = (base: Measured, rows: readonly ComparisonRow[
     "|---|---|---|---|",
     ...rows.map((row) => `| ${row.check} | ${row.baseline} | ${row.now} | ${row.verdict} |`),
     "",
-    "Paired rows compare this run's candidate arm with the baseline's, by a one-sided exact test at 0.05. A note is for a person to read; it does not fail the run.",
+    `Scenario rows compare this run's pass rate with the baseline's, by a one-sided exact test at ${ALPHA}, when each side holds ${MIN_TRIALS} trials or more. A note is for a person to read; it does not fail the run.`,
     "",
+    ...(confirm.length > 0 ? ["A pass rate dropped. To confirm it, run the scenario at both commits. The suite does not start this itself, because it costs tokens:", "", ...confirm.map((command) => `- \`${command}\``), ""] : []),
   ].join("\n");

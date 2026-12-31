@@ -10,12 +10,12 @@ import { DAILY_SUITE } from "./compose-daily-suite.ts";
 import { DECISION_MODELS } from "./compose-decision-models.ts";
 import { FIXTURE } from "./compose-fixture.ts";
 import { INSTALLED_RUN } from "./compose-installed-run.ts";
-import { PAIRED_TRIAL } from "./compose-paired-trial.ts";
+import { SCENARIO_TRIAL } from "./compose-scenario-trial.ts";
 import { SCORE } from "./compose-score.ts";
 import { WORKFLOW_SUITE } from "./compose-workflow-suite.ts";
 import { Maybe } from "./kernel/maybe.ts";
 
-const COMMANDS = [SCORE, FIXTURE, INSTALLED_RUN, ANALYSE, WORKFLOW_SUITE, DECISION_MODELS, DAILY_SUITE, PAIRED_TRIAL];
+const COMMANDS = [SCORE, FIXTURE, INSTALLED_RUN, ANALYSE, WORKFLOW_SUITE, DECISION_MODELS, DAILY_SUITE, SCENARIO_TRIAL];
 
 const USAGE = COMMANDS.map((command) => command.usage).join("\n");
 

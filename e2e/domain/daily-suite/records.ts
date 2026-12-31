@@ -16,7 +16,8 @@ const RECORD_LINE: JsonStyle = { layout: "spaced", sortKeys: true, asciiOnly: tr
 
 export const recordLine = (row: Document): string => `${jsonText(row, RECORD_LINE)}\n`;
 
-export const isTrialStep = (name: string): boolean => name.startsWith("paired-") || name.startsWith("local-");
+/** A step that ran a scenario: `scenario-` and `local-` on main, `paired-` for a pull request and in runs from before main ran single-arm. */
+export const isTrialStep = (name: string): boolean => ["scenario-", "paired-", "local-"].some((prefix) => name.startsWith(prefix));
 export const isInstalledStep = (name: string): boolean => name.startsWith("wave-");
 
 /** The part of a step's name after its first hyphen: the scenario of a paired step. */
@@ -63,6 +64,8 @@ const trialRows = (base: Document, step: string, files: StepFiles): readonly Doc
               // Trials from before scorers carried a version were scored by version 1.
               scorer: textAt(record, "scorer").filter((scorer) => scorer !== "").unwrapOr("1"),
               ref: documentValueOf(armInfo["commit"]), file: path,
+              // A trial from before runs had modes was one arm of a paired run.
+              mode: textAt(record, "mode").unwrapOr("paired"),
             },
           ];
         },

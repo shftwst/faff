@@ -62,15 +62,34 @@ const serve = (spec) => {
 };
 // FAFF-1545: the inherited-anchor read (base ref, compare, object). Each answer is overridable through cfg.inherited.
 const inherited = cfg.inherited || {};
+// A stacked head also asks for its rebase target: the ref's tip in the base ref read, the anchor at that tip in the
+// object read. inherited.rebase maps a repository slug to { oid, anchor } (null: no such ref), so a test can tell
+// the pull request's base repository from the checkout's origin; the default is the base tip with no anchor.
+const slugOf = () => (args.find((a) => a.startsWith("owner=")) || "").slice("owner=".length) + "/" + (args.find((a) => a.startsWith("name=")) || "").slice("name=".length);
+const rebaseEntry = () => {
+  const entry = (inherited.rebase || {})[slugOf()];
+  return entry === undefined ? { oid: cfg.inheritedIds.base, anchor: !!inherited.rebaseAnchorPresent } : entry;
+};
 if (args[0] === "api" && args[1] === "graphql") {
   const query = (args.find((a) => a.startsWith("query=")) || "");
   if (query.includes("pullRequest(")) {
     const number = Number((args.find((a) => a.startsWith("number=")) || "").slice("number=".length));
     const name = cfg.prView.baseRefName || "main";
-    serve(inherited.baseRef || { body: { data: { repository: { pullRequest: { number, baseRefName: name, baseRef: { name, target: { __typename: "Commit", oid: cfg.inheritedIds.base } } } } } } });
+    const repository = { pullRequest: { number, baseRefName: name, baseRef: { name, target: { __typename: "Commit", oid: cfg.inheritedIds.base } } } };
+    if (query.includes("rebaseRef:")) {
+      const entry = rebaseEntry();
+      repository.rebaseRef = entry === null ? null : { target: { __typename: "Commit", oid: entry.oid } };
+    }
+    serve(inherited.baseRef || { body: { data: { repository } } });
   }
   if (query.includes("mergeBase:object(")) {
-    serve(inherited.object || { body: { data: { repository: { mergeBase: { __typename: "Commit" }, anchor: inherited.anchorPresent ? { __typename: "Tree" } : null } } } });
+    const repository = { mergeBase: { __typename: "Commit" }, anchor: inherited.anchorPresent ? { __typename: "Tree" } : null };
+    if (query.includes("rebaseAnchor:")) {
+      const entry = rebaseEntry();
+      const expression = (args.find((a) => a.startsWith("rebaseExpression=")) || "").slice("rebaseExpression=".length);
+      repository.rebaseAnchor = entry !== null && entry.anchor && expression.startsWith(entry.oid + ":") ? { __typename: "Tree" } : null;
+    }
+    serve(inherited.object || { body: { data: { repository } } });
   }
 }
 if (path.includes("/compare/")) {
@@ -128,13 +147,14 @@ const SHA = "deadbeefcafe1234567890abcdef1234567890ab";
 //   prCreateFails, trust: { mode: "present"|"absent"|"down", toml }, rules: "pr"|"none"|"fail"|"garbage",
 //   failAfterMerge,
 //   committed: { ref, root, dot, blobs: { [id]: spec }, onRef: { file, content } },
-//   inherited: { baseRef, compare, object, anchorPresent },
+//   inherited: { baseRef, compare, object, anchorPresent, rebase, rebaseAnchorPresent },
 //   parentView (served for a `pr view` that does not ask for headRefOid, such as a stacked parent's state) }
 // `inherited` shapes the merge gate's inherited-anchor read (FAFF-1545): baseRef, compare and object are
 // response specs (the compare spec's body is the `--jq` result, { base, merge_base }); anchorPresent makes
 // the default object answer report an anchor at the merge base. By default the base ref read returns the
 // served baseRefName at INHERITED_IDS.base, the compare returns that id and INHERITED_IDS.mergeBase, and
-// the merge base holds no anchor.
+// the merge base holds no anchor. For a stacked head's rebase target, rebaseAnchorPresent puts the anchor at the
+// base tip, and rebase maps a repository slug to { oid, anchor } (or null for no ref) to tell repositories apart.
 // `committed` shapes the read of the base branch's committed config. Each of ref, root and dot is a
 // response spec: { body }, { raw }, { fail: { status, stderr } } or { sigterm: true }. By default the
 // branch lookup resolves (`ref` is `refs/heads/` and the served baseRefName, unencoded), the root tree

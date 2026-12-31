@@ -1000,6 +1000,48 @@ test("FAFF-1545: an unreadable merge record refuses the call and is left as it w
   assert.equal(tipOf(repo, "main") === tipOf(repo, "feature"), false);
 });
 
+const LINE_MARKER = "MARKER-7c1e9a-SECRET";
+for (const [name, body, phrase] of [
+  ["not JSON", `{ not json ${LINE_MARKER}`, "it is not JSON"],
+  ["JSON with the marker as its pull request", JSON.stringify({ pr: LINE_MARKER, head_sha: "1".repeat(40), merged: true }), "its pull request is not a number"],
+  ["JSON with the marker as its head", JSON.stringify({ pr: 0, head_sha: LINE_MARKER, merged: true }), "its head is not a commit id"],
+]) {
+  test(`FAFF-1545: a merge record that is ${name} refuses with one fixed phrase and none of the file's text`, () => {
+    const repo = scaffoldRepo();
+    const runDir = mkTmp("mg-local-run-");
+    seedRunDir(runDir, ISSUE);
+    commitAnchor(repo, runDir);
+    writeFileSync(recordFile(runDir), body);
+
+    const r = gateFor(repo, runDir);
+
+    const out = expectGateRefusal(r, "merge record:");
+    assert.equal(out.blockers[0].includes(LINE_MARKER), false, out.blockers[0]);
+    assert.ok(out.blockers[0].includes(`(${phrase})`), out.blockers[0]);
+    assert.equal(r.stdout.includes(LINE_MARKER) || r.stderr.includes(LINE_MARKER), false);
+    assert.equal(readFileSync(recordFile(runDir), "utf8"), body);
+  });
+}
+
+test("FAFF-1545: a run directory whose name holds a newline gives a one-line blocker for a conflicting record and for an inherited anchor", () => {
+  const control = /[\u0000-\u001f\u007f-\u009f]/;
+  const repo = scaffoldRepo();
+  const runDir = join(mkTmp("mg-local-nl-"), "run\nr");
+  mkdirSync(runDir, { recursive: true });
+  seedRunDir(runDir, ISSUE);
+  commitAnchor(repo, runDir);
+  writeFileSync(recordFile(runDir), JSON.stringify({ pr: 0, head_sha: "9".repeat(40), merged: true }));
+
+  const conflicting = expectGateRefusal(gateFor(repo, runDir), "merge record:");
+  assert.equal(control.test(conflicting.blockers[0]), false, JSON.stringify(conflicting.blockers[0]));
+
+  rmSync(recordFile(runDir));
+  anchorOnMain(repo, runDir);
+  const inherited = expectGateRefusal(gateFor(repo, runDir), "inherited anchor:");
+  assert.equal(control.test(inherited.blockers[0]), false, JSON.stringify(inherited.blockers[0]));
+  assert.ok(inherited.blockers[0].includes(".faff/anchors/run r/"), inherited.blockers[0]);
+});
+
 test("FAFF-1545: a refusal on either ground runs no repository check", () => {
   const marker = join(mkTmp("mg-local-marker-"), "ran");
   const script = `touch ${marker}`;

@@ -196,8 +196,9 @@ function mergeRecordPath(runDir, issue) {
 function mergeRecordConflict(runDir, issue, pr, headSha) {
   const file = mergeRecordPath(runDir, issue);
   if (!fs.existsSync(file)) return null;
-  const run = `${path.basename(path.resolve(runDir))}/${issue}`;
-  const unreadable = (why) => ({ unreadable: true, line: `merge record: ${file} cannot be read as a merge record (${why}); reconcile it before calling the gate again` });
+  const spaced = (text) => text.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ");
+  const run = spaced(`${path.basename(path.resolve(runDir))}/${issue}`);
+  const unreadable = (why) => ({ unreadable: true, line: `merge record: ${spaced(file)} cannot be read as a merge record (${why}); reconcile it before calling the gate again` });
   let record;
   try { record = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { return unreadable(e.code === "ENOENT" ? "it vanished" : e instanceof SyntaxError ? "it is not JSON" : "it cannot be read"); }
   if (record === null || typeof record !== "object" || Array.isArray(record)) return unreadable("it is not an object");

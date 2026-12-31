@@ -241,6 +241,7 @@ function refuseOtherChange(c: Common, cwd: string): void {
   const read = inheritedAnchor.readInheritedAnchor({
     transport: target.pr === null ? "local" : "remote", cwd, runDir: c.runDir, issue: c.issue, headSha: target.headSha,
     base: target.base, repoSlug: target.repo, pr: target.pr,
+    rebaseBase: target.pr === null ? null : inheritedAnchor.stackedRebaseBase(cwd, c.runDir, c.issue, target.headSha),
   });
   const line = inheritedAnchor.inheritedAnchorBlocker(read);
   if (line === null) return;

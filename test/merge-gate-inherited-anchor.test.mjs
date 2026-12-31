@@ -573,7 +573,9 @@ test("pull request: a run's later issue merges after an earlier issue of the sam
 
 // --- the stacked-dependency interlock ----------------------------------------------------------------
 
-test("pull request --execute: a refusal runs no fetch, rebase or push for a stacked head whose parent has merged", () => {
+// A checkout with a bare `origin`, a stacked head (`faff-d`) whose stack anchor names a parent pull request that
+// merged, and a `main` that holds the parent's squash. A `git` shim on PATH logs every git call.
+function stackedRepo({ stackAnchor } = {}) {
   const stack = mkTmp("ia-stack-");
   const bare = mkTmp("ia-bare-");
   const runDir = join(mkTmp("ia-stackrun-"), "run-r");
@@ -588,7 +590,8 @@ test("pull request --execute: a refusal runs no fetch, rebase or push for a stac
   mustGit(stack, "push", "-q", "origin", "faff-b");
   mustGit(stack, "checkout", "-qb", "faff-d", pinned);
   commitFile(stack, "d.txt", "d1\n", "D work");
-  commitFile(stack, `${anchorPath(runDir)}/stack-parent.json`, JSON.stringify({ dependent: ISSUE, parent_issue: "FAFF-B", parent_pr: 7, parent_branch: "faff-b", parent_tip_sha: pinned, stacked_at: "2026-12-30T00:00:00Z" }) + "\n", "stack anchor");
+  const body = stackAnchor ?? JSON.stringify({ dependent: ISSUE, parent_issue: "FAFF-B", parent_pr: 7, parent_branch: "faff-b", parent_tip_sha: pinned, stacked_at: "2026-12-30T00:00:00Z" }) + "\n";
+  commitFile(stack, `${anchorPath(runDir)}/stack-parent.json`, body, "stack anchor");
   const head = commitAnchor(stack, runDir);
   mustGit(stack, "push", "-q", "origin", "faff-d");
   seedFloor(runDir);
@@ -597,31 +600,277 @@ test("pull request --execute: a refusal runs no fetch, rebase or push for a stac
   commitFile(stack, "b.txt", "L1\nL2\nL3\n", "squash B");
   mustGit(stack, "push", "-q", "origin", "main");
   mustGit(stack, "checkout", "-q", "faff-d");
-  const fx = { dir: stack, runDir, head };
 
   const shimDir = mkTmp("ia-gitshim-");
   const log = join(shimDir, "git-argv.log");
   const real = spawnSync("bash", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
   writeFileSync(join(shimDir, "git"), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${log}"\nexec "${real}" "$@"\n`);
   chmodSync(join(shimDir, "git"), 0o755);
-  const mutations = () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter((line) => /^(fetch|rebase|push)\b/.test(line)) : []);
-  const originBefore = gitOut(stack, "rev-parse", "origin/faff-d");
-  const parentView = { state: "MERGED", mergeCommit: { oid: "f".repeat(40) } };
+  return {
+    dir: stack, bare, runDir, head,
+    withShim: (gh) => ({ ...gh.env, PATH: `${shimDir}${delimiter}${gh.env.PATH}` }),
+    gitCalls: () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []),
+    mutations: () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter((line) => /^(fetch|rebase|push)\b/.test(line)) : []),
+    remoteRefs: () => gitOut(stack, "ls-remote", bare),
+  };
+}
 
-  const refused = stubGh({ prView: prView(fx, { headRefName: "faff-d" }), parentView, inherited: { anchorPresent: true } });
-  const r = runPr(fx, refused, { extra: ["--execute"], env: { ...refused.env, PATH: `${shimDir}${delimiter}${refused.env.PATH}` } });
+const STACK_PARENT_MERGED = { state: "MERGED", mergeCommit: { oid: "f".repeat(40) } };
+const stackedGh = (fx, inherited = {}, extra = {}) => stubGh({ prView: prView(fx, { headRefName: "faff-d" }), parentView: STACK_PARENT_MERGED, inherited, ...extra });
+
+test("pull request --execute: a refusal runs no fetch, rebase or push for a stacked head whose parent has merged", () => {
+  const fx = stackedRepo();
+  const head = fx.head;
+  const originBefore = gitOut(fx.dir, "rev-parse", "origin/faff-d");
+
+  const refused = stackedGh(fx, { anchorPresent: true });
+  const r = runPr(fx, refused, { extra: ["--execute"], env: fx.withShim(refused) });
 
   expectRefusal(r, "inherited anchor:");
-  assert.deepEqual(mutations(), []);
-  assert.equal(gitOut(stack, "rev-parse", "HEAD"), head);
-  assert.equal(gitOut(stack, "rev-parse", "origin/faff-d"), originBefore);
+  assert.deepEqual(fx.mutations(), []);
+  assert.equal(gitOut(fx.dir, "rev-parse", "HEAD"), head);
+  assert.equal(gitOut(fx.dir, "rev-parse", "origin/faff-d"), originBefore);
   assert.equal(refused.merged(), false);
 
   // Control: the same stack with no inherited anchor does run the interlock's fetch, rebase and push.
-  const control = stubGh({ prView: prView(fx, { headRefName: "faff-d" }), parentView });
-  runPr(fx, control, { extra: ["--execute"], env: { ...control.env, PATH: `${shimDir}${delimiter}${control.env.PATH}` } });
-  const ran = mutations().map((line) => line.split(" ")[0]);
+  const control = stackedGh(fx);
+  runPr(fx, control, { extra: ["--execute"], env: fx.withShim(control) });
+  const ran = fx.mutations().map((line) => line.split(" ")[0]);
   for (const verb of ["fetch", "rebase", "push"]) assert.ok(ran.includes(verb), `${verb} in ${ran.join(",")}`);
+});
+
+// --- a stacked head, checked at the tip of the branch its rebase targets ---------------------------------
+
+const gateArgs = (fx, extra) => ["merge-gate", "--pr", "2", "--issue", ISSUE, "--run-dir", fx.runDir, "--level", "L3", "--repo", REPO, "--json", ...extra];
+const runGate = (fx, gh, extra) => {
+  const r = runCli(gateArgs(fx, extra), { env: fx.withShim ? fx.withShim(gh) : gh.env, cwd: fx.dir });
+  let out = null;
+  try { out = JSON.parse(r.stdout.trim()); } catch { /* the caller asserts on stdout */ }
+  return { code: r.code, out, stdout: r.stdout, stderr: r.stderr };
+};
+const prMerges = (gh) => gh.calls().filter((a) => a[0] === "pr" && a[1] === "merge");
+
+for (const [label, extra] of [["--check-only", ["--check-only"]], ["--execute --merge-args --squash", ["--execute", "--merge-args", "--squash"]]]) {
+  test(`stacked head ${label}: the rebase target's tip holding the anchor refuses, names the tip, and runs no fetch, rebase, push or merge`, () => {
+    const fx = stackedRepo();
+    const remoteBefore = fx.remoteRefs();
+    const gh = stackedGh(fx, { rebaseAnchorPresent: true });
+
+    const r = runGate(fx, gh, extra);
+
+    expectRefusal(r, "inherited anchor:");
+    assert.ok(r.out.blockers[0].includes(INHERITED_IDS.base), "the rebase target tip's id");
+    assert.ok(r.out.blockers[0].includes("refs/heads/main"));
+    assert.ok(r.out.blockers[0].includes(anchorPath(fx.runDir)));
+    assert.doesNotMatch(r.out.blockers[0], /merge base/);
+    assert.deepEqual(fx.mutations(), []);
+    assert.equal(fx.remoteRefs(), remoteBefore);
+    assert.deepEqual(prMerges(gh), []);
+    assert.equal(gh.merged(), false);
+    assert.equal(existsSync(recordPath(fx.runDir)), false);
+  });
+}
+
+test("stacked head: the merge base is checked before the rebase target's tip", () => {
+  const fx = stackedRepo();
+  const gh = stackedGh(fx, { anchorPresent: true, rebaseAnchorPresent: true });
+
+  const r = runGate(fx, gh, ["--check-only"]);
+
+  expectRefusal(r, "inherited anchor:");
+  assert.ok(r.out.blockers[0].includes(INHERITED_IDS.mergeBase));
+  assert.ok(!r.out.blockers[0].includes(INHERITED_IDS.base), "the rebase target's tip is not named when the merge base already holds the anchor");
+});
+
+test("stacked head: its own anchor only is not inherited, and the interlock runs as before", () => {
+  const fx = stackedRepo();
+  const gh = stackedGh(fx);
+
+  const r = runGate(fx, gh, ["--execute", "--merge-args", "--squash"]);
+
+  assert.doesNotMatch(r.stdout + r.stderr, /inherited anchor/);
+  const ran = fx.mutations().map((line) => line.split(" ")[0]);
+  for (const verb of ["fetch", "rebase", "push"]) assert.ok(ran.includes(verb), `${verb} in ${ran.join(",")}`);
+});
+
+test("query shape: an unstacked head sends the base ref and object queries without the rebase fields, a stacked head with them, three requests in both", () => {
+  const plain = prRepo();
+  const plainGh = stubGh({ prView: prView(plain) });
+  assert.equal(runPr(plain, plainGh, { extra: ["--check-only"] }).code, 0);
+  const plainReads = plainGh.inheritedReads();
+  assert.equal(plainReads.length, 3);
+  assert.ok(plainReads[0].join(" ").includes("query=query FaffInheritedBase("));
+  assert.ok(plainReads[2].join(" ").includes("query=query FaffInheritedAnchor("));
+  assert.doesNotMatch(plainReads.map((a) => a.join(" ")).join("\n"), /rebaseRef|rebaseAnchor|rebaseExpression/);
+
+  const fx = stackedRepo();
+  const gh = stackedGh(fx);
+  assert.equal(runGate(fx, gh, ["--check-only"]).code, 0);
+  const reads = gh.inheritedReads();
+  assert.equal(reads.length, 3);
+  const [base, compare, object] = reads;
+  assert.ok(base.join(" ").includes("query=query FaffInheritedBaseStacked("));
+  assert.ok(base.some((a) => a.includes("rebaseRef:ref(qualifiedName:$rebaseRef)")));
+  assert.ok(base.includes("rebaseRef=refs/heads/main"), "the rebase ref is a variable");
+  assert.equal(compare[1], `repos/${REPO}/compare/${INHERITED_IDS.base}...${fx.head}`);
+  assert.ok(object.join(" ").includes("query=query FaffInheritedAnchorStacked("));
+  assert.ok(object.some((a) => a.includes("rebaseAnchor:object(expression:$rebaseExpression)")));
+  assert.ok(object.includes(`rebaseExpression=${INHERITED_IDS.base}:${anchorPath(fx.runDir)}`), "the rebase expression is a variable");
+  for (const text of [base, object].map((a) => a.find((x) => x.startsWith("query=")))) {
+    for (const value of [INHERITED_IDS.base, "refs/heads/main", anchorPath(fx.runDir)]) assert.equal(text.includes(value), false, `${value} is not in the query text`);
+  }
+});
+
+test("stacked head: a rebase ref that is gone, and an answer that lacks a field the query asked for, are unreadable", () => {
+  const fx = stackedRepo();
+  const gone = stackedGh(fx, { rebase: { "owner/repo": null } });
+  const first = runGate(fx, gone, ["--check-only"]);
+  expectRefusal(first, "inherited anchor check failed:");
+  assert.ok(first.out.blockers[0].includes("base tip read failed"), first.out.blockers[0]);
+
+  const objectWithoutField = { body: { data: { repository: { mergeBase: { __typename: "Commit" }, anchor: null } } } };
+  const missing = stackedGh(fx, { object: objectWithoutField });
+  const second = runGate(fx, missing, ["--check-only"]);
+  expectRefusal(second, "inherited anchor check failed:");
+  assert.ok(second.out.blockers[0].includes("anchor presence read failed"), second.out.blockers[0]);
+});
+
+test("stacked head with a malformed stack anchor: unstacked query texts, the interlock's exit 2, and no inherited-anchor blocker", () => {
+  const fx = stackedRepo({ stackAnchor: "{ not json\n" });
+  const gh = stackedGh(fx, { rebaseAnchorPresent: true });
+
+  const r = runGate(fx, gh, ["--check-only"]);
+
+  assert.equal(r.code, 2, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout + r.stderr, /inherited anchor/);
+  assert.match(r.stderr, /stack anchor for FAFF-1545 at head .* is malformed/);
+  const reads = gh.inheritedReads().map((a) => a.join(" ")).join("\n");
+  assert.equal(gh.inheritedReads().length, 3);
+  assert.match(reads, /FaffInheritedBase\(/);
+  assert.doesNotMatch(reads, /rebaseRef|rebaseAnchor|rebaseExpression/);
+});
+
+// --- the same stacked head with the checkout's origin a fork -----------------------------------------------
+
+function forkOrigin(fx) {
+  const fork = join(mkTmp("ia-fork-"), "fork", "repo.git");
+  mkdirSync(dirname(fork), { recursive: true });
+  spawnSync("git", ["init", "-q", "-b", "main", "--bare", fork]);
+  mustGit(fx.dir, "remote", "set-url", "origin", fork);
+  mustGit(fx.dir, "push", "-q", "origin", "main");
+  return fork;
+}
+
+const rebaseReads = (gh) => gh.inheritedReads().filter((a) => a.some((x) => x.startsWith("rebaseRef=") || x.startsWith("rebaseExpression=")));
+
+test("stacked head, checkout origin a fork: the base repository's tip holding the anchor refuses, naming that tip and refs/heads/main", () => {
+  const fx = stackedRepo();
+  forkOrigin(fx);
+  const forkMain = gitOut(fx.dir, "rev-parse", "origin/main");
+  const gh = stackedGh(fx, { rebase: { "owner/repo": { oid: INHERITED_IDS.base, anchor: true }, "fork/repo": { oid: forkMain, anchor: false } } });
+
+  const r = runGate(fx, gh, ["--check-only"]);
+
+  expectRefusal(r, "inherited anchor:");
+  assert.ok(r.out.blockers[0].includes(INHERITED_IDS.base));
+  assert.ok(r.out.blockers[0].includes("refs/heads/main"));
+  assert.doesNotMatch(r.out.blockers[0], /merge base/);
+  assert.equal(rebaseReads(gh).length, 2);
+  for (const read of rebaseReads(gh)) assert.ok(read.includes("owner=owner") && read.includes("name=repo"), `read for the base repository: ${read.join(" ")}`);
+  assert.deepEqual(fx.gitCalls().filter((line) => /origin/.test(line)), [], "no git call names origin");
+});
+
+test("stacked head, checkout origin a fork: the fork's origin/main holding the anchor does not refuse when the base repository's tip and the merge base lack it", () => {
+  const fx = stackedRepo();
+  forkOrigin(fx);
+  const forkMain = gitOut(fx.dir, "rev-parse", "origin/main");
+  const gh = stackedGh(fx, { rebase: { "owner/repo": { oid: INHERITED_IDS.base, anchor: false }, "fork/repo": { oid: forkMain, anchor: true } } });
+
+  const r = runGate(fx, gh, ["--check-only"]);
+
+  assert.doesNotMatch(r.stdout + r.stderr, /inherited anchor/);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.equal(rebaseReads(gh).length, 2);
+  for (const read of rebaseReads(gh)) assert.ok(read.includes("owner=owner") && read.includes("name=repo"), `read for the base repository: ${read.join(" ")}`);
+  assert.deepEqual(fx.gitCalls().filter((line) => /origin/.test(line)), [], "no git call names origin");
+});
+
+// --- what a refusal line may carry ------------------------------------------------------------------------
+
+const MARKER = "MARKER-7c1e9a-SECRET";
+const FIXED_PHRASES = ["it vanished", "it is not JSON", "it cannot be read", "it is not an object", "it does not say merged", "its pull request is not a number", "its head is not a commit id"];
+const MARKED_RECORDS = [
+  ["not JSON", `{ this is not json ${MARKER}`, "it is not JSON"],
+  ["JSON with the marker as its pull request", { pr: MARKER, head_sha: "1".repeat(40), merged: true }, "its pull request is not a number"],
+  ["JSON with the marker as its head", { pr: 2, head_sha: MARKER, merged: true }, "its head is not a commit id"],
+];
+
+for (const [name, body, phrase] of MARKED_RECORDS) {
+  test(`merge record that is ${name}: the gate blocker starts merge record:, carries one fixed phrase and none of the file's text`, () => {
+    const fx = prRepo();
+    writeRecord(fx.runDir, body);
+    const before = readFileSync(recordPath(fx.runDir), "utf8");
+    const gh = stubGh({ prView: prView(fx) });
+
+    const r = runPr(fx, gh, { extra: ["--execute"] });
+
+    expectRefusal(r, "merge record:");
+    const line = r.out.blockers[0];
+    assert.equal(line.includes(MARKER), false, line);
+    assert.equal(r.stdout.includes(MARKER) || r.stderr.includes(MARKER), false);
+    const phrases = FIXED_PHRASES.filter((p) => line.includes(`(${p})`));
+    assert.deepEqual(phrases, [phrase], line);
+    assert.equal(readFileSync(recordPath(fx.runDir), "utf8"), before);
+  });
+}
+
+// --- a run directory whose base name holds a newline -------------------------------------------------------
+
+const hasControl = (text) => /[\u0000-\u001f\u007f-\u009f]/.test(text);
+
+function newlineRun() {
+  const dir = mkTmp("ia-nl-");
+  const runDir = join(mkTmp("ia-nlrun-"), "run\nr");
+  mkdirSync(runDir, { recursive: true });
+  initRepo(dir);
+  commitFile(dir, "README.md", "newline fixture\n");
+  const head = commitAnchor(dir, runDir);
+  seedFloor(runDir);
+  return { dir, runDir, head };
+}
+
+test("a run directory whose name holds a newline: a conflicting merge record gives a one-line gate blocker", () => {
+  const fx = newlineRun();
+  writeRecord(fx.runDir, { pr: 1, head_sha: fx.head, merged: true });
+  const gh = stubGh({ prView: prView(fx) });
+
+  const r = runPr(fx, gh, { extra: ["--check-only"] });
+
+  expectRefusal(r, "merge record:");
+  assert.equal(hasControl(r.out.blockers[0]), false, JSON.stringify(r.out.blockers[0]));
+  assert.ok(r.out.blockers[0].includes("run r/FAFF-1545"), r.out.blockers[0]);
+});
+
+test("a run directory whose name holds a newline: an unreadable merge record gives a one-line gate blocker", () => {
+  const fx = newlineRun();
+  writeRecord(fx.runDir, "{not json");
+  const gh = stubGh({ prView: prView(fx) });
+
+  const r = runPr(fx, gh, { extra: ["--check-only"] });
+
+  expectRefusal(r, "merge record:");
+  assert.equal(hasControl(r.out.blockers[0]), false, JSON.stringify(r.out.blockers[0]));
+});
+
+test("a run directory whose name holds a newline: an inherited anchor gives a one-line gate blocker", () => {
+  const fx = newlineRun();
+  const gh = stubGh({ prView: prView(fx), inherited: { anchorPresent: true } });
+
+  const r = runPr(fx, gh, { extra: ["--check-only"] });
+
+  expectRefusal(r, "inherited anchor:");
+  assert.equal(hasControl(r.out.blockers[0]), false, JSON.stringify(r.out.blockers[0]));
+  assert.ok(r.out.blockers[0].includes(".faff/anchors/run r/FAFF-1545"), r.out.blockers[0]);
 });
 
 // --- land-default, pull request path -----------------------------------------------------------------

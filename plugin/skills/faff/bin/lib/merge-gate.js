@@ -47,7 +47,7 @@ const { gitRun, resolveAnchorLevel, anchorRefusal, alreadyMergedReconcile, obser
 const { validRepoSlug, mergeEffectsFor, warnUncoveredMergeObserves, observeMergeEffects, governanceRequiredSentinelPresent, repoSlugFromPrUrl, hasPullRequestRule, makeTrustContext, checkLeg, resolveCommissaireDecisionGrantDetail, resolvePrCreateGrantDetail, resolveBranchDeleteGrantDetail, resolveCommissaireDecisionGrant, resolvePrCreateGrant, resolveBranchDeleteGrant, legReport, runIsGoverned, andGrants, legCovered, mergeCoveredBySchema3Grant, prCreateCoveredBySchema3Grant } = require("./merge-gate-effects");
 const { baseCheckedOutWorktree, gitRemoteEmpty, resolveLocalBase, gatesSignalToCiState, landBaseFfOnly, cmdMergeGateLocal } = require("./merge-gate-local");
 const { withCommittedDeclaration, committedDeclarationBlockers, committedDeclarationField } = require("./merge-gate-declaration"); // FAFF-1490
-const { readInheritedAnchor, inheritedAnchorBlocker } = require("./merge-gate-inherited-anchor"); // FAFF-1545
+const { readInheritedAnchor, inheritedAnchorBlocker, stackedRebaseBase } = require("./merge-gate-inherited-anchor"); // FAFF-1545
 const { readStackAnchor, classifyDependencyGate, boundedRebaseOntoMain, dependencyInterlock } = require("./merge-gate-stack");
 const { cmdPrCreate } = require("./merge-gate-pr-create");
 const { mergeGateSelftest } = require("./merge-gate-selftest");
@@ -230,6 +230,7 @@ function cmdMergeGate(args) {
   const urlSlug = repoSlugFromPrUrl(hv.data.url); // a URL slug that fails the slug pattern names no usable repository: the resolved one stands in
   const inheritedBlocker = inheritedAnchorBlocker(readInheritedAnchor({
     transport: "remote", cwd, runDir, issue, headSha, base: hv.data.baseRefName || null, repoSlug: validRepoSlug(urlSlug) ? urlSlug : repo, pr: Number(pr),
+    rebaseBase: stackedRebaseBase(cwd, runDir, issue, headSha),
   }));
   if (inheritedBlocker) {
     return emit({

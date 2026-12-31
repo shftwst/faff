@@ -8,6 +8,7 @@
 // path reads the local object store with replace refs ignored. The pull-request path reads the forge
 // by commit id and never reads a local ref.
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.stackedRebaseBase = stackedRebaseBase;
 exports.readInheritedAnchor = readInheritedAnchor;
 exports.inheritedAnchorBlocker = inheritedAnchorBlocker;
 const childProcess = require("node:child_process");
@@ -84,22 +85,27 @@ function readLocal(args, anchorPath) {
     if (!bases.ok)
         return bases;
     if (bases.value.kind === "none")
-        return ok({ ref: tip.value.ref, mergeBase: null });
+        return ok({ ref: tip.value.ref, commit: null });
     for (const id of bases.value.ids) {
         const listed = git(args.cwd, ["ls-tree", "-z", "--full-tree", id, "--", anchorPath]);
         if (listed.status !== 0)
             return fail(ANCHOR_PRESENCE, listed.why);
         if (listed.stdout !== "")
-            return ok({ ref: tip.value.ref, mergeBase: id });
+            return ok({ ref: tip.value.ref, commit: id });
     }
-    return ok({ ref: tip.value.ref, mergeBase: null });
+    return ok({ ref: tip.value.ref, commit: null });
 }
 // --- Pull-request path: the forge --------------------------------------------------------------------
+const BASE_REF_FIELDS = "number baseRefName baseRef{name target{__typename ... on Commit{oid}}}";
+const REBASE_REF_FIELD = "rebaseRef:ref(qualifiedName:$rebaseRef){target{__typename ... on Commit{oid}}}";
 const BASE_REF_QUERY = "query FaffInheritedBase($owner:String!,$name:String!,$number:Int!){" +
-    "repository(owner:$owner,name:$name){pullRequest(number:$number){" +
-    "number baseRefName baseRef{name target{__typename ... on Commit{oid}}}}}}";
+    `repository(owner:$owner,name:$name){pullRequest(number:$number){${BASE_REF_FIELDS}}}}`;
+const BASE_REF_STACKED_QUERY = "query FaffInheritedBaseStacked($owner:String!,$name:String!,$number:Int!,$rebaseRef:String!){" +
+    `repository(owner:$owner,name:$name){pullRequest(number:$number){${BASE_REF_FIELDS}} ${REBASE_REF_FIELD}}}`;
 const OBJECT_QUERY = "query FaffInheritedAnchor($owner:String!,$name:String!,$mergeBase:GitObjectID!,$expression:String!){" +
     "repository(owner:$owner,name:$name){mergeBase:object(oid:$mergeBase){__typename} anchor:object(expression:$expression){__typename}}}";
+const OBJECT_STACKED_QUERY = "query FaffInheritedAnchorStacked($owner:String!,$name:String!,$mergeBase:GitObjectID!,$expression:String!,$rebaseExpression:String!){" +
+    "repository(owner:$owner,name:$name){mergeBase:object(oid:$mergeBase){__typename} anchor:object(expression:$expression){__typename} rebaseAnchor:object(expression:$rebaseExpression){__typename}}}";
 function callGh(gh, cwd, args, what) {
     let result;
     try {
@@ -130,11 +136,17 @@ function graphqlRepository(body, what) {
         return fail(what, "wrong shape");
     return ok(repository);
 }
-function remoteBaseTip(gh, args, owner, name) {
+function commitOid(ref) {
+    const target = isRecord(ref) ? ref["target"] : null;
+    return isRecord(target) && target["__typename"] === "Commit" && isObjectId(target["oid"]) ? target["oid"] : null;
+}
+function remoteBaseTip(gh, args, owner, name, rebaseBase) {
     const { pr } = args;
     if (typeof pr !== "number" || !Number.isSafeInteger(pr) || pr < 1)
         return fail(BASE_TIP, "no pull request number");
-    const body = callGh(gh, args.cwd, ["api", "graphql", "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${pr}`, "-f", `query=${BASE_REF_QUERY}`], BASE_TIP);
+    const query = rebaseBase === null ? BASE_REF_QUERY : BASE_REF_STACKED_QUERY;
+    const rebaseArgs = rebaseBase === null ? [] : ["-f", `rebaseRef=refs/heads/${rebaseBase}`];
+    const body = callGh(gh, args.cwd, ["api", "graphql", "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${pr}`, ...rebaseArgs, "-f", `query=${query}`], BASE_TIP);
     if (!body.ok)
         return body;
     const repository = graphqlRepository(body.value, BASE_TIP);
@@ -149,10 +161,15 @@ function remoteBaseTip(gh, args, owner, name) {
         return fail(BASE_TIP, "the base ref is gone or differs");
     if (args.base !== null && args.base !== baseRefName)
         return fail(BASE_TIP, "the base ref differs from the pull request view");
-    const target = baseRef["target"];
-    if (!isRecord(target) || target["__typename"] !== "Commit" || !isObjectId(target["oid"]))
+    const tip = commitOid(baseRef);
+    if (tip === null)
         return fail(BASE_TIP, "the base ref names no commit");
-    return ok({ ref: `refs/heads/${baseRefName}`, tip: target["oid"] });
+    if (rebaseBase === null)
+        return ok({ ref: `refs/heads/${baseRefName}`, tip, rebaseTip: null });
+    const rebaseTip = commitOid(repository.value["rebaseRef"]);
+    if (rebaseTip === null)
+        return fail(BASE_TIP, "the rebase target names no commit");
+    return ok({ ref: `refs/heads/${baseRefName}`, tip, rebaseTip });
 }
 function remoteMergeBase(gh, args, slug, tip) {
     if (!isObjectId(args.headSha))
@@ -165,8 +182,18 @@ function remoteMergeBase(gh, args, slug, tip) {
         return fail(MERGE_BASE, "the comparison is in the wrong shape");
     return ok(compared["merge_base"]);
 }
-function remoteAnchorAt(gh, args, owner, name, mergeBase, anchorPath) {
-    const body = callGh(gh, args.cwd, ["api", "graphql", "-f", `owner=${owner}`, "-f", `name=${name}`, "-f", `mergeBase=${mergeBase}`, "-f", `expression=${mergeBase}:${anchorPath}`, "-f", `query=${OBJECT_QUERY}`], ANCHOR_PRESENCE);
+function objectPresent(repository, field) {
+    const found = repository[field];
+    if (found === undefined)
+        return fail(ANCHOR_PRESENCE, "the answer lacks a field that was asked for");
+    if (found === null)
+        return ok(false);
+    return isRecord(found) && typeof found["__typename"] === "string" ? ok(true) : fail(ANCHOR_PRESENCE, "the anchor lookup is in the wrong shape");
+}
+function remoteAnchorAt(gh, args, owner, name, mergeBase, rebaseTip, anchorPath) {
+    const query = rebaseTip === null ? OBJECT_QUERY : OBJECT_STACKED_QUERY;
+    const rebaseArgs = rebaseTip === null ? [] : ["-f", `rebaseExpression=${rebaseTip}:${anchorPath}`];
+    const body = callGh(gh, args.cwd, ["api", "graphql", "-f", `owner=${owner}`, "-f", `name=${name}`, "-f", `mergeBase=${mergeBase}`, "-f", `expression=${mergeBase}:${anchorPath}`, ...rebaseArgs, "-f", `query=${query}`], ANCHOR_PRESENCE);
     if (!body.ok)
         return body;
     const repository = graphqlRepository(body.value, ANCHOR_PRESENCE);
@@ -175,10 +202,15 @@ function remoteAnchorAt(gh, args, owner, name, mergeBase, anchorPath) {
     const commit = repository.value["mergeBase"];
     if (!isRecord(commit) || commit["__typename"] !== "Commit")
         return fail(ANCHOR_PRESENCE, "the merge base is not a commit the forge has");
-    const anchor = repository.value["anchor"];
-    if (anchor === null)
-        return ok(false);
-    return isRecord(anchor) && typeof anchor["__typename"] === "string" ? ok(true) : fail(ANCHOR_PRESENCE, "the anchor lookup is in the wrong shape");
+    const atMergeBase = objectPresent(repository.value, "anchor");
+    if (!atMergeBase.ok)
+        return atMergeBase;
+    if (rebaseTip === null)
+        return ok({ atMergeBase: atMergeBase.value, atRebaseTip: false });
+    const atRebaseTip = objectPresent(repository.value, "rebaseAnchor");
+    if (!atRebaseTip.ok)
+        return atRebaseTip;
+    return ok({ atMergeBase: atMergeBase.value, atRebaseTip: atRebaseTip.value });
 }
 function readRemote(args, anchorPath) {
     const { validRepoSlug } = require("./merge-gate-effects");
@@ -187,16 +219,31 @@ function readRemote(args, anchorPath) {
         return fail(BASE_TIP, "the repository slug is missing or invalid");
     const [owner = "", name = ""] = slug.split("/");
     const gh = args.gh ?? require("./merge-gate-gh").runGh;
-    const tip = remoteBaseTip(gh, args, owner, name);
-    if (!tip.ok)
-        return tip;
-    const mergeBase = remoteMergeBase(gh, args, slug, tip.value.tip);
+    const rebaseBase = args.rebaseBase ?? null;
+    const base = remoteBaseTip(gh, args, owner, name, rebaseBase);
+    if (!base.ok)
+        return base;
+    const mergeBase = remoteMergeBase(gh, args, slug, base.value.tip);
     if (!mergeBase.ok)
         return mergeBase;
-    const present = remoteAnchorAt(gh, args, owner, name, mergeBase.value, anchorPath);
+    const present = remoteAnchorAt(gh, args, owner, name, mergeBase.value, base.value.rebaseTip, anchorPath);
     if (!present.ok)
         return present;
-    return ok({ ref: tip.value.ref, mergeBase: present.value ? mergeBase.value : null });
+    if (present.value.atMergeBase)
+        return ok({ ref: base.value.ref, commit: mergeBase.value });
+    if (present.value.atRebaseTip && base.value.rebaseTip !== null)
+        return ok({ ref: `refs/heads/${rebaseBase}`, commit: base.value.rebaseTip });
+    return ok({ ref: base.value.ref, commit: null });
+}
+// The branch a stacked head is rebased onto before it merges; null for a head with no usable stack anchor.
+function stackedRebaseBase(cwd, runDir, issue, headSha) {
+    const { readStackAnchor } = require("./merge-gate-stack");
+    const { resolveLocalBase } = require("./merge-gate-local");
+    const stack = readStackAnchor(cwd, runDir, issue, headSha);
+    if (!stack.present || stack.malformed)
+        return null;
+    const base = resolveLocalBase(cwd, null);
+    return base === "main" || base === "master" ? base : null;
 }
 // --- Entry point ---------------------------------------------------------------------------------------
 function readInheritedAnchor(args) {
@@ -212,15 +259,16 @@ function readInheritedAnchor(args) {
     if (!outcome.ok) {
         return { state: "unreadable", anchor_path, base_ref: null, merge_base: null, source, detail: oneLine(`${outcome.what} read failed (${outcome.why})`) };
     }
-    const { ref, mergeBase } = outcome.value;
-    return { state: mergeBase === null ? "own" : "inherited", anchor_path, base_ref: ref, merge_base: mergeBase, source, detail: null };
+    const { ref, commit } = outcome.value;
+    return { state: commit === null ? "own" : "inherited", anchor_path, base_ref: ref, merge_base: commit, source, detail: null };
 }
 // The blocker line for a read that is not `own`; null when the head carries its own anchor.
 function inheritedAnchorBlocker(read) {
     if (read.state === "own")
         return null;
+    const path = read.anchor_path.replace(CONTROL_CHARS, " ");
     if (read.state === "inherited") {
-        return `inherited anchor: ${read.anchor_path} is already at merge base ${read.merge_base} of ${read.base_ref}, so this change did not add it; the gate refuses a change that inherited its anchor`;
+        return `inherited anchor: ${path} is already at commit ${read.merge_base} of ${read.base_ref}, so this change did not add it; the gate refuses a change that inherited its anchor`;
     }
-    return `inherited anchor check failed: ${read.detail ?? "a read failed"}; the gate cannot tell whether this change added ${read.anchor_path}, so it refuses`;
+    return `inherited anchor check failed: ${read.detail ?? "a read failed"}; the gate cannot tell whether this change added ${path}, so it refuses`;
 }

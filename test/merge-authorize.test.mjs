@@ -8,12 +8,12 @@
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, renameSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, basename } from "node:path";
 import { runCli } from "./helpers/run-cli.mjs";
-import { installStubGh } from "./helpers/stub-gh.mjs";
+import { installStubGh, INHERITED_IDS } from "./helpers/stub-gh.mjs";
 import * as MG from "../plugin/skills/faff/bin/lib/merge-gate.js";
 
 const ISSUE = "FAFF-1";
@@ -369,7 +369,7 @@ test("an anchor already on main: --local exits 1 naming the inherited anchor and
   const r = authorizeLocal(fx);
 
   assert.equal(r.code, 1, r.stderr);
-  assert.match(r.stderr, /^faff merge authorize: inherited anchor: .*\.faff\/anchors\/.*FAFF-1 is already at merge base .*; no grant is written$/m);
+  assert.match(r.stderr, /^faff merge authorize: inherited anchor: .*\.faff\/anchors\/.*FAFF-1 is already at commit .*; no grant is written$/m);
   assert.ok(r.stderr.includes(fx.mainSha));
   assert.equal(ledgerLines(fx.runDir).length, before);
 });
@@ -506,4 +506,116 @@ test("land-default --pr on a governed run stops at authorize for the forge's inh
   assert.match(r.stderr, /inherited anchor:/);
   assert.equal(ledgerLines(fx.runDir).length, before);
   assert.equal(g.merged(), false);
+});
+
+// A stacked head: its stack anchor (parent pull request 7) is committed on the feature branch.
+function stackedFixture(opts = {}) {
+  const fx = fixture(opts);
+  const rel = join(".faff", "anchors", basename(fx.runDir), ISSUE, "stack-parent.json");
+  mkdirSync(join(fx.root, rel, ".."), { recursive: true });
+  writeFileSync(join(fx.root, rel), JSON.stringify({ dependent: ISSUE, parent_issue: "FAFF-B", parent_pr: 7, parent_branch: "faff-b", stacked_at: "2026-12-30T00:00:00Z" }) + "\n");
+  git(fx.root, "add", "-f", rel);
+  git(fx.root, "commit", "-q", "-m", "stack anchor");
+  return { ...fx, headSha: git(fx.root, "rev-parse", "HEAD") };
+}
+
+test("a stacked head whose rebase target's tip holds the anchor: the pull request form exits 1 naming it and writes no grant", () => {
+  const fx = stackedFixture();
+  const g = stub(fx, {}, { inherited: { rebaseAnchorPresent: true } });
+  const before = ledgerLines(fx.runDir).length;
+
+  const r = authorize(fx, g);
+
+  assert.equal(r.code, 1, r.stderr);
+  assert.match(r.stderr, /^faff merge authorize: inherited anchor: .*\.faff\/anchors\/.*FAFF-1 is already at commit .*; no grant is written$/m);
+  assert.ok(r.stderr.includes(INHERITED_IDS.base), "the rebase target tip's id");
+  assert.ok(r.stderr.includes("refs/heads/main"));
+  assert.equal(ledgerLines(fx.runDir).length, before);
+  assert.equal(g.inheritedReads().length, 3);
+  assert.ok(g.inheritedReads()[0].join(" ").includes("FaffInheritedBaseStacked("));
+});
+
+test("a stacked head with no anchor at the rebase target's tip is granted, through the stacked query texts", () => {
+  const fx = stackedFixture();
+  const g = stub(fx);
+
+  const r = authorize(fx, g);
+
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(out(r).written, true);
+  assert.equal(g.inheritedReads().length, 3);
+  assert.ok(g.inheritedReads()[2].join(" ").includes("FaffInheritedAnchorStacked("));
+});
+
+test("an unstacked head sends the query texts without the rebase fields", () => {
+  const fx = fixture();
+  const g = stub(fx);
+
+  assert.equal(authorize(fx, g).code, 0);
+
+  assert.equal(g.inheritedReads().length, 3);
+  assert.doesNotMatch(g.inheritedReads().map((a) => a.join(" ")).join("\n"), /rebaseRef|rebaseAnchor|rebaseExpression/);
+});
+
+const MARKER = "MARKER-7c1e9a-SECRET";
+const FIXED_PHRASES = ["it vanished", "it is not JSON", "it cannot be read", "it is not an object", "it does not say merged", "its pull request is not a number", "its head is not a commit id"];
+
+for (const [name, body, phrase] of [
+  ["not JSON", `{ this is not json ${MARKER}`, "it is not JSON"],
+  ["JSON with the marker as its pull request", { pr: MARKER, head_sha: "1".repeat(40), merged: true }, "its pull request is not a number"],
+  ["JSON with the marker as its head", { pr: 1, head_sha: MARKER, merged: true }, "its head is not a commit id"],
+]) {
+  test(`a merge record that is ${name}: authorize exits 2 with a merge record line that carries one fixed phrase and none of the file's text`, () => {
+    const fx = fixture();
+    const file = writeMergeRecord(fx, body);
+    const recorded = readFileSync(file, "utf8");
+    const before = ledgerLines(fx.runDir).length;
+
+    const r = authorize(fx, stub(fx));
+
+    assert.equal(r.code, 2, r.stderr);
+    assert.match(r.stderr, /^faff merge authorize: merge record: /);
+    assert.equal(r.stderr.includes(MARKER), false, r.stderr);
+    assert.deepEqual(FIXED_PHRASES.filter((p) => r.stderr.includes(`(${p})`)), [phrase], r.stderr);
+    assert.equal(ledgerLines(fx.runDir).length, before);
+    assert.equal(readFileSync(file, "utf8"), recorded);
+  });
+}
+
+// The run directory is renamed after it was minted and admitted, so its base name holds a newline; the anchor
+// is committed under that name.
+function newlineFixture() {
+  const fx = fixture({ anchorLevel: null });
+  const runDir = `${fx.runDir}\nx`;
+  renameSync(fx.runDir, runDir);
+  return { ...fx, runDir, headSha: commitAnchor(fx.root, runDir, "L2") };
+}
+
+const hasControl = (text) => /[\u0000-\u001f\u007f-\u009f]/.test(text);
+
+test("a run directory whose name holds a newline: a conflicting merge record gives a one-line authorize error", () => {
+  const fx = newlineFixture();
+  writeMergeRecord(fx, { pr: 7, head_sha: fx.headSha, merged: true });
+  const before = ledgerLines(fx.runDir).length;
+
+  const r = authorize(fx, stub(fx));
+
+  assert.equal(r.code, 1, r.stderr);
+  assert.match(r.stderr, /^faff merge authorize: merge record: .*; no grant is written\n$/);
+  assert.equal(hasControl(r.stderr.slice(0, -1)), false, JSON.stringify(r.stderr));
+  assert.equal(ledgerLines(fx.runDir).length, before);
+});
+
+test("a run directory whose name holds a newline: an inherited anchor gives a one-line authorize error", () => {
+  const fx = newlineFixture();
+  const g = stub(fx, {}, { inherited: { anchorPresent: true } });
+  const before = ledgerLines(fx.runDir).length;
+
+  const r = authorize(fx, g);
+
+  assert.equal(r.code, 1, r.stderr);
+  assert.match(r.stderr, /^faff merge authorize: inherited anchor: .*; no grant is written\n$/);
+  assert.equal(hasControl(r.stderr.slice(0, -1)), false, JSON.stringify(r.stderr));
+  assert.ok(r.stderr.includes(".faff/anchors/"));
+  assert.equal(ledgerLines(fx.runDir).length, before);
 });

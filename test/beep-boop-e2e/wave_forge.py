@@ -106,7 +106,12 @@ def inherited_base(arm, doc, args):
     base = pr["baseRefName"]
     view = {"number": pr["number"], "baseRefName": base,
             "baseRef": {"name": base, "target": {"__typename": "Commit", "oid": head(arm, base)}}}
-    return {"data": {"repository": {"pullRequest": view}}}
+    repository = {"pullRequest": view}
+    rebase = next((a[10:] for a in args if a.startswith("rebaseRef=")), None)
+    if rebase is not None:
+        found = rebase.startswith("refs/heads/") and object_type(arm, rebase) == "commit"
+        repository["rebaseRef"] = {"target": {"__typename": "Commit", "oid": head(arm, rebase[11:])}} if found else None
+    return {"data": {"repository": repository}}
 
 
 def object_type(arm, spec):
@@ -123,7 +128,12 @@ def inherited_anchor(arm, args):
     commit = {"__typename": "Commit"} if object_type(arm, merge_base) == "commit" else None
     kind = object_type(arm, expression)
     anchor = {"__typename": kind.capitalize()} if kind else None
-    return {"data": {"repository": {"mergeBase": commit, "anchor": anchor}}}
+    repository = {"mergeBase": commit, "anchor": anchor}
+    rebase = next((a[17:] for a in args if a.startswith("rebaseExpression=")), None)
+    if rebase is not None:
+        found = object_type(arm, rebase)
+        repository["rebaseAnchor"] = {"__typename": found.capitalize()} if found else None
+    return {"data": {"repository": repository}}
 
 
 def operate(arm, doc, args, endpoint):
@@ -135,9 +145,9 @@ def operate(arm, doc, args, endpoint):
                 "squashMergeAllowed": True, "mergeCommitAllowed": True, "isPrivate": True}
     if op == ("api", "graphql"):
         query = next((a for a in args if a.startswith("query=")), "")
-        if query.startswith("query=query FaffInheritedBase("):
+        if query.startswith(("query=query FaffInheritedBase(", "query=query FaffInheritedBaseStacked(")):
             return inherited_base(arm, doc, args)
-        if query.startswith("query=query FaffInheritedAnchor("):
+        if query.startswith(("query=query FaffInheritedAnchor(", "query=query FaffInheritedAnchorStacked(")):
             return inherited_anchor(arm, args)
         query = query if query.startswith("query=query FaffLanding(") else ""
         number = next((a[7:] for a in args if a.startswith("number=")), "")

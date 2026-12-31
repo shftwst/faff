@@ -70,7 +70,7 @@ export class BeginDailyRun implements BeginRun {
     const { control } = resolved.value.target;
     const scenarios = await this.#scenarios(request, commit, control);
     if (scenarios.isErr()) return Result.err(scenarios.error);
-    const context: RunContext = { candidate: request.candidate, commit: Maybe.some(commit), control, note: resolved.value.note };
+    const context: RunContext = { candidate: request.candidate, commit: Maybe.some(commit), control, note: resolved.value.note, tiers: Maybe.some(request.tiers) };
     const steps = planRun({
       settings: request.settings,
       wanted: wanted.value,
@@ -91,7 +91,7 @@ export class BeginDailyRun implements BeginRun {
 
   async #fetchFailed(request: BeginRunRequest): Promise<Result<BegunRun, DailyRunError>> {
     const recorded = await this.#runFiles.recordStep(request.run, { tier: "setup", name: "fetch", status: "fail", exit: 1, seconds: 0 });
-    const context: RunContext = { candidate: request.candidate, commit: Maybe.nothing(), control: Maybe.nothing(), note: Maybe.nothing() };
+    const context: RunContext = { candidate: request.candidate, commit: Maybe.nothing(), control: Maybe.nothing(), note: Maybe.nothing(), tiers: Maybe.some(request.tiers) };
     const saved = await recorded.andThenAsync(() => this.#runFiles.saveState(request.run, { context, steps: [], next: 0, outcomes: new Map() }));
     return saved.map(() => ({ commit: Maybe.nothing(), plannedSteps: 0 }));
   }

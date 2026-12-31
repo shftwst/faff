@@ -47,7 +47,7 @@ export class RunFiles {
 
   /** What is known of a run whose state cannot be read: the pull request in its name, and nothing else. */
   contextFromName(run: string): RunContext {
-    return { candidate: pullRequestOf(nameOf(run)), commit: Maybe.nothing(), control: Maybe.nothing(), note: Maybe.nothing() };
+    return { candidate: pullRequestOf(nameOf(run)), commit: Maybe.nothing(), control: Maybe.nothing(), note: Maybe.nothing(), tiers: Maybe.nothing() };
   }
 
   async saveState(run: string, state: RunState): Promise<Result<RunState, DailyRunError>> {

@@ -118,6 +118,19 @@ const countersOf = (record: ReadonlyMap<string, string>): Maybe<Counters> => {
   });
 };
 
+export interface DatedRow extends PreviousRow {
+  /** The day the commit was measured, as 2026-12-31. */
+  readonly date: string;
+}
+
+/** Every row of the history that can be read, in the order it was written. */
+export const ledgerRows = (history: string): readonly DatedRow[] =>
+  parseCsvRecords(history).records.flatMap((record) =>
+    Maybe.fromNullable(record.get("sha"))
+      .andThen((sha) => countersOf(record).map((counters) => ({ commit: sha, counters, date: Maybe.fromNullable(record.get("date")).unwrapOr("") })))
+      .match({ some: (row) => [row], nothing: () => [] }),
+  );
+
 /** The newest row of the history that is for another commit and can be read. */
 export const previousRow = (history: string, commit: string): Maybe<PreviousRow> =>
   Maybe.fromNullable(

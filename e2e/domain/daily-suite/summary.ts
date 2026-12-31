@@ -141,13 +141,17 @@ export const tellsTheOperator = (cause: RedCause): boolean => cause !== "scenari
 /** The causes a run's own steps give, before it is compared with a baseline. */
 export const stepCauses = (summary: RunSummary): readonly RedCause[] => [...(failingSteps(summary).length > 0 ? ["step-failed" as const] : []), ...(summary.unreadableSteps.length > 0 ? ["step-log-unreadable" as const] : [])];
 
-/** `result` is what the steps alone say, as it always was. `red` also counts the comparison with the baseline. */
-export const summaryDocument = (summary: RunSummary, causes: readonly RedCause[]): Document => ({
+/**
+ * `result` is what the steps alone say, as it always was. `red` also counts the comparison with the
+ * baseline. `tiers` is what the launcher asked for, and is left out when that is not known.
+ */
+export const summaryDocument = (summary: RunSummary, causes: readonly RedCause[], tiers: Maybe<readonly string[]>): Document => ({
   run: summary.run,
   sha: summary.commit,
   result: summary.result,
   red: causes.length > 0,
   red_causes: causes,
+  ...tiers.match({ some: (asked) => ({ tiers: asked }), nothing: () => ({}) }),
   steps: summary.steps.map((step) => ({ tier: step.tier, name: step.name, status: step.status, exit: step.exit, seconds: step.seconds, detail: step.detail })),
 });
 

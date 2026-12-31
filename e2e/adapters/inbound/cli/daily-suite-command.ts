@@ -1,10 +1,10 @@
 // The `daily-suite` command: what the host launcher asks of the suite (begin, advance, finish), and
-// the tools beside a run (ledger, baseline, pr-triage). Each subcommand reads its arguments into a
+// the tools beside a run (ledger, baseline, rollup, pr-triage). Each subcommand reads its arguments into a
 // request, and the settings from the environment the launcher handed in.
 
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { type AdvanceRun, type BeginRun, type FinishRun, describeDailyRunError } from "../../../application/ports/inbound/daily-run.ts";
+import { type AdvanceRun, type BeginRun, type FinishRun, type RollUp, describeDailyRunError } from "../../../application/ports/inbound/daily-run.ts";
 import { type CaptureBaseline, type MeasureLedger, type TriagePullRequests, describeToolError } from "../../../application/ports/inbound/daily-tools.ts";
 import { growthPercent, ledgerLine, overLimit } from "../../../domain/daily-suite/ledger.ts";
 import { REGIONS_FILE } from "../../../domain/daily-suite/pr-triage.ts";
@@ -24,13 +24,15 @@ export const DAILY_SUITE_USAGE =
   "       daily-suite finish --root ROOT --run RUN_FOLDER\n" +
   "       daily-suite ledger --repo CHECKOUT --ref COMMIT --history LEDGER_CSV --out LEDGER_JSON [--growth-limit PERCENT]\n" +
   "       daily-suite baseline --root ROOT --run RUN_FOLDER [--run RUN_FOLDER]... --out BASELINE_JSON\n" +
+  "       daily-suite rollup --root ROOT\n" +
   "       daily-suite pr-triage [--input FILE] [--save FILE] [--regions FILE] [--out FILE] [--json FILE]\n" +
   "The scheduled suite's own commands. The host launcher (e2e/host/run-daily.sh) calls the first three; e2e/host/README.md describes a run.\n" +
   `  begin      checks out what is under test and plans the steps; tiers are all (the default), ${TIERS.join(", ")}\n` +
   "  advance    records the step that ended, then prints the next step for the launcher, or that the plan is done\n" +
-  "  finish     writes the summary, compares with the baseline, and updates the record store and the findings\n" +
+  "  finish     writes the summary, compares with the baseline, and updates the record store, the findings, the gauges and the off-host copy\n" +
   "  ledger     measures one commit's prose and CLI sizes; exit 1 when total SKILL.md bytes grew past the limit\n" +
   "  baseline   captures a baseline file from finished runs at one commit\n" +
+  "  rollup     writes ROOT/rollups/<year>-W<week>.md and .json for every week in the record store, and latest.md\n" +
   "  pr-triage  sorts the open pull requests by risk; needs the gh command unless --input is given\n" +
   "Exit code: 0 done, 1 the run failed or a limit was passed, 2 wrong arguments or settings, 4 the work could not be done.\n";
 
@@ -40,6 +42,7 @@ export interface DailySuiteUseCases {
   readonly finish: FinishRun;
   readonly ledger: MeasureLedger;
   readonly baseline: CaptureBaseline;
+  readonly rollup: RollUp;
   readonly triage: TriagePullRequests;
 }
 
@@ -106,6 +109,8 @@ export class DailySuiteCommand implements Command {
         return this.#ledger(rest);
       case "baseline":
         return this.#baseline(rest);
+      case "rollup":
+        return this.#rollup(rest);
       case "pr-triage":
         return this.#triage(rest);
       default:
@@ -181,6 +186,16 @@ export class DailySuiteCommand implements Command {
     return captured.match({
       ok: (baseline): CommandOutput => ({ exitCode: 0, stdout: `baseline for ${baseline.commit.unwrapOr("an unknown commit").slice(0, 9)} written to ${out}\n`, stderr: "" }),
       err: (error) => failed(describeToolError(error)),
+    });
+  }
+
+  async #rollup(args: readonly string[]): Promise<CommandOutput> {
+    const parsed = parse(args, { root: { type: "string" } }, false).andThen((read) => required(read, ["root"]));
+    if (parsed.isErr()) return usage(parsed.error);
+    const rolledUp = await this.#useCases.rollup.execute({ root: absolute(parsed.value, "root") });
+    return rolledUp.match({
+      ok: (written): CommandOutput => ({ exitCode: 0, stdout: `${written.weeks.length} week(s) rolled up in ${written.folder}${Maybe.fromNullable(written.weeks.at(-1)).match({ some: (week) => `; the newest is ${week}`, nothing: () => "" })}\n`, stderr: "" }),
+      err: (error) => failed(describeDailyRunError(error)),
     });
   }
 

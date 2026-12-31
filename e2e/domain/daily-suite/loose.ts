@@ -51,3 +51,10 @@ export const sum = (numbers: readonly number[]): number => numbers.reduce((total
 export const byText = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
 
 export const sortedTexts = (texts: Iterable<string>): readonly string[] => [...new Set(texts)].toSorted(byText);
+
+/** The items under each key, in the order they came. Keys keep the order they were first seen in. */
+export const groupedBy = <T>(items: readonly T[], keyOf: (item: T) => string): ReadonlyMap<string, readonly T[]> => {
+  const groups = new Map<string, T[]>();
+  for (const item of items) groups.set(keyOf(item), [...Maybe.fromNullable(groups.get(keyOf(item))).unwrapOr([]), item]);
+  return groups;
+};

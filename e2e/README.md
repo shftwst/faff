@@ -22,7 +22,7 @@ The code is laid out to [ADR 0144](../records/adr/0144-typescript-is-written-as-
 | `kernel/` | `Result`, `Maybe`, `Defect`, and `messageOf` for what an API threw |
 | `domain/` | types and pure rules; the table below lists its folders |
 | `application/ports/inbound/` | what the application offers, one interface for each use case: score a run, build a fixture, run an installed scenario, analyse a run, run the suite, call the tracker, answer a `gh` command, and the study's prepare, run, compare and history check |
-| `application/ports/outbound/` | what the application needs: processes, run folders, state files, the daily suite's files, git, an agent harness, decision models, the label gateway, a clock, ids, digests |
+| `application/ports/outbound/` | what the application needs: processes, run folders, state files, the daily suite's files, the gauges file, git, an agent harness, decision models, the label gateway, a clock, ids, digests |
 | `application/use-cases/` | one class for each thing offered: it gathers through the ports, then asks the pure rules |
 | `adapters/inbound/` | `cli/` holds the commands of `run.ts` and the chat adapter, `mcp/` the tracker and the scenario lab as MCP servers, `gh/` the forge as the `gh` command line |
 | `adapters/outbound/` | `node/` holds the ports on this machine (disk, git, processes, clock), `claude-code/` the one agent harness, `decision-models/` the study's model providers and files, `daily-suite/` the label gateway, `memory/` the in-memory ports tests use |
@@ -41,7 +41,7 @@ A `testing/` folder inside a layer holds helpers that only tests use.
 | `installed-run/` | the installed run's own rules: the launch plan, the session's environment, the guarded run, the records the driver writes, and the rules for sweeping secrets |
 | `workflow-suite/` | the catalogue and its parser, profiles, the plan of cases, reading a test run, judging an installed run from its records, and the report |
 | `decision-models/` | cases, blinded packets and the answer key, the seeded order, what a model is sent and how its answer is read, the run file, the comparison, an arm's identity, and the history check |
-| `daily-suite/` | the scheduled suite's rules: the settings, the plan of steps and what comes next, a step's status, the summary, the record store's rows, the baseline and its comparison, the findings, the labels, the size ledger, token use and pull request triage |
+| `daily-suite/` | the scheduled suite's rules: the settings, the plan of steps and what comes next, a step's status, the summary, the record store's rows, the baseline and its comparison, the findings, the labels, the size ledger, token use, pull request triage, the gauges, the weekly roll-up and which files the off-host copy takes |
 | `paired-trial/` | what every scenario shares: the trials a run makes in each mode, a session's stream, the trial record, the counts and the verdict, and how a session is started and signed in |
 | `review-comment/` | the one scenario there is: its cases and words, the comment thread and its tools, the scorer, the prose excerpt, and the calls that prove the scorer |
 | `time/`, `command-line/` | the timestamp the fakes write, and reading flags from arguments |
@@ -235,7 +235,10 @@ fetch main, and a PR's refs
   docker run <step>
   advance --finished <id> --exit .. >  record it, count its tokens, mark it; print the next step
   ...
-  finish   ------------------------>  summary, baseline comparison, record store, labels, findings, pruning
+clone or update the off-host copy
+  finish   ------------------------>  summary, baseline comparison, record store, labels, findings,
+                                      roll-ups, gauges, off-host commit, pruning
+push the off-host copy
 run NOTIFY_CMD for each notification
 ```
 
@@ -243,9 +246,10 @@ run NOTIFY_CMD for each notification
 |---|---|
 | `begin` | works out what is under test (main's head, or a pull request merged into its base), checks it out, and keeps the plan in the run folder |
 | `advance` | records the step that ended, then prints the next step for the launcher, or that the plan is done |
-| `finish` | writes `summary.json` and `summary.md`, compares the run with the baseline file, brings the record store, the labels and the findings up to date, and removes old run folders |
+| `finish` | writes `summary.json` and `summary.md`, compares the run with the baseline file, brings the record store, the labels and the findings up to date, writes the weekly roll-ups on the weekly day, the gauges and the off-host commit where they are set, and removes old run folders |
 | `ledger` | measures one commit's skill prose, CLI modules and TypeScript drift counters from git, and adds a row to `ledger.csv` |
 | `baseline` | captures a baseline file from finished runs at one commit |
+| `rollup` | writes `rollups/<year>-W<week>.md` and `.json` for every week the record store holds, and `rollups/latest.md` |
 | `pr-triage` | sorts the open pull requests by risk and names the checks each needs; needs `gh` unless `--input` is given |
 
 The exit code is 0 when done, 1 when the run is red (a step failed or timed out, or the run is worse than its baseline) or the ledger's limit was passed, 2 for wrong arguments or settings, and 4 when the work could not be done.
@@ -276,7 +280,7 @@ Scenarios are run single-arm because the suite's job is to notice a drop, and a 
 
 A step is skipped, with the reason in its log, when main has not moved since it last ran, when a scenario's fingerprint is unchanged, when a pull request leaves a scenario's files alone, when the week's tokens have reached the cap, or when the installed run's two models are not set. Three rules read otherwise than the Python suite's did: a step log line that cannot be read fails the run; a baseline file that is named and cannot be read fails the run; and an installed run that reports a secret in its folder fails the run and has the folder removed.
 
-The files a host keeps are the Python suite's, so results from before the switch pool with those after it: `records/{trials,steps,checks,labels}.jsonl`, `history.csv`, `ledger.csv`, `usage.csv`, `pr-checks.csv`, the baseline files, and `findings/`. `records/runs.jsonl` is new, with one row for each run. A trial row has gained `mode` (`single` or `paired`; a row without it is from a paired run of the Python suite, and is still pooled), and a check row gains `unscorable` when the installed run could not score that gate. [host/README.md](host/README.md) describes the host.
+The files a host keeps are the Python suite's, so results from before the switch pool with those after it: `records/{trials,steps,checks,labels}.jsonl`, `history.csv`, `ledger.csv`, `usage.csv`, `pr-checks.csv`, the baseline files, and `findings/`. `records/runs.jsonl` is new, with one row for each run; its `tiers` field holds the tiers the launcher asked for, and a row without it is read as a daily run. A trial row has gained `mode` (`single` or `paired`; a row without it is from a paired run of the Python suite, and is still pooled), and a check row gains `unscorable` when the installed run could not score that gate. [host/README.md](host/README.md) describes the host.
 
 ## The fakes
 
@@ -305,7 +309,7 @@ Type-check and run the tests from the repository root (uses the compiler install
 (cd plugin/skills/faff && npm ci) && bash e2e/check.sh
 ```
 
-`check.sh` compiles `e2e/` under `tsconfig.json` and runs every `*.test.ts` with `node --test`. The tests start no model and make no request to an outside service. Where a test needs `claude`, a small program stands in for it (`adapters/outbound/claude-code/testing/stand-in-claude.ts`, and the one in `scenario-trial.test.ts`, which plays a model's tool calls through the real lab). `daily-suite.test.ts` runs the host launcher through whole runs with a stand-in `docker`; it needs `flock` and `timeout`, and is skipped with the reason where they are missing.
+`check.sh` compiles `e2e/` under `tsconfig.json` and runs every `*.test.ts` with `node --test`. The tests start no model and make no request to an outside service. Where a test needs `claude`, a small program stands in for it (`adapters/outbound/claude-code/testing/stand-in-claude.ts`, and the one in `scenario-trial.test.ts`, which plays a model's tool calls through the real lab). `daily-suite.test.ts` runs the host launcher through whole runs with a stand-in `docker`; it needs `flock` and `timeout`, and is skipped with the reason where they are missing. `host-dashboard.test.ts` holds every query of the Grafana dashboard and of the suggested alert rules to the gauges the suite writes and the fields a record row holds.
 
 TypeScript lives here and not under `test/`, where `test/no-typescript-under-test.test.mjs` refuses it.
 

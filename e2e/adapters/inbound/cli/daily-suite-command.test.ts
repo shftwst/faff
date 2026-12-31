@@ -14,6 +14,7 @@ interface Seen {
   ledger: MeasureLedgerRequest[];
   baseline: CaptureBaselineRequest[];
   triage: TriageRequest[];
+  rollup: string[];
 }
 
 const COUNTERS = { skill_md_bytes: 1030, skill_md_lines: 1, skills_markdown_bytes: 1, cli_lib_ts_files: 1, cli_lib_js_files: 1, cli_lib_bytes: 1, test_files: 1, legacy_js_modules: 1, ts_untyped_local_requires: 1, ts_files_naming_claude: 1 };
@@ -21,13 +22,14 @@ const entry = (limit: number): LedgerEntry => ({ commit: "c1", measure: { counte
 const FINISHED: FinishedRun = { red: false, causes: [], summary: "# faff e2e run r1\n", notifications: [], afterwards: [] };
 
 const command = (environment: Readonly<Record<string, string>> = {}, overrides: Partial<DailySuiteUseCases> = {}) => {
-  const seen: Seen = { begin: [], advance: [], finish: [], ledger: [], baseline: [], triage: [] };
+  const seen: Seen = { begin: [], advance: [], finish: [], ledger: [], baseline: [], triage: [], rollup: [] };
   const useCases: DailySuiteUseCases = {
     begin: { execute: async (request) => (seen.begin.push(request), Result.ok({ commit: Maybe.some("c0ffee"), plannedSteps: 9 })) },
     advance: { execute: async (request) => (seen.advance.push(request), Result.ok("run\0" + "0\0unit\0")) },
     finish: { execute: async (request) => (seen.finish.push(request), Result.ok(FINISHED)) },
     ledger: { execute: async (request) => (seen.ledger.push(request), Result.ok(entry(request.growthLimitPercent))) },
     baseline: { execute: async (request) => (seen.baseline.push(request), Result.ok({ commit: Maybe.some("c0ffee0000000"), steps: new Map(), unit: new Map(), ledger: new Map(), paired: new Map(), installed: new Map(), runs: [] })) },
+    rollup: { execute: async (request) => (seen.rollup.push(request.root), Result.ok({ folder: `${request.root}/rollups`, weeks: ["2026-W52", "2026-W53"] })) },
     triage: { execute: async (request) => (seen.triage.push(request), Result.ok({ rows: [], markdown: "# Open pull requests by risk\n" })) },
     ...overrides,
   };
@@ -108,4 +110,16 @@ test("baseline takes several runs, and pr-triage prints its table unless it was 
   assert.deepEqual(await run(["pr-triage"]), { exitCode: 0, stdout: "# Open pull requests by risk\n\n", stderr: "" });
   assert.deepEqual(await run(["pr-triage", "--out", "/tmp/t.md", "--input", "/tmp/prs.json"]), { exitCode: 0, stdout: "", stderr: "" });
   assert.deepEqual([seen.triage[0]?.repo, seen.triage[0]?.regions, seen.triage[0]?.scenarios, seen.triage[1]?.input.unwrapOr(""), seen.triage[1]?.markdownOut.unwrapOr("")], ["/suite", "/suite/plugin/skills/faff/bin/lib/regions.js", "/suite/e2e/scenarios", "/tmp/prs.json", "/tmp/t.md"]);
+});
+
+test("rollup takes the suite's root alone, says how many weeks it wrote, and exits 4 when the store cannot be read", async () => {
+  const { seen, run } = command();
+  assert.deepEqual(await run(["rollup", "--root", "/root"]), { exitCode: 0, stdout: "2 week(s) rolled up in /root/rollups; the newest is 2026-W53\n", stderr: "" });
+  assert.deepEqual(seen.rollup, ["/root"]);
+  const empty = command({}, { rollup: { execute: async () => Result.ok({ folder: "/root/rollups", weeks: [] }) } });
+  assert.equal((await empty.run(["rollup", "--root", "/root"])).stdout, "0 week(s) rolled up in /root/rollups\n");
+  const unread: DailyRunError = { kind: "files", cause: { kind: "unreadable", path: "/root/records/runs.jsonl", detail: "EACCES" } };
+  assert.deepEqual(await command({}, { rollup: { execute: async () => Result.err(unread) } }).run(["rollup", "--root", "/root"]), { exitCode: 4, stdout: "", stderr: "daily-suite: /root/records/runs.jsonl could not be read (EACCES)\n" });
+  const refused = await run(["rollup"]);
+  assert.deepEqual([refused.exitCode, refused.stderr.split("\n")[0]], [2, "the following arguments are required: --root"]);
 });

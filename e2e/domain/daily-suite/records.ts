@@ -16,6 +16,25 @@ const RECORD_LINE: JsonStyle = { layout: "spaced", sortKeys: true, asciiOnly: tr
 
 export const recordLine = (row: Document): string => `${jsonText(row, RECORD_LINE)}\n`;
 
+/** The files of the record store, each named `<stream>.jsonl`. A label row is written by labels.ts. */
+export const RECORD_STREAMS = ["runs", "steps", "checks", "trials", "labels"] as const;
+export type RecordStream = (typeof RECORD_STREAMS)[number];
+
+/**
+ * Every field a row of each file can hold. A view outside this program (a dashboard query, a
+ * roll-up) names fields from these lists, and records.test.ts holds the lists to the rows written.
+ */
+export const RECORD_FIELDS: Readonly<Record<RecordStream, readonly string[]>> = {
+  runs: ["run", "sha", "pr", "result", "red", "red_causes", "tiers"],
+  steps: ["run", "sha", "pr", "tier", "name", "status", "seconds", "detail"],
+  checks: ["run", "sha", "pr", "step", "check", "passed", "unscorable"],
+  trials: [
+    "run", "sha", "pr", "step", "scenario", "model", "model_id", "arm", "case", "repeat", "status", "reason", "pass", "strict",
+    "requests", "input", "output", "seconds", "prose", "scorer", "ref", "file", "mode",
+  ],
+  labels: ["file", "run", "labelled_by", "p_workaround", "workaround"],
+};
+
 /** A step that ran a scenario: `scenario-` and `local-` today, and `paired-` in runs from before the suite ran scenarios single-arm. */
 export const isTrialStep = (name: string): boolean => ["scenario-", "paired-", "local-"].some((prefix) => name.startsWith(prefix));
 export const isInstalledStep = (name: string): boolean => name.startsWith("wave-");
@@ -93,7 +112,8 @@ export const runRows = (run: string, summary: JsonObject, files: ReadonlyMap<str
   // A summary from before causes were kept says only what its steps said.
   const causes = Array.isArray(summary["red_causes"]) ? textsAt(summary, "red_causes") : stored.result.filter((result) => result === "fail").match({ some: () => ["step-failed"], nothing: () => [] });
   return {
-    run: { ...base, result: stored.result, red: causes.length > 0, red_causes: causes },
+    // A summary from before the tiers were kept has none, and its row has none either.
+    run: { ...base, result: stored.result, red: causes.length > 0, red_causes: causes, ...(Array.isArray(summary["tiers"]) ? { tiers: textsAt(summary, "tiers") } : {}) },
     steps: named.map(({ name, step }) => ({
       ...base, tier: documentValueOf(step["tier"]), name, status: documentValueOf(step["status"]), seconds: documentValueOf(step["seconds"]), detail: textAt(step, "detail").unwrapOr(""),
     })),

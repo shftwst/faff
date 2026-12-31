@@ -81,21 +81,99 @@ needs earlier commits.
 ### Optional Linux checks
 
 The faff repository declares [an executable UNIT runner](scripts/unit-dagger.mjs).
-`faff gates discover --json` finds it by name. GitHub still runs its own
-checks. The shipped plugin and adopter workflows need no Dagger setup.
+`faff gates discover --json` finds it by name. The shipped plugin and
+adopter workflows need no Dagger setup. GitHub runs its own checks.
 
-Without an engine selection, the runner uses the existing host suite, including
-the configured pool and serial tests. To use Dagger, review the checkout
-and untracked inputs first. With Dagger 1.0.0 and Docker installed, opt into
-an independent local engine in this shell, or select a trusted endpoint
-as described in the [Linux contributor guide](.dagger/README.md).
+#### Start in the target worktree
+
+Use the checkout's CLI so that a different installed version cannot change
+discovery. Review tracked and untracked inputs before sending code to an
+engine. Install the compiler tools once per checkout, and again when the
+lockfile changes.
 
 ```sh
-export DAGGER_ENGINE=image://
+git status --short
+uname -s
 ./scripts/unit-dagger.mjs --status
-./scripts/unit-dagger.mjs test/ci-feedback.test.mjs
 node plugin/skills/faff/bin/faff gates discover --json
-node plugin/skills/faff/bin/faff gates run --resume --json
+npm ci --ignore-scripts --no-audit --no-fund --prefix plugin/skills/faff
+```
+
+Discovery lists candidate commands. The run records which ones executed.
+For the inner loop, [preview affected tests](#tests-affected-by-an-edit).
+Run a known file directly with `./scripts/unit-dagger.mjs test/ci-feedback.test.mjs`.
+Use the same commands inside Linux or directly on macOS.
+
+| Where the harness runs | Where to run the full checks |
+| --- | --- |
+| Inside a Linux box | Stay inside it. Keep its selected engine. Use `docker info` to verify the separate daemon for live integration tests. |
+| On the Mac | Use the approved Mac engine for UNIT and the Mac's Docker runtime for live tests. Use the [Linux launch](#launch-the-linux-gates-from-macos) when you need Linux gate discovery. |
+
+Outside graft, run the following **once** in the chosen environment.
+
+```sh
+FAFF_REQUIRE_DOCKER=1 node plugin/skills/faff/bin/faff gates run --resume --json
+```
+
+In graft, follow `faff graft verify-build` for the active run. A standalone
+test or a second ladder cannot replace its recorded result. Check the
+returned rungs, skipped steps and exit code. Resume an incomplete run in
+the same worktree and environment. See [timeouts](#reading-a-unit-timeout).
+
+#### Launch the Linux gates from macOS
+
+This example uses an existing [agent-box](https://github.com/shftwst/agent-box)
+installation with an operator-approved Dagger socket. Start the guest
+using the operator's instructions first. The box runs the command without
+starting another model. The project setup runs on the Mac and the box
+can use your usual harness state. Use only trusted projects.
+
+Run in the configured launch directory. For a standalone checkout leave
+`target=.`. For a linked worktree under this directory, set
+`target=.worktrees/my-branch` instead. The launch directory must already
+contain both the worktree and its Git metadata at the same paths. Never
+mount your home directory, host Docker socket or SSH keys to fix a
+missing path.
+
+```sh
+target=.
+CODEX_BOX_EXEC=1 codex-box --no-ssh --engine rootless -- bash -euc '
+  cd -P -- "$1"
+  git rev-parse --verify HEAD >&2
+  ./scripts/unit-dagger.mjs --status >&2
+  case ${DAGGER_ENGINE:-} in
+    unix://*) test -S "${DAGGER_ENGINE#unix://}" ;;
+    *) echo "Expected the configured Dagger socket" >&2; exit 1 ;;
+  esac
+  docker info >/dev/null
+  npm ci --ignore-scripts --no-audit --no-fund --prefix plugin/skills/faff >&2
+  node plugin/skills/faff/bin/faff gates discover --json >&2
+  export FAFF_REQUIRE_DOCKER=1
+  exec node plugin/skills/faff/bin/faff gates run --resume --json
+' faff-linux "$target"
+```
+
+For Claude Code replace `CODEX_BOX_EXEC=1 codex-box` with
+`CLAUDE_BOX_EXEC=1 claude-box`. Keep the rest of the command. If already
+inside the box, use the [in-session commands](#start-in-the-target-worktree).
+If the socket is missing, check the launch directory and the operator's
+setup. For a Linux suite alone on a Mac with Docker and Dagger, an
+independent `dagger --engine=image:// call ci check` runs the module.
+It omits local gate discovery and the live integration tests. On Apple
+Silicon [check the architecture](.dagger/README.md#run-from-the-checkout-root)
+before comparing timings.
+
+#### Select an engine
+
+Without an engine selection the runner uses the existing host suite,
+including the configured pool and serial tests. A new clone does not
+inherit another clone's settings. Preserve an existing approved selection.
+For a private socket supplied by the operator, see the
+[Linux contributor guide](.dagger/README.md). To deliberately use a
+local engine with Dagger 1.0.0 and Docker, scope the choice to a command.
+
+```sh
+DAGGER_ENGINE=image:// ./scripts/unit-dagger.mjs test/ci-feedback.test.mjs
 ```
 
 Use `--status` to see the selected target and the setting that chose it.

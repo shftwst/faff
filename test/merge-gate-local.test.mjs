@@ -9,7 +9,7 @@
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync, utimesSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, basename, dirname } from "node:path";
@@ -739,4 +739,152 @@ test("FAFF-892: L4 --local, custody verdict bytes altered after recording (sha m
   assert.equal(out.verdict, "refuse");
   assert.notEqual(out.integrity, "custody-trusted");
   assert.equal(code, 1);
+});
+
+// --- FAFF-1493: the already-merged branch checks the run's records before it writes a merge record ---
+//
+// "Moved by hand" means the base branch was advanced to the feature tip outside the gate, with
+// `git update-ref refs/heads/main <feature tip>` after the anchor was committed.
+
+const movedByHand = (repo, tip) => { const r = git(repo, "update-ref", "refs/heads/main", tip); assert.equal(r.status, 0, r.stderr); };
+const mergeRecordFile = (runDir) => join(runDir, ISSUE, "merge-record.json");
+
+test("FAFF-1493: base moved by hand, review fail and checklist unverified → refuse, merged:true, exactly the two blockers, no merge record", () => {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("mg-local-run-");
+  seedRunDir(runDir, ISSUE, { acVerified: false, reviewSignal: "fail" });
+  movedByHand(repo, commitAnchor(repo, runDir));
+
+  const { code, stdout } = runCli(baseArgs(runDir), { cwd: repo });
+  assert.equal(code, 1, stdout);
+  const out = JSON.parse(stdout);
+  assert.equal(out.verdict, "refuse");
+  assert.equal(out.merged, true);
+  assert.deepEqual(out.blockers, ["ACs not all verified", "review verdict is fail"]);
+  assert.equal(existsSync(mergeRecordFile(runDir)), false);
+});
+
+test("FAFF-1493: base moved by hand, only the review fails → refuse with only the review line", () => {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("mg-local-run-");
+  seedRunDir(runDir, ISSUE, { acVerified: true, reviewSignal: "fail" });
+  movedByHand(repo, commitAnchor(repo, runDir));
+
+  const { code, stdout } = runCli(baseArgs(runDir), { cwd: repo });
+  assert.equal(code, 1, stdout);
+  const out = JSON.parse(stdout);
+  assert.equal(out.merged, true);
+  assert.deepEqual(out.blockers, ["review verdict is fail"]);
+  assert.equal(existsSync(mergeRecordFile(runDir)), false);
+});
+
+test("FAFF-1493: base moved by hand, passing records at L4 with no custody stamp → refuse on integrity, no merge record", () => {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("mg-local-run-");
+  seedRunDir(runDir, ISSUE);
+  movedByHand(repo, commitAnchor(repo, runDir, { level: "L4" }));
+
+  const { code, stdout } = runCli(l4Args(runDir), { cwd: repo });
+  assert.equal(code, 1, stdout);
+  const out = JSON.parse(stdout);
+  assert.equal(out.verdict, "refuse");
+  assert.equal(out.merged, true);
+  assert.deepEqual(out.blockers, ["corrective-artifact integrity unasserted at L4"]);
+  assert.equal(existsSync(mergeRecordFile(runDir)), false);
+});
+
+test("FAFF-1493: base moved by hand, strict holdout whose verdict predates the build checkpoint → refuse on the holdout, no merge record", () => {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("mg-local-run-");
+  seedRunDir(runDir, ISSUE);
+  const issueDir = join(runDir, ISSUE);
+  const checkpoint = "2026-07-10T12:00:00.000Z";
+  writeFileSync(join(issueDir, "build-progress.json"), JSON.stringify({ issue: ISSUE, build: { status: "complete", pushed_at: checkpoint }, updated_at: checkpoint }));
+  const holdoutFile = join(issueDir, "holdout.json");
+  writeFileSync(holdoutFile, JSON.stringify({ aggregate: "meets-spec", code_blind: true, criteria: [{ class: "assertion", verdict: "met", evidence_present: true }], violations: [] }));
+  const stale = new Date("2026-07-10T11:00:00.000Z");
+  utimesSync(holdoutFile, stale, stale);
+  movedByHand(repo, commitAnchor(repo, runDir));
+
+  const { code, stdout } = runCli(baseArgs(runDir), { cwd: repo });
+  assert.equal(code, 1, stdout);
+  const out = JSON.parse(stdout);
+  assert.equal(out.merged, true);
+  assert.deepEqual(out.blockers, ["holdout guarantee (strict): blocked"]);
+  assert.equal(existsSync(mergeRecordFile(runDir)), false);
+});
+
+test("FAFF-1493: base moved by hand, passing records → merge-ok, ci_state not-observed-already-merged, merge record written", () => {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("mg-local-run-");
+  seedRunDir(runDir, ISSUE);
+  const tip = commitAnchor(repo, runDir);
+  movedByHand(repo, tip);
+
+  const { code, stdout } = runCli(baseArgs(runDir), { cwd: repo });
+  assert.equal(code, 0, stdout);
+  const out = JSON.parse(stdout);
+  assert.equal(out.verdict, "merge-ok");
+  assert.equal(out.merged, true);
+  assert.equal(out.note, "already merged");
+  assert.equal(out.ci_state, "not-observed-already-merged");
+  assert.deepEqual(out.blockers, []);
+  const record = JSON.parse(readFileSync(mergeRecordFile(runDir), "utf8"));
+  assert.equal(record.head_sha, tip);
+  assert.equal(record.pr, 0);
+});
+
+test("FAFF-1493: a refused second call leaves the earlier merge record byte for byte unchanged", () => {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("mg-local-run-");
+  seedRunDir(runDir, ISSUE);
+  commitAnchor(repo, runDir);
+  const first = runCli(baseArgs(runDir), { cwd: repo });
+  assert.equal(first.code, 0, first.stdout);
+  const before = readFileSync(mergeRecordFile(runDir));
+
+  writeFileSync(join(runDir, ISSUE, "review-verdict.json"), JSON.stringify({ signal: "fail", findings: [] }));
+  const second = runCli(baseArgs(runDir), { cwd: repo });
+  assert.equal(second.code, 1, second.stdout);
+  const out = JSON.parse(second.stdout);
+  assert.equal(out.verdict, "refuse");
+  assert.equal(out.merged, true);
+  assert.ok(readFileSync(mergeRecordFile(runDir)).equals(before), "the refusal must not rewrite or delete the record");
+});
+
+test("FAFF-1493: an unattended run that skipped a human-only criterion lists it in the already-merged result and the merge record", () => {
+  const AC_PASSED = "faff-526#ac-1";
+  const AC_HUMAN = "faff-526#ac-2";
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("mg-local-run-");
+  const issueDir = join(runDir, ISSUE);
+  mkdirSync(issueDir, { recursive: true });
+  writeFileSync(join(issueDir, "ac-checklist.json"), JSON.stringify({
+    schema_version: 1,
+    all_verified: false,
+    criteria: [
+      { ac: "criterion one", verified: "test passes", passed: true, ac_id: AC_PASSED, verifications: [{ kind: "test", locator: "t.mjs::it" }] },
+      { ac: "criterion two", verified: "Needs human verification: external fact", passed: false, ac_id: AC_HUMAN, verifications: [{ kind: "human" }] },
+    ],
+  }));
+  writeFileSync(join(issueDir, "review-verdict.json"), JSON.stringify({ signal: "pass", findings: [] }));
+  // The anchor carries the human-only set and the stamp event that pins its sha256.
+  const humanOnly = Buffer.from(JSON.stringify({ schema_version: 1, issue: ISSUE, level: "L3", unattended: true, human_only: [AC_HUMAN] }, null, 2) + "\n");
+  const anchorDir = join(repo, ".faff", "anchors", basename(runDir), ISSUE);
+  mkdirSync(anchorDir, { recursive: true });
+  writeFileSync(join(anchorDir, "run-ledger.json"), JSON.stringify({ run_id: basename(runDir), level: "L3" }));
+  writeFileSync(join(anchorDir, "human-only-acs.json"), humanOnly);
+  writeFileSync(join(anchorDir, "events.jsonl"), JSON.stringify({ type: "human-only-acs-stamp", issue: ISSUE, data: { issue: ISSUE, sha256: sha256Hex(humanOnly) } }) + "\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-qm", "commit anchor");
+  movedByHand(repo, git(repo, "rev-parse", "feature").stdout.trim());
+  const cv = writeCustodyVerdict(runDir, ISSUE);
+
+  const { code, stdout } = runCli(baseArgs(runDir, custodyArgs(cv)), { cwd: repo });
+  assert.equal(code, 0, stdout);
+  const out = JSON.parse(stdout);
+  assert.equal(out.verdict, "merge-ok");
+  assert.equal(out.integrity, "custody-trusted");
+  assert.deepEqual(out.ac_called_out, [AC_HUMAN]);
+  assert.deepEqual(JSON.parse(readFileSync(mergeRecordFile(runDir), "utf8")).ac_called_out, [AC_HUMAN]);
 });

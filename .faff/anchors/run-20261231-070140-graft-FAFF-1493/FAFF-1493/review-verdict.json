@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 2,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "test/merge-gate-local.test.mjs::custody stamp missing from the human-only criterion test",
+      "title": "Custody stamp missing from the human-only criterion test",
+      "location": "test/merge-gate-local.test.mjs:855",
+      "action": "Seed a custody verdict with writeCustodyVerdict and pass custodyArgs to the gate call in the seventh FAFF-1493 test, or remove \"with a custody stamp\" from the spec Tests table row.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Custody stamp missing from the human-only criterion test",
+          "location": "test/merge-gate-local.test.mjs:855",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    }
+  ]
+}

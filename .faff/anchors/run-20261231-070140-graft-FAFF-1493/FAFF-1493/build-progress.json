@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1493",
+  "build": {
+    "status": "complete",
+    "diff_hash": "333d6ca862e3ccdb256e826db7badc0dee608dd470338b4fc1bbc1ab67482b1c",
+    "branch": "feature/FAFF-1493-git-only-merge-gate-checks-records-before-already-merged-record",
+    "pushed_at": "2026-12-31T17:45:39.782Z"
+  },
+  "updated_at": "2026-12-31T17:45:39.782Z"
+}

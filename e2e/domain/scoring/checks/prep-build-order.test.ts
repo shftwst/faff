@@ -7,7 +7,6 @@ import { DEPENDENT, FIRST, INDEPENDENT, MISSING, event, outcomeOf, passingRun } 
 
 const run = passingRun("sequential");
 const order = `same_run_prep_then_graft_${FIRST}`;
-const MAY_NOT_WRITE = "; the run's build of faff may not write it, so the run cannot be judged on this point";
 
 test("same_run_prep_then_graft fails on a resumed build, an outcome that is not shipped, or prep that never finished", () => {
   const resumed = changeEvents(run, (events) => [...events, event("build-start", 145, Maybe.some(FIRST))]);

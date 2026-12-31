@@ -139,7 +139,26 @@ Pass `--fresh` to the script to rerun verification. If a selected engine fails, 
 problem or explicitly deselect it before retrying. A failed run never
 silently retries against a different target.
 
-The gate runs the script as one unit. For file-by-file resume on a
+#### Reading a UNIT timeout
+
+On macOS, gate selection can skip Linux workflow steps with `os-mismatch`.
+The repository runner still counts as one UNIT. With Dagger selected, that
+one command runs the full Linux checks, including validation, the compiler,
+the rebuilt output and both Node suites. The host runs the Docker tests in
+parallel. Check each result. A host pass alone leaves the Linux result open.
+
+Check `./scripts/unit-dagger.mjs --status` in the same worktree and shell.
+`Dagger local image` uses the configured container runtime. The runner asks
+for `linux/amd64`, so an ARM64 engine may use emulation. A Unix socket can
+also lead to a remote machine. Verify where it leads with the operator.
+The status command reads settings only.
+
+`exceeds-call-budget` means the whole command outlasted a call. A retry
+starts that command again. Only resume a gate that returned `incomplete`
+(exit 3). For `needs-human`, report the target, completed checks and the
+missing result. Keep the gate open.
+
+For file-by-file resume on a
 slower host, add `./scripts/unit-dagger.mjs` to `gates.exclude` in your
 local faff configuration, retaining any existing exclusions. This restores
 the workflow-derived unit commands for `gates run`. Discovery still lists

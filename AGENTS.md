@@ -21,6 +21,10 @@ including new files. Never send untrusted code or secrets to a shared engine.
 - Run `./scripts/unit-dagger.mjs --status` before testing. Check the target
   against the operator's choice. Never opt a branch into a shared engine
   without approval.
+- `Dagger local image` uses the configured container runtime. Check where
+  it runs before comparing times. On macOS, one UNIT can cover both Linux
+  suites. See [how to read a timeout](CONTRIBUTING.md#reading-a-unit-timeout)
+  before retrying. Run one live integration suite per Docker host.
 - For edit feedback, preview `./scripts/unit-dagger.mjs --affected --quick --list`
   and check the base, selected tests and any fallback to the full suite. Drop
   `--list` to run. Omit `--quick` to include broader checks. Report failures

@@ -2,9 +2,11 @@
 // The only engine in this fixture is a local executable that records its inputs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { CLI, env, gates, git, repo } from "./helpers/gates-budget.mjs";
 
@@ -59,6 +61,11 @@ const privateFile = [".env", "test/secret.pem"].some(p => fs.existsSync(p));
 const credentials = !!(process.env.DAGGER_SESSION_TOKEN || process.env.GH_TOKEN);
 fs.appendFileSync(control("calls"), JSON.stringify({args, bytes, stamp, privateFile, credentials}) + "\n");
 if (action === "fail") process.exit(13);
+if (action === "hold") {
+  console.error("engine ready");
+  setTimeout(() => process.exit(14), 5000);
+  return;
+}
 if (action === "overlap") {
   fs.writeFileSync(control("engine-ready"), "");
   const end = Date.now() + 5000;
@@ -127,7 +134,14 @@ test("status reports the active target without a connection, checkout upload or 
   const status = expected => {
     const r = f.run("--status");
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(r.stdout.trim(), expected);
+    const info = r.stdout.trim();
+    if (expected.startsWith("UNIT: Dagger ")) {
+      assert.equal(info.split("\n").at(-1), expected);
+      assert.match(info, /Full UNIT .*linux\/amd64.*Node 20 and 24.*Docker integration tests on the host/);
+      assert.match(info, /file-by-file resume/);
+      assert.equal(info.includes("may emulate AMD64"), expected.includes("local image"));
+      assert.doesNotMatch(info, /secret\.example|private\/engine/);
+    } else assert.equal(info, expected);
     assert.equal(r.stderr, "");
   };
   status("UNIT: host Node (default)");
@@ -240,6 +254,27 @@ test("a host integration failure after a green Dagger check still blocks the gat
   assert.equal(f.calls().length, 1);
 });
 
+test("a cancelled runner releases only its own snapshot and preserves the signal", posix, async t => {
+  const f = fixture(t);
+  const tmp = join(f.dir, ".git", "tmp");
+  const occupied = "faff-unit-" + process.getuid() + "-0";
+  const snapshots = () => readdirSync(tmp).filter(name => name.startsWith("faff-unit-"));
+  mkdirSync(join(tmp, occupied), { recursive: true });
+  writeFileSync(f.action, "hold");
+  const child = spawn(process.execPath, [script, "test/local.test.mjs"], {
+    cwd: f.dir, env: { ...f.options, DAGGER_ENGINE: "image://", TMPDIR: tmp },
+  });
+  const done = once(child, "close");
+  for await (const line of createInterface({ input: child.stderr })) {
+    if (line !== "engine ready") continue;
+    assert.equal(snapshots().length, 2);
+    child.kill("SIGTERM");
+    break;
+  }
+  assert.deepEqual(await done, [null, "SIGTERM"]);
+  assert.deepEqual(snapshots(), [occupied]);
+});
+
 test("unsafe or unreviewed inputs stop before connecting", posix, t => {
   const f = fixture(t);
   f.options.DAGGER_ENGINE = "image://";
@@ -261,6 +296,8 @@ test("affected feedback uses the branch diff and never narrows the full gate", p
   assert.notEqual(f.run("--affected").status, 0, "no changes cannot produce a passing run");
   writeFileSync(join(f.dir, "test/local.test.mjs"), "// changed test");
   const list = f.run("--affected", "--quick", "--list");
+  assert.match(list.stdout, /using Dagger local image \(environment\)/);
+  assert.doesNotMatch(list.stdout, /Full UNIT/);
   assert.match(list.stdout, /test\/local\.test\.mjs/);
   assert.doesNotMatch(list.stdout, /test\/host\.test\.mjs/);
   assert.equal(existsSync(f.log), false, "preview does not contact the engine");

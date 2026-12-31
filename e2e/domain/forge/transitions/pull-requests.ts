@@ -102,3 +102,17 @@ export const landingView = (state: ForgeState, command: CommandOf<"landing-query
   select(state, Maybe.some(command.number), facts).andThen(({ state: next, pullRequest }) =>
     tipOf(facts, pullRequest.baseRefName).map((baseTip) => ({ state: next, output: { kind: "landing-view", pullRequest, baseTip, selection: command.selection } })),
   );
+
+/**
+ * A pull request's base branch as the repository has it now, and the tip of the branch a stacked head
+ * is rebased onto when the query asks. Neither depends on the head, so no check is run and nothing changes.
+ */
+export const inheritedBaseView = (state: ForgeState, command: CommandOf<"inherited-base-query">, facts: ForgeFacts): Result<Transition, NotYet> =>
+  Maybe.fromNullable(state.pullRequests.find((each) => String(each.number) === command.number))
+    .toResult((): ForgeError => ({ kind: "no-pull-request", selector: command.number }))
+    .andThen((pullRequest) =>
+      tipOf(facts, pullRequest.baseRefName).map((baseTip) => ({
+        state,
+        output: { kind: "base-view", pullRequest, baseTip, rebaseTip: command.rebaseBranch.map((branch) => Maybe.fromNullable(facts.tips.get(branch))) },
+      })),
+    );

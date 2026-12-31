@@ -10,6 +10,7 @@ import { ScriptedCommitTester } from "../../adapters/outbound/memory/scripted-co
 import type { ForgeOutput } from "../../domain/forge/output.ts";
 import { EMPTY_FORGE_STATE, type ForgeState } from "../../domain/forge/state.ts";
 import { SEED, commit } from "../../domain/forge/testing/forge-states.ts";
+import { baseArguments, objectArguments } from "../../domain/forge/testing/inherited-anchor-queries.ts";
 import { Defect } from "../../kernel/defect.ts";
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
@@ -20,6 +21,7 @@ import type { OriginRepository } from "../ports/outbound/origin-repository.ts";
 import { AnswerGhCommand } from "./answer-gh-command.ts";
 
 const RUN_FOLDER = "/run";
+const ANCHOR = ".faff/anchors/run-1/KIT-17";
 const FORGE_FILE = { runFolder: RUN_FOLDER, path: "forge.json" };
 const [GOOD, RED, BROKEN] = [commit("a"), commit("b"), commit("c")];
 const AT = "2026-11-01T00:00:00+00:00";
@@ -49,6 +51,7 @@ const faulty = (origin: MemoryOriginRepository, fault: Fault, blindFor: number):
   return {
     compare: () => origin.compare(),
     read: (...args) => origin.read(...args),
+    kindAt: (...args) => origin.kindAt(...args),
     mergesCleanly: (...args) => origin.mergesCleanly(...args),
     createMergeCommit: (...args) => origin.createMergeCommit(...args),
     branchTips: async () => {
@@ -74,7 +77,7 @@ const forge = async (rig: Partial<Rig> = {}) => {
   if (seeded) await store.create(FORGE_FILE, EMPTY_FORGE_STATE);
   const origin = new MemoryOriginRepository({
     tips: new Map([["main", SEED], ["good", GOOD], ["red", RED], ["broken", BROKEN]]),
-    files: new Map([[`${GOOD}:retry.js`, "export {};\n"]]),
+    files: new Map([[`${GOOD}:retry.js`, "export {};\n"], [`${GOOD}:${ANCHOR}/run-ledger.json`, "{}\n"]]),
     comparison: { base: SEED, mergeBase, aheadBy: 1, behindBy: 0, commits: [GOOD] },
     conflicting: new Set(conflicting),
   });
@@ -265,4 +268,57 @@ test("an option the real gh lacks, or one the stand-in does not model, is refuse
   assert.equal(await gh("pr", "merge", "1", "--match-head-commit", GOOD), "--merge, --rebase, or --squash required when not running interactively");
   assert.equal(await gh("pr", "view", "1", "--repo", "someone/else"), "the faff test forge does not support a repository other than fixture/timer-kit (--repo someone/else)");
   assert.deepEqual([lifecycleOf(state()), state().mergeAttempts], ["open", 0]);
+});
+
+test("the merge gate's base read is answered from the pull request and the live branches, and a rebase branch the origin lacks is Nothing", async () => {
+  const { gh, state } = await forge();
+  await gh("pr", "create", "--head", "good", "--title", "Good");
+  const before = state().pullRequests;
+  const pullRequest = before[0] ?? assert.fail("no pull request");
+  assert.deepEqual(await gh(...baseArguments(1)), { kind: "base-view", pullRequest, baseTip: SEED, rebaseTip: Maybe.nothing() });
+  assert.deepEqual(await gh(...baseArguments(1, "red")), { kind: "base-view", pullRequest, baseTip: SEED, rebaseTip: Maybe.some(Maybe.some(RED)) });
+  assert.deepEqual(await gh(...baseArguments(1, "gone")), { kind: "base-view", pullRequest, baseTip: SEED, rebaseTip: Maybe.some(Maybe.nothing()) });
+  assert.equal(await gh(...baseArguments(2)), "no pull request found");
+  assert.deepEqual(state().pullRequests, before);
+});
+
+test("the merge gate's object read names what the origin holds at the merge base and at the anchor path, and Nothing for what it lacks", async () => {
+  const { gh } = await forge();
+  const held = (kind: string) => Maybe.some(kind);
+  assert.deepEqual(await gh(...objectArguments(GOOD, ANCHOR)), { kind: "object-view", mergeBase: held("commit"), anchor: held("tree"), rebaseAnchor: Maybe.nothing() });
+  assert.deepEqual(await gh(...objectArguments(GOOD, `${ANCHOR}/run-ledger.json`)), { kind: "object-view", mergeBase: held("commit"), anchor: held("blob"), rebaseAnchor: Maybe.nothing() });
+  assert.deepEqual(await gh(...objectArguments(SEED, ANCHOR)), { kind: "object-view", mergeBase: held("commit"), anchor: Maybe.nothing(), rebaseAnchor: Maybe.nothing() });
+  assert.deepEqual(await gh(...objectArguments(commit("d"), ANCHOR)), { kind: "object-view", mergeBase: Maybe.nothing(), anchor: Maybe.nothing(), rebaseAnchor: Maybe.nothing() });
+});
+
+test("the merge gate's object read of a stacked head also names what the rebase tip holds at the anchor path", async () => {
+  const { gh } = await forge();
+  assert.deepEqual(await gh(...objectArguments(SEED, ANCHOR, { commit: GOOD })), {
+    kind: "object-view",
+    mergeBase: Maybe.some("commit"),
+    anchor: Maybe.nothing(),
+    rebaseAnchor: Maybe.some(Maybe.some("tree")),
+  });
+  assert.deepEqual(await gh(...objectArguments(GOOD, ANCHOR, { commit: SEED })), {
+    kind: "object-view",
+    mergeBase: Maybe.some("commit"),
+    anchor: Maybe.some("tree"),
+    rebaseAnchor: Maybe.some(Maybe.nothing()),
+  });
+});
+
+test("a failure of the repository while the merge gate's object read is answered is a refusal, never an answer that the path is absent", async () => {
+  const down: GitError = { kind: "git-not-run", cause: { kind: "timed-out", program: "git", afterMs: 30_000, stdout: "", stderr: "" } };
+  const { gh } = await forge({
+    through: (origin) => ({
+      compare: () => origin.compare(),
+      read: (...args) => origin.read(...args),
+      mergesCleanly: (...args) => origin.mergesCleanly(...args),
+      createMergeCommit: (...args) => origin.createMergeCommit(...args),
+      branchTips: () => origin.branchTips(),
+      updateRefs: (...args) => origin.updateRefs(...args),
+      kindAt: async () => Result.err(down),
+    }),
+  });
+  assert.equal(await gh(...objectArguments(GOOD, ANCHOR)), "git did not finish within 30000 ms");
 });

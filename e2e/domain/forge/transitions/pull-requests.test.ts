@@ -7,6 +7,7 @@ import type { ForgeError, UntestedRevision } from "../forge-error.ts";
 import type { ForgeOutput, Transition } from "../output.ts";
 import { parseCommand } from "../parse-command.ts";
 import type { ForgeState } from "../state.ts";
+import { baseArguments } from "../testing/inherited-anchor-queries.ts";
 import { check, commit, factsWith, forgeWith, pullRequest, said, mergedInto, AT } from "../testing/forge-states.ts";
 import { type StateCommand, transition } from "../transition.ts";
 
@@ -15,7 +16,7 @@ const [A, B, C] = [commit("a"), commit("b"), commit("c")];
 /** Runs a command, written as its arguments, against a state. */
 const run = (state: ForgeState, facts: ForgeFacts, ...args: readonly string[]): Result<Transition, ForgeError | UntestedRevision> =>
   parseCommand(args).andThen((command) => {
-    assert.ok(command.kind !== "compare" && command.kind !== "contents" && command.kind !== "pr-merge" && command.kind !== "merge-route", `${command.kind} is not a state command`);
+    assert.ok(command.kind !== "compare" && command.kind !== "contents" && command.kind !== "inherited-anchor-query" && command.kind !== "pr-merge" && command.kind !== "merge-route", `${command.kind} is not a state command`);
     const narrowed: StateCommand = command;
     return transition(state, narrowed, facts);
   });
@@ -141,4 +142,31 @@ test("the landing query gives the pull request with the live tip of its base bra
     selection: [{ name: "repository", fields: [{ name: "pullRequest", fields: [{ name: "number", fields: [] }] }] }],
   });
   assert.equal(said(run(open, moved, "api", "graphql", "-F", "number=5", "-f", query)), "no pull request found");
+});
+
+test("the merge gate's base read gives the pull request's base branch with its live tip, and changes nothing", () => {
+  const moved = { ...factsWith({ topic: A }), tips: new Map([["main", C], ["topic", A]]) };
+  const done = run(open, moved, ...baseArguments(1));
+  assert.deepEqual(outputOf(done), { kind: "base-view", pullRequest: pullRequest(1, "topic", A), baseTip: C, rebaseTip: Maybe.nothing() });
+  assert.equal(stateOf(done), open);
+});
+
+test("the merge gate's base read of a stacked head gives the tip of the branch it is rebased onto, or says the forge has no such branch", () => {
+  const facts = { ...factsWith({ topic: A, release: B }), tips: new Map([["main", C], ["topic", A], ["release", B]]) };
+  assert.deepEqual(outputOf(run(open, facts, ...baseArguments(1, "release"))), { kind: "base-view", pullRequest: pullRequest(1, "topic", A), baseTip: C, rebaseTip: Maybe.some(Maybe.some(B)) });
+  assert.deepEqual(outputOf(run(open, facts, ...baseArguments(1, "gone"))), { kind: "base-view", pullRequest: pullRequest(1, "topic", A), baseTip: C, rebaseTip: Maybe.some(Maybe.nothing()) });
+});
+
+test("the merge gate's base read is refused for a pull request that does not exist or whose base branch is gone, and matches the number only", () => {
+  assert.equal(said(run(open, factsWith({ topic: A }), ...baseArguments(5))), "no pull request found");
+  const named = forgeWith([pullRequest(1, "7", A)], [check(A)]);
+  assert.equal(said(run(named, factsWith({ "7": A }), ...baseArguments(7))), "no pull request found");
+  const noMain = { ...factsWith({ topic: A }), tips: new Map([["topic", A]]) };
+  assert.equal(said(run(open, noMain, ...baseArguments(1))), "fatal: Needed a single revision");
+});
+
+test("the merge gate's base read of a merged pull request still gives the live tip of its base branch", () => {
+  const merged = forgeWith([pullRequest(1, "topic", A, { lifecycle: mergedInto(B) })], [check(A)]);
+  const facts = { ...factsWith({}), tips: new Map([["main", B]]) };
+  assert.deepEqual(outputOf(run(merged, facts, ...baseArguments(1))), { kind: "base-view", pullRequest: pullRequest(1, "topic", A, { lifecycle: mergedInto(B) }), baseTip: B, rebaseTip: Maybe.nothing() });
 });

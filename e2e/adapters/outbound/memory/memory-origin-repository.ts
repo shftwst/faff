@@ -5,7 +5,7 @@ import type { GitError } from "../../../application/ports/outbound/git-repositor
 import type { MergeCommitRequest, OriginRepository, TreeEntry } from "../../../application/ports/outbound/origin-repository.ts";
 import type { RunFile } from "../../../application/ports/outbound/run-store.ts";
 import type { RefUpdate } from "../../../domain/forge/merge.ts";
-import type { Comparison } from "../../../domain/forge/output.ts";
+import type { Comparison, ObjectKind } from "../../../domain/forge/output.ts";
 import { branchRef } from "../../../domain/forge/repository.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
@@ -50,6 +50,16 @@ export class MemoryOriginRepository implements OriginRepository {
     if (!known) return Result.ok(Maybe.nothing());
     if (path === "") return Result.ok(Maybe.some({ kind: "root" }));
     return Result.ok(Maybe.fromNullable(this.#origin.files.get(`${revision}:${path}`)).map((text): TreeEntry => ({ kind: "file", bytes: new TextEncoder().encode(text) })));
+  }
+
+  /** A revision is held when it is a branch tip or has a file. A path that is not a file is a folder when a file lies below it. */
+  async kindAt(_origin: RunFile, revision: string, path: string): Promise<Result<Maybe<ObjectKind>, GitError>> {
+    const keys = [...this.#origin.files.keys()];
+    const held = [...this.#tips.values()].includes(revision) || keys.some((key) => key.startsWith(`${revision}:`));
+    if (!held) return Result.ok(Maybe.nothing());
+    if (path === "") return Result.ok(Maybe.some("commit"));
+    if (this.#origin.files.has(`${revision}:${path}`)) return Result.ok(Maybe.some("blob"));
+    return Result.ok(keys.some((key) => key.startsWith(`${revision}:${path}/`)) ? Maybe.some("tree") : Maybe.nothing());
   }
 
   /** A head conflicts when the origin was described as holding it in `conflicting`. */

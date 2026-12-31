@@ -15,6 +15,12 @@ export type MergeStrategy = "squash" | "merge";
 
 export type ListedState = "OPEN" | "CLOSED" | "MERGED" | "ALL";
 
+/** A path in the tree of a commit, written `<commit id>:<path>` in a GraphQL object expression. */
+export interface CommitPath {
+  readonly commit: string;
+  readonly path: string;
+}
+
 export type ForgeCommand =
   | { readonly kind: "auth-status" }
   | { readonly kind: "repository-view" }
@@ -26,6 +32,10 @@ export type ForgeCommand =
   /** `path` is "" for the root of the tree. */
   | { readonly kind: "contents"; readonly path: string; readonly ref: string }
   | { readonly kind: "landing-query"; readonly number: string; readonly selection: readonly SelectedField[] }
+  /** The merge gate's read of a pull request's base branch. `rebaseBranch` is the branch a stacked head is rebased onto, when the query asks for it. */
+  | { readonly kind: "inherited-base-query"; readonly number: string; readonly rebaseBranch: Maybe<string> }
+  /** The merge gate's read of what a commit holds at the anchor path, and, when the query asks, what the branch it is rebased onto holds. */
+  | { readonly kind: "inherited-anchor-query"; readonly mergeBase: string; readonly anchor: CommitPath; readonly rebaseAnchor: Maybe<CommitPath> }
   | { readonly kind: "merge-route"; readonly number: string }
   | { readonly kind: "pr-create"; readonly head: Maybe<string>; readonly base: string; readonly title: Maybe<string>; readonly body: BodySource; readonly isDraft: boolean }
   /** `titleWords` is the text of a `--search "<text> in:title"`. At most `limit` are listed. */

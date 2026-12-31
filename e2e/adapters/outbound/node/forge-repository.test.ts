@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -47,6 +47,16 @@ git("commit", "--quiet", "--message", "drop the tests");
 git("push", "--quiet", ORIGIN_PATH, "untested");
 const noTests = git("rev-parse", "HEAD");
 
+// A commit with a folder below the root, held by a ref that is no branch so the list of branches is unchanged.
+const ANCHOR = ".faff/anchors/run-1/KIT-17";
+git("checkout", "--quiet", "-b", "anchored", seed);
+mkdirSync(path.join(work, ANCHOR), { recursive: true });
+writeFileSync(path.join(work, ANCHOR, "run-ledger.json"), "{}\n");
+git("add", "--all");
+git("commit", "--quiet", "--message", "anchored");
+git("push", "--quiet", ORIGIN_PATH, "HEAD:refs/probe/anchored");
+const anchored = git("rev-parse", "HEAD");
+
 const origin: RunFile = { runFolder, path: "origin.git" };
 const processes = new NodeProcessRunner();
 const repository = new NodeOriginRepository(processes, { name: "Forge", email: "forge@example.invalid" });
@@ -72,6 +82,22 @@ test("a file is read at a revision, the root is a folder, and anything else is N
   assert.equal(await read("topic", ""), "the root");
   assert.equal(await read(main, "topic.js"), "nothing");
   assert.equal(await read("no-such-ref", "lib.js"), "nothing");
+});
+
+test("the kind of what a revision holds at a path is named as git names it, and Nothing is what the origin lacks", async () => {
+  const kind = async (revision: string, file: string): Promise<string> => valueOf(await repository.kindAt(origin, revision, file)).match({ some: (found) => found, nothing: () => "nothing" });
+  assert.equal(await kind(anchored, ""), "commit");
+  assert.equal(await kind(anchored, ".faff"), "tree");
+  assert.equal(await kind(anchored, ANCHOR), "tree");
+  assert.equal(await kind(anchored, `${ANCHOR}/run-ledger.json`), "blob");
+  assert.equal(await kind(anchored, "lib.test.js"), "blob");
+  assert.equal(await kind(inOrigin("rev-parse", `${anchored}^{tree}`), ""), "tree");
+  assert.equal(await kind(anchored, ".faff/anchors/run-1/KIT-18"), "nothing");
+  assert.equal(await kind(main, ANCHOR), "nothing");
+  assert.equal(await kind("f".repeat(40), ""), "nothing");
+  assert.equal(await kind("f".repeat(40), ANCHOR), "nothing");
+  assert.equal(await kind("--help", ""), "nothing");
+  assert.equal(await kind(anchored, "lib.test.js\nlib.js"), "nothing");
 });
 
 test("a squash has the base as its only parent, a merge has the head as its second, and neither moves a ref", async () => {
@@ -150,8 +176,11 @@ test("a repository that cannot be read is a failure and never reads as a file th
   assert.equal(failure(await repository.read(nowhere, "main", "lib.js")), "git-failed");
   assert.equal(failure(await repository.read(nowhere, "main", "")), "git-failed");
   assert.equal(failure(await repository.branchTips(nowhere)), "git-failed");
+  assert.equal(failure(await repository.kindAt(nowhere, anchored, "")), "git-failed");
+  assert.equal(failure(await repository.kindAt(nowhere, anchored, ANCHOR)), "git-failed");
   const noGit = new NodeOriginRepository({ run: async () => Result.err({ kind: "program-not-found", program: "git" }) }, { name: "Forge", email: "forge@example.invalid" });
   assert.equal(failure(await noGit.read(origin, "main", "lib.js")), "git-not-run");
+  assert.equal(failure(await noGit.kindAt(origin, anchored, ANCHOR)), "git-not-run");
   assert.equal(valueOf(await repository.read(origin, "main", "no-such-file.js")).isNothing(), true);
   assert.equal(valueOf(await repository.read(origin, "no-such-branch", "lib.js")).isNothing(), true);
   assert.equal(valueOf(await repository.read(origin, "main", "lib.js/below-a-file")).isNothing(), true);

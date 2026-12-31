@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSyn
 import { join, resolve } from "node:path";
 import { fenceMask, validApprovalStage } from "./prep-attach.ts";
 
-const { markerPath, confirmedSourcePath, prepareReviewComment, ISSUE_RE } = require("./prep-attach");
+const { markerPath, confirmedSourcePath, prepareReviewComment, contentDigest, ISSUE_RE } = require("./prep-attach");
 const { specReviewDir } = require("./spec-review-pin");
 const { placeSpecReviewEvidence } = require("./evidence");
 const { writeEvidenceFrom } = require("./spec-review");
@@ -72,8 +72,9 @@ function reviewerCleared(dir: string, latest: Round, rounds: { n: number }[], re
     if (n !== i + 1) return false;
     const last = n === latest.round;
     const decision = last ? latest : JSON.parse(readFileSync(join(dir, "decision-" + n + ".json"), "utf8"));
-    return verdict === (last ? "approve" : "revise") && decision?.verdict === verdict &&
-      decision.round === n && decision.window_start === 1 && decision.action === (last ? "approve" : "fix-and-rerun");
+    const action = last || verdict === "approve" ? "approve" : "fix-and-rerun";
+    return (last ? verdict === "approve" : verdict === "revise" || verdict === "approve") && decision?.verdict === verdict &&
+      decision.round === n && decision.window_start === 1 && decision.action === action;
   });
 }
 
@@ -132,7 +133,7 @@ export function prepareApprovedAttachment(ctx: Context, latest: Round, digest: s
       source_path: m.body_path, source_sha256: digest, mode: m.mode, session_id: session,
       spec_sha256: sha256(body), comment_sha256: commentPath ? sha256(comment) : null,
     };
-    if (commentPath) prepareReviewComment(root, issue, commentPath, comment, m);
+    if (commentPath) prepareReviewComment(root, issue, commentPath, comment, m, false, undefined, contentDigest(spec));
     if (written && !written.written) result.warning = "spec-review evidence not written: " +
       (written.refused?.join("; ") || written.fault) + (written.stale ? " (" + written.stale + ")" : "");
     return result;
@@ -142,12 +143,32 @@ export function prepareApprovedAttachment(ctx: Context, latest: Round, digest: s
   }
 }
 
+function latestDecisionIsManual(dir: string, latest: number): boolean {
+  try { return JSON.parse(readFileSync(join(dir, "decision-" + latest + ".json"), "utf8"))?.attachment?.status === "manual"; }
+  catch { return false; }
+}
+
+// A plain restage of the approved bytes from a copy leaves an unattached marker with no reviewed-attachment
+// proof. Every value that proof would hold is checked here against the disk instead.
+function recoveredFromPlainRestage(root: string, issue: string, marker: Record<string, unknown>, a: Record<string, any>, body: string): boolean {
+  const receipt = marker.review_evidence;
+  if (marker.attached === true || Object.hasOwn(marker, "reviewed_attachment") || !a.comment_path || !record(receipt) ||
+      receipt.path !== a.comment_path || receipt.sha256 !== a.comment_sha256 ||
+      receipt.comment_id !== undefined || receipt.confirmed_at !== undefined) return false;
+  try {
+    const approved = readFileSync(a.spec_path);
+    return sha256(readFileSync(confirmedSourcePath(root, issue))) === a.source_sha256 &&
+      sha256(approved) === a.spec_sha256 && approved.equals(Buffer.from(body, "utf8"));
+  } catch { return false; }
+}
+
 // Stage already holds the spec bytes and marker. Refuse a stale handoff before stage writes either.
 export function checkReviewedStage(root: string, issue: string, file: string, body: string, gitOnly: boolean,
     marker: unknown, session: string, runDir: string | undefined): { action: "stage" | "attached" | "reconcile"; details?: Record<string, unknown> } {
   const dir = resolve(root, specReviewDir(issue, runDir));
   const names = readdirSync(dir);
   const latest = names.reduce((n, name) => Math.max(n, Number(/^(?:round|decision)-(\d+)\.json$/.exec(name)?.[1] || 0)), 0);
+  if (latest && latestDecisionIsManual(dir, latest)) throw new Error("the approval was not prepared automatically (manual); restage without --reviewed");
   if (!latest || names.some(specialHistory)) throw new Error("review history changed");
   const d = JSON.parse(readFileSync(join(dir, "decision-" + latest + ".json"), "utf8"));
   const r = JSON.parse(readFileSync(join(dir, "round-" + latest + ".json"), "utf8"));
@@ -180,6 +201,9 @@ export function checkReviewedStage(root: string, issue: string, file: string, bo
       action: attached ? "attached" : "reconcile",
       details: { review_evidence: a.comment_path ? { path: a.comment_path, sha256: a.comment_sha256 } : undefined, confidence: proof.confidence, build_tier: proof.build_tier, admissibility: marker.admissibility, admissibility_line: proof.admissibility_line },
     };
+  }
+  if (!gitOnly && recoveredFromPlainRestage(root, issue, marker, a, body)) {
+    return { action: "stage", details: { review_evidence: { path: a.comment_path, sha256: a.comment_sha256 } } };
   }
   if (!attached || (!gitOnly && (typeof marker.comment_id !== "string" || !marker.comment_id.trim()))) throw new Error("source attachment is unconfirmed");
   if (marker.body_path !== a.source_path || marker.spec_sha256 !== a.source_sha256 ||

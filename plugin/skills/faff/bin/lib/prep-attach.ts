@@ -26,6 +26,8 @@ type SourcePreservation = { status: "stale" } | { status: "unavailable"; reason:
 
 // The typed token one call prints, plus whatever the token carries.
 type PrepExtras = {
+  review_state?: ReviewState; superseded_review?: { comment_id: string | null; confirmed: boolean; covers_sha256: string | null };
+  warnings?: string[]; removed_spec_review_lines?: string[];
   reason?: string; violations?: string[]; post_body?: string; body_path?: string; spec_sha256?: string; confidence?: string; build_tier?: string;
   admissibility?: Admissibility; admissibility_line?: string; source_preservation?: SourcePreservation;
 };
@@ -39,6 +41,12 @@ type AdmissibilityImpl = {
 };
 export type PrepResult = { issue: string; token: string } & PrepExtras;
 
+type ReviewState = "current" | "superseded" | "none";
+type ReviewReceipt = {
+  path: string; sha256: string; kind?: "comment"; comment_id?: string; confirmed_at?: string;
+  covers_sha256?: string | null; carried_from_sha256?: string;
+};
+type SupersededReview = { receipt: ReviewReceipt; confirmed: boolean; superseded_at: string; staged_sha256: string };
 type Owner = { session_id?: string; run_dir?: string; pid?: number };
 type StageMarker = {
   issue: string; spec_produced: true; attached: boolean; mode: string; ts: string; owner: Owner;
@@ -47,7 +55,11 @@ type StageMarker = {
   source_sha256?: string; source_preservation?: SourcePreservation;
   request_window?: PrepWindow;
   approval_stage?: { fresh: boolean; gate_history: number | null; include_body: boolean; prep_mode: string };
-  review_evidence?: { path: string; sha256: string; kind?: "comment"; comment_id?: string; confirmed_at?: string };
+  review_evidence?: ReviewReceipt;
+  review_state?: ReviewState;
+  superseded_reviews?: SupersededReview[];
+  content_sha256?: string;
+  review_round_floor?: number;
   reviewed_attachment?: { draft_comment_id?: string; prepared_sha256: string; staged_sha256: string; confidence: string; build_tier: string; admissibility_line: string };
 };
 // An open marker survives readiness retries. The owner digest lets a different session dispose
@@ -404,6 +416,128 @@ function captureSource(args: string[], depsOverride?: PrepDeps): number {
   catch (e) { emit(errored(issue, `source-capture-failed: ${e instanceof Error ? e.message : String(e)}`), true); return 2; }
 }
 
+// ---------------------------------------------------------------------------
+// FAFF-1575: which review receipt covers which text.
+// ---------------------------------------------------------------------------
+const HISTORY_UNREADABLE = "review-history-unreadable: the spec-review folder exists but cannot be read";
+const NEVER_CONFIRMED = "approval superseded before its reviewed spec and evidence were confirmed";
+
+// sha256 of a staged spec without the lines prep rewrites itself (stamp, build-tier, admissibility) and
+// the exact approval line. Call it only on stage output, where those lines carry no author text.
+export function contentDigest(text: string): string {
+  const lines = text.split("\n");
+  const mask = fenceMask(lines);
+  const skip = new Set<number>();
+  const h1 = lines.findIndex((l, i) => !mask[i] && /^# /.test(l));
+  if (h1 >= 0) {
+    let next = h1 + 1;
+    while (next < lines.length && (lines[next] ?? "").trim() === "") next++;
+    if (next < lines.length && !mask[next] && (lines[next] ?? "").startsWith("> Spec:")) skip.add(next);
+  }
+  lines.forEach((l, i) => {
+    if (!mask[i] && (/^build-tier:/.test(l) || /^admissibility:/.test(l) || /^spec-review: approve\r?$/.test(l))) skip.add(i);
+  });
+  return sha256(lines.filter((_, i) => !skip.has(i)).join("\n"));
+}
+
+// Highest round number among the named record kinds in a spec-review folder. A missing folder has none.
+function newestRound(dir: string, kinds: string[]): number {
+  let names: string[];
+  try { names = fs.readdirSync(dir); }
+  catch (e) {
+    if (isRecord(e) && e.code === "ENOENT") return 0;
+    throw new Error(HISTORY_UNREADABLE);
+  }
+  const wanted = new RegExp(`^(?:${kinds.join("|")})-(\\d+)\\.json$`);
+  return names.reduce((n, name) => Math.max(n, Number(wanted.exec(name)?.[1] ?? 0)), 0);
+}
+
+const reviewDirOf = (root: string, issue: string, env: PrepDeps["env"]): string =>
+  path.resolve(root, require("./spec-review-pin").specReviewDir(issue, env.FAFF_RUN_DIR));
+
+const asState = (v: unknown): ReviewState => (v === "current" || v === "superseded" ? v : "none");
+const isSupersededReview = (v: unknown): v is SupersededReview =>
+  isRecord(v) && validReviewReceipt(v.receipt) && typeof v.confirmed === "boolean" && typeof v.superseded_at === "string" && typeof v.staged_sha256 === "string";
+const historyOf = (m: unknown): SupersededReview[] => (isRecord(m) && Array.isArray(m.superseded_reviews) ? m.superseded_reviews.filter(isSupersededReview) : []);
+const isReviewedAttachment = (v: unknown): v is NonNullable<StageMarker["reviewed_attachment"]> =>
+  isRecord(v) && ["prepared_sha256", "staged_sha256", "confidence", "build_tier", "admissibility_line"].every((k) => typeof v[k] === "string") &&
+  (v.draft_comment_id === undefined || typeof v.draft_comment_id === "string");
+
+// The last confirmed text of an attached tracker marker, when its retained copy still hashes to spec_sha256.
+function confirmedText(root: string, issue: string, m: StoredMarker, deps: PrepDeps): string | null {
+  if (m.attached !== true || m.confirmed_source !== true || typeof m.spec_sha256 !== "string") return null;
+  try {
+    const bytes = deps.readBytes(confirmedSourcePath(root, issue));
+    return sha256(bytes) === m.spec_sha256 ? bytes.toString("utf8") : null;
+  } catch { return null; }
+}
+
+function retainedText(root: string, issue: string, deps: PrepDeps): string | null {
+  try { return deps.readBytes(confirmedSourcePath(root, issue)).toString("utf8"); } catch { return null; }
+}
+
+function sameOwnerSafe(m: unknown, env: PrepDeps["env"]): boolean {
+  try { return samePrepOwner(m, env); } catch { return false; }
+}
+
+type ReviewDecision = {
+  state: ReviewState; receipt?: ReviewReceipt; supersede?: { receipt: ReviewReceipt; confirmed: boolean };
+  floor: number; keptReviewedAttachment: boolean;
+};
+
+// What a plain stage does with the earlier receipt, judged on the final staged text.
+function decideReview(a: { existing: StoredMarker | null; text: string; finalSha: string; specPath: string; root: string; issue: string; deps: PrepDeps }): ReviewDecision {
+  const { existing, text, deps } = a;
+  const contentSha = contentDigest(text);
+  const history = historyOf(existing);
+  const priorFloor = existing && typeof existing.review_round_floor === "number" ? existing.review_round_floor : 0;
+  const changed = !existing || existing.content_sha256 !== contentSha;
+  let floor = priorFloor;
+  if (changed) floor = newestRound(reviewDirOf(a.root, a.issue, deps.env), ["round", "decision"]);
+  const out = (state: ReviewState, rest: Partial<ReviewDecision> = {}): ReviewDecision => ({ state, floor, keptReviewedAttachment: false, ...rest });
+  const r = existing?.review_evidence;
+  if (!existing || !validReviewReceipt(r)) return out(history.length ? "superseded" : "none");
+
+  const confirmed = confirmedText(a.root, a.issue, existing, deps);
+  const covered: string | null = Object.hasOwn(r, "covers_sha256") ? r.covers_sha256 ?? null : confirmed === null ? null : contentDigest(confirmed);
+  if (r.kind !== "comment" && !r.comment_id) {
+    if (path.resolve(a.specPath) === existing.body_path && a.finalSha === existing.spec_sha256) {
+      return out(asState(existing.review_state), { receipt: r, keptReviewedAttachment: true });
+    }
+    return out("superseded", { supersede: { receipt: r, confirmed: false } });
+  }
+  if (covered === contentSha) return out("current", { receipt: { ...r, covers_sha256: contentSha } });
+  // After a carry the marker is unattached, but the retained copy still holds the text the review saw.
+  const seenText = confirmed ?? (r.carried_from_sha256 ? retainedText(a.root, a.issue, deps) : null);
+  if (r.comment_id && seenText !== null) {
+    const seen = contentDigest(seenText);
+    if (seen === covered || seen === r.carried_from_sha256) {
+      const { classifyRefresh } = require("./spec-refresh-carry");
+      const { makePathExists } = require("./spec-review");
+      if (classifyRefresh(seenText, text, makePathExists(a.root)).carry === true) {
+        const from = r.carried_from_sha256 ?? covered;
+        return { state: "current", floor: priorFloor, keptReviewedAttachment: false,
+          receipt: { ...r, covers_sha256: contentSha, ...(from ? { carried_from_sha256: from } : {}) } };
+      }
+    }
+  }
+  if (!r.comment_id) return out("superseded", { receipt: r });
+  return out("superseded", { supersede: { receipt: r, confirmed: true } });
+}
+
+// Remove every `spec-review:` line outside fences. The next approval writes its own.
+function dropSpecReviewLines(source: string): { text: string; removed: string[] } {
+  const lines = source.split("\n");
+  const mask = fenceMask(lines);
+  const removed: string[] = [];
+  const kept = lines.filter((l, i) => {
+    if (mask[i] || !l.startsWith("spec-review:")) return true;
+    removed.push(l.replace(/\r$/, ""));
+    return false;
+  });
+  return { text: kept.join("\n"), removed };
+}
+
 function stage(opts: StageOpts, deps: PrepDeps): PrepResult {
   const { issue, specPath, mode, gitOnly, gateHistory, extractionPath, root } = opts;
   let source: string;
@@ -426,7 +560,7 @@ function stage(opts: StageOpts, deps: PrepDeps): PrepResult {
       const { checkReviewedStage } = require("./reviewed-attachment");
       const next = checkReviewedStage(root, issue, specPath, source, gitOnly, existing, deps.env.FAFF_SESSION_ID || "", deps.env.FAFF_RUN_DIR);
       reviewEvidence = next.details?.review_evidence;
-      if (next.action === "attached") return result(issue, "attached", { ...next.details, spec_sha256: sha256(source), source_preservation: preservation });
+      if (next.action === "attached") return result(issue, "attached", { ...next.details, spec_sha256: sha256(source), source_preservation: preservation, review_state: asState(isRecord(existing) ? existing.review_state : undefined) });
       if (next.action === "reconcile") return result(issue, "needs-judgement", { ...next.details, reason: "reconcile-tracker-post", body_path: path.resolve(specPath), spec_sha256: sha256(source), source_preservation: preservation });
     } catch (e) { return errored(issue, "stale-reviewed-attachment: " + (e instanceof Error ? e.message : String(e))); }
   }
@@ -457,6 +591,15 @@ function stage(opts: StageOpts, deps: PrepDeps): PrepResult {
     if (samePrepOwner(existing, deps.env)) marker.review_evidence = existing.review_evidence;
     else if (!existing.review_evidence.comment_id) return errored(issue, "review publication has no matching prep owner");
   }
+  const ownedExisting = isRecord(existing) && sameOwnerSafe(existing, deps.env) ? existing : null;
+  if (ownedExisting) {
+    if (historyOf(ownedExisting).length) marker.superseded_reviews = historyOf(ownedExisting);
+    if (typeof ownedExisting.review_round_floor === "number") marker.review_round_floor = ownedExisting.review_round_floor;
+    if (typeof ownedExisting.content_sha256 === "string") marker.content_sha256 = ownedExisting.content_sha256;
+  }
+  // A plain stage never leaves the early marker reading "current": its text is not yet judged.
+  marker.review_state = opts.reviewed ? asState(ownedExisting?.review_state)
+    : ownedExisting && (marker.review_evidence || marker.superseded_reviews) ? "superseded" : "none";
   try { deps.writeJsonAtomic(mp, marker); } catch (e) { return errored(issue, `marker-unwritable: ${prop(e, "code") || prop(e, "message")}`); }
 
   if (missingHuman.length) return result(issue, "invalid", { reason: "source-human-acs-not-preserved", violations: missingHuman });
@@ -496,15 +639,20 @@ function stage(opts: StageOpts, deps: PrepDeps): PrepResult {
     producer: cfg.producer, date: deps.today(), mode, harness: id.harness, model: id.model, version,
     confidence, tracker: cfg.tracker, issue, gitOnly,
   });
-  const stamped = applyStamp(source, line);
-  if (stamped === null) return result(issue, "invalid", { reason: "no-h1", confidence });
   // Tier, then the admissibility line, then tier again over the final line count: the line adds one line
   // and `spec_lines` is a tier feature, so the recorded tier is the one `faff tier` prints on the file.
-  const adm = applyAdmissibility(applyTier(stamped, gateHistory).text, deps.admissibility || DEFAULT_ADMISSIBILITY);
-  const tiered = applyTier(adm.text, gateHistory);
-  const text = tiered.text;
-  const common = { confidence, build_tier: tiered.tier };
-  const success = { ...common, source_preservation: preservation, admissibility: adm.admissibility, admissibility_line: adm.line };
+  const render = (src: string) => {
+    const stamped = applyStamp(src, line);
+    if (stamped === null) return null;
+    const withLine = applyAdmissibility(applyTier(stamped, gateHistory).text, deps.admissibility || DEFAULT_ADMISSIBILITY);
+    return { adm: withLine, tiered: applyTier(withLine.text, gateHistory) };
+  };
+  const first = render(source);
+  if (first === null) return result(issue, "invalid", { reason: "no-h1", confidence });
+  let { adm, tiered } = first;
+  let text = tiered.text;
+  let common = { confidence, build_tier: tiered.tier };
+  let success = { ...common, source_preservation: preservation, admissibility: adm.admissibility, admissibility_line: adm.line };
   const writeBack = (): void => deps.writeText(specPath, text);
 
   if (blocks.length > 1) return errored(issue, "multiple-readiness-blocks", common);
@@ -528,6 +676,23 @@ function stage(opts: StageOpts, deps: PrepDeps): PrepResult {
     return result(issue, "invalid", { violations, ...common });
   }
 
+  let decision: ReviewDecision | undefined;
+  let removedLines: string[] = [];
+  if (!opts.reviewed) {
+    try { decision = decideReview({ existing: ownedExisting, text, finalSha: sha256(Buffer.from(text, "utf8")), specPath, root, issue, deps }); }
+    catch (e) { return errored(issue, e instanceof Error ? e.message : String(e), common); }
+    if (decision.state === "superseded" && !decision.keptReviewedAttachment) {
+      const dropped = dropSpecReviewLines(source);
+      const again = dropped.removed.length ? render(dropped.text) : null;
+      if (again) {
+        ({ adm, tiered } = again);
+        text = tiered.text;
+        common = { confidence, build_tier: tiered.tier };
+        success = { ...common, source_preservation: preservation, admissibility: adm.admissibility, admissibility_line: adm.line };
+        removedLines = dropped.removed;
+      }
+    }
+  }
   try { writeBack(); } catch (e) { return errored(issue, `spec-unwritable: ${prop(e, "code") || prop(e, "message")}`, common); }
   const digest = sha256(Buffer.from(text, "utf8"));
   const bodyPath = path.resolve(specPath);
@@ -535,7 +700,33 @@ function stage(opts: StageOpts, deps: PrepDeps): PrepResult {
   if (opts.stageOnApproval && !extractionPath) {
     marker.approval_stage = { fresh: Boolean(opts.fresh), gate_history: gateHistory, include_body: Boolean(opts.includeBody), prep_mode: mode };
   }
-  if (reviewEvidence) marker.review_evidence = reviewEvidence;
+  const contentSha = contentDigest(text);
+  marker.content_sha256 = contentSha;
+  const extras: PrepExtras = {};
+  if (reviewEvidence) {
+    marker.review_evidence = { ...reviewEvidence, covers_sha256: contentSha };
+    marker.review_state = "current";
+  } else if (decision) {
+    const warnings: string[] = [];
+    if (removedLines.length) warnings.push(`removed unbacked spec-review lines: ${removedLines.length}`);
+    delete marker.review_evidence;
+    marker.review_state = decision.state;
+    marker.review_round_floor = decision.floor;
+    if (decision.receipt) marker.review_evidence = decision.receipt;
+    if (decision.keptReviewedAttachment && isRecord(existing) && isReviewedAttachment(existing.reviewed_attachment)) {
+      marker.reviewed_attachment = existing.reviewed_attachment;
+    }
+    if (decision.supersede) {
+      const { receipt, confirmed } = decision.supersede;
+      marker.superseded_reviews = [...historyOf(marker), { receipt, confirmed, superseded_at: deps.now(), staged_sha256: digest }];
+      extras.superseded_review = { comment_id: receipt.comment_id ?? null, confirmed, covers_sha256: receipt.covers_sha256 ?? null };
+      if (!confirmed) warnings.push(NEVER_CONFIRMED);
+    }
+    if (removedLines.length) extras.removed_spec_review_lines = removedLines;
+    if (warnings.length) extras.warnings = warnings;
+  }
+  marker.review_round_floor ??= 0;
+  extras.review_state = marker.review_state;
   if (preparedSha) {
     marker.reviewed_attachment = { prepared_sha256: preparedSha, staged_sha256: digest, ...common, admissibility_line: adm.line };
     // The reviewed body can be a new post or an edit in place. Remember the
@@ -553,8 +744,8 @@ function stage(opts: StageOpts, deps: PrepDeps): PrepResult {
     if (marker.request_window) closeWindow(marker.request_window, "attached", marker.attached_at);
   }
   try { deps.writeJsonAtomic(mp, marker); } catch (e) { return errored(issue, `marker-unwritable: ${prop(e, "code") || prop(e, "message")}`, common); }
-  if (gitOnly) return result(issue, "attached", { spec_sha256: digest, ...success });
-  return result(issue, "ready-to-post", { body_path: bodyPath, spec_sha256: digest, ...(opts.includeBody ? { post_body: text } : {}), ...success });
+  if (gitOnly) return result(issue, "attached", { spec_sha256: digest, ...success, ...extras });
+  return result(issue, "ready-to-post", { body_path: bodyPath, spec_sha256: digest, ...(opts.includeBody ? { post_body: text } : {}), ...success, ...extras });
 }
 
 function readStagedMarker(root: string, issue: string, deps: PrepDeps): StoredMarker | null {
@@ -577,9 +768,18 @@ function confirm(opts: { issue: string; commentId: string; root: string; reviewe
   if (!body || typeof m.spec_sha256 !== "string" || sha256(body) !== m.spec_sha256) return errored(issue, "spec-changed-since-stage");
   if (Object.hasOwn(m, "review_evidence")) {
     if (!isRecord(m.review_evidence)) return errored(issue, "review-comment-receipt-invalid");
-    if (m.review_evidence.kind === "comment" && opts.reviewCommentId !== undefined) return errored(issue, "standalone-review-requires-confirm-comment");
-    if (m.review_evidence.kind !== "comment" && (!opts.reviewedPath || !opts.reviewCommentId?.trim() || opts.reviewCommentId === commentId)) return errored(issue, "review-comment-unconfirmed: pass the distinct evidence post ID with --review-comment-id");
-    if (m.review_evidence.kind !== "comment" && m.review_evidence.comment_id && m.review_evidence.comment_id !== opts.reviewCommentId) return errored(issue, "review-comment-receipt-changed");
+    const receipt = m.review_evidence;
+    const paired = receipt.kind !== "comment";
+    if (!paired && opts.reviewCommentId !== undefined) return errored(issue, "standalone-review-requires-confirm-comment");
+    if (paired && !receipt.comment_id) {
+      if (!opts.reviewedPath || !opts.reviewCommentId?.trim() || opts.reviewCommentId === commentId) return errored(issue, "review-comment-unconfirmed: pass the distinct evidence post ID with --review-comment-id");
+    } else {
+      if (paired && opts.reviewCommentId !== undefined && receipt.comment_id !== opts.reviewCommentId) return errored(issue, "review-comment-receipt-changed");
+      if (m.review_state !== "superseded") {
+        if (!Object.hasOwn(receipt, "covers_sha256")) return errored(issue, "review-evidence-unbound: restage the spec so prep can record whether the earlier review covers it");
+        if (receipt.covers_sha256 === null || receipt.covers_sha256 !== contentDigest(body.toString("utf8"))) return errored(issue, "review-evidence-stale: the review receipt does not cover the staged text; restage");
+      }
+    }
   } else if (opts.reviewCommentId) return errored(issue, "no-pending-review-comment");
   if (opts.reviewedPath || m.reviewed_attachment) {
     if (!commentId.trim() || commentId !== commentId.trim() || opts.reviewCommentId !== opts.reviewCommentId?.trim()) {
@@ -596,7 +796,7 @@ function confirm(opts: { issue: string; commentId: string; root: string; reviewe
           return errored(issue, "posted-comment-mismatch: expected the returned comment ID and exact staged body");
         }
       }
-      if (state.action === "attached" && m.comment_id === commentId) return result(issue, "attached", { spec_sha256: m.spec_sha256, source_preservation: preservation });
+      if (state.action === "attached" && m.comment_id === commentId) return result(issue, "attached", { spec_sha256: m.spec_sha256, source_preservation: preservation, review_state: asState(m.review_state) });
       if (state.action !== "reconcile") return errored(issue, "stale-reviewed-attachment: expected pending tracker post");
       if (draft && draft === opts.reviewCommentId) return errored(issue, "draft-comment-id: use the evidence post ID for --review-comment-id");
       if (draft && draft === commentId && !opts.postedComment) {
@@ -610,10 +810,11 @@ function confirm(opts: { issue: string; commentId: string; root: string; reviewe
     try { deps.writeTextAtomic(confirmedSourcePath(root, issue), body.toString("utf8"), 0o600); }
     catch (e) { return errored(issue, `confirmed-source-unwritable: ${prop(e, "code") || prop(e, "message")}`); }
   }
-  const next = { ...m, ...(isRecord(m.review_evidence) && opts.reviewCommentId ? { review_evidence: { ...m.review_evidence, comment_id: opts.reviewCommentId, confirmed_at: deps.now() } } : {}), attached: true, ...(m.mode === "tracker" ? { confirmed_source: true } : {}), comment_id: commentId, attached_at: deps.now() };
+  const reviewState = asState(m.review_state);
+  const next = { ...m, review_state: reviewState, ...(isRecord(m.review_evidence) && opts.reviewCommentId ? { review_evidence: { ...m.review_evidence, comment_id: opts.reviewCommentId, confirmed_at: deps.now() } } : {}), attached: true, ...(m.mode === "tracker" ? { confirmed_source: true } : {}), comment_id: commentId, attached_at: deps.now() };
   closeWindow(m.request_window, "attached", next.attached_at);
   try { deps.writeJsonAtomic(markerPath(root, issue), next); } catch (e) { return errored(issue, `marker-unwritable: ${prop(e, "code") || prop(e, "message")}`); }
-  return result(issue, "attached", { spec_sha256: m.spec_sha256, source_preservation: preservation });
+  return result(issue, "attached", { spec_sha256: m.spec_sha256, source_preservation: preservation, review_state: reviewState });
 }
 
 function park(opts: { issue: string; root: string }, deps: PrepDeps): PrepResult {
@@ -737,7 +938,19 @@ function reviewCommentMarker(root: string, issue: string, deps: PrepDeps): Store
   return m;
 }
 
-export function prepareReviewComment(root: string, issue: string, file: string, text: string, expected?: unknown, standalone = false, publish?: () => void) {
+// A standalone receipt covers the marker's text only when a round newer than the marker's floor exists and
+// the marker's text is the text stage hashed. Anything else covers no known text.
+function standaloneCoverage(root: string, issue: string, m: StoredMarker, file: string, deps: PrepDeps): string | null {
+  const floor = typeof m.review_round_floor === "number" ? m.review_round_floor : 0;
+  try {
+    if (newestRound(path.dirname(file), ["decision"]) <= floor) return null;
+    let bytes: Buffer;
+    try { bytes = deps.readBytes(String(m.body_path)); } catch { bytes = deps.readBytes(confirmedSourcePath(root, issue)); }
+    return sha256(bytes) === m.spec_sha256 ? contentDigest(bytes.toString("utf8")) : null;
+  } catch { return null; }
+}
+
+export function prepareReviewComment(root: string, issue: string, file: string, text: string, expected?: unknown, standalone = false, publish?: () => void, covers?: string) {
   const deps = defaultDeps(root);
   const work = () => {
     const m = reviewCommentMarker(root, issue, deps);
@@ -750,8 +963,9 @@ export function prepareReviewComment(root: string, issue: string, file: string, 
     if (deps.readText(file) !== text) throw new Error("prepared review comment changed");
     if (m.mode === "git-only") return { token: "embed", body_path: file, sha256: sha256(text) };
     if (m.mode !== "tracker") throw new Error("review publication requires a tracker or git-only prep");
-    const receipt: NonNullable<StageMarker["review_evidence"]> = { path: file, sha256: sha256(text) };
+    const receipt: ReviewReceipt = { path: file, sha256: sha256(text) };
     if (standalone) receipt.kind = "comment";
+    receipt.covers_sha256 = (standalone ? standaloneCoverage(root, issue, m, file, deps) : covers) ?? null;
     if (isRecord(prior) && prior.path === receipt.path && prior.sha256 === receipt.sha256 && prior.kind === receipt.kind) {
       if (prior.comment_id !== undefined) {
         if (typeof prior.comment_id !== "string" || !prior.comment_id.trim() || typeof prior.confirmed_at !== "string" || !Number.isFinite(Date.parse(prior.confirmed_at))) throw new Error("review comment receipt is malformed");
@@ -760,7 +974,8 @@ export function prepareReviewComment(root: string, issue: string, file: string, 
       if (prior.confirmed_at !== undefined) throw new Error("review comment receipt is malformed");
       return { token: "ready-to-post", body_path: file, sha256: receipt.sha256 };
     }
-    deps.writeJsonAtomic(markerPath(root, issue), { ...m, review_evidence: receipt });
+    const bound = standalone && receipt.covers_sha256 !== null && (m.content_sha256 === undefined || m.content_sha256 === receipt.covers_sha256);
+    deps.writeJsonAtomic(markerPath(root, issue), { ...m, review_evidence: receipt, ...(bound ? { review_state: "current", content_sha256: receipt.covers_sha256 } : {}) });
     return { token: "ready-to-post", body_path: file, sha256: receipt.sha256 };
   };
   return deps.withMarkerLock ? deps.withMarkerLock(issue, work) : work();
@@ -877,6 +1092,6 @@ function cmdPrep(args: string[], depsOverride?: PrepDeps): number {
 }
 
 module.exports = {
-  ISSUE_RE, TOKENS, fenceMask, validApprovalStage, stampConfidence, trackerName, stampLine, applyStamp, applyTier, applyAdmissibility, readinessBlocks, readinessFences,
+  ISSUE_RE, TOKENS, fenceMask, contentDigest, validApprovalStage, stampConfidence, trackerName, stampLine, applyStamp, applyTier, applyAdmissibility, readinessBlocks, readinessFences,
   markerPath, confirmedSourcePath, prepareReviewComment, confirmReviewComment, stage, stageOnApproval, confirm, park, defaultDeps, cmdPrep,
 };

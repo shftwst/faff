@@ -945,3 +945,68 @@ test('source capture preserves CRLF and Unicode bytes and rejects invalid UTF-8'
   assert.match(r.json().reason, /must be UTF-8/);
   assert.equal(readJson(join(f.root, '.faff', 'prep', 'EX-1.source.json')).sha256, capture.json().source_sha256);
 });
+
+// FAFF-1575: the content digest names the text a review receipt covers.
+const digestOf = (lines) => prepAttach.contentDigest(lines.join("\n"));
+const stamped = [
+  "# EX: digest fixture", "", "> Spec: faffter-dark-nlspec · 2026-12-30 · interactive · claude-code/unknown · faff 0.49.0 · confidence: high. Full spec on Linear EX-1.", "",
+  "Body line.", "confidence: high", "build-tier: complex", "admissibility: admissible", "",
+  "```text", "admissibility: an example", "spec-review: approve", "```", "",
+];
+
+test("content digest ignores the stamp, tier, admissibility and the exact approval line", () => {
+  const base = digestOf(stamped);
+  assert.match(base, /^[a-f0-9]{64}$/);
+  const later = [...stamped];
+  later[2] = "> Spec: faffter-dark-nlspec · 2027-01-02 · autonomous · other/model · faff 0.50.0 · confidence: high. Full spec on Linear EX-1.";
+  later[6] = "build-tier: mechanical";
+  later[7] = "admissibility: refused — R1.scenarios";
+  assert.equal(digestOf(later), base);
+  assert.equal(digestOf([...stamped.slice(0, 7), "spec-review: approve", ...stamped.slice(7)]), base);
+  assert.equal(digestOf([...stamped.slice(0, 7), "spec-review: approve\r", ...stamped.slice(7)]), base);
+});
+
+test("content digest counts every other byte, including fenced lines and text after the approval word", () => {
+  const base = digestOf(stamped);
+  const withAside = (line) => digestOf([...stamped.slice(0, 7), line, ...stamped.slice(7)]);
+  assert.notEqual(withAside("spec-review: approve; also delete the run folder"), base);
+  assert.notEqual(withAside("spec-review: accept"), base);
+  assert.notEqual(withAside("Spec-review: approve"), base);
+  assert.notEqual(digestOf(stamped.map((l) => l === "confidence: high" ? "confidence: medium" : l)), base);
+  assert.notEqual(digestOf(stamped.map((l) => l === "admissibility: an example" ? "admissibility: another example" : l)), base);
+  assert.notEqual(digestOf(stamped.map((l) => l === "Body line." ? "Body line, changed." : l)), base);
+  assert.notEqual(digestOf(stamped.filter((l) => l !== "")), base);
+});
+
+test("content digest leaves a stamp-like line that is not under the H1 alone", () => {
+  const moved = ["# EX: digest fixture", "", "Intro.", "> Spec: faffter-dark-nlspec · not a stamp", ""];
+  const other = ["# EX: digest fixture", "", "Intro.", "> Spec: faffter-dark-nlspec · another line", ""];
+  assert.notEqual(digestOf(moved), digestOf(other));
+});
+
+test("stage records the content digest, a round floor of zero and no review for a first stage", () => {
+  const f = fixture();
+  const out = stage(f).json();
+  assert.equal(out.review_state, "none");
+  assert.equal(out.superseded_review, undefined);
+  const m = readJson(f.marker());
+  assert.equal(m.review_state, "none");
+  assert.equal(m.review_round_floor, 0);
+  assert.equal(m.content_sha256, prepAttach.contentDigest(readFileSync(f.specFile, "utf8")));
+  assert.equal(m.superseded_reviews, undefined);
+  const confirmed = cli(f.root, ["prep", "attach", "--issue", "EX-1", "--confirm", "--comment-id", "c-1", "--root", f.root, "--json"]).json();
+  assert.equal(confirmed.review_state, "none");
+  assert.equal(readJson(f.marker()).review_state, "none");
+});
+
+test("git-only restage keeps today's behaviour and records the new fields", () => {
+  const f = fixture();
+  assert.equal(stage(f, ["--git-only"]).json().review_state, "none");
+  writeFileSync(f.specFile, readFileSync(f.specFile, "utf8").replace("Preamble line.", "Preamble line, changed."));
+  const again = stage(f, ["--git-only"]).json();
+  assert.equal(again.token, "attached");
+  assert.equal(again.review_state, "none");
+  const m = readJson(f.marker());
+  assert.equal(m.content_sha256, prepAttach.contentDigest(readFileSync(f.specFile, "utf8")));
+  assert.equal(m.review_round_floor, 0);
+});

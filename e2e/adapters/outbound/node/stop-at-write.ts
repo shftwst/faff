@@ -56,15 +56,24 @@ if (spec !== undefined && marker !== undefined && marker !== "") {
     return seen === spec.occurrence;
   };
 
+  // Node makes some of these calls out of others (an append is a write with a flag), so only the call the program itself made is counted.
+  let inside = false;
+
   /** Wraps a file call so that it is stopped around the write to the path at `pathArgument`. */
   const guarded = <Args extends unknown[], Returned>(call: (...args: Args) => Returned, pathArgument: number): ((...args: Args) => Returned) =>
     (...args: Args): Returned => {
+      if (inside) return call(...args);
       const target = named(args[pathArgument]);
       const hit = isTheWrite(target);
       if (hit && spec.when === "before") stop(target);
-      const returned = call(...args);
-      if (hit) stop(target);
-      return returned;
+      inside = true;
+      try {
+        const returned = call(...args);
+        if (hit) stop(target);
+        return returned;
+      } finally {
+        inside = false;
+      }
     };
 
   fs.writeFileSync = guarded(fs.writeFileSync.bind(fs), 0) as typeof fs.writeFileSync;
@@ -80,6 +89,7 @@ if (spec !== undefined && marker !== undefined && marker !== "") {
   const writes = (flags: unknown): boolean => (typeof flags === "string" ? /[wa+]/.test(flags) : typeof flags === "number" && (flags & (fs.constants.O_WRONLY | fs.constants.O_RDWR)) !== 0);
 
   fs.openSync = ((...args: Parameters<typeof fs.openSync>): number => {
+    if (inside) return open(...args);
     const target = named(args[0]);
     const counted = writes(args[1]) && isTheWrite(target);
     if (counted && spec.when === "before") stop(target);

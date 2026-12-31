@@ -2,7 +2,7 @@
 
 import { Maybe } from "../../kernel/maybe.ts";
 import type { Document, DocumentValue } from "../json/document.ts";
-import type { Action, Capture, CountTest, Expectation, FieldTest, FileTest, Injection, Journey, KnownFault, Program, RunStep, Step, TextTest, ValueTest, WorldStep } from "./journey.ts";
+import type { Action, Capture, CountTest, Expectation, FieldTest, FileTest, Injection, Journey, KnownFault, LookStep, Program, RunStep, Step, TextTest, ValueTest, WorldStep } from "./journey.ts";
 
 // --- tests -------------------------------------------------------------------------------------------
 
@@ -68,6 +68,8 @@ export const capturing = (step: RunStep, ...capture: readonly Capture[]): RunSte
 
 export const output = (name: string): Capture => ({ kind: "output", name });
 export const printed = (name: string, path: string): Capture => ({ kind: "output-json", name, path: path.split(".") });
+
+export const look = (name: string, expect: readonly Expectation[]): LookStep => ({ kind: "look", name, expect });
 
 const world = (name: string, action: Action): WorldStep => ({ kind: "world", name, action });
 

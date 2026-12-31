@@ -86,6 +86,9 @@ export const fillRunStep = (step: RunStep, places: Places): Filled<RunStep> =>
     expect: step.expect.map((given) => expectation(given, fill)),
   }));
 
+export const fillExpectations = (expectations: readonly Expectation[], places: Places): Filled<readonly Expectation[]> =>
+  filling(places, (fill) => expectations.map((given) => expectation(given, fill)));
+
 export const fillAction = (action: Action, places: Places): Filled<Action> =>
   filling(places, (fill): Action => {
     if (action.kind === "write-file") return { ...action, path: fill(action.path), text: fill(action.text) };

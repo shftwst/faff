@@ -16,8 +16,11 @@ import { COMPACT, jsonText } from "../json/json-text.ts";
 import { parseJson } from "../json/parse.ts";
 import type { Check, CountTest, Expectation, FieldTest, FileTest, TextTest, ValueTest } from "./journey.ts";
 
-/** How a step's program ended. `stopped-at-fault` is the stop a stop-at-write injection makes. */
-export type Ending = { readonly kind: "exited"; readonly code: number } | { readonly kind: "stopped-at-fault" };
+/** How a step's program ended. `stopped-at-fault` is the stop a stop-at-write injection makes, and `no-program` a step that only looks at files. */
+export type Ending = { readonly kind: "exited"; readonly code: number } | { readonly kind: "stopped-at-fault" } | { readonly kind: "no-program" };
+
+/** What a step that runs nothing has to show: no exit code and no output. */
+export const NOTHING_RAN: StepObservation = { ending: { kind: "no-program" }, stdout: "", stderr: "" };
 
 export interface StepObservation {
   readonly ending: Ending;
@@ -73,9 +76,18 @@ const describeTextTest = (test: TextTest): string => {
   }
 };
 
+const AROUND = 120;
+
+/** What was seen of a text that failed its test. For a text that holds what it should lack, the place it holds it. */
+const seenOf = (test: TextTest, text: string): string => {
+  if (test.kind !== "lacks") return `was ${quoted(text)}`;
+  const at = text.indexOf(test.text);
+  return `holds it here: ${JSON.stringify(text.slice(Math.max(0, at - AROUND), at + test.text.length + AROUND))}`;
+};
+
 const judgeText = (test: TextTest, text: string, what: string): Judgement =>
   passesText(test, text).match({
-    ok: (passes) => (passes ? MET : unmet(`${what} was expected ${describeTextTest(test)} and was ${quoted(text)}`)),
+    ok: (passes) => (passes ? MET : unmet(`${what} was expected ${describeTextTest(test)} and ${seenOf(test, text)}`)),
     err: unmet,
   });
 
@@ -209,10 +221,20 @@ const judgeFile = (test: FileTest, path: string, entry: Entry): Judgement => {
 
 // --- one expectation ---------------------------------------------------------------------------------
 
-const describeEnding = (observation: StepObservation): string =>
-  observation.ending.kind === "exited"
-    ? `it exited with ${observation.ending.code}; standard error was ${quoted(observation.stderr)}`
-    : "it was stopped at the injected fault before it could exit";
+const describeEnding = (observation: StepObservation): string => {
+  switch (observation.ending.kind) {
+    case "exited":
+      return `it exited with ${observation.ending.code}; standard error was ${quoted(observation.stderr)}`;
+    case "stopped-at-fault":
+      return "it was stopped at the injected fault before it could exit";
+    case "no-program":
+      return "the step ran no program";
+    default:
+      return unreachable(observation.ending, "describeEnding");
+  }
+};
+
+const NO_OUTPUT = "the step ran no program, so there is no output to read";
 
 const judgeCheck = (check: Check, observation: StepObservation, entries: ReadonlyMap<string, Entry>): Judgement => {
   switch (check.kind) {
@@ -221,8 +243,10 @@ const judgeCheck = (check: Check, observation: StepObservation, entries: Readonl
         ? MET
         : unmet(`the exit code was expected to be ${check.oneOf.join(" or ")}; ${describeEnding(observation)}`);
     case "output":
+      if (observation.ending.kind === "no-program") return unmet(NO_OUTPUT);
       return judgeText(check.test, check.stream === "stdout" ? observation.stdout : observation.stderr, check.stream === "stdout" ? "standard output" : "standard error");
     case "output-json":
+      if (observation.ending.kind === "no-program") return unmet(NO_OUTPUT);
       return documentIn("standard output", observation.stdout).match({ ok: (document) => judgeField(check.field, document, "standard output"), err: unmet });
     case "file":
       return judgeFile(check.test, check.path, Maybe.fromNullable(entries.get(check.path)).unwrapOr({ kind: "absent" }));

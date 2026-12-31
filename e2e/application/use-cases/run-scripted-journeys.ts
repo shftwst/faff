@@ -12,9 +12,9 @@ import { unreachable } from "../../kernel/defect.ts";
 import { describeProcessError } from "../../domain/failure/process.ts";
 import { withValueAt } from "../../domain/journey/document-edit.ts";
 import { journeyEnvironment } from "../../domain/journey/environment.ts";
-import type { Action, Capture, Journey, Program, RunStep, Step, WorldStep } from "../../domain/journey/journey.ts";
-import { type Entry, type StepObservation, capturedFrom, filesNamedBy, judge } from "../../domain/journey/judgement.ts";
-import { type Places, fillAction, fillRunStep, placesOf, withPlace } from "../../domain/journey/places.ts";
+import type { Action, Capture, Expectation, Journey, LookStep, Program, RunStep, Step, WorldStep } from "../../domain/journey/journey.ts";
+import { type Entry, NOTHING_RAN, type StepObservation, capturedFrom, filesNamedBy, judge } from "../../domain/journey/judgement.ts";
+import { type Places, fillAction, fillExpectations, fillRunStep, placesOf, withPlace } from "../../domain/journey/places.ts";
 import { type Ended, type Failure, statusOf, suiteVerdict } from "../../domain/journey/verdict.ts";
 import { documentValueOf } from "../../domain/json/document-value.ts";
 import { COMPACT, jsonFile, jsonText } from "../../domain/json/json-text.ts";
@@ -30,6 +30,7 @@ import type { Exit, ProcessError, ProcessRunner } from "../ports/outbound/proces
 import type { Progress } from "../ports/outbound/progress.ts";
 import type { RunFile } from "../ports/outbound/run-store.ts";
 import type { ArmedFault, StepFaults } from "../ports/outbound/step-faults.ts";
+import { ON_HOST, UNTRUSTED_CODE_VARIABLE } from "../ports/outbound/untrusted-code.ts";
 
 export interface RunScriptedJourneysDependencies {
   readonly catalogue: readonly Journey[];
@@ -51,6 +52,16 @@ export const STEP_TIMEOUT_MS = 60_000;
 const NO_REVIEW: ReviewBackends = { host: "http://127.0.0.1:9/v1", model: "journey-review", judgeModel: "journey-judge" };
 
 const faffProgram = (plugin: string): string => `${plugin}/skills/faff/bin/faff`;
+
+/**
+ * The fake forge tests a commit by running the commit's own tests. In a journey every commit is made
+ * by the journey's own steps, from text in this repository, and no agent writes any of it, so the
+ * forge is told to run those tests on this machine, as the installed-run driver tells it when an
+ * operator has given the word.
+ */
+const FORGE_TESTS_HERE: readonly (readonly [string, string])[] = [[UNTRUSTED_CODE_VARIABLE, ON_HOST]];
+
+const environmentOf = (folder: string, hostPath: string, pathFront: readonly string[]): ReadonlyMap<string, string> => new Map([...journeyEnvironment(folder, hostPath, pathFront), ...FORGE_TESTS_HERE]);
 
 /** What a journey carries from one step to the next. */
 interface Progressed {
@@ -197,7 +208,7 @@ export class RunScriptedJourneys implements RunJourneys {
 
   /** Runs a program that arranges the world and must succeed. Gives what it printed. */
   async #mustRun(program: Program, args: readonly string[], cwd: string, folder: string, request: RunJourneysRequest): Promise<Result<string, WorldFault>> {
-    const ran = await this.#start(program, args, cwd, journeyEnvironment(folder, request.hostPath, []), Maybe.nothing(), request);
+    const ran = await this.#start(program, args, cwd, environmentOf(folder, request.hostPath, []), Maybe.nothing(), request);
     return ran
       .mapErr((cause): WorldFault => ({ kind: "program-not-run", cause }))
       .andThen((exit): Result<string, WorldFault> => (exit.code === 0 ? Result.ok(exit.stdout) : Result.err({ kind: "program-failed", code: exit.code, stderr: exit.stderr })));
@@ -211,6 +222,8 @@ export class RunScriptedJourneys implements RunJourneys {
         return this.#changeWorld(step, folder, progressed, request);
       case "run":
         return this.#run(step, index, folder, progressed, request);
+      case "look":
+        return this.#look(step, progressed);
       default:
         return unreachable(step, "take");
     }
@@ -277,7 +290,7 @@ export class RunScriptedJourneys implements RunJourneys {
     const armed = await this.#arm(run, index, folder);
     if (armed.isErr()) return Result.err(armed.error);
     const environment = new Map([
-      ...journeyEnvironment(folder, request.hostPath, Maybe.values([armed.value.andThen((fault) => fault.pathFront)])),
+      ...environmentOf(folder, request.hostPath, Maybe.values([armed.value.andThen((fault) => fault.pathFront)])),
       ...Object.entries(run.env),
       ...armed.value.map((fault) => [...fault.environment]).unwrapOr([]),
     ]);
@@ -298,14 +311,25 @@ export class RunScriptedJourneys implements RunJourneys {
     });
     if (observed.isErr()) return Result.err(observed.error);
     if (!reached.value) return Result.err(notRun({ kind: "fault-not-reached", step: run.name }));
-    const entries = await this.#entries(run);
-    if (entries.isErr()) return Result.err(notRun({ kind: "evidence-unreadable", step: run.name, cause: entries.error }));
-    const failures = run.expect.flatMap((expectation): readonly Failure[] => {
-      const judged = judge(expectation, observed.value, entries.value);
-      return judged.kind === "met" ? [] : [{ step: run.name, claim: expectation.claim, seen: judged.seen }];
+    const judged = await this.#judged(run.name, run.expect, observed.value);
+    return judged.andThen(() => this.#captured(run, observed.value, progressed.places)).map((places) => ({ places }));
+  }
+
+  async #look(step: LookStep, progressed: Progressed): Promise<StepResult> {
+    const filled = fillExpectations(step.expect, progressed.places);
+    if (filled.unknown.length > 0) return Result.err(notRun({ kind: "unknown-placeholder", step: step.name, names: filled.unknown }));
+    return (await this.#judged(step.name, filled.value, NOTHING_RAN)).map(() => progressed);
+  }
+
+  /** Reads the files the expectations name and judges each expectation. An unmet one breaks the journey at this step. */
+  async #judged(step: string, expectations: readonly Expectation[], observation: StepObservation): Promise<Result<string, JourneyOutcome>> {
+    const entries = await this.#entries(expectations);
+    if (entries.isErr()) return Result.err(notRun({ kind: "evidence-unreadable", step, cause: entries.error }));
+    const failures = expectations.flatMap((expectation): readonly Failure[] => {
+      const judged = judge(expectation, observation, entries.value);
+      return judged.kind === "met" ? [] : [{ step, claim: expectation.claim, seen: judged.seen }];
     });
-    if (failures.length > 0) return Result.err({ kind: "broken", step: run.name, failures });
-    return this.#captured(run, observed.value, progressed.places).map((places) => ({ places }));
+    return failures.length > 0 ? Result.err({ kind: "broken", step, failures }) : Result.ok(step);
   }
 
   async #arm(step: RunStep, index: number, folder: string): Promise<Result<Maybe<ArmedFault>, JourneyOutcome>> {
@@ -314,8 +338,8 @@ export class RunScriptedJourneys implements RunJourneys {
     return armed.map((fault) => Maybe.some(fault)).mapErr((cause) => notRun({ kind: "fault-not-armed", step: step.name, cause }));
   }
 
-  async #entries(step: RunStep): Promise<Result<ReadonlyMap<string, Entry>, SiteError>> {
-    const read = await Promise.all(filesNamedBy(step.expect).map(async (path) => (await this.#site.entry(path)).map((entry) => [path, entry] as const)));
+  async #entries(expectations: readonly Expectation[]): Promise<Result<ReadonlyMap<string, Entry>, SiteError>> {
+    const read = await Promise.all(filesNamedBy(expectations).map(async (path) => (await this.#site.entry(path)).map((entry) => [path, entry] as const)));
     return Result.all(read).map((pairs) => new Map(pairs));
   }
 

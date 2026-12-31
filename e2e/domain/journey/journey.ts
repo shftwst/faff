@@ -113,7 +113,14 @@ export interface WorldStep {
   readonly action: Action;
 }
 
-export type Step = RunStep | WorldStep;
+/** Looks at files without running anything. Only `file` checks can be met: no program ran, so there is no exit code and no output. */
+export interface LookStep {
+  readonly kind: "look";
+  readonly name: string;
+  readonly expect: readonly Expectation[];
+}
+
+export type Step = RunStep | WorldStep | LookStep;
 
 /**
  * `empty-repository`: a git repository with one empty commit and no remote. `timer-kit`: the fixture

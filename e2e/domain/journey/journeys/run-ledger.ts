@@ -107,7 +107,7 @@ const brokenLedger: Journey = journey({
 
 const brokenLedgerMessage: Journey = waitingOn(
   {
-    ticket: "an unfiled fault (found while writing this journey)",
+    ticket: "FAFF-1606",
     fault: "`faff run-ledger record-outcome` stops on an uncaught exception with a stack trace when the ledger is not JSON, where its own message for a ledger that is missing, locked or malformed is one line and exit code 3",
     step: "an outcome is recorded against the cut ledger",
   },

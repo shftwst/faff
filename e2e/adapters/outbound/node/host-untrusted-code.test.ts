@@ -67,11 +67,15 @@ test("a run that floods its output is stopped with a typed error", async () => {
 });
 
 test("a checkout that is not there is an error of the sandbox: nothing is run and no folder is left", async () => {
-  const homes = (): number => readdirSync(tmpdir()).filter((name) => name.startsWith("faff-e2e-untrusted-home-")).length;
-  const before = homes();
+  // A temp folder of this call's own: other test files make homes in the shared one at the same time.
+  const own = mkdtempSync(path.join(tmpdir(), "faff-e2e-own-tmp-"));
+  const shared = process.env["TMPDIR"];
+  process.env["TMPDIR"] = own;
   const ended = await host.runNode(run("console.log('ran')", { checkout: path.join(checkout, "missing") }));
+  if (shared === undefined) delete process.env["TMPDIR"];
+  else process.env["TMPDIR"] = shared;
   assert.equal(ended.match({ ok: () => "ran", err: (error) => error.kind }), "sandbox-failed");
-  assert.equal(homes(), before);
+  assert.deepEqual(readdirSync(own), []);
 });
 
 test("this Node has a permission model, and the flag that switches it on is the one it lists", () => {

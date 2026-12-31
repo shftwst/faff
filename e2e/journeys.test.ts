@@ -58,7 +58,7 @@ test("--list names every journey, and a name that is not one exits 2", (t) => {
   const listed = journeys(work, "--list");
   assert.equal(listed.status, 0);
   assert.match(listed.stdout, new RegExp(`^${HELD}: `, "m"));
-  assert.match(listed.stdout, new RegExp(`^${KNOWN_BROKEN} \\(waits on an unfiled fault `, "m"));
+  assert.match(listed.stdout, new RegExp(`^${KNOWN_BROKEN} \\(waits on FAFF-\\d+`, "m"));
 
   const unknown = journeys(work, "--only", "no-such-journey");
   assert.equal(unknown.status, 2);

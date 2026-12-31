@@ -258,7 +258,7 @@ The mark is kept honest in both directions:
 - A break at any other step is `broken`: the mark covers one fault and no other.
 - On the day faff is fixed the journey holds, and the set fails with "this journey is marked as waiting on FAFF-1493 and now holds: remove the mark". Change `waitingOn(...)` to `journey(...)` in the same pull request as the fix.
 
-A fault that has no ticket yet is marked `an unfiled fault (catalogue fork <id>)` or `an unfiled fault (found while writing this journey)`. Replace that with the ticket once one is filed.
+Every marked journey names a ticket. A fault found while writing a journey may be marked `an unfiled fault (found while writing this journey)` until its ticket is filed, and no longer than that.
 
 #### Faults a step can carry
 

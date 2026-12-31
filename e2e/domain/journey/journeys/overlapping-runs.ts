@@ -31,7 +31,8 @@ import {
 } from "../build.ts";
 import type { Journey, KnownFault, RunStep, Step } from "../journey.ts";
 
-const unfiled = (fork: string, fault: string, step: string): KnownFault => ({ ticket: `an unfiled fault (catalogue fork ${fork})`, fault, step });
+/** The ticket a journey waits on. The catalogue forks it covers are in the journey's own `forks`. */
+const filed = (ticket: string, fault: string, step: string): KnownFault => ({ ticket, fault, step });
 
 const SCHEDULED = "run-20261220-010000-l3-cron";
 const NEXT_SCHEDULED = "run-20261225-030000-l3-cron";
@@ -90,7 +91,7 @@ const liveRunIsProtected: Journey = journey({
 });
 
 const deadRunBlocksNextScheduled: Journey = waitingOn(
-  unfiled("run-over-run-and-overlap.guard-liveness-test", "the mint guard reads only the owner's status and level, never the heartbeat, so a run that died days ago blocks every later scheduled run", "the next scheduled run is minted"),
+  filed("FAFF-1603", "the mint guard reads only the owner's status and level, never the heartbeat, so a run that died days ago blocks every later scheduled run", "the next scheduled run is minted"),
   {
     name: "scheduled-mint-after-a-dead-run",
     proves: "A scheduled run that died with its owner still marked running does not stop the next scheduled run from being minted.",
@@ -108,7 +109,7 @@ const deadRunBlocksNextScheduled: Journey = waitingOn(
 );
 
 const deadRunBlocksInteractive: Journey = waitingOn(
-  unfiled("run-over-run-and-overlap.interactive-graft-beside-live-run", "an operator's interactive mint is refused beside a scheduled run that died days ago, although nothing is live", "an operator mints an interactive run"),
+  filed("FAFF-880", "an operator's interactive mint is refused beside a scheduled run that died days ago, although nothing is live", "an operator mints an interactive run"),
   {
     name: "interactive-mint-after-a-dead-run",
     proves: "An operator can start an interactive run in a checkout where a scheduled run died with its owner still marked running.",
@@ -123,9 +124,8 @@ const deadRunBlocksInteractive: Journey = waitingOn(
 );
 
 const refusalTouchesDeadRun: Journey = waitingOn(
-  unfiled(
-    "run-over-run-and-overlap.refusal-refreshes-dead-run",
-    "a refused mint appends to the dead run and takes its event lock, which moves the dead run's folder time to now, so it stays the newest folder and is refused again at every later attempt",
+  filed(
+    "FAFF-1583", "a refused mint appends to the dead run and takes its event lock, which moves the dead run's folder time to now, so it stays the newest folder and is refused again at every later attempt",
     "the dead run's folder is looked at",
   ),
   {
@@ -145,7 +145,7 @@ const refusalTouchesDeadRun: Journey = waitingOn(
 );
 
 const liveRunHiddenFromScheduledMint: Journey = waitingOn(
-  unfiled("run-over-run-and-overlap.next-run-mint-guard", "the mint guard reads only the newest run folder, so a live scheduled run behind a newer folder is not seen and a second scheduled run starts beside it", "the next scheduled run is attempted"),
+  filed("FAFF-1603", "the mint guard reads only the newest run folder, so a live scheduled run behind a newer folder is not seen and a second scheduled run starts beside it", "the next scheduled run is attempted"),
   {
     name: "scheduled-mint-sees-a-live-run-behind-a-newer-folder",
     proves: "A scheduled run is not minted beside a live scheduled run, even when another run's folder is newer.",
@@ -163,7 +163,7 @@ const liveRunHiddenFromScheduledMint: Journey = waitingOn(
 );
 
 const liveRunHiddenFromInteractiveMint: Journey = waitingOn(
-  unfiled("run-over-run-and-overlap.interactive-graft-beside-live-run", "the mint guard reads only the newest run folder, so an interactive run is minted beside a live scheduled run that a newer folder hides", "an operator mints an interactive run"),
+  filed("FAFF-1583", "the mint guard reads only the newest run folder, so an interactive run is minted beside a live scheduled run that a newer folder hides", "an operator mints an interactive run"),
   {
     name: "interactive-mint-sees-a-live-run-behind-a-newer-folder",
     proves: "An interactive run is not minted beside a live scheduled run, even when another run's folder is newer.",
@@ -204,7 +204,7 @@ const ownedRunBesideNewerForeignRun: readonly Step[] = [
 ];
 
 const heartbeatTicksForeignRun: Journey = waitingOn(
-  unfiled("run-over-run-and-overlap.ambient-heartbeat-wrong-run", "a heartbeat given an empty run folder falls back to the newest run folder and ticks a run the session does not own, while its own run goes stale", "the session ticks with an empty run folder"),
+  filed("FAFF-1588", "a heartbeat given an empty run folder falls back to the newest run folder and ticks a run the session does not own, while its own run goes stale", "the session ticks with an empty run folder"),
   {
     name: "heartbeat-with-an-empty-run-folder-leaves-a-foreign-run-alone",
     proves: "A heartbeat from a scheduled session whose run folder variable is empty does not tick another session's run.",
@@ -224,7 +224,7 @@ const heartbeatTicksForeignRun: Journey = waitingOn(
 );
 
 const declineFiledInForeignRun: Journey = waitingOn(
-  unfiled("run-over-run-and-overlap.ambient-ledger-write-wrong-run", "record-declined without --run-dir writes the decline into the newest run's ledger, which belongs to another session", "the session records a decline without naming its run"),
+  filed("FAFF-1588", "record-declined without --run-dir writes the decline into the newest run's ledger, which belongs to another session", "the session records a decline without naming its run"),
   {
     name: "decline-without-a-run-folder-is-not-filed-in-a-foreign-run",
     proves: "A decline recorded by a scheduled session that names no run folder is not written into another session's ledger.",
@@ -263,7 +263,7 @@ const declineWithRunFolder: Journey = journey({
 });
 
 const runcheckAuditsForeignRun: Journey = waitingOn(
-  unfiled("run-over-run-and-overlap.step11-runcheck-wrong-run", "runcheck with no argument audits the newest run folder, so a scheduled session is told about an operator's issue it never admitted", "the session checks its run is complete"),
+  filed("FAFF-1588", "runcheck with no argument audits the newest run folder, so a scheduled session is told about an operator's issue it never admitted", "the session checks its run is complete"),
   {
     name: "runcheck-without-an-argument-audits-the-sessions-own-run",
     proves: "The completeness check a scheduled session runs at the end of its drain audits that session's run, not a newer run of someone else.",
@@ -283,7 +283,7 @@ const runcheckAuditsForeignRun: Journey = waitingOn(
 );
 
 const stopHookAuditsForeignRun: Journey = waitingOn(
-  unfiled("run-over-run-and-overlap.newest-dir-hides-owned-run", "the runcheck Stop hook honours the scheduler's reservation but not an exported FAFF_RUN_DIR, so a newer foreign run hides the session's own undispatched work", "the hook runs with the run folder exported"),
+  filed("FAFF-1598", "the runcheck Stop hook honours the scheduler's reservation but not an exported FAFF_RUN_DIR, so a newer foreign run hides the session's own undispatched work", "the hook runs with the run folder exported"),
   {
     name: "stop-hook-blocks-on-the-sessions-own-undispatched-work",
     proves: "The runcheck Stop hook blocks a session that leaves admitted work undispatched, whether the session's run is named by the scheduler's reservation or by an exported run folder, and whatever folder is newest.",
@@ -331,9 +331,8 @@ const prepStart: RunStep = faff("prep starts on an issue", ["run", "prep-start",
 const mintReserved: RunStep = faff("mint the reserved run", ["run-ledger", "init-self-drain", "--id", RESERVED, "--mode", "full", "--root", "{repo}"], [exits("the reserved run is minted", 0)]);
 
 const prepUnderReservation: Journey = waitingOn(
-  unfiled(
-    "run-over-run-and-overlap.reservation-prep-transition",
-    "under the scheduler's launch environment prep-start files its marker under the reserved run folder's scope and the completion looks under the session id's scope, so the completion fails and the marker stays open",
+  filed(
+    "FAFF-1604", "under the scheduler's launch environment prep-start files its marker under the reserved run folder's scope and the completion looks under the session id's scope, so the completion fails and the marker stays open",
     "prep completes under the same launch environment",
   ),
   {
@@ -360,7 +359,7 @@ const prepWithRunFolderExported: Journey = journey({
 const STALE_GRAFT = "run-20261225-020000-graft-KIT-9";
 
 const lightsOutResumesInteractiveRun: Journey = waitingOn(
-  unfiled("run-over-run-and-overlap.l4-watcher-picks-unrelated-dir", "lights-out --resume classifies any run folder without reading its level, so a stale interactive run is reported as a dead lights-out run that can be re-entered", "the watcher asks whether the run can be resumed"),
+  filed("FAFF-1605", "lights-out --resume classifies any run folder without reading its level, so a stale interactive run is reported as a dead lights-out run that can be re-entered", "the watcher asks whether the run can be resumed"),
   {
     name: "lights-out-resume-does-not-take-an-interactive-run",
     proves: "The lights-out resume check does not class a stale interactive run as a dead lights-out run.",

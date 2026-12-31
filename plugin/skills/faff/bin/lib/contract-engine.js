@@ -14,7 +14,8 @@
 // port of skills/faff/contracts/validate-schema.mjs (FAFF-76). Keep the two in step;
 // test/validator-parity.test.mjs is the guard. Subset keywords: type (string or array
 // of names, including "null"), required, properties, enum, additionalProperties (false
-// or a schema), items, minItems, pattern and discriminator.
+// or a schema), items, minItems, maxItems, pattern, discriminator, propertyNames and
+// uniqueItems.
 
 const fs = require("node:fs");
 const path = require("node:path");
@@ -39,22 +40,75 @@ function describeKind(data) {
   return Array.isArray(data) ? "array" : data === null ? "null" : typeof data;
 }
 
+function jsonEqual(a, b) {
+  if (a === b) return true;
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((item, i) => jsonEqual(item, b[i]));
+  if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(b)) {
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && jsonEqual(a[key], b[key]));
+  }
+  return false;
+}
+
+// JSON.stringify leaves U+007F to U+009F, U+2028 and U+2029 raw, so those are escaped too.
+function escapeKey(key) {
+  return JSON.stringify(key).replace(/[\u007f-\u009f\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
 // Returns Violation records { path: (string|number)[], message } (empty = valid). The path is the
 // segment list from the document root; a `required` violation reports the missing property's own
 // path and an `additionalProperties` violation the extra property's own path, every other keyword
 // the node's path. No message contains a data value: enum, pattern and discriminator misses name
 // the schema text only.
 function validateAgainstSchemaDetailed(data, schema, path = "", segs = []) {
+  return walkSchema(data, schema, path, segs).map(({ path: at, message }) => ({ path: at, message }));
+}
+
+// The internal walk: the same records plus `schemaError`, true only where the schema itself is broken.
+function walkSchema(data, schema, path, segs) {
   const where = path || "<root>";
   const errs = [];
-  const add = (at, message) => errs.push({ path: at, message });
+  const add = (at, message, schemaError = false) => errs.push({ path: at, message, schemaError });
   const types = typeNames(schema);
   const isUnion = Array.isArray(schema.type);
+
+  function checkPropertyNames(obj, rule) {
+    if (rule === true) return;
+    const keys = Object.keys(obj);
+    const mismatch = (key) => add([...segs, key], `${where}: property name ${escapeKey(key)} does not match propertyNames`);
+    if (rule === false) {
+      keys.forEach(mismatch);
+    } else if (rule === null || typeof rule !== "object" || Array.isArray(rule)) {
+      add(segs, `${where}: schema error: propertyNames must be a schema object`, true);
+    } else {
+      const reported = new Set();
+      for (const key of keys) {
+        const found = walkSchema(key, rule, path, segs);
+        for (const rec of found.filter((r) => r.schemaError)) {
+          if (reported.has(rec.message)) continue;
+          reported.add(rec.message);
+          errs.push(rec);
+        }
+        if (found.some((r) => !r.schemaError)) mismatch(key);
+      }
+    }
+  }
+
+  function checkUniqueItems(items, rule) {
+    if (rule === true) {
+      for (let j = 1; j < items.length; j++) {
+        const i = items.slice(0, j).findIndex((earlier) => jsonEqual(earlier, items[j]));
+        if (i !== -1) return add(segs, `${where}: expected unique items, items ${i} and ${j} are equal`);
+      }
+    } else if (rule !== false) {
+      add(segs, `${where}: schema error: uniqueItems must be a boolean`, true);
+    }
+  }
 
   if (isUnion) {
     for (const name of types) {
       if (!TYPE_CHECK[name]) {
-        add(segs, `${where}: schema error: unknown type ${name}`);
+        add(segs, `${where}: schema error: unknown type ${name}`, true);
         return errs;
       }
     }
@@ -80,13 +134,14 @@ function validateAgainstSchemaDetailed(data, schema, path = "", segs = []) {
         if (key in props) continue;
         if (extra === false) add([...segs, key], `${where}: additional property "${key}" not allowed`);
         else if (extra && typeof extra === "object") {
-          errs.push(...validateAgainstSchemaDetailed(data[key], extra, path ? `${path}.${key}` : key, [...segs, key]));
+          errs.push(...walkSchema(data[key], extra, path ? `${path}.${key}` : key, [...segs, key]));
         }
       }
       for (const [key, sub] of Object.entries(props)) {
-        if (key in data) errs.push(...validateAgainstSchemaDetailed(data[key], sub, path ? `${path}.${key}` : key, [...segs, key]));
+        if (key in data) errs.push(...walkSchema(data[key], sub, path ? `${path}.${key}` : key, [...segs, key]));
       }
     }
+    if (Object.hasOwn(schema, "propertyNames")) checkPropertyNames(data, schema.propertyNames);
     const disc = schema.discriminator;
     if (disc) {
       if (!(disc.field in data)) {
@@ -96,21 +151,23 @@ function validateAgainstSchemaDetailed(data, schema, path = "", segs = []) {
         if (!Object.hasOwn(disc.mapping, key)) {
           add(segs, `${where}: discriminator "${disc.field}" value not in mapping [${Object.keys(disc.mapping).join(", ")}]`);
         } else {
-          errs.push(...validateAgainstSchemaDetailed(data, disc.mapping[key], path, segs));
+          errs.push(...walkSchema(data, disc.mapping[key], path, segs));
         }
       }
     }
   }
 
-  if (Array.isArray(data) && types.includes("array")) {
-    if (typeof schema.minItems === "number" && data.length < schema.minItems) {
+  if (Array.isArray(data)) {
+    const isArrayType = types.includes("array");
+    if (isArrayType && typeof schema.minItems === "number" && data.length < schema.minItems) {
       add(segs, `${where}: expected at least ${schema.minItems} items, got ${data.length}`);
     }
-    if (typeof schema.maxItems === "number" && data.length > schema.maxItems) {
+    if (isArrayType && typeof schema.maxItems === "number" && data.length > schema.maxItems) {
       add(segs, `${where}: expected at most ${schema.maxItems} items, got ${data.length}`);
     }
-    if (schema.items) {
-      data.forEach((item, i) => errs.push(...validateAgainstSchemaDetailed(item, schema.items, `${where}[${i}]`, [...segs, i])));
+    if (Object.hasOwn(schema, "uniqueItems")) checkUniqueItems(data, schema.uniqueItems);
+    if (isArrayType && schema.items) {
+      data.forEach((item, i) => errs.push(...walkSchema(item, schema.items, `${where}[${i}]`, [...segs, i])));
     }
   }
 
@@ -119,7 +176,7 @@ function validateAgainstSchemaDetailed(data, schema, path = "", segs = []) {
     try {
       re = new RegExp(schema.pattern);
     } catch {
-      add(segs, `${where}: schema error: invalid pattern ${schema.pattern}`);
+      add(segs, `${where}: schema error: invalid pattern ${schema.pattern}`, true);
     }
     if (re && !re.test(data)) add(segs, `${where}: does not match pattern ${schema.pattern}`);
   }

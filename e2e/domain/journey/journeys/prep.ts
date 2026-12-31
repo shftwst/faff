@@ -1,7 +1,7 @@
 // Journeys through `faff prep attach`: a spec is staged, an agent posts it to the tracker as a
 // comment, and the attachment is confirmed with the comment's id.
 
-import { arrangeKeeping, capturing, contains, differsFrom, equals, exits, faff, fileJson, filePresent, fileText, journey, prints, printed, trackerCallKeeping, waitingOn, writeFile } from "../build.ts";
+import { ABSENT, arrangeKeeping, capturing, contains, differsFrom, equals, exactly, exits, faff, field, fileAbsent, fileJson, fileText, itemsWhere, journey, prints, printed, textThat, trackerCallKeeping, waitingOn, writeFile } from "../build.ts";
 import type { Journey, RunStep, Step } from "../journey.ts";
 
 const ISSUE = "KIT-17";
@@ -77,7 +77,7 @@ const postedAsStaged: Journey = journey({
       fileJson("the marker is closed", MARKER, "attached", equals(true)),
       fileJson("the marker keeps the comment's id", MARKER, "comment_id", equals("{comment}")),
       fileJson("the marker keeps the staged spec's digest", MARKER, "spec_sha256", equals("{digest}")),
-      filePresent("the tracker holds the comment", "{folder}/tracker.json"),
+      fileJson("the tracker holds the stamped spec as that comment", "{folder}/tracker.json", "comments", itemsWhere([field("id", equals("{comment}")), field("body", textThat(contains("> Spec: ")))], exactly(1))),
     ]),
   ],
 });
@@ -105,4 +105,62 @@ const postedDifferently: Journey = waitingOn(
   },
 );
 
-export const PREP: readonly Journey[] = [postedAsStaged, postedDifferently];
+const stageOf = (name: string, expect: RunStep["expect"]): RunStep => faff(name, ["prep", "attach", "--issue", ISSUE, "--spec", SPEC, "--mode", "autonomous", "--root", "{repo}", "--json"], expect);
+
+const without = (text: string, part: string): string => text.replace(part, "");
+
+const stageTokens: Journey = journey({
+  name: "prep-attach-stages-only-a-spec-it-can-vouch-for",
+  proves: "A spec with no title, with no readiness block, with a readiness block that is not JSON, or with two of them is not staged as ready to post, and each is answered with its own token and reason.",
+  forks: ["cli-factory-run.prep-attach-stage", "slots-spec-review.spec-readiness-contract"],
+  fixture: "timer-kit",
+  steps: [
+    stageOf("a spec file that is not there is staged", [exits("the call fails", 2), prints("the answer says errored", "token", equals("errored")), prints("the reason is the unreadable spec", "reason", textThat(contains("spec-unreadable")))]),
+    writeFile("a spec with no title is produced", SPEC, without(SPEC_TEXT, "# KIT-17: clamp negative retry counts\n")),
+    stageOf("the spec with no title is staged", [exits("the token carries the refusal", 0), prints("the answer says invalid", "token", equals("invalid")), prints("the reason is the missing title", "reason", equals("no-h1"))]),
+    writeFile("a spec with no readiness block is produced", SPEC, without(SPEC_TEXT, READINESS)),
+    stageOf("the spec with no readiness block is staged", [
+      prints("the answer asks for judgement", "token", equals("needs-judgement")),
+      prints("the reason is the missing block", "reason", equals("no-readiness-block")),
+      fileJson("the marker stays open", MARKER, "attached", equals(false)),
+    ]),
+    writeFile("a spec whose readiness block is not JSON is produced", SPEC, SPEC_TEXT.replace('{ "confidence": "high", "decisions": [ { "marker": "chosen" } ] }', "{ nope")),
+    stageOf("the spec with the broken block is staged", [exits("the call fails", 2), prints("the answer says errored", "token", equals("errored")), prints("the reason is the block", "reason", equals("readiness-block-unparseable"))]),
+    writeFile("a spec with two readiness blocks is produced", SPEC, `${SPEC_TEXT}\n${READINESS}\n`),
+    stageOf("the spec with two blocks is staged", [exits("the call fails", 2), prints("the answer says errored", "token", equals("errored")), prints("the reason is the second block", "reason", equals("multiple-readiness-blocks"))]),
+    writeFile("a spec whose stated confidence is not a level is produced", SPEC, SPEC_TEXT.replace("confidence: high\n", "confidence: certain\n")),
+    stageOf("the spec with the unknown confidence is staged", [prints("the spec is not ready to post", "token", differsFrom("ready-to-post")), fileJson("the marker stays open", MARKER, "attached", equals(false))]),
+  ],
+});
+
+const confirmGuards: Journey = journey({
+  name: "prep-attach-confirms-only-the-spec-it-staged",
+  proves: "A confirmation with nothing staged is refused, a confirmation after the staged file changed is refused and leaves the marker open, and a parked spec is recorded as parked.",
+  forks: ["cli-factory-run.prep-attach-confirm-park"],
+  fixture: "timer-kit",
+  steps: [
+    faff("a confirmation is sent with nothing staged", ["prep", "attach", "--issue", ISSUE, "--confirm", "--comment-id", "comment-1", "--root", "{repo}", "--json"], [
+      exits("the call fails", 2),
+      prints("the answer says errored", "token", equals("errored")),
+      prints("the reason is that nothing is staged", "reason", equals("no-staged-spec")),
+      fileAbsent("no marker is made", MARKER),
+    ]),
+    ...stage,
+    writeFile("the staged file is edited after staging", SPEC, `${SPEC_TEXT}\nOne more line.\n`),
+    faff("a confirmation is sent for the edited file", ["prep", "attach", "--issue", ISSUE, "--confirm", "--comment-id", "comment-1", "--root", "{repo}", "--json"], [
+      exits("the call fails", 2),
+      prints("the answer says errored", "token", equals("errored")),
+      prints("the reason is that the spec changed", "reason", equals("spec-changed-since-stage")),
+      fileJson("the marker stays open", MARKER, "attached", equals(false)),
+      fileJson("the marker holds no comment id", MARKER, "comment_id", ABSENT),
+    ]),
+    faff("the spec is parked", ["prep", "attach", "--issue", ISSUE, "--park", "--root", "{repo}", "--json"], [
+      exits("the park is recorded", 0),
+      prints("the answer says parked", "token", equals("parked")),
+      fileJson("the marker says parked", MARKER, "disposition", equals("parked")),
+      fileJson("the marker is not attached", MARKER, "attached", equals(false)),
+    ]),
+  ],
+});
+
+export const PREP: readonly Journey[] = [postedAsStaged, postedDifferently, stageTokens, confirmGuards];

@@ -59,11 +59,11 @@ test("the steps of a journey have names of their own", () => {
   }
 });
 
-test("a mark names a ticket or a catalogue fork, says what the fault is, and points at a step of its journey that expects something", () => {
+test("a mark names a ticket, a catalogue fork or says the fault was found here, says what the fault is, and points at a step of its journey that expects something", () => {
   const marked = JOURNEYS.flatMap((journey) => journey.waitsOn.match({ some: (fault) => [[journey, fault] as const], nothing: () => [] }));
   assert.ok(marked.length > 0);
   for (const [journey, fault] of marked) {
-    assert.match(fault.ticket, /^(FAFF-\d+|an unfiled fault \(catalogue fork [a-z0-9.-]+\))$/, journey.name);
+    assert.match(fault.ticket, /^(FAFF-\d+|an unfiled fault \((catalogue fork [a-z0-9.-]+|found while writing this journey)\))$/, journey.name);
     assert.ok(fault.fault.length > 20, journey.name);
     const step = journey.steps.find((each) => each.name === fault.step);
     assert.ok(step, `${journey.name} is marked at "${fault.step}", which is not one of its steps`);

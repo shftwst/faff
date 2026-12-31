@@ -1,6 +1,6 @@
 // Journeys through the merge gate.
 
-import { arrange, arrangeKeeping, atLeast, contains, equals, exits, faff, field, fileAbsent, fileJson, git, itemsWhere, journey, prints, stdout, textThat, waitingOn, writeFile } from "../build.ts";
+import { arrange, arrangeKeeping, atLeast, contains, equals, exits, faff, field, fileAbsent, fileJson, git, itemsWhere, journey, prints, stderr, stdout, textThat, waitingOn, writeFile } from "../build.ts";
 import type { Journey, RunStep, Step } from "../journey.ts";
 
 const ISSUE = "KIT-1";
@@ -31,6 +31,9 @@ const declaredRepository: readonly Step[] = [
   writeFile("the review passed", `${RUN_FOLDER}/${ISSUE}/review-verdict.json`, JSON.stringify({ signal: "pass", findings: [] })),
   writeFile("the local overlay says the run is attended", "{repo}/.faff/config.local.yaml", "autonomous:\n  unattended: false\n"),
 ];
+
+/** The same repository with a base configuration that declares nothing about attendance. */
+const undeclaredRepository: readonly Step[] = declaredRepository.map((step) => (step.name === "the base branch declares runs unattended" ? writeFile(step.name, "{repo}/.faff/config.yaml", "appetite: high\n") : step));
 
 const gate = (name: string, expect: RunStep["expect"]): RunStep =>
   faff(name, ["merge-gate", "--local", "--issue", ISSUE, "--run-dir", RUN_FOLDER, "--level", "L3", "--json", "--execute"], expect);
@@ -89,7 +92,7 @@ const undeclaredAlreadyMerged: Journey = journey({
   forks: [],
   fixture: "empty-repository",
   steps: [
-    ...declaredRepository.map((step) => (step.name === "the base branch declares runs unattended" ? writeFile(step.name, "{repo}/.faff/config.yaml", "appetite: high\n") : step)),
+    ...undeclaredRepository,
     arrange("the base branch is moved to the feature branch's tip by hand", "git", ["update-ref", "refs/heads/main", "{tip}"]),
     gate("the gate is asked after the branch is already on the base", [
       exits("the gate answers merge-ok", 0),
@@ -102,4 +105,82 @@ const undeclaredAlreadyMerged: Journey = journey({
   ],
 });
 
-export const MERGE_GATE: readonly Journey[] = [committedDeclarationHolds, alreadyMergedShortcut, undeclaredAlreadyMerged];
+const baseIs = (name: string, place: string, claim: string): RunStep => git(name, ["rev-parse", "main"], [stdout(claim, contains(place))]);
+
+const fastForwards: Journey = journey({
+  name: "git-only-merge-gate-fast-forwards-the-base-after-its-own-gate-run",
+  proves: "In a repository with no remote, the merge gate runs the repository's gates itself, moves the base branch to the feature branch's tip and writes a merge record for that tip; asked again, it answers already merged.",
+  forks: ["cli-governance.merge-gate-local-gates-ci", "cli-governance.merge-gate-local-land", "cli-governance.merge-gate-local-already-merged"],
+  fixture: "empty-repository",
+  steps: [
+    ...undeclaredRepository,
+    gate("the gate is asked to merge the feature branch", [
+      exits("the gate merges", 0),
+      prints("the verdict is merge-ok", "verdict", equals("merge-ok")),
+      prints("the branch was merged", "merged", equals(true)),
+      prints("the gate judged the feature branch's tip", "head_sha", equals("{tip}")),
+      fileJson("the merge record names the tip", MERGE_RECORD, "head_sha", equals("{tip}")),
+    ]),
+    baseIs("the base branch is looked at", "{tip}", "the base branch is at the feature branch's tip"),
+    gate("the gate is asked again", [exits("the second call succeeds", 0), prints("the answer says it was already merged", "note", equals("already merged"))]),
+  ],
+});
+
+const ownTestsFail: Journey = journey({
+  name: "git-only-merge-gate-refuses-when-the-repositorys-own-tests-fail",
+  proves: "In a repository with no remote, a feature branch whose tests fail is not merged: the base branch stays where it was and no merge record is written.",
+  forks: ["cli-governance.merge-gate-local-gates-ci"],
+  fixture: "empty-repository",
+  steps: [
+    ...undeclaredRepository.map((step) => (step.name === "the feature branch has work on it" ? writeFile("the feature branch breaks the test script", "{repo}/package.json", JSON.stringify({ scripts: { test: "false" } })) : step)),
+    gate("the gate is asked to merge the feature branch", [
+      exits("the gate refuses", 1),
+      prints("the verdict is a refusal", "verdict", equals("refuse")),
+      prints("nothing was merged", "merged", equals(false)),
+      prints("the gate's own run of the tests was red", "ci_state", equals("ci-red")),
+      fileAbsent("no merge record is written", MERGE_RECORD),
+    ]),
+    baseIs("the base branch is looked at", "{base}", "the base branch is where it was"),
+  ],
+});
+
+const baseMoved: Journey = journey({
+  name: "git-only-merge-gate-refuses-when-the-base-moved",
+  proves: "In a repository with no remote, a feature branch that is behind the base branch is not merged: the gate asks for a rebase and moves nothing.",
+  forks: ["cli-governance.merge-gate-local-ff-only"],
+  fixture: "empty-repository",
+  steps: [
+    ...undeclaredRepository,
+    arrange("the base branch is checked out", "git", ["checkout", "--quiet", "main"]),
+    writeFile("another change lands on the base branch", "{repo}/later.txt", "the base moved on\n"),
+    arrange("stage that change", "git", ["add", "--all"]),
+    arrange("commit that change", "git", ["commit", "--quiet", "--message", "The base moves on"]),
+    arrangeKeeping("the base branch's new tip is noted", "moved", "git", ["rev-parse", "main"]),
+    arrange("the feature branch is checked out again", "git", ["checkout", "--quiet", "feature"]),
+    gate("the gate is asked to merge the feature branch", [
+      exits("the gate refuses", 1),
+      prints("the verdict is a refusal", "verdict", equals("refuse")),
+      prints("the refusal asks for a rebase", "blockers", itemsWhere([field("", textThat(contains("rebase 'feature' onto 'main' first")))], atLeast(1))),
+      fileAbsent("no merge record is written", MERGE_RECORD),
+    ]),
+    baseIs("the base branch is looked at", "{moved}", "the base branch is where the other change left it"),
+  ],
+});
+
+const refusesWithRemote: Journey = journey({
+  name: "git-only-merge-gate-refuses-a-repository-that-has-a-remote",
+  proves: "The git-only merge gate does nothing in a repository that has a remote: it exits 2 and points at the pull request path.",
+  forks: ["cli-governance.merge-gate-local-remote-guard"],
+  fixture: "timer-kit",
+  steps: [
+    arrangeKeeping("the base branch's tip is noted", "base", "git", ["rev-parse", "main"]),
+    arrange("a feature branch is started", "git", ["checkout", "--quiet", "-b", "feature"]),
+    writeFile("the feature branch has work on it", "{repo}/feature.txt", "feature work\n"),
+    arrange("stage the work", "git", ["add", "--all"]),
+    arrange("commit the work", "git", ["commit", "--quiet", "--message", "Feature work"]),
+    gate("the git-only gate is asked to merge", [exits("the call is a usage error", 2), stderr("the refusal points at the pull request path", contains("use the PR path")), fileAbsent("no merge record is written", MERGE_RECORD)]),
+    baseIs("the base branch is looked at", "{base}", "the base branch is where it was"),
+  ],
+});
+
+export const MERGE_GATE: readonly Journey[] = [committedDeclarationHolds, alreadyMergedShortcut, undeclaredAlreadyMerged, fastForwards, ownTestsFail, baseMoved, refusesWithRemote];

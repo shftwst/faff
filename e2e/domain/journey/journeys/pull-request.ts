@@ -1,7 +1,7 @@
 // Journeys through `faff pr open`, against the fake forge: the review precondition, the anchor
 // commit, the push and the pull request.
 
-import { arrange, contains, equals, exactly, exits, faff, field, fileJson, git, itemsWhere, journey, lacks, matches, prints, stdout, textThat, waitingOn, withFault, withStdin, writeFile } from "../build.ts";
+import { arrange, contains, equals, exactly, exits, faff, field, fileJson, git, itemsWhere, journey, lacks, matches, prints, removeFile, stdout, textThat, waitingOn, withFault, withStdin, writeFile } from "../build.ts";
 import type { Expectation, Journey, RunStep, Step } from "../journey.ts";
 
 export const ISSUE = "KIT-17";
@@ -176,4 +176,63 @@ const listRefused: Journey = journey({
   ],
 });
 
-export const PULL_REQUEST: readonly Journey[] = [opens, refusesWithoutReview, terminalOnlyPass, createRefused, listRefused];
+const openWith = (name: string, more: readonly string[], expect: readonly Expectation[]): RunStep =>
+  faff(name, ["pr", "open", "--run-dir", RUN_FOLDER, "--issue", ISSUE, "--base", "main", "--title", "fix: clamp negative retry counts", "--body-file", BODY, ...more, "--json"], expect);
+
+const refusedBeforeTheForge: Journey = journey({
+  name: "pr-open-refuses-before-it-pushes-when-its-inputs-are-wrong",
+  proves: "Called from the base branch, with a body that cannot be read, or with a drafted Acceptance Criteria section beside the generated one, `faff pr open` stops with its own token and reason and pushes nothing.",
+  forks: ["graft-review-land.pr-open-token"],
+  fixture: "timer-kit",
+  steps: [
+    ...builtBranch,
+    ...reviewedWithRecordedRound,
+    faff("the pull request is asked for with a body file that is not there", ["pr", "open", "--run-dir", RUN_FOLDER, "--issue", ISSUE, "--base", "main", "--title", "a title", "--body-file", "{folder}/no-such-body.md", "--json"], [
+      exits("the call is an error", 2),
+      prints("the answer says errored", "token", equals("errored")),
+      prints("the cause is the unreadable body", "cause", textThat(contains("unreadable input"))),
+    ]),
+    writeFile("the body is redrafted with its own Acceptance Criteria section", BODY, "## Summary\n\nClamp negative retry counts.\n\n## Acceptance Criteria\n\n- [x] done\n\nCloses KIT-17\n"),
+    openWith("the pull request is asked for with the generated checklist as well", ["--append-ac-checklist"], [
+      exits("the call is refused", 1),
+      prints("the answer says refused", "token", equals("refused")),
+      prints("the cause is the body", "cause", equals("body-unsafe")),
+    ]),
+    arrange("the base branch is checked out", "git", ["checkout", "--quiet", "main"]),
+    openWith("the pull request is asked for from the base branch", [], [exits("the call is an error", 2), prints("the answer says errored", "token", equals("errored")), prints("the cause is the branch", "cause", textThat(contains("wrong-branch"))), ...noPullRequest]),
+    NOT_PUSHED,
+  ],
+});
+
+const incompleteEvidence: Journey = journey({
+  name: "pr-open-hands-incomplete-run-evidence-to-a-person",
+  proves: "With a review pass and no acceptance checklist in the run folder, `faff pr open` does not anchor: it exits 3 for a person, names the missing evidence, and has committed, pushed and created nothing.",
+  forks: ["cli-governance.events-anchor-staged-mint", "graft-review-land.pr-open-token"],
+  fixture: "timer-kit",
+  steps: [
+    ...builtBranch,
+    ...reviewedWithRecordedRound,
+    removeFile("the acceptance checklist is gone", `${RUN_FOLDER}/${ISSUE}/ac-checklist.json`),
+    openPullRequest("the pull request is asked for", [
+      exits("the call needs a person", 3),
+      prints("the answer says needs-human", "token", equals("needs-human")),
+      prints("the cause names the incomplete evidence", "cause", textThat(contains("anchor-floor-incomplete"))),
+      ...noPullRequest,
+    ]),
+    git("the branch's last commit is looked at", ["log", "-1", "--format=%s"], [stdout("no anchor commit was made", lacks("anchor run evidence"))]),
+    NOT_PUSHED,
+  ],
+});
+
+const gitOnly: Journey = journey({
+  name: "pr-open-does-nothing-in-a-repository-with-no-remote",
+  proves: "In a repository with no remote there is no pull request to open: `faff pr open` says so and exits 0 without reading the review.",
+  forks: ["graft-review-land.pr-open-token"],
+  fixture: "empty-repository",
+  steps: [
+    writeFile("a pull request body is drafted", BODY, "## Summary\n\nA change.\n"),
+    openPullRequest("the pull request is asked for", [exits("the call succeeds", 0), prints("the answer says there is nothing to do", "token", equals("no-op")), prints("the cause is the missing remote", "cause", textThat(contains("git-only")))]),
+  ],
+});
+
+export const PULL_REQUEST: readonly Journey[] = [opens, refusesWithoutReview, terminalOnlyPass, createRefused, listRefused, refusedBeforeTheForge, incompleteEvidence, gitOnly];

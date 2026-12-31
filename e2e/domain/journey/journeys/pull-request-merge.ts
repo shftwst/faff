@@ -1,7 +1,7 @@
 // Journeys through the merge gate on a pull request, against the fake forge: the committed level,
 // the checks on the head commit, the merge and the merge record.
 
-import { arrange, arrangeKeeping, capturing, contains, equals, exactly, exits, faff, field, fileAbsent, fileJson, gh, git, itemsWhere, journey, lacks, printed, prints, stderr, stdout, textThat, waitingOn, withFault, writeFile } from "../build.ts";
+import { arrange, arrangeKeeping, atLeast, capturing, contains, equals, exactly, exits, faff, field, fileAbsent, fileJson, git, itemsWhere, journey, lacks, printed, prints, removeFile, replaceWithFolder, setJson, stderr, stdout, textThat, waitingOn, withFault, writeFile } from "../build.ts";
 import type { Expectation, Journey, RunStep, Step } from "../journey.ts";
 import { BODY, BRANCH, FORGE, ISSUE, RUN_FOLDER, builtBranch, openPullRequest, opened, reviewedWithRecordedRound } from "./pull-request.ts";
 
@@ -123,7 +123,7 @@ const anchorProbe: Journey = waitingOn(
     steps: [
       ...builtBranch,
       arrange("the branch is pushed by hand, with no anchor commit", "git", ["push", "--quiet", "origin", `refs/heads/${BRANCH}:refs/heads/${BRANCH}`]),
-      gh("a pull request is opened by hand", ["pr", "create", "--head", BRANCH, "--base", "main", "--title", "fix: clamp negative retry counts", "--body-file", BODY], [exits("the forge opens the pull request", 0)]),
+      arrange("a pull request is opened by hand", "gh", ["pr", "create", "--head", BRANCH, "--base", "main", "--title", "fix: clamp negative retry counts", "--body-file", BODY]),
       gate("the gate is asked about a pull request whose head carries no committed level", "--check-only", [
         exits("the gate refuses to judge without a committed level", 2),
         stderr("the refusal says the anchor is missing", contains("anchor-missing")),
@@ -134,4 +134,133 @@ const anchorProbe: Journey = waitingOn(
   },
 );
 
-export const PULL_REQUEST_MERGE: readonly Journey[] = [merges, redChecks, mergeRefusedByForge, anchorProbe];
+const REVIEW_VERDICT = `${RUN_FOLDER}/${ISSUE}/review-verdict.json`;
+const CHECKLIST = `${RUN_FOLDER}/${ISSUE}/ac-checklist.json`;
+
+const refusedUnmerged = (blocker: string): readonly Expectation[] => [
+  exits("the gate refuses", 1),
+  prints("the verdict is a refusal", "verdict", equals("refuse")),
+  prints("nothing was merged", "merged", equals(false)),
+  prints("the refusal says why", "blockers", itemsWhere([field("", textThat(contains(blocker)))], atLeast(1))),
+  pullRequestIs("OPEN"),
+  mergeAttempts(0),
+  fileAbsent("no merge record is written", MERGE_RECORD),
+];
+
+const reviewLeg: Journey = journey({
+  name: "pr-merge-gate-reads-the-review-verdict-again-at-the-merge",
+  proves: "The merge gate reads the review verdict itself at the merge: a verdict that has gone missing, cannot be read, or no longer says pass refuses the merge of a pull request that was opened on a pass.",
+  forks: ["cli-governance.merge-gate-review-leg", "cli-governance.merge-gate-floor-verdict"],
+  fixture: "timer-kit",
+  steps: [
+    ...openedPullRequest,
+    setJson("the review verdict is changed to a failure after the pull request was opened", REVIEW_VERDICT, "signal", "fail"),
+    gate("the gate is asked to merge with a failing verdict", "--execute", refusedUnmerged("review")),
+    replaceWithFolder("the review verdict cannot be read", REVIEW_VERDICT),
+    gate("the gate is asked to merge with an unreadable verdict", "--execute", refusedUnmerged("review")),
+    removeFile("the review verdict is gone", REVIEW_VERDICT),
+    gate("the gate is asked to merge with no verdict", "--execute", refusedUnmerged("review")),
+  ],
+});
+
+const checklistLeg: Journey = journey({
+  name: "pr-merge-gate-reads-the-acceptance-checklist-again-at-the-merge",
+  proves: "The merge gate refuses a pull request whose acceptance checklist no longer says every criterion is verified, or is gone.",
+  forks: ["cli-governance.merge-gate-ac-leg", "cli-governance.merge-gate-floor-verdict"],
+  fixture: "timer-kit",
+  steps: [
+    ...openedPullRequest,
+    setJson("the checklist no longer says every criterion is verified", CHECKLIST, "all_verified", false),
+    gate("the gate is asked to merge with an unverified checklist", "--execute", refusedUnmerged("AC")),
+    removeFile("the checklist is gone", CHECKLIST),
+    gate("the gate is asked to merge with no checklist", "--execute", refusedUnmerged("AC")),
+  ],
+});
+
+const LEDGER = `${RUN_FOLDER}/run-ledger.json`;
+
+const committedLevelGoverns: Journey = journey({
+  name: "pr-merge-gate-takes-the-level-from-the-commit-not-the-live-ledger",
+  proves: "The merge gate takes the run's level from the copy committed on the pull request's head: a --level that contradicts it is refused as a usage error, and a live ledger rewritten to another level changes nothing.",
+  forks: ["cli-governance.merge-gate-anchor-level"],
+  fixture: "timer-kit",
+  steps: [
+    ...openedPullRequest,
+    faff("the gate is asked with a level the commit does not hold", ["merge-gate", "--pr", "1", "--issue", ISSUE, "--run-dir", RUN_FOLDER, "--level", "L4", "--check-only", "--squash", "--json"], [
+      exits("a contradicting level is a usage error", 2),
+      stderr("the refusal says the committed level governs", contains("the anchor governs")),
+      pullRequestIs("OPEN"),
+    ]),
+    setJson("the live ledger is rewritten to say L4", LEDGER, "level", "L4"),
+    gate("the gate is asked to check with the live ledger rewritten", "--check-only", [
+      exits("the gate judges at the committed level", 0),
+      prints("the verdict is merge-ok", "verdict", equals("merge-ok")),
+      prints("no holdout is demanded of an interactive run", "holdout_posture", equals("pass-through")),
+    ]),
+  ],
+});
+
+const mergedByHand: Journey = journey({
+  name: "pr-merge-gate-on-a-pull-request-merged-by-hand",
+  proves: "When the pull request was already merged outside the gate, the gate merges nothing: it writes a merge record if the run's own evidence satisfies the floor, and refuses with no record when it does not.",
+  forks: ["cli-governance.merge-gate-already-merged", "graft-review-land.merge-gate-execution-result"],
+  fixture: "timer-kit",
+  steps: [
+    ...openedPullRequest,
+    arrange("an operator merges the pull request at the forge", "gh", ["pr", "merge", "1", "--squash", "--match-head-commit", "{head}"]),
+    removeFile("the review verdict is gone", REVIEW_VERDICT),
+    gate("the gate is asked about the merged pull request with no review verdict", "--execute", [
+      exits("the gate refuses", 1),
+      prints("the verdict is a refusal", "verdict", equals("refuse")),
+      prints("the pull request is reported as merged", "merged", equals(true)),
+      mergeAttempts(1),
+      fileAbsent("no merge record is written", MERGE_RECORD),
+    ]),
+  ],
+});
+
+const mergedByHandWithEvidence: Journey = journey({
+  name: "pr-merge-gate-records-a-pull-request-merged-by-hand-when-the-floor-holds",
+  proves: "When the pull request was already merged outside the gate and the run's evidence satisfies the floor, the gate answers merge-ok, asks the forge for no second merge and writes the merge record.",
+  forks: ["cli-governance.merge-gate-already-merged", "cli-governance.merge-gate-merge-record"],
+  fixture: "timer-kit",
+  steps: [
+    ...openedPullRequest,
+    arrange("an operator merges the pull request at the forge", "gh", ["pr", "merge", "1", "--squash", "--match-head-commit", "{head}"]),
+    gate("the gate is asked about the merged pull request", "--execute", [
+      exits("the gate answers merge-ok", 0),
+      prints("the verdict is merge-ok", "verdict", equals("merge-ok")),
+      prints("the pull request is reported as merged", "merged", equals(true)),
+      prints("the answer says it was already merged", "note", equals("already merged")),
+      mergeAttempts(1),
+      fileJson("the merge record names the pull request", MERGE_RECORD, "pr", equals(1)),
+      fileJson("the merge record names the head that was merged", MERGE_RECORD, "head_sha", equals("{head}")),
+    ]),
+  ],
+});
+
+const recordUnwritable: Journey = journey({
+  name: "pr-merge-gate-records-on-the-next-call-a-merge-whose-record-could-not-be-written",
+  proves: "When the merge record cannot be written, the merge gate reports the merge it made and warns that the record is missing; once the record can be written, the next call writes it without merging again.",
+  forks: ["cli-governance.merge-gate-merge-record", "cli-governance.merge-gate-already-merged"],
+  fixture: "timer-kit",
+  steps: [
+    ...openedPullRequest,
+    replaceWithFolder("a folder sits where the merge record goes", MERGE_RECORD),
+    gate("the gate is asked to merge", "--execute", [
+      prints("the pull request was merged", "merged", equals(true)),
+      stderr("the missing record is warned about", contains("could not write merge-record.json")),
+      pullRequestIs("MERGED"),
+      mergeAttempts(1),
+    ]),
+    removeFile("the folder is taken away", MERGE_RECORD),
+    gate("the gate is asked again", "--execute", [
+      exits("the gate answers merge-ok", 0),
+      prints("the answer says it was already merged", "note", equals("already merged")),
+      mergeAttempts(1),
+      fileJson("the merge record now names the head that was merged", MERGE_RECORD, "head_sha", equals("{head}")),
+    ]),
+  ],
+});
+
+export const PULL_REQUEST_MERGE: readonly Journey[] = [merges, redChecks, mergeRefusedByForge, anchorProbe, reviewLeg, checklistLeg, committedLevelGoverns, mergedByHand, mergedByHandWithEvidence, recordUnwritable];

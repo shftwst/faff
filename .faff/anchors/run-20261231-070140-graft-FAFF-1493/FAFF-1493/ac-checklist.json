@@ -1,0 +1,495 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "The ticket's repro (review `fail`, checklist unverified, L3 anchor, base moved by hand) exits 1 with verdict `refuse` and `merged: true`, and leaves no `merge-record.json`",
+      "verified": "Full gate on 7538929fb passed on Node 20 and 24 (faff graft verify-build, UNIT pass). The repro test refuses with merged true, exit 1 and no merge record.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: base moved by hand, review fail and checklist unverified → refuse, merged:true, exactly the two blockers, no merge record"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test in `test/merge-gate-local.test.mjs`, run under `node --test`, covers the repro",
+      "verified": "Full gate on 7538929fb passed on Node 20 and 24 (faff graft verify-build, UNIT pass). The repro is the first new test in the file.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: base moved by hand, review fail and checklist unverified → refuse, merged:true, exactly the two blockers, no merge record"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A second gate call on a branch the gate merged with passing records returns `merge-ok` with note `already merged`",
+      "verified": "Full gate on 7538929fb passed on Node 20 and 24 (faff graft verify-build, UNIT pass). The existing idempotency test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::CLI: --local twice on an already-merged branch is idempotent (second call exit 0, no double-merge)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The test at `test/merge-gate-local.test.mjs` line 279 passes unchanged",
+      "verified": "Full gate on 7538929fb passed on Node 20 and 24 (faff graft verify-build, UNIT pass). The test's lines are not in the diff; it passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::CLI: --local twice on an already-merged branch is idempotent (second call exit 0, no double-merge)"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff 20e66bdc1 HEAD -- test/merge-gate-local.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An already-merged dispatched run with no custody stamp refuses with `merged: true`",
+      "verified": "Full gate on 7538929fb passed on Node 20 and 24 (faff graft verify-build, UNIT pass). The existing custody-omitted test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::CLI: --local, an already-merged branch + custody OMITTED on a dispatched run → merged:true, refuse (never an unqualified merge-ok)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The test at `test/merge-gate-local.test.mjs` line 638 passes unchanged",
+      "verified": "Full gate on 7538929fb passed on Node 20 and 24 (faff graft verify-build, UNIT pass). The test's lines are not in the diff; it passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::CLI: --local, an already-merged branch + custody OMITTED on a dispatched run → merged:true, refuse (never an unqualified merge-ok)"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff 20e66bdc1 HEAD -- test/merge-gate-local.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Every other existing test in `test/merge-gate-local.test.mjs` passes unchanged, including the governed landing recovery test at line 161",
+      "verified": "Full gate on 7538929fb passed on Node 20 and 24 (faff graft verify-build, UNIT pass). The only removed line in the file is the import, widened by utimesSync; all 44 tests pass.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::governed land-default recovers a crash between the local merge and observation"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff 20e66bdc1 HEAD -- test/merge-gate-local.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An already-merged branch whose review verdict is not `pass` refuses with the line `review verdict is <value>`",
+      "verified": "Full gate on 7538929fb passed on Node 20 and 24 (faff graft verify-build, UNIT pass). Refuses with only the review line.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: base moved by hand, only the review fails → refuse with only the review line"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An already-merged branch on an L4 run with no custody stamp refuses with `corrective-artifact integrity unasserted at L4`",
+      "verified": "Full gate on 7538929fb passed on Node 20 and 24 (faff graft verify-build, UNIT pass). Refuses on integrity at L4 with no custody stamp.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: base moved by hand, passing records at L4 with no custody stamp → refuse on integrity, no merge record"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An already-merged branch with a strict holdout that does not meet the spec refuses with a `holdout guarantee (strict)` line",
+      "verified": "Full gate on 7538929fb passed on Node 20 and 24 (faff graft verify-build, UNIT pass). Refuses with the strict holdout line.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: base moved by hand, strict holdout whose verdict predates the build checkpoint → refuse on the holdout, no merge record"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An already-merged unstamped L3 run whose base declares runs unattended refuses with the integrity line followed by the committed declaration line",
+      "verified": "Full gate on 7538929fb passed on Node 20 and 24 (faff graft verify-build, UNIT pass). Two blockers in order: integrity, then the committed declaration.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the already-merged branch refuses an unstamped L3 run on an unattended base, reports the committed read and writes no merge record"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Every refusal of an already-merged branch exits 1 and reports `merged: true`",
+      "verified": "Full gate on 7538929fb passed on Node 20 and 24 (faff graft verify-build, UNIT pass). Each refusal test asserts exit 1 and merged true.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: base moved by hand, review fail and checklist unverified → refuse, merged:true, exactly the two blockers, no merge record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: base moved by hand, only the review fails → refuse with only the review line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: base moved by hand, passing records at L4 with no custody stamp → refuse on integrity, no merge record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: base moved by hand, strict holdout whose verdict predates the build checkpoint → refuse on the holdout, no merge record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the already-merged branch refuses an unstamped L3 run on an unattended base, reports the committed read and writes no merge record"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An already-merged branch with passing records, moved by hand, returns `merge-ok` with `ci_state` `not-observed-already-merged` and writes the merge record",
+      "verified": "Full gate on 7538929fb passed on Node 20 and 24 (faff graft verify-build, UNIT pass). merge-ok with ci_state not-observed-already-merged and a merge record.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: base moved by hand, passing records → merge-ok, ci_state not-observed-already-merged, merge record written"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A refused call leaves an earlier `merge-record.json` byte-for-byte unchanged",
+      "verified": "Full gate on 7538929fb passed on Node 20 and 24 (faff graft verify-build, UNIT pass). The earlier record's bytes are equal after the refused call.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: a refused second call leaves the earlier merge record byte for byte unchanged"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "For an unattended run that skipped a human-only criterion, the already-merged result and the merge record both list it in `ac_called_out`",
+      "verified": "Full gate on 7538929fb passed on Node 20 and 24 (faff graft verify-build, UNIT pass). ac_called_out is in the result and the merge record.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: an unattended run that skipped a human-only criterion lists it in the already-merged result and the merge record"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`cmdMergeGateLocal` calls `alreadyMergedReconcile` for an already-merged branch and holds no copy of its checks",
+      "verified": "The already-merged branch is two lines: read the anchored human-only set, return alreadyMergedReconcile. No check is copied.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:16",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff 20e66bdc1 HEAD -- plugin/skills/faff/bin/lib/merge-gate-local.js"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`alreadyMergedReconcile` keeps its signature, and no line of `lib/merge-gate-local.js` after the already-merged branch changes",
+      "verified": "The function line is identical before and after (only its header comment grew by two lines). The diff of merge-gate-local.js has two hunks, the import and the already-merged branch; nothing after it.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:17",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff 20e66bdc1 HEAD -- plugin/skills/faff/bin/lib/merge-gate-local.js"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff 20e66bdc1 HEAD -- plugin/skills/faff/bin/lib/merge-gate-floor.js"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The comments at `lib/merge-gate-local.js` lines 223 to 224 and `lib/merge-gate-floor.js` lines 123 to 133 describe the new behaviour",
+      "verified": "Both comments now say the record is written only when the run's records pass and that both paths call the function.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:18",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff 20e66bdc1 HEAD -- plugin/skills/faff/bin/lib/merge-gate-local.js"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff 20e66bdc1 HEAD -- plugin/skills/faff/bin/lib/merge-gate-floor.js"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/merge-gate-local.test.mjs` holds the seven new cases in the Tests table",
+      "verified": "Full gate on 7538929fb passed on Node 20 and 24 (faff graft verify-build, UNIT pass). Seven tests titled FAFF-1493 in the table's order.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:19",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: base moved by hand, review fail and checklist unverified → refuse, merged:true, exactly the two blockers, no merge record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: base moved by hand, only the review fails → refuse with only the review line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: base moved by hand, passing records at L4 with no custody stamp → refuse on integrity, no merge record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: base moved by hand, strict holdout whose verdict predates the build checkpoint → refuse on the holdout, no merge record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: base moved by hand, passing records → merge-ok, ci_state not-observed-already-merged, merge record written"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: a refused second call leaves the earlier merge record byte for byte unchanged"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1493: an unattended run that skipped a human-only criterion lists it in the already-merged result and the merge record"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The test at `test/merge-gate-committed-declaration.test.mjs` line 445 is rewritten to expect the refusal and passes",
+      "verified": "Full gate on 7538929fb passed on Node 20 and 24 (faff graft verify-build, UNIT pass). Rewritten to expect exit 1, refuse, merged true and no record.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:20",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-committed-declaration.test.mjs::the already-merged branch refuses an unstamped L3 run on an unattended base, reports the committed read and writes no merge record"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff merge-gate --selftest` passes with no case added to `lib/merge-gate-selftest.js`",
+      "verified": "RESULT: PASS (merge-gate pure cores, 0 failed); merge-gate-selftest.js is not in the diff.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:21",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff merge-gate --selftest"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff 20e66bdc1 HEAD --stat"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/merge-gate-controlflow.test.mjs` and `test/faff-1475-ac-floor.test.mjs` pass unchanged",
+      "verified": "Neither file is in the diff. Focused run through the engine: 57 and 40 tests pass on Node 20 and 24; the full gate passed.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1493#done:22",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "./scripts/unit-dagger.mjs test/merge-gate-controlflow.test.mjs test/faff-1475-ac-floor.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff 20e66bdc1 HEAD --stat"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

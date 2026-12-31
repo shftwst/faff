@@ -968,6 +968,32 @@ test("FAFF-1545: after X merged through the gate, a branch cut from main is refu
   assert.equal(tipOf(repo, "main"), mainBefore);
 });
 
+test("FAFF-1545: a branch already on main is refused on another head's merge record and the refusal still reports merged", () => {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("mg-local-run-");
+  seedRunDir(runDir, ISSUE);
+  commitAnchor(repo, runDir);
+  writeFileSync(join(repo, "more.txt"), "more");
+  git(repo, "add", "more.txt");
+  git(repo, "commit", "-qm", "more work");
+  const first = gateFor(repo, runDir);
+  assert.equal(first.code, 0, first.stderr + first.stdout);
+  const xHead = tipOf(repo, "feature");
+  // The commit before X's head under another name: it carries the anchor and is already on main, and the record does not name it.
+  git(repo, "branch", "earlier", "feature~1");
+  assert.notEqual(tipOf(repo, "earlier"), xHead);
+  const before = readFileSync(recordFile(runDir), "utf8");
+  const mainBefore = tipOf(repo, "main");
+
+  const r = gateFor(repo, runDir, { branch: "earlier" });
+
+  const out = expectGateRefusal(r, "merge record:");
+  assert.equal(out.merged, true);
+  assert.ok(out.blockers[0].includes(xHead));
+  assert.equal(readFileSync(recordFile(runDir), "utf8"), before);
+  assert.equal(tipOf(repo, "main"), mainBefore);
+});
+
 test("FAFF-1545: a second call for the branch the gate merged still answers already merged and keeps the record", () => {
   const repo = scaffoldRepo();
   const runDir = mkTmp("mg-local-run-");

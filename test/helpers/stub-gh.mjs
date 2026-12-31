@@ -72,7 +72,7 @@ const rebaseEntry = () => {
 };
 if (args[0] === "api" && args[1] === "graphql") {
   const query = (args.find((a) => a.startsWith("query=")) || "");
-  if (query.includes("pullRequest(")) {
+  if (/^query=query FaffInheritedBase(Stacked)?\\(/.test(query)) {
     const number = Number((args.find((a) => a.startsWith("number=")) || "").slice("number=".length));
     const name = cfg.prView.baseRefName || "main";
     const repository = { pullRequest: { number, baseRefName: name, baseRef: { name, target: { __typename: "Commit", oid: cfg.inheritedIds.base } } } };
@@ -82,7 +82,7 @@ if (args[0] === "api" && args[1] === "graphql") {
     }
     serve(inherited.baseRef || { body: { data: { repository } } });
   }
-  if (query.includes("mergeBase:object(")) {
+  if (/^query=query FaffInheritedAnchor(Stacked)?\\(/.test(query)) {
     const repository = { mergeBase: { __typename: "Commit" }, anchor: inherited.anchorPresent ? { __typename: "Tree" } : null };
     if (query.includes("rebaseAnchor:")) {
       const entry = rebaseEntry();

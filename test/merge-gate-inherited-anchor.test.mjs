@@ -445,6 +445,17 @@ test("pull request --execute: a change that carries its own anchor merges, and t
   assert.equal(record.head_sha, fx.head);
 });
 
+test("forge stub: a GraphQL query other than the inherited-anchor reads is still a call the stub does not know", () => {
+  const fx = prRepo();
+  const gh = stubGh({ prView: prView(fx) });
+  const landing = "query=query FaffLanding($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){number}}}";
+
+  const r = spawnSync("gh", ["api", "graphql", "-f", landing, "-F", "number=2"], { cwd: fx.dir, env: gh.env, encoding: "utf8" });
+
+  assert.notEqual(r.status, 0, r.stdout);
+  assert.doesNotMatch(r.stdout, /baseRef/);
+});
+
 test("pull request: a passing call makes one base ref read, one compare by two commit ids and one object read, in that order", () => {
   const fx = prRepo();
   const gh = stubGh({ prView: prView(fx) });
@@ -798,6 +809,7 @@ test("stacked head, checkout origin a fork: the base repository's tip holding th
   forkOrigin(fx);
   const forkMain = gitOut(fx.dir, "rev-parse", "origin/main");
   const gh = stackedGh(fx, { rebase: { "owner/repo": { oid: INHERITED_IDS.base, anchor: true }, "fork/repo": { oid: forkMain, anchor: false } } });
+  assert.notEqual(git(fx.dir, "cat-file", "-e", `${forkMain}:${anchorPath(fx.runDir)}`).status, 0, "the fork's origin/main lacks the anchor");
 
   const r = runGate(fx, gh, ["--check-only"]);
 
@@ -813,7 +825,15 @@ test("stacked head, checkout origin a fork: the base repository's tip holding th
 test("stacked head, checkout origin a fork: the fork's origin/main holding the anchor does not refuse when the base repository's tip and the merge base lack it", () => {
   const fx = stackedRepo();
   forkOrigin(fx);
+  // The fork's main really holds the anchor in git: committed on main and pushed to the fork after the head was cut.
+  mustGit(fx.dir, "checkout", "-q", "main");
+  commitAnchor(fx.dir, fx.runDir);
+  mustGit(fx.dir, "push", "-q", "origin", "main");
+  mustGit(fx.dir, "checkout", "-q", "faff-d");
   const forkMain = gitOut(fx.dir, "rev-parse", "origin/main");
+  assert.equal(git(fx.dir, "cat-file", "-e", `${forkMain}:${anchorPath(fx.runDir)}`).status, 0, "the fork's origin/main holds the anchor");
+  const forkBase = gitOut(fx.dir, "merge-base", fx.head, forkMain);
+  assert.notEqual(git(fx.dir, "cat-file", "-e", `${forkBase}:${anchorPath(fx.runDir)}`).status, 0, "the merge base lacks the anchor");
   const gh = stackedGh(fx, { rebase: { "owner/repo": { oid: INHERITED_IDS.base, anchor: false }, "fork/repo": { oid: forkMain, anchor: true } } });
 
   const r = runGate(fx, gh, ["--check-only"]);

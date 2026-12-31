@@ -16,7 +16,8 @@ const [A, B, C] = [commit("a"), commit("b"), commit("c")];
 /** Runs a command, written as its arguments, against a state. */
 const run = (state: ForgeState, facts: ForgeFacts, ...args: readonly string[]): Result<Transition, ForgeError | UntestedRevision> =>
   parseCommand(args).andThen((command) => {
-    assert.ok(command.kind !== "compare" && command.kind !== "contents" && command.kind !== "inherited-anchor-query" && command.kind !== "pr-merge" && command.kind !== "merge-route", `${command.kind} is not a state command`);
+    assert.ok(command.kind !== "compare" && command.kind !== "contents" && command.kind !== "pr-merge" && command.kind !== "merge-route", `${command.kind} is not a state command`);
+    assert.ok(command.kind !== "inherited-anchor-query", `${command.kind} is not a state command`);
     const narrowed: StateCommand = command;
     return transition(state, narrowed, facts);
   });

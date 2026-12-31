@@ -651,6 +651,36 @@ const runGate = (fx, gh, extra) => {
 const prMerges = (gh) => gh.calls().filter((a) => a[0] === "pr" && a[1] === "merge");
 
 for (const [label, extra] of [["--check-only", ["--check-only"]], ["--execute --merge-args --squash", ["--execute", "--merge-args", "--squash"]]]) {
+  test(`pull request ${label}: a merge base holding the anchor refuses with one blocker and asks the forge for no merge`, () => {
+    const fx = prRepo();
+    const gh = stubGh({ prView: prView(fx), inherited: { anchorPresent: true } });
+
+    const r = runGate(fx, gh, extra);
+
+    expectRefusal(r, "inherited anchor:");
+    assert.ok(r.out.blockers[0].includes(INHERITED_IDS.mergeBase));
+    assert.deepEqual(prMerges(gh), []);
+    assert.equal(gh.merged(), false);
+  });
+}
+
+test("pull request --execute: a record naming another change runs no fetch, rebase or push for a stacked head whose parent has merged", () => {
+  const fx = stackedRepo();
+  writeRecord(fx.runDir, { pr: 1, head_sha: fx.head, merged: true });
+  const before = readFileSync(recordPath(fx.runDir), "utf8");
+  const remoteBefore = fx.remoteRefs();
+  const gh = stackedGh(fx);
+
+  const r = runGate(fx, gh, ["--execute", "--merge-args", "--squash"]);
+
+  expectRefusal(r, "merge record:");
+  assert.deepEqual(fx.mutations(), []);
+  assert.equal(fx.remoteRefs(), remoteBefore);
+  assert.deepEqual(prMerges(gh), []);
+  assert.equal(readFileSync(recordPath(fx.runDir), "utf8"), before);
+});
+
+for (const [label, extra] of [["--check-only", ["--check-only"]], ["--execute --merge-args --squash", ["--execute", "--merge-args", "--squash"]]]) {
   test(`stacked head ${label}: the rebase target's tip holding the anchor refuses, names the tip, and runs no fetch, rebase, push or merge`, () => {
     const fx = stackedRepo();
     const remoteBefore = fx.remoteRefs();

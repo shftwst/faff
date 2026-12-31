@@ -1137,6 +1137,7 @@ test("FAFF-1545: after one issue of a run merged, the run's next issue merges wi
   const r = gateFor(repo, runDir, { issue: second, branch: "next" });
 
   assert.equal(r.code, 0, r.stderr + r.stdout);
+  assert.equal(JSON.parse(r.stdout).verdict, "merge-ok");
   assert.equal(tipOf(repo, "main"), head);
   assert.equal(JSON.parse(readFileSync(recordFile(runDir, second), "utf8")).head_sha, head);
 });

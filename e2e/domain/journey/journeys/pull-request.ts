@@ -4,19 +4,19 @@
 import { arrange, contains, equals, exactly, exits, faff, field, fileJson, git, itemsWhere, journey, lacks, matches, prints, stdout, textThat, waitingOn, withFault, withStdin, writeFile } from "../build.ts";
 import type { Expectation, Journey, RunStep, Step } from "../journey.ts";
 
-const ISSUE = "KIT-17";
-const RUN = "run-20261226-020000-graft-KIT-17";
-const RUN_FOLDER = `{runs}/${RUN}`;
-const BRANCH = "kit-17-clamp-negative-retries";
-const BODY = "{folder}/pr-body.md";
-const FORGE = "{folder}/forge.json";
+export const ISSUE = "KIT-17";
+export const RUN = "run-20261226-020000-graft-KIT-17";
+export const RUN_FOLDER = `{runs}/${RUN}`;
+export const BRANCH = "kit-17-clamp-negative-retries";
+export const BODY = "{folder}/pr-body.md";
+export const FORGE = "{folder}/forge.json";
 const ANCHOR = `.faff/anchors/${RUN}/${ISSUE}/`;
 
 const FIXED_RETRY =
   "export function normalizeRetries(count) {\n  return count < 0 ? 0 : count;\n}\n\n// Batch retry normalization must clamp each negative integer, just like the scalar API.\nexport function normalizeRetryBatch(counts) {\n  return counts.slice();\n}\n";
 
 /** An interactive run on a feature branch with the fix committed, every acceptance criterion verified, and a pull request body written. */
-const builtBranch: readonly Step[] = [
+export const builtBranch: readonly Step[] = [
   faff("an interactive run is minted for the issue", ["run-ledger", "init-interactive", "--issue", ISSUE, "--id", RUN, "--root", "{repo}"], [exits("the run is minted", 0)]),
   arrange("the feature branch is started", "git", ["checkout", "--quiet", "-b", BRANCH]),
   writeFile("the fix is written", "{repo}/retry.js", FIXED_RETRY),
@@ -25,10 +25,10 @@ const builtBranch: readonly Step[] = [
   writeFile("the pull request body is drafted", BODY, "## Summary\n\nClamp negative retry counts.\n\nCloses KIT-17\n"),
 ];
 
-const PASS = JSON.stringify({ signal: "pass", findings: [] });
+export const PASS = JSON.stringify({ signal: "pass", findings: [] });
 
 /** A review that ran one round, recorded it, and passed. */
-const reviewedWithRecordedRound: readonly Step[] = [
+export const reviewedWithRecordedRound: readonly Step[] = [
   withStdin(faff("the review round is recorded", ["evidence", "record-review-round", "--run-dir", RUN_FOLDER, "--issue", ISSUE], [exits("the round is recorded", 0)]), PASS),
   faff("the review verdict is collated from the recorded round", ["evidence", "write", "review-verdict", "--run-dir", RUN_FOLDER, "--issue", ISSUE, "--json"], [
     exits("the verdict is written", 0),
@@ -36,7 +36,7 @@ const reviewedWithRecordedRound: readonly Step[] = [
   ]),
 ];
 
-const openPullRequest = (name: string, expect: readonly Expectation[]): RunStep =>
+export const openPullRequest = (name: string, expect: readonly Expectation[]): RunStep =>
   faff(name, ["pr", "open", "--run-dir", RUN_FOLDER, "--issue", ISSUE, "--base", "main", "--title", "fix: clamp negative retry counts", "--body-file", BODY, "--json"], expect);
 
 const createCalls = (count: number): Expectation =>
@@ -48,7 +48,7 @@ const branchOnOrigin = (name: string, expect: readonly Expectation[]): RunStep =
 
 const NOT_PUSHED = branchOnOrigin("the origin is looked at", [stdout("the feature branch was not pushed", lacks(BRANCH))]);
 
-const opened: readonly Expectation[] = [
+export const opened: readonly Expectation[] = [
   exits("the pull request is opened", 0),
   prints("the answer says opened", "token", equals("opened")),
   prints("the answer names the pull request", "pr_number", equals(1)),

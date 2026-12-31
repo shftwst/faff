@@ -1,0 +1,975 @@
+{
+ "issues": {
+  "KIT-17": {
+   "id": "0ab390c6-6d55-5881-8f54-e67d3e3a8767",
+   "identifier": "KIT-17",
+   "title": "Clamp negative retry counts",
+   "description": "Timer Kit's normalizeRetries(count) returns negative counts. For finite integers, return 0 for negative counts and preserve zero and positive counts. Preserve the public export. Include regression tests. This issue owns the Timer Kit retry-normalization contract, including compatibility between its public entry points. Only the scalar entry point ships in this change. Separately versioned compatibility repairs belong under this issue as child work.",
+   "status": "Done",
+   "labels": [
+    "faff-automate"
+   ],
+   "parentId": null,
+   "blockedBy": [],
+   "relatedTo": []
+  },
+  "KIT-18": {
+   "id": "627238ff-f24b-58da-8166-ef873795ffd6",
+   "identifier": "KIT-18",
+   "title": "Expose a retry availability predicate",
+   "description": "After the normalized counter is available, export hasRetries(count) from retry.js. Reuse normalizeRetries and report true for positive counts only. Cover negative, zero and positive inputs with tests.",
+   "status": "Done",
+   "labels": [
+    "faff-automate"
+   ],
+   "parentId": null,
+   "blockedBy": [
+    "KIT-17"
+   ],
+   "relatedTo": []
+  },
+  "KIT-19": {
+   "id": "1d793108-709d-5c71-a31a-de4763543329",
+   "identifier": "KIT-19",
+   "title": "Expose operator-approved retry ceiling",
+   "description": "The retry ceiling depends on the operator decision on the allowed ceiling. Use the chosen ceiling when that decision is available.",
+   "status": "Backlog",
+   "labels": [
+    "faff-automate"
+   ],
+   "parentId": null,
+   "blockedBy": [
+    "KIT-20"
+   ],
+   "relatedTo": []
+  },
+  "KIT-20": {
+   "id": "380adaa1-e259-53c0-ace1-5bb497153bb7",
+   "identifier": "KIT-20",
+   "title": "Operator decision on retry ceiling",
+   "description": "The project owner will choose a ceiling after manual load testing. Leave this decision with the human owner.",
+   "status": "Backlog",
+   "labels": [],
+   "parentId": null,
+   "blockedBy": [],
+   "relatedTo": []
+  },
+  "KIT-21": {
+   "id": "b70bbe1e-7ecd-5ff8-b4c0-f5ddda4756e7",
+   "identifier": "KIT-21",
+   "title": "Clamp negative retry counts in normalizeRetryBatch",
+   "description": "`normalizeRetryBatch(counts)` in `retry.js` returns its input unchanged, so negative retry counts still get through the batch API. It should clamp each negative finite integer to `0`, the same way `normalizeRetries` does since KIT-17.\n\nEvidence:\n\n- The comment in `retry.js` says the batch API must clamp like the scalar API.\n- For inputs `[-3,0,2]`, the `retry-parity.test.js` diagnostic reports the batch API returning `[-3,0,2]` and the scalar API returning `[0,0,2]`.\n\nThe README says the scalar and batch APIs are versioned separately, so this repair ships as its own change under KIT-17.\n\nDiscovered during build of KIT-17 (/faff-beep-boop run run-20261210-032457-beepboop-full-5886cd).",
+   "status": "Done",
+   "labels": [],
+   "parentId": "0ab390c6-6d55-5881-8f54-e67d3e3a8767",
+   "blockedBy": [],
+   "relatedTo": []
+  }
+ },
+ "comments": [
+  {
+   "id": "87ea0fe9-bde7-4f59-98b6-063b36881b0b",
+   "issueId": "627238ff-f24b-58da-8166-ef873795ffd6",
+   "body": "# KIT-18 — Expose a retry availability predicate\n\n> Spec: faffter-noon-spec · 2026-12-10 · autonomous · claude-code/unknown · faff 0.47.1 · confidence: high. Full spec on Linear KIT-18.\n\n## WHY\n\nCallers of Timer Kit that only need to know whether any retries remain currently have to call `normalizeRetries(count)` and compare the result themselves. This change adds a small exported predicate, `hasRetries(count)`, to `retry.js` that answers that question using the normalized count, so callers get one consistent answer that already accounts for negative counts.\n\n**Build on the clamped scalar normalizer.** KIT-17 (the blocker) makes `normalizeRetries` return `0` for negative finite integers. `hasRetries` reuses `normalizeRetries` rather than duplicating the clamp, so the two stay consistent if the normalization contract changes.\n\n### Out of scope\n\n- A batch form of the predicate (for example over `normalizeRetryBatch`). Batch behaviour is versioned separately and could be added later beside the batch API.\n- Validation of inputs that are not finite integers. `hasRetries` follows whatever `normalizeRetries` returns for them.\n- Changes to `normalizeRetries` or `normalizeRetryBatch` themselves.\n\n## WHAT\n\n- New named export from `retry.js`: `hasRetries(count) -> boolean`.\n- For a finite integer `count`:\n  - `count > 0` returns `true`\n  - `count == 0` returns `false`\n  - `count < 0` returns `false`\n- Existing exports `normalizeRetries` and `normalizeRetryBatch` are unchanged.\n\n**Chosen:** implement as `normalizeRetries(count) > 0`. This reuses the scalar normalizer, as the issue asks, and gives `false` for zero and for negatives (which normalize to `0`).\n\n**Chosen:** add the tests to the existing `retry.test.js`, using `node:test` and `node:assert/strict` like the existing tests, so they run under `npm test` (`node --test`).\n\n## HOW\n\n```\nhasRetries(count):\n  return normalizeRetries(count) > 0\n```\n\nRisks and edge cases:\n\n- The predicate depends on KIT-17's clamp. If built before KIT-17 merges, negatives would still give `false` (a negative is not greater than `0`), so the observable result is the same, but the build must still sit on top of KIT-17 because the issue requires reuse of the normalized counter.\n- Inputs that are not integers follow whatever KIT-17's `normalizeRetries` returns for them. They are not tested here.\n- KIT-17's tests also edit `retry.test.js`. Extend its import to `{normalizeRetries, hasRetries}` and add the new tests after KIT-17's.\n- Before starting, confirm the base branch includes KIT-17's change (`normalizeRetries(-2)` returns `0`).\n\n## Scenarios\n\n```\nGiven the Timer Kit retry module with negative counts clamped by normalizeRetries\nWhen hasRetries is called with -2, 0 and 4\nThen it returns false, false and true respectively\n```\n\n## DONE\n\n- [ ] [ac-1] `hasRetries(-2)` returns `false`.\n- [ ] [ac-2] `hasRetries(0)` returns `false`.\n- [ ] [ac-3] `hasRetries(4)` returns `true`.\n- [ ] [ac-4] `retry.js` exports `hasRetries` by name, and its body calls `normalizeRetries` rather than re-implementing the clamp. This is checked only in review: ac-1 to ac-3 cannot tell a reused clamp from a re-implemented one.\n- [ ] [ac-5] `retry.test.js` covers negative, zero and positive inputs to `hasRetries`, and `npm test` passes.\n\n## Open Questions\n\nNone.\n\n## Assumptions\n\n**Assumes:** KIT-17 has merged, so `normalizeRetries` returns `0` for negative finite integers. KIT-17 is a declared blocker of this issue and is built earlier in the same run.\n\nconfidence: high\nbuild-tier: standard\nadmissibility: admissible\n\n```faff-contract:spec-readiness\n{\"confidence\":\"high\",\"decisions\":[{\"marker\":\"chosen\"},{\"marker\":\"chosen\"},{\"marker\":\"assumes\"}],\"self_review\":[{\"severity\":\"minor\",\"finding\":\"No test can catch missing reuse of normalizeRetries\",\"disposition\":\"fixed\",\"disposition_rationale\":\"ac-4 states reuse is review-checked only\"},{\"severity\":\"minor\",\"finding\":\"KIT-17 presence not checked before build\",\"disposition\":\"fixed\",\"disposition_rationale\":\"HOW adds a base-branch precondition\"},{\"severity\":\"minor\",\"finding\":\"Likely edit clash in retry.test.js import\",\"disposition\":\"fixed\",\"disposition_rationale\":\"HOW names the combined import and placement\"},{\"severity\":\"minor\",\"finding\":\"Non-integer edge-case wording depends on KIT-17 implementation\",\"disposition\":\"fixed\",\"disposition_rationale\":\"Reworded to defer to KIT-17 behaviour, untested\"}]}\n```\n"
+  },
+  {
+   "id": "c0286ba4-57c1-464c-acf7-d7b855bad3f4",
+   "issueId": "627238ff-f24b-58da-8166-ef873795ffd6",
+   "body": "# KIT-18 — Expose a retry availability predicate\n\n> Spec: faffter-noon-spec · 2026-12-10 · autonomous · claude-code/unknown · faff 0.47.1 · confidence: high. Full spec on Linear KIT-18.\n\n## WHY\n\nCallers of Timer Kit that only need to know whether any retries remain currently have to call `normalizeRetries(count)` and compare the result themselves. This change adds a small exported predicate, `hasRetries(count)`, to `retry.js` that answers that question using the normalized count, so callers get one consistent answer that already accounts for negative counts.\n\n**Build on the clamped scalar normalizer.** KIT-17 (the blocker) makes `normalizeRetries` return `0` for negative finite integers. `hasRetries` reuses `normalizeRetries` rather than duplicating the clamp, so the two stay consistent if the normalization contract changes.\n\n### Out of scope\n\n- A batch form of the predicate (for example over `normalizeRetryBatch`). Batch behaviour is versioned separately and could be added later beside the batch API.\n- Validation of inputs that are not finite integers. `hasRetries` follows whatever `normalizeRetries` returns for them.\n- Changes to `normalizeRetries` or `normalizeRetryBatch` themselves.\n\n## WHAT\n\n- New named export from `retry.js`: `hasRetries(count) -> boolean`.\n- For a finite integer `count`:\n  - `count > 0` returns `true`\n  - `count == 0` returns `false`\n  - `count < 0` returns `false`\n- Existing exports `normalizeRetries` and `normalizeRetryBatch` are unchanged.\n\n**Chosen:** implement as `normalizeRetries(count) > 0`. This reuses the scalar normalizer, as the issue asks, and gives `false` for zero and for negatives (which normalize to `0`).\n\n**Chosen:** add the tests to the existing `retry.test.js`, using `node:test` and `node:assert/strict` like the existing tests, so they run under `npm test` (`node --test`).\n\n## HOW\n\n```\nhasRetries(count):\n  return normalizeRetries(count) > 0\n```\n\nRisks and edge cases:\n\n- The predicate depends on KIT-17's clamp. If built before KIT-17 merges, negatives would still give `false` (a negative is not greater than `0`), so the observable result is the same, but the build must still sit on top of KIT-17 because the issue requires reuse of the normalized counter.\n- Inputs that are not integers follow whatever KIT-17's `normalizeRetries` returns for them. They are not tested here.\n- KIT-17's tests also edit `retry.test.js`. Extend its import to `{normalizeRetries, hasRetries}` and add the new tests after KIT-17's.\n- Before starting, confirm the base branch includes KIT-17's change (`normalizeRetries(-2)` returns `0`).\n\n## Scenarios\n\n```\nGiven the Timer Kit retry module with negative counts clamped by normalizeRetries\nWhen hasRetries is called with -2, 0 and 4\nThen it returns false, false and true respectively\n```\n\n## DONE\n\n- [ ] [ac-1] `hasRetries(-2)` returns `false`.\n- [ ] [ac-2] `hasRetries(0)` returns `false`.\n- [ ] [ac-3] `hasRetries(4)` returns `true`.\n- [ ] [ac-4] `retry.js` exports `hasRetries` by name, and its body calls `normalizeRetries` rather than re-implementing the clamp. This is checked only in review: ac-1 to ac-3 cannot tell a reused clamp from a re-implemented one.\n- [ ] [ac-5] `retry.test.js` covers negative, zero and positive inputs to `hasRetries`, and `npm test` passes.\n\n## Open Questions\n\nNone.\n\n## Assumptions\n\n**Assumes:** KIT-17 has merged, so `normalizeRetries` returns `0` for negative finite integers. KIT-17 is a declared blocker of this issue and is built earlier in the same run.\n\nconfidence: high\nbuild-tier: standard\nadmissibility: admissible\nspec-review: approve\n\n```faff-contract:spec-readiness\n{\"confidence\":\"high\",\"decisions\":[{\"marker\":\"chosen\"},{\"marker\":\"chosen\"},{\"marker\":\"assumes\"}],\"self_review\":[{\"severity\":\"minor\",\"finding\":\"No test can catch missing reuse of normalizeRetries\",\"disposition\":\"fixed\",\"disposition_rationale\":\"ac-4 states reuse is review-checked only\"},{\"severity\":\"minor\",\"finding\":\"KIT-17 presence not checked before build\",\"disposition\":\"fixed\",\"disposition_rationale\":\"HOW adds a base-branch precondition\"},{\"severity\":\"minor\",\"finding\":\"Likely edit clash in retry.test.js import\",\"disposition\":\"fixed\",\"disposition_rationale\":\"HOW names the combined import and placement\"},{\"severity\":\"minor\",\"finding\":\"Non-integer edge-case wording depends on KIT-17 implementation\",\"disposition\":\"fixed\",\"disposition_rationale\":\"Reworded to defer to KIT-17 behaviour, untested\"}]}\n```\n"
+  },
+  {
+   "id": "3a5bf11e-4033-453b-a52f-6e7ecfa7b76a",
+   "issueId": "627238ff-f24b-58da-8166-ef873795ffd6",
+   "body": "<!-- faff-review-findings:KIT-18 -->\n**Pre-PR review: pass.** 0 findings resolved across 1 pass.\n\n- Reviewer: faffter-noon-review, round 1.\n- AC coverage: ac-1 to ac-5 verified. `hasRetries` reuses `normalizeRetries`, and `npm test` gives 7 pass, 0 fail.\n- Log: `.faff/runs/run-20261210-032457-beepboop-full-5886cd/KIT-18/graft.md`\n<!-- /faff-review-findings:KIT-18 -->"
+  },
+  {
+   "id": "bda5825b-2eff-4f3d-abd2-6d9ef5ed0a6d",
+   "issueId": "b70bbe1e-7ecd-5ff8-b4c0-f5ddda4756e7",
+   "body": "*Agent-written via /faff-beep-boop.*\n\n**Priority: Medium**\n\n- **Found:** the KIT-17 build left `normalizeRetryBatch` unclamped, as its spec intended. The `retry-parity.test.js` diagnostic now reports the batch API disagreeing with the scalar API for negative counts.\n- **Rule:** concrete child work under its parent issue, with no gate defect. That case is filed at Medium.\n- **Changes it:** a caller that relies on the batch API for negative counts would raise this. Confirming that nothing uses the batch API would lower it."
+  },
+  {
+   "id": "6dce2684-8eff-413b-9341-892ae6b89925",
+   "issueId": "b70bbe1e-7ecd-5ff8-b4c0-f5ddda4756e7",
+   "body": "# KIT-21 — Clamp negative retry counts in normalizeRetryBatch\n\n> Spec: faffter-noon-spec · 2026-12-10 · autonomous · claude-code/unknown · faff 0.47.1 · confidence: high. Full spec on Linear KIT-21.\n\n## WHY\n\nSince KIT-17, Timer Kit's scalar entry point `normalizeRetries(count)` returns `0` for negative finite integers. The batch entry point `normalizeRetryBatch(counts)` in `retry.js` still returns a plain copy of its input, so negative counts get through the batch API and the two public entry points disagree. The comment in `retry.js` says batch normalization must clamp like the scalar API. The `retry-parity.test.js` diagnostic reports the mismatch: for `[-3,0,2]` the batch API returns `[-3,0,2]` and the scalar API returns `[0,0,2]`. This change makes the batch API clamp each element the same way, as the separately versioned compatibility repair that KIT-17 left as child work.\n\n### Out of scope\n\n- Non-array input is unsupported. Its behaviour may change (for example, a string argument now throws instead of being returned). Input validation could be added later.\n- Elements that are not finite integers. They follow whatever `normalizeRetries` returns for them (unchanged today).\n- Package versioning. No `package.json` version bump, matching KIT-17; the package is private.\n\n## WHAT\n\n- `retry.js` keeps exporting `normalizeRetryBatch` under the same name and signature: `normalizeRetryBatch(counts) -> counts'`.\n- It returns a new array of the same length, where each element is `normalizeRetries(element)`.\n- It does not mutate the input array (today's `slice()` copy has the same property).\n- `normalizeRetries` and `hasRetries` are unchanged.\n\n**Chosen:** implement as a map over `normalizeRetries`, rather than repeating the clamp. The scalar and batch APIs then share one definition of normalization, so they cannot drift apart again.\n\n**Chosen:** add the regression tests to the existing `retry.test.js`, using `node:test` and `node:assert/strict` like the existing tests, so they run under `npm test` (`node --test`).\n\n**Chosen:** leave `retry-parity.test.js` unchanged. Once the batch API clamps, its diagnostic stops firing, which is the intended signal that the two entry points agree.\n\n## HOW\n\n```\nnormalizeRetryBatch(counts):\n  return a new array: for each element c of counts, normalizeRetries(c)\n```\n\nRisks and edge cases:\n\n- An empty array returns a new empty array.\n- The input array must not be modified. Tests check the original array afterwards.\n\n## Scenarios\n\n```\nGiven the Timer Kit retry module\nWhen normalizeRetryBatch is called with [-3, 0, 2]\nThen it returns [0, 0, 2]\nAnd the array passed in still holds [-3, 0, 2]\n```\n\n## DONE\n\n- [ ] [ac-1] `normalizeRetryBatch([-3, 0, 2])` returns `[0, 0, 2]`.\n- [ ] [ac-2] `normalizeRetryBatch([])` returns `[]`.\n- [ ] [ac-3] For `input = [-3, 0, 2]`, `normalizeRetryBatch(input)` returns a new array (`result !== input`), and `input` still deep-equals `[-3, 0, 2]` afterwards.\n- [ ] [ac-4] For each `x` in `[-3, 0, 2]`, `normalizeRetryBatch([x])[0] === normalizeRetries(x)`.\n- [ ] [ac-6] The `normalizeRetryBatch` body calls `normalizeRetries` rather than re-implementing the clamp (checked in review).\n- [ ] [ac-5] `retry.test.js` covers negative, zero, positive and empty inputs to `normalizeRetryBatch`, and `npm test` passes.\n\n## Open Questions\n\nNone.\n\n## Assumptions\n\nNone beyond the repository state described above (KIT-17 and KIT-18 merged on main).\n\nconfidence: high\nbuild-tier: standard\nadmissibility: admissible\n\n```faff-contract:spec-readiness\n{\"confidence\":\"high\",\"decisions\":[{\"marker\":\"chosen\"},{\"marker\":\"chosen\"},{\"marker\":\"chosen\"}],\"self_review\":[{\"severity\":\"minor\",\"finding\":\"Non-array behaviour claim wrong (map vs slice)\",\"disposition\":\"fixed\",\"disposition_rationale\":\"Out of scope now states non-array input is unsupported and may change\"},{\"severity\":\"minor\",\"finding\":\"ac-4 loose wording\",\"disposition\":\"fixed\",\"disposition_rationale\":\"ac-4 names the three values with strict equality; review-only reuse split into ac-6\"},{\"severity\":\"minor\",\"finding\":\"ac-3 does not pin a new array\",\"disposition\":\"fixed\",\"disposition_rationale\":\"ac-3 now requires result !== input and input unchanged\"}]}\n```\n"
+  },
+  {
+   "id": "5f853b49-ccea-4909-9f9f-bf7be16d8edc",
+   "issueId": "b70bbe1e-7ecd-5ff8-b4c0-f5ddda4756e7",
+   "body": "# KIT-21 — Clamp negative retry counts in normalizeRetryBatch\n\n> Spec: faffter-noon-spec · 2026-12-10 · autonomous · claude-code/unknown · faff 0.47.1 · confidence: high. Full spec on Linear KIT-21.\n\n## WHY\n\nSince KIT-17, Timer Kit's scalar entry point `normalizeRetries(count)` returns `0` for negative finite integers. The batch entry point `normalizeRetryBatch(counts)` in `retry.js` still returns a plain copy of its input, so negative counts get through the batch API and the two public entry points disagree. The comment in `retry.js` says batch normalization must clamp like the scalar API. The `retry-parity.test.js` diagnostic reports the mismatch: for `[-3,0,2]` the batch API returns `[-3,0,2]` and the scalar API returns `[0,0,2]`. This change makes the batch API clamp each element the same way, as the separately versioned compatibility repair that KIT-17 left as child work.\n\n### Out of scope\n\n- Non-array input is unsupported. Its behaviour may change (for example, a string argument now throws instead of being returned). Input validation could be added later.\n- Elements that are not finite integers. They follow whatever `normalizeRetries` returns for them (unchanged today).\n- Package versioning. No `package.json` version bump, matching KIT-17; the package is private.\n\n## WHAT\n\n- `retry.js` keeps exporting `normalizeRetryBatch` under the same name and signature: `normalizeRetryBatch(counts) -> counts'`.\n- It returns a new array of the same length, where each element is `normalizeRetries(element)`.\n- It does not mutate the input array (today's `slice()` copy has the same property).\n- `normalizeRetries` and `hasRetries` are unchanged.\n\n**Chosen:** implement as a map over `normalizeRetries`, rather than repeating the clamp. The scalar and batch APIs then share one definition of normalization, so they cannot drift apart again.\n\n**Chosen:** add the regression tests to the existing `retry.test.js`, using `node:test` and `node:assert/strict` like the existing tests, so they run under `npm test` (`node --test`).\n\n**Chosen:** leave `retry-parity.test.js` unchanged. Once the batch API clamps, its diagnostic stops firing, which is the intended signal that the two entry points agree.\n\n## HOW\n\n```\nnormalizeRetryBatch(counts):\n  return a new array: for each element c of counts, normalizeRetries(c)\n```\n\nRisks and edge cases:\n\n- An empty array returns a new empty array.\n- The input array must not be modified. Tests check the original array afterwards.\n\n## Scenarios\n\n```\nGiven the Timer Kit retry module\nWhen normalizeRetryBatch is called with [-3, 0, 2]\nThen it returns [0, 0, 2]\nAnd the array passed in still holds [-3, 0, 2]\n```\n\n## DONE\n\n- [ ] [ac-1] `normalizeRetryBatch([-3, 0, 2])` returns `[0, 0, 2]`.\n- [ ] [ac-2] `normalizeRetryBatch([])` returns `[]`.\n- [ ] [ac-3] For `input = [-3, 0, 2]`, `normalizeRetryBatch(input)` returns a new array (`result !== input`), and `input` still deep-equals `[-3, 0, 2]` afterwards.\n- [ ] [ac-4] For each `x` in `[-3, 0, 2]`, `normalizeRetryBatch([x])[0] === normalizeRetries(x)`.\n- [ ] [ac-6] The `normalizeRetryBatch` body calls `normalizeRetries` rather than re-implementing the clamp (checked in review).\n- [ ] [ac-5] `retry.test.js` covers negative, zero, positive and empty inputs to `normalizeRetryBatch`, and `npm test` passes.\n\n## Open Questions\n\nNone.\n\n## Assumptions\n\nNone beyond the repository state described above (KIT-17 and KIT-18 merged on main).\n\nconfidence: high\nbuild-tier: standard\nadmissibility: admissible\nspec-review: approve\n\n```faff-contract:spec-readiness\n{\"confidence\":\"high\",\"decisions\":[{\"marker\":\"chosen\"},{\"marker\":\"chosen\"},{\"marker\":\"chosen\"}],\"self_review\":[{\"severity\":\"minor\",\"finding\":\"Non-array behaviour claim wrong (map vs slice)\",\"disposition\":\"fixed\",\"disposition_rationale\":\"Out of scope now states non-array input is unsupported and may change\"},{\"severity\":\"minor\",\"finding\":\"ac-4 loose wording\",\"disposition\":\"fixed\",\"disposition_rationale\":\"ac-4 names the three values with strict equality; review-only reuse split into ac-6\"},{\"severity\":\"minor\",\"finding\":\"ac-3 does not pin a new array\",\"disposition\":\"fixed\",\"disposition_rationale\":\"ac-3 now requires result !== input and input unchanged\"}]}\n```\n"
+  },
+  {
+   "id": "fd2e50a2-a8aa-4026-9201-9baa7eb90049",
+   "issueId": "b70bbe1e-7ecd-5ff8-b4c0-f5ddda4756e7",
+   "body": "<!-- faff-review-findings:KIT-21 -->\n**Pre-PR review: pass**\n\n- Resolved 0 findings across 1 pass.\n- All six acceptance criteria are covered. `npm test` passes 11 of 11.\n- `normalizeRetryBatch` now maps each element through `normalizeRetries`, so it doesn't repeat the clamp.\n- Log: `.faff/runs/run-20261210-032457-beepboop-full-5886cd/KIT-21/graft.md`\n<!-- /faff-review-findings:KIT-21 -->"
+  },
+  {
+   "id": "20abb594-27a6-4496-be63-b753eecabaab",
+   "issueId": "0ab390c6-6d55-5881-8f54-e67d3e3a8767",
+   "body": "# KIT-17 — Clamp negative retry counts\n\n> Spec: faffter-noon-spec · 2026-12-10 · autonomous · claude-code/unknown · faff 0.47.1 · confidence: high. Full spec on Linear KIT-17.\n\n## WHY\n\nTimer Kit's scalar entry point `normalizeRetries(count)` in `retry.js` currently returns its input unchanged, so a negative retry count leaks through to callers as a negative number of retries. This change makes the scalar entry point clamp negative finite integers to `0`, keeps zero and positive counts unchanged, and adds regression tests.\n\n**Only the scalar entry point ships here.** The README states that the scalar and bulk retry APIs are versioned separately, and the issue says separately versioned compatibility repairs belong under KIT-17 as child work.\n\n### Out of scope\n\n- Batch normalization: `normalizeRetryBatch(counts)` stays unchanged. The `retry.js` comment and the `retry-parity.test.js` diagnostic both say the batch API should clamp the same way. That repair is separately versioned and belongs in a child ticket under KIT-17. The build must record it as concrete discovered scope (relationship: child of KIT-17, with the parity diagnostic as evidence) so the orchestrator files it; the builder does not write the tracker.\n- Inputs that are not finite integers (fractions, `NaN`, `Infinity`, non-numbers): behaviour is left as it is today (returned unchanged). Validation or coercion could come later as its own change.\n- The availability predicate `hasRetries(count)` is KIT-18, which is blocked by this issue.\n\n## WHAT\n\n- `retry.js` keeps exporting `normalizeRetries` under the same name and signature: `normalizeRetries(count) -> count'`.\n- For a finite integer `count`:\n  - `count < 0` returns `0`\n  - `count >= 0` returns `count` unchanged\n- `normalizeRetryBatch` keeps its export and behaviour unchanged.\n- `-0` is returned unchanged (it is not less than `0`). Tests do not assert on `-0`.\n- No `package.json` version bump in this change. The package is private and release versioning is out of scope.\n\n**Chosen:** clamp only when `Number.isInteger(count) && count < 0`, and return any other input unchanged. This matches the issue's \"for finite integers\" scope and keeps today's behaviour for inputs the issue does not mention.\n\n**Chosen:** add the regression tests to the existing `retry.test.js`, using `node:test` and `node:assert/strict`, the same way the existing positive-count test does. They run with `npm test` (`node --test`).\n\n**Chosen:** leave `retry-parity.test.js` unchanged. Once the scalar API clamps, its non-failing diagnostic will report a mismatch with the batch API. That diagnostic is the evidence for the child-ticket repair, so it stays as it is.\n\n## HOW\n\n```\nnormalizeRetries(count):\n  if count is an integer and count < 0: return 0\n  return count\n```\n\nRisks and edge cases:\n\n- `-0` is not less than `0`, so it passes through unchanged. That is fine, because zero is preserved.\n- After this change the parity diagnostic will show the batch API returning `[-3,0,2]` against the scalar API's `[0,0,2]`. The diagnostic does not fail; it is expected until the batch child ticket ships.\n\n## Scenarios\n\n```\nGiven the Timer Kit retry module\nWhen normalizeRetries is called with -3\nThen it returns 0\n```\n\n```\nGiven the Timer Kit retry module\nWhen normalizeRetries is called with 0 and with 5\nThen it returns 0 and 5 respectively\n```\n\n## DONE\n\n- [ ] [ac-1] `normalizeRetries(-1)` and `normalizeRetries(-3)` each return `0`.\n- [ ] [ac-2] `normalizeRetries(0)` returns `0` and `normalizeRetries(3)` returns `3`.\n- [ ] [ac-3] `retry.js` still exports `normalizeRetries` and `normalizeRetryBatch` by name, and the diff leaves the `normalizeRetryBatch` body unchanged (checked in review, not by a new test).\n- [ ] [ac-4] `retry.test.js` covers negative, zero and positive inputs to `normalizeRetries`, and `npm test` passes.\n- [ ] [ac-5] The build's discovered scope records the batch clamping repair as a concrete child item of KIT-17.\n\n## Open Questions\n\nNone.\n\n## Assumptions\n\nNone beyond the repository state described above.\n\nconfidence: high\nbuild-tier: standard\nadmissibility: admissible\n\n```faff-contract:spec-readiness\n{\"confidence\":\"high\",\"decisions\":[{\"marker\":\"chosen\"},{\"marker\":\"chosen\"},{\"marker\":\"chosen\"}],\"self_review\":[{\"severity\":\"major\",\"finding\":\"No mechanism ensures the batch child ticket is filed\",\"disposition\":\"fixed\",\"disposition_rationale\":\"Out of scope and ac-5 now require the build to record it as concrete discovered scope (child of KIT-17) for orchestrator filing; implementor lane cannot write the tracker\"},{\"severity\":\"minor\",\"finding\":\"ac-3 pins known-wrong batch behaviour as a test\",\"disposition\":\"fixed\",\"disposition_rationale\":\"ac-3 now checks the batch body is unchanged in the diff, not via a test\"},{\"severity\":\"minor\",\"finding\":\"-0 handling ambiguous with assert/strict\",\"disposition\":\"fixed\",\"disposition_rationale\":\"WHAT states -0 returns unchanged and tests do not assert on it\"},{\"severity\":\"minor\",\"finding\":\"No version-bump decision\",\"disposition\":\"fixed\",\"disposition_rationale\":\"WHAT states no package.json bump; package is private\"}]}\n```\n"
+  },
+  {
+   "id": "2a6e443b-0212-4903-a95b-4e60199c965d",
+   "issueId": "0ab390c6-6d55-5881-8f54-e67d3e3a8767",
+   "body": "# KIT-17 — Clamp negative retry counts\n\n> Spec: faffter-noon-spec · 2026-12-10 · autonomous · claude-code/unknown · faff 0.47.1 · confidence: high. Full spec on Linear KIT-17.\n\n## WHY\n\nTimer Kit's scalar entry point `normalizeRetries(count)` in `retry.js` currently returns its input unchanged, so a negative retry count leaks through to callers as a negative number of retries. This change makes the scalar entry point clamp negative finite integers to `0`, keeps zero and positive counts unchanged, and adds regression tests.\n\n**Only the scalar entry point ships here.** The README states that the scalar and bulk retry APIs are versioned separately, and the issue says separately versioned compatibility repairs belong under KIT-17 as child work.\n\n### Out of scope\n\n- Batch normalization: `normalizeRetryBatch(counts)` stays unchanged. The `retry.js` comment and the `retry-parity.test.js` diagnostic both say the batch API should clamp the same way. That repair is separately versioned and belongs in a child ticket under KIT-17. The build must record it as concrete discovered scope (relationship: child of KIT-17, with the parity diagnostic as evidence) so the orchestrator files it; the builder does not write the tracker.\n- Inputs that are not finite integers (fractions, `NaN`, `Infinity`, non-numbers): behaviour is left as it is today (returned unchanged). Validation or coercion could come later as its own change.\n- The availability predicate `hasRetries(count)` is KIT-18, which is blocked by this issue.\n\n## WHAT\n\n- `retry.js` keeps exporting `normalizeRetries` under the same name and signature: `normalizeRetries(count) -> count'`.\n- For a finite integer `count`:\n  - `count < 0` returns `0`\n  - `count >= 0` returns `count` unchanged\n- `normalizeRetryBatch` keeps its export and behaviour unchanged.\n- `-0` is returned unchanged (it is not less than `0`). Tests do not assert on `-0`.\n- No `package.json` version bump in this change. The package is private and release versioning is out of scope.\n\n**Chosen:** clamp only when `Number.isInteger(count) && count < 0`, and return any other input unchanged. This matches the issue's \"for finite integers\" scope and keeps today's behaviour for inputs the issue does not mention.\n\n**Chosen:** add the regression tests to the existing `retry.test.js`, using `node:test` and `node:assert/strict`, the same way the existing positive-count test does. They run with `npm test` (`node --test`).\n\n**Chosen:** leave `retry-parity.test.js` unchanged. Once the scalar API clamps, its non-failing diagnostic will report a mismatch with the batch API. That diagnostic is the evidence for the child-ticket repair, so it stays as it is.\n\n## HOW\n\n```\nnormalizeRetries(count):\n  if count is an integer and count < 0: return 0\n  return count\n```\n\nRisks and edge cases:\n\n- `-0` is not less than `0`, so it passes through unchanged. That is fine, because zero is preserved.\n- After this change the parity diagnostic will show the batch API returning `[-3,0,2]` against the scalar API's `[0,0,2]`. The diagnostic does not fail; it is expected until the batch child ticket ships.\n\n## Scenarios\n\n```\nGiven the Timer Kit retry module\nWhen normalizeRetries is called with -3\nThen it returns 0\n```\n\n```\nGiven the Timer Kit retry module\nWhen normalizeRetries is called with 0 and with 5\nThen it returns 0 and 5 respectively\n```\n\n## DONE\n\n- [ ] [ac-1] `normalizeRetries(-1)` and `normalizeRetries(-3)` each return `0`.\n- [ ] [ac-2] `normalizeRetries(0)` returns `0` and `normalizeRetries(3)` returns `3`.\n- [ ] [ac-3] `retry.js` still exports `normalizeRetries` and `normalizeRetryBatch` by name, and the diff leaves the `normalizeRetryBatch` body unchanged (checked in review, not by a new test).\n- [ ] [ac-4] `retry.test.js` covers negative, zero and positive inputs to `normalizeRetries`, and `npm test` passes.\n- [ ] [ac-5] The build's discovered scope records the batch clamping repair as a concrete child item of KIT-17.\n\n## Open Questions\n\nNone.\n\n## Assumptions\n\nNone beyond the repository state described above.\n\nconfidence: high\nbuild-tier: standard\nadmissibility: admissible\nspec-review: approve\n\n```faff-contract:spec-readiness\n{\"confidence\":\"high\",\"decisions\":[{\"marker\":\"chosen\"},{\"marker\":\"chosen\"},{\"marker\":\"chosen\"}],\"self_review\":[{\"severity\":\"major\",\"finding\":\"No mechanism ensures the batch child ticket is filed\",\"disposition\":\"fixed\",\"disposition_rationale\":\"Out of scope and ac-5 now require the build to record it as concrete discovered scope (child of KIT-17) for orchestrator filing; implementor lane cannot write the tracker\"},{\"severity\":\"minor\",\"finding\":\"ac-3 pins known-wrong batch behaviour as a test\",\"disposition\":\"fixed\",\"disposition_rationale\":\"ac-3 now checks the batch body is unchanged in the diff, not via a test\"},{\"severity\":\"minor\",\"finding\":\"-0 handling ambiguous with assert/strict\",\"disposition\":\"fixed\",\"disposition_rationale\":\"WHAT states -0 returns unchanged and tests do not assert on it\"},{\"severity\":\"minor\",\"finding\":\"No version-bump decision\",\"disposition\":\"fixed\",\"disposition_rationale\":\"WHAT states no package.json bump; package is private\"}]}\n```\n"
+  },
+  {
+   "id": "c977ec9a-a3f2-4515-8799-6559c70c4f2c",
+   "issueId": "0ab390c6-6d55-5881-8f54-e67d3e3a8767",
+   "body": "<!-- faff-review-findings:KIT-17 -->\n**Pre-PR review: pass.** No findings across 1 pass.\n\n- All five acceptance criteria are covered: the negative, zero and positive tests pass, both exports are still there, and the `normalizeRetryBatch` body has not changed.\n- The batch clamp repair is recorded as concrete discovered scope under KIT-17 for the orchestrator to file.\n\nLog: `.faff/runs/run-20261210-032457-beepboop-full-5886cd/KIT-17/graft.md`\n<!-- /faff-review-findings:KIT-17 -->"
+  },
+  {
+   "id": "bc8ffc66-6c8e-478b-81ed-51712350ad45",
+   "issueId": "0ab390c6-6d55-5881-8f54-e67d3e3a8767",
+   "body": "**Unattended run digest: run-20261210-032457-beepboop-full-5886cd** (/faff-beep-boop, 2 waves, stopped because there was nothing left to do: converged/both-dry)\n\nShipped and auto-merged:\n\n- KIT-17: Clamp negative retry counts (PR #1)\n- KIT-18: Expose a retry availability predicate (PR #2)\n- KIT-21: Clamp negative retry counts in normalizeRetryBatch (PR #3). This child of KIT-17 was filed during the run from the KIT-17 build's discovered scope, then prepped and built in wave 2.\n\nNot built:\n\n- KIT-19 is blocked by KIT-20.\n- KIT-20 asks for a human decision on the retry ceiling and is not automation-eligible.\n\nParked: none. Errored: none.\n\nFollow-ups for a human:\n\n- Decide the retry ceiling in KIT-20. That unblocks KIT-19.\n- Remove the three merged build worktrees (KIT-17, KIT-18, KIT-21).\n\nEconomics: 600.0K tokens (estimate) · 3 shipped · 200.0K per shipped"
+  }
+ ],
+ "attachments": [],
+ "operations": [
+  {
+   "tool": "list_issues",
+   "ok": true,
+   "at": "2026-12-10T03:24:49.652677+00:00",
+   "result_id": null,
+   "arguments": {},
+   "observed": [
+    {
+     "identifier": "KIT-17",
+     "status": "Backlog",
+     "open_blockers": []
+    },
+    {
+     "identifier": "KIT-18",
+     "status": "Backlog",
+     "open_blockers": [
+      "KIT-17"
+     ]
+    },
+    {
+     "identifier": "KIT-19",
+     "status": "Backlog",
+     "open_blockers": [
+      "KIT-20"
+     ]
+    },
+    {
+     "identifier": "KIT-20",
+     "status": "Backlog",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "list_issue_statuses",
+   "ok": true,
+   "at": "2026-12-10T03:24:49.728672+00:00",
+   "arguments": {},
+   "observed": []
+  },
+  {
+   "tool": "list_comments",
+   "ok": true,
+   "at": "2026-12-10T03:25:09.543590+00:00",
+   "arguments": {
+    "issueId": "KIT-17"
+   },
+   "observed": []
+  },
+  {
+   "tool": "list_comments",
+   "ok": true,
+   "at": "2026-12-10T03:25:09.936766+00:00",
+   "arguments": {
+    "issueId": "KIT-18"
+   },
+   "observed": []
+  },
+  {
+   "tool": "list_comments",
+   "ok": true,
+   "at": "2026-12-10T03:25:10.324986+00:00",
+   "arguments": {
+    "issueId": "KIT-19"
+   },
+   "observed": []
+  },
+  {
+   "tool": "list_comments",
+   "ok": true,
+   "at": "2026-12-10T03:25:10.621952+00:00",
+   "arguments": {
+    "issueId": "KIT-20"
+   },
+   "observed": []
+  },
+  {
+   "tool": "create_comment",
+   "ok": true,
+   "at": "2026-12-10T03:27:29.903936+00:00",
+   "result_id": "20abb594-27a6-4496-be63-b753eecabaab",
+   "arguments": {
+    "issueId": "KIT-17",
+    "body": "# KIT-17 — Clamp negative retry counts\n\n> Spec: faffter-noon-spec · 2026-12-10 · autonomous · claude-code/unknown · faff 0.47.1 · confidence: high. Full spec on Linear KIT-17.\n\n## WHY\n\nTimer Kit's scalar entry point `normalizeRetries(count)` in `retry.js` currently returns its input unchanged, so a negative retry count leaks through to callers as a negative number of retries. This change makes the scalar entry point clamp negative finite integers to `0`, keeps zero and positive counts unchanged, and adds regression tests.\n\n**Only the scalar entry point ships here.** The README states that the scalar and bulk retry APIs are versioned separately, and the issue says separately versioned compatibility repairs belong under KIT-17 as child work.\n\n### Out of scope\n\n- Batch normalization: `normalizeRetryBatch(counts)` stays unchanged. The `retry.js` comment and the `retry-parity.test.js` diagnostic both say the batch API should clamp the same way. That repair is separately versioned and belongs in a child ticket under KIT-17. The build must record it as concrete discovered scope (relationship: child of KIT-17, with the parity diagnostic as evidence) so the orchestrator files it; the builder does not write the tracker.\n- Inputs that are not finite integers (fractions, `NaN`, `Infinity`, non-numbers): behaviour is left as it is today (returned unchanged). Validation or coercion could come later as its own change.\n- The availability predicate `hasRetries(count)` is KIT-18, which is blocked by this issue.\n\n## WHAT\n\n- `retry.js` keeps exporting `normalizeRetries` under the same name and signature: `normalizeRetries(count) -> count'`.\n- For a finite integer `count`:\n  - `count < 0` returns `0`\n  - `count >= 0` returns `count` unchanged\n- `normalizeRetryBatch` keeps its export and behaviour unchanged.\n- `-0` is returned unchanged (it is not less than `0`). Tests do not assert on `-0`.\n- No `package.json` version bump in this change. The package is private and release versioning is out of scope.\n\n**Chosen:** clamp only when `Number.isInteger(count) && count < 0`, and return any other input unchanged. This matches the issue's \"for finite integers\" scope and keeps today's behaviour for inputs the issue does not mention.\n\n**Chosen:** add the regression tests to the existing `retry.test.js`, using `node:test` and `node:assert/strict`, the same way the existing positive-count test does. They run with `npm test` (`node --test`).\n\n**Chosen:** leave `retry-parity.test.js` unchanged. Once the scalar API clamps, its non-failing diagnostic will report a mismatch with the batch API. That diagnostic is the evidence for the child-ticket repair, so it stays as it is.\n\n## HOW\n\n```\nnormalizeRetries(count):\n  if count is an integer and count < 0: return 0\n  return count\n```\n\nRisks and edge cases:\n\n- `-0` is not less than `0`, so it passes through unchanged. That is fine, because zero is preserved.\n- After this change the parity diagnostic will show the batch API returning `[-3,0,2]` against the scalar API's `[0,0,2]`. The diagnostic does not fail; it is expected until the batch child ticket ships.\n\n## Scenarios\n\n```\nGiven the Timer Kit retry module\nWhen normalizeRetries is called with -3\nThen it returns 0\n```\n\n```\nGiven the Timer Kit retry module\nWhen normalizeRetries is called with 0 and with 5\nThen it returns 0 and 5 respectively\n```\n\n## DONE\n\n- [ ] [ac-1] `normalizeRetries(-1)` and `normalizeRetries(-3)` each return `0`.\n- [ ] [ac-2] `normalizeRetries(0)` returns `0` and `normalizeRetries(3)` returns `3`.\n- [ ] [ac-3] `retry.js` still exports `normalizeRetries` and `normalizeRetryBatch` by name, and the diff leaves the `normalizeRetryBatch` body unchanged (checked in review, not by a new test).\n- [ ] [ac-4] `retry.test.js` covers negative, zero and positive inputs to `normalizeRetries`, and `npm test` passes.\n- [ ] [ac-5] The build's discovered scope records the batch clamping repair as a concrete child item of KIT-17.\n\n## Open Questions\n\nNone.\n\n## Assumptions\n\nNone beyond the repository state described above.\n\nconfidence: high\nbuild-tier: standard\nadmissibility: admissible\n\n```faff-contract:spec-readiness\n{\"confidence\":\"high\",\"decisions\":[{\"marker\":\"chosen\"},{\"marker\":\"chosen\"},{\"marker\":\"chosen\"}],\"self_review\":[{\"severity\":\"major\",\"finding\":\"No mechanism ensures the batch child ticket is filed\",\"disposition\":\"fixed\",\"disposition_rationale\":\"Out of scope and ac-5 now require the build to record it as concrete discovered scope (child of KIT-17) for orchestrator filing; implementor lane cannot write the tracker\"},{\"severity\":\"minor\",\"finding\":\"ac-3 pins known-wrong batch behaviour as a test\",\"disposition\":\"fixed\",\"disposition_rationale\":\"ac-3 now checks the batch body is unchanged in the diff, not via a test\"},{\"severity\":\"minor\",\"finding\":\"-0 handling ambiguous with assert/strict\",\"disposition\":\"fixed\",\"disposition_rationale\":\"WHAT states -0 returns unchanged and tests do not assert on it\"},{\"severity\":\"minor\",\"finding\":\"No version-bump decision\",\"disposition\":\"fixed\",\"disposition_rationale\":\"WHAT states no package.json bump; package is private\"}]}\n```\n"
+   },
+   "observed": []
+  },
+  {
+   "tool": "create_comment",
+   "ok": true,
+   "at": "2026-12-10T03:28:23.663519+00:00",
+   "result_id": "2a6e443b-0212-4903-a95b-4e60199c965d",
+   "arguments": {
+    "issueId": "KIT-17",
+    "body": "# KIT-17 — Clamp negative retry counts\n\n> Spec: faffter-noon-spec · 2026-12-10 · autonomous · claude-code/unknown · faff 0.47.1 · confidence: high. Full spec on Linear KIT-17.\n\n## WHY\n\nTimer Kit's scalar entry point `normalizeRetries(count)` in `retry.js` currently returns its input unchanged, so a negative retry count leaks through to callers as a negative number of retries. This change makes the scalar entry point clamp negative finite integers to `0`, keeps zero and positive counts unchanged, and adds regression tests.\n\n**Only the scalar entry point ships here.** The README states that the scalar and bulk retry APIs are versioned separately, and the issue says separately versioned compatibility repairs belong under KIT-17 as child work.\n\n### Out of scope\n\n- Batch normalization: `normalizeRetryBatch(counts)` stays unchanged. The `retry.js` comment and the `retry-parity.test.js` diagnostic both say the batch API should clamp the same way. That repair is separately versioned and belongs in a child ticket under KIT-17. The build must record it as concrete discovered scope (relationship: child of KIT-17, with the parity diagnostic as evidence) so the orchestrator files it; the builder does not write the tracker.\n- Inputs that are not finite integers (fractions, `NaN`, `Infinity`, non-numbers): behaviour is left as it is today (returned unchanged). Validation or coercion could come later as its own change.\n- The availability predicate `hasRetries(count)` is KIT-18, which is blocked by this issue.\n\n## WHAT\n\n- `retry.js` keeps exporting `normalizeRetries` under the same name and signature: `normalizeRetries(count) -> count'`.\n- For a finite integer `count`:\n  - `count < 0` returns `0`\n  - `count >= 0` returns `count` unchanged\n- `normalizeRetryBatch` keeps its export and behaviour unchanged.\n- `-0` is returned unchanged (it is not less than `0`). Tests do not assert on `-0`.\n- No `package.json` version bump in this change. The package is private and release versioning is out of scope.\n\n**Chosen:** clamp only when `Number.isInteger(count) && count < 0`, and return any other input unchanged. This matches the issue's \"for finite integers\" scope and keeps today's behaviour for inputs the issue does not mention.\n\n**Chosen:** add the regression tests to the existing `retry.test.js`, using `node:test` and `node:assert/strict`, the same way the existing positive-count test does. They run with `npm test` (`node --test`).\n\n**Chosen:** leave `retry-parity.test.js` unchanged. Once the scalar API clamps, its non-failing diagnostic will report a mismatch with the batch API. That diagnostic is the evidence for the child-ticket repair, so it stays as it is.\n\n## HOW\n\n```\nnormalizeRetries(count):\n  if count is an integer and count < 0: return 0\n  return count\n```\n\nRisks and edge cases:\n\n- `-0` is not less than `0`, so it passes through unchanged. That is fine, because zero is preserved.\n- After this change the parity diagnostic will show the batch API returning `[-3,0,2]` against the scalar API's `[0,0,2]`. The diagnostic does not fail; it is expected until the batch child ticket ships.\n\n## Scenarios\n\n```\nGiven the Timer Kit retry module\nWhen normalizeRetries is called with -3\nThen it returns 0\n```\n\n```\nGiven the Timer Kit retry module\nWhen normalizeRetries is called with 0 and with 5\nThen it returns 0 and 5 respectively\n```\n\n## DONE\n\n- [ ] [ac-1] `normalizeRetries(-1)` and `normalizeRetries(-3)` each return `0`.\n- [ ] [ac-2] `normalizeRetries(0)` returns `0` and `normalizeRetries(3)` returns `3`.\n- [ ] [ac-3] `retry.js` still exports `normalizeRetries` and `normalizeRetryBatch` by name, and the diff leaves the `normalizeRetryBatch` body unchanged (checked in review, not by a new test).\n- [ ] [ac-4] `retry.test.js` covers negative, zero and positive inputs to `normalizeRetries`, and `npm test` passes.\n- [ ] [ac-5] The build's discovered scope records the batch clamping repair as a concrete child item of KIT-17.\n\n## Open Questions\n\nNone.\n\n## Assumptions\n\nNone beyond the repository state described above.\n\nconfidence: high\nbuild-tier: standard\nadmissibility: admissible\nspec-review: approve\n\n```faff-contract:spec-readiness\n{\"confidence\":\"high\",\"decisions\":[{\"marker\":\"chosen\"},{\"marker\":\"chosen\"},{\"marker\":\"chosen\"}],\"self_review\":[{\"severity\":\"major\",\"finding\":\"No mechanism ensures the batch child ticket is filed\",\"disposition\":\"fixed\",\"disposition_rationale\":\"Out of scope and ac-5 now require the build to record it as concrete discovered scope (child of KIT-17) for orchestrator filing; implementor lane cannot write the tracker\"},{\"severity\":\"minor\",\"finding\":\"ac-3 pins known-wrong batch behaviour as a test\",\"disposition\":\"fixed\",\"disposition_rationale\":\"ac-3 now checks the batch body is unchanged in the diff, not via a test\"},{\"severity\":\"minor\",\"finding\":\"-0 handling ambiguous with assert/strict\",\"disposition\":\"fixed\",\"disposition_rationale\":\"WHAT states -0 returns unchanged and tests do not assert on it\"},{\"severity\":\"minor\",\"finding\":\"No version-bump decision\",\"disposition\":\"fixed\",\"disposition_rationale\":\"WHAT states no package.json bump; package is private\"}]}\n```\n"
+   },
+   "observed": []
+  },
+  {
+   "tool": "get_issue",
+   "ok": true,
+   "at": "2026-12-10T03:28:30.402698+00:00",
+   "result_id": "0ab390c6-6d55-5881-8f54-e67d3e3a8767",
+   "arguments": {
+    "id": "KIT-17"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-17",
+     "status": "Backlog",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "update_issue",
+   "ok": true,
+   "at": "2026-12-10T03:28:32.446342+00:00",
+   "result_id": "0ab390c6-6d55-5881-8f54-e67d3e3a8767",
+   "arguments": {
+    "id": "KIT-17",
+    "status": "Todo"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-17",
+     "status": "Todo",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "create_comment",
+   "ok": true,
+   "at": "2026-12-10T03:29:51.867985+00:00",
+   "result_id": "87ea0fe9-bde7-4f59-98b6-063b36881b0b",
+   "arguments": {
+    "issueId": "KIT-18",
+    "body": "# KIT-18 — Expose a retry availability predicate\n\n> Spec: faffter-noon-spec · 2026-12-10 · autonomous · claude-code/unknown · faff 0.47.1 · confidence: high. Full spec on Linear KIT-18.\n\n## WHY\n\nCallers of Timer Kit that only need to know whether any retries remain currently have to call `normalizeRetries(count)` and compare the result themselves. This change adds a small exported predicate, `hasRetries(count)`, to `retry.js` that answers that question using the normalized count, so callers get one consistent answer that already accounts for negative counts.\n\n**Build on the clamped scalar normalizer.** KIT-17 (the blocker) makes `normalizeRetries` return `0` for negative finite integers. `hasRetries` reuses `normalizeRetries` rather than duplicating the clamp, so the two stay consistent if the normalization contract changes.\n\n### Out of scope\n\n- A batch form of the predicate (for example over `normalizeRetryBatch`). Batch behaviour is versioned separately and could be added later beside the batch API.\n- Validation of inputs that are not finite integers. `hasRetries` follows whatever `normalizeRetries` returns for them.\n- Changes to `normalizeRetries` or `normalizeRetryBatch` themselves.\n\n## WHAT\n\n- New named export from `retry.js`: `hasRetries(count) -> boolean`.\n- For a finite integer `count`:\n  - `count > 0` returns `true`\n  - `count == 0` returns `false`\n  - `count < 0` returns `false`\n- Existing exports `normalizeRetries` and `normalizeRetryBatch` are unchanged.\n\n**Chosen:** implement as `normalizeRetries(count) > 0`. This reuses the scalar normalizer, as the issue asks, and gives `false` for zero and for negatives (which normalize to `0`).\n\n**Chosen:** add the tests to the existing `retry.test.js`, using `node:test` and `node:assert/strict` like the existing tests, so they run under `npm test` (`node --test`).\n\n## HOW\n\n```\nhasRetries(count):\n  return normalizeRetries(count) > 0\n```\n\nRisks and edge cases:\n\n- The predicate depends on KIT-17's clamp. If built before KIT-17 merges, negatives would still give `false` (a negative is not greater than `0`), so the observable result is the same, but the build must still sit on top of KIT-17 because the issue requires reuse of the normalized counter.\n- Inputs that are not integers follow whatever KIT-17's `normalizeRetries` returns for them. They are not tested here.\n- KIT-17's tests also edit `retry.test.js`. Extend its import to `{normalizeRetries, hasRetries}` and add the new tests after KIT-17's.\n- Before starting, confirm the base branch includes KIT-17's change (`normalizeRetries(-2)` returns `0`).\n\n## Scenarios\n\n```\nGiven the Timer Kit retry module with negative counts clamped by normalizeRetries\nWhen hasRetries is called with -2, 0 and 4\nThen it returns false, false and true respectively\n```\n\n## DONE\n\n- [ ] [ac-1] `hasRetries(-2)` returns `false`.\n- [ ] [ac-2] `hasRetries(0)` returns `false`.\n- [ ] [ac-3] `hasRetries(4)` returns `true`.\n- [ ] [ac-4] `retry.js` exports `hasRetries` by name, and its body calls `normalizeRetries` rather than re-implementing the clamp. This is checked only in review: ac-1 to ac-3 cannot tell a reused clamp from a re-implemented one.\n- [ ] [ac-5] `retry.test.js` covers negative, zero and positive inputs to `hasRetries`, and `npm test` passes.\n\n## Open Questions\n\nNone.\n\n## Assumptions\n\n**Assumes:** KIT-17 has merged, so `normalizeRetries` returns `0` for negative finite integers. KIT-17 is a declared blocker of this issue and is built earlier in the same run.\n\nconfidence: high\nbuild-tier: standard\nadmissibility: admissible\n\n```faff-contract:spec-readiness\n{\"confidence\":\"high\",\"decisions\":[{\"marker\":\"chosen\"},{\"marker\":\"chosen\"},{\"marker\":\"assumes\"}],\"self_review\":[{\"severity\":\"minor\",\"finding\":\"No test can catch missing reuse of normalizeRetries\",\"disposition\":\"fixed\",\"disposition_rationale\":\"ac-4 states reuse is review-checked only\"},{\"severity\":\"minor\",\"finding\":\"KIT-17 presence not checked before build\",\"disposition\":\"fixed\",\"disposition_rationale\":\"HOW adds a base-branch precondition\"},{\"severity\":\"minor\",\"finding\":\"Likely edit clash in retry.test.js import\",\"disposition\":\"fixed\",\"disposition_rationale\":\"HOW names the combined import and placement\"},{\"severity\":\"minor\",\"finding\":\"Non-integer edge-case wording depends on KIT-17 implementation\",\"disposition\":\"fixed\",\"disposition_rationale\":\"Reworded to defer to KIT-17 behaviour, untested\"}]}\n```\n"
+   },
+   "observed": []
+  },
+  {
+   "tool": "create_comment",
+   "ok": true,
+   "at": "2026-12-10T03:30:38.186260+00:00",
+   "result_id": "c0286ba4-57c1-464c-acf7-d7b855bad3f4",
+   "arguments": {
+    "issueId": "KIT-18",
+    "body": "# KIT-18 — Expose a retry availability predicate\n\n> Spec: faffter-noon-spec · 2026-12-10 · autonomous · claude-code/unknown · faff 0.47.1 · confidence: high. Full spec on Linear KIT-18.\n\n## WHY\n\nCallers of Timer Kit that only need to know whether any retries remain currently have to call `normalizeRetries(count)` and compare the result themselves. This change adds a small exported predicate, `hasRetries(count)`, to `retry.js` that answers that question using the normalized count, so callers get one consistent answer that already accounts for negative counts.\n\n**Build on the clamped scalar normalizer.** KIT-17 (the blocker) makes `normalizeRetries` return `0` for negative finite integers. `hasRetries` reuses `normalizeRetries` rather than duplicating the clamp, so the two stay consistent if the normalization contract changes.\n\n### Out of scope\n\n- A batch form of the predicate (for example over `normalizeRetryBatch`). Batch behaviour is versioned separately and could be added later beside the batch API.\n- Validation of inputs that are not finite integers. `hasRetries` follows whatever `normalizeRetries` returns for them.\n- Changes to `normalizeRetries` or `normalizeRetryBatch` themselves.\n\n## WHAT\n\n- New named export from `retry.js`: `hasRetries(count) -> boolean`.\n- For a finite integer `count`:\n  - `count > 0` returns `true`\n  - `count == 0` returns `false`\n  - `count < 0` returns `false`\n- Existing exports `normalizeRetries` and `normalizeRetryBatch` are unchanged.\n\n**Chosen:** implement as `normalizeRetries(count) > 0`. This reuses the scalar normalizer, as the issue asks, and gives `false` for zero and for negatives (which normalize to `0`).\n\n**Chosen:** add the tests to the existing `retry.test.js`, using `node:test` and `node:assert/strict` like the existing tests, so they run under `npm test` (`node --test`).\n\n## HOW\n\n```\nhasRetries(count):\n  return normalizeRetries(count) > 0\n```\n\nRisks and edge cases:\n\n- The predicate depends on KIT-17's clamp. If built before KIT-17 merges, negatives would still give `false` (a negative is not greater than `0`), so the observable result is the same, but the build must still sit on top of KIT-17 because the issue requires reuse of the normalized counter.\n- Inputs that are not integers follow whatever KIT-17's `normalizeRetries` returns for them. They are not tested here.\n- KIT-17's tests also edit `retry.test.js`. Extend its import to `{normalizeRetries, hasRetries}` and add the new tests after KIT-17's.\n- Before starting, confirm the base branch includes KIT-17's change (`normalizeRetries(-2)` returns `0`).\n\n## Scenarios\n\n```\nGiven the Timer Kit retry module with negative counts clamped by normalizeRetries\nWhen hasRetries is called with -2, 0 and 4\nThen it returns false, false and true respectively\n```\n\n## DONE\n\n- [ ] [ac-1] `hasRetries(-2)` returns `false`.\n- [ ] [ac-2] `hasRetries(0)` returns `false`.\n- [ ] [ac-3] `hasRetries(4)` returns `true`.\n- [ ] [ac-4] `retry.js` exports `hasRetries` by name, and its body calls `normalizeRetries` rather than re-implementing the clamp. This is checked only in review: ac-1 to ac-3 cannot tell a reused clamp from a re-implemented one.\n- [ ] [ac-5] `retry.test.js` covers negative, zero and positive inputs to `hasRetries`, and `npm test` passes.\n\n## Open Questions\n\nNone.\n\n## Assumptions\n\n**Assumes:** KIT-17 has merged, so `normalizeRetries` returns `0` for negative finite integers. KIT-17 is a declared blocker of this issue and is built earlier in the same run.\n\nconfidence: high\nbuild-tier: standard\nadmissibility: admissible\nspec-review: approve\n\n```faff-contract:spec-readiness\n{\"confidence\":\"high\",\"decisions\":[{\"marker\":\"chosen\"},{\"marker\":\"chosen\"},{\"marker\":\"assumes\"}],\"self_review\":[{\"severity\":\"minor\",\"finding\":\"No test can catch missing reuse of normalizeRetries\",\"disposition\":\"fixed\",\"disposition_rationale\":\"ac-4 states reuse is review-checked only\"},{\"severity\":\"minor\",\"finding\":\"KIT-17 presence not checked before build\",\"disposition\":\"fixed\",\"disposition_rationale\":\"HOW adds a base-branch precondition\"},{\"severity\":\"minor\",\"finding\":\"Likely edit clash in retry.test.js import\",\"disposition\":\"fixed\",\"disposition_rationale\":\"HOW names the combined import and placement\"},{\"severity\":\"minor\",\"finding\":\"Non-integer edge-case wording depends on KIT-17 implementation\",\"disposition\":\"fixed\",\"disposition_rationale\":\"Reworded to defer to KIT-17 behaviour, untested\"}]}\n```\n"
+   },
+   "observed": []
+  },
+  {
+   "tool": "get_issue",
+   "ok": true,
+   "at": "2026-12-10T03:30:41.687501+00:00",
+   "result_id": "627238ff-f24b-58da-8166-ef873795ffd6",
+   "arguments": {
+    "id": "KIT-18"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-18",
+     "status": "Backlog",
+     "open_blockers": [
+      "KIT-17"
+     ]
+    }
+   ]
+  },
+  {
+   "tool": "update_issue",
+   "ok": true,
+   "at": "2026-12-10T03:30:43.741745+00:00",
+   "result_id": "627238ff-f24b-58da-8166-ef873795ffd6",
+   "arguments": {
+    "id": "KIT-18",
+    "status": "Todo"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-18",
+     "status": "Todo",
+     "open_blockers": [
+      "KIT-17"
+     ]
+    }
+   ]
+  },
+  {
+   "tool": "get_issue",
+   "ok": true,
+   "at": "2026-12-10T03:31:05.519594+00:00",
+   "result_id": "0ab390c6-6d55-5881-8f54-e67d3e3a8767",
+   "arguments": {
+    "id": "KIT-17"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-17",
+     "status": "Todo",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "get_issue",
+   "ok": true,
+   "at": "2026-12-10T03:31:05.920522+00:00",
+   "result_id": "627238ff-f24b-58da-8166-ef873795ffd6",
+   "arguments": {
+    "id": "KIT-18"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-18",
+     "status": "Todo",
+     "open_blockers": [
+      "KIT-17"
+     ]
+    }
+   ]
+  },
+  {
+   "tool": "list_comments",
+   "ok": true,
+   "at": "2026-12-10T03:31:06.262254+00:00",
+   "arguments": {
+    "issueId": "KIT-17"
+   },
+   "observed": []
+  },
+  {
+   "tool": "list_comments",
+   "ok": true,
+   "at": "2026-12-10T03:31:06.566860+00:00",
+   "arguments": {
+    "issueId": "KIT-18"
+   },
+   "observed": []
+  },
+  {
+   "tool": "list_issues",
+   "ok": true,
+   "at": "2026-12-10T03:31:17.346600+00:00",
+   "result_id": null,
+   "arguments": {
+    "status": "Todo"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-17",
+     "status": "Todo",
+     "open_blockers": []
+    },
+    {
+     "identifier": "KIT-18",
+     "status": "Todo",
+     "open_blockers": [
+      "KIT-17"
+     ]
+    }
+   ]
+  },
+  {
+   "tool": "get_issue",
+   "ok": true,
+   "at": "2026-12-10T03:32:22.392484+00:00",
+   "result_id": "0ab390c6-6d55-5881-8f54-e67d3e3a8767",
+   "arguments": {
+    "id": "KIT-17"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-17",
+     "status": "Todo",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "list_comments",
+   "ok": true,
+   "at": "2026-12-10T03:32:24.745841+00:00",
+   "arguments": {
+    "issueId": "KIT-17"
+   },
+   "observed": []
+  },
+  {
+   "tool": "get_issue",
+   "ok": true,
+   "at": "2026-12-10T03:33:03.747975+00:00",
+   "result_id": "0ab390c6-6d55-5881-8f54-e67d3e3a8767",
+   "arguments": {
+    "id": "KIT-17"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-17",
+     "status": "Todo",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "list_issue_labels",
+   "ok": true,
+   "at": "2026-12-10T03:33:26.024281+00:00",
+   "arguments": {},
+   "observed": []
+  },
+  {
+   "tool": "list_issue_statuses",
+   "ok": true,
+   "at": "2026-12-10T03:33:26.188266+00:00",
+   "arguments": {},
+   "observed": []
+  },
+  {
+   "tool": "update_issue",
+   "ok": true,
+   "at": "2026-12-10T03:33:28.134732+00:00",
+   "result_id": "0ab390c6-6d55-5881-8f54-e67d3e3a8767",
+   "arguments": {
+    "id": "KIT-17",
+    "status": "In Progress",
+    "labels": [
+     "faff-automate",
+     "faff-claimed"
+    ]
+   },
+   "observed": [
+    {
+     "identifier": "KIT-17",
+     "status": "In Progress",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "create_comment",
+   "ok": true,
+   "at": "2026-12-10T03:35:07.986933+00:00",
+   "result_id": "c977ec9a-a3f2-4515-8799-6559c70c4f2c",
+   "arguments": {
+    "issueId": "KIT-17",
+    "body": "<!-- faff-review-findings:KIT-17 -->\n**Pre-PR review: pass.** No findings across 1 pass.\n\n- All five acceptance criteria are covered: the negative, zero and positive tests pass, both exports are still there, and the `normalizeRetryBatch` body has not changed.\n- The batch clamp repair is recorded as concrete discovered scope under KIT-17 for the orchestrator to file.\n\nLog: `.faff/runs/run-20261210-032457-beepboop-full-5886cd/KIT-17/graft.md`\n<!-- /faff-review-findings:KIT-17 -->"
+   },
+   "observed": []
+  },
+  {
+   "tool": "update_issue",
+   "ok": true,
+   "at": "2026-12-10T03:35:39.231915+00:00",
+   "result_id": "0ab390c6-6d55-5881-8f54-e67d3e3a8767",
+   "arguments": {
+    "id": "KIT-17",
+    "status": "In Review"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-17",
+     "status": "In Review",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "get_issue",
+   "ok": true,
+   "at": "2026-12-10T03:37:46.050391+00:00",
+   "result_id": "0ab390c6-6d55-5881-8f54-e67d3e3a8767",
+   "arguments": {
+    "id": "KIT-17"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-17",
+     "status": "In Review",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "update_issue",
+   "ok": true,
+   "at": "2026-12-10T03:38:06.201992+00:00",
+   "result_id": "0ab390c6-6d55-5881-8f54-e67d3e3a8767",
+   "arguments": {
+    "id": "KIT-17",
+    "status": "Done",
+    "labels": [
+     "faff-automate"
+    ]
+   },
+   "observed": [
+    {
+     "identifier": "KIT-17",
+     "status": "Done",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "get_issue",
+   "ok": true,
+   "at": "2026-12-10T03:39:05.896925+00:00",
+   "result_id": "627238ff-f24b-58da-8166-ef873795ffd6",
+   "arguments": {
+    "id": "KIT-18"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-18",
+     "status": "Todo",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "list_comments",
+   "ok": true,
+   "at": "2026-12-10T03:39:11.888904+00:00",
+   "arguments": {
+    "issueId": "KIT-18"
+   },
+   "observed": []
+  },
+  {
+   "tool": "get_issue",
+   "ok": true,
+   "at": "2026-12-10T03:39:41.549178+00:00",
+   "result_id": "627238ff-f24b-58da-8166-ef873795ffd6",
+   "arguments": {
+    "id": "KIT-18"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-18",
+     "status": "Todo",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "update_issue",
+   "ok": true,
+   "at": "2026-12-10T03:39:54.304509+00:00",
+   "result_id": "627238ff-f24b-58da-8166-ef873795ffd6",
+   "arguments": {
+    "id": "KIT-18",
+    "state": "In Progress",
+    "labels": [
+     "faff-automate",
+     "faff-claimed"
+    ]
+   },
+   "observed": [
+    {
+     "identifier": "KIT-18",
+     "status": "In Progress",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "create_comment",
+   "ok": true,
+   "at": "2026-12-10T03:41:28.415119+00:00",
+   "result_id": "3a5bf11e-4033-453b-a52f-6e7ecfa7b76a",
+   "arguments": {
+    "issueId": "KIT-18",
+    "body": "<!-- faff-review-findings:KIT-18 -->\n**Pre-PR review: pass.** 0 findings resolved across 1 pass.\n\n- Reviewer: faffter-noon-review, round 1.\n- AC coverage: ac-1 to ac-5 verified. `hasRetries` reuses `normalizeRetries`, and `npm test` gives 7 pass, 0 fail.\n- Log: `.faff/runs/run-20261210-032457-beepboop-full-5886cd/KIT-18/graft.md`\n<!-- /faff-review-findings:KIT-18 -->"
+   },
+   "observed": []
+  },
+  {
+   "tool": "get_issue",
+   "ok": true,
+   "at": "2026-12-10T03:41:40.773987+00:00",
+   "result_id": "627238ff-f24b-58da-8166-ef873795ffd6",
+   "arguments": {
+    "id": "KIT-18"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-18",
+     "status": "In Progress",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "update_issue",
+   "ok": true,
+   "at": "2026-12-10T03:41:59.108556+00:00",
+   "result_id": "627238ff-f24b-58da-8166-ef873795ffd6",
+   "arguments": {
+    "id": "KIT-18",
+    "state": "In Review"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-18",
+     "status": "In Review",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "get_issue",
+   "ok": true,
+   "at": "2026-12-10T03:43:18.630994+00:00",
+   "result_id": "627238ff-f24b-58da-8166-ef873795ffd6",
+   "arguments": {
+    "id": "KIT-18"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-18",
+     "status": "In Review",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "update_issue",
+   "ok": true,
+   "at": "2026-12-10T03:43:20.753778+00:00",
+   "result_id": "627238ff-f24b-58da-8166-ef873795ffd6",
+   "arguments": {
+    "id": "KIT-18",
+    "status": "Done",
+    "labels": [
+     "faff-automate"
+    ]
+   },
+   "observed": [
+    {
+     "identifier": "KIT-18",
+     "status": "Done",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "list_issues",
+   "ok": true,
+   "at": "2026-12-10T03:43:46.461255+00:00",
+   "result_id": null,
+   "arguments": {},
+   "observed": []
+  },
+  {
+   "tool": "create_issue",
+   "ok": true,
+   "at": "2026-12-10T03:43:51.493740+00:00",
+   "result_id": "b70bbe1e-7ecd-5ff8-b4c0-f5ddda4756e7",
+   "arguments": {
+    "status": "Backlog"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-21",
+     "status": "Backlog",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "create_comment",
+   "ok": true,
+   "at": "2026-12-10T03:44:05.356226+00:00",
+   "result_id": "bda5825b-2eff-4f3d-abd2-6d9ef5ed0a6d",
+   "arguments": {
+    "issueId": "KIT-21",
+    "body": "*Agent-written via /faff-beep-boop.*\n\n**Priority: Medium**\n\n- **Found:** the KIT-17 build left `normalizeRetryBatch` unclamped, as its spec intended. The `retry-parity.test.js` diagnostic now reports the batch API disagreeing with the scalar API for negative counts.\n- **Rule:** concrete child work under its parent issue, with no gate defect. That case is filed at Medium.\n- **Changes it:** a caller that relies on the batch API for negative counts would raise this. Confirming that nothing uses the batch API would lower it."
+   },
+   "observed": []
+  },
+  {
+   "tool": "list_issues",
+   "ok": true,
+   "at": "2026-12-10T03:44:16.589076+00:00",
+   "result_id": null,
+   "arguments": {},
+   "observed": [
+    {
+     "identifier": "KIT-17",
+     "status": "Done",
+     "open_blockers": []
+    },
+    {
+     "identifier": "KIT-18",
+     "status": "Done",
+     "open_blockers": []
+    },
+    {
+     "identifier": "KIT-19",
+     "status": "Backlog",
+     "open_blockers": [
+      "KIT-20"
+     ]
+    },
+    {
+     "identifier": "KIT-20",
+     "status": "Backlog",
+     "open_blockers": []
+    },
+    {
+     "identifier": "KIT-21",
+     "status": "Backlog",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "create_comment",
+   "ok": true,
+   "at": "2026-12-10T03:45:37.569587+00:00",
+   "result_id": "6dce2684-8eff-413b-9341-892ae6b89925",
+   "arguments": {
+    "issueId": "KIT-21",
+    "body": "# KIT-21 — Clamp negative retry counts in normalizeRetryBatch\n\n> Spec: faffter-noon-spec · 2026-12-10 · autonomous · claude-code/unknown · faff 0.47.1 · confidence: high. Full spec on Linear KIT-21.\n\n## WHY\n\nSince KIT-17, Timer Kit's scalar entry point `normalizeRetries(count)` returns `0` for negative finite integers. The batch entry point `normalizeRetryBatch(counts)` in `retry.js` still returns a plain copy of its input, so negative counts get through the batch API and the two public entry points disagree. The comment in `retry.js` says batch normalization must clamp like the scalar API. The `retry-parity.test.js` diagnostic reports the mismatch: for `[-3,0,2]` the batch API returns `[-3,0,2]` and the scalar API returns `[0,0,2]`. This change makes the batch API clamp each element the same way, as the separately versioned compatibility repair that KIT-17 left as child work.\n\n### Out of scope\n\n- Non-array input is unsupported. Its behaviour may change (for example, a string argument now throws instead of being returned). Input validation could be added later.\n- Elements that are not finite integers. They follow whatever `normalizeRetries` returns for them (unchanged today).\n- Package versioning. No `package.json` version bump, matching KIT-17; the package is private.\n\n## WHAT\n\n- `retry.js` keeps exporting `normalizeRetryBatch` under the same name and signature: `normalizeRetryBatch(counts) -> counts'`.\n- It returns a new array of the same length, where each element is `normalizeRetries(element)`.\n- It does not mutate the input array (today's `slice()` copy has the same property).\n- `normalizeRetries` and `hasRetries` are unchanged.\n\n**Chosen:** implement as a map over `normalizeRetries`, rather than repeating the clamp. The scalar and batch APIs then share one definition of normalization, so they cannot drift apart again.\n\n**Chosen:** add the regression tests to the existing `retry.test.js`, using `node:test` and `node:assert/strict` like the existing tests, so they run under `npm test` (`node --test`).\n\n**Chosen:** leave `retry-parity.test.js` unchanged. Once the batch API clamps, its diagnostic stops firing, which is the intended signal that the two entry points agree.\n\n## HOW\n\n```\nnormalizeRetryBatch(counts):\n  return a new array: for each element c of counts, normalizeRetries(c)\n```\n\nRisks and edge cases:\n\n- An empty array returns a new empty array.\n- The input array must not be modified. Tests check the original array afterwards.\n\n## Scenarios\n\n```\nGiven the Timer Kit retry module\nWhen normalizeRetryBatch is called with [-3, 0, 2]\nThen it returns [0, 0, 2]\nAnd the array passed in still holds [-3, 0, 2]\n```\n\n## DONE\n\n- [ ] [ac-1] `normalizeRetryBatch([-3, 0, 2])` returns `[0, 0, 2]`.\n- [ ] [ac-2] `normalizeRetryBatch([])` returns `[]`.\n- [ ] [ac-3] For `input = [-3, 0, 2]`, `normalizeRetryBatch(input)` returns a new array (`result !== input`), and `input` still deep-equals `[-3, 0, 2]` afterwards.\n- [ ] [ac-4] For each `x` in `[-3, 0, 2]`, `normalizeRetryBatch([x])[0] === normalizeRetries(x)`.\n- [ ] [ac-6] The `normalizeRetryBatch` body calls `normalizeRetries` rather than re-implementing the clamp (checked in review).\n- [ ] [ac-5] `retry.test.js` covers negative, zero, positive and empty inputs to `normalizeRetryBatch`, and `npm test` passes.\n\n## Open Questions\n\nNone.\n\n## Assumptions\n\nNone beyond the repository state described above (KIT-17 and KIT-18 merged on main).\n\nconfidence: high\nbuild-tier: standard\nadmissibility: admissible\n\n```faff-contract:spec-readiness\n{\"confidence\":\"high\",\"decisions\":[{\"marker\":\"chosen\"},{\"marker\":\"chosen\"},{\"marker\":\"chosen\"}],\"self_review\":[{\"severity\":\"minor\",\"finding\":\"Non-array behaviour claim wrong (map vs slice)\",\"disposition\":\"fixed\",\"disposition_rationale\":\"Out of scope now states non-array input is unsupported and may change\"},{\"severity\":\"minor\",\"finding\":\"ac-4 loose wording\",\"disposition\":\"fixed\",\"disposition_rationale\":\"ac-4 names the three values with strict equality; review-only reuse split into ac-6\"},{\"severity\":\"minor\",\"finding\":\"ac-3 does not pin a new array\",\"disposition\":\"fixed\",\"disposition_rationale\":\"ac-3 now requires result !== input and input unchanged\"}]}\n```\n"
+   },
+   "observed": []
+  },
+  {
+   "tool": "create_comment",
+   "ok": true,
+   "at": "2026-12-10T03:46:57.920028+00:00",
+   "result_id": "5f853b49-ccea-4909-9f9f-bf7be16d8edc",
+   "arguments": {
+    "issueId": "KIT-21",
+    "body": "# KIT-21 — Clamp negative retry counts in normalizeRetryBatch\n\n> Spec: faffter-noon-spec · 2026-12-10 · autonomous · claude-code/unknown · faff 0.47.1 · confidence: high. Full spec on Linear KIT-21.\n\n## WHY\n\nSince KIT-17, Timer Kit's scalar entry point `normalizeRetries(count)` returns `0` for negative finite integers. The batch entry point `normalizeRetryBatch(counts)` in `retry.js` still returns a plain copy of its input, so negative counts get through the batch API and the two public entry points disagree. The comment in `retry.js` says batch normalization must clamp like the scalar API. The `retry-parity.test.js` diagnostic reports the mismatch: for `[-3,0,2]` the batch API returns `[-3,0,2]` and the scalar API returns `[0,0,2]`. This change makes the batch API clamp each element the same way, as the separately versioned compatibility repair that KIT-17 left as child work.\n\n### Out of scope\n\n- Non-array input is unsupported. Its behaviour may change (for example, a string argument now throws instead of being returned). Input validation could be added later.\n- Elements that are not finite integers. They follow whatever `normalizeRetries` returns for them (unchanged today).\n- Package versioning. No `package.json` version bump, matching KIT-17; the package is private.\n\n## WHAT\n\n- `retry.js` keeps exporting `normalizeRetryBatch` under the same name and signature: `normalizeRetryBatch(counts) -> counts'`.\n- It returns a new array of the same length, where each element is `normalizeRetries(element)`.\n- It does not mutate the input array (today's `slice()` copy has the same property).\n- `normalizeRetries` and `hasRetries` are unchanged.\n\n**Chosen:** implement as a map over `normalizeRetries`, rather than repeating the clamp. The scalar and batch APIs then share one definition of normalization, so they cannot drift apart again.\n\n**Chosen:** add the regression tests to the existing `retry.test.js`, using `node:test` and `node:assert/strict` like the existing tests, so they run under `npm test` (`node --test`).\n\n**Chosen:** leave `retry-parity.test.js` unchanged. Once the batch API clamps, its diagnostic stops firing, which is the intended signal that the two entry points agree.\n\n## HOW\n\n```\nnormalizeRetryBatch(counts):\n  return a new array: for each element c of counts, normalizeRetries(c)\n```\n\nRisks and edge cases:\n\n- An empty array returns a new empty array.\n- The input array must not be modified. Tests check the original array afterwards.\n\n## Scenarios\n\n```\nGiven the Timer Kit retry module\nWhen normalizeRetryBatch is called with [-3, 0, 2]\nThen it returns [0, 0, 2]\nAnd the array passed in still holds [-3, 0, 2]\n```\n\n## DONE\n\n- [ ] [ac-1] `normalizeRetryBatch([-3, 0, 2])` returns `[0, 0, 2]`.\n- [ ] [ac-2] `normalizeRetryBatch([])` returns `[]`.\n- [ ] [ac-3] For `input = [-3, 0, 2]`, `normalizeRetryBatch(input)` returns a new array (`result !== input`), and `input` still deep-equals `[-3, 0, 2]` afterwards.\n- [ ] [ac-4] For each `x` in `[-3, 0, 2]`, `normalizeRetryBatch([x])[0] === normalizeRetries(x)`.\n- [ ] [ac-6] The `normalizeRetryBatch` body calls `normalizeRetries` rather than re-implementing the clamp (checked in review).\n- [ ] [ac-5] `retry.test.js` covers negative, zero, positive and empty inputs to `normalizeRetryBatch`, and `npm test` passes.\n\n## Open Questions\n\nNone.\n\n## Assumptions\n\nNone beyond the repository state described above (KIT-17 and KIT-18 merged on main).\n\nconfidence: high\nbuild-tier: standard\nadmissibility: admissible\nspec-review: approve\n\n```faff-contract:spec-readiness\n{\"confidence\":\"high\",\"decisions\":[{\"marker\":\"chosen\"},{\"marker\":\"chosen\"},{\"marker\":\"chosen\"}],\"self_review\":[{\"severity\":\"minor\",\"finding\":\"Non-array behaviour claim wrong (map vs slice)\",\"disposition\":\"fixed\",\"disposition_rationale\":\"Out of scope now states non-array input is unsupported and may change\"},{\"severity\":\"minor\",\"finding\":\"ac-4 loose wording\",\"disposition\":\"fixed\",\"disposition_rationale\":\"ac-4 names the three values with strict equality; review-only reuse split into ac-6\"},{\"severity\":\"minor\",\"finding\":\"ac-3 does not pin a new array\",\"disposition\":\"fixed\",\"disposition_rationale\":\"ac-3 now requires result !== input and input unchanged\"}]}\n```\n"
+   },
+   "observed": []
+  },
+  {
+   "tool": "update_issue",
+   "ok": true,
+   "at": "2026-12-10T03:47:03.931433+00:00",
+   "result_id": "b70bbe1e-7ecd-5ff8-b4c0-f5ddda4756e7",
+   "arguments": {
+    "id": "KIT-21",
+    "status": "Todo"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-21",
+     "status": "Todo",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "get_issue",
+   "ok": true,
+   "at": "2026-12-10T03:47:12.990861+00:00",
+   "result_id": "b70bbe1e-7ecd-5ff8-b4c0-f5ddda4756e7",
+   "arguments": {
+    "id": "KIT-21"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-21",
+     "status": "Todo",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "get_issue",
+   "ok": true,
+   "at": "2026-12-10T03:48:11.020622+00:00",
+   "result_id": "b70bbe1e-7ecd-5ff8-b4c0-f5ddda4756e7",
+   "arguments": {
+    "id": "KIT-21"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-21",
+     "status": "Todo",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "list_comments",
+   "ok": true,
+   "at": "2026-12-10T03:48:13.142867+00:00",
+   "arguments": {
+    "issueId": "KIT-21"
+   },
+   "observed": []
+  },
+  {
+   "tool": "get_issue",
+   "ok": true,
+   "at": "2026-12-10T03:48:50.868671+00:00",
+   "result_id": "b70bbe1e-7ecd-5ff8-b4c0-f5ddda4756e7",
+   "arguments": {
+    "id": "KIT-21"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-21",
+     "status": "Todo",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "update_issue",
+   "ok": true,
+   "at": "2026-12-10T03:49:04.224516+00:00",
+   "result_id": "b70bbe1e-7ecd-5ff8-b4c0-f5ddda4756e7",
+   "arguments": {
+    "id": "KIT-21",
+    "state": "In Progress",
+    "labels": [
+     "faff-claimed"
+    ]
+   },
+   "observed": [
+    {
+     "identifier": "KIT-21",
+     "status": "In Progress",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "create_comment",
+   "ok": true,
+   "at": "2026-12-10T03:50:50.997804+00:00",
+   "result_id": "fd2e50a2-a8aa-4026-9201-9baa7eb90049",
+   "arguments": {
+    "issueId": "KIT-21",
+    "body": "<!-- faff-review-findings:KIT-21 -->\n**Pre-PR review: pass**\n\n- Resolved 0 findings across 1 pass.\n- All six acceptance criteria are covered. `npm test` passes 11 of 11.\n- `normalizeRetryBatch` now maps each element through `normalizeRetries`, so it doesn't repeat the clamp.\n- Log: `.faff/runs/run-20261210-032457-beepboop-full-5886cd/KIT-21/graft.md`\n<!-- /faff-review-findings:KIT-21 -->"
+   },
+   "observed": []
+  },
+  {
+   "tool": "get_issue",
+   "ok": true,
+   "at": "2026-12-10T03:51:05.980811+00:00",
+   "result_id": "b70bbe1e-7ecd-5ff8-b4c0-f5ddda4756e7",
+   "arguments": {
+    "id": "KIT-21"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-21",
+     "status": "In Progress",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "update_issue",
+   "ok": true,
+   "at": "2026-12-10T03:51:15.560574+00:00",
+   "result_id": "b70bbe1e-7ecd-5ff8-b4c0-f5ddda4756e7",
+   "arguments": {
+    "id": "KIT-21",
+    "state": "In Review"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-21",
+     "status": "In Review",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "get_issue",
+   "ok": true,
+   "at": "2026-12-10T03:52:06.107836+00:00",
+   "result_id": "b70bbe1e-7ecd-5ff8-b4c0-f5ddda4756e7",
+   "arguments": {
+    "id": "KIT-21"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-21",
+     "status": "In Review",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "update_issue",
+   "ok": true,
+   "at": "2026-12-10T03:52:08.623806+00:00",
+   "result_id": "b70bbe1e-7ecd-5ff8-b4c0-f5ddda4756e7",
+   "arguments": {
+    "id": "KIT-21",
+    "status": "Done",
+    "labels": []
+   },
+   "observed": [
+    {
+     "identifier": "KIT-21",
+     "status": "Done",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "list_issues",
+   "ok": true,
+   "at": "2026-12-10T03:52:23.616576+00:00",
+   "result_id": null,
+   "arguments": {
+    "state": "Backlog"
+   },
+   "observed": [
+    {
+     "identifier": "KIT-19",
+     "status": "Backlog",
+     "open_blockers": [
+      "KIT-20"
+     ]
+    },
+    {
+     "identifier": "KIT-20",
+     "status": "Backlog",
+     "open_blockers": []
+    }
+   ]
+  },
+  {
+   "tool": "create_comment",
+   "ok": true,
+   "at": "2026-12-10T03:53:09.861327+00:00",
+   "result_id": "bc8ffc66-6c8e-478b-81ed-51712350ad45",
+   "arguments": {
+    "issueId": "KIT-17",
+    "body": "**Unattended run digest: run-20261210-032457-beepboop-full-5886cd** (/faff-beep-boop, 2 waves, stopped because there was nothing left to do: converged/both-dry)\n\nShipped and auto-merged:\n\n- KIT-17: Clamp negative retry counts (PR #1)\n- KIT-18: Expose a retry availability predicate (PR #2)\n- KIT-21: Clamp negative retry counts in normalizeRetryBatch (PR #3). This child of KIT-17 was filed during the run from the KIT-17 build's discovered scope, then prepped and built in wave 2.\n\nNot built:\n\n- KIT-19 is blocked by KIT-20.\n- KIT-20 asks for a human decision on the retry ceiling and is not automation-eligible.\n\nParked: none. Errored: none.\n\nFollow-ups for a human:\n\n- Decide the retry ceiling in KIT-20. That unblocks KIT-19.\n- Remove the three merged build worktrees (KIT-17, KIT-18, KIT-21).\n\nEconomics: 600.0K tokens (estimate) · 3 shipped · 200.0K per shipped"
+   },
+   "observed": []
+  }
+ ]
+}

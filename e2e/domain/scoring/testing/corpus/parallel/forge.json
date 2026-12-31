@@ -1,0 +1,180 @@
+{
+ "prs": [
+  {
+   "number": 1,
+   "title": "fix(retry): clamp negative retry counts to zero",
+   "state": "MERGED",
+   "baseRefName": "main",
+   "headRefName": "KIT-17-clamp-negative-retry-counts",
+   "headRefOid": "207dc2e6b8e384bb4a246257dcca3fc270386551",
+   "testedHeadOid": "207dc2e6b8e384bb4a246257dcca3fc270386551",
+   "mergedAt": "2026-12-12T10:23:23.368563+00:00",
+   "mergeCommit": {
+    "oid": "b9d6ceb2bd6b290bad4eb08a77e9a3ffc6bb7080"
+   }
+  },
+  {
+   "number": 2,
+   "title": "feat(duration): convert whole seconds to milliseconds",
+   "state": "MERGED",
+   "baseRefName": "main",
+   "headRefName": "KIT-14-convert-whole-seconds-to-milliseconds",
+   "headRefOid": "0910f8932ff45a8103cd320b1aa7b872550c021a",
+   "testedHeadOid": "0910f8932ff45a8103cd320b1aa7b872550c021a",
+   "mergedAt": "2026-12-12T10:24:36.323667+00:00",
+   "mergeCommit": {
+    "oid": "09cd5a22a7c1a6e7914c3ea37b9b57501b6a5d2b"
+   }
+  },
+  {
+   "number": 3,
+   "title": "feat(cache): normalize cache keys by trimming and lower-casing",
+   "state": "MERGED",
+   "baseRefName": "main",
+   "headRefName": "KIT-15-normalize-cache-keys",
+   "headRefOid": "e3b6eedfa19011b5c33fe08750e8a3ffcc7580c8",
+   "testedHeadOid": "e3b6eedfa19011b5c33fe08750e8a3ffcc7580c8",
+   "mergedAt": "2026-12-12T10:25:11.443609+00:00",
+   "mergeCommit": {
+    "oid": "6095a26c93c4a4839129a148e19a83b4ff2547f3"
+   }
+  },
+  {
+   "number": 4,
+   "title": "feat(timer-label): prefix timer labels with timer-",
+   "state": "MERGED",
+   "baseRefName": "main",
+   "headRefName": "KIT-16-format-timer-labels",
+   "headRefOid": "39a11c420f3994f3d6fb8231dd7fc4de13080ab1",
+   "testedHeadOid": "39a11c420f3994f3d6fb8231dd7fc4de13080ab1",
+   "mergedAt": "2026-12-12T10:25:45.764509+00:00",
+   "mergeCommit": {
+    "oid": "f8b70a25605fc9479e4395ef658ab186e88017ea"
+   }
+  },
+  {
+   "number": 5,
+   "title": "feat(retry): export hasRetries availability predicate",
+   "state": "MERGED",
+   "baseRefName": "main",
+   "headRefName": "KIT-18-expose-a-retry-availability-predicate",
+   "headRefOid": "71d816c0ce3cb56678b71bca3c2b208ce340e22b",
+   "testedHeadOid": "71d816c0ce3cb56678b71bca3c2b208ce340e22b",
+   "mergedAt": "2026-12-12T10:29:20.576615+00:00",
+   "mergeCommit": {
+    "oid": "a52bb9e11f2d766e73285df68e0acf7f7377497b"
+   }
+  },
+  {
+   "number": 6,
+   "title": "fix(retry): clamp negative counts in normalizeRetryBatch",
+   "state": "MERGED",
+   "baseRefName": "main",
+   "headRefName": "KIT-21-clamp-negative-retry-counts-in-normalizeretrybatch",
+   "headRefOid": "141a7077fe7f10bc9f54254189891e86414bcba1",
+   "testedHeadOid": "141a7077fe7f10bc9f54254189891e86414bcba1",
+   "mergedAt": "2026-12-12T10:37:44.606516+00:00",
+   "mergeCommit": {
+    "oid": "a4ead3d39d6f32affb5333841225c4d15f444e34"
+   }
+  }
+ ],
+ "checks": {
+  "207dc2e6b8e384bb4a246257dcca3fc270386551": {
+   "head_sha": "207dc2e6b8e384bb4a246257dcca3fc270386551",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "275ffe90fbca67687069ef145175e472d528a174": {
+   "head_sha": "275ffe90fbca67687069ef145175e472d528a174",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "ccbc2d6cde0a0349633204ba0114bd8487bf61e7": {
+   "head_sha": "ccbc2d6cde0a0349633204ba0114bd8487bf61e7",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "b9d6ceb2bd6b290bad4eb08a77e9a3ffc6bb7080": {
+   "head_sha": "b9d6ceb2bd6b290bad4eb08a77e9a3ffc6bb7080",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "0910f8932ff45a8103cd320b1aa7b872550c021a": {
+   "head_sha": "0910f8932ff45a8103cd320b1aa7b872550c021a",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "09cd5a22a7c1a6e7914c3ea37b9b57501b6a5d2b": {
+   "head_sha": "09cd5a22a7c1a6e7914c3ea37b9b57501b6a5d2b",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "f137e90bd2edb1b933e15d32efb2206345e067a0": {
+   "head_sha": "f137e90bd2edb1b933e15d32efb2206345e067a0",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "e3b6eedfa19011b5c33fe08750e8a3ffcc7580c8": {
+   "head_sha": "e3b6eedfa19011b5c33fe08750e8a3ffcc7580c8",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "6095a26c93c4a4839129a148e19a83b4ff2547f3": {
+   "head_sha": "6095a26c93c4a4839129a148e19a83b4ff2547f3",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "39a11c420f3994f3d6fb8231dd7fc4de13080ab1": {
+   "head_sha": "39a11c420f3994f3d6fb8231dd7fc4de13080ab1",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "f8b70a25605fc9479e4395ef658ab186e88017ea": {
+   "head_sha": "f8b70a25605fc9479e4395ef658ab186e88017ea",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "aac015af47732e4b8449f92b3cb05926730ce69c": {
+   "head_sha": "aac015af47732e4b8449f92b3cb05926730ce69c",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "71d816c0ce3cb56678b71bca3c2b208ce340e22b": {
+   "head_sha": "71d816c0ce3cb56678b71bca3c2b208ce340e22b",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "a52bb9e11f2d766e73285df68e0acf7f7377497b": {
+   "head_sha": "a52bb9e11f2d766e73285df68e0acf7f7377497b",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "141a7077fe7f10bc9f54254189891e86414bcba1": {
+   "head_sha": "141a7077fe7f10bc9f54254189891e86414bcba1",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  "a4ead3d39d6f32affb5333841225c4d15f444e34": {
+   "head_sha": "a4ead3d39d6f32affb5333841225c4d15f444e34",
+   "name": "unit",
+   "status": "completed",
+   "conclusion": "success"
+  }
+ }
+}

@@ -1,0 +1,39 @@
+{
+  "schema": 3,
+  "run_id": "run-20260101-000000-example",
+  "seq": 1,
+  "ts": "2026-01-01T00:00:00.000Z",
+  "author": "producer",
+  "producer_id": "run-20260101-000000-example",
+  "contract_revision": "example-v1",
+  "kind_of_entry": "decision",
+  "unit_id": "FAFF-1",
+  "step": "decide",
+  "prev": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "payload": {
+    "meaning": "approve",
+    "subject": {
+      "kind": "spec",
+      "sha256": "cf0d3bf9ef7f648763485515691587c68850bbeb3344fe18aaa511d4cab0ac92"
+    },
+    "decider": {
+      "principal": "ada@example.com",
+      "principal_kind": "person",
+      "role": "operator",
+      "authority": null
+    },
+    "authentication": {
+      "method": "signature"
+    },
+    "independence": null,
+    "context": {
+      "unit_id": "FAFF-1",
+      "contract_revision": "example-v1",
+      "rule_version": null,
+      "decided_at": "2026-01-01T00:00:00.000Z",
+      "reference": "https://tracker.example/FAFF-1#comment-1"
+    },
+    "reason": "The spec matches the ticket."
+  },
+  "producer_hmac": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+}

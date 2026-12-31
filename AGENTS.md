@@ -34,6 +34,13 @@ including new files. Never send untrusted code or secrets to a shared engine.
   that script as UNIT. `faff graft verify-build` already runs the full gate.
   Outside graft, run `faff gates run --resume --json` and repeat on exit 3.
   Focused feedback alone cannot satisfy this step.
+- If the status line reads `host Node (default)`, nobody has selected an
+  engine in this clone. A full gate then runs the whole host suite as one
+  unit, and `faff graft verify-build` can report that unit as over its call
+  budget with no test failing. Do not rerun it unchanged, and do not pick an
+  engine yourself. Ask the operator which engine to use. A clone you made
+  yourself starts with no selection, even when the operator's own checkout
+  has one.
 
 The [runner](CONTRIBUTING.md#optional-linux-checks) checks the environment,
 branch and clone in that order. Host Node is the default. Report the target

@@ -152,6 +152,31 @@ with the same inputs or run the conventional checks in
 [CONTRIBUTING.md](../CONTRIBUTING.md#run-the-checks). Keep the regular
 governance and merge steps in place.
 
+### Inside a sandboxed harness
+
+An agent harness that runs in its own container, such as a sandboxed coding
+agent, usually has no Docker and no engine of its own. Before a full gate,
+run `./scripts/unit-dagger.mjs --status` and compare it with this list.
+
+| What the session needs | Where it comes from |
+|---|---|
+| The `dagger` CLI at the version above, on `PATH` | The sandbox image. The runner exits 127 when it is missing. |
+| An engine the operator selected | `DAGGER_ENGINE` in the session's environment, or `dagger.engine` in the clone's Git config. The operator sets it; the repository never names an endpoint. |
+| A route to that engine from inside the sandbox | A protected socket the operator mounts and names as `unix://<absolute path>`, or a trusted endpoint. `image://` starts an engine through Docker, which most sandboxes do not have. |
+| Reviewed inputs | `git status --short` in the worktree, as above |
+
+A clone the agent creates has no selection, so its status line reads
+`host Node (default)`. Worktrees of one clone share that clone's
+`dagger.engine`; a fresh clone does not inherit it. A branch setting stays
+with the branch it was made on.
+
+When no engine is selected or none can be reached, say so to the operator.
+The choices are theirs: select an engine, accept the slower host run, or
+restore file-by-file unit commands with `gates.exclude` as
+[CONTRIBUTING.md](../CONTRIBUTING.md#optional-linux-checks) describes. Never
+guess an endpoint, mount the Docker socket into a sandbox, or point an
+unreviewed branch at a shared engine to get past a slow run.
+
 Review the copied docs link check when validate.yml changes. Docker is
 deliberately unreachable from the Linux unit jobs. Use
 `dagger -vvvv call ci check` to inspect cache markers locally. Keep verbose

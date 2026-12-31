@@ -1,0 +1,6 @@
+{
+  "name": "@shftwst/faff-e2e",
+  "private": true,
+  "type": "module",
+  "description": "faff's end-to-end test harnesses. TypeScript run directly by Node 22.18 or later, with no build step and no dependencies."
+}

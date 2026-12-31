@@ -19,7 +19,30 @@
     ],
     "pk_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "admitted_at": "2026-01-01T00:00:00.000Z",
-    "custody": "governor"
+    "custody": "governor",
+    "required_decisions": [
+      {
+        "id": "spec-approved",
+        "meaning": "approve",
+        "subject": {
+          "kind": "spec",
+          "sha256": null
+        },
+        "who_may_decide": {
+          "principal_kinds": [
+            "person"
+          ],
+          "roles": [
+            "operator"
+          ]
+        },
+        "minimum_authentication": "signature",
+        "holds": "effect-and-verdict",
+        "effect_kinds": [
+          "merge"
+        ]
+      }
+    ]
   },
   "commissaire_sig": "c2lnbmF0dXJlLWV4YW1wbGU="
 }

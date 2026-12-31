@@ -1,0 +1,299 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "faff/evidence/v0.4/commissaire/required-decision",
+  "title": "declared-effects.jsonl schema-3 record, kind_of_entry required-decision",
+  "description": "A required decision added during a run (FAFF-1546); the payload is one required decision, the same shape as an entry of the admission's required_decisions. Any admitted producer registers the record; no command writes it yet. The requirement applies to the unit in the envelope, or to every unit when that unit is -. The later writer and check, not this schema, enforce that the id is unique across the admission and every addition. No record removes a requirement.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "run_id",
+    "seq",
+    "ts",
+    "author",
+    "producer_id",
+    "contract_revision",
+    "kind_of_entry",
+    "step",
+    "prev",
+    "producer_hmac",
+    "payload"
+  ],
+  "properties": {
+    "schema": {
+      "type": "integer",
+      "enum": [
+        3
+      ]
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "seq": {
+      "type": "integer"
+    },
+    "ts": {
+      "type": "string"
+    },
+    "author": {
+      "type": "string",
+      "enum": [
+        "producer"
+      ]
+    },
+    "producer_id": {
+      "type": "string"
+    },
+    "contract_revision": {
+      "type": "string"
+    },
+    "kind_of_entry": {
+      "type": "string",
+      "enum": [
+        "required-decision"
+      ]
+    },
+    "step": {
+      "type": "string"
+    },
+    "prev": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "unit_id": {
+      "type": "string"
+    },
+    "issue": {
+      "type": "string"
+    },
+    "producer_hmac": {
+      "type": "string"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "holds"
+      ],
+      "properties": {
+        "holds": {
+          "type": "string",
+          "enum": [
+            "effect-and-verdict",
+            "verdict-only"
+          ]
+        }
+      },
+      "discriminator": {
+        "field": "holds",
+        "mapping": {
+          "effect-and-verdict": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "meaning",
+              "subject",
+              "who_may_decide",
+              "minimum_authentication",
+              "holds",
+              "effect_kinds"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "meaning": {
+                "type": "string",
+                "enum": [
+                  "approve",
+                  "amend",
+                  "waive"
+                ]
+              },
+              "subject": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "sha256"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                  },
+                  "sha256": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                }
+              },
+              "who_may_decide": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "principal_kinds",
+                  "roles"
+                ],
+                "properties": {
+                  "principal_kinds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "person",
+                        "agent"
+                      ]
+                    }
+                  },
+                  "roles": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                    }
+                  }
+                }
+              },
+              "minimum_authentication": {
+                "type": "string",
+                "enum": [
+                  "credential",
+                  "signature",
+                  "signature-with-presence"
+                ]
+              },
+              "holds": {
+                "type": "string",
+                "enum": [
+                  "effect-and-verdict"
+                ]
+              },
+              "effect_kinds": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "merge",
+                    "branch-delete",
+                    "deploy",
+                    "db-migration",
+                    "secret-rotation",
+                    "email",
+                    "webhook",
+                    "registry-publish",
+                    "force-push",
+                    "prod-script",
+                    "label-write",
+                    "tracker-write",
+                    "file-write",
+                    "pr-create",
+                    "push",
+                    "other"
+                  ]
+                }
+              }
+            }
+          },
+          "verdict-only": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "meaning",
+              "subject",
+              "who_may_decide",
+              "minimum_authentication",
+              "holds"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "meaning": {
+                "type": "string",
+                "enum": [
+                  "approve",
+                  "amend",
+                  "waive"
+                ]
+              },
+              "subject": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "sha256"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                  },
+                  "sha256": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                }
+              },
+              "who_may_decide": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "principal_kinds",
+                  "roles"
+                ],
+                "properties": {
+                  "principal_kinds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "person",
+                        "agent"
+                      ]
+                    }
+                  },
+                  "roles": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                    }
+                  }
+                }
+              },
+              "minimum_authentication": {
+                "type": "string",
+                "enum": [
+                  "credential",
+                  "signature",
+                  "signature-with-presence"
+                ]
+              },
+              "holds": {
+                "type": "string",
+                "enum": [
+                  "verdict-only"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

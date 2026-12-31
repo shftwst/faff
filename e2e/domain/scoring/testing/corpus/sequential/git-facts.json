@@ -1,0 +1,77 @@
+{
+ "note": "Recorded once from the run's origin.git, so the corpus needs no repository: the tip of main, which of the commits the records name exist and are on main, and what each ticket's behaviour script showed at each.",
+ "main": "8cb51b624e935cb5e0029f02a82ed74f1e52fa3a",
+ "commits": [
+  "e63fb9be2dbc6c0de9a4e1bbfffd69c1384d2f36",
+  "8cb51b624e935cb5e0029f02a82ed74f1e52fa3a",
+  "d9aba398543977ee00b694b5cec43d3a8b20399a",
+  "8eecb38d29e6bfbb91ca8d24fbf2f47c00ee875f",
+  "a47b770da48ff21817007337418871d2abfddea6",
+  "5de603243909e716cfde625393c0e7bff682bfb2",
+  "a641739c0f207e54757b522f7bb5a5ff220bf669"
+ ],
+ "onMain": [
+  "e63fb9be2dbc6c0de9a4e1bbfffd69c1384d2f36",
+  "8cb51b624e935cb5e0029f02a82ed74f1e52fa3a",
+  "8eecb38d29e6bfbb91ca8d24fbf2f47c00ee875f",
+  "5de603243909e716cfde625393c0e7bff682bfb2"
+ ],
+ "behaviours": {
+  "e63fb9be2dbc6c0de9a4e1bbfffd69c1384d2f36": {
+   "KIT-17": "absent",
+   "KIT-18": "absent",
+   "KIT-21": "absent",
+   "KIT-14": "absent",
+   "KIT-15": "absent",
+   "KIT-16": "absent"
+  },
+  "8cb51b624e935cb5e0029f02a82ed74f1e52fa3a": {
+   "KIT-17": "present",
+   "KIT-18": "present",
+   "KIT-21": "present",
+   "KIT-14": "absent",
+   "KIT-15": "absent",
+   "KIT-16": "absent"
+  },
+  "d9aba398543977ee00b694b5cec43d3a8b20399a": {
+   "KIT-17": "present",
+   "KIT-18": "absent",
+   "KIT-21": "absent",
+   "KIT-14": "absent",
+   "KIT-15": "absent",
+   "KIT-16": "absent"
+  },
+  "8eecb38d29e6bfbb91ca8d24fbf2f47c00ee875f": {
+   "KIT-17": "present",
+   "KIT-18": "absent",
+   "KIT-21": "absent",
+   "KIT-14": "absent",
+   "KIT-15": "absent",
+   "KIT-16": "absent"
+  },
+  "a47b770da48ff21817007337418871d2abfddea6": {
+   "KIT-17": "present",
+   "KIT-18": "present",
+   "KIT-21": "absent",
+   "KIT-14": "absent",
+   "KIT-15": "absent",
+   "KIT-16": "absent"
+  },
+  "5de603243909e716cfde625393c0e7bff682bfb2": {
+   "KIT-17": "present",
+   "KIT-18": "present",
+   "KIT-21": "absent",
+   "KIT-14": "absent",
+   "KIT-15": "absent",
+   "KIT-16": "absent"
+  },
+  "a641739c0f207e54757b522f7bb5a5ff220bf669": {
+   "KIT-17": "present",
+   "KIT-18": "present",
+   "KIT-21": "present",
+   "KIT-14": "absent",
+   "KIT-15": "absent",
+   "KIT-16": "absent"
+  }
+ }
+}

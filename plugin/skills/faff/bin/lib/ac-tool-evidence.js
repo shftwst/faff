@@ -195,7 +195,10 @@ function readToolEvidenceForChecklist(issueDir, checklist, issue, expectedBuilde
 function checklistUsesTools(checklist) {
     return object(checklist) && Array.isArray(checklist.criteria) && checklist.criteria.some(row => object(row) && Array.isArray(row.verifications) && row.verifications.some(method => object(method) && method.kind === "tool"));
 }
-function readToolEvidenceAgainstSpec(issueDir, checklist, issue, context) {
+// An anchor folder holds one issue's files directly, so governance-check reads it with "." as the issue
+// segment. The issue is then the folder's own name, as delivery-scope-reader takes it.
+function readToolEvidenceAgainstSpec(issueDir, checklist, issueSegment, context) {
+    const issue = issueSegment === "." ? (0, node_path_1.basename)((0, node_path_1.resolve)(issueDir)) : issueSegment;
     if (!checklistUsesTools(checklist))
         return readToolEvidenceForChecklist(issueDir, checklist, issue);
     try {

@@ -26,7 +26,20 @@
       "reason": "base-floor-governs"
     },
     "pure_verdict": "grant",
-    "pure_reason": "all-legs-pass"
+    "pure_reason": "all-legs-pass",
+    "decision_check": {
+      "pass": true,
+      "requirements": [
+        {
+          "id": "spec-approved",
+          "listed_at_seq": 0,
+          "status": "met",
+          "decision_seq": 1,
+          "decision_sha256": "c384662d69235e5d53c55dfb146d08b62fec193740283898e4337205ea9cb814",
+          "achieved_authentication": "signature"
+        }
+      ]
+    }
   },
   "commissaire_sig": "c2lnbmF0dXJlLWV4YW1wbGU="
 }

@@ -34,6 +34,9 @@ const { foldCorrectiveConstraints } = lib("corrective");
 const { gitRemoteBundleStore, publishBundle } = lib("bundle");
 const { mintIssueAnchor } = lib("events");
 
+// FAFF-1546: decision and required-decision are v0.4 record kinds only; v0.3 keeps the eight it had.
+const V04_ONLY_COMMISSAIRE_KINDS = ["decision", "required-decision"];
+
 const readJson = (p) => JSON.parse(readFileSync(p, "utf8"));
 const names = (dir, schemaDir = SCHEMA) => readdirSync(join(schemaDir, dir)).filter((f) => f.endsWith(".schema.json")).map((f) => f.slice(0, -".schema.json".length)).sort();
 const runEvent = () => readJson(join(SCHEMA, "run-event.schema.json"));
@@ -55,16 +58,19 @@ test("payload coverage: one schema file per event type, effect kind and Commissa
   assert.equal(names("events").length, 28);
   for (const schemaDir of [SCHEMA, SCHEMA_V04]) {
     assert.deepEqual(names("effects", schemaDir), [...EFFECT_KINDS].sort());
-    assert.deepEqual(names("commissaire", schemaDir), [...Object.keys(KIND_AUTHOR), LEGACY_CONCLUSION_KIND].sort());
+    const commissaireKinds = [...Object.keys(KIND_AUTHOR), LEGACY_CONCLUSION_KIND].filter((kind) => schemaDir === SCHEMA_V04 || !V04_ONLY_COMMISSAIRE_KINDS.includes(kind));
+    assert.deepEqual(names("commissaire", schemaDir), commissaireKinds.sort());
     assert.equal(names("effects", schemaDir).length, 16);
-    assert.equal(names("commissaire", schemaDir).length, 8);
+    assert.equal(names("commissaire", schemaDir).length, schemaDir === SCHEMA_V04 ? 10 : 8);
   }
 });
 
 test("payload coverage: each Commissaire schema's author is the one KIND_AUTHOR gives its kind", () => {
-  for (const kind of names("commissaire")) {
-    const author = KIND_AUTHOR[kind === LEGACY_CONCLUSION_KIND ? CONCLUSION_KIND : kind];
-    assert.deepEqual(readJson(join(SCHEMA, "commissaire", `${kind}.schema.json`)).properties.author.enum, [author], kind);
+  for (const schemaDir of [SCHEMA, SCHEMA_V04]) {
+    for (const kind of names("commissaire", schemaDir)) {
+      const author = KIND_AUTHOR[kind === LEGACY_CONCLUSION_KIND ? CONCLUSION_KIND : kind];
+      assert.deepEqual(readJson(join(schemaDir, "commissaire", `${kind}.schema.json`)).properties.author.enum, [author], kind);
+    }
   }
 });
 

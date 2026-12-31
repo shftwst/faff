@@ -1,0 +1,602 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "`git diff --name-only main...HEAD -- verification/evidence/v0.3 plugin/skills/faff/contracts/evidence-v0.3` prints nothing",
+      "verified": "`git diff --name-only main...HEAD -- verification/evidence/v0.3 plugin/skills/faff/contracts/evidence-v0.3` printed nothing on f408a2a5 (main is ca54c7e9).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:1",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only main...HEAD -- verification/evidence/v0.3 plugin/skills/faff/contracts/evidence-v0.3"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:1 no v0.3 path changes\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`git diff --name-only main...HEAD` lists exactly the files in Appendix A, plus those graft adds itself (this spec under `records/specs/`, the anchor under `.faff/anchors/`, and any decision record from an ADR promotion intent)",
+      "verified": "`git diff --name-only main...HEAD` listed 38 files: the 36 of Appendix A (14 in each v0.4 tree, 8 elsewhere), this spec under records/specs/ and the decision record records/adr/0143 from the ADR promotion intent. No anchor yet; graft adds it with the pull request.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:2",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only main...HEAD"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:2 diff names are Appendix A plus the spec and the decision record\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`git diff main...HEAD -- plugin/skills/faff/bin` changes only `lib/commissaire.ts` and `lib/commissaire.js`, each by the two `KIND_AUTHOR` entries and nothing else, so no command writes or reads the new records",
+      "verified": "`git diff main...HEAD -- plugin/skills/faff/bin` changes only lib/commissaire.ts and lib/commissaire.js, each by exactly two added lines, `decision: \"producer\",` and `\"required-decision\": \"producer\",`, in KIND_AUTHOR.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:3",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff main...HEAD -- plugin/skills/faff/bin"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:3 the bin diff is the two KIND_AUTHOR entries in the .ts and the .js\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/evidence-validate.test.mjs`, test \"every git-tracked anchor passes, or is legacy or a listed mixed anchor from before the cutoff\", passes unchanged",
+      "verified": "test/evidence-validate.test.mjs passed 64 of 64, including the named test; the file is unchanged on the branch.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-validate.test.mjs::evidence validate: every git-tracked anchor passes, or is legacy or a listed mixed anchor from before the cutoff"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/evidence-validate.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Both v0.4 trees hold `schema/commissaire/decision.schema.json` and `schema/commissaire/required-decision.schema.json` with the envelope, author, discriminators, closed objects, enums and patterns of section 3, and a `description` naming the registering producer and the rules left to the later writer and check",
+      "verified": "Both v0.4 trees hold byte-identical decision.schema.json and required-decision.schema.json with the schema-3 producer envelope, discriminators on meaning, method and holds, closed objects, the enums and the patterns of section 3. Each description names the registering producer and the rules left to the later writer and check (unit match, method against proof, proof verifies, namespace inside the signature, no secret and no query string in reason and reference, unique ids).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: both v0.4 trees hold the two new schemas and v0.3 holds neither"
+        },
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: every object node in the new and changed parts is closed"
+        },
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: every accepting row passes under both validators"
+        },
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: every rejecting row fails under both validators"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-v0.4.test.mjs::v0.4 package is mirrored byte-for-byte"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:10 spot rows of the accept and reject table\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Both v0.4 admission schemas carry the optional `payload.required_decisions` (one or more entries), structurally equal to the `required-decision` payload, and both verdict schemas carry the same optional `payload.decision_check`",
+      "verified": "Both v0.4 admission schemas carry optional payload.required_decisions (minItems 1) whose entry equals the required-decision payload, and both verdict schemas carry the same optional payload.decision_check.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: the admission entry equals the required-decision payload, the two decision_check shapes are equal and effect_kinds is EFFECT_KINDS"
+        },
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas scenario: the admission example without required_decisions passes"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:10 spot rows of the accept and reject table\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`effect_kinds` lists exactly the members of `EFFECT_KINDS`",
+      "verified": "Every effect_kinds array node in admission.schema.json and required-decision.schema.json has items.enum equal to the 16 members of EFFECT_KINDS.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: the admission entry equals the required-decision payload, the two decision_check shapes are equal and effect_kinds is EFFECT_KINDS"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:7 every effect_kinds node lists exactly EFFECT_KINDS\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`KIND_AUTHOR` maps `decision` and `required-decision` to `producer`, after `conformed_to_contract`, and `plugin/skills/faff/build-manifest.json` changes only the input digest of `bin/lib/commissaire.ts`, the output digest of `bin/lib/commissaire.js` and `output_digest`",
+      "verified": "KIND_AUTHOR lists nine kinds ending conformed_to_contract, decision, required-decision, the last two mapped to producer. build-manifest.json changes three lines: the digests of bin/lib/commissaire.ts and bin/lib/commissaire.js and output_digest.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:8",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:8 KIND_AUTHOR order and the manifest's three changed digests\")"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff main...HEAD -- plugin/skills/faff/build-manifest.json"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The composed v0.4 `declared-effect.schema.json` maps, under schema 3, exactly `KIND_AUTHOR`'s keys in order followed by `accepted_under_contract`; the composed v0.3 schema maps the same eight kinds as on `main`",
+      "verified": "The composed v0.4 declared-effect.schema.json maps, under schema 3, KIND_AUTHOR's nine keys in order then accepted_under_contract, each with KIND_AUTHOR's author; both v0.3 composed files are byte-identical to main (eight kinds).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: the composed v0.4 mapping is KIND_AUTHOR's keys then the legacy conclusion name, each with its author"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-v0.3.test.mjs::v0.3: schema enums mirror their code constants"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:9 composed mappings: v0.4 is KIND_AUTHOR then accepted_under_contract; v0.3 equals main\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Every row of section 3's accept and reject table gives its result under `contract-engine.js` and under `validate-schema.mjs`",
+      "verified": "Every row of the accept and reject table gives its result under both contract-engine.js and validate-schema.mjs, against the composed and the per-kind schemas; the graft's check ran 30 of the table's values with both validators and found them agreeing.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: every accepting row passes under both validators"
+        },
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: every rejecting row fails under both validators"
+        },
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: the same rows give the same result against the per-kind schemas"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:10 spot rows of the accept and reject table\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Each v0.4 tree holds the examples of section 3; each new invalid example differs from its valid twin only in the field section 3 names; the changed examples' invalid twins are unchanged",
+      "verified": "Each v0.4 tree holds the four new examples and the three changed ones. decision.invalid is the decision example without authentication.proof; required-decision.invalid differs only in minimum_authentication \"declared\". The only invalid examples in the diff are the two new ones, so the changed examples' twins are unchanged. The admission example's requirement is spec-approved (approve, spec, null digest, effect_kinds merge, minimum signature) and both verdict examples meet it with decision_seq 1 rated signature.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: the examples validate and each invalid example differs from its twin only in the named field"
+        },
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: the two trees hold identical examples and the line validator accepts every valid example"
+        },
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: the check records name the decision example's digest"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-spec.test.mjs::evidence-spec: v0.4/schema/examples/commissaire/decision.example.json validates against v0.4/schema/commissaire/decision.schema.json"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-spec.test.mjs::evidence-spec: v0.4/schema/examples/commissaire/decision.invalid.example.json is rejected by v0.4/schema/commissaire/decision.schema.json"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:11 invalid twins differ only in the named field; changed examples' twins unchanged\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`logs.md` in both v0.4 trees lists both kinds and the three new fields, describes the signed bytes, the container and the namespace, says that the slice that verifies signatures sets the key types, and states the rule that a declared decision never counts",
+      "verified": "Both logs.md copies list decision and required-decision in the schema-3 table with required_decisions and both decision_check fields, and a \"Decision records\" section gives the signed bytes (payload without authentication.proof, canonicalStringify, UTF-8), the container, the namespace, says the slice that verifies signatures sets the key types, and that a declared decision never counts.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: both logs pages name the two kinds, the three fields, the signed bytes and the rule for a declared decision"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:12 and done:13 the pages\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`verification/evidence/README.md` holds one changelog entry for this change, at the top, with the content section 3 gives",
+      "verified": "verification/evidence/README.md's first changelog entry is \"v0.4, 2026-12-30 (FAFF-1546)\", the only one naming FAFF-1546: two kinds and three optional fields, in place, schema first, no command writes them, line validator unchanged, v0.3 unchanged with its seven kinds.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: the evidence README holds one FAFF-1546 changelog entry, above the FAFF-1540 entry"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:12 and done:13 the pages\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/evidence-v0.4.test.mjs` passes, so the two v0.4 trees are identical",
+      "verified": "test/evidence-v0.4.test.mjs passed 3 of 3.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-v0.4.test.mjs::v0.4 package is mirrored byte-for-byte"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/evidence-v0.4.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/commissaire-decision-schema.test.mjs` exists, passes under `node --test`, and covers what section 3's test table lists",
+      "verified": "test/commissaire-decision-schema.test.mjs exists and passed 21 of 21 under node --test; its tests cover each line of section 3's test table.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:15",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/commissaire-decision-schema.test.mjs"
+        },
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: the classifier calls each changed schema not additive for the reason section 4 of the spec names"
+        },
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: the decision example's proof is a sshsig blob for the decision namespace and verifies over its signed bytes"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/evidence-payload-coverage.test.mjs`, `test/evidence-v0.3.test.mjs` and `test/evidence-spec.test.mjs` pass with the changes section 3 lists",
+      "verified": "test/evidence-payload-coverage.test.mjs 13 of 13, test/evidence-v0.3.test.mjs 23 of 23 and test/evidence-spec.test.mjs 161 of 161 passed with the changes section 3 lists (coverage of v0.4 and v0.3 kinds, the enum mirror, V04_PAIRS gaining five pairs).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-payload-coverage.test.mjs::payload coverage: one schema file per event type, effect kind and Commissaire record kind"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-payload-coverage.test.mjs::payload coverage: each Commissaire schema's author is the one KIND_AUTHOR gives its kind"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-v0.3.test.mjs::v0.3: schema enums mirror their code constants"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/evidence-payload-coverage.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/evidence-v0.3.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/evidence-spec.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/commissaire-decision-schema.test.mjs` asserts the four classifier results of section 4, each against a base the test derives from the committed schema by removing the new properties and mapping entries, as `test/faff-1287-ac-ids.test.mjs` does (lines 63 to 71), never a schema read at `main` or `HEAD`",
+      "verified": "The new test asserts the four classifier results against bases derived from the committed schemas; the graft's check got the same reasons against main's schemas: required_decisions and decision_check \"new property is not closed\" and \"/discriminator: discriminator changed\" for the composed schema.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:17",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: the classifier calls each changed schema not additive for the reason section 4 of the spec names"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:17 classifier answers against main's schemas\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`declaredEffectViolations` returns no violation for each valid new or changed example, and `effects.js` is not in the diff",
+      "verified": "declaredEffectViolations returned no violation for the five valid new or changed examples; effects.js is not in the diff.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:18",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: the two trees hold identical examples and the line validator accepts every valid example"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:18 the line validator accepts every valid new or changed example; effects.js unchanged\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The decision example's proof decodes to a blob with magic `SSHSIG`, version 1, namespace `commissaire-decision-v1@shftwst.dev`, hash algorithm `sha512` or `sha256` and key type `ssh-ed25519`, and its signature verifies with `node:crypto` over the bytes recomputed from the example; with the example's `reason` changed it does not verify",
+      "verified": "The proof decodes to magic SSHSIG, version 1, namespace commissaire-decision-v1@shftwst.dev, hash sha512 and key type ssh-ed25519; it verifies with node:crypto over the recomputed bytes and fails with reason changed. The graft's check also verified it with `ssh-keygen -Y verify` (OpenSSH 9.2) against an allowed-signers line built from the key in the blob, and saw it refused under the namespace git and with a changed reason.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:19",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: the decision example's proof is a sshsig blob for the decision namespace and verifies over its signed bytes"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:19 the proof decodes, verifies with node:crypto and with ssh-keygen, and fails on a changed reason\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No file in the diff contains `PRIVATE KEY`",
+      "verified": "No file in the diff holds a private key: no line matches \"BEGIN ... PRIVATE KEY\". The literal words appear in one diff file only, the committed spec, where this criterion quotes them; no build file contains them.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:20",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: the new examples are synthetic and no changed file holds a private key"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:20 no file in the diff contains PRIVATE KEY\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff evidence --selftest` passes; if FAFF-1419 has retired it, the test that replaced its example check covers the new examples",
+      "verified": "`faff evidence --selftest` printed \"evidence selftest: OK\", exit 0; FAFF-1419 has not retired it (evidenceSelftest still in evidence.js).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:21",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff evidence --selftest"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An admission whose two requirements share an id, and a decision whose `context.unit_id` differs from its record's `unit_id`, both pass the schema",
+      "verified": "An admission with two requirements sharing an id, and a decision whose context.unit_id differs from its unit_id, both pass the composed v0.4 schema under both validators.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:22",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: two requirements may share an id and a decision's unit may differ from its record's unit"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:22 and done:23 edge cases\")"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A `decision` record with `author: \"commissaire\"` and `commissaire_sig` fails the composed v0.4 schema",
+      "verified": "A decision record with author commissaire and commissaire_sig fails the composed v0.4 schema under both validators.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1546#done:23",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/commissaire-decision-schema.test.mjs::decision schemas: a decision authored by Commissaire fails"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test direct-checks.test.mjs (graft grading check kept with the run's work files; test \"done:22 and done:23 edge cases\")"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

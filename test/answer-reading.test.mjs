@@ -12,10 +12,10 @@ import { FIELD_ROWS, GUESSES, HEADING_ROWS, NOT_FIELD_LINES, NOT_HEADINGS, REMED
 const requireLib = createRequire(import.meta.url);
 const reading = requireLib("../plugin/skills/faff/bin/lib/answer-reading.js");
 const vocab = requireLib("../plugin/skills/faff/bin/lib/review-vocab.js");
-const { FINDING_KEYS, REMEDIATION, REVIEW_SEVERITY, readFieldLine, readKeyword, readSeverityHeading } = reading;
+const { FINDING_KEYS, REMEDIATION, REVIEW_SEVERITY, quoteReviewerText, readFieldLine, readKeyword, readSeverityHeading } = reading;
 
-test("an .mjs file loads the emit with createRequire and gets the six exports", () => {
-  assert.deepEqual(Object.keys(reading).sort(), ["FINDING_KEYS", "REMEDIATION", "REVIEW_SEVERITY", "readFieldLine", "readKeyword", "readSeverityHeading"]);
+test("an .mjs file loads the emit with createRequire and gets the seven exports", () => {
+  assert.deepEqual(Object.keys(reading).sort(), ["FINDING_KEYS", "REMEDIATION", "REVIEW_SEVERITY", "quoteReviewerText", "readFieldLine", "readKeyword", "readSeverityHeading"]);
 });
 
 test("the vocabularies take their word lists from review-vocab; the only alias is blocker to critical", () => {
@@ -167,4 +167,11 @@ test("strict mode reads no prefix, label, alias, dash separator or indentation, 
   }
   assert.equal(readSeverityHeading("### [Major]: t", { strict: true }).severity.value, "major");
   assert.equal(readFieldLine("- **Claim:** x", FINDING_KEYS, { strict: true }).key, "claim");
+});
+
+test("quoteReviewerText flattens control characters, cuts at the limit and returns one JSON string", () => {
+  assert.equal(quoteReviewerText('a "b"\nc\td'), '"a \\"b\\" c d"');
+  assert.equal(quoteReviewerText("x".repeat(81)), JSON.stringify(`${"x".repeat(80)}...`));
+  assert.equal(quoteReviewerText("x".repeat(81), 200), JSON.stringify("x".repeat(81)));
+  assert.equal(quoteReviewerText(null), '""');
 });

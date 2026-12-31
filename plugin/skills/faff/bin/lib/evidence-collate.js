@@ -85,28 +85,41 @@ function collatedItem(o, n, i) {
 // collateSpecReviewRounds(dir, secrets) -> { record, rounds: [{n, count}], skipped: [fileName] }.
 // Every recorded round across the whole loop, never the convergence window. Missing rounds or any
 // unreadable, malformed or nonconformant round refuse collation, without inventing a verdict.
+// A round the verdict contract refused leaves round-<n>.rejected.json (FAFF-1559): it holds its
+// number for the gap check, is named in `skipped`, and never gives a verdict, a round or a count.
+// A number held by both files is a crash between the two writes: the rejected record wins and
+// round-<n>.json is named in `skipped` too.
 function collateSpecReviewRounds(dir, secrets = []) {
   const names = fs.readdirSync(dir);
   const found = [];
+  const rejected = [];
   for (const name of names) {
-    const m = name.match(/^round-(\d+)\.json$/);
+    const m = name.match(/^round-(\d+)\.json$/) || name.match(/^round-(\d+)\.rejected\.json$/);
     if (m) {
       const n = Number(m[1]);
       if (!Number.isSafeInteger(n) || n < 1 || String(n) !== m[1]) throw new EvidenceRefusal(`${name}: round filename must use a positive canonical integer`);
-      found.push({ name, n });
+      (name.endsWith(".rejected.json") ? rejected : found).push({ name, n });
     }
   }
   found.sort((a, b) => a.n - b.n);
-  if (found.length === 0) throw new EvidenceRefusal("no spec-review rounds recorded");
-  found.forEach(({ name, n }, i) => {
-    if (n !== i + 1) throw new EvidenceRefusal(`${name}: missing round-${i + 1}.json`);
+  rejected.sort((a, b) => a.n - b.n);
+  const held = [...new Set([...found, ...rejected].map(({ n }) => n))].sort((a, b) => a - b);
+  const rejectedNumbers = new Set(rejected.map(({ n }) => n));
+  const usable = found.filter(({ n }) => !rejectedNumbers.has(n));
+  if (usable.length === 0) throw new EvidenceRefusal("no spec-review rounds recorded");
+  held.forEach((n, i) => {
+    if (n !== i + 1) {
+      const name = [...found, ...rejected].find((f) => f.n === n).name;
+      throw new EvidenceRefusal(`${name}: missing round-${i + 1}.json`);
+    }
   });
   const rounds = [];
-  const skipped = [];
+  const skipped = [...found.filter(({ n }) => rejectedNumbers.has(n)), ...rejected]
+    .sort((a, b) => a.n - b.n || a.name.localeCompare(b.name)).map(({ name }) => name);
   const objections = [];
   let verdict = "approve";
   let finalVerdict = "approve";
-  for (const { name, n } of found) {
+  for (const { name, n } of usable) {
     let rec;
     try { rec = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")); }
     catch { throw new EvidenceRefusal(`${name}: unreadable or not valid JSON`); }

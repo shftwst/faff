@@ -358,3 +358,12 @@ export function readFieldLine(line: string, keys: Vocabulary, options: FieldOpti
   const separator: FieldSeparator = other[0] === "=" ? "equals" : "dash";
   return { key: read.value, value: stripLeading(after.slice(1), DECORATION).trimStart(), as_written: asWritten, separator };
 }
+
+// Reviewer text in a note: every control character becomes one space, the text is cut to 80
+// characters (or `limit`) with "...", and the result is a JSON string, so a note stays one line and a
+// quote in the text cannot close the quoting.
+export function quoteReviewerText(text: unknown, limit = 80): string {
+  const flat = String(text ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ");
+  const chars = [...flat];
+  return JSON.stringify(chars.length > limit ? `${chars.slice(0, limit).join("")}...` : flat);
+}

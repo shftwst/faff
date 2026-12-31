@@ -112,6 +112,20 @@ function cmdCarryCheck(values) {
   return result.carry ? 0 : 1;
 }
 
+// skippedReason(dir, name) -> why collation skipped a file: a rejected round record says what the contract
+// refused (its `rejected.cause`); any other file was not a conformant round.
+function skippedReason(dir, name) {
+  const plain = name.match(/^round-(\d+)\.json$/);
+  if (plain && fs.existsSync(path.join(dir, `round-${plain[1]}.rejected.json`))) return `round-${plain[1]}.rejected.json holds this round number`;
+  if (!/^round-\d+\.rejected\.json$/.test(name)) return "not a conformant round";
+  let cause = "cause not recorded";
+  try {
+    const rec = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
+    if (rec && rec.rejected && typeof rec.rejected.cause === "string") cause = rec.rejected.cause.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ");
+  } catch { /* an unreadable rejected record still names the file */ }
+  return `a round that ran and could not be used: ${cause}`;
+}
+
 function cmdCollateEvidence(values) {
   const fail = (code, message) => { process.stderr.write(`faff spec-review collate-evidence: ${message}\n`); return code; };
   const dir = values["--dir"];
@@ -126,7 +140,7 @@ function cmdCollateEvidence(values) {
     if (e instanceof EvidenceRefusal) return fail(1, e.message);
     return fail(2, `cannot read round files from ${dir}`);
   }
-  for (const name of collated.skipped) process.stderr.write(`faff spec-review collate-evidence: skipped ${name} (not a conformant round)\n`);
+  for (const name of collated.skipped) process.stderr.write(`faff spec-review collate-evidence: skipped ${name} (${skippedReason(dir, name)})\n`);
   let record = collated.record;
   if (values["--admission"]) {
     if (!values["--spec"] || values["--from-judge"]) return fail(2, "--admission requires --spec and is separate from --from-judge");

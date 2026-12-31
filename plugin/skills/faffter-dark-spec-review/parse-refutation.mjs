@@ -31,7 +31,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
 const requireLib = createRequire(import.meta.url);
-const { FINDING_KEYS, REMEDIATION, readFieldLine, readKeyword, readSeverityHeading } = requireLib("../faff/bin/lib/answer-reading.js");
+const { FINDING_KEYS, REMEDIATION, quoteReviewerText, readFieldLine, readKeyword, readSeverityHeading } = requireLib("../faff/bin/lib/answer-reading.js");
 
 // The transport's canonical clean-refutation token (review-call.mjs's CANONICAL_NO_FINDINGS,
 // duplicated here rather than imported — self-contained by design). A clean refutation crosses the
@@ -156,14 +156,7 @@ export function servingAttribution(content) {
   return Number.isSafeInteger(index) ? { model: matched[1], index } : null;
 }
 
-// Reviewer text in a reading note: every control character becomes one space, the text is cut to 80
-// characters with "...", and the result is a JSON string, so a note stays one line and a quote in
-// the text cannot close the quoting.
-export function quoteReviewerText(text) {
-  const flat = String(text ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ");
-  const chars = [...flat];
-  return JSON.stringify(chars.length > 80 ? chars.slice(0, 80).join("") + "..." : flat);
-}
+export { quoteReviewerText };
 
 // PURE: one reading note as the one-line warning the round result carries. Severity and remediation
 // values are faff's own vocabulary words; any other value is reviewer text and is quoted.

@@ -36,12 +36,15 @@ function reviewerIdentity(record) {
         }) });
 }
 function reviewBinding(dir) {
-    const { record } = collateSpecReviewRounds(dir);
+    const collated = collateSpecReviewRounds(dir);
+    const { record } = collated;
     const round = record.rounds_total;
     if (typeof round !== "number" || !Number.isSafeInteger(round) || round < 1)
         throw new Error("no recorded review round");
-    const files = Array.from({ length: round }, (_, index) => {
-        const name = `round-${index + 1}.json`;
+    const { rounds, skipped } = collated;
+    const seen = [...rounds.map(({ n }) => ({ n, name: `round-${n}.json` })), ...skipped.map(name => ({ n: Number(/^round-(\d+)/.exec(name)?.[1]), name }))]
+        .sort((a, b) => a.n - b.n || a.name.localeCompare(b.name));
+    const files = seen.map(({ name }) => {
         const file = (0, node_path_1.join)(dir, name);
         if ((0, node_fs_1.lstatSync)(file).isSymbolicLink())
             throw new Error("review round must not be a symbolic link");

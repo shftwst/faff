@@ -12,6 +12,7 @@ exports.FINDING_KEYS = exports.REMEDIATION = exports.REVIEW_SEVERITY = void 0;
 exports.readKeyword = readKeyword;
 exports.readSeverityHeading = readSeverityHeading;
 exports.readFieldLine = readFieldLine;
+exports.quoteReviewerText = quoteReviewerText;
 const { REVIEW_SEVERITIES, SPEC_REVIEW_REMEDIATIONS } = require("./review-vocab");
 exports.REVIEW_SEVERITY = { words: REVIEW_SEVERITIES, aliases: { blocker: "critical" } };
 exports.REMEDIATION = { words: SPEC_REVIEW_REMEDIATIONS, aliases: {} };
@@ -305,4 +306,12 @@ function readFieldLine(line, keys, options = {}) {
         return null;
     const separator = other[0] === "=" ? "equals" : "dash";
     return { key: read.value, value: stripLeading(after.slice(1), DECORATION).trimStart(), as_written: asWritten, separator };
+}
+// Reviewer text in a note: every control character becomes one space, the text is cut to 80
+// characters (or `limit`) with "...", and the result is a JSON string, so a note stays one line and a
+// quote in the text cannot close the quoting.
+function quoteReviewerText(text, limit = 80) {
+    const flat = String(text ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ");
+    const chars = [...flat];
+    return JSON.stringify(chars.length > limit ? `${chars.slice(0, limit).join("")}...` : flat);
 }

@@ -35,7 +35,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { parseArgs, usageError } = require("./argv");
-const { roundFilesInDir } = require("./spec-review-convergence");
+const { roundFilesInDir, rejectedRoundFilesInDir } = require("./spec-review-convergence");
 const {
   backendIdentity, isWellFormedIdentity, readCaptureOutcome, readServedIdentity, atomicWriteJSON,
   captureNoLensServed,
@@ -44,13 +44,13 @@ const {
 const WINDOW_MARKER = "window.json";
 
 // nextRoundNumber(dir) -> the next 1-indexed round number to write.
-//   max(roundFilesInDir(dir).n) + 1, or 1 when the directory is empty, absent, or
+//   max(n over roundFilesInDir and rejectedRoundFilesInDir) + 1, or 1 when the directory is empty, absent, or
 //   unreadable. This is the WRITE-path counter, so an unreadable dir returning 1 can
 //   never silently overwrite anything — there is nothing on disk to overwrite.
 function nextRoundNumber(dir) {
   let files;
   try {
-    files = roundFilesInDir(dir);
+    files = [...roundFilesInDir(dir), ...rejectedRoundFilesInDir(dir)];
   } catch (e) {
     // ENOENT / unreadable directory — a fresh loop starts at round 1.
     return 1;

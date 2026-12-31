@@ -153,6 +153,19 @@ function roundFilesInDir(dir) {
   return out;
 }
 
+// rejectedRoundFilesInDir(dir) -> [{ n, path }] for entries matching /^round-(\d+)\.rejected\.json$/: the
+// rounds that ran and that the verdict contract refused (FAFF-1559). They hold a number but never count
+// as a review round, so only the numbering and the collation read this list.
+function rejectedRoundFilesInDir(dir) {
+  const out = [];
+  for (const name of fs.readdirSync(dir)) {
+    const m = name.match(/^round-(\d+)\.rejected\.json$/);
+    if (m) out.push({ n: parseInt(m[1], 10), path: path.join(dir, name) });
+  }
+  out.sort((a, b) => a.n - b.n);
+  return out;
+}
+
 // `faff spec-review-convergence --dir <spec-review-dir> [--window-start N]` — reads every
 // round-<n>.json in the directory, orders them by <n>, computes a SpecReviewConvergenceResult,
 // prints it as JSON to stdout, exit 0. A missing/unreadable directory DEGRADES to
@@ -235,4 +248,5 @@ module.exports = {
   blockerCount,
   objectionCount,
   roundFilesInDir,
+  rejectedRoundFilesInDir,
 };

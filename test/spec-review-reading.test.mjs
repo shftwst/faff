@@ -14,6 +14,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { classifyRefutation, formatReadingNote, parseRefutation, quoteReviewerText } from "../plugin/skills/faffter-dark-spec-review/parse-refutation.mjs";
+import { validateFindingsShape } from "../plugin/skills/faffter-dark-adversarial-review/review-call.mjs";
 import { aggregate, renderBlock } from "../plugin/skills/faffter-dark-spec-review/aggregate.mjs";
 import { HEADING_ROWS } from "./helpers/answer-reading-tables.mjs";
 
@@ -257,6 +258,20 @@ test("a finding-shaped heading with an unreadable severity takes critical, never
   assert.equal(prose.entry.objections.length, 1, "a severity-less section with no field line is still skipped as prose");
 });
 
+test("the transport's lenient shape check and the parser agree on a finding-shaped heading with an unreadable severity", () => {
+  const heading = "### Major rework of the cache layer";
+  const stdout = answer(finding(heading, "- claim: the cache layer has no owner"));
+  assert.deepEqual(validateFindingsShape(stdout, { answerReading: "lenient" }), { ok: true });
+  assert.equal(validateFindingsShape(stdout).ok, false, "without the flag the transport refuses the same bytes");
+  const parsed = parseRefutation(stdout, "methodology");
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.entry.objections.length, 1);
+  const [objection] = parsed.entry.objections;
+  assert.equal(objection.severity, "critical");
+  assert.deepEqual(objection.defaulted, ["severity"]);
+  assert.equal(objection.as_written.severity, heading);
+});
+
 test("a gating section with no readable claim takes its heading title as the claim; the title is not checked", () => {
   const parsed = methodology([finding("### major: the cache has no owner", "- evidence: section 3")]);
   assert.deepEqual(parsed.entry.objections, [{ severity: "major", claim: "the cache has no owner", evidence: "section 3", defaulted: ["claim"] }]);
@@ -314,6 +329,93 @@ test("a truncated answer keeps the claim-less gating section as the FAFF-990 hol
   assert.equal(classified.exit, 3);
   assert.deepEqual(classified.entry, { lens: "QA", outcome: "unavailable", kind: "infra-configured", objections: [] });
   assert.match(classified.diagnostic, /missing_field=claim as_written="- claim:" reading=empty truncated=true/);
+});
+
+// --- each as_written value is one line, free of control characters and at most 500 characters ---
+
+const ASTRAL = "\u{1F600}";
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+
+function assertBounded(text, label, { cut }) {
+  assert.equal(typeof text, "string", label);
+  assert.ok(!CONTROL.test(text), `${label}: no control character`);
+  assert.ok(text.length <= 500, `${label}: string length ${text.length}`);
+  assert.ok([...text].length <= 500, `${label}: code points ${[...text].length}`);
+  assert.ok(text.isWellFormed(), `${label}: no split surrogate pair`);
+  assert.equal(text.endsWith("..."), cut, `${label}: cut mark`);
+}
+
+const BOUND_FIELDS = {
+  severity: {
+    section: (text) => finding(`### Major rework ${text}`, "- claim: c"),
+  },
+  claim: {
+    section: (text) => finding("### major: t", `- Claim — ${text}`),
+  },
+  remediation: {
+    section: (text) => finding("### major: t", "- claim: c", `- remediation: ${text}`),
+  },
+};
+
+for (const [field, spec] of Object.entries(BOUND_FIELDS)) {
+  const writtenOf = (text) => {
+    const parsed = methodology([spec.section(text)]);
+    assert.equal(parsed.ok, true, field);
+    return parsed.entry.objections[0].as_written[field];
+  };
+  const written = writtenOf;
+
+  test(`as_written.${field}: a value over 500 characters is cut to 500 with the cut mark`, () => {
+    const value = written("y".repeat(700));
+    assertBounded(value, field, { cut: true });
+    assert.equal(value.length, 500);
+  });
+
+  test(`as_written.${field}: control characters become spaces and the value stays one line`, () => {
+    const value = written("a\tb\u0085c\u2028d\u0001e".padEnd(40, "z") + "w".repeat(600));
+    assertBounded(value, field, { cut: true });
+    const short = written("a\tb\u0085c\u2028d\u0001e");
+    assertBounded(short, field, { cut: false });
+    assert.match(short, /a b c d e$/);
+  });
+
+  test(`as_written.${field}: an astral character at the cut point is dropped whole, not split`, () => {
+    const lead = field === "severity" ? "### Major rework " : field === "claim" ? "- Claim — " : "";
+    const text = "x".repeat(496 - lead.length) + ASTRAL + "tail".repeat(40);
+    const value = written(text);
+    assertBounded(value, field, { cut: true });
+    assert.ok(!value.includes(ASTRAL), "the emoji straddling the cut is dropped");
+    assert.equal(value.length, 499);
+    const early = written(ASTRAL.repeat(300));
+    assertBounded(early, field, { cut: true });
+  });
+
+  test(`as_written.${field}: a short value is kept as written`, () => {
+    const parsed = methodology([spec.section("short value")]);
+    const value = parsed.entry.objections[0].as_written?.[field];
+    if (field === "severity") assert.equal(value, "### Major rework short value");
+    if (field === "claim") assert.equal(value, "- Claim — short value");
+    if (field === "remediation") assert.equal(value, "short value");
+  });
+
+  test(`as_written.${field}: the bound holds after aggregate and the contract carry the objection`, () => {
+    const parsed = methodology([spec.section("q".repeat(700))]);
+    const verdict = aggregate([parsed.entry], 1);
+    const carried = verdict.objections[0].as_written[field];
+    assertBounded(carried, `${field} after aggregate`, { cut: true });
+    const contract = computeSpecReviewVerdict({ verdict: "revise", objections: verdict.objections });
+    assertBounded(contract.contractData.objections[0].as_written[field], `${field} after contract`, { cut: true });
+  });
+}
+
+test("a parse fault's as_written is bounded: long text is cut, a control character becomes a space", () => {
+  const long = parseRefutation(answer(finding("### major: t", `- claim:${"*".repeat(600)}`)), "QA", { truncated: true });
+  assert.equal(long.ok, false);
+  assertBounded(long.fault.as_written, "long fault", { cut: true });
+  const tabbed = parseRefutation(answer(finding("### major: t", "- claim\t:")), "QA", { truncated: true });
+  assert.equal(tabbed.ok, false);
+  assert.equal(tabbed.fault.as_written, "- claim :");
+  assertBounded(tabbed.fault.as_written, "tabbed fault", { cut: false });
 });
 
 // --- one line per note, every reviewer value a JSON string ---

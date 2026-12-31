@@ -12,10 +12,10 @@ import { FIELD_ROWS, GUESSES, HEADING_ROWS, NOT_FIELD_LINES, NOT_HEADINGS, REMED
 const requireLib = createRequire(import.meta.url);
 const reading = requireLib("../plugin/skills/faff/bin/lib/answer-reading.js");
 const vocab = requireLib("../plugin/skills/faff/bin/lib/review-vocab.js");
-const { FINDING_KEYS, REMEDIATION, REVIEW_SEVERITY, quoteReviewerText, readFieldLine, readKeyword, readSeverityHeading } = reading;
+const { FINDING_KEYS, REMEDIATION, REVIEW_SEVERITY, boundReviewerText, quoteReviewerText, readFieldLine, readKeyword, readSeverityHeading } = reading;
 
-test("an .mjs file loads the emit with createRequire and gets the seven exports", () => {
-  assert.deepEqual(Object.keys(reading).sort(), ["FINDING_KEYS", "REMEDIATION", "REVIEW_SEVERITY", "quoteReviewerText", "readFieldLine", "readKeyword", "readSeverityHeading"]);
+test("an .mjs file loads the emit with createRequire and gets the eight exports", () => {
+  assert.deepEqual(Object.keys(reading).sort(), ["FINDING_KEYS", "REMEDIATION", "REVIEW_SEVERITY", "boundReviewerText", "quoteReviewerText", "readFieldLine", "readKeyword", "readSeverityHeading"]);
 });
 
 test("the vocabularies take their word lists from review-vocab; the only alias is blocker to critical", () => {
@@ -174,4 +174,42 @@ test("quoteReviewerText flattens control characters, cuts at the limit and retur
   assert.equal(quoteReviewerText("x".repeat(81)), JSON.stringify(`${"x".repeat(80)}...`));
   assert.equal(quoteReviewerText("x".repeat(81), 200), JSON.stringify("x".repeat(81)));
   assert.equal(quoteReviewerText(null), '""');
+});
+
+test("boundReviewerText keeps a short value, flattens control characters and cuts at 500 with the cut mark", () => {
+  assert.equal(boundReviewerText("revise-spec"), "revise-spec");
+  assert.equal(boundReviewerText(null), "");
+  assert.equal(boundReviewerText("a\tb\nc\u0085d\u2028e\u2029f\u007fg"), "a b c d e f g");
+  assert.equal(boundReviewerText("x".repeat(500)), "x".repeat(500));
+  assert.equal(boundReviewerText("x".repeat(501)), `${"x".repeat(497)}...`);
+  assert.equal(boundReviewerText('a "b"'), 'a "b"', "quotes are left alone, the text is not JSON encoded");
+});
+
+test("boundReviewerText counts code points and string length and never splits a surrogate pair", () => {
+  const astral = "\u{1F600}";
+  const straddle = boundReviewerText(`${"x".repeat(496)}${astral}tail`);
+  assert.equal(straddle, `${"x".repeat(496)}...`);
+  const wide = boundReviewerText(astral.repeat(300));
+  assert.ok(wide.length <= 500 && [...wide].length <= 500 && wide.isWellFormed());
+  assert.equal(wide, `${astral.repeat(248)}...`);
+  assert.equal(boundReviewerText(astral.repeat(250)), astral.repeat(250), "250 code points of length 2 is exactly 500 and is kept");
+});
+
+test("every row of the reader tables cites a stored answer, a named pattern, or says anticipated", () => {
+  const ANTICIPATED = "anticipated form, not observed";
+  const NAMED = ["FAFF-1222 near-miss formats", "FAFF-1056 reasoning headings", "FAFF-1223 empty anchor", "the transport's clean token"];
+  const sighting = /^FAFF-\d+ round \d+ \S+ answer$/;
+  const counts = { anticipated: 0, sighting: 0, named: 0 };
+  for (const rows of [HEADING_ROWS, FIELD_ROWS, REMEDIATION_ROWS]) {
+    for (const row of rows) {
+      const cite = row[row.length - 1];
+      if (cite === ANTICIPATED) counts.anticipated += 1;
+      else if (sighting.test(cite)) counts.sighting += 1;
+      else if (NAMED.includes(cite)) counts.named += 1;
+      else assert.fail(`row ${JSON.stringify(row[0])} cites ${JSON.stringify(cite)}`);
+    }
+  }
+  const total = HEADING_ROWS.length + FIELD_ROWS.length + REMEDIATION_ROWS.length;
+  assert.equal(counts.anticipated + counts.sighting + counts.named, total, `counted ${JSON.stringify(counts)} over ${total} rows`);
+  assert.ok(counts.anticipated > 0 && counts.sighting > 0 && counts.named > 0, JSON.stringify(counts));
 });

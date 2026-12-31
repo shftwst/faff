@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -120,6 +120,26 @@ test("record-results preserves swing-capable outages, critical veto and the conf
   const failed = verdict(fixtureRoot.record([veto, auth], ["architectural", "QA"], 3));
   assert.equal(failed.verdict, "needs-human");
   assert.ok(failed.objections.some(objection => objection.lens === "QA" && objection.severity === "blocker"));
+});
+
+test("a lens whose transport exited 1 is recorded unavailable with kind config-fault", (t) => {
+  const f = fixture(t);
+  const run = f.receipts([receipt("QA", { exit: 1 })]);
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout), [{ lens: "QA", outcome: "unavailable", kind: "config-fault", objections: [] }]);
+});
+
+test("review-call.mjs without the answer reader beside the skills fails at load with exit 1 and a module-not-found message", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "faff-review-call-load-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const skillDir = join(dir, "faffter-dark-adversarial-review");
+  mkdirSync(skillDir);
+  const copy = join(skillDir, "review-call.mjs");
+  copyFileSync(fileURLToPath(new URL("../plugin/skills/faffter-dark-adversarial-review/review-call.mjs", import.meta.url)), copy);
+  const run = spawnSync(process.execPath, [copy], { encoding: "utf8", cwd: dir });
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stderr, /MODULE_NOT_FOUND|Cannot find module/);
+  assert.match(run.stderr, /answer-reading\.js/);
 });
 
 test("record-results records no scheduled lens as clear on an unavailable batch", (t) => {

@@ -11,7 +11,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { unreadValues } from "../../plugin/skills/faffter-dark-spec-review/parse-refutation.mjs";
+import { quoteReviewerText, unreadValues } from "../../plugin/skills/faffter-dark-spec-review/parse-refutation.mjs";
+import { validateFindingsShape } from "../../plugin/skills/faffter-dark-adversarial-review/review-call.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..");
@@ -91,6 +92,10 @@ process.exitCode = await cmdDispatch(["--dir", ${JSON.stringify(dir)}, "--spec",
 
 const methodology = (...sections) => ({ methodology: sections.join("\n\n") });
 const noneRemediation = finding("### major: the slice has no owner", "- claim: nobody owns the slice", "- remediation: none");
+const NOT_ANSWERED_SECTIONS = {
+  severity: finding("### High: the slice has no owner", "- claim: nobody owns it", "- remediation: revise-spec"),
+  remediation: noneRemediation,
+};
 const warningsWith = (decision, prefix) => decision.warnings.filter((w) => w.startsWith(prefix));
 
 // --- the re-ask goes to the serving backend, for one value, in the documented shape ---
@@ -215,6 +220,46 @@ test("a heading with an unreadable severity and a reply of unsure takes critical
   assert.deepEqual(record.objections[0].defaulted, ["severity"]);
   assert.equal(decision.action, "fix-and-rerun");
 });
+
+test("a decorated heading with a claim bullet passes the transport's lenient shape check, and a reply of unsure takes critical without parking", (t) => {
+  const heading = "### Major rework of the cache layer";
+  const section = finding(heading, "- claim: the cache layer has no owner");
+  const served = [header(1), "", section].join("\n");
+  assert.deepEqual(validateFindingsShape(served, { answerReading: "lenient" }), { ok: true });
+  const { run, decision, record } = dispatchRound(t, { answers: methodology(section), replies: { severity: "unsure" } });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(record.objections.length, 1);
+  const [objection] = record.objections;
+  assert.equal(objection.severity, "blocker");
+  assert.deepEqual(objection.defaulted, ["severity"]);
+  assert.equal(objection.as_written.severity, heading);
+  const defaults = warningsWith(decision, "default:");
+  assert.equal(defaults.length, 1);
+  assert.ok(defaults[0].includes(quoteReviewerText(heading)), defaults[0]);
+  assert.notEqual(decision.action, "park");
+});
+
+for (const field of ["severity", "remediation"]) {
+  const spec = NOT_ANSWERED_SECTIONS[field];
+  test(`a ${field} reply with blank lines and spaces around the word is read as the bare word`, (t) => {
+    const word = field === "severity" ? "major" : "reslice";
+    const { run, decision, record } = dispatchRound(t, { answers: methodology(spec), replies: { [field]: `\n\n   ${word}  \n\n` } });
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(warningsWith(decision, "re-ask: methodology").length, 1);
+    assert.equal(warningsWith(decision, "default:").length, 0);
+    assert.ok(!("defaulted" in record.objections[0]));
+    assert.equal(field === "severity" ? record.objections[0].severity : record.objections[0].remediation, word);
+  });
+
+  test(`a ${field} reply of the word plus a second line is unreadable and takes the default`, (t) => {
+    const word = field === "severity" ? "major" : "reslice";
+    const { run, decision, record } = dispatchRound(t, { answers: methodology(spec), replies: { [field]: `${word}\nbecause nobody owns it` } });
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(warningsWith(decision, "default: methodology").length, 1);
+    assert.match(warningsWith(decision, "default: methodology")[0], /\(reply unreadable\)/);
+    assert.deepEqual(record.objections[0].defaulted, [field]);
+  });
+}
 
 test("an empty reply for the claim of a gating section takes the heading title as the claim", (t) => {
   const section = finding("### major: the cache has no owner", "- evidence: section 3");

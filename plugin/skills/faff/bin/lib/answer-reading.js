@@ -13,6 +13,7 @@ exports.readKeyword = readKeyword;
 exports.readSeverityHeading = readSeverityHeading;
 exports.readFieldLine = readFieldLine;
 exports.quoteReviewerText = quoteReviewerText;
+exports.boundReviewerText = boundReviewerText;
 const { REVIEW_SEVERITIES, SPEC_REVIEW_REMEDIATIONS } = require("./review-vocab");
 exports.REVIEW_SEVERITY = { words: REVIEW_SEVERITIES, aliases: { blocker: "critical" } };
 exports.REMEDIATION = { words: SPEC_REVIEW_REMEDIATIONS, aliases: {} };
@@ -307,11 +308,30 @@ function readFieldLine(line, keys, options = {}) {
     const separator = other[0] === "=" ? "equals" : "dash";
     return { key: read.value, value: stripLeading(after.slice(1), DECORATION).trimStart(), as_written: asWritten, separator };
 }
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
+const AS_WRITTEN_LIMIT = 500;
+const CUT_MARK = "...";
 // Reviewer text in a note: every control character becomes one space, the text is cut to 80
 // characters (or `limit`) with "...", and the result is a JSON string, so a note stays one line and a
 // quote in the text cannot close the quoting.
 function quoteReviewerText(text, limit = 80) {
-    const flat = String(text ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ");
+    const flat = String(text ?? "").replace(CONTROL_CHARACTERS, " ");
     const chars = [...flat];
-    return JSON.stringify(chars.length > limit ? `${chars.slice(0, limit).join("")}...` : flat);
+    return JSON.stringify(chars.length > limit ? `${chars.slice(0, limit).join("")}${CUT_MARK}` : flat);
+}
+// Reviewer text kept as written in an objection: one line, control characters replaced by a space,
+// and at most 500 characters counted both as code points and as string length, "..." included.
+// A cut never splits a surrogate pair.
+function boundReviewerText(text) {
+    const flat = String(text ?? "").replace(CONTROL_CHARACTERS, " ");
+    if (flat.length <= AS_WRITTEN_LIMIT)
+        return flat;
+    const room = AS_WRITTEN_LIMIT - CUT_MARK.length;
+    let kept = "";
+    for (const char of flat) {
+        if (kept.length + char.length > room)
+            break;
+        kept += char;
+    }
+    return `${kept}${CUT_MARK}`;
 }

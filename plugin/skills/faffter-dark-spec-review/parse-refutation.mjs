@@ -31,7 +31,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
 const requireLib = createRequire(import.meta.url);
-const { FINDING_KEYS, REMEDIATION, quoteReviewerText, readFieldLine, readKeyword, readSeverityHeading } = requireLib("../faff/bin/lib/answer-reading.js");
+const { FINDING_KEYS, REMEDIATION, boundReviewerText, quoteReviewerText, readFieldLine, readKeyword, readSeverityHeading } = requireLib("../faff/bin/lib/answer-reading.js");
 
 // The transport's canonical clean-refutation token (review-call.mjs's CANONICAL_NO_FINDINGS,
 // duplicated here rather than imported — self-contained by design). A clean refutation crosses the
@@ -274,7 +274,7 @@ export function parseRefutation(content, lens, options = {}) {
       const written = claimLine ? claimLine.as_written : "";
       if (truncated) {
         const fault = { lens, severity, title: s.title, missing_field: "claim", readings };
-        if (claimLine) Object.assign(fault, { as_written: written, reading: "empty" });
+        if (claimLine) Object.assign(fault, { as_written: boundReviewerText(written), reading: "empty" });
         return { ok: false, fault, unread: [] };
       }
       if (claimLine) asWritten.claim = written;
@@ -318,7 +318,9 @@ export function parseRefutation(content, lens, options = {}) {
         }
       }
     }
-    if (Object.keys(asWritten).length > 0) obj.as_written = asWritten;
+    if (Object.keys(asWritten).length > 0) {
+      obj.as_written = Object.fromEntries(Object.entries(asWritten).map(([field, text]) => [field, boundReviewerText(text)]));
+    }
     if (defaulted.length > 0) obj.defaulted = defaulted;
     objections.push(obj);
   }

@@ -25,9 +25,16 @@ export const chanceOfGap = (controlPassed: number, controlTrials: number, candid
   return ratio(ways, choose(controlTrials + candidateTrials, passes));
 };
 
-/** The chance of `failures` or more in `trials` when each trial fails at `rate`: the upper tail of the binomial. */
+/** The natural logarithm of n choose k, so a pooled sample of any size stays within floating point. */
+const logChoose = (n: number, k: number): number => {
+  let total = 0;
+  for (let step = 1; step <= Math.min(k, n - k); step += 1) total += Math.log(n - step + 1) - Math.log(step);
+  return total;
+};
+
+/** The chance of `failures` or more in `trials` when each trial fails at `rate`, which is above 0 and below 1: the upper tail of the binomial. */
 export const chanceOfFailures = (trials: number, failures: number, rate: number): number => {
   let tail = 0;
-  for (let k = failures; k <= trials; k += 1) tail += Number(choose(trials, k)) * rate ** k * (1 - rate) ** (trials - k);
-  return tail;
+  for (let k = Math.max(0, failures); k <= trials; k += 1) tail += Math.exp(logChoose(trials, k) + k * Math.log(rate) + (trials - k) * Math.log(1 - rate));
+  return Math.min(1, tail);
 };

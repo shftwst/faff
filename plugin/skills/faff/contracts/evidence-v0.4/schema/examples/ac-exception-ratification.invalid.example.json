@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1",
+  "ratifications": [
+    {
+      "ac_id": "faff-1#ac-3",
+      "text_sha256": "c6ab98a531f6a5d99786d904591369a043490342b9ee43317d7b35ad53d3e4d2",
+      "outcome": "waived",
+      "subject": {
+        "kind": "ac-checklist",
+        "sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+      },
+      "decided_by": "Ada Lovelace <ada@example.com>",
+      "role": "operator",
+      "authentication": "self-declared",
+      "reason": "The command exits 2 for a missing file across the suite, so exit 3 was never reachable.",
+      "decision_ref": null,
+      "recorded_at": "2026-01-01T00:00:00.000Z"
+    }
+  ]
+}

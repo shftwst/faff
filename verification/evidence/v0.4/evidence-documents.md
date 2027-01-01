@@ -16,6 +16,7 @@ FAFF-1259; `human-only-acs.json` from FAFF-1476.
 | `holdout.json` | `holdout-anchored` | `holdout_step` | FAFF-1259 |
 | `human-only-acs.json` | `human-only-acs` | `faff evidence write human-only-acs`, called by `faff pr open` | FAFF-1476 |
 | `review-acceptance.json` | `review-acceptance` | none yet; `faff review-acceptance record` from FAFF-1500 | FAFF-1500 |
+| `ac-exception-ratification.json` | `ac-exception-ratification` | none yet; the writer comes with FAFF-1624 | FAFF-1620 |
 
 ## The `faff_version` field
 
@@ -96,6 +97,28 @@ FAFF-1302) exist too; all still validate.
   cannot. A `command` locator names a secret by environment variable, never by value.
 - `ac` and `verified` are single lines, so the rendered PR-body block cannot gain lines the anchor
   does not hold. `faff evidence render ac-checklist` prints that block from the written anchor.
+
+### Unmet criteria and their text digest
+
+A criterion row may carry two more optional keys (FAFF-1620). No command writes either yet; the
+row writer (FAFF-1622) and the text digest (FAFF-1623) follow. Anchors without them validate as before.
+
+- `text_sha256` is the text digest of the row's `ac`: the lowercase hex SHA-256 of the UTF-8 bytes
+  of `ac` after removing leading and trailing whitespace and replacing every run of whitespace
+  (the characters JavaScript `\s` matches) with one space. There is no Unicode normalisation and no
+  case folding, so any visible change to the words changes the digest. It is a string, never `null`;
+  absent means not recorded.
+- `exception` says the criterion is unmet by exception. It holds `justification` (why), `built_instead`
+  (what was built in place of the criterion) and `recorded_at` (an ISO 8601 date-time ending in `Z`
+  or a numeric offset). All three are required, and the object takes no other key. The two text
+  fields need a visible character and may span lines.
+
+An exception never turns a row into a pass. The row keeps `passed: false` and `all_verified` stays
+false. A later merge check (FAFF-1624) may accept a ratified exception beside the failed row.
+
+The writer, not the schema, enforces that a row with an exception has `passed: false`, a non-null
+`ac_id`, and a `text_sha256` equal to the text digest of its `ac`. A row with an exception and
+`passed: true` validates against the schema, and the writer refuses it.
 
 New AC checklists carry three derived completion flags:
 
@@ -241,6 +264,95 @@ Constraints the validator subset cannot express are enforced by the writer, not 
 Trust note. The record is self-declared: `decided_by` comes from git `user.name` and `user.email`,
 and nothing verifies it, so the record authenticates nobody. FAFF-1499 (Commissaire records a
 decision by a producer other than the runner) replaces it later.
+
+## `ac-exception-ratification.json`
+
+`ac-exception-ratification.json` records one person's decision on each acceptance criterion left
+unmet by exception in `ac-checklist.json`. No command writes it yet. The writer (FAFF-1624), a command run at a terminal, will write it and
+then append one
+`ac-exception-ratification-stamp` event to `events.jsonl`. The stamp carries the SHA-256 of the exact
+bytes written, and the latest stamp for an issue is the one that counts. An anchor without the file
+validates as before.
+
+| Field | Meaning |
+|---|---|
+| `issue` | The issue id: a bare token with no `..` |
+| `ratifications` | One or more entries, in the order recorded |
+| `ratifications[].ac_id` | The qualified id of the excepted criterion, as in `ac-checklist.json` |
+| `ratifications[].text_sha256` | The text digest of the excepted criterion |
+| `ratifications[].outcome` | `ratified` or `rejected` |
+| `ratifications[].subject.kind`, `.sha256` | Always `ac-checklist`, and the digest of the exact `ac-checklist.json` bytes the decider read |
+| `ratifications[].decided_by` | `Name <email>`, free text that nothing verifies |
+| `ratifications[].role`, `.authentication` | Always `operator` and `self-declared` |
+| `ratifications[].reason` | One line with a visible character |
+| `ratifications[].decision_ref` | One line with a visible character saying where the decision is recorded, or `null` |
+| `ratifications[].recorded_at` | An ISO 8601 date-time ending in `Z` or a numeric offset |
+
+`faff_version` is optional, as in every other evidence document. All other keys are required.
+
+Constraints the validator subset cannot express are enforced by the writer, not the schema:
+
+- `issue` names the run directory's issue.
+- Each entry names a row of the checklist that carries an exception.
+- `text_sha256` and `subject.sha256` are the digests the writer read.
+- Entries are appended, never edited or removed.
+- `reason` and `decision_ref` hold no known secret value, and a URL `decision_ref` has no query
+  string.
+
+### What an entry binds to
+
+An entry binds to two digests, never to the branch head, because recording a ratification adds a
+commit and the head would always differ.
+
+| Digest | Field | Stops matching when |
+|---|---|---|
+| Checklist digest | `subject.sha256` | The checklist is rewritten for any reason, such as a regrade (the old one moves to `grade-history/`) |
+| Text digest | `text_sha256` | The criterion's text changes |
+
+An entry applies to a row when its `ac_id` equals the row's `ac_id`, its `text_sha256` equals the
+row's `text_sha256`, and its `subject.sha256` equals the digest of the `ac-checklist.json` in the same
+anchor. For each `ac_id`, the last entry in `ratifications` is the one that counts. A rejected or
+non-matching entry accepts nothing. FAFF-1624 implements this rule.
+
+A new value for `outcome`, `subject.kind`, `role` or `authentication` widens an enum, which
+`classifySchemaChange` does not call additive, so it needs a new minor version of the evidence format.
+A new optional property, such as `expires_at`, stays additive.
+
+### Mapping onto the Commissaire `waive` decision
+
+An entry with `outcome: ratified` maps onto one `waive` decision payload
+(`schema/commissaire/decision.schema.json`), and `rejected` maps onto `reject`.
+
+| `waive` field | From the ratification | Present now? |
+|---|---|---|
+| `meaning` | `outcome`: `ratified` gives `waive`, `rejected` gives `reject` | yes |
+| `subject.kind`, `subject.sha256` | `subject.kind`, `subject.sha256` | yes |
+| `decider.principal` | The email inside `decided_by`, because the `waive` pattern allows no spaces | yes |
+| `decider.principal_kind` | Always `person` | implied by `role: operator` |
+| `decider.role` | `role` | yes |
+| `decider.authority` | None; maps to `null` | absent until a decider independent of the runner exists (FAFF-1499) |
+| `authentication.method` | `self-declared` gives `declared` | yes |
+| `authentication.proof` | None | absent until signatures exist (FAFF-1499) |
+| `independence` | None; maps to `null` | absent until an independent decider exists (FAFF-1499, FAFF-1625) |
+| `context.unit_id` | `issue` | yes |
+| `context.decided_at` | `recorded_at` | yes |
+| `context.reference` | `decision_ref` | yes |
+| `context.contract_revision`, `context.rule_version` | None | absent until a decision writer exists (FAFF-1499) |
+| `reason` | `reason` | yes |
+| `waiver.scope` | `[ac_id]`, one criterion | yes |
+| `waiver.expires_at` | None; maps to `null` | absent; expiry is an open question of FAFF-1624 |
+
+A declared decision never satisfies a requirement in Commissaire (FAFF-1546). The ratification file is
+a faff evidence document, not a Commissaire record, and makes no claim to be one.
+
+### Known limit
+
+The record is self-declared: `decided_by` is free text, `authentication` can only be `self-declared`,
+and the schema cannot tell who wrote the file. Nothing stops a builder writing both an exception and
+its ratification. No merge path reads the file until FAFF-1624, which adds the only writer (it
+refuses without a terminal on standard input, though a pseudo-terminal still defeats that) and the
+merge check. FAFF-1499 (Commissaire records a decision by a producer other than the runner) adds
+authenticated decisions.
 
 ## AI tool verification
 

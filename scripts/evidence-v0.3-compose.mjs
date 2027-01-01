@@ -33,7 +33,7 @@ const S = { type: "string" };
 const I = { type: "integer" };
 
 // Schema-1 lines are legacy and frozen as slice 1 published them (data open).
-const SCHEMA_2_ONLY_EVENT_TYPES = ["evidence-terminal-only", "human-only-acs-stamp", "review-acceptance-stamp"];
+const SCHEMA_2_ONLY_EVENT_TYPES = ["evidence-terminal-only", "human-only-acs-stamp", "review-acceptance-stamp", "ac-exception-ratification-stamp"];
 const SCHEMA_1_EVENT_TYPES = DELIVERY_PROFILE.event_types.filter((t) => !SCHEMA_2_ONLY_EVENT_TYPES.includes(t));
 
 const readJson = (p) => JSON.parse(readFileSync(p, "utf8"));

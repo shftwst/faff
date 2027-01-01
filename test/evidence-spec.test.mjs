@@ -71,6 +71,9 @@ const V04_PAIRS = [
   ["v0.4/schema/anchor-manifest.schema.json", "v0.4/schema/examples/anchor-manifest.example.json"],
   ["v0.4/schema/review-acceptance.schema.json", "v0.4/schema/examples/review-acceptance.example.json"],
   ["v0.4/schema/events/review-acceptance-stamp.schema.json", "v0.4/schema/examples/events/review-acceptance-stamp.example.json"],
+  // FAFF-1620: the ratification of a criterion left unmet by exception, and its stamp.
+  ["v0.4/schema/ac-exception-ratification.schema.json", "v0.4/schema/examples/ac-exception-ratification.example.json"],
+  ["v0.4/schema/events/ac-exception-ratification-stamp.schema.json", "v0.4/schema/examples/events/ac-exception-ratification-stamp.example.json"],
   // FAFF-1546: the two decision record kinds and the three Commissaire records that gained optional fields.
   ["v0.4/schema/commissaire/decision.schema.json", "v0.4/schema/examples/commissaire/decision.example.json"],
   ["v0.4/schema/commissaire/required-decision.schema.json", "v0.4/schema/examples/commissaire/required-decision.example.json"],

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "faff/evidence/v0.4/ac-checklist",
   "title": "<anchor-dir>/ac-checklist.json",
-  "description": "`criteria` is the one optional key and is omitted only for a zero-AC issue (readAcComplete treats an absent key as schema-1 and rejects [] and null).",
+  "description": "`criteria` is the one optional key and is omitted only for a zero-AC issue (readAcComplete treats an absent key as schema-1 and rejects [] and null). A criterion row may carry `text_sha256`, the SHA-256 of its `ac` text after trimming and replacing each run of whitespace with one space, and an `exception`, which says the criterion is unmet, why, and what was built instead. A row with an exception keeps `passed: false`; an exception never turns a row into a pass. Nothing writes either field yet. The writer (FAFF-1622), not this schema, enforces that a row with an exception has `passed: false`, a non-null `ac_id`, and a `text_sha256` equal to the digest of its `ac` text.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -52,6 +52,11 @@
             ],
             "pattern": "^[a-z][a-z0-9]{1,15}-[1-9][0-9]*#(ac-[1-9][0-9]*|done:[1-9][0-9]*)$",
             "description": "qualified AC id: lowercase ticket, `#`, then the spec's local id or the positional fallback"
+          },
+          "text_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "lowercase hex SHA-256 of the UTF-8 bytes of this row's `ac` text, trimmed, with each run of whitespace replaced by one space; absent when not recorded"
           },
           "verifications": {
             "type": [
@@ -143,6 +148,32 @@
               }
             },
             "description": "Assessment facts for the shared verification decision. Outcome is derived, never selected from prose. A scope conflict needs requirement and scope references. Optional for legacy records."
+          },
+          "exception": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "justification",
+              "built_instead",
+              "recorded_at"
+            ],
+            "properties": {
+              "justification": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "why the criterion is unmet; may span lines"
+              },
+              "built_instead": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "what was built in place of the criterion; may span lines"
+              },
+              "recorded_at": {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+              }
+            },
+            "description": "the criterion is unmet by exception. Needs a person's ratification (ac-exception-ratification.json) before any merge check may accept it; the row stays `passed: false`"
           }
         }
       },

@@ -85,6 +85,11 @@
       "schema": "schema/review-acceptance.schema.json",
       "format": "json",
       "versioned_by": "field"
+    },
+    "ac-exception-ratification.json": {
+      "schema": "schema/ac-exception-ratification.schema.json",
+      "format": "json",
+      "versioned_by": "field"
     }
   }
 }

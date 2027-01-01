@@ -50,11 +50,11 @@ const cli = (args, opts = {}) => {
 // --- coverage -------------------------------------------------------------------------
 
 test("payload coverage: one schema file per event type, effect kind and Commissaire record kind", () => {
-  // review-acceptance-stamp is a v0.4 event type only; v0.3 stays at the 28 types it had.
-  const v03EventTypes = DELIVERY_PROFILE.event_types.filter((type) => type !== "review-acceptance-stamp");
+  // review-acceptance-stamp and ac-exception-ratification-stamp are v0.4 event types only; v0.3 stays at the 28 types it had.
+  const v03EventTypes = DELIVERY_PROFILE.event_types.filter((type) => type !== "review-acceptance-stamp" && type !== "ac-exception-ratification-stamp");
   assert.deepEqual(names("events", SCHEMA_V04), [...DELIVERY_PROFILE.event_types].sort());
   assert.deepEqual(names("events"), [...v03EventTypes].sort());
-  assert.equal(names("events", SCHEMA_V04).length, 29);
+  assert.equal(names("events", SCHEMA_V04).length, 30);
   assert.equal(names("events").length, 28);
   for (const schemaDir of [SCHEMA, SCHEMA_V04]) {
     assert.deepEqual(names("effects", schemaDir), [...EFFECT_KINDS].sort());

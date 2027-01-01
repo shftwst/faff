@@ -937,6 +937,16 @@ function validReviewParts(parts: unknown): boolean {
     (p.comment_id === undefined || (typeof p.comment_id === "string" && Boolean(p.comment_id.trim())))));
 }
 
+function reviewParts(parts: unknown): ReviewEvidencePart[] | null {
+  if (!Array.isArray(parts) || !validReviewParts(parts)) return null;
+  const out: ReviewEvidencePart[] = [];
+  for (const p of parts) {
+    if (!isRecord(p) || typeof p.path !== "string" || typeof p.sha256 !== "string") return null;
+    out.push(typeof p.comment_id === "string" ? { path: p.path, sha256: p.sha256, comment_id: p.comment_id } : { path: p.path, sha256: p.sha256 });
+  }
+  return out;
+}
+
 function validReviewReceipt(value: unknown): value is NonNullable<StageMarker["review_evidence"]> {
   return isRecord(value) && typeof value.path === "string" && typeof value.sha256 === "string" &&
     /^[a-f0-9]{64}$/.test(value.sha256) && (value.kind === undefined || value.kind === "comment") && validReviewParts(value.parts) &&
@@ -1036,8 +1046,9 @@ export function prepareReviewComment(root: string, issue: string, file: string, 
       const sameParts = isRecord(prior) && Array.isArray(prior.parts) && JSON.stringify(prior.parts.map((p: ReviewEvidencePart) => [p.path, p.sha256])) === JSON.stringify(receipt.parts.map((p) => [p.path, p.sha256]));
       if (isRecord(prior) && sameParts && prior.path === receipt.path && prior.sha256 === receipt.sha256 && prior.kind === receipt.kind) {
         if (prior.comment_id !== undefined || prior.confirmed_at !== undefined) {
-          const recorded = (prior.parts as ReviewEvidencePart[]).map((p) => p.comment_id);
-          if (!validReviewReceipt(prior) || !recorded.every((id) => typeof id === "string" && id.trim()) || typeof prior.comment_id !== "string" || typeof prior.confirmed_at !== "string") throw new Error("review comment receipt is malformed");
+          const priorParts = reviewParts(prior.parts);
+          const recorded = (priorParts ?? []).map((p) => p.comment_id);
+          if (priorParts === null || !validReviewReceipt(prior) || !recorded.every((id) => typeof id === "string" && id.trim()) || typeof prior.comment_id !== "string" || typeof prior.confirmed_at !== "string") throw new Error("review comment receipt is malformed");
           return { ...reviewPartsResult("posted", file, text, receipt.parts, lengths, plan.limit), comment_id: prior.comment_id, comment_ids: recorded };
         }
         return reviewPartsResult("ready-to-post-parts", file, text, receipt.parts, lengths, plan.limit);
@@ -1061,7 +1072,8 @@ export function prepareReviewComment(root: string, issue: string, file: string, 
 
 function confirmReviewParts(root: string, issue: string, m: StoredMarker, receipt: Record<string, unknown>, file: string, ids: string[], deps: PrepDeps) {
   const missing = "prepared review comment is missing or changed";
-  const parts = receipt.parts as ReviewEvidencePart[];
+  const parts = reviewParts(receipt.parts);
+  if (parts === null) throw new Error(missing);
   if (ids.length !== parts.length) throw new Error(`review comment is prepared as ${parts.length} parts: give ${parts.length} --comment-id values, one per part in part order`);
   if (receipt.path !== file || typeof receipt.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(receipt.sha256) ||
       ids.some((id) => !id.trim() || id === m.comment_id) || new Set(ids).size !== ids.length) throw new Error(missing);

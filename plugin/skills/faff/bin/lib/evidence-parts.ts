@@ -27,6 +27,7 @@ const HEX64_RE = /^[0-9a-f]{64}$/;
 const ALNUM_RE = /^[A-Za-z0-9]$/;
 
 const sha256Hex = (text: string): string => nodeCrypto.createHash("sha256").update(text, "utf8").digest("hex");
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
 
 export class CommentLimitError extends Error {}
@@ -160,8 +161,8 @@ function parsePart(text: string, position: number): Result<ParsedPart> {
   if (heading < 0 || headingMatch === null || fence < 0) return notPart;
   let header: unknown;
   try { header = JSON.parse(lines[fence + 1] ?? ""); } catch { return notPart; }
-  if (typeof header !== "object" || header === null || Array.isArray(header)) return notPart;
-  const { part, of, sha256 } = header as Record<string, unknown>;
+  if (!isRecord(header)) return notPart;
+  const { part, of, sha256 } = header;
   if (Object.keys(header).join(",") !== "part,of,sha256" || typeof sha256 !== "string" || !HEX64_RE.test(sha256) ||
       !Number.isSafeInteger(part) || !Number.isSafeInteger(of) || Number(part) < 1 || Number(part) > Number(of) ||
       Number(headingMatch[1]) !== part || Number(headingMatch[2]) !== of) return notPart;

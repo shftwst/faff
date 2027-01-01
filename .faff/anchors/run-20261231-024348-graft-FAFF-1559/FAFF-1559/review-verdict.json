@@ -1,0 +1,284 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 4,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/evidence-collate.js::evidence write refused after a rejected round in collatespecreviewrounds",
+      "title": "Evidence write refused after a rejected round in collateSpecReviewRounds",
+      "location": "plugin/skills/faff/bin/lib/evidence-collate.js:136",
+      "action": "Make the evidence writer's round bound and the collated round numbers agree when a rejected round holds a number, update the spec to match, and add a test that writes evidence for round-1.json, round-2.rejected.json and round-3.json.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "major",
+      "source": "standard",
+      "model": "claude-code/phase-1",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Evidence write refused after a rejected round in collateSpecReviewRounds",
+          "location": "plugin/skills/faff/bin/lib/evidence-collate.js:136",
+          "severity": "major",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faffter-dark-spec-review/parse-refutation.mjs::claimless gating objection from an empty heading title in parserefutation",
+      "title": "Claimless gating objection from an empty heading title in parseRefutation",
+      "location": "plugin/skills/faffter-dark-spec-review/parse-refutation.mjs:282",
+      "action": "When the heading title is empty, use the heading line as written as the claim and record defaulted [\"claim\"], with a test for `### major:` and no claim bullet.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "claude-code/phase-1",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Claimless gating objection from an empty heading title in parseRefutation",
+          "location": "plugin/skills/faffter-dark-spec-review/parse-refutation.mjs:282",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "eval/cli-driver.mjs::strict clean-pass reading in fanrefutationspec",
+      "title": "Strict clean-pass reading in fanRefutationSpec",
+      "location": "eval/cli-driver.mjs:1266",
+      "action": "Pass { answerReading: \"lenient\" } to normaliseCleanRefutation in fanRefutationSpec so the eval runs the same reading as production spec review.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "claude-code/phase-1",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Strict clean-pass reading in fanRefutationSpec",
+          "location": "eval/cli-driver.mjs:1266",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/answer-reading.ts::lenient reading in readseverityheading drops heading forms the strict reading accepts",
+      "title": "Lenient reading in readSeverityHeading drops heading forms the strict reading accepts",
+      "location": "plugin/skills/faff/bin/lib/answer-reading.ts:312",
+      "action": "Make the lenient heading reading a superset of the strict one (fall back to the strict reading, or accept a hyphen run as a boundary and optional whitespace after the hashes) and add a test that every line strict mode reads as a severity reads the same in lenient mode in splitFindings, the parser and the clean-pass guards.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "major",
+      "source": "standard",
+      "model": "claude-code/phase-1",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Lenient reading in readSeverityHeading drops heading forms the strict reading accepts",
+          "location": "plugin/skills/faff/bin/lib/answer-reading.ts:312",
+          "severity": "major",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/answer-reading.ts::carriage return defeats hasratedheadingform",
+      "title": "Carriage return defeats hasRatedHeadingForm",
+      "location": "plugin/skills/faff/bin/lib/answer-reading.ts:350",
+      "action": "Test the rated form on the line with trailing whitespace removed and add CRLF rows to the rated-heading tests.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "claude-code/phase-1",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Carriage return defeats hasRatedHeadingForm",
+          "location": "plugin/skills/faff/bin/lib/answer-reading.ts:350",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "eval/review-bench/clean-refutation.mjs::review bench clean-pass mirror no longer a subset of spec review's guard",
+      "title": "Review bench clean-pass mirror no longer a subset of spec review's guard",
+      "location": "eval/review-bench/clean-refutation.mjs:38",
+      "action": "Make the bench guard use the lenient reading, or document the new limit, fix the stale comment and pin the difference with a test.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "claude-code/phase-1",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Review bench clean-pass mirror no longer a subset of spec review's guard",
+          "location": "eval/review-bench/clean-refutation.mjs:38",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/spec-review-dispatch.ts::re-ask of a truncated lens answer in runreasks",
+      "title": "Re-ask of a truncated lens answer in runReAsks",
+      "location": "plugin/skills/faff/bin/lib/spec-review-dispatch.ts:341",
+      "action": "No change.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": "The second opinion withdrew this in its own text: unreadValues receives the truncated flag and returns an empty list exactly when the truncation hold applies, so the two paths agree.",
+      "disposition_rationale": null,
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "title": "Re-ask of a truncated lens answer in runReAsks",
+          "location": "plugin/skills/faff/bin/lib/spec-review-dispatch.ts:341",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/spec-review-admission.ts::possible nan sort key for a skipped name in reviewbinding",
+      "title": "Possible NaN sort key for a skipped name in reviewBinding",
+      "location": "plugin/skills/faff/bin/lib/spec-review-admission.ts:44",
+      "action": "No change.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": "collateSpecReviewRounds builds skipped only from files whose names matched round-<n>.json or round-<n>.rejected.json, so the number always parses. No current path gives NaN.",
+      "disposition_rationale": null,
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "title": "Possible NaN sort key for a skipped name in reviewBinding",
+          "location": "plugin/skills/faff/bin/lib/spec-review-admission.ts:44",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/spec-review.js::relative folder resolution in highestroundheld",
+      "title": "Relative folder resolution in highestRoundHeld",
+      "location": "plugin/skills/faff/bin/lib/spec-review.js:206",
+      "action": "No change.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": "highestRoundHeld runs only after placeSpecReviewEvidence has accepted the folder and resolves the path the same way, so the bound comes from the folder the evidence is written for. The difference between how collation and placement resolve a relative folder is the same on main.",
+      "disposition_rationale": null,
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "title": "Relative folder resolution in highestRoundHeld",
+          "location": "plugin/skills/faff/bin/lib/spec-review.js:206",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/spec-review-dispatch.ts::trailing punctuation accepted in a re-ask reply by readreply",
+      "title": "Trailing punctuation accepted in a re-ask reply by readReply",
+      "location": "plugin/skills/faff/bin/lib/spec-review-dispatch.ts:120",
+      "action": "No change.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": "readKeyword gives no rest for a trailing full stop, so the reply is the bare word under the spec's rule that a reading with any rest is unreadable. The accepted value is the word asked for.",
+      "disposition_rationale": null,
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "title": "Trailing punctuation accepted in a re-ask reply by readReply",
+          "location": "plugin/skills/faff/bin/lib/spec-review-dispatch.ts:120",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faffter-dark-spec-review/parse-refutation.mjs::resolved values still listed in unread by parserefutation",
+      "title": "Resolved values still listed in unread by parseRefutation",
+      "location": "plugin/skills/faffter-dark-spec-review/parse-refutation.mjs",
+      "action": "Leave as is.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "No code reads the list after a parse with resolutions; unreadValues parses without resolutions. The list is the values before resolution.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "title": "Resolved values still listed in unread by parseRefutation",
+          "location": "plugin/skills/faffter-dark-spec-review/parse-refutation.mjs",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    }
+  ]
+}

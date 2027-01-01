@@ -1,0 +1,12 @@
+{
+  "issue": "FAFF-1559",
+  "path": "records/specs/2026-12-31-FAFF-1559-a-spec-review-reads-a-reviewer-s-answer-when-it-is-not-in-the-exact-format-asked-for-and-never-parks-on-format-alone-design.md",
+  "commit": "3fc84e4d33e9d0f21b529ea24eed56a62fdeaf0a",
+  "committed_sha256": "f74da545625491763ab96e55dbf5cf040f3760d9615923728b0b360b3278cf44",
+  "source_sha256": "f74da545625491763ab96e55dbf5cf040f3760d9615923728b0b360b3278cf44",
+  "holdouts_withheld": 0,
+  "source_check": "match",
+  "faff_version": "0.49.0",
+  "warnings": [],
+  "commit_subject_scheme": "conventional"
+}

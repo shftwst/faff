@@ -75,8 +75,10 @@ test("build-decisions: the v0.4 manifest page and the documents page describe th
 
     const documents = readFileSync(join(root, "evidence-documents.md"), "utf8");
     assert.match(documents, /^\| `build-decisions\.json` \| `build-decisions` \| none yet; FAFF-1621 \| FAFF-1621 \|$/m, label);
-    const section = documents.slice(documents.indexOf("## `build-decisions.json`"));
-    assert.ok(section.length > 0, label);
+    const start = documents.indexOf("## `build-decisions.json`");
+    assert.ok(start >= 0, label);
+    const next = documents.indexOf("\n## ", start + 1);
+    const section = documents.slice(start, next === -1 ? undefined : next);
     for (const field of [...ROOT_KEYS, ...PUNT_KEYS, ...DECISION_KEYS, "faff_version"]) assert.ok(section.includes(`\`${field}\``), `${label}: ${field}`);
     const text = section.replace(/\s+/g, " ");
     assert.match(text, /Route to an answer/, label);

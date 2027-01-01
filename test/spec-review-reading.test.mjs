@@ -258,6 +258,13 @@ test("a finding-shaped heading with an unreadable severity takes critical, never
   assert.equal(prose.entry.objections.length, 1, "a severity-less section with no field line is still skipped as prose");
 });
 
+test("a gating heading with no title and no claim bullet takes the heading line as its claim and names the default", () => {
+  const parsed = parseRefutation(answer(finding("### major:", "- evidence: section 3")), "methodology");
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.entry.objections, [{ severity: "major", claim: "### major:", evidence: "section 3", defaulted: ["claim"] }]);
+  assert.ok(noteLines(parsed.entry).some((line) => line.startsWith("default: methodology") && line.includes('documented default "### major:" applied')), noteLines(parsed.entry).join("\n"));
+});
+
 test("the transport's lenient shape check and the parser agree on a finding-shaped heading with an unreadable severity", () => {
   const heading = "### Major rework of the cache layer";
   const stdout = answer(finding(heading, "- claim: the cache layer has no owner"));

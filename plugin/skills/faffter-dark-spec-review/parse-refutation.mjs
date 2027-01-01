@@ -279,7 +279,10 @@ export function parseRefutation(content, lens, options = {}) {
       }
       if (claimLine) asWritten.claim = written;
       note({ kind: "unread", field: "claim", as_written: written, reason: "empty" });
-      const settled = settle("claim", written, (v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null), s.title);
+      // A heading with no title (`### major:`) leaves nothing to default to, so the heading line as
+      // written is the claim: a gating objection always carries one (FAFF-990).
+      const fallback = s.title.trim() !== "" ? s.title : s.heading;
+      const settled = settle("claim", written, (v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null), fallback);
       claim = settled.value;
       if (settled.defaulted && claim !== "") defaulted.push("claim");
     }

@@ -66,10 +66,13 @@ branch.
 
 ## Rule inventory
 
-A change that adds a spec under the configured spec directory and removes
-skill instructions must account for the deleted rules. Put a section
-starting with `## Rule inventory` in the new spec. It ends at the next
-level-two heading.
+Neither the gate nor CI runs this check. `faff rule-inventory check` is a
+command to run by hand when a change moves skill instructions into code
+and you want each deleted rule accounted for. A spec does not need this
+section otherwise.
+
+To use it, put a section starting with `## Rule inventory` in the new
+spec. It ends at the next level-two heading.
 
 ```markdown
 ## Rule inventory

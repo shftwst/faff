@@ -117,8 +117,6 @@ Emit only for a spike, a novel integration, or any design whose value rests on a
 
 **Anti-patterns:** near the section they affect, document what NOT to do and why. Format: `**Anti-pattern:** X. Why: Y.`
 
-**Rule inventory:** a spec whose build deletes skill prose carries a `## Rule inventory` in the format at `docs/reference/skill-authoring.md#rule-inventory`, one row per deleted rule; `faff rule-inventory check` fails the PR otherwise.
-
 ### 5. SCENARIOS — born-verifiable main objectives
 
 In `## Scenarios` after HOW, cover non-obvious outcomes. **Interactive** prep skips this section for a simple change with obvious results. **Autonomous** prep must cover at least one required outcome even then, or graft refuses it. If no outcome is defined, flag the gap without inventing one.

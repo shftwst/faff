@@ -1,0 +1,39 @@
+name: journeys
+
+# Run the scripted journeys under e2e/: the real faff command line, step by step, against a seeded
+# repository and the fake tracker and forge. No model and no network is used, and the answer is the
+# same on every run, so this runs whenever the plugin or the harness changes.
+
+on:
+  pull_request:
+    paths:
+      - "plugin/**"
+      - "e2e/**"
+      - ".github/workflows/journeys.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "plugin/**"
+      - "e2e/**"
+      - ".github/workflows/journeys.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  journeys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # One script, so faff's own gate discovery does not read this line as one of the
+      # repository's test commands. Exit code 1: faff broke a journey, or a journey marked as
+      # waiting on a ticket now holds. Exit code 3: a journey could not be set up.
+      - name: Run the scripted journeys
+        run: bash e2e/journeys.sh

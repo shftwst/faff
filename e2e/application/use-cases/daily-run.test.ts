@@ -174,9 +174,9 @@ test("an installed run that says its folder holds a secret fails the run, and th
 
 test("the workflow suite's snapshots are removed once the step has ended, and its report is kept", async () => {
   const state = planned(["offline"]);
-  const { files, advance } = world({ ...state, next: 6 }, { [`${RUN}/workflow-suite/candidate/big`]: "x", [`${RUN}/workflow-suite/harness/big`]: "x", [`${RUN}/workflow-suite/report.json`]: "{}" });
+  const { files, advance } = world({ ...state, next: 7 }, { [`${RUN}/workflow-suite/candidate/big`]: "x", [`${RUN}/workflow-suite/harness/big`]: "x", [`${RUN}/workflow-suite/report.json`]: "{}" });
   assert.equal(fields(await advance())[2], "workflow-suite-quick");
-  await advance({ id: 6, exit: 1, seconds: 30 });
+  await advance({ id: 7, exit: 1, seconds: 30 });
   assert.deepEqual([...files.files.keys()].filter((path) => path.includes("/workflow-suite/")), [`${RUN}/workflow-suite/report.json`]);
   assert.equal(files.text(`${RUN}/steps.tsv`), "offline\tworkflow-suite-quick\twarn\t1\t30\n");
   assert.equal(files.text("/root/state/offline.sha"), "c0ffee\n");

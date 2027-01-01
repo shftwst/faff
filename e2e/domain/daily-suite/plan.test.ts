@@ -47,10 +47,11 @@ test("a tier that does not exist is refused by name", () => {
 test("a weekday run against main takes the offline tier, the ledger and the changed scenario, and no installed run", () => {
   const steps = planRun(inputs({}));
   assert.deepEqual(names(steps), [
-    "offline/unit", "offline/e2e-check", "offline/validate-adapters", "offline/lint-cli-coverage", "offline/regions-check", "offline/prompt-size-gate", "offline/workflow-suite-quick",
+    "offline/unit", "offline/e2e-check", "offline/validate-adapters", "offline/lint-cli-coverage", "offline/regions-check", "offline/prompt-size-gate", "offline/journeys", "offline/workflow-suite-quick",
     "ledger/size-ledger", "scenarios/scenario-review-comment",
   ]);
-  assert.deepEqual(steps.map((step) => step.id), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(steps.map((step) => step.id), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual([runOf(steps, "journeys").argv, runOf(steps, "journeys").workdir, runOf(steps, "journeys").advisory, runOf(steps, "journeys").paid], [["bash", "e2e/journeys.sh"], "/root/repo", false, false]);
   assert.deepEqual(runOf(steps, "unit").argv, ["node", "--import", "./test/hermetic-env.mjs", "--test"]);
   assert.equal(runOf(steps, "unit").workdir, "/root/repo");
 });
@@ -96,7 +97,7 @@ test("main runs each scenario single-arm at the commit under test: one arm, no c
 
 test("a pull request is checked whole, sized against its own base, runs each scenario single-arm like main, and leaves no mark", () => {
   const steps = planRun(inputs({ candidate: Maybe.some("12"), control: Maybe.some("ba5e"), seen: new Set(["offline", "ledger"]), scenarios: [{ ...SCENARIO, lastFingerprint: Maybe.some("f2") }] }));
-  assert.deepEqual(names(steps).slice(6), ["offline/workflow-suite-quick", "ledger/size-ledger-base", "ledger/size-ledger", "scenarios/scenario-review-comment"]);
+  assert.deepEqual(names(steps).slice(7), ["offline/workflow-suite-quick", "ledger/size-ledger-base", "ledger/size-ledger", "scenarios/scenario-review-comment"]);
   assert.deepEqual(runOf(steps, "size-ledger-base").argv, ["node", "/root/work/suite/e2e/run.ts", "daily-suite", "ledger", "--repo", "/root/repo", "--ref", "ba5e", "--history", "/root/runs/r1/ledger.csv", "--out", "/root/runs/r1/ledger-base.json", "--growth-limit", "2"]);
   assert.deepEqual(runOf(steps, "size-ledger").argv.slice(6, 12), ["--ref", "c0ffee", "--history", "/root/runs/r1/ledger.csv", "--out", "/root/runs/r1/ledger.json"]);
   assert.deepEqual(runOf(steps, "scenario-review-comment").argv, runOf(planRun(inputs({ wanted: wanted("scenarios") })), "scenario-review-comment").argv);

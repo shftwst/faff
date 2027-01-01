@@ -358,7 +358,7 @@ What a run does:
 
 | Tier | Steps | Model use |
 |---|---|---|
-| offline | `unit`, `e2e-check` (this folder's own tests), `validate-adapters`, `lint-cli-coverage`, `regions-check`, `prompt-size-gate`, `workflow-suite-quick` | none |
+| offline | `unit`, `e2e-check` (this folder's own tests), `validate-adapters`, `lint-cli-coverage`, `regions-check`, `prompt-size-gate`, `journeys` (the scripted journeys, as CI runs them), `workflow-suite-quick` | none |
 | ledger | `size-ledger` | none |
 | scenarios | `scenario-<name>` for each folder under `scenarios/`: single-arm at the commit under test | hosted and local models |
 | local | `local-<name>`: the same single-arm run on the local models alone, only when the tier is named | local models |

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1627",
+  "build": {
+    "status": "complete",
+    "diff_hash": "5f9824129bed7145615975f2d1b11fa4b06ea21ba1778a07b7b48598ee06f0ec",
+    "branch": "FAFF-1627-the-evidence-format-can-describe-a-builds-answers-to-its-specs-open-questions-and-its-decisions-outside-the-criteria",
+    "pushed_at": "2027-01-01T07:11:22.928Z"
+  },
+  "updated_at": "2027-01-01T07:11:22.928Z"
+}

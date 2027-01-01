@@ -51,13 +51,12 @@ export function exceptionViolations(row: unknown, index: number): string[] {
 }
 
 export function renderExceptions(criteria: unknown): string {
-  const excepted = (Array.isArray(criteria) ? criteria : []).filter((c): c is Row => object(c) && object(c.exception));
+  const excepted = (Array.isArray(criteria) ? criteria : []).flatMap((c) => (object(c) && object(c.exception) ? [{ c, exception: c.exception }] : []));
   if (excepted.length === 0) return "";
   const sentence = excepted.length === 1
     ? "1 acceptance criterion is unmet by exception. Merging stays refused until a person ratifies it."
     : `${excepted.length} acceptance criteria are unmet by exception. Merging stays refused until a person ratifies each one.`;
-  const sections = excepted.map((c) => {
-    const exception = c.exception as Row;
+  const sections = excepted.map(({ c, exception }) => {
     return [
       `### ${codeSpan(String(c.ac_id))}`,
       "",

@@ -56,14 +56,19 @@ export async function cmdGraftVerifyBuild(args: string[]): Promise<number> {
 export const RECORD_CRITERIA_USAGE = "usage: faff graft record-criteria --worktree DIR --issue ID --spec FILE --run-dir DIR --builder-sha SHA256 [--pr-body FILE] [--delivery ID] [--require-verified] < JSON array of {ac_id, verified: string (observation), passed: boolean, verifications: [method, ...], exception?: {justification, built_instead}}";
 const RECORD_SPEC = { ...SPEC, flags: { ...SPEC.flags, "--builder-sha": { arity: 1 }, "--pr-body": { arity: 1 }, "--require-verified": { arity: 0 } } };
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function exceptionInputRefusal(row: { exception?: unknown; passed: boolean; outcome?: unknown }): string | null {
   if (!Object.hasOwn(row, "exception")) return null;
-  const exception = row.exception as Record<string, unknown> | null;
-  if (typeof exception !== "object" || exception === null || Array.isArray(exception)) return EXCEPTION_SHAPE_REFUSAL;
+  const exception: unknown = row.exception;
+  if (!isPlainRecord(exception)) return EXCEPTION_SHAPE_REFUSAL;
   const keys = Object.keys(exception);
-  const texts = [exception.justification, exception.built_instead];
-  if (keys.length !== 2 || texts.some(text => typeof text !== "string" || !/\S/.test(text))) return EXCEPTION_SHAPE_REFUSAL;
-  if (texts.some(text => holdsForbiddenCharacter(text as string))) return "exception text holds a control or bidirectional character";
+  const { justification, built_instead: builtInstead } = exception;
+  if (keys.length !== 2 || typeof justification !== "string" || !/\S/.test(justification) ||
+      typeof builtInstead !== "string" || !/\S/.test(builtInstead)) return EXCEPTION_SHAPE_REFUSAL;
+  if (holdsForbiddenCharacter(justification) || holdsForbiddenCharacter(builtInstead)) return "exception text holds a control or bidirectional character";
   if (row.passed || row.outcome === "passed") return "an excepted criterion stays unmet; record passed false";
   return null;
 }

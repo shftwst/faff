@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "revise",
+  "final_verdict": "revise",
+  "admission": {
+    "decision": "accepted",
+    "source": "human",
+    "decided_by": "Alec Hill",
+    "rationale": "Review stopped on churn at round 5 with one architectural minor, fixed after the round (the new run event type lands in place under the JSONL rule); no review round has seen the final text; the round 3 infosec major stands refuted on operator decision 3 on the parent ticket. Operator answer: yes (1 January 2027).",
+    "decision_ref": "linear-comment:8a7cf2bd-ac09-4d90-80be-664ae75c79c5",
+    "issue": "FAFF-1620",
+    "spec_sha256": "b8ad823b7f39c3bfcc19e112205556bbe5d8581e49f81dee69211d92baf67ed7",
+    "review_sha256": "bea0cad0baf0a4271de9593fe9b530b77f214f6d44bde5770e13fa1a42ff7c40",
+    "round": 5,
+    "recorded_at": "2027-01-01T05:04:35.666Z"
+  },
+  "rounds_total": 5,
+  "objections": [
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The first scenario runs `faff evidence validate` on \"an anchor directory holding only a valid ac-exception-ratification.json\" and expects exit 0. Whether the existing validator accepts a directory containing only this one file — with no `anchor-manifest.json`, no `ac-checklist.json`, no `events.jsonl` — is existing behaviour the spec neither states nor asserts anywhere. If the validator requires a well-formed anchor (manifest present, manifest entries resolvable), the scenario's `Then` is unachievable by any build of this spec, since wiring the file into the mint is explicitly FAFF-1624 and the manifest entry is metadata, not validator enforcement.",
+      "evidence": "`## Scenarios` unit 1; contrasted with the edge case \"An anchor without the ratification file validates as before\" (section 4), which only covers the *absence* direction, never the *lone-file* direction.",
+      "predicted_consequence": "The scenario fails on main for reasons unrelated to this ticket's changes, and the builder cannot tell whether the failure is a spec defect or a pre-existing validator rule — the oracle for the new schema's validity is entangled with an unstated precondition.",
+      "spec_anchor": "5-scenarios",
+      "disposition": null,
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The first scenario runs `faff evidence validate` on \"an anchor directory holding only a valid ac-exception-ratification.json\" and expects exit 0. Whether the existing validator accepts a directory containing only this one file — with no `anchor-manifest.json`, no `ac-checklist.json`, no `events.jsonl` — is existing behaviour the spec neither states nor asserts anywhere. If the validator requires a well-formed anchor (manifest present, manifest entries resolvable), the scenario's `Then` is unachievable by any build of this spec, since wiring the file into the mint is explicitly FAFF-1624 and the manifest entry is metadata, not validator enforcement.",
+          "spec_anchor": "5-scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "\"faff events append an ac-exception-ratification-stamp event with a well-formed payload; it exits 0\" cannot be decided as written. \"Well-formed payload\" is undefined — in particular, the stamp's `data.sha256` is defined as \"the digest of the exact file bytes\" of the ratification file, but step 1 runs in \"a scratch run directory\" where no `ac-exception-ratification.json` exists. The spec never states whether `faff events validate` (or `append`) cross-checks a stamp's `sha256` against an anchored file or accepts it standalone. If it cross-checks, step 1 fails no matter what the builder writes; if it does not, \"well-formed\" is whatever the builder picks. Either way a tester cannot state the expected result before the build.",
+      "evidence": "Integration smoke test, step 1; contrast with the self-review fix that already separated document validation from stamp validation in steps 2–3 but left step 1's digest dangling.",
+      "predicted_consequence": "the smoke test's step 1 is not runnable-to-a-verdict as specified; the builder must invent the payload semantics, and two builders could pass/fail differently.",
+      "spec_anchor": "integration-smoke-test",
+      "disposition": null,
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "\"faff events append an ac-exception-ratification-stamp event with a well-formed payload; it exits 0\" cannot be decided as written. \"Well-formed payload\" is undefined — in particular, the stamp's `data.sha256` is defined as \"the digest of the exact file bytes\" of the ratification file, but step 1 runs in \"a scratch run directory\" where no `ac-exception-ratification.json` exists. The spec never states whether `faff events validate` (or `append`) cross-checks a stamp's `sha256` against an anchored file or accepts it standalone. If it cross-checks, step 1 fails no matter what the builder writes; if it does not, \"well-formed\" is whatever the builder picks. Either way a tester cannot state the expected result before the build.",
+          "spec_anchor": "integration-smoke-test"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec's extensibility story for `outcome`, `subject.kind`, and (implicitly) `role` rests on \"a further subject kind can be added to the enum later\" and \"the enum can grow later\". But the only `classifySchemaChange` behaviour the spec establishes anywhere is \"a new optional closed property is additive\" — which covers the raiser field and the absent `waive` fields, not enum widening. `role` and `authentication` are **required** single-value enums inside closed objects; FAFF-1625's decider-independent-of-the-runner work and FAFF-1622's \"exception goes to code review\" subject must both edit these enums in place. If the classifier reports enum edits as non-additive (plausible — an enum change is not a new-property change), those extensions force either a failed additive gate or a version-bump decision this ticket never anticipated, despite its own \"additive, in place\" framing.",
+      "evidence": "Section 6, \"Which digests does a ratification bind to?\" (\"a further subject kind can be added to the enum later\"), \"Does the shape carry a third outcome…?\" (\"the enum can grow later\"), and the `role: Enum # operator` / `authentication: Enum # self-declared` definitions in section 3. The spec's keyword-discipline paragraph (section 4) restricts ac-checklist to the classifier's subset precisely because classification is load-bearing, yet the growth claim for the ratification file's own enums is asserted without the same check.",
+      "predicted_consequence": "The first extension that touches `subject.kind` or `role` (FAFF-1622's review-verdict subject, FAFF-1625's writer role) either fails the additive gate and is forced into an unplanned minor-version decision, or quietly widens the enum under an unverified assumption — in both trees the spec and its bundled copy, which is exactly the mirrored-tree edit this ticket's own sequencing rule tries to keep predictable.",
+      "spec_anchor": "6-design-decision-rationale",
+      "disposition": null,
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The spec's extensibility story for `outcome`, `subject.kind`, and (implicitly) `role` rests on \"a further subject kind can be added to the enum later\" and \"the enum can grow later\". But the only `classifySchemaChange` behaviour the spec establishes anywhere is \"a new optional closed property is additive\" — which covers the raiser field and the absent `waive` fields, not enum widening. `role` and `authentication` are **required** single-value enums inside closed objects; FAFF-1625's decider-independent-of-the-runner work and FAFF-1622's \"exception goes to code review\" subject must both edit these enums in place. If the classifier reports enum edits as non-additive (plausible — an enum change is not a new-property change), those extensions force either a failed additive gate or a version-bump decision this ticket never anticipated, despite its own \"additive, in place\" framing.",
+          "spec_anchor": "6-design-decision-rationale"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The new `ac-exception-ratification.json` is the artifact whose entire downstream purpose is to let a merge gate accept an unmet acceptance criterion (FAFF-1624). Its trust model, fixed by this spec, is `authentication: Enum # self-declared` (the only enum value), `role: Enum # operator`, and `decided_by: String # \"Name <email>\"` — all free-form strings in a file with no writer, no signature, and no binding to anything the builder cannot also produce. The builder who writes the exception (FAFF-1622) can equally write the ratification ratifying it: same terminal, same anchor, same digests, indistinguishable bytes. The spec grants future authority on the strength of an input (the ratification file) without establishing who can write that input — it defers \"a decider independent of the runner\" to FAFF-1499/FAFF-1625 but fixes `role: operator` and `authentication: self-declared` as the only representable values now, so FAFF-1622/1624 inherit a shape in which the only possible ratification is a self-vouching one. The Commissaire caveat (\"a declared decision never satisfies a requirement\") governs Commissaire, not the faff merge gate, which is a separate consumer this spec explicitly plans (section 1, \"Only a later merge check (FAFF-1624) may accept a ratified exception\").",
+      "evidence": "section 3, `RECORD RatificationEntry` / `role: Enum # operator` / `authentication: Enum # self-declared`; the `waive` mapping table rows `decider.authority → none; maps to null` and `independence → none; maps to null`; section 1 design principle \"The criterion stays unmet\".",
+      "predicted_consequence": "when FAFF-1624's merge gate lands, a builder can silently waive any unmet acceptance criterion by writing two files (checklist exception + ratification) that validate end-to-end and claim an operator decided them; the tamper-evident identity FAFF-1618 exists to provide is absent precisely on the override path.",
+      "spec_anchor": "what-a-ratification-binds-to",
+      "disposition": null,
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "major",
+          "claim": "The new `ac-exception-ratification.json` is the artifact whose entire downstream purpose is to let a merge gate accept an unmet acceptance criterion (FAFF-1624). Its trust model, fixed by this spec, is `authentication: Enum # self-declared` (the only enum value), `role: Enum # operator`, and `decided_by: String # \"Name <email>\"` — all free-form strings in a file with no writer, no signature, and no binding to anything the builder cannot also produce. The builder who writes the exception (FAFF-1622) can equally write the ratification ratifying it: same terminal, same anchor, same digests, indistinguishable bytes. The spec grants future authority on the strength of an input (the ratification file) without establishing who can write that input — it defers \"a decider independent of the runner\" to FAFF-1499/FAFF-1625 but fixes `role: operator` and `authentication: self-declared` as the only representable values now, so FAFF-1622/1624 inherit a shape in which the only possible ratification is a self-vouching one. The Commissaire caveat (\"a declared decision never satisfies a requirement\") governs Commissaire, not the faff merge gate, which is a separate consumer this spec explicitly plans (section 1, \"Only a later merge check (FAFF-1624) may accept a ratified exception\").",
+          "spec_anchor": "what-a-ratification-binds-to"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The scenario requires that `faff evidence validate` \"names the outcome field\" on an invalid `outcome`, but no DONE item requires the validator to name the failing field for the ratification schema — the corresponding DONE item only says \"`outcome` other than `ratified` or `rejected` fails\". A build satisfying every DONE criterion could still fail this scenario (or vice versa), so the acceptance set and the scenario set disagree.",
+      "evidence": "Scenario 2 of `## 5. SCENARIOS` vs. the DONE bullet \"Through both validator copies the valid example passes; … `outcome` other than `ratified` or `rejected` fails\".",
+      "predicted_consequence": "The builder implements to the DONE list, the scenario fails at review (or the tester cannot tell which document governs), and the pull request bounces on an assertion that was never scoped.",
+      "spec_anchor": "5-scenarios",
+      "disposition": null,
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The scenario requires that `faff evidence validate` \"names the outcome field\" on an invalid `outcome`, but no DONE item requires the validator to name the failing field for the ratification schema — the corresponding DONE item only says \"`outcome` other than `ratified` or `rejected` fails\". A build satisfying every DONE criterion could still fail this scenario (or vice versa), so the acceptance set and the scenario set disagree.",
+          "spec_anchor": "5-scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Section 3 establishes, with a checked experiment, that enum growth is non-additive and \"therefore needs a new minor version of the evidence format.\" The ticket then widens the composed `run-event.schema.json` from 29 to 30 schema-2 types — a growth of the accepted event-type surface — and headlines the change \"Additive, in place\" (section 1) and \"additive in place\" (changelog DONE item), but the only `classifySchemaChange` verification in DONE is on the two `ac-checklist.schema.json` copies. The spec never runs, nor exempts, its own classifier on the composed run-event schema, even though `discriminator` is in the enforced-keyword list and the spec explicitly verified only the `enum` code path.",
+      "evidence": "section \"### Enum growth is not additive\" vs. section \"### What a ratification file and stamp\" DONE item \"The composed v0.4 `run-event.schema.json` maps 30 schema-2 types…\" and section \"### Additive, in place.\" / the README changelog DONE item.",
+      "predicted_consequence": "a later pass applying the FAFF-1540 precedent (`in-place-or-a-new-minor-version…`) or re-running `classifySchemaChange` over the full v0.4 tree finds the v0.4 changelog claims \"additive in place\" for a change the repo's own classifier reports as non-additive, forcing a retroactive version-bump decision or a corrected changelog after merge.",
+      "spec_anchor": "enum-growth-is-not-additive",
+      "disposition": null,
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "Section 3 establishes, with a checked experiment, that enum growth is non-additive and \"therefore needs a new minor version of the evidence format.\" The ticket then widens the composed `run-event.schema.json` from 29 to 30 schema-2 types — a growth of the accepted event-type surface — and headlines the change \"Additive, in place\" (section 1) and \"additive in place\" (changelog DONE item), but the only `classifySchemaChange` verification in DONE is on the two `ac-checklist.schema.json` copies. The spec never runs, nor exempts, its own classifier on the composed run-event schema, even though `discriminator` is in the enforced-keyword list and the spec explicitly verified only the `enum` code path.",
+          "spec_anchor": "enum-growth-is-not-additive"
+        }
+      ]
+    }
+  ]
+}

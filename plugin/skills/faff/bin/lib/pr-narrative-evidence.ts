@@ -1,7 +1,7 @@
 // === region:governance — bind PR-content grades to the narrative that is published ===
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { criterionPolicy } from './ac-verification-policy';
 import { validateToolEvidence } from './ac-tool-evidence';
 
@@ -44,7 +44,9 @@ export function prNarrativeProblem(doc: unknown, proof: unknown, issue: string, 
   return null;
 }
 
-export function readPrNarrativeProblem(issueDir: string, issue: string, body: string | null, published = false): string | null {
+// An anchor folder is read with "." as the issue segment; the issue is then the folder's own name.
+export function readPrNarrativeProblem(issueDir: string, issueSegment: string, body: string | null, published = false): string | null {
+  const issue = issueSegment === '.' ? basename(resolve(issueDir)) : issueSegment;
   let doc: unknown;
   try { doc = JSON.parse(readFileSync(join(issueDir, 'ac-checklist.json'), 'utf8')); } catch { return null; }
   let proof: unknown = null;

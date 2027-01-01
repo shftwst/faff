@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1575",
+  "build": {
+    "status": "complete",
+    "diff_hash": "a6b4816b197b31ec0a521fe1e7c42155843e0ec9d0ec24691297841e0ca9d6f1",
+    "branch": "FAFF-1575-restaging-a-spec-after-an-approved-review-leaves-prep-unable-to-confirm-the-new-attachment",
+    "pushed_at": "2026-12-31T22:09:28.703Z"
+  },
+  "updated_at": "2026-12-31T22:09:28.703Z"
+}

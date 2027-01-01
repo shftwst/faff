@@ -61,7 +61,7 @@ Every fresh or refreshed spec must satisfy gateway **Spec readiness (fixed)**: d
 - **Stage.** `faff prep attach --issue <ISSUE> --spec <spec-file> --stage-on-approval --mode interactive|autonomous [--fresh] [--git-only] [--gate-history N] --json`. For trackers add `--include-body`. Pass `--fresh` on fresh production or redraft, including Path 2 narrowing. Omit it on an already-vetted narrowing-only refresh. Use the returned confidence for routing. `N` is the prior park or needs-human count when known.
 - **Confirm.** After `save_comment` returns, `faff prep attach --issue <ISSUE> --confirm --comment-id <returned id> --json`. Confirm re-hashes the staged file and refuses if it changed since stage.
 - **Park.** On a by-design park, `faff prep attach --issue <ISSUE> --park --json` records `disposition:"parked"`, so `prepcheck` does not false-block a legitimate non-attach.
-- **Promote (interactive).** Before any move to Todo, a human accept included, read `.faff/prep/<ISSUE>.json`: promote only when it reads `attached: true` with an `admissibility` object (otherwise stage, post and confirm again), print its `admissibility`, and when it is refused or names prose scenarios offer revise the scenarios (recommended), promote anyway, or leave in Backlog. The human may promote an inadmissible spec; the retained line records it. Autonomous prep does not act on it.
+- **Promote (interactive).** Before any move to Todo, a human accept included, read `.faff/prep/<ISSUE>.json`: promote only when it reads `attached: true` with an `admissibility` object and a `review_state` other than `superseded` (otherwise stage, post and confirm again, or run the Spec-review gate), print its `admissibility`, and when it is refused or names prose scenarios offer revise the scenarios (recommended), promote anyway, or leave in Backlog. The human may promote an inadmissible spec; the retained line records it. Autonomous prep does not act on it.
 
 | Token | Action |
 |---|---|
@@ -300,7 +300,7 @@ Consult `faff next` on the attached spec (gateway → **Next-step transition**).
 
 Build only on a standalone high yes or medium build. Invoke `faff-graft` for this issue via the Skill tool in this conversation.
 
-**Resolve** open punts with the user. Prep may settle facts. For architecture, scope or taste, recommend and let the human author `**Chosen:**`. Re-attach, capture each closed punt in the decisions register, reconcile against the new spec, then ask again. Resolving never authorises build.
+**Resolve** open punts with the user. Prep may settle facts. For architecture, scope or taste, recommend and let the human author `**Chosen:**`. Re-attach and run the Spec-review gate again, capture each closed punt in the decisions register, reconcile against the new spec, then ask again. Resolving never authorises build.
 
 ### Scenario B: Resume (existing spec found)
 

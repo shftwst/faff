@@ -299,7 +299,8 @@ test("the --from-judge path writes the same file as the --dispositions path", (t
   assert.equal(viaFile.stdout, judgeRun.stdout);
   const prep = join(f.root, ".faff", "prep");
   mkdirSync(prep, { recursive: true });
-  writeFileSync(join(prep, "FAFF-8.json"), JSON.stringify({ issue: "FAFF-8", spec_produced: true, attached: true, mode: "tracker", owner: {} }));
+  writeFileSync(join(prep, "FAFF-8.json"), JSON.stringify({ issue: "FAFF-8", spec_produced: true, attached: true, mode: "tracker", owner: {}, body_path: spec, spec_sha256: sha(POST) }));
+  writeFileSync(join(dir, "decision-1.json"), JSON.stringify({ round: 1 }));
   const comment = join(f.root, "judge-comment.md");
   writeFileSync(comment, judgeRun.stdout);
   const ruling = readFileSync(join(judge, "ruling-p-01.json"));

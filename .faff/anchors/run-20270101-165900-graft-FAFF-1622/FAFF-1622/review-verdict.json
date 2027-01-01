@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 2,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/graft-verify-build.ts::criterion digest computed before secret redaction in cmdrecordcriteria",
+      "title": "Criterion digest computed before secret redaction in cmdRecordCriteria",
+      "location": "plugin/skills/faff/bin/lib/graft-verify-build.ts:190",
+      "action": "Compute text_sha256 from the criterion text as it will be stored (after known-secret redaction, which the recorder already has to hand), or refuse a criterion holding a secret with its own message, and add a record-criteria test with a known secret value in the criterion text.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "major",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The secret check at graft-verify-build.ts line 144 returns the refusal before the row and its digest are built at line 190, so no digest of a secret-bearing text is computed or stored. The criteria array is in memory only and the writer is not called; the test 'record-criteria: a criterion whose text holds a known secret is refused before anything is written' asserts no checklist file exists.",
+      "first_round": 1,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Criterion digest computed before secret redaction in cmdRecordCriteria",
+          "location": "plugin/skills/faff/bin/lib/graft-verify-build.ts:189",
+          "severity": "major",
+          "disposition": "open"
+        },
+        {
+          "round": 2,
+          "title": "Criterion text digest computed before secret redaction in cmdRecordCriteria",
+          "location": "plugin/skills/faff/bin/lib/graft-verify-build.ts:190",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-floor.js::exception test in readacfloor throws on a non-object criterion row",
+      "title": "called_out mapping in readAcFloor assumes object rows",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:418",
+      "action": "No change: the finding is refuted, see the rationale.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The map runs only after pending.every(skippable) holds, and skippable now requires an object row, so a non-object row returns blocked before the map. The finding itself says the guard is sufficient for the current flow.",
+      "first_round": 1,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Exception test in readAcFloor throws on a non-object criterion row",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:412",
+          "severity": "minor",
+          "disposition": "open"
+        },
+        {
+          "round": 2,
+          "title": "called_out mapping in readAcFloor assumes object rows",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:418",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "test/evidence-write.test.mjs::no command-level test for the stays-unmet writer refusal",
+      "title": "No command-level test for the stays-unmet writer refusal",
+      "location": "test/evidence-write.test.mjs:92",
+      "action": "Add a case to the evidence write test with an exception on a row with passed true and assert the message criteria[0]: an excepted criterion stays unmet.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "No command-level test for the stays-unmet writer refusal",
+          "location": "test/evidence-write.test.mjs:92",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "test/ac-exception.test.mjs::no command-level render test for an excepted row recorded as passed",
+      "title": "No command-level render test for an excepted row recorded as passed",
+      "location": "test/ac-exception.test.mjs",
+      "action": "No change: the finding is refuted, see the rationale.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The finding confirms the write command covers the refusal and calls the rest a coverage gap, not a defect. The render command calls renderAcChecklistDocument (evidence.js line 1017), which returned refused 'criteria[0]: an excepted criterion stays unmet' for such a row when probed; the render command's refusal path is tested for a digest mismatch, a newline in ac_id and a malformed recorded_at, and the condition itself is tested on exceptionViolations.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "No command-level render test for an excepted row recorded as passed",
+          "location": "test/ac-exception.test.mjs",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    }
+  ]
+}

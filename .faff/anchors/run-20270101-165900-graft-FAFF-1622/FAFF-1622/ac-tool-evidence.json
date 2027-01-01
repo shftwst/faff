@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "issue": "FAFF-1622",
+  "builder_sha256": "e0308bf9d4bfddc8ec4723c7e594e24216e97870b52045e50dec1ef89b55714f",
+  "entries": [
+    {
+      "digest": "b12aaa6bbca8c9741c34235c8738f85139941c05f7acd90e5bc9dbf0cc9f2c29",
+      "ac_id": "faff-1622#done:4",
+      "tool": "interaction",
+      "observation": "The Solution section says one merge check got stricter and names the unattended human-only skip.",
+      "passed": true,
+      "checked_at": "2027-01-01T23:17:48.453Z",
+      "artifact": {
+        "media_type": "application/json",
+        "sha256": "a775ae96acead40b6a7e40d5c2f057572752c58fcc4699bd91c6981309dc3fa8",
+        "base64": "ewogICJraW5kIjogImZhZmYtcHItbmFycmF0aXZlIiwKICAiaXNzdWUiOiAiRkFGRi0xNjIyIiwKICAibmFycmF0aXZlIjogIiMjIFByb2JsZW1cblxuV2hlbiBhIGJ1aWxkIGZvdW5kIGFuIGFjY2VwdGFuY2UgY3JpdGVyaW9uIHdyb25nIG9yIGltcG9zc2libGUgdG8gbWVldCwgZ3JhZnQgc2VudCB0aGUgYXBwcm92ZWQgc3BlYyBiYWNrIGZvciByZXBhaXIgYWZ0ZXIgY29kZSBleGlzdGVkLiBPbiAzMSBEZWNlbWJlciAyMDI2IHRoYXQgY29zdCB0aHJlZSB0aWNrZXRzIGZvdXIgdG8gZWlnaHQgcmV2aWV3IHJvdW5kcyBlYWNoLiBBbiBob25lc3QgXCJ0aGlzIGNyaXRlcmlvbiBjYW5ub3QgYmUgbWV0XCIgc3RvcHBlZCB0aGUgYnVpbGQuXG5cbiMjIFNvbHV0aW9uXG5cbi0gQSBncmFkZSByb3cgbWF5IGNhcnJ5IGBleGNlcHRpb24ge2p1c3RpZmljYXRpb24sIGJ1aWx0X2luc3RlYWR9YC4gYGZhZmYgZ3JhZnQgcmVjb3JkLWNyaXRlcmlhYCBzdGFtcHMgdGhlIHRpbWUsIGtlZXBzIHRoZSByb3cgdW5tZXQgYW5kIHdyaXRlcyB0aGUgY3JpdGVyaW9uJ3MgdGV4dCBkaWdlc3Qgb24gZXZlcnkgcm93LlxuLSBgcmVjb3JkLWNyaXRlcmlhIC0tcmVxdWlyZS12ZXJpZmllZGAgZXhpdHMgMCB3aGVuIGV2ZXJ5IHJvdyBwYXNzZWQgb3IgaXMgZXhjZXB0ZWQsIHNvIHRoZSBjaGFpbmVkIGNoZWNrcG9pbnQgcHVzaCBydW5zLlxuLSBUaGUgcmVuZGVyZWQgY2hlY2tsaXN0IHNob3dzIHRoZSBjcml0ZXJpb24gdW5jaGVja2VkLCBmb2xsb3dlZCBieSBhIGdlbmVyYXRlZCBFeGNlcHRpb25zIHNlY3Rpb24gd2l0aCB0aGUganVzdGlmaWNhdGlvbiBhbmQgd2hhdCB3YXMgYnVpbHQgaW5zdGVhZC4gYGZhZmYgcHIgb3BlbmAgcmVmdXNlcyBhIGRyYWZ0IHRoYXQgd3JpdGVzIHRoYXQgc2VjdGlvbiBpdHNlbGYuXG4tIE9uZSBtZXJnZSBjaGVjayBnb3Qgc3RyaWN0ZXI6IHRoZSB1bmF0dGVuZGVkIGh1bWFuLW9ubHkgc2tpcCBubyBsb25nZXIgcGFzc2VzIGFuIGV4Y2VwdGVkIHJvdy4gTm8gbWVyZ2UgcGF0aCBhY2NlcHRzIGFuIGV4Y2VwdGlvbiB5ZXQuXG4tIEdyYWZ0IFN0ZXBzIDgsIDhiIGFuZCA5IGFuZCB0aGUga2VybmVsIHRlbGwgdGhlIGJ1aWxkZXIgdG8gcmVjb3JkIGFuIGV4Y2VwdGlvbiBhbmQgbGVhdmUgdGhlIHNwZWMgdW5jaGFuZ2VkLlxuXG5DbG9zZXMgRkFGRi0xNjIyIiwKICAibmFycmF0aXZlX3NoYTI1NiI6ICIyNzg5NjQwM2Q2ZTNjMGQ0YjBmY2Q0YjMzZjVmMTFmZDhiMWM4OWZlZjY3YmQ1NzJmNjAwNTFkNWU2YjYwMzJjIgp9Cg=="
+      }
+    }
+  ]
+}

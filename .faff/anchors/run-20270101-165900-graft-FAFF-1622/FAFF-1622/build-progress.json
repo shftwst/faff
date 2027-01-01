@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1622",
+  "build": {
+    "status": "complete",
+    "diff_hash": "567cad3892da3e696ddeaab850562fabfcd01a8df8d15d0dbb4f6a61b431def4",
+    "branch": "FAFF-1622-a-build-records-an-acceptance-criterion-it-cannot-meet-as-an-exception",
+    "pushed_at": "2027-01-01T23:17:53.567Z"
+  },
+  "updated_at": "2027-01-01T23:17:53.567Z"
+}

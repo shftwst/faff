@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "revise",
+  "final_verdict": "revise",
+  "admission": {
+    "decision": "accepted",
+    "source": "human",
+    "decided_by": "Alec Hill",
+    "rationale": "Review stopped at round 3 with one infosec minor (the ac_id heading and the Recorded and Exception lines render outside a fence from a stored checklist), fixed after the round: partly refuted because the renderer validates against the schema, and recorded_at is now checked by exceptionViolations; no review round has seen the final text; the four round 2 design points are recorded as operator decisions of 1 January 2027. Operator answer: yes (1 January 2027).",
+    "decision_ref": "linear-comment:a9917043-c86d-4dbe-87a0-a2fcb5f161a0",
+    "issue": "FAFF-1622",
+    "spec_sha256": "e0308bf9d4bfddc8ec4723c7e594e24216e97870b52045e50dec1ef89b55714f",
+    "review_sha256": "c71370004f2a296c0c6266e378f4251752f9c27ad0e5c28242e400d55d7fa0e0",
+    "round": 3,
+    "recorded_at": "2027-01-01T05:38:08.440Z"
+  },
+  "rounds_total": 3,
+  "objections": [
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The `ExceptionInput` contract requires only that `justification` and `built_instead` \"contain a visible character\"; nothing rejects control characters, ANSI escape sequences, or other non-printable content. That text is stored verbatim (apart from secret redaction), rendered into the `## Exceptions` section of a pull request body, and printed to the terminal by `faff evidence render ac-checklist`. The fence defends the Markdown structure, but not terminal escape injection or invisible-character smuggling in the rendered output. The spec's own anti-pattern reasoning (\"builder text could then add headings\") covers heading forgery but not this sibling input-surrogate channel, and the recorder refusal table is the natural place to close it.",
+      "evidence": "`RECORD ExceptionInput: justification: String # contains a visible character; may span lines`; the recorder refusal table (`an exception needs justification and built_instead, each with visible text`); `renderExceptions` output rendered by `pr open` and printed by `faff evidence render ac-checklist`.",
+      "predicted_consequence": "a builder (or whatever composes its grade rows) can store escape sequences that render as terminal control output or invisible content in the PR body and `evidence render` output; not separately stated as an exploit path, but a one-line validation edit closes it.",
+      "spec_anchor": "grade-row-input-record-criteria-standard-input",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixed after round 1: the ExceptionInput constraint refuses control characters other than line feed and tab, and bidirectional overrides and isolates, in both the recorder and the stored-row check, with a DONE case.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The `ExceptionInput` contract requires only that `justification` and `built_instead` \"contain a visible character\"; nothing rejects control characters, ANSI escape sequences, or other non-printable content. That text is stored verbatim (apart from secret redaction), rendered into the `## Exceptions` section of a pull request body, and printed to the terminal by `faff evidence render ac-checklist`. The fence defends the Markdown structure, but not terminal escape injection or invisible-character smuggling in the rendered output. The spec's own anti-pattern reasoning (\"builder text could then add headings\") covers heading forgery but not this sibling input-surrogate channel, and the recorder refusal table is the natural place to close it.",
+          "spec_anchor": "grade-row-input-record-criteria-standard-input"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The fence defence in `renderExceptions` covers only `justification` and `built_instead`. The `### \\`<ac_id>\\`` heading and the `Criterion: <ac>` line render builder-influenced text as live Markdown outside any fence. Until `FAFF-1623` mints `ac-N` ids, `ac_id` on a grade row is builder-supplied and `exceptionViolations` never constrains its shape; criterion text is whatever the verified spec holds and may span lines. An `ac_id` like `` x`\\n## Acceptance Criteria `` (or a multi-line criterion text) injects a heading into the pull request body after the generated `## Acceptance Criteria` section — and the spec's own self-review notes `pr-narrative-evidence` splits at the first such heading, so an injected heading can redirect that parsing. The `pr open` draft refusal only inspects the draft, not the rendered section, so the command-written section is the injection vector.",
+      "evidence": "section 3, \"Pull request text\" — the `### \\`<ac_id>\\`` / `Criterion: <ac>` layout; the `exceptionViolations` table (checks `ac_id` only \"is a string\"); the anti-pattern \"rendering the justification as plain Markdown\" which states the threat but fixes it only for the two fenced fields.",
+      "predicted_consequence": "a crafted `ac_id` or criterion text adds a forged `## Acceptance Criteria` / `## Exceptions` heading to the PR body, shifting where downstream body parsers split the generated sections.",
+      "spec_anchor": "pull-request-text",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixed after round 2 on the operator's answer: the criterion text renders in a code span, and the spec states why the ac_id heading cannot carry injected Markdown (the ac_id comes from the verified spec and the schema pattern allows no newline, backtick or space).",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The fence defence in `renderExceptions` covers only `justification` and `built_instead`. The `### \\`<ac_id>\\`` heading and the `Criterion: <ac>` line render builder-influenced text as live Markdown outside any fence. Until `FAFF-1623` mints `ac-N` ids, `ac_id` on a grade row is builder-supplied and `exceptionViolations` never constrains its shape; criterion text is whatever the verified spec holds and may span lines. An `ac_id` like `` x`\\n## Acceptance Criteria `` (or a multi-line criterion text) injects a heading into the pull request body after the generated `## Acceptance Criteria` section — and the spec's own self-review notes `pr-narrative-evidence` splits at the first such heading, so an injected heading can redirect that parsing. The `pr open` draft refusal only inspects the draft, not the rendered section, so the command-written section is the injection vector.",
+          "spec_anchor": "pull-request-text"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The scenario requires the render refusal to \"name the row index and text_sha256\", but the `exceptionViolations` message table specifies `criteria[i]: text_sha256 does not match the criterion text` — the message names the row index and the *field name*, never the digest *value*. A tester cannot tell whether \"names … text_sha256\" means the field name (matching the table) or the mismatching digest value (contradicting the table and the DONE item's \"no criterion text\" spirit). Two builders could satisfy different readings.",
+      "evidence": "Scenario 5 (\"Then it exits non-zero and names the row index and text_sha256\") vs the `exceptionViolations` message row in section 3, and the DONE item \"refuses each condition in the `exceptionViolations` table with its message naming the row index and no criterion text\".",
+      "predicted_consequence": "The scenario and the DONE item can be judged pass and fail simultaneously for the same build, depending on which reading of \"names … text_sha256\" the tester takes.",
+      "spec_anchor": "5-scenarios",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixed after round 2 on the operator's answer: scenario 5 says the refusal names the row index and the field text_sha256, not the digest value.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The scenario requires the render refusal to \"name the row index and text_sha256\", but the `exceptionViolations` message table specifies `criteria[i]: text_sha256 does not match the criterion text` — the message names the row index and the *field name*, never the digest *value*. A tester cannot tell whether \"names … text_sha256\" means the field name (matching the table) or the mismatching digest value (contradicting the table and the DONE item's \"no criterion text\" spirit). Two builders could satisfy different readings.",
+          "spec_anchor": "5-scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The spec's safety argument for the unfenced `### <ac_id>` heading is that \"ac_id comes from the verified builder spec's criteria, not the grade row, and the schema pattern … allows no newline, backtick or space\". But `renderAcChecklistDocument` / `renderExceptions` consume the *stored checklist blob* (the anchor-commit blob in `pr open`, the run-directory file in `evidence render`), and the only check the spec adds on a stored row is `exceptionViolations` — whose table validates `ac_id` only as \"is a string\" and never validates `recorded_at` at all. A checklist that reached the blob other than through `record-criteria` (hand-edited before commit, written by an older tool, or a future writer bug) can carry `ac_id` with an embedded newline or heading text, or an arbitrary `recorded_at` string, both of which render **outside** any fence on the `### <ac_id>` heading, the `Recorded:` line and the `Exception:` line — the exact heading-forgery channel the fence design exists to close. The builder is precisely the actor this ticket assumes may want to steer the ratifier (FAFF-1624's human) past an unmet criterion; an unfenced line claiming context or ratification is a plausible social-engineering payload aimed at the merge gate.",
+      "evidence": "Section 3, \"Pull request text\" bullet \"The `### <ac_id>` heading cannot carry injected Markdown…\"; the `exceptionViolations` table (only \"an excepted criterion needs its ac_id\" — a stringness check); the `Exception:` / `Recorded:` line layouts.",
+      "predicted_consequence": "A crafted checklist blob yields unfenced attacker-chosen Markdown in the PR body and render output under the `###` heading and the `Recorded:`/`Exception:` lines, despite the draft-refusal control that only the command writes those sections.",
+      "spec_anchor": "pull-request-text",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixed after round 3, before admission; no round has seen the fix. Partly refuted: renderAcChecklistDocument validates a stored checklist against the schema before printing (checked in evidence.js), so the ac_id pattern holds at render. The recorded_at form, which the schema engine does not check, is now checked by exceptionViolations, with a DONE case at render.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The spec's safety argument for the unfenced `### <ac_id>` heading is that \"ac_id comes from the verified builder spec's criteria, not the grade row, and the schema pattern … allows no newline, backtick or space\". But `renderAcChecklistDocument` / `renderExceptions` consume the *stored checklist blob* (the anchor-commit blob in `pr open`, the run-directory file in `evidence render`), and the only check the spec adds on a stored row is `exceptionViolations` — whose table validates `ac_id` only as \"is a string\" and never validates `recorded_at` at all. A checklist that reached the blob other than through `record-criteria` (hand-edited before commit, written by an older tool, or a future writer bug) can carry `ac_id` with an embedded newline or heading text, or an arbitrary `recorded_at` string, both of which render **outside** any fence on the `### <ac_id>` heading, the `Recorded:` line and the `Exception:` line — the exact heading-forgery channel the fence design exists to close. The builder is precisely the actor this ticket assumes may want to steer the ratifier (FAFF-1624's human) past an unmet criterion; an unfenced line claiming context or ratification is a plausible social-engineering payload aimed at the merge gate.",
+          "spec_anchor": "pull-request-text"
+        }
+      ]
+    }
+  ]
+}

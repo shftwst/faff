@@ -255,7 +255,7 @@ function cmdBranchProtectionCheck(args) {
   const st = probeBranchProtection(get("--repo"), get("--branch"));
   if (!st) { process.stderr.write("faff branch-protection-check: cannot resolve repo slug (gh repo view failed)\n"); return 2; }
   if (json) process.stdout.write(JSON.stringify(st) + "\n");
-  else console.log(`${st.status} (basis: ${st.basis})${st.required_checks.length ? ` — required: ${st.required_checks.join(", ")}` : ""} — code-owner review: ${codeOwnerReview === true ? "required" : "not required"}`);
+  else console.log(`${st.status} (basis: ${st.basis})${st.required_checks.length ? ` — required: ${st.required_checks.join(", ")}` : ""} — code-owner review: ${st.code_owner_review === true ? "required" : "not required"}`);
   return st.status === "protected" ? 0 : 1;
 }
 

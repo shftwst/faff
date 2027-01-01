@@ -10,6 +10,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runCli, repoRoot } from "./helpers/run-cli.mjs";
+import { installStubGh } from "./helpers/stub-gh.mjs";
 
 // --- pure --selftest tables (no network) ---
 test("merge-gate --selftest: the pure cores pass (decideFloor + classify + parseMergeArgs + classifyPostMerge FAFF-365)", () => {
@@ -277,4 +278,59 @@ test("cage promise: present but out-of-enum (violations) → ARMED (never relax 
 test("cage promise: no run dir → NOT armed", () => {
   assert.equal(laneBoundaryPromisesCage(""), false);
   assert.equal(laneBoundaryPromisesCage(null), false);
+});
+
+// FAFF-1492: the text line read a name that was not in scope, so it threw. Run the real command.
+const PROTECTED_RULES = [
+  { type: "required_status_checks", parameters: { required_status_checks: [{ context: "validate" }] } },
+  { type: "pull_request", parameters: { require_code_owner_review: true } },
+];
+
+function branchProtection(rules, extra = []) {
+  const g = installStubGh({ rules });
+  try { return runCli(["branch-protection-check", "--repo", "owner/repo", "--branch", "main", ...extra], { env: g.env }); }
+  finally { g.cleanup(); }
+}
+
+test("FAFF-1492: branch-protection-check text line for a protected branch with code owner review", () => {
+  const r = branchProtection(PROTECTED_RULES);
+  assert.equal(r.code, 0, r.stderr);
+  assert.doesNotMatch(r.stderr, /unhandled error/);
+  const lines = r.stdout.trimEnd().split("\n");
+  assert.equal(lines.length, 1);
+  assert.ok(lines[0].startsWith("protected (basis: "), lines[0]);
+  assert.ok(lines[0].includes("required: validate"), lines[0]);
+  assert.ok(lines[0].endsWith("code-owner review: required"), lines[0]);
+});
+
+test("FAFF-1492: branch-protection-check text line for an unprotected branch", () => {
+  const r = branchProtection([{ type: "deletion" }]);
+  assert.equal(r.code, 1, r.stderr);
+  assert.doesNotMatch(r.stderr, /unhandled error/);
+  const lines = r.stdout.trimEnd().split("\n");
+  assert.equal(lines.length, 1);
+  assert.ok(lines[0].startsWith("unprotected (basis: "), lines[0]);
+  assert.ok(lines[0].endsWith("code-owner review: not required"), lines[0]);
+});
+
+test("FAFF-1492: branch-protection-check text line when the rules call fails", () => {
+  const r = branchProtection("fail");
+  assert.equal(r.code, 1, r.stderr);
+  assert.doesNotMatch(r.stderr, /unhandled error/);
+  const lines = r.stdout.trimEnd().split("\n");
+  assert.equal(lines.length, 1);
+  assert.ok(lines[0].startsWith("indeterminate (basis: "), lines[0]);
+  assert.ok(lines[0].endsWith("code-owner review: not required"), lines[0]);
+});
+
+test("FAFF-1492: branch-protection-check --json keeps its fields", () => {
+  const r = branchProtection(PROTECTED_RULES, ["--json"]);
+  assert.equal(r.code, 0, r.stderr);
+  const st = JSON.parse(r.stdout);
+  assert.deepEqual(Object.keys(st).sort(), ["basis", "branch", "code_owner_review", "repo", "required_checks", "status"]);
+  assert.equal(st.status, "protected");
+  assert.deepEqual(st.required_checks, ["validate"]);
+  assert.equal(st.branch, "main");
+  assert.equal(st.repo, "owner/repo");
+  assert.equal(st.code_owner_review, true);
 });

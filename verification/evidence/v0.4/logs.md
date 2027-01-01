@@ -69,6 +69,7 @@ Each event type accepts every phase. Keys marked * are required. The telemetry t
 | `evidence-terminal-only` | required | `issue`*, `writer`* | yes |
 | `human-only-acs-stamp` | required | `issue`*, `sha256`* | none |
 | `review-acceptance-stamp` | required | `issue`*, `sha256`* | none |
+| `ac-exception-ratification-stamp` | required | `issue`*, `sha256`* | none |
 
 Nested objects are closed too. `sentry-checkpoint.data.verdicts[]` and `sentry-trip.data.verdicts[]`
 discriminate on `signal`, with one closed `evidence` shape per sentry signal.

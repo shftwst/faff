@@ -40,7 +40,7 @@ const RECORD = example("review-acceptance.example.json");
 const INVALID_RECORD = example("review-acceptance.invalid.example.json");
 const STAMP = example("events/review-acceptance-stamp.example.json");
 const INVALID_STAMP = example("events/review-acceptance-stamp.invalid.example.json");
-const SCHEMA_2_ONLY = ["evidence-terminal-only", "human-only-acs-stamp", "review-acceptance-stamp"];
+const SCHEMA_2_ONLY = ["evidence-terminal-only", "human-only-acs-stamp", "review-acceptance-stamp", "ac-exception-ratification-stamp"];
 const REQUIRED = ["schema_version", "issue", "decision", "subject", "accepted", "threshold", "decided_by", "role", "authentication", "reason", "decision_ref", "recorded_at"];
 
 // The two validator copies must agree on every document; returns their shared violation list.
@@ -64,12 +64,12 @@ function changelogEntry(readme, heading) {
 
 // --- manifest ---------------------------------------------------------------------------
 
-test("review-acceptance: both v0.4 manifests list review-acceptance.json after delivery-scope.json, 17 entries in all", () => {
+test("review-acceptance: both v0.4 manifests list review-acceptance.json after delivery-scope.json, among 18 entries in all", () => {
   for (const [label, root] of TREES) {
     const manifest = readJson(join(root, "anchor-manifest.json"));
     const names = Object.keys(manifest.files);
-    assert.equal(names.length, 17, label);
-    assert.deepEqual(names.slice(-2), ["delivery-scope.json", "review-acceptance.json"], label);
+    assert.equal(names.length, 18, label);
+    assert.deepEqual(names.slice(-3), ["delivery-scope.json", "review-acceptance.json", "ac-exception-ratification.json"], label);
     assert.deepEqual(manifest.files["review-acceptance.json"], { schema: "schema/review-acceptance.schema.json", format: "json", versioned_by: "field" }, label);
     assert.deepEqual(violations(manifest, schemaIn(root, "anchor-manifest.schema.json")), [], label);
     for (const entry of Object.values(manifest.files)) assert.ok(existsSync(join(root, entry.schema)), `${label}: ${entry.schema}`);
@@ -88,13 +88,13 @@ test("review-acceptance: the manifest example equals the manifest and its invali
   }
 });
 
-test("review-acceptance: the v0.4 manifest page names every entry and states 17 entries, 16 of them copied by the mint", () => {
+test("review-acceptance: the v0.4 manifest page names every entry and states 18 entries, 16 of them copied by the mint", () => {
   const page = readFileSync(join(SRC, "anchor-manifest.md"), "utf8");
   const manifest = readJson(join(SRC, "anchor-manifest.json"));
   const rows = page.split("\n").filter((line) => /^\| `[^`]+` \| `schema\//.test(line));
   assert.deepEqual(rows.map((line) => line.split("|")[1].trim().replace(/`/g, "")).sort(), Object.keys(manifest.files).sort());
   const text = page.replace(/\s+/g, " ");
-  assert.match(text, /The manifest names 17 files, and the per-PR mint can place 16 of them/);
+  assert.match(text, /The manifest names 18 files, and the per-PR mint can place 16 of them/);
   assert.match(text, /does not copy `review-acceptance\.json` until FAFF-1500/);
 });
 
@@ -436,13 +436,13 @@ test("review-acceptance-stamp: the delivery profile lists it directly after huma
   for (const list of [DELIVERY_PROFILE.event_types, DELIVERY_PROFILE.issue_scoped_types]) {
     assert.equal(list[list.indexOf("human-only-acs-stamp") + 1], "review-acceptance-stamp");
   }
-  assert.equal(DELIVERY_PROFILE.event_types.length, 29);
+  assert.equal(DELIVERY_PROFILE.event_types.length, 30);
 });
 
-test("review-acceptance-stamp: the composed v0.4 schema maps 29 schema-2 types in profile order and keeps the same 26 schema-1 types", () => {
+test("review-acceptance-stamp: the composed v0.4 schema maps 30 schema-2 types in profile order and keeps the same 26 schema-1 types", () => {
   assert.deepEqual(Object.keys(byType), DELIVERY_PROFILE.event_types);
-  assert.equal(Object.keys(byType).length, 29);
-  assert.equal(Object.keys(byType).at(-1), "review-acceptance-stamp");
+  assert.equal(Object.keys(byType).length, 30);
+  assert.equal(Object.keys(byType).at(-2), "review-acceptance-stamp");
   const schema1Types = runEvent.discriminator.mapping["1"].properties.type.enum;
   assert.equal(schema1Types.length, 26);
   assert.deepEqual(schema1Types, DELIVERY_PROFILE.event_types.filter((t) => !SCHEMA_2_ONLY.includes(t)));

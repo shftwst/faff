@@ -142,6 +142,9 @@ const DELIVERY_PROFILE = {
     // FAFF-1510: appended by `faff review-acceptance record` (FAFF-1500) after it writes review-acceptance.json,
     // carrying the SHA-256 of the exact bytes written. Issue-scoped (data.{issue,sha256}).
     "review-acceptance-stamp",
+    // FAFF-1620: appended by the ratification writer (FAFF-1624) after it writes ac-exception-ratification.json,
+    // carrying the SHA-256 of the exact bytes written. Issue-scoped (data.{issue,sha256}).
+    "ac-exception-ratification-stamp",
   ],
   issue_scoped_types: [
     "issue-admitted", "prep-start", "prep-done", "build-start", "issue-outcome", "park",
@@ -154,6 +157,7 @@ const DELIVERY_PROFILE = {
     "evidence-terminal-only",
     "human-only-acs-stamp",
     "review-acceptance-stamp",
+    "ac-exception-ratification-stamp",
   ],
   outcome_required_types: ["issue-outcome"],
   ledger_outcomes: ["shipped", "pr-open", "parked", "errored", "routed-out", "unreached-budget", "claimed-by-peer", "superseded", "parked-window"],

@@ -29,9 +29,11 @@ a file whose version is set by this manifest (the two logs, the chain heads and 
 | `human-only-acs.json` | `schema/human-only-acs.schema.json` | json | field |
 | `delivery-scope.json` | `schema/delivery-scope.schema.json` | json | field |
 | `review-acceptance.json` | `schema/review-acceptance.schema.json` | json | field |
+| `ac-exception-ratification.json` | `schema/ac-exception-ratification.schema.json` | json | field |
 
-The manifest names 17 files, and the per-PR mint can place 16 of them in an anchor today. The mint
-does not copy `review-acceptance.json` until FAFF-1500 adds its writer. `review-round.schema.json`
+The manifest names 18 files, and the per-PR mint can place 16 of them in an anchor today. The mint
+does not copy `review-acceptance.json` until FAFF-1500 adds its writer, or
+`ac-exception-ratification.json` until FAFF-1624 adds its writer. `review-round.schema.json`
 is published but has no entry: round records are never anchored.
 
 ## Legacy rule

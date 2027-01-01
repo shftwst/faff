@@ -332,8 +332,8 @@ test("v0.3: events built by the in-code builders that write extra top-level keys
 
 test("v0.3: schema enums mirror their code constants", () => {
   const byType = schema("run-event").discriminator.mapping["2"].discriminator.mapping;
-  // review-acceptance-stamp is a v0.4 event type only (FAFF-1510).
-  assert.deepEqual(Object.keys(byType), DELIVERY_PROFILE.event_types.filter((type) => type !== "review-acceptance-stamp"));
+  // review-acceptance-stamp (FAFF-1510) and ac-exception-ratification-stamp (FAFF-1620) are v0.4 event types only.
+  assert.deepEqual(Object.keys(byType), DELIVERY_PROFILE.event_types.filter((type) => type !== "review-acceptance-stamp" && type !== "ac-exception-ratification-stamp"));
   for (const [type, s] of Object.entries(byType)) {
     assert.deepEqual(s.properties.type.enum, [type]);
     assert.deepEqual(s.properties.phase.enum, DELIVERY_PROFILE.event_phases, type);

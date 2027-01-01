@@ -74,6 +74,17 @@ Keep the enforcing check intact.
 
 ## Changelog
 
+- **v0.4, 2027-01-01 (FAFF-1620).** Adds the optional `text_sha256` and `exception` keys to a
+  criterion row of `ac-checklist.json`, the optional `ac-exception-ratification.json`, in which a
+  person ratifies or rejects each criterion left unmet by exception, as the 18th manifest entry
+  (`versioned_by: "field"`) with its closed `ac-exception-ratification` schema, and the
+  `ac-exception-ratification-stamp` event type (30 event types), whose `data.sha256` is the digest
+  of the exact bytes of the file. Schema first: no writer emits the keys, the file or the event yet.
+  FAFF-1622 (a build records an exception), FAFF-1623 (stable criterion ids and digests) and
+  FAFF-1624 (a person ratifies it) follow. The JSON document changes are additive under
+  `classifySchemaChange` and land in place; the new run event type lands in place under the JSONL
+  rule (schema first, writer second, line validator updated with the schema). Every committed anchor
+  that validated still gives the same result. v0.3 is unchanged.
 - **v0.4, 2026-12-30 (FAFF-1546).** Adds the `decision` and `required-decision` record kinds for
   `declared-effects.jsonl`, the optional `required_decisions` list on the `admission` payload and
   the optional `decision_check` record on the `effect-decision-verdict` and `conformed_to_contract`

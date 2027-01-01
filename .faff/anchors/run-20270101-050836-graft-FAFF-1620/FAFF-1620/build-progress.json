@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1620",
+  "build": {
+    "status": "complete",
+    "diff_hash": "315a5361c25314ceed06b50b392eba009a2ae37f37a8d6e6f2872fdc22fb9281",
+    "branch": "FAFF-1620-the-evidence-format-can-describe-an-acceptance-criterion-left-unmet-by-exception",
+    "pushed_at": "2027-01-01T05:51:05.899Z"
+  },
+  "updated_at": "2027-01-01T05:51:05.899Z"
+}

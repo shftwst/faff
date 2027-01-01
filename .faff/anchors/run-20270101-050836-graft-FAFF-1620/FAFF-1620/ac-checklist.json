@@ -1,0 +1,649 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "Every anchored `ac-checklist.json` committed under `.faff/anchors/` gives the same `faff evidence validate` result before and after the change.",
+      "verified": "All 488 ac-checklist.json files committed under .faff/anchors/ give the same faff evidence validate output and exit code from the CLI on origin/main f151d6f7 and from the branch's CLI on 350d4806 (0 differ; 485 pass and 3 fail on both).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:1",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "for each directory under .faff/anchors holding an ac-checklist.json: node <main checkout>/plugin/skills/faff/bin/faff evidence validate <dir>, then node plugin/skills/faff/bin/faff evidence validate <dir>, and compare output and exit code"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: a row without text_sha256 or exception still validates"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`classifySchemaChange`, given the v0.4 `ac-checklist.schema.json` from main as base and the new one as head, returns `additive: true` with an empty reasons list, for both copies.",
+      "verified": "classifySchemaChange(origin/main schema, branch schema) returns {additive: true, reasons: []} for the copy under verification/ and the bundled copy.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:2",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node -e 'classifySchemaChange(JSON of git show origin/main:<path>, JSON of <path>)' for both ac-checklist.schema.json copies"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: adding the two row keys is an additive schema change, and the new exception object is closed"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "v0.3 schemas, manifest and examples are byte-identical to main.",
+      "verified": "git diff --name-only origin/main...HEAD lists no path under verification/evidence/v0.3 or plugin/skills/faff/contracts/evidence-v0.3.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:3",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD -- verification/evidence/v0.3 plugin/skills/faff/contracts/evidence-v0.3"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: v0.3 has neither the ratification file, the stamp, nor the new criterion row keys"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Both `ac-checklist.schema.json` copies accept a row with `text_sha256` of 64 lowercase hex characters and refuse 63 characters, uppercase hex and `null`, through both validator copies.",
+      "verified": "Both schema copies, through both validators, accept 64 lowercase hex characters and refuse 63 characters, uppercase hex, null and a non-string.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: text_sha256 accepts 64 lowercase hex characters and refuses 63, uppercase, null and a non-string"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: both checklist schema copies accept the row example through both validators"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Both copies accept a row with an `exception` holding `justification`, `built_instead` and `recorded_at`, and refuse it when any of the three is missing, when `justification` or `built_instead` is only whitespace, when `recorded_at` is not a date-time, and when it has an extra key.",
+      "verified": "Both copies accept the full exception and refuse each missing key, whitespace-only justification or built_instead, a recorded_at that is not a date-time, and an extra key.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: an exception needs justification, built_instead and recorded_at, and takes no other key"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: justification and built_instead refuse whitespace only and accept several lines"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: recorded_at on an exception takes an ISO 8601 date-time with Z or a numeric offset"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A `justification` spanning several lines is accepted.",
+      "verified": "A justification of several lines is accepted by both copies through both validators.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: justification and built_instead refuse whitespace only and accept several lines"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The checklist schema description names `FAFF-1622` as the writer and states that the writer requires `passed: false`, a non-null `ac_id` and a matching `text_sha256` on a row with an exception.",
+      "verified": "The checklist schema description names FAFF-1622 as the writer and says the writer requires passed: false, a non-null ac_id and a text_sha256 equal to the digest of the ac text.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: the checklist description names FAFF-1622 as the writer and states what the writer requires"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff evidence write ac-checklist` given a row with `text_sha256` and `exception` on stdin writes a checklist without either key.",
+      "verified": "faff evidence write ac-checklist, given a row with text_sha256 and exception on stdin, writes a checklist that has neither key.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: faff evidence write ac-checklist drops text_sha256 and exception from a row"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`ac-exception-ratification.schema.json` exists in both v0.4 trees with `$id` `faff/evidence/v0.4/ac-exception-ratification`, the fields and patterns of section 3, every object closed, every key required except `faff_version`.",
+      "verified": "The schema is present and identical in both trees with the stated $id, the fields and patterns of section 3, every object closed and every key required except faff_version.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification: the schema carries its id, title, required keys and closed objects, with faff_version optional"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: the two v0.4 trees hold the same new and changed files"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification: decided_by accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification: recorded_at accepts and rejects the documented values"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Through both validator copies the valid example passes; each required key removed fails; an unknown key at the root, in an entry and in `subject` fails; `outcome` other than `ratified` or `rejected` fails; `subject.kind` other than `ac-checklist` fails; `ratifications: []` fails; an `ac_id` outside the qualified id pattern fails.",
+      "verified": "Through both validators the valid example passes, and each listed broken document fails: a required key removed, an unknown key at the root, in an entry and in subject, another outcome, another subject.kind, an empty ratifications list and an ac_id outside the pattern.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification: the valid example passes and the invalid example fails on its outcome, in both trees"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification: each required key is required, and faff_version is not"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification: an unknown key is refused at the root, in an entry and in subject"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification: outcome accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification: subject.kind accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification: ratifications accepts and rejects the documented values"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification: ac_id accepts and rejects the documented values"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff evidence validate` on a directory holding only a ratification file whose entry has `outcome: \"waived\"` exits non-zero and its output names the `outcome` field (scenario 2).",
+      "verified": "faff evidence validate on a directory holding only a ratification file with outcome waived exits 1 and prints ratifications[0].outcome: value not in enum.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: evidence validate fails a ratification file whose outcome is waived and names the outcome field"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The ratification schema description names `FAFF-1624` as the writer, says the record is self-declared and that the latest stamp counts, and lists the writer-enforced rules of section 3, including append-only.",
+      "verified": "The description names FAFF-1624 as the writer, says the record is self-declared and the latest stamp counts, and lists the writer-enforced rules, including that entries are appended and never edited or removed.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification: the schema description names the writer, the limit and the rules only the writer enforces"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`ac-exception-ratification-stamp.schema.json` exists in both v0.4 trees, equal to the `review-acceptance-stamp` schema apart from its `$id`, title, description and type name.",
+      "verified": "The stamp schema is present in both trees and equals the review-acceptance-stamp schema once $id, title, description and the type name are set aside.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification-stamp: the source schema equals the review acceptance stamp schema apart from its id, title, description and type name"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: the two v0.4 trees hold the same new and changed files"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`DELIVERY_PROFILE.event_types` and `issue_scoped_types` list `ac-exception-ratification-stamp` directly after `review-acceptance-stamp`.",
+      "verified": "DELIVERY_PROFILE.event_types and issue_scoped_types each list ac-exception-ratification-stamp directly after review-acceptance-stamp.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification-stamp: the delivery profile lists it directly after review-acceptance-stamp, as an issue-scoped type"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The composed v0.4 `run-event.schema.json` maps 30 schema-2 types, including the stamp, and the composed v0.3 schema does not contain it; `node scripts/evidence-v0.3-compose.mjs --check` exits 0.",
+      "verified": "The composed v0.4 run-event schema maps 30 schema-2 types including the stamp, the composed v0.3 schema does not contain it, and the compose check exits 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification-stamp: the composed v0.4 schema maps 30 schema-2 types, and the composed v0.3 schema does not contain it"
+        },
+        {
+          "kind": "command",
+          "locator": "node scripts/evidence-v0.3-compose.mjs --check"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff events validate` accepts the stamp example line and refuses it without its top-level `issue`.",
+      "verified": "faff events validate exits 0 on the stamp example line and non-zero on the same line without its top-level issue.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification-stamp: events validate accepts the example line with its seq set to 0 and refuses it without its issue"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification-stamp: the line validator accepts a stamp line and requires its issue"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Both v0.4 manifests list `ac-exception-ratification.json` after `review-acceptance.json`, 18 entries; the manifest examples follow.",
+      "verified": "Both manifests list ac-exception-ratification.json directly after review-acceptance.json, 18 entries in all; the manifest example equals the manifest and its invalid twin follows it.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:17",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification: both v0.4 manifests list the file after review-acceptance.json, 18 entries in all"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification: the manifest example equals the manifest and its invalid twin differs only in the format of events.jsonl"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The text digest in the checklist example row and in the ratification example equals the SHA-256 of that row's normalised `ac` text, recomputed in the test.",
+      "verified": "The test recomputes the SHA-256 of the example row's normalised ac text and finds it equal to text_sha256 in the checklist example and in the ratification example.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:18",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: the row example carries a text digest equal to the SHA-256 of its normalised text, and an exception"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: the ratification example's text digest equals the digest of the excepted row in the checklist example"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: the text digest normalisation trims and collapses every run of whitespace, and nothing else"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Every new example is synthetic (no real names, emails or run ids) in both trees.",
+      "verified": "Every new example in both trees uses issue FAFF-1, an example.com address and fixed placeholder digests and dates; no real name, email or run id.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:19",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: the new examples are synthetic in both v0.4 trees"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The ratification schema description and `evidence-documents.md` in both trees state the known limit: the record is self-declared, nothing stops a builder writing both files, no merge path reads it until `FAFF-1624`, and `FAFF-1624` and `FAFF-1499` narrow the gap.",
+      "verified": "The ratification schema description and the Known limit section of evidence-documents.md in both trees say the record is self-declared, that nothing stops a builder writing both an exception and its ratification, that no merge path reads the file until FAFF-1624, and that FAFF-1624 and FAFF-1499 narrow the gap.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:20",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification: the schema description names the writer, the limit and the rules only the writer enforces"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: evidence-documents.md describes the row additions, the file, the binding rule and the waive mapping, in both trees"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`evidence-documents.md` in both trees describes the criterion row additions with the normalisation rule, the ratification file field by field, the binding rule (match on `ac_id`, `text_sha256` and checklist digest; last entry per `ac_id` counts) and the `waive` mapping table with the absent fields.",
+      "verified": "evidence-documents.md in both trees has the row additions with the normalisation rule, the ratification field table, the binding rule and the waive mapping table with its absent fields.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:21",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: evidence-documents.md describes the row additions, the file, the binding rule and the waive mapping, in both trees"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- verification/evidence/v0.4/evidence-documents.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`anchor-manifest.md` in both trees lists the new file and states 18 entries, 16 copied by the mint.",
+      "verified": "anchor-manifest.md in both trees has the new row and says the manifest names 18 files, 16 of which the mint can place in an anchor.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:22",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification: the manifest page names every entry and states 18 entries, 16 of them copied by the mint"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`logs.md` in both trees has the stamp row.",
+      "verified": "logs.md in both trees has the ac-exception-ratification-stamp row with a required issue and the data keys issue and sha256.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:23",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification-stamp: the log page lists it with a required issue and data keys issue and sha256"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`verification/evidence/README.md` has a dated v0.4 changelog entry for `FAFF-1620` that says schema first, no writer, the JSON document changes additive under `classifySchemaChange` and in place, the new run event type in place under the JSONL rule (schema first, writer second, line validator updated with the schema), v0.3 unchanged.",
+      "verified": "The README changelog has an entry dated 2027-01-01 for v0.4 and FAFF-1620 that says schema first with no writer, JSON document changes additive under classifySchemaChange and in place, the run event type in place under the JSONL rule, and v0.3 unchanged.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:24",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception: the evidence README has a dated v0.4 changelog entry for FAFF-1620"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- verification/evidence/README.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No file under `plugin/skills/faff/bin/lib/` changes apart from `governance-profile.js`.",
+      "verified": "The only changed path under plugin/skills/faff/bin/lib/ is governance-profile.js.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:25",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD -- plugin/skills/faff/bin/lib"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The new tests live in `test/` and add no `--selftest` block.",
+      "verified": "The new tests are in test/ac-exception-schema.test.mjs; the only added line in the branch that contains selftest is this completion item in the committed spec.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:26",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD | grep '^+.*selftest'"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff --name-status origin/main...HEAD -- test"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/ac-exception-schema.test.mjs` passes, and the updated `test/evidence-payload-coverage.test.mjs`, `test/evidence-v0.3.test.mjs`, `test/review-acceptance-schema.test.mjs`, `test/evidence-spec.test.mjs` and `test/validator-extension-sweep.test.mjs` pass.",
+      "verified": "On on 350d4806: ac-exception-schema 58 of 58, evidence-payload-coverage 13 of 13, evidence-v0.3 23 of 23, review-acceptance-schema 48 of 48, evidence-spec 165 of 165, validator-extension-sweep 146 of 146.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:27",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/ac-exception-schema.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/evidence-payload-coverage.test.mjs test/evidence-v0.3.test.mjs test/review-acceptance-schema.test.mjs test/evidence-spec.test.mjs test/validator-extension-sweep.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The full gate passes (`faff graft verify-build`).",
+      "verified": "faff graft verify-build on on 350d4806 returned verify-criteria with all nine rungs passing (second attempt, 05:42Z to 05:47Z; the first attempt failed one test in test/ledger-concurrency.test.mjs, a file this branch does not change).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1620#done:28",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "faff graft verify-build --worktree <worktree> --spec <captured spec> --run-dir <run dir> --issue FAFF-1620"
+        },
+        {
+          "kind": "command",
+          "locator": "./scripts/unit-dagger.mjs"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

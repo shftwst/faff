@@ -23,6 +23,24 @@
         "alignment": "consistent",
         "evidence": "unavailable"
       }
+    },
+    {
+      "ac": "The command exits 3 when the input file is missing",
+      "verified": "Exception recorded: see the exception below",
+      "passed": false,
+      "ac_id": "faff-1#ac-3",
+      "text_sha256": "c6ab98a531f6a5d99786d904591369a043490342b9ee43317d7b35ad53d3e4d2",
+      "exception": {
+        "justification": "Every other command in the suite exits 2 for a missing file.\nExit 3 would be the only exception.",
+        "built_instead": "The command exits 2 when the input file is missing.",
+        "recorded_at": "2026-01-01T00:00:00.000Z"
+      },
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "violated"
+      }
     }
   ]
 }

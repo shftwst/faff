@@ -1,0 +1,311 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "`faff branch-protection-check --repo R --branch B` without `--json`, against a stubbed `gh`, prints one line to stdout and stderr holds no `unhandled error` line.",
+      "verified": "test passes: one stdout line, no unhandled error on stderr; both files: 107 tests, 107 pass, 0 fail (node --test, commit 0f65147ec)",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1492#ac-1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate.test.mjs::FAFF-1492: branch-protection-check text line for a protected branch with code owner review"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate.test.mjs::FAFF-1492: branch-protection-check text line for an unprotected branch"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff merge-gate --local --check-only --issue X-1 --run-dir DIR --merge-args \"--bogus\"` in a repository with no remote writes `faff merge-gate: unrecognised --merge-args token(s): --bogus (allowed: --squash, --merge, --rebase, --delete-branch, --auto)` to stderr, exits 2, and stderr holds no `unhandled error` line.",
+      "verified": "test passes: exact rejection message on stderr, exit 2, no unhandled error; both files: 107 tests, 107 pass, 0 fail (node --test, commit 0f65147ec)",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1492#ac-2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1492: --check-only names a rejected --merge-args token and the allowed flags"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "For rules with a required status check `validate` and required code owner review, the text line starts with `protected (basis: `, contains `required: validate`, ends with `code-owner review: required`, and the exit code is 0.",
+      "verified": "test passes: line starts protected (basis: , contains required: validate, ends code-owner review: required, exit 0",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1492#ac-3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate.test.mjs::FAFF-1492: branch-protection-check text line for a protected branch with code owner review"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "For rules with no required status check and no pull request rule, the text line starts with `unprotected (basis: `, ends with `code-owner review: not required`, and the exit code is 1.",
+      "verified": "test passes: line starts unprotected (basis: , ends code-owner review: not required, exit 1",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1492#ac-4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate.test.mjs::FAFF-1492: branch-protection-check text line for an unprotected branch"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff branch-protection-check --json` output for the same stubbed rules is unchanged from `main`: it still carries `status`, `basis`, `required_checks`, `branch`, `repo` and `code_owner_review`.",
+      "verified": "test passes: --json output carries status, basis, required_checks, branch, repo, code_owner_review; the fix touches only the text branch",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1492#ac-5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate.test.mjs::FAFF-1492: branch-protection-check --json keeps its fields"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A `--merge-args` value of `--squash --admin` on the git-only path lists only `--admin` as rejected, exits 2, and the base branch points at the same commit as before.",
+      "verified": "test passes: only --admin listed, exit 2, main at the same commit",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1492#ac-6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1492: a mix of allowed and rejected tokens lists only the rejected one and merges nothing"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "With `--json` added to the rejected-token command, stdout is empty and the rejection message is on stderr.",
+      "verified": "test passes: stdout empty with --json, message on stderr",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1492#ac-7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1492: with --json the rejection stays on stderr and stdout is empty"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "When the stubbed `gh` rules call fails, the text line starts with `indeterminate (basis: `, ends with `code-owner review: not required`, and the exit code is 1.",
+      "verified": "test passes: line starts indeterminate (basis: , ends code-owner review: not required, exit 1",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1492#ac-8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate.test.mjs::FAFF-1492: branch-protection-check text line when the rules call fails"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The rejection message lists the allowed flags from the set exported by `merge-gate-classify`; `merge-gate-local.js` holds no literal copy of the flag names.",
+      "verified": "the message spreads MERGE_FLAG_ALLOW imported from ./merge-gate-classify; grep for a quoted --squash in merge-gate-local.js finds nothing",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1492#ac-9",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -c '\"--squash\"' plugin/skills/faff/bin/lib/merge-gate-local.js"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1492: --check-only names a rejected --merge-args token and the allowed flags"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/merge-gate.test.mjs` holds cases for [ac-3], [ac-4] and [ac-8] that run the command without `--json` through `runCli`, and the file passes under `node --test`.",
+      "verified": "three text-line cases present, run through runCli without --json; file passes 43 of 43",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1492#ac-10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate.test.mjs::FAFF-1492: branch-protection-check text line for a protected branch with code owner review"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate.test.mjs::FAFF-1492: branch-protection-check text line for an unprotected branch"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate.test.mjs::FAFF-1492: branch-protection-check text line when the rules call fails"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test test/merge-gate.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/merge-gate-local.test.mjs` holds cases for [ac-2], [ac-6] and [ac-7] that assert the stderr text as well as the exit code, and the file passes under `node --test`.",
+      "verified": "three cases present asserting stderr text and exit code; file passes 64 of 64",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1492#ac-11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1492: --check-only names a rejected --merge-args token and the allowed flags"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1492: a mix of allowed and rejected tokens lists only the rejected one and merges nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1492: with --json the rejection stays on stderr and stdout is empty"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test test/merge-gate-local.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Each new case for [ac-2], [ac-3], [ac-4], [ac-6], [ac-7] and [ac-8] fails when the two fixes are reverted.",
+      "verified": "with both source fixes reverted to the parent commit the six named cases fail (7 of 107 fail, the seventh is the --execute case); restored, 107 of 107 pass",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1492#ac-12",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git show HEAD~1:<module> > <module> for both modules, then node --test test/merge-gate-local.test.mjs test/merge-gate.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No new `--selftest` case is added, and both modules remain JavaScript entries in `plugin/skills/faff/legacy-js-modules.json`.",
+      "verified": "the code diff adds no line containing selftest; both modules are still listed in legacy-js-modules.json and the file is unchanged",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1492#ac-13",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff HEAD~1 -- plugin test | grep -c '^+.*selftest'"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main --stat -- plugin/skills/faff/legacy-js-modules.json"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Given a git repository with no remote, a feature branch one commit ahead of main, and a run directory When the operator runs faff merge-gate --local --execute --issue X-1 --run-dir DIR --merge-args \"--squash --admin --force\" Then stderr contains \"unrecognised --merge-args token(s): --admin, --force (allowed: --squash, --merge, --rebase, --delete-branch, --auto)\" And the exit code is 2 And the main branch points at the same commit as before the command",
+      "verified": "test passes: --admin, --force listed with the five allowed flags, exit 2, main unchanged",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1492#done:17",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1492: --execute with several rejected tokens lists them all and leaves main where it was"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

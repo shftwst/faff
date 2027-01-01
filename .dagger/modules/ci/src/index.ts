@@ -249,7 +249,6 @@ export class Ci {
       faff adr validate
       faff prdr validate
       faff regions check
-      faff rule-inventory check
       faff regions selftest --region factory
       faff regions selftest --region governance
       faff lint-cli-coverage

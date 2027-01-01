@@ -90,6 +90,7 @@
     "bin/lib/next-prep-queue.ts",
     "bin/lib/run-entry-preflight.ts",
     "bin/lib/prd-select.ts",
+    "bin/lib/prd-criteria.ts",
     "bin/lib/holdout-handoff.ts",
     "bin/lib/holdout-environment.ts",
     "bin/lib/discovered-scope-capture.ts",

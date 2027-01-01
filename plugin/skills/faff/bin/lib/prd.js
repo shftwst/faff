@@ -11,9 +11,10 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
-const { acceptanceSection, classifyAcceptanceCriteria } = require("./admissibility");
+const { acceptanceSection } = require("./admissibility");
 const { adrField } = require("./adr");
 const { selectPrd } = require("./prd-select");
+const { mintPrdCriterionIds, readPrdCriteria } = require("./prd-criteria");
 const { parseArgs, requireFlags, usageError } = require("./argv");
 const PRD_SPEC = { flags: {
   "--json": { arity: 0 }, "--strict": { arity: 0 },
@@ -32,6 +33,8 @@ const PRD_SURFACE = {
     list: { required_flags: [] },
     select: { required_flags: [] },
     validate: { required_flags: [] },
+    "mint-ids": { required_flags: [] },
+    criteria: { required_flags: ["--json"] },
   },
 };
 const { loadConfig, resolvePrdDocsPath } = require("./config");
@@ -86,9 +89,9 @@ function prdTemplate({ container, date, status }) {
     "## Users", "", "_TODO._", "",
     "## Requirements", "", "_TODO: MoSCoW or P0/P1/P2; lean._", "",
     "## Acceptance criteria", "",
-    "_TODO: replace the italic examples with the real release/done conditions. Each criterion is EITHER a Given/When/Then scenario (behavioural) OR a single MUST/comparator assertion (non-functional) — never loose prose. `faff prd validate --strict`, and any Frozen PRD, rejects loose prose. Examples:_", "",
-    "_- Given <a precondition>, When <the action runs>, Then <the observable outcome>_",
-    "_- The <metric> MUST be < <threshold>_", "",
+    "_TODO: replace the italic examples with the real release/done conditions. Each criterion is EITHER a Given/When/Then scenario (behavioural) OR a single MUST/comparator assertion (non-functional) — never loose prose. `faff prd validate --strict`, and any Frozen PRD, rejects loose prose. Each criterion starts with `[ac-N]`; `faff prd mint-ids` writes the missing ones, and a spec cites one as `prd:<slug>#ac-N`. Examples:_", "",
+    "_- [ac-1] Given <a precondition>, When <the action runs>, Then <the observable outcome>_",
+    "_- [ac-2] The <metric> MUST be < <threshold>_", "",
     "## Open questions", "", "_TODO._", ""];
   return lines.join("\n");
 }
@@ -115,7 +118,7 @@ function prdStatusIsFrozen(status) { return !!status && /^\s*frozen/i.test(statu
 function prdStrictCheck(prdText) {
   const section = acceptanceSection(prdText);
   if (section === null) return ["no '## Acceptance criteria' section"];
-  const criteria = classifyAcceptanceCriteria(section);
+  const { criteria } = readPrdCriteria(prdText);
   if (criteria.length === 0) return ["acceptance criteria are placeholder-only — no born-verifiable criterion"];
   const out = [];
   for (const c of criteria) {
@@ -125,6 +128,8 @@ function prdStrictCheck(prdText) {
   }
   return out;
 }
+
+function prdHasLink(text) { return /^[\s>*-]*\*{0,2}PRD[ \t*]*:/mi.test(prdHeader(text)); }
 
 // Lenient validate (mirrors adrValidate's philosophy): metadata PRESENT + Status in enum +
 // a non-empty body — either >=1 "## " section (authored) OR a "**PRD:**" link line (linked).
@@ -147,9 +152,13 @@ function prdValidate(dir, opts) {
     else if (!PRD_STATUSES.some((s) => new RegExp(`^${s}`, "i").test(p.status))) problems.push(`${p.file}: Status "${p.status.slice(0, 30)}" must start with one of ${PRD_STATUSES.join("|")}`);
     if (!p.date) problems.push(`${p.file}: missing Date field`);
     const sections = (text.match(/^##\s+\S/gmi) || []).length;
-    const hasLink = /^[\s>*-]*\*{0,2}PRD[ \t*]*:/mi.test(prdHeader(text));
+    const hasLink = prdHasLink(text);
     if (!hasLink && sections === 0) problems.push(`${p.file}: no body — needs >=1 "## " section or a **PRD:** link line`);
     if (hasLink && sections > 0) problems.push(`${p.file}: both a **PRD:** link line and "## " body sections — linked and authored are mutually exclusive`);
+    // Stable criterion ids: every authored PRD, in every mode and status.
+    if (!hasLink && sections > 0) {
+      for (const v of readPrdCriteria(text, p.status ? { status: p.status } : undefined).violations) problems.push(`${p.file}: ${v}`);
+    }
     // Born-verifiable form-check: every PRD under --strict; always for Frozen (the freeze precondition).
     // Skip linked-mode PRDs (no authored body to form-check).
     if ((strict || prdStatusIsFrozen(p.status)) && !hasLink) {
@@ -161,7 +170,7 @@ function prdValidate(dir, opts) {
 
 function cmdPrd(args) {
   const parsed = parseArgs(args, PRD_SPEC);
-  if (parsed.errors.length) return usageError(parsed.errors, "usage: faff prd <path|new|...> [container] [--status S] [--url U] [--date D] [--strict] [--json] [--root DIR]");
+  if (parsed.errors.length) return usageError(parsed.errors, "usage: faff prd <path|new|mint-ids|criteria|...> [container] [--status S] [--url U] [--date D] [--strict] [--json] [--root DIR]");
   const get = (f) => (parsed.values[f] === undefined ? null : parsed.values[f]);
   const action = args[0];
   const root = get("--root") || findRoot();
@@ -241,6 +250,31 @@ function cmdPrd(args) {
     return 0;
   }
 
+  if (action === "mint-ids" || action === "criteria") {
+    const verb = `faff prd ${action}`;
+    if (!container) { process.stderr.write(`${verb}: <container> is required\n`); return 2; }
+    const reqErr = requireFlags(parsed.values, PRD_SURFACE.subcommands[action], "prd", action);
+    if (reqErr) { process.stderr.write(reqErr + "\n"); return 2; }
+    const full = prdPath(dir, container);
+    if (!fs.existsSync(full)) { process.stderr.write(`${verb}: no PRD found for ${container}\n`); return 2; }
+    const file = path.basename(full);
+    const text = fs.readFileSync(full, "utf8");
+    if (action === "criteria") {
+      const slug = file.replace(PRD_FILE_RE, "$1");
+      const read = readPrdCriteria(text);
+      const criteria = read.criteria.map((c) => ({ k: c.k, id: c.id, citation: c.id ? `prd:${slug}#${c.id}` : null, kind: c.kind, text: c.text }));
+      console.log(JSON.stringify({ file, criteria, violations: read.violations }));
+      return read.violations.length ? 1 : 0;
+    }
+    if (prdHasLink(text)) { process.stderr.write(`${verb}: linked PRD has no criteria\n`); return 2; }
+    const result = mintPrdCriterionIds(text);
+    if (!result.violations.length && result.minted.length) fs.writeFileSync(full, result.text);
+    if (args.includes("--json")) console.log(JSON.stringify({ file, minted: result.minted, violations: result.violations }));
+    else if (result.violations.length) for (const v of result.violations) console.log(`FAIL  ${file}: ${v}`);
+    else console.log(`minted ${result.minted.length} id(s) in ${file}`);
+    return result.violations.length ? 1 : 0;
+  }
+
   if (action === "link") {
     if (!container) { process.stderr.write("faff prd link: <container> is required\n"); return 2; }
     const reqErr = requireFlags(parsed.values, PRD_SURFACE.subcommands.link, "prd", "link");
@@ -251,7 +285,7 @@ function cmdPrd(args) {
     return 0;
   }
 
-  process.stderr.write("faff prd: expected one of: path | new | link | list | select | validate [--strict]\n");
+  process.stderr.write("faff prd: expected one of: path | new | link | list | select | validate [--strict] | mint-ids | criteria --json\n");
   return 2;
 }
 

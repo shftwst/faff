@@ -70,6 +70,8 @@ for (const dir of ["events", "effects", "commissaire"]) {
 const V04_PAIRS = [
   ["v0.4/schema/anchor-manifest.schema.json", "v0.4/schema/examples/anchor-manifest.example.json"],
   ["v0.4/schema/review-acceptance.schema.json", "v0.4/schema/examples/review-acceptance.example.json"],
+  // FAFF-1627: the build decisions record.
+  ["v0.4/schema/build-decisions.schema.json", "v0.4/schema/examples/build-decisions.example.json"],
   ["v0.4/schema/events/review-acceptance-stamp.schema.json", "v0.4/schema/examples/events/review-acceptance-stamp.example.json"],
   // FAFF-1620: the ratification of a criterion left unmet by exception, and its stamp.
   ["v0.4/schema/ac-exception-ratification.schema.json", "v0.4/schema/examples/ac-exception-ratification.example.json"],

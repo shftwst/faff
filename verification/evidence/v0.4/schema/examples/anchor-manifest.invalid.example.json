@@ -90,6 +90,11 @@
       "schema": "schema/ac-exception-ratification.schema.json",
       "format": "json",
       "versioned_by": "field"
+    },
+    "build-decisions.json": {
+      "schema": "schema/build-decisions.schema.json",
+      "format": "json",
+      "versioned_by": "field"
     }
   }
 }

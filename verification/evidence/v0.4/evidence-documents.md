@@ -17,6 +17,7 @@ FAFF-1259; `human-only-acs.json` from FAFF-1476.
 | `human-only-acs.json` | `human-only-acs` | `faff evidence write human-only-acs`, called by `faff pr open` | FAFF-1476 |
 | `review-acceptance.json` | `review-acceptance` | none yet; `faff review-acceptance record` from FAFF-1500 | FAFF-1500 |
 | `ac-exception-ratification.json` | `ac-exception-ratification` | none yet; the writer comes with FAFF-1624 | FAFF-1620 |
+| `build-decisions.json` | `build-decisions` | none yet; FAFF-1621 | FAFF-1621 |
 
 ## The `faff_version` field
 
@@ -353,6 +354,83 @@ its ratification. No merge path reads the file until FAFF-1624, which adds the o
 refuses without a terminal on standard input, though a pseudo-terminal still defeats that) and the
 merge check. FAFF-1499 (Commissaire records a decision by a producer other than the runner) adds
 authenticated decisions.
+
+## `build-decisions.json`
+
+`build-decisions.json` records what one build decided that its spec and acceptance criteria did not
+settle: the answer to each open question (`**Punt:**`) of the committed spec that the build settled,
+and each decision the build made outside the acceptance criteria. No command writes it yet;
+FAFF-1621 (a build records its answers and decisions, and the pull request lists them) adds the
+writer. An anchor without the file validates as before.
+
+The record is never a verdict. Nothing reads it to grade a criterion, pass a review or allow a
+merge, and an answer that breaks a criterion leaves that criterion failed in `ac-checklist.json`.
+Nothing from it is written to `docs/decisions.md`: a build's own choice recorded there would become
+a precedent that later resolve-attempts apply without asking.
+
+| Field | Meaning |
+|---|---|
+| `schema_version` | Always `1` |
+| `issue` | The issue id: a bare token with no `..` |
+| `spec_sha256` | The digest of the exact committed spec bytes, equal to `committed_sha256` in `spec-commit.json` |
+| `punts` | Punt entries, in the order recorded; may be empty |
+| `decisions` | Decision entries, in the order recorded; may be empty |
+| `faff_version` | Optional, as in every other evidence document |
+
+Each punt entry has these keys, all required:
+
+| Field | Meaning |
+|---|---|
+| `topic` | One line with a visible character: the topic `faff punt-scan` reports for a `**Punt:**` line of the committed spec |
+| `answer`, `reason` | Text with a visible character; may span lines |
+| `evidence` | Lines saying what the answer rests on, such as a file or a register entry id; may be empty |
+| `answered_by` | `build`, `operator` or `decisions-register` |
+| `mode` | `interactive` or `automated`: how the build that recorded the entry was run |
+| `recorded_at` | An ISO 8601 date-time ending in `Z` or a numeric offset |
+
+Each decision entry has these keys, all required:
+
+| Field | Meaning |
+|---|---|
+| `decision` | One line with a visible character: what was decided |
+| `reason` | Text with a visible character; may span lines |
+| `within_bounds` | Text with a visible character: why the decision stays within the ticket; may span lines |
+| `made_by` | `build` or `operator` |
+| `mode`, `recorded_at` | As in a punt entry |
+
+`answered_by` and `made_by` say who gave the answer. `mode` says how the build was run when the
+entry was recorded, and a lights-out run is an automated preview, so it records `automated`.
+
+| Route to an answer | `answered_by` | `mode` |
+|---|---|---|
+| Automated resolve-attempt that infers one clear choice from the code, spec and shipped issues | `build` | `automated` |
+| Interactive build the operator chose to build anyway, where the build then picks the answer | `build` | `interactive` |
+| A person answers the question during an interactive build | `operator` | `interactive` |
+| Automated resolve-attempt whose `faff decisions match` lookup hits a register entry | `decisions-register`; `evidence` names the entry id | `automated` |
+
+A punt a person resolves during prep becomes a `**Chosen:**` decision before the spec is committed,
+so it is not a punt of the committed spec and has no entry. A decision with `made_by: operator` is
+one the operator gave during the build that no spec decision covers. A register precedent answers a
+punt, so `made_by` has no `decisions-register` value.
+
+Constraints the validator subset cannot express are enforced by the writer, not the schema:
+
+- `issue` names the run directory's issue.
+- `spec_sha256` equals `committed_sha256` in the same anchor's `spec-commit.json`.
+- `mode` matches the build that recorded the entry, and the pairs in the table above are the ones a
+  writer produces.
+- Each `topic` is one `faff punt-scan` reports for the committed spec, and appears at most once. Two
+  punts with the same topic are one question with one answer.
+- A punt `faff punt-scan` reports as eligible (tagged non-blocking and named under out of scope) may
+  be left out: it is deferred, not answered.
+- An entry with `answered_by: decisions-register` names the register entry id in `evidence`.
+- Text fields hold no known secret value.
+
+Trust note. The record is self-declared: the builder writes it, `answered_by: operator` is the
+builder's statement that a person answered, and nothing verifies it or names the person. A reviewer
+can see and challenge what the build decided, but the record does not prove who decided. FAFF-1499
+(Commissaire records a decision by a producer other than the runner) is where an authenticated
+decider arrives.
 
 ## AI tool verification
 

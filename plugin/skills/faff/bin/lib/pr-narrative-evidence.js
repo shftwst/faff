@@ -55,7 +55,9 @@ function prNarrativeProblem(doc, proof, issue, body, published = false) {
     }
     return null;
 }
-function readPrNarrativeProblem(issueDir, issue, body, published = false) {
+// An anchor folder is read with "." as the issue segment; the issue is then the folder's own name.
+function readPrNarrativeProblem(issueDir, issueSegment, body, published = false) {
+    const issue = issueSegment === '.' ? (0, node_path_1.basename)((0, node_path_1.resolve)(issueDir)) : issueSegment;
     let doc;
     try {
         doc = JSON.parse((0, node_fs_1.readFileSync)((0, node_path_1.join)(issueDir, 'ac-checklist.json'), 'utf8'));

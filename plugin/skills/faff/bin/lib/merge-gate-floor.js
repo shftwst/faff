@@ -361,6 +361,12 @@ function buildMergeFloorDigestVerify(runDir, issue, custodyPathArg, custodyShaAr
   return { held: true, error: admission.reason }; // uncomputable / mismatch / malformed / absent ⇒ branch 3 refuse
 }
 
+// `narrative` ({ body, published }) feeds the narrative reader alone; absent, it reads the merge gate's specContext.
+function narrativeInput(specContext, narrative) {
+  return narrative ? { body: narrative.body, published: narrative.published === true }
+    : { body: specContext?.prBody ?? null, published: specContext?.publishedPr === true };
+}
+
 // Read the AC-checklist artifact graft persists at <run-dir>/<ISSUE>/ac-checklist.json.
 // Missing/unreadable/malformed → false (fail-closed: an unverifiable AC leg never passes).
 // FAFF-1147: schema-2 enriches the artifact with an OPTIONAL per-criterion `criteria` array
@@ -370,14 +376,15 @@ function buildMergeFloorDigestVerify(runDir, issue, custodyPathArg, custodyShaAr
 // aggregate authoritative, unchanged. The cross-check can only ever tighten the gate
 // (fail-closed): an inconsistent schema-2 file (all_verified=true but a criterion passed=false)
 // now fails, and a non-array/empty `criteria` fails too.
-function readAcComplete(runDir, issue, specContext) {
+function readAcComplete(runDir, issue, specContext, narrative) {
   let j;
   try { j = JSON.parse(fs.readFileSync(path.join(runDir, issue, "ac-checklist.json"), "utf8")); }
   catch { return false; }                                                // fail-closed
   if (!j || typeof j !== "object") return false;
   if (require("./delivery-scope-reader").readDeliveryScopeAgainstSpec(path.join(runDir, issue), j, issue, specContext).length) return false;
   if (require("./ac-tool-evidence").readToolEvidenceAgainstSpec(path.join(runDir, issue), j, issue, specContext).length) return false;
-  if (require("./pr-narrative-evidence").readPrNarrativeProblem(path.join(runDir, issue), issue, specContext?.prBody ?? null, specContext?.publishedPr === true)) return false;
+  const input = narrativeInput(specContext, narrative);
+  if (require("./pr-narrative-evidence").readPrNarrativeProblem(path.join(runDir, issue), issue, input.body, input.published)) return false;
   if (Array.isArray(j.criteria) && j.criteria.some(c => require("./verification-assessment").assessmentViolation(c))) return false;
   const aggregate = j.all_verified === true || j.ac_complete === true;   // schema-1 signal, unchanged
   if (!("criteria" in j)) return aggregate;                              // schema-1 path
@@ -392,10 +399,11 @@ function readAcComplete(runDir, issue, specContext) {
 // all_verified:false with a non-empty criteria list, each pending criterion carries an ac_id the file
 // lists and only human verifications, and at least one criterion passed. The skipped ids come back so
 // every caller can list them; this never edits the checklist, so a skipped row stays passed:false.
-function readAcFloor(runDir, issue, humanOnly, specContext) {
-  if (readAcComplete(runDir, issue, specContext)) return { complete: true, called_out: [] };
+function readAcFloor(runDir, issue, humanOnly, specContext, narrative) {
+  if (readAcComplete(runDir, issue, specContext, narrative)) return { complete: true, called_out: [] };
   const blocked = { complete: false, called_out: [] };
-  const narrativeProblem = require("./pr-narrative-evidence").readPrNarrativeProblem(path.join(runDir, issue), issue, specContext?.prBody ?? null, specContext?.publishedPr === true);
+  const input = narrativeInput(specContext, narrative);
+  const narrativeProblem = require("./pr-narrative-evidence").readPrNarrativeProblem(path.join(runDir, issue), issue, input.body, input.published);
   if (narrativeProblem) return { ...blocked, reason: narrativeProblem };
   if (!humanOnly || humanOnly.unattended !== true) return blocked;
   let doc;

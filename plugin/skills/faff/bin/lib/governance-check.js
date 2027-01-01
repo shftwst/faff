@@ -136,12 +136,14 @@ function evaluateLivenessLeg(ledger, nowMs) {
 
 // FAFF-1475: `humanOnly` is the anchored human-only set ({ unattended, ids }) or null. Only the anchor
 // leg passes one; the live-run-dir leg passes none and so blocks on a pending human criterion as before.
-function evaluateMergeFloorLeg(runDir, issue, level, humanOnly = null) { // `level` retained for signature parity; the holdout leg is level-agnostic
-  const acFloor = readAcFloor(runDir, issue, humanOnly);
+// `options.prBody` is the published pull request body for the narrative reader alone; undefined means none.
+function evaluateMergeFloorLeg(runDir, issue, level, humanOnly = null, options = {}) { // `level` retained for signature parity; the holdout leg is level-agnostic
+  const narrative = options.prBody === undefined ? undefined : { body: options.prBody, published: true };
+  const acFloor = readAcFloor(runDir, issue, humanOnly, undefined, narrative);
   const acComplete = acFloor.complete;
   const reviewVerdict = readReviewVerdict(runDir, issue);
   const reasons = [];
-  if (!acComplete) reasons.push("ac-checklist.json missing/incomplete");
+  if (!acComplete) reasons.push(typeof acFloor.reason === "string" && acFloor.reason ? `ac-checklist.json incomplete: ${sanitiseDisplay(acFloor.reason)}` : "ac-checklist.json missing/incomplete");
   if (reviewVerdict !== "pass") reasons.push(`review-verdict ${reviewVerdict}`);
   const holdoutLeg = resolveHoldoutLeg(runDir, issue);
   if (holdoutLeg.holdout_posture === "strict" && holdoutLeg.holdout !== "meets-spec") reasons.push(`holdout ${holdoutLeg.holdout}`);
@@ -275,7 +277,7 @@ function readAnchorDirHumanOnly(dir, issue, anchorLedger) {
   } catch { return null; }
 }
 
-function evaluateAnchorDir(dir, legacyPolicy = "pass", level = "L3", { requireEvidenceSchema = false } = {}) {
+function evaluateAnchorDir(dir, legacyPolicy = "pass", level = "L3", { requireEvidenceSchema = false, prBody } = {}) {
   const integrity = evaluateIntegrityLeg(dir, legacyPolicy, { requireWitness: true });
   let label = path.basename(dir);
   let issue = path.basename(dir);
@@ -313,7 +315,7 @@ function evaluateAnchorDir(dir, legacyPolicy = "pass", level = "L3", { requireEv
   // per-issue evaluateMergeFloorLeg result (no `issues` array) must never be assigned directly.
   const floorResult = isNonShipped
     ? { issue, pass: true, ac_complete: null, review_verdict: null, holdout: null, reasons: [] }
-    : { ...evaluateMergeFloorLeg(dir, ".", level, readAnchorDirHumanOnly(dir, issue, anchorLedger)), issue };
+    : { ...evaluateMergeFloorLeg(dir, ".", level, readAnchorDirHumanOnly(dir, issue, anchorLedger), { prBody }), issue };
   const merge_floor = isNonShipped
     ? { pass: true, issues: [floorResult], detail: `n/a — non-shipped run-level issue (outcome: ${JSON.stringify(outcome)})` }
     : { pass: floorResult.pass, issues: [floorResult] };
@@ -586,7 +588,7 @@ function evaluateRunDir(runDir, opts) {
 
   const branchIssue = opts.issue ? null : deriveIssueFromBranch(opts.root);
   const issues = resolveTargetIssues(opts.issue, branchIssue, ledger);
-  const floorIssues = issues.map((issue) => evaluateMergeFloorLeg(runDir, issue, opts.level));
+  const floorIssues = issues.map((issue) => evaluateMergeFloorLeg(runDir, issue, opts.level, null, { prBody: opts.prBody }));
   const merge_floor = { pass: floorIssues.every((f) => f.pass), issues: floorIssues };
 
   // Coherence: reuse audit.js's OWN join verbatim (never a forked recompute) —
@@ -670,7 +672,7 @@ function renderGovernanceCheckSummaryMd(verdict) {
     lines.push(`| completeness | ${r.legs.completeness.pass ? "pass" : "**FAIL**"} | ${r.legs.completeness.detail} |`);
     lines.push(`| budget | ${r.legs.budget.pass ? "pass" : "**FAIL**"} | ${r.legs.budget.detail} |`);
     const floorDetail = r.legs.merge_floor.issues.length
-      ? r.legs.merge_floor.issues.map((f) => `${f.issue}: ${f.pass ? "pass" : f.reasons.join("; ")}${calledOutNote(f).replaceAll("|", "\\|")}`).join("<br>")
+      ? r.legs.merge_floor.issues.map((f) => `${f.issue}: ${f.pass ? "pass" : f.reasons.join("; ").replaceAll("|", "\\|")}${calledOutNote(f).replaceAll("|", "\\|")}`).join("<br>")
       : "(no target issues)";
     lines.push(`| merge_floor | ${r.legs.merge_floor.pass ? "pass" : "**FAIL**"} | ${floorDetail} |`);
     lines.push(`| coherence _(report-only)_ | ${r.legs.coherence.clean ? "clean" : "findings"} | ${r.legs.coherence.clean ? "—" : "see \`faff audit ${r.run_id}\`"} |`);
@@ -762,11 +764,13 @@ const GOVERNANCE_CHECK_SPEC = { flags: {
   "--from-tree": { arity: 0 }, "--run": { arity: 1 },
   // FAFF-1278: the anchor evidence-schema leg gates instead of reporting.
   "--require-evidence-schema": { arity: 0 },
+  // FAFF-1633: the published pull request body, read by the narrative reader alone.
+  "--pr-body-file": { arity: 1 },
 } };
 
 function cmdGovernanceCheck(args) {
   const { values, errors } = parseArgs(args, GOVERNANCE_CHECK_SPEC);
-  if (errors.length) return usageError(errors, "usage: faff governance-check --run-dir DIR... [--anchor-dir DIR...] [--anchors-root DIR] [--legacy-policy pass|warn|fail] [--issue ID] [--level L1|L2|L3|L4] [--require-evidence-schema] [--summary-md FILE] [--json] | --derive-anchor-dirs ANCHORS_PATH [--from-tree [--run RUN_ID]]");
+  if (errors.length) return usageError(errors, "usage: faff governance-check --run-dir DIR... [--anchor-dir DIR...] [--anchors-root DIR] [--legacy-policy pass|warn|fail] [--issue ID] [--level L1|L2|L3|L4] [--require-evidence-schema] [--pr-body-file FILE] [--summary-md FILE] [--json] | --derive-anchor-dirs ANCHORS_PATH [--from-tree [--run RUN_ID]]");
   const json = !!values["--json"];
 
   // FAFF-568 fix pass: `--derive-anchor-dirs <ANCHORS_PATH>` — the Action's anchor
@@ -807,6 +811,15 @@ function cmdGovernanceCheck(args) {
   const anchorsRoot = values["--anchors-root"] === undefined ? null : values["--anchors-root"];
   const summaryMdPath = values["--summary-md"] === undefined ? null : values["--summary-md"];
 
+  let prBody;
+  if (values["--pr-body-file"] !== undefined) {
+    try { prBody = fs.readFileSync(values["--pr-body-file"], "utf8"); }
+    catch {
+      process.stderr.write(`faff governance-check: --pr-body-file unreadable: ${values["--pr-body-file"]}\n`);
+      return 2;
+    }
+  }
+
   if (!runDirs.length && !anchorDirs.length) {
     process.stderr.write("faff governance-check: at least one --run-dir or --anchor-dir is required\n");
     return 2;
@@ -842,7 +855,7 @@ function cmdGovernanceCheck(args) {
   const nowMs = Date.now();
   const results = [];
   for (const d of runDirs) {
-    const r = evaluateRunDir(d, { issue: issueFlag, level: levelFlag, nowMs, root, legacyPolicy, requireEvidenceSchema: !!values["--require-evidence-schema"] });
+    const r = evaluateRunDir(d, { issue: issueFlag, level: levelFlag, nowMs, root, legacyPolicy, requireEvidenceSchema: !!values["--require-evidence-schema"], prBody });
     if (r.malformed) {
       process.stderr.write(`faff governance-check: ${r.run_dir}: ${r.error}\n`);
       return 2;
@@ -852,7 +865,7 @@ function cmdGovernanceCheck(args) {
   // FAFF-568: anchors are integrity-verified always; FAFF-623: also merge-floor-verified
   // (never completeness/budget/liveness-swept — those stay run-scoped, see evaluateAnchorDir).
   for (const d of anchorDirs) {
-    results.push(evaluateAnchorDir(d, legacyPolicy, levelFlag, { requireEvidenceSchema: !!values["--require-evidence-schema"] }));
+    results.push(evaluateAnchorDir(d, legacyPolicy, levelFlag, { requireEvidenceSchema: !!values["--require-evidence-schema"], prBody }));
   }
 
   const pass = results.every((r) => r.pass);

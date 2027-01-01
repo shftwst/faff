@@ -55,6 +55,7 @@ name: governance-check
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
@@ -126,10 +127,35 @@ logs, `legacy-policy` controls how to treat an [unverifiable or mixed
 chain](https://github.com/shftwst/faff/blob/main/verification/evidence/v0.2/anchor-integrity.md)
 (`pass` by default, `warn` or `fail`). A mismatched chain head always fails.
 
+## Criteria about the pull request description
+
+A criterion about the pull request's own description is graded against the
+description text recorded at grading. On a `pull_request` event the Action
+hands the description to `faff governance-check` as data, through the
+`--pr-body-file FILE` option. The file holds the published description as
+UTF-8 text. An unreadable file exits 2 before any check runs. Without the
+option, a passing criterion of this kind fails with `ac-checklist.json
+incomplete: PR narrative is unavailable for its passing content criteria`.
+
+The `edited` trigger runs the check again whenever the description changes,
+so the result follows the text the merge gate will read. Some edit paths,
+such as an edit through the API by an app, start no run. If a check shows
+the old result after an edit, start a new run with the new text: push a
+commit, edit the description again in the web interface, or close and reopen
+the pull request. The merge gate still reads the live description.
+
+To check by hand:
+
+```sh
+gh pr view 123 --json body -q .body > body.md
+faff governance-check --anchor-dir .faff/anchors/RUN/ISSUE --pr-body-file body.md
+```
+
 ## Resolve a failure
 
 | Finding | Next action |
 |---|---|
+| `PR narrative differs from the evidence for <criterion>` | Restore the description text that was graded, or have the factory verify the criterion again against the new text. |
 | Missing or failed `review-verdict` | Have the factory review the change and produce a fresh anchor. Keep the failed evidence for diagnosis. |
 | `anchor-discovery-failed` | Check that both commits and their common ancestor are available and the validator runs. |
 | `evidence-validator-unavailable` | Restore the full CLI on the base branch before submitting evidence. |

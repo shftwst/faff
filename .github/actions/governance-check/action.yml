@@ -306,6 +306,9 @@ runs:
       id: governance-check
       if: steps.discover.outputs.found == 'true' || steps.discover-anchors.outputs.found == 'true'
       shell: bash
+      env:
+        PR_BODY: ${{ github.event.pull_request.body }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       run: |
         set -uo pipefail
         BIN="${{ steps.use-in-checkout.outputs.bin || steps.fetch-pinned.outputs.bin }}"
@@ -330,6 +333,11 @@ runs:
         # --anchor-dir (defence-in-depth behind the discovery step's own check).
         if [ "${{ steps.discover-anchors.outputs.found }}" = "true" ]; then
           ARGS+=(--anchors-root "${{ inputs.anchors-path }}")
+        fi
+        # FAFF-1633: the PR description reaches the command as data, through an env var and a file.
+        if [ -n "$HEAD_SHA" ]; then
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/faff-pr-body"
+          ARGS+=(--pr-body-file "$RUNNER_TEMP/faff-pr-body")
         fi
         node "$BIN" governance-check "${ARGS[@]}" --summary-md "$GITHUB_STEP_SUMMARY"
         CODE=$?

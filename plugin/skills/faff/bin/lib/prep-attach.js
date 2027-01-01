@@ -1186,6 +1186,8 @@ function prepareReviewComment(root, issue, file, text, expected, standalone = fa
             deps.writeJsonAtomic(markerPath(root, issue), { ...m, review_evidence: receipt, ...bound });
             return reviewPartsResult("ready-to-post-parts", file, text, receipt.parts, lengths, plan.limit);
         }
+        if (standalone)
+            removeStalePartFiles(file, 0);
         if (isRecord(prior) && prior.path === receipt.path && prior.sha256 === receipt.sha256 && prior.kind === receipt.kind && prior.parts === undefined) {
             if (prior.comment_id !== undefined) {
                 if (typeof prior.comment_id !== "string" || !prior.comment_id.trim() || typeof prior.confirmed_at !== "string" || !Number.isFinite(Date.parse(prior.confirmed_at)))

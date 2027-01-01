@@ -95,6 +95,7 @@ function layout(whole: WholeComment, budget: number, of: number): Layout {
   let at = 0;
   for (let index = 1; index <= of; index++) {
     let room = budget - partText(index, of, whole, [], "").length;
+    if (room < 0) return { kind: "refuse", error: `the comment limit ${budget + PART_MARGIN} leaves no room for a part` };
     const taken: string[] = [];
     for (let next = whole.preamble[line]; next !== undefined && next.length + 1 <= room; next = whole.preamble[line]) {
       room -= next.length + 1;

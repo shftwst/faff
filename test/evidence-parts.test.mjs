@@ -141,6 +141,26 @@ test("a run of punctuation that only the last part's smaller room cannot cut is 
   assert.equal(joinEvidenceParts(parts).value, whole);
 });
 
+test("no returned part exceeds the budget when part numbers grow to several digits", () => {
+  const checked = (whole, budget) => {
+    const split = splitEvidenceComment(whole, budget);
+    if (!split.ok) return split;
+    for (const part of split.value) assert.ok(part.length <= budget, `budget ${budget}: part of ${part.length} characters`);
+    assert.equal(joinEvidenceParts(split.value).value, whole);
+    return split;
+  };
+  const objections = Array.from({ length: 30 }, (_, i) => {
+    const claim = `claim number ${i} about cache retry limits`;
+    return { lens: "architectural", severity: "major", claim, first_round: 1, last_round: 1, occurrences: [{ round: 1, claim }], disposition: "fixed" };
+  });
+  const shortClaims = renderSpecReviewComment({ verdict: "revise", final_verdict: "approve", rounds_total: 1, objections }, [{ n: 1, count: 30 }]);
+  const tiny = checked(shortClaims, 256);
+  assert.ok(!tiny.ok || tiny.value.length > 0);
+  const many = checked(shortClaims, 300);
+  assert.ok(many.ok && many.value.length >= 10, "expected ten or more parts");
+  for (let budget = 230; budget < 700; budget += 3) checked(shortClaims, budget);
+});
+
 test("splitting refuses text that is not a whole evidence comment", () => {
   assert.deepEqual(splitEvidenceComment("plain text", 5), { ok: false, error: "not a whole evidence comment" });
   const whole = longComment(1);
@@ -409,6 +429,18 @@ test("re-running prepare-comment returns ready-to-post-parts while pending and p
   assert.equal(posted.token, "posted");
   assert.equal(posted.comment_id, "a");
   assert.deepEqual(posted.comment_ids, ["a", "b"]);
+});
+
+test("a comment that fits after the limit is raised is prepared as one comment and leaves no part file or parts receipt", (t) => {
+  const f = fixture(t, { limit: 60000 });
+  f.rounds();
+  const whole = f.comment().stdout;
+  assert.equal(JSON.parse(f.prepare(whole).stdout).parts.length, 3);
+  f.setConfig({ limit: 1000000 });
+  const single = JSON.parse(f.prepare(whole).stdout);
+  assert.equal(single.token, "ready-to-post");
+  assert.deepEqual(readdirSync(f.dir).filter((n) => n.includes(".part-")), []);
+  assert.equal(json(f.marker).review_evidence.parts, undefined);
 });
 
 test("prepcheck treats a multi-part receipt as confirmed only when every part has an id", (t) => {

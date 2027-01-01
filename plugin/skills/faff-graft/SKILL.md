@@ -358,7 +358,7 @@ Record concrete, separable out-of-scope review findings as discovered scope (see
 
 **Git-only mode: no-op**; this step composes no PR body and skips to Step 10.
 
-1. **Evidence.** Use Step 4’s committed path as `$spec` when known. Save the newest `## Spec-review evidence` comment to absolute `$evidence` if present. If it is `part 1 of n`, save it and the comments with the same part `of` and `sha256`, then `faff spec-review join-evidence --file ...` writes `$evidence`; on refusal there is no `$evidence`, so report the refusal text.
+1. **Evidence.** Use Step 4’s committed path as `$spec` when known. Save the newest `## Spec-review evidence` comment to absolute `$evidence` if present. If it is a `part i of n`, save it and the comments with the same part `of` and `sha256`, then `faff spec-review join-evidence --file ...` writes `$evidence`; on refusal there is no `$evidence`, so report the refusal text.
 2. **Draft and title.** Reuse Step 8's prepared `$draft`; if none was needed, write the narrative now. Any narrative edit after grading requires regrading its PR-content criteria. The command binds the checked narrative, appends the anchored checklist and checks the full body. A refused AC writer means omit `--append-ac-checklist` and show its refusal under `## Acceptance Criteria`. Set imperative `$subject` and conventional `$prefix` (e.g. `fix(cache)`).
 3. **Open from the feature worktree**, then delete the draft:
 ```bash

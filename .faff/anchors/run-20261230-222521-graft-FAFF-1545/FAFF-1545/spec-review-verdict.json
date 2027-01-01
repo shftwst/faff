@@ -1,0 +1,529 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "revise",
+  "final_verdict": "revise",
+  "admission": {
+    "decision": "accepted",
+    "source": "human",
+    "decided_by": "alec@shftwst.dev",
+    "rationale": "Admitted by Alec Hill on 31 December 2026: the review stopped on churn at round 8 with two minor objections and no major; both were fixed after the round, and the final text was not seen by any review round; admitting it without a further round is the operator's deliberate decision.",
+    "decision_ref": "https://linear.app/shftwst/issue/FAFF-1545#comment-ce526b0b",
+    "issue": "FAFF-1545",
+    "spec_sha256": "638777f205be5842643c3e5b079debf4980550439783d7a56e9d2475fbe00a67",
+    "review_sha256": "e488e3a72307093c7c57e85de30e0f495cf642d9219a24d3665acfe528d91fa5",
+    "round": 8,
+    "recorded_at": "2026-12-31T20:29:09.980Z"
+  },
+  "rounds_total": 8,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The remote read derives the merge base from `repos/<slug>/compare/<base_tip>...<head_sha>` and then asks GraphQL whether the anchor exists at that commit. But GitHub's compare `merge_base_commit` is computed server-side over the forge's view of history, while the gate's actual merge (`gh pr merge`) merges the PR head into the base tip by whatever ancestry GitHub uses at merge time. The spec's own edge-case table concedes the remote path \"checks only the merge base GitHub's compare reports, so it can return `own`\" when multiple merge bases exist — but the deeper problem is the reverse direction is unexamined: a merge commit in the base (the normal case on a merge-commit repository, which faff's own `wave_forge.py` fixture creates with `--merge`) can make GitHub's compare report a merge base that is *not* an ancestor of the base tip's first-parent line, i.e. a commit that never received the anchor even though the base tip's history does contain it through the other parent. The check then returns `own` for a branch whose effective merge base — the commit the squash/merge will actually sit on — does hold the inherited anchor. The git-only path checks *every* merge base (`merge-base --all`) precisely to close this; the remote path checks one, and the spec treats the residual hole as a footnote about \"rebase-only, squash-merge repositories\" without establishing that faff's own default ship producer (`--merge-args \"--squash --delete-branch\"`) or the governed `--merge` path keeps repositories in that class.",
+      "evidence": "`### The inherited-anchor read` step 2 (single compare merge base); the edge-case row \"A history with two merge bases, only one holding the anchor\"; the design-rationale choice \"Pull request path from GitHub only\"; `test/beep-boop-e2e/wave_forge.py` `merge()` which performs a two-parent merge commit on `main`.",
+      "predicted_consequence": "On any repository where a prior PR landed as a merge commit (the fixture forge's own default), a Y-style branch cut from `main` after X merged passes the inherited-anchor check on the pull-request path and merges on X's evidence — the exact incident FAFF-1545 was filed from, reproduced on the path the probe showed was already `merge-ok`. The git-only fix and the PR fix then disagree about the same repository state, and the later FAFF-1511 comparison slice inherits a reader whose remote half cannot be trusted as the source of truth.",
+      "spec_anchor": "the-inherited-anchor-read",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Checked with a script that makes the same two-parent merge as the fixture forge: a branch cut from main after it has one merge base, the merge commit, and that commit holds the anchor. Only a deliberately built two-merge-base head differs; see 2#0.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "claim": "The remote read derives the merge base from `repos/<slug>/compare/<base_tip>...<head_sha>` and then asks GraphQL whether the anchor exists at that commit. But GitHub's compare `merge_base_commit` is computed server-side over the forge's view of history, while the gate's actual merge (`gh pr merge`) merges the PR head into the base tip by whatever ancestry GitHub uses at merge time. The spec's own edge-case table concedes the remote path \"checks only the merge base GitHub's compare reports, so it can return `own`\" when multiple merge bases exist — but the deeper problem is the reverse direction is unexamined: a merge commit in the base (the normal case on a merge-commit repository, which faff's own `wave_forge.py` fixture creates with `--merge`) can make GitHub's compare report a merge base that is *not* an ancestor of the base tip's first-parent line, i.e. a commit that never received the anchor even though the base tip's history does contain it through the other parent. The check then returns `own` for a branch whose effective merge base — the commit the squash/merge will actually sit on — does hold the inherited anchor. The git-only path checks *every* merge base (`merge-base --all`) precisely to close this; the remote path checks one, and the spec treats the residual hole as a footnote about \"rebase-only, squash-merge repositories\" without establishing that faff's own default ship producer (`--merge-args \"--squash --delete-branch\"`) or the governed `--merge` path keeps repositories in that class.",
+          "spec_anchor": "the-inherited-anchor-read"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "Section 4 has `writeMergeRecord` call `mergeRecordConflict` first and \"on any result other than null it writes nothing and prints a warning\". But `writeMergeRecord` is the writer for *every* merge-ok path, including the already-merged reconcile (`alreadyMergedReconcile`) and the post-merge-success re-read, where the record legitimately exists and names the same PR/head — those pass. The dangerous case is the inverse: the gate's step-5 check passes (record names this PR/head), the merge lands, and then a *concurrent or interleaved* writer (the second-gate-call race FAFF-1536 owns, or an operator's `faff reconcile-recover`) has replaced the record between step 5 and the post-merge write. `writeMergeRecord` then refuses, the merge is landed, and the run ends with a merge but no record — which the spec itself says means \"`faff reconcile` will (correctly) flag this issue as unproven at run-end\" (`merge-gate-floor.js` lines 191–196). That is the correct fail-closed posture, but the spec presents it as a *warning* (\"prints a warning naming the line on stderr, in the form of its existing write-failure warning\"), not as a distinct, named condition. A builder following the spec literally emits one stderr line indistinguishable from a transient fs fault, and the run-end reconcile surfaces a generic \"no merge record\" rather than \"the record was replaced mid-merge\". The architectural defect is not the guard but its classification: a refused write after a landed merge is a *detection event*, and the spec files it under best-effort warning.",
+      "evidence": "`### The merge-record check` step 4 (\"writes nothing and prints a warning naming the line on stderr, in the form of its existing write-failure warning (line 242)\"); `merge-gate-floor.js` `writeMergeRecord` doc comment (\"a missing record just means `faff reconcile` will (correctly) flag this issue as unproven at run-end, fail-closed — never silently drop the merge\").",
+      "predicted_consequence": "The first real-world occurrence of the guard firing inside `writeMergeRecord` (a record replaced between the entry check and the post-merge write) is indistinguishable in the operator's log from a disk fault; the audit trail records \"merge unproven\" with no pointer to the replacement, and the FAFF-1536 race window becomes forensically opaque.",
+      "spec_anchor": "the-merge-record-check",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "writeMergeRecord now prints a distinct warning line on a write-time conflict, returns it, and the caller adds it to the result's warnings. The reconcile sentence was corrected.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "claim": "Section 4 has `writeMergeRecord` call `mergeRecordConflict` first and \"on any result other than null it writes nothing and prints a warning\". But `writeMergeRecord` is the writer for *every* merge-ok path, including the already-merged reconcile (`alreadyMergedReconcile`) and the post-merge-success re-read, where the record legitimately exists and names the same PR/head — those pass. The dangerous case is the inverse: the gate's step-5 check passes (record names this PR/head), the merge lands, and then a *concurrent or interleaved* writer (the second-gate-call race FAFF-1536 owns, or an operator's `faff reconcile-recover`) has replaced the record between step 5 and the post-merge write. `writeMergeRecord` then refuses, the merge is landed, and the run ends with a merge but no record — which the spec itself says means \"`faff reconcile` will (correctly) flag this issue as unproven at run-end\" (`merge-gate-floor.js` lines 191–196). That is the correct fail-closed posture, but the spec presents it as a *warning* (\"prints a warning naming the line on stderr, in the form of its existing write-failure warning\"), not as a distinct, named condition. A builder following the spec literally emits one stderr line indistinguishable from a transient fs fault, and the run-end reconcile surfaces a generic \"no merge record\" rather than \"the record was replaced mid-merge\". The architectural defect is not the guard but its classification: a refused write after a landed merge is a *detection event*, and the spec files it under best-effort warning.",
+          "spec_anchor": "the-merge-record-check"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Section 3 states \"`merged` is `false` on the inherited-anchor refusals. On the merge-record refusal it is computed as the custody refusal computes it\". On the git-only path the custody refusal computes `merged` via `merge-base --is-ancestor branch base` (`merge-gate-local.js` line 201) — a *second* git call at refusal time. The inherited-anchor read already computed the merge base (step 3 of `read_local`); deriving `merged` from it (merge base == head ⟺ already merged) would be free, while the spec instead implies a redundant ancestor probe whose result can disagree with the read the gate just ran if the branch moved between the two calls. This is a small but real inconsistency in the refusal contract the tests in section 5 will pin.",
+      "evidence": "`### What each command returns on these refusals` (`merged` paragraph); `merge-gate-local.js` line 201.",
+      "predicted_consequence": "A git-only merge-record refusal on a branch that is an ancestor of the base reports `merged: true` while the inherited-anchor refusal for the same repository state reports `merged: false` — two refusals for the same \"this change already landed\" fact carry different machine-readable shapes, and any consumer keying on `merged` (land-default's receipt path) treats them differently.",
+      "spec_anchor": "what-each-command-returns-on-these-refusals",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The merge-record check runs before the already-merged return, which runs before the inherited read, so the inherited refusal is only reached on an unmerged head and merged: false is right there.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "Section 3 states \"`merged` is `false` on the inherited-anchor refusals. On the merge-record refusal it is computed as the custody refusal computes it\". On the git-only path the custody refusal computes `merged` via `merge-base --is-ancestor branch base` (`merge-gate-local.js` line 201) — a *second* git call at refusal time. The inherited-anchor read already computed the merge base (step 3 of `read_local`); deriving `merged` from it (merge base == head ⟺ already merged) would be free, while the spec instead implies a redundant ancestor probe whose result can disagree with the read the gate just ran if the branch moved between the two calls. This is a small but real inconsistency in the refusal contract the tests in section 5 will pin.",
+          "spec_anchor": "what-each-command-returns-on-these-refusals"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The slice's purpose is that no gate path merges a change on another change's evidence or replaces another change's record. Both new checks are deliberately placed *after* the already-merged branches, and the spec states those branches write a first record without reading the merge base. An actor (or a confused flow) can therefore launder the exact case the slice exists to stop: merge Y's branch out-of-band (forge UI, another tool, or a manual `git update-ref`/fast-forward on the git-only path), then invoke `faff merge-gate` for run R / issue X. The PR is `MERGED` (or the branch is an ancestor of base), no record exists, so the record check passes (step 5 finds nothing), the inherited-anchor read is never reached (step 7 is after the already-merged branch), and the gate returns `merge-ok` and writes `R/X/merge-record.json` naming Y's head — X's run evidence now bound to Y's merge, with a gate-produced record as corroboration. The builder cannot close this: the spec explicitly rules out putting the read before those branches (\"putting the read before them would refuse legitimate second calls\"), so the only compliant build ships the bypass.",
+      "evidence": "§2 OUT OF SCOPE, \"An already-merged call that writes the first record for a head that inherited the named run's anchor… Neither path reads the merge base, and putting the read before them would refuse legitimate second calls… Left open, with no ticket yet\"; §4 \"Where the checks sit\" table (steps 5–7 ordering); §6 \"What does a second gate call… do\" (the ordering rationale).",
+      "predicted_consequence": "`merge-record.json` written under the honest run naming another change's head, and a `merge-ok` verdict emitted for it — the FAFF-1511 defect survives through a one-step out-of-band-merge-then-gate sequence on both paths.",
+      "spec_anchor": "an-already-merged-call-that-writes-the-first-record-for-a-head-that-inherited-the-named-run-s-anchor",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Verified. An already-merged call can write the first merge record for an inherited head. The operator accepted this as a limit of this slice on 30 December 2026 and placed it in FAFF-1565, the next slice of FAFF-1511, which lists it as an explicit case.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "claim": "The slice's purpose is that no gate path merges a change on another change's evidence or replaces another change's record. Both new checks are deliberately placed *after* the already-merged branches, and the spec states those branches write a first record without reading the merge base. An actor (or a confused flow) can therefore launder the exact case the slice exists to stop: merge Y's branch out-of-band (forge UI, another tool, or a manual `git update-ref`/fast-forward on the git-only path), then invoke `faff merge-gate` for run R / issue X. The PR is `MERGED` (or the branch is an ancestor of base), no record exists, so the record check passes (step 5 finds nothing), the inherited-anchor read is never reached (step 7 is after the already-merged branch), and the gate returns `merge-ok` and writes `R/X/merge-record.json` naming Y's head — X's run evidence now bound to Y's merge, with a gate-produced record as corroboration. The builder cannot close this: the spec explicitly rules out putting the read before those branches (\"putting the read before them would refuse legitimate second calls\"), so the only compliant build ships the bypass.",
+          "spec_anchor": "an-already-merged-call-that-writes-the-first-record-for-a-head-that-inherited-the-named-run-s-anchor"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The git-only read checks *every* merge base and refuses if any holds the anchor; the pull-request read consults only the single merge base GitHub's compare endpoint reports and returns `own` otherwise. A head whose true common ancestry includes an anchor-holding merge base can be shaped (a criss-cross merge commit is ordinary git, and the builder lane controls its own branch history) so the reported merge base predates the anchor; the read returns `own` and the merge proceeds on inherited evidence. The spec discloses this as a limit but presents it as a property of the repository (\"a rebase-only, squash-merge repository does not make\" such histories) rather than as an attacker-reachable evasion; the builder lane can make one.",
+      "evidence": "§4 edge-case table, \"A history with two merge bases, only one holding the anchor … The pull request read checks only the merge base GitHub's compare reports, so it can return `own`: a limit of that path.\"",
+      "predicted_consequence": "a crafted merge history on the PR branch evades the inherited-anchor refusal on the pull-request path while the identical state is refused on the git-only path.",
+      "spec_anchor": "how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The edge row now says a branch's author can build the two-merge-base history on purpose, and the first out-of-scope item lists it.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The git-only read checks *every* merge base and refuses if any holds the anchor; the pull-request read consults only the single merge base GitHub's compare endpoint reports and returns `own` otherwise. A head whose true common ancestry includes an anchor-holding merge base can be shaped (a criss-cross merge commit is ordinary git, and the builder lane controls its own branch history) so the reported merge base predates the anchor; the read returns `own` and the merge proceeds on inherited evidence. The spec discloses this as a limit but presents it as a property of the repository (\"a rebase-only, squash-merge repository does not make\" such histories) rather than as an attacker-reachable evasion; the builder lane can make one.",
+          "spec_anchor": "how"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The remote read consults only the one merge base GitHub's compare reports, while the local read checks every merge base (`merge-base --all`). The spec itself states an attacker can steer which merge base is reported (\"a branch's author can build such a history on purpose by merging that merge commit's two parents into the branch instead of the merge commit; plain `git merge-base` then reports the merge base that lacks the anchor\"). That is not a residual edge case — it is the primary attack (Y merging on X's evidence) surviving on the pull-request path whenever the attacker controls branch topology, which the attacker always does. The asymmetry also means the two transports disagree on the same repository state, so the git-only refusal and the PR pass are not two views of one rule but two different rules.",
+      "evidence": "Edge-case table row \"A history with two merge bases, only one holding the anchor\" — the PR path \"can return `own`: a limit of that path, left open with the copied-anchor cases (section 2)\"; the git-only row says it \"checks every merge base and refuses\". The local procedure uses `merge-base --all` (step 3); the remote procedure uses the compare endpoint's single `merge_base_commit.sha` (step 2).",
+      "predicted_consequence": "The probe's case Y, re-run on the pull-request path with a two-parent merge crafted into Y's branch, returns `own` and merges on X's evidence — the failure FAFF-1511 was filed for, still reachable on the path the probe actually demonstrated `merge-ok`. The later comparison slice of FAFF-1511 inherits a reader whose remote transport cannot express \"check all merge bases\" without a rewrite of the GraphQL object read into a loop the compare endpoint cannot drive.",
+      "spec_anchor": "`how-behaviour`",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Verified. On the pull request path a deliberately built head with two merge bases passes the read. The operator kept this as a named limit on 30 December 2026 on condition that it has a ticket: FAFF-1565 (tracker comment 2b4f34dc).",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "major",
+          "claim": "The remote read consults only the one merge base GitHub's compare reports, while the local read checks every merge base (`merge-base --all`). The spec itself states an attacker can steer which merge base is reported (\"a branch's author can build such a history on purpose by merging that merge commit's two parents into the branch instead of the merge commit; plain `git merge-base` then reports the merge base that lacks the anchor\"). That is not a residual edge case — it is the primary attack (Y merging on X's evidence) surviving on the pull-request path whenever the attacker controls branch topology, which the attacker always does. The asymmetry also means the two transports disagree on the same repository state, so the git-only refusal and the PR pass are not two views of one rule but two different rules.",
+          "spec_anchor": "`how-behaviour`"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The spec places the merge-record check before the merged path and the inherited-anchor read after it, and justifies the ordering by \"a second gate call on a branch the gate has already merged\" — but the already-merged branch is not the only caller that reaches step 6. A pull request that is already `MERGED` at the forge and carries **no** record (crash before write, or a merge done outside faff) reaches step 6 and writes the first record for a head whose merge base holds the inherited anchor — the exact \"first record for a head that inherited the anchor\" case the spec lists as out of scope. The ordering is defensible for the *second* call (the record exists and names the same PR/head), but the spec's placement rule is stated unconditionally, so the first-record write is not an accident of a missing check; it is where the spec puts the read.",
+      "evidence": "Placement table — pull-request step 6 \"merged: retrospective floor, record on a pass (213 to 215)\" precedes step 7 \"inherited-anchor read\"; section 2 lists \"An already-merged call that writes the first record for a head that inherited the named run's anchor\" as out of scope, citing `merge-gate-floor.js` lines 134 to 153, and says \"Neither path reads the merge base, and putting the read before them would refuse legitimate second calls (section 6)\".",
+      "predicted_consequence": "The git-only already-merged shortcut writes a record for an inherited head today and keeps doing so; the pull-request reconcile does the same for a first record. The out-of-scope note says FAFF-1493 \"adds record checks to the git-only shortcut, but the named run's records pass in this case, so its fix does not close it\" — so after both this slice and FAFF-1493 land, the hole is still open on both paths, and the extension point named (\"the two already-merged branches\") sits inside code this slice edits, guaranteeing a re-touch.",
+      "spec_anchor": "`where-the-checks-sit`",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Verified, the same case as 1#3. Accepted by the operator on 30 December 2026 and listed in FAFF-1565.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "major",
+          "claim": "The spec places the merge-record check before the merged path and the inherited-anchor read after it, and justifies the ordering by \"a second gate call on a branch the gate has already merged\" — but the already-merged branch is not the only caller that reaches step 6. A pull request that is already `MERGED` at the forge and carries **no** record (crash before write, or a merge done outside faff) reaches step 6 and writes the first record for a head whose merge base holds the inherited anchor — the exact \"first record for a head that inherited the anchor\" case the spec lists as out of scope. The ordering is defensible for the *second* call (the record exists and names the same PR/head), but the spec's placement rule is stated unconditionally, so the first-record write is not an accident of a missing check; it is where the spec puts the read.",
+          "spec_anchor": "`where-the-checks-sit`"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec has every caller run `mergeRecordConflict` at the entry (step 5), then has `writeMergeRecord` call it again \"only when another writer changed the record during the call, after the merge has landed\" — and on that second occurrence the gate prints a warning and adds the line to `warnings` while still reporting `merge-ok`/`merged: true`. The result is a successful merge whose success evidence names another change, with the divergence surfaced only as a stderr warning and a `warnings[]` entry. The spec's own rationale for the whole ticket is that a record naming another change is unacceptable evidence; the write-time path produces precisely that artifact, by design, and defers the correction to `faff reconcile`'s `phantom-merge` report at run end.",
+      "evidence": "\"On any result other than `null` it writes nothing, prints `faff merge-gate: warning: <line>` … and returns the line, which the caller adds to the result's `warnings`. Every caller runs after the entry check, so this happens only when another writer changed the record during the call, after the merge has landed. The record keeps naming the other change.\"",
+      "predicted_consequence": "A concurrent second gate call for another head in the same run dir during the first call's post-merge window yields a landed merge plus a record naming the other head; the gate's own output says `merge-ok` with a warning, and the discrepancy is only detectable at run end by a different verb. If the spec instead refused the write-time replacement (leaving the merge landed but the record absent, which `faff reconcile` already reports as `claimed-shipped-unmerged`), the evidence surface would stay single-owner without new machinery.",
+      "spec_anchor": "`the-merge-record-check`",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "writeMergeRecord writes nothing on a conflict; the other record belongs to the other writer, and removing it would replace another change's record, which the ticket forbids. Reconcile reports the head mismatch.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The spec has every caller run `mergeRecordConflict` at the entry (step 5), then has `writeMergeRecord` call it again \"only when another writer changed the record during the call, after the merge has landed\" — and on that second occurrence the gate prints a warning and adds the line to `warnings` while still reporting `merge-ok`/`merged: true`. The result is a successful merge whose success evidence names another change, with the divergence surfaced only as a stderr warning and a `warnings[]` entry. The spec's own rationale for the whole ticket is that a record naming another change is unacceptable evidence; the write-time path produces precisely that artifact, by design, and defers the correction to `faff reconcile`'s `phantom-merge` report at run end.",
+          "spec_anchor": "`the-merge-record-check`"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "major",
+      "remediation": "revise-spec",
+      "claim": "FAFF-1501 and FAFF-1512 are real constraints of this slice — the spec states FAFF-1501's fix must now commit the per-issue anchor on the branch, and the slice edits `test/helpers/stub-gh.mjs`, which FAFF-1512's planned tests also change — yet neither carries a related link, so the next prep of either ticket cannot see this slice.",
+      "evidence": "the supplied critique's \"Surface dependencies\" bullet: \"The spec also sets a constraint on FAFF-1501… and it edits `test/helpers/stub-gh.mjs`, which FAFF-1512's planned tests also change; **neither ticket is linked**. Without a link, the next prep of both can miss this slice. Link FAFF-1501 and FAFF-1512 as related.\" The spec itself buries the clauses in prose: §2 OUT OF SCOPE (\"After this change its fix must commit the per-issue anchor on the branch\") and \"Test doubles\" (\"shared with other suites and with the tests planned for FAFF-1512… the new arms are additive\").",
+      "predicted_consequence": "FAFF-1501's builder ships the git-only anchor fix without committing the per-issue anchor on the branch, leaving every later git-only landing refused by the inherited-anchor check this slice adds (the exact state §2 flags); FAFF-1512's tests restructure `stub-gh.mjs` and silently break this slice's new arms, or vice versa on rebase.",
+      "spec_anchor": null,
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "FAFF-1501 and FAFF-1512 are linked to FAFF-1545 as related (read on 29 December 2026). The objection rested on a stale sentence in the methodology note, corrected in the admitted revision.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "major",
+          "remediation": "revise-spec",
+          "claim": "FAFF-1501 and FAFF-1512 are real constraints of this slice — the spec states FAFF-1501's fix must now commit the per-issue anchor on the branch, and the slice edits `test/helpers/stub-gh.mjs`, which FAFF-1512's planned tests also change — yet neither carries a related link, so the next prep of either ticket cannot see this slice.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "minor",
+      "claim": "the spec's one unproven assumption (GitHub's GraphQL `object(expression:)` null-for-absent-path behaviour) has a written contingency — \"read presence by walking trees by id… and accept new calls on its counted endpoints\" — but the DONE checklist pins \"exactly one GraphQL base ref read, one compare by two commit ids and one GraphQL object read\" with no statement of how that pin changes under the fallback.",
+      "evidence": "spec \"Failure modes\" (the fallback prescription) vs §8 Definition of done (\"A pull-request gate call that passes the new read makes… exactly one GraphQL base ref read, one compare by two commit ids and one GraphQL object read\"). The critique's \"Risk-aware sequencing\" note confirms the assumption check runs first but the spec never reconciles the fallback with the pinned counts.",
+      "predicted_consequence": "under the fallback the builder must either fail the DONE checklist or edit a pinned assertion whose protecting test-file constraint (\"existing test files change only by stub arms, stub defaults and the two module lists\") does not clearly authorise the change — a silent scope edit or a false-red build.\n- remedy: revise-spec",
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The completion item on the pull request path's forge reads now allows the tree-walk requests under the fallback in Failure modes.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "the spec's one unproven assumption (GitHub's GraphQL `object(expression:)` null-for-absent-path behaviour) has a written contingency — \"read presence by walking trees by id… and accept new calls on its counted endpoints\" — but the DONE checklist pins \"exactly one GraphQL base ref read, one compare by two commit ids and one GraphQL object read\" with no statement of how that pin changes under the fallback.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "on the pull request path the inherited-anchor read (step 7) runs on the head as first resolved, *before* the stacked rebase (step 8). For a head carrying `stack-parent.json` whose parent pull request has merged, the gate then rebases onto the live base tip — and the merge base at merge time is the base tip, not the merge base the check judged. If the named run's anchor for the issue reached the base branch without a merge record (exactly the `faff run close --git-only` state the spec itself names), the pre-rebase merge base is an older commit that lacks the anchor, the read returns `own`, the rebase replays the dependent's commits onto a base tip that *does* hold the anchor, and the gate merges a head whose anchor was inherited from the base — the precise attack this slice exists to refuse.",
+      "evidence": "the \"Where the checks sit\" table places the read at step 7 and the stacked rebase at step 8; the edge-case row \"A stacked dependent\" justifies the placement with \"the rebase replays only the dependent's own commits, which carry its own anchor\" — an assumption that does not hold for a dependent that carries no anchor of its own, the very case the OUT OF SCOPE item on FAFF-1501 says run-close-on-main produces. The merge-record check does not backstop it: an anchor that arrived on the base via run-close leaves no `merge-record.json`, so step 5 returns null.",
+      "predicted_consequence": "the probe's attack (merge on another change's evidence) stays reachable on the pull request path by stacking the branch on any merged pull request; the DONE item asserting no `git fetch`/`rebase`/`push` on refusal never fires because the call is not refused. The spec's own edge-case table asserts safety the design does not deliver.",
+      "spec_anchor": "where-the-checks-sit",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Verified reachable against the gate code: a stacked head is now also checked at the rebase target's tip before the interlock, with edge rows, a design decision and completion items (the operator chose to fix it).",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "major",
+          "claim": "on the pull request path the inherited-anchor read (step 7) runs on the head as first resolved, *before* the stacked rebase (step 8). For a head carrying `stack-parent.json` whose parent pull request has merged, the gate then rebases onto the live base tip — and the merge base at merge time is the base tip, not the merge base the check judged. If the named run's anchor for the issue reached the base branch without a merge record (exactly the `faff run close --git-only` state the spec itself names), the pre-rebase merge base is an older commit that lacks the anchor, the read returns `own`, the rebase replays the dependent's commits onto a base tip that *does* hold the anchor, and the gate merges a head whose anchor was inherited from the base — the precise attack this slice exists to refuse.",
+          "spec_anchor": "where-the-checks-sit"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "`mergeRecordConflict` step 2 builds its refusal line as `\"merge record: <path> cannot be read as a merge record (<why>); …\"`, where `<why>` comes from parsing `merge-record.json` — a file the threat model treats as attacker-influenceable (the whole slice exists because records can be rewritten; FAFF-1488 notes a repository check script can rewrite them). Whatever the parser emits — a JSON parse error quoting file bytes, a type name, a raw field value — flows into the blocker line, which the spec then propagates verbatim into the `--json` `blockers` array, land-default's failure reason (`merge-delivery-receipt.ts`), and the landing comment shown to a human. The spec is careful everywhere else: `InheritedAnchorRead.detail` is explicitly \"one line naming the failed read, **no command output**\", and GraphQL values go in as variables — but this one field is left as raw parser output. A crafted record file can thus write arbitrary text into a gate refusal that a human or downstream tooling reads as the gate's own verdict prose.",
+      "evidence": "section 4, `PROCEDURE mergeRecordConflict` step 2 (`RETURN { unreadable: true, line: \"merge record: <path> cannot be read as a merge record (<why>); …\" }`), contrasted with the `InheritedAnchorRead` type comment `detail: string | null # for \"unreadable\": one line naming the failed read, no command output`; propagation via \"What each command returns on these refusals\" and the refusal-return rationale in section 6.",
+      "predicted_consequence": "a malicious or corrupted `merge-record.json` injects arbitrary attacker-chosen text into the gate's blocker line, land-default's reported reason, and the landing comment — misleading the operator about why the merge was refused, in a surface whose whole job is trustworthy refusal prose.",
+      "spec_anchor": "the-merge-record-check",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The merge-record refusal reason is now one of seven fixed phrases, and the recorded values it names are validated first; no text from the file reaches the line. A completion item was added.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "`mergeRecordConflict` step 2 builds its refusal line as `\"merge record: <path> cannot be read as a merge record (<why>); …\"`, where `<why>` comes from parsing `merge-record.json` — a file the threat model treats as attacker-influenceable (the whole slice exists because records can be rewritten; FAFF-1488 notes a repository check script can rewrite them). Whatever the parser emits — a JSON parse error quoting file bytes, a type name, a raw field value — flows into the blocker line, which the spec then propagates verbatim into the `--json` `blockers` array, land-default's failure reason (`merge-delivery-receipt.ts`), and the landing comment shown to a human. The spec is careful everywhere else: `InheritedAnchorRead.detail` is explicitly \"one line naming the failed read, **no command output**\", and GraphQL values go in as variables — but this one field is left as raw parser output. A crafted record file can thus write arbitrary text into a gate refusal that a human or downstream tooling reads as the gate's own verdict prose.",
+          "spec_anchor": "the-merge-record-check"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The spec establishes that `merge-record.json` is attacker-rewritable (it cites FAFF-1488) and therefore scrubs every byte of file-derived text out of the `merge record:` line, allowing only fixed phrases and validated values. But the same line, and the `inherited anchor:` line, embed `<path>` and `<run>/<issue>` taken verbatim from caller arguments, with no character validation stated anywhere. Under the spec's own threat model — the line reaches `--json` blockers and the landing comment, where an operator or CI consumer reads it — the run/issue strings are attacker-influenceable inputs in exactly the way the record text is, and the spec's stated invariant (\"the line holds only these values\") is satisfied only if those values happen to be single-line. A run-dir or issue containing a newline forges additional blocker lines in the JSON and in the landing comment's rendered output.",
+      "evidence": "Section 4, \"The merge-record check\": \"No text from the file reaches the line… `<path>` and `<run>/<issue>` come from the call's own `--run-dir` and `--issue`. … the line holds only these values.\" Section 3 refusal-line table; the landing comment is named as a consumer of the line.",
+      "predicted_consequence": "A crafted `--issue` value (e.g. containing a newline followed by plausible gate prose) produces a multi-line blocker that the landing comment and any `--json` consumer render as several lines, one of which is attacker-authored text presented as gate output.",
+      "spec_anchor": "the-merge-record-check",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The issue already passes the id pattern at each entry point; text taken from --run-dir now has control characters replaced before it enters a refusal line, and a completion item checks a run directory whose name holds a newline.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The spec establishes that `merge-record.json` is attacker-rewritable (it cites FAFF-1488) and therefore scrubs every byte of file-derived text out of the `merge record:` line, allowing only fixed phrases and validated values. But the same line, and the `inherited anchor:` line, embed `<path>` and `<run>/<issue>` taken verbatim from caller arguments, with no character validation stated anywhere. Under the spec's own threat model — the line reaches `--json` blockers and the landing comment, where an operator or CI consumer reads it — the run/issue strings are attacker-influenceable inputs in exactly the way the record text is, and the spec's stated invariant (\"the line holds only these values\") is satisfied only if those values happen to be single-line. A run-dir or issue containing a newline forges additional blocker lines in the JSON and in the landing comment's rendered output.",
+          "spec_anchor": "the-merge-record-check"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The pull request read's merge base comes from `repos/<slug>/compare/<base_tip>...<head_sha>` with a bare head SHA. For a pull request from a fork, that SHA exists only in the fork's network, not the base repository the call is made against. The spec's own discipline is to verify GitHub's answers before the build relies on them, but the section 7 assumption check exercises only the `object(expression:)` read and the `ref(qualifiedName:)` read — never the compare call with a head commit outside the base repository. The Failure-modes fallback covers only the object read, so a builder has no prescribed path when compare is the call that fails.",
+      "evidence": "`### The inherited-anchor read` step 2 (`gh api repos/<slug>/compare/<base_tip>...<head_sha>`); `## 7. Open questions and assumptions` (assumption check names only the object read and the ref read); `### Failure modes` (fallback replaces the object read only).",
+      "predicted_consequence": "A fork pull request whose compare call 404s refuses with `inherited anchor check failed: merge base` on every gate and authorize call, blocking legitimate merges with no fallback the spec provides; the surprise surfaces after the stubs are written, exactly what the assumption check exists to prevent.",
+      "spec_anchor": "`assumptions` (section 7 heading `## 7. Open questions and assumptions` → `7-open-questions-and-assumptions`)",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The section 7 assumption check now also calls compare with a head commit that exists only in a fork, and Failure modes says what a failing or different answer means.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The pull request read's merge base comes from `repos/<slug>/compare/<base_tip>...<head_sha>` with a bare head SHA. For a pull request from a fork, that SHA exists only in the fork's network, not the base repository the call is made against. The spec's own discipline is to verify GitHub's answers before the build relies on them, but the section 7 assumption check exercises only the `object(expression:)` read and the `ref(qualifiedName:)` read — never the compare call with a head commit outside the base repository. The Failure-modes fallback covers only the object read, so a builder has no prescribed path when compare is the call that fails.",
+          "spec_anchor": "`assumptions` (section 7 heading `## 7. Open questions and assumptions` → `7-open-questions-and-assumptions`)"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "`stackedRebaseBase` returns the rebase target when `readStackAnchor(...).present, \"malformed or not\"`. But the stacked-dependency interlock rebases only heads whose stack anchor names a mergeable parent; a malformed `stack-parent.json` cannot name one, so no rebase runs and the merge base stays the real one. For such a head the tip check can refuse with `inherited anchor:` naming a tip that would never be the merge base — while the out-of-scope list says stacked heads the gate does not rebase \"still merge until the later slices\". The refusal fails closed, so nothing unsafe merges, but the check's trigger and the interlock's trigger are two different predicates that the spec never reconciles.",
+      "evidence": "`### Types` (`stackedRebaseBase ... present, malformed or not`); `## 2. OUT OF SCOPE` first bullet (\"carries no stack anchor (`stack-parent.json`), so the gate does not rebase it ... still merge\"); `### How is a stacked head checked...` (the tip is checked \"for every stacked head\").",
+      "predicted_consequence": "The first head with a corrupt `stack-parent.json` whose rebase target tip holds the named anchor is refused with a reason that misdescribes the merge it would have had, and the FAFF-1565 extension must either re-derive the interlock's stacked predicate or accept the discrepancy.",
+      "spec_anchor": "`types` (section 3 heading `## 3. WHAT: vocabulary, types and interfaces` → `3-what-vocabulary-types-and-interfaces`)",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "stackedRebaseBase now returns null for a malformed stack anchor, matching the interlock, which exits 2 on such a head without rebasing; an edge row and a completion item were added.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "`stackedRebaseBase` returns the rebase target when `readStackAnchor(...).present, \"malformed or not\"`. But the stacked-dependency interlock rebases only heads whose stack anchor names a mergeable parent; a malformed `stack-parent.json` cannot name one, so no rebase runs and the merge base stays the real one. For such a head the tip check can refuse with `inherited anchor:` naming a tip that would never be the merge base — while the out-of-scope list says stacked heads the gate does not rebase \"still merge until the later slices\". The refusal fails closed, so nothing unsafe merges, but the check's trigger and the interlock's trigger are two different predicates that the spec never reconciles.",
+          "spec_anchor": "`types` (section 3 heading `## 3. WHAT: vocabulary, types and interfaces` → `3-what-vocabulary-types-and-interfaces`)"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The PR path grades only the single merge base GitHub's compare reports, while the git-only path checks every merge base (`merge-base --all`). A PR author fully controls their branch's history and can, as the spec itself describes, merge the two parents of a base-side merge commit into their branch so that `merge-base` (and GitHub's compare) reports the parent that lacks the anchor. The check then returns `own` and the gate merges on an inherited anchor — the exact attack FAFF-1545 exists to stop, on the governed path, with no race or extra privilege needed.",
+      "evidence": "Edge-case row \"A history with two merge bases, only one holding the anchor\" — \"The pull request read checks only the merge base GitHub's compare reports, so it can return `own`: a limit of that path, left open… a branch's author can build such a history on purpose by merging that merge commit's two parents into the branch instead of the merge commit; plain `git merge-base` then reports the merge base that lacks the anchor.\" Also OUT OF SCOPE first bullet.",
+      "predicted_consequence": "A PR whose merge base holds another change's anchor merges on that change's evidence via `faff merge-gate --pr`, defeating the slice's stated control (\"does the merge base already hold the named run's anchor… the gate refuses\") on the pull request path; the git-only path refuses the identical history, so the two paths disagree and the PR path is the weaker, attacker-chosen one.",
+      "spec_anchor": "how-behaviour",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "This is the two-merge-base limit on the pull request path that the operator kept on 30 December 2026 as a named limit owned by FAFF-1565 (tracker comment 2b4f34dc); the spec states it in section 2 and the edge cases, and fixing it would widen the slice.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "major",
+          "claim": "The PR path grades only the single merge base GitHub's compare reports, while the git-only path checks every merge base (`merge-base --all`). A PR author fully controls their branch's history and can, as the spec itself describes, merge the two parents of a base-side merge commit into their branch so that `merge-base` (and GitHub's compare) reports the parent that lacks the anchor. The check then returns `own` and the gate merges on an inherited anchor — the exact attack FAFF-1545 exists to stop, on the governed path, with no race or extra privilege needed.",
+          "spec_anchor": "how-behaviour"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The read samples the base tip (and, for stacked heads, the rebase target's tip) once, then the gate proceeds through fetch, rebase, checks and merge with no re-read. An actor who can retarget their own PR, or push to the rebase target, between the read and the merge can move the merge base from an anchor-free commit to one holding the inherited anchor after the check passed. The spec names the window as open and points at FAFF-1505, but FAFF-1505 \"names only the declaration read\", so no ticket currently owns closing this fail-open on the new check.",
+      "evidence": "OUT OF SCOPE, \"A base branch retargeted after the gate reads it… FAFF-1505 … is the nearest home, although it names only the declaration read\"; stacked decision, \"A rebase target that gains the anchor between this read and the interlock's fetch is left open with the retarget window\".",
+      "predicted_consequence": "A gate call that passed the inherited-anchor check merges a head whose actual merge base holds the inherited anchor; the merge record then records a merge the check was supposed to refuse.",
+      "spec_anchor": "out-of-scope",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The window in which the base or rebase target moves after the read is named in section 2 as a limit owned by FAFF-1610, filed on 31 December 2026.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The read samples the base tip (and, for stacked heads, the rebase target's tip) once, then the gate proceeds through fetch, rebase, checks and merge with no re-read. An actor who can retarget their own PR, or push to the rebase target, between the read and the merge can move the merge base from an anchor-free commit to one holding the inherited anchor after the check passed. The spec names the window as open and points at FAFF-1505, but FAFF-1505 \"names only the declaration read\", so no ticket currently owns closing this fail-open on the new check.",
+          "spec_anchor": "out-of-scope"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "minor",
+      "remediation": "revise-spec",
+      "claim": "The delivery constraint waives an eval sweep because \"no flow faff drives produces the cases it refuses\", yet the slice exists because a probe on 25 December produced exactly those cases (Y merged on X's evidence on the git-only path, `merge-ok` on the pull request path). If the probe was driven through the gate and land-default entry points — which the probed-cases table reproduces as test setups — then a faff-driven flow does reach the refused states, and the waiver's premise is at odds with the slice's own origin story. This is a sequencing/justification defect, not a scope defect: the tests still cover the cases, so the slice remains shippable.",
+      "evidence": "Delivery constraint bullet 1 (\"it merges without an eval sweep, because no flow faff drives produces the cases it refuses\") against the Problem paragraph (\"In the probe of 25 December 2026, Y's branch … was merged on X's evidence on the git-only path and got `merge-ok` on the pull request path\") and the probed-cases table, whose setups are gate and land-default calls.",
+      "predicted_consequence": "A later reviewer or holdout evaluator reading the waiver can conclude the refused states are unreachable in driven flows and treat the new refusals as dead code, weakening the case for the slice's maintenance cost; or the missing eval sweep is discovered to have been warranted only after merge.",
+      "spec_anchor": "delivery-constraints",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Merging without an eval sweep is the operator's decision of 28 December 2026, recorded in the ticket description: no flow that faff drives produces the cases this slice refuses.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "remediation": "revise-spec",
+          "claim": "The delivery constraint waives an eval sweep because \"no flow faff drives produces the cases it refuses\", yet the slice exists because a probe on 25 December produced exactly those cases (Y merged on X's evidence on the git-only path, `merge-ok` on the pull request path). If the probe was driven through the gate and land-default entry points — which the probed-cases table reproduces as test setups — then a faff-driven flow does reach the refused states, and the waiver's premise is at odds with the slice's own origin story. This is a sequencing/justification defect, not a scope defect: the tests still cover the cases, so the slice remains shippable.",
+          "spec_anchor": "delivery-constraints"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The new git-only read resolves the base tip by the exact ref `refs/heads/<base>` (`read_local` step 2), while every existing gate call on the merge side — the fast-forward check and the merge itself — still uses bare branch names until FAFF-1502. The spec's own checked experiment establishes that these resolutions diverge: \"a tag named `main` at an older commit made `git rev-parse main` return the tag's commit while `refs/heads/main` still named the branch\" (git's revision resolution order puts tags before heads). In that window the read judges one base tip and the merge acts on another, and the divergence is reachable in the dangerous direction: a tag named `<base>` at a commit T holding `.faff/anchors/R/X`, on a line y's history contains but the branch `refs/heads/<base>` does not, makes the read return `own` (its merge bases with the branch tip lack the anchor) while the gate's bare-name fast-forward check passes against T and the merge lands y's tree — anchor included. That is precisely the bug this slice exists to close, reopened by a ref-ambiguity the spec itself demonstrates and then does not carry through to the merge side.",
+      "evidence": "Design principle \"The merge base that counts is the one the merge will have\" and the git experiment in the replace-refs decision (section 6); the anti-pattern \"adding `--no-replace-objects` to `gitRun` or rewriting the existing bare-name reads here\" (section 4, Anti-patterns); the edge-case table's tag row covers only the read side.",
+      "predicted_consequence": "A repository with a tag named `main`/`master` merges a head whose effective merge base holds the named run's anchor, with the new read reporting `own` — the probe's bug class survives inside this slice's window, and the spec's edge-case table gives the builder no row telling them this case is open or whose ticket owns it.",
+      "spec_anchor": "1-why-problem-and-principles",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "An edge row says the read judges the branch when a tag shares its name, and points the gate's existing bare-name calls to FAFF-1502.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "The new git-only read resolves the base tip by the exact ref `refs/heads/<base>` (`read_local` step 2), while every existing gate call on the merge side — the fast-forward check and the merge itself — still uses bare branch names until FAFF-1502. The spec's own checked experiment establishes that these resolutions diverge: \"a tag named `main` at an older commit made `git rev-parse main` return the tag's commit while `refs/heads/main` still named the branch\" (git's revision resolution order puts tags before heads). In that window the read judges one base tip and the merge acts on another, and the divergence is reachable in the dangerous direction: a tag named `<base>` at a commit T holding `.faff/anchors/R/X`, on a line y's history contains but the branch `refs/heads/<base>` does not, makes the read return `own` (its merge bases with the branch tip lack the anchor) while the gate's bare-name fast-forward check passes against T and the merge lands y's tree — anchor included. That is precisely the bug this slice exists to close, reopened by a ref-ambiguity the spec itself demonstrates and then does not carry through to the merge side.",
+          "spec_anchor": "1-why-problem-and-principles"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The new read tests presence with `ls-tree -z --full-tree <m> -- <anchor_path>`, and everything after `--` in `git ls-tree` is a pathspec, which globs by default (`*`, `?`, `[...]`). `<run>` is only constrained to be the base name of `--run-dir`; the spec's validation list for refusal lines (id pattern, hex ids, ref names, control characters) does not constrain the run name's path semantics. A run base name containing glob metacharacters can make the merge-base presence test judge a *different set of paths* than the existing anchor-at-the-head read does. If the head read resolves the path literally (an fs/`ls-tree` exact-entry read) while the new read globs — or the reverse on the GraphQL `object(expression:)` arm, whose expression parser need not match git's pathspec rules — an attacker who names a run so the path matches at the head but not at the merge base gets `own` from the new read and the inherited anchor passes. The mismatch direction that refuses is fail-closed and harmless; the mismatch direction that returns `own` is the bypass.",
+      "evidence": "`PROCEDURE read_local` step 4 (`ls-tree -z --full-tree <m> -- <anchor_path>`); vocabulary row \"Anchor … where `<run>` is the base name of `--run-dir`\"; the refusal-line validation paragraph in section 3, which validates the *line's* inputs but never pins the *read's* path semantics to the head read's.",
+      "predicted_consequence": "A branch whose merge base holds the named run's anchor merges, because a glob-metacharacter run name makes the presence read and the head's anchor read disagree; the exact attack FAFF-1545 exists to close succeeds for runs the attacker names.",
+      "spec_anchor": "the-inherited-anchor-read",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The git-only presence read is stated as literal (--literal-pathspecs), matching the head read and the GraphQL expression.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "The new read tests presence with `ls-tree -z --full-tree <m> -- <anchor_path>`, and everything after `--` in `git ls-tree` is a pathspec, which globs by default (`*`, `?`, `[...]`). `<run>` is only constrained to be the base name of `--run-dir`; the spec's validation list for refusal lines (id pattern, hex ids, ref names, control characters) does not constrain the run name's path semantics. A run base name containing glob metacharacters can make the merge-base presence test judge a *different set of paths* than the existing anchor-at-the-head read does. If the head read resolves the path literally (an fs/`ls-tree` exact-entry read) while the new read globs — or the reverse on the GraphQL `object(expression:)` arm, whose expression parser need not match git's pathspec rules — an attacker who names a run so the path matches at the head but not at the merge base gets `own` from the new read and the inherited anchor passes. The mismatch direction that refuses is fail-closed and harmless; the mismatch direction that returns `own` is the bypass.",
+          "spec_anchor": "the-inherited-anchor-read"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec's fork-head check is specified in a way that passes whether GitHub answers with the true merge base or with a degenerate one, so the build can rely on a compare answer the check never distinguished. The recorded observation — \"status `ahead` and the base tip as the merge base\" for a fork-only head — is exactly the answer an up-to-date fork branch (`base tip + 1`) legitimately produces, and also exactly the degenerate fallback GitHub would produce if it could not find common history. The check \"expects `merge_base_commit.sha` and `base_commit.sha`\" is satisfied by both. If GitHub degenerates for a *diverged* fork head, the read judges anchor presence at the base tip instead of the true (older) merge base.",
+      "evidence": "section 7, the second assumption bullet: the 31 December read-only call \"answered with status `ahead` and the base tip as the merge base\"; the failure-modes bullet says the assumption check \"shows it before the build relies on it\". The direction of error is fail-closed (a newer checked commit can only add refusals, never hide an inherited anchor, since the governance check forbids deleting anchors at the merge base), so this is not a soundness hole — but the spec's own verification step is incapable of catching the failure mode it exists to catch.",
+      "predicted_consequence": "diverged fork pull requests naming a run whose anchor landed on the base branch after the fork point are refused with `inherited anchor:` against a merge base GitHub never really computed; the builder's day-one check passes and the false refusals surface only in use.",
+      "spec_anchor": "open-questions-and-assumptions",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The fork compare check now uses a fork head whose true merge base is older than the base tip and compares GitHub's merge base with git merge-base; the 31 December call is stated as not settling it.",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "minor",
+          "claim": "The spec's fork-head check is specified in a way that passes whether GitHub answers with the true merge base or with a degenerate one, so the build can rely on a compare answer the check never distinguished. The recorded observation — \"status `ahead` and the base tip as the merge base\" for a fork-only head — is exactly the answer an up-to-date fork branch (`base tip + 1`) legitimately produces, and also exactly the degenerate fallback GitHub would produce if it could not find common history. The check \"expects `merge_base_commit.sha` and `base_commit.sha`\" is satisfied by both. If GitHub degenerates for a *diverged* fork head, the read judges anchor presence at the base tip instead of the true (older) merge base.",
+          "spec_anchor": "open-questions-and-assumptions"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec's own design principle is \"the merge base that counts is the one the merge will have.\" For a stacked head, the rebase replays onto `origin/<main or master>` (`merge-gate-stack.js`, lines 77–78) but the read inspects the **base repository's** ref. When `origin` is a fork whose default branch differs, the post-rebase head sits on the fork's tip, so the merge base the merge will have is the fork/upstream common ancestor — not the base repository's tip the read checked. The spec's edge rows cover both directions and route the false-negative to FAFF-1565 and the false-positive to fail-closed, so the behaviour is decided; what remains is that the stated principle and the stated mechanism diverge in exactly the case the round-7 revision added, and nothing in the spec reconciles them.",
+      "evidence": "design principle \"The merge base that counts is the one the merge will have\" (section 1) versus \"The rebase target's ref is read from `slug`, the pull request's base repository, not from the checkout's `origin`\" and the two fork bullets (section 4, the inherited-anchor read); edge row \"A stacked head on a fork whose checkout's `origin` is the fork…\".",
+      "predicted_consequence": "a legitimate stacked pull request built from a fork checkout is refused with `inherited anchor:` naming a tip the rebased head will never sit on; the refusal line names a commit that is not the merge base, which is the exact confusion the refusal line exists to prevent.",
+      "spec_anchor": "the-inherited-anchor-read",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The merge-base principle names the base repository's branch, and the fork case says the rebased head's merge base is older there, the line names the tip without calling it a merge base, and the refusal fails closed.",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "minor",
+          "claim": "The spec's own design principle is \"the merge base that counts is the one the merge will have.\" For a stacked head, the rebase replays onto `origin/<main or master>` (`merge-gate-stack.js`, lines 77–78) but the read inspects the **base repository's** ref. When `origin` is a fork whose default branch differs, the post-rebase head sits on the fork's tip, so the merge base the merge will have is the fork/upstream common ancestor — not the base repository's tip the read checked. The spec's edge rows cover both directions and route the false-negative to FAFF-1565 and the false-positive to fail-closed, so the behaviour is decided; what remains is that the stated principle and the stated mechanism diverge in exactly the case the round-7 revision added, and nothing in the spec reconciles them.",
+          "spec_anchor": "the-inherited-anchor-read"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The design decision asserts \"The rebase lands the head on that tip, so the tip holds the anchor exactly when the rebased head would inherit it,\" but `boundedRebaseOntoMain` fetches and replays onto `origin/<main or master>` while `rebaseRef` is read from `slug` (the base repository). When `origin` is a fork, those are different branches, the checked tip is not the rebase target, and the equivalence the check rests on does not hold — the spec itself concedes \"the principle of section 1 does not hold exactly\" and substitutes a fail-closed over-refusal.",
+      "evidence": "Section 4, the inherited-anchor read, fork bullets; section 6, \"How is a stacked head checked\"; `merge-gate-stack.js` lines 77–83 cited in both.",
+      "predicted_consequence": "Every stacked fork pull request whose base repository's default branch gained the named anchor after the fork point is refused with `inherited anchor:` even when the rebased head's true merge base lacks the anchor — a false refusal class the spec creates and then documents rather than prevents. Bounded (fails closed, nothing unsafe merges), and the fork-alone direction is correctly routed to FAFF-1565, so this is an edit-sized imprecision, not a wrong approach: the \"exactly when\" sentence should be scoped to the non-fork case and the fork over-refusal named as a deliberate limit like the two-merge-bases one.",
+      "spec_anchor": "how-is-a-stacked-head-checked-when-the-gate-rebases-it-after-the-read",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixed after round 8 and not seen by any review round: section 6's claim is limited to a checkout whose origin is the base repository, and the fork over-refusal is named as a deliberate limit that fails closed.",
+      "first_round": 8,
+      "last_round": 8,
+      "occurrences": [
+        {
+          "round": 8,
+          "severity": "minor",
+          "claim": "The design decision asserts \"The rebase lands the head on that tip, so the tip holds the anchor exactly when the rebased head would inherit it,\" but `boundedRebaseOntoMain` fetches and replays onto `origin/<main or master>` while `rebaseRef` is read from `slug` (the base repository). When `origin` is a fork, those are different branches, the checked tip is not the rebase target, and the equivalence the check rests on does not hold — the spec itself concedes \"the principle of section 1 does not hold exactly\" and substitutes a fail-closed over-refusal.",
+          "spec_anchor": "how-is-a-stacked-head-checked-when-the-gate-rebases-it-after-the-read"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec spends its round-7 revisions establishing that the rebase target is read from the pull request's base repository (`slug`), not the checkout's `origin`, and spells out two fork behaviours (base-repo branch holds the anchor → refuse naming the tip without calling it a merge base; fork branch alone holds it → `own`, the copied-anchor case). Neither behaviour appears in any scenario, any probed case, or any DONE item. A build that reads the rebase target from `origin` instead of `slug` — the exact pre-round-7 bug — passes every DONE item as written.",
+      "evidence": "Section 4 \"The rebase target's ref is read from `slug`…\" and the two fork bullets; the edge row \"A stacked head on a fork whose checkout's `origin` is the fork…\"; section 8 has no fork item, and the probed-cases table has no fork row.",
+      "predicted_consequence": "done cannot be decided for the fork behaviour the spec itself calls out as failing closed vs. mis-scoped; the round-7 fix ships unverified and can regress silently.",
+      "spec_anchor": "the-inherited-anchor-read",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixed after round 8 and not seen by any review round: a completion item now covers both fork behaviours and requires the rebase target to be read from the pull request's base repository, so a build that reads origin fails it.",
+      "first_round": 8,
+      "last_round": 8,
+      "occurrences": [
+        {
+          "round": 8,
+          "severity": "minor",
+          "claim": "The spec spends its round-7 revisions establishing that the rebase target is read from the pull request's base repository (`slug`), not the checkout's `origin`, and spells out two fork behaviours (base-repo branch holds the anchor → refuse naming the tip without calling it a merge base; fork branch alone holds it → `own`, the copied-anchor case). Neither behaviour appears in any scenario, any probed case, or any DONE item. A build that reads the rebase target from `origin` instead of `slug` — the exact pre-round-7 bug — passes every DONE item as written.",
+          "spec_anchor": "the-inherited-anchor-read"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,259 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 2,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "e2e/domain/forge/parse-command.ts::inherited-anchor graphql reads refused by the typescript e2e fake gh",
+      "title": "Inherited-anchor GraphQL reads refused by the TypeScript e2e fake gh",
+      "location": "e2e/domain/forge/parse-command.ts:94",
+      "action": "Teach the e2e fake gh the base ref and object queries and their stacked forms (the name and rebase variables, __typename, the aliased object fields, answered from its origin repository), with a test for each under e2e/.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "major",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Inherited-anchor GraphQL reads refused by the TypeScript e2e fake gh",
+          "location": "e2e/domain/forge/parse-command.ts:94",
+          "severity": "major",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "test/merge-gate-local.test.mjs::git-only merge-record refusal on an already-merged branch has no test",
+      "title": "Git-only merge-record refusal on an already-merged branch has no test",
+      "location": "test/merge-gate-local.test.mjs",
+      "action": "Add a git-only case where the run's record names another head and the named branch is already an ancestor of main, asserting exit 1, one merge record: blocker and merged true.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Git-only merge-record refusal on an already-merged branch has no test",
+          "location": "test/merge-gate-local.test.mjs",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "test/merge-gate-inherited-anchor.test.mjs::fork fixture never puts the anchor on the fork's origin/main",
+      "title": "Fork fixture never puts the anchor on the fork's origin/main",
+      "location": "test/merge-gate-inherited-anchor.test.mjs:813",
+      "action": "Commit the run's anchor for the issue on main and push it to the fork before the call, so origin/main really holds it while the base repository's stub answers report none.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Fork fixture never puts the anchor on the fork's origin/main",
+          "location": "test/merge-gate-inherited-anchor.test.mjs:813",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "test/helpers/stub-gh.mjs::new gh stub arms answer any graphql query that contains pullrequest(",
+      "title": "New gh stub arms answer any GraphQL query that contains pullRequest(",
+      "location": "test/helpers/stub-gh.mjs:75",
+      "action": "Match the new arms on the operation names (query FaffInheritedBase, FaffInheritedBaseStacked, FaffInheritedAnchor, FaffInheritedAnchorStacked) in stub-gh.mjs and the four shell stubs, so any other GraphQL query still exits non-zero.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "New gh stub arms answer any GraphQL query that contains pullRequest(",
+          "location": "test/helpers/stub-gh.mjs:75",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-floor.js::git-only record accepted for a pull request numbered 0 in mergerecordconflict",
+      "title": "Git-only record accepted for a pull request numbered 0 in mergeRecordConflict",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:208",
+      "action": "No change to the code: see the disposition.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "major",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The pull request path reads the pull request with gh pr view before the record check, and GitHub numbers pull requests from 1, so no call with --pr 0 reaches the check. The record must also name the same head, which makes it the same change. The spec defines 0 as the git-only value.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Git-only record accepted for a pull request numbered 0 in mergeRecordConflict",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:208",
+          "severity": "major",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-floor.js::write failure of merge-record.json not returned by writemergerecord",
+      "title": "Write failure of merge-record.json not returned by writeMergeRecord",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:244",
+      "action": "No change to the code: see the disposition.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "major",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Not part of this change: the catch and its stderr warning are unchanged from main (the same line is on origin/main), and the comment above the function documents the write as best effort, with faff reconcile flagging the missing record at run end. The failure is printed on stderr, so it is not silent. This change only adds the conflict line as a return value.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Write failure of merge-record.json not returned by writeMergeRecord",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:244",
+          "severity": "major",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-floor.js::directory at the merge record path in mergerecordconflict",
+      "title": "Directory at the merge record path in mergeRecordConflict",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:203",
+      "action": "No change to the code: see the disposition.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Auto-refuted by the helper (node --check). A directory there makes readFileSync throw, which the check reports as 'it cannot be read' and refuses, so nothing merges.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Directory at the merge record path in mergeRecordConflict",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:203",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-inherited-anchor.ts::unvalidated arguments of readinheritedanchor",
+      "title": "Unvalidated arguments of readInheritedAnchor",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-inherited-anchor.ts",
+      "action": "No change to the code: see the disposition.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "About 85 headings of one template (issue, run directory, head, base, slug, pull request number, rebase base, cwd, transport, gh, each with a list of control characters). The function is called only by the two gate entry points and merge authorize, which validate the issue and resolve the head themselves, as the finding text itself says. Inside it the base name goes through git check-ref-format and a NUL check, the slug through validRepoSlug, the head through the commit id pattern on the pull request path; every value is a separate argument to git (literal pathspecs, after --) or a GraphQL variable, never query text or a shell string; anything that does not resolve reads as unreadable and the gate refuses.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Unvalidated arguments of readInheritedAnchor",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-inherited-anchor.ts",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-floor.js::unchecked fields of the record in mergerecordconflict",
+      "title": "Unchecked fields of the record in mergeRecordConflict",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:204",
+      "action": "No change to the code: see the disposition.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "About 45 headings of one template (pr or head_sha missing, a string, a float, a boolean, a branch name, a short id, merged missing). Lines 204 to 207 refuse each: not an object, merged not true, pr not an integer (Number.isInteger rejects strings, floats, booleans and null), head not a 40 or 64 character hex id. A negative pr can match no call, so it refuses. Tests cover the fixed phrases.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Unchecked fields of the record in mergeRecordConflict",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:204",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-floor.js::special file at the merge record path in mergerecordconflict",
+      "title": "Special file at the merge record path in mergeRecordConflict",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:203",
+      "action": "No change to the code: see the disposition.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "About 40 headings of one template (symlink, broken symlink, permissions, hard link, directory with a trailing slash, FIFO, device, socket). All but a FIFO or a blocking device throw or read as a file and end in a refusal or a normal check. A FIFO would block the read, so the gate would hang and merge nothing. Placing one needs write access to the run directory, which already allows removing or rewriting every record the gate reads; the spec's threat model does not cover it and every other reader of run records in faff reads the same way.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Special file at the merge record path in mergeRecordConflict",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:203",
+          "severity": "minor",
+          "disposition": "accepted-risk"
+        }
+      ]
+    }
+  ]
+}

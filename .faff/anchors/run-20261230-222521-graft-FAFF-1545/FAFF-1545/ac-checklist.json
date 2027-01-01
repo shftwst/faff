@@ -1,0 +1,842 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "Git-only, the state `faff run close --git-only` leaves: with run R's anchor for issue X on `main` in a path-limited commit, no merge record under R/X and branch y one commit ahead of `main`, `faff merge-gate --local --issue X --run-dir R --branch y --execute --json` exits 1 with one blocker starting `inherited anchor:` that contains `.faff/anchors/R/X` and the merge base's id; `refs/heads/main` is unchanged and no `merge-record.json` exists under R/X",
+      "verified": "With the run's anchor for the issue on main in a path-limited commit and no merge record, the git-only gate with --execute exits 1 with one blocker starting 'inherited anchor:' that contains the anchor path and the merge base's id; main does not move and no merge-record.json exists. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1545: a branch cut from a main that holds the run's anchor is refused, naming the anchor and the merge base"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Git-only, after X merged through the gate: the same call exits 1 with one blocker starting `merge record:`, and R/X/merge-record.json and `refs/heads/main` are unchanged",
+      "verified": "After X merged through the gate, the call for a branch cut from main exits 1 with one blocker starting 'merge record:'; the record is byte-identical and main does not move. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1545: after X merged through the gate, a branch cut from main is refused on X's merge record and the record is untouched"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Pull request path, with the forge reporting a merge base that holds `.faff/anchors/R/X`: `faff merge-gate --pr 2 --issue X --run-dir R` exits 1 with one blocker starting `inherited anchor:`, both with `--check-only` and with `--execute --merge-args --squash`, and no `gh pr merge` call is made",
+      "verified": "With the forge stub reporting a merge base that holds the anchor, the pull request gate exits 1 with one 'inherited anchor:' blocker with --check-only and with --execute --merge-args --squash, and the stub's log holds no 'pr merge' call. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request --check-only: a merge base holding the anchor refuses with one blocker and asks the forge for no merge"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request --execute --merge-args --squash: a merge base holding the anchor refuses with one blocker and asks the forge for no merge"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request --check-only: a merge base holding the anchor refuses, names it, and merges nothing"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Pull request path, with R/X/merge-record.json naming pull request 1: the call for pull request 2 exits 1 with one blocker starting `merge record:`, no `gh pr merge` call is made and the record is unchanged",
+      "verified": "With a record naming pull request 1, the call for pull request 2 exits 1 with one 'merge record:' blocker in both modes, the stub records no merge and the record is unchanged. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request: a record naming another pull request refuses before any read, and is left as it was"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff merge land-default --execute`, on both paths, with X's anchor at the merge base and no merge record under R/X (on the git-only path, the probe's run-close case): on an ungoverned run it reports outcome `failed` with a reason starting `inherited anchor:`; on a governed run it exits 1 at its authorize stage, with stderr naming the inherited anchor, and R/declared-effects.jsonl gains no line; nothing merges either way",
+      "verified": "land-default --execute with the anchor at the merge base and no record: ungoverned, it reports outcome failed with a reason starting 'inherited anchor:' on the git-only and pull request paths; governed, it exits 1 at authorize with stderr naming the inherited anchor and declared-effects.jsonl gains no line on both paths; nothing merges. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1545: land-default on an ungoverned run reports failed with the inherited-anchor reason and merges nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::land-default --pr: an ungoverned run reports failed with the inherited-anchor reason and merges nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-authorize.test.mjs::land-default --local on a governed run stops at authorize for an inherited anchor, and nothing merges"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-authorize.test.mjs::land-default --pr on a governed run stops at authorize for the forge's inherited anchor, and nothing merges"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff merge land-default --execute` with R/X/merge-record.json naming X's merge stops before the gate as it does today, and nothing merges",
+      "verified": "land-default --execute with a record naming another merge stops before the gate on both paths, and nothing merges. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1545: land-default stops before the gate when the run's merge record names another head, and nothing merges"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::land-default --pr: a record naming another pull request stops before the gate, and nothing merges"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-authorize.test.mjs::land-default --local on a governed run whose record names another head stops before the gate"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "X's own branch, and X's own pull request with a forge merge base that does not hold the anchor, each merge through the gate naming R and X, and the record names X's head",
+      "verified": "X's own branch merges through the git-only gate and X's own pull request merges with a forge merge base that lacks the anchor; each record names X's head. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1545: a second call for the branch the gate merged still answers already merged and keeps the record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request --execute: a change that carries its own anchor merges, and the record names it"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A second call after X merged returns `merge-ok` with the note `already merged` on both paths, and R/X/merge-record.json still names X's pull request and head",
+      "verified": "A second call after the merge returns merge-ok with note 'already merged' on both paths and the record still names the same pull request and head. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1545: a second call for the branch the gate merged still answers already merged and keeps the record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request: a second call after the merge answers already merged, reads nothing new and keeps the record"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Y's branch naming Y's own run, which holds no anchor, exits 2 with `anchor-missing`, as today",
+      "verified": "A branch naming a run that holds no anchor exits 2 with anchor-missing. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1545: a branch naming a run that holds no anchor still exits 2 with anchor-missing"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "After issue X1 of run R merged, issue X2's branch, cut from `main` and adding its own anchor for R/X2, merges through `faff merge-gate --local` naming R and X2",
+      "verified": "After the run's first issue merged, the second issue's branch, cut from main with its own anchor, merges through the git-only gate. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1545: after one issue of a run merged, the run's next issue merges with its own anchor"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`merge-gate-inherited-anchor.ts` exists in the factory region with its committed `.js` emit, a `tsconfig.json` entry and a rebuilt `build-manifest.json`, and `faff regions check` exits 0",
+      "verified": "The module exists with a factory region header, its committed .js emit, a tsconfig.json include entry and a rebuilt build-manifest.json; 'faff regions check' exits 0 (also a passing rung of the gate ladder).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:11",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions check"
+        },
+        {
+          "kind": "command",
+          "locator": "git ls-files plugin/skills/faff/bin/lib/merge-gate-inherited-anchor.ts plugin/skills/faff/bin/lib/merge-gate-inherited-anchor.js"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -n merge-gate-inherited-anchor plugin/skills/faff/tsconfig.json plugin/skills/faff/build-manifest.json"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The module is listed in `test/helpers/merge-gate-modules.mjs` and in the source list that `test/check-no-boundary-cast.test.mjs` expects",
+      "verified": "The module is in MERGE_GATE_MODULES and in the expected source list, and the test that compares that list with tsconfig.json passes. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/check-no-boundary-cast.test.mjs::S3: realSources() lists the tsconfig include entries"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -n merge-gate-inherited-anchor test/helpers/merge-gate-modules.mjs test/check-no-boundary-cast.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On each refusal in section 3, `faff merge-gate` exits 1 and its `--json` line has `verdict` `refuse`, the `merged` value section 3 gives and exactly one blocker with the stated prefix",
+      "verified": "Each of the three refusals gives exit 1, verdict refuse, the merged value of section 3 (false for the inherited-anchor refusals, true for a merged pull request on the record refusal) and exactly one blocker with the prefix, on both paths. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request --check-only: a merge base holding the anchor refuses, names it, and merges nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request --execute: the base ref read fails, so the gate refuses and merges nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request: a record naming another pull request refuses before any read, and is left as it was"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request: a merged pull request whose run records another change refuses and still reports merged"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1545: a branch cut from a main that holds the run's anchor is refused, naming the anchor and the merge base"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1545: after X merged through the gate, a branch cut from main is refused on X's merge record and the record is untouched"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1545: an unreadable merge record refuses the call and is left as it was"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "On each refusal in section 3, `faff merge authorize` on a governed run exits 1 or 2 as section 3 gives, prints the line on stderr and adds no line to R/declared-effects.jsonl",
+      "verified": "On a governed run authorize exits 1 for an inherited anchor and for a readable conflicting record, and 2 for a failed read and an unreadable record; each prints the line on stderr and declared-effects.jsonl gains no line. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-authorize.test.mjs::an anchor already on main: --local exits 1 naming the inherited anchor and writes no grant"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-authorize.test.mjs::an anchor already on main: the pull request form exits 1 on the forge's merge base and writes no grant"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-authorize.test.mjs::a run whose merge record names another head: --local exits 1 and writes no grant"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-authorize.test.mjs::a run whose merge record names another pull request: the pull request form exits 1 and writes no grant"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-authorize.test.mjs::an unreadable merge record exits 2 and writes no grant, and the file is unchanged"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-authorize.test.mjs::a failed base ref read exits 2 naming the failed read and writes no grant"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`docs/guide/cli.md`, in the `merge-gate ... --check-only` row, says that both modes refuse a head whose merge base already holds the named run's anchor for the issue and a run whose `merge-record.json` names another head or pull request, and that `merge authorize` checks both before it writes a grant",
+      "verified": "The row reads: 'Both modes refuse a head whose merge base already holds the named run's anchor for the issue, and a run whose merge-record.json names another head or pull request. merge authorize checks both before it writes a grant.'",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:15",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -n 'merge-gate --pr N --issue ID --run-dir DIR --check-only' docs/guide/cli.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A git-only call refused on either ground runs no repository check: a `test` script that writes a marker file leaves no marker",
+      "verified": "A git-only call refused on either ground leaves no marker from the test script; the control with its own anchor does run it. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1545: a refusal on either ground runs no repository check"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A replace ref that grafts y's commit onto a commit before X's anchor, and a tag named `main` at that older commit, each leave the git-only inherited-anchor refusal in place",
+      "verified": "With a replace ref grafting y's commit onto an earlier commit, and with a tag named main at that commit, the git-only refusal stays. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:17",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1545: a replace ref and a tag named main do not hide the inherited anchor"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::git-only: a replace ref that grafts the head onto an earlier commit does not hide the anchor"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::git-only: a tag named like the base branch does not stand in for it"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A pull request gate call that passes the new read makes, beyond today's requests, exactly one GraphQL base ref read, one compare by two commit ids and one GraphQL object read (or, under the fallback in Failure modes, the tree-walk requests in place of the object read), and none of them is a `git/ref`, `git/trees` or `git/blobs` request outside that fallback",
+      "verified": "A passing pull request call makes exactly three new requests: one GraphQL base ref read, one compare by two commit ids, one GraphQL object read; none is a git/ref, git/trees or git/blobs request. The object read is used, not the tree-walk fallback. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:18",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request: a passing call makes one base ref read, one compare by two commit ids and one object read, in that order"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`writeMergeRecord` called for R/X with a head other than the recorded one leaves the file byte-identical, prints the warning on stderr and returns the line; called with the recorded pull request and head it rewrites the file as today",
+      "verified": "writeMergeRecord for another head leaves the file byte-identical, prints the warning on stderr and returns the line; with the recorded pull request and head it rewrites the file. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:19",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::writeMergeRecord leaves another change's record byte-identical, warns on stderr and returns the line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::writeMergeRecord with the recorded pull request and head rewrites the file as before"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A pull request gate call with `--execute` that is refused on either ground, for a head carrying a `stack-parent.json` anchor whose parent pull request has merged, runs no `git fetch`, `git rebase` or `git push`",
+      "verified": "For a stacked head whose parent merged, an --execute call refused for an inherited anchor and one refused for a conflicting merge record each log no git fetch, rebase or push (a git wrapper on PATH logs every call; the control without a refusal logs all three). The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:20",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request --execute: a refusal runs no fetch, rebase or push for a stacked head whose parent has merged"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request --execute: a record naming another change runs no fetch, rebase or push for a stacked head whose parent has merged"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A pull request gate call for a head carrying a `stack-parent.json` anchor under R/X whose parent pull request has merged, with the forge reporting a merge base that lacks `.faff/anchors/R/X` and a rebase target tip that holds it, exits 1 with one blocker starting `inherited anchor:` that contains the rebase target tip's id, both with `--check-only` and with `--execute --merge-args --squash`, and runs no `git fetch`, `git rebase`, `git push` or `gh pr merge`",
+      "verified": "For a stacked head with the merge base lacking the anchor and the rebase target's tip holding it, both modes exit 1 with one 'inherited anchor:' blocker containing the tip's id, and the git log and the stub log hold no fetch, rebase, push or pr merge. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:21",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::stacked head --check-only: the rebase target's tip holding the anchor refuses, names the tip, and runs no fetch, rebase, push or merge"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::stacked head --execute --merge-args --squash: the rebase target's tip holding the anchor refuses, names the tip, and runs no fetch, rebase, push or merge"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff merge authorize --pr` on a governed run, for the stacked head of the item above, exits 1 with stderr naming the inherited anchor, and R/declared-effects.jsonl gains no line",
+      "verified": "authorize --pr on a governed run for that stacked head exits 1 with stderr naming the inherited anchor and the tip's id, and declared-effects.jsonl gains no line. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:22",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-authorize.test.mjs::a stacked head whose rebase target's tip holds the anchor: the pull request form exits 1 naming it and writes no grant"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A pull request gate call with `--check-only` for a head carrying a `stack-parent.json` anchor under R/X whose parent pull request has merged, in a checkout whose `origin` is a fork, a repository other than the pull request's base repository: with the base repository's rebase target tip holding `.faff/anchors/R/X`, the fork's `origin/main` lacking it and the merge base lacking it, the call exits 1 with one blocker starting `inherited anchor:` that contains the base repository's tip id and `refs/heads/main` and does not call that tip a merge base; with the fork's `origin/main` holding the anchor and neither the base repository's tip nor the merge base holding it, the call gives no `inherited anchor:` blocker; in both, the rebase target's ref is read through the forge stub for the pull request's base repository, and no git call reads `origin` for it",
+      "verified": "In a checkout whose origin is a fork: with the base repository's tip holding the anchor the call exits 1 with one 'inherited anchor:' blocker containing that tip's id and refs/heads/main and no 'merge base' wording; with only the fork's origin/main holding it the call gives no such blocker. In both the rebase reads carry the base repository's owner and name and no logged git call names origin. The fork is a real git remote; in the second case its main really holds the anchor (the test asserts it) and the forge stub answers for the base repository. No second GitHub repository is involved. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:23",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::stacked head, checkout origin a fork: the base repository's tip holding the anchor refuses, naming that tip and refs/heads/main"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::stacked head, checkout origin a fork: the fork's origin/main holding the anchor does not refuse when the base repository's tip and the merge base lack it"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A pull request gate call for a head with no stack anchor sends the base ref and object queries without the rebase target fields; one for a stacked head sends them with the fields, and still makes three requests in all",
+      "verified": "An unstacked head sends query texts without the rebase fields; a stacked head sends the stacked texts with them; three requests in each. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:24",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::query shape: an unstacked head sends the base ref and object queries without the rebase fields, a stacked head with them, three requests in both"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A failed base ref read, a failed compare, a compare whose `base_commit.sha` differs from the base tip, a failed object read and an object read that finds no commit for the merge base each give exit 1 with one blocker starting `inherited anchor check failed:` and no `gh pr merge` call",
+      "verified": "Each of the five failures gives exit 1 with one 'inherited anchor check failed:' blocker and no merge call. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:25",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request --execute: the base ref read fails, so the gate refuses and merges nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request --execute: the compare fails, so the gate refuses and merges nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request --execute: the compare base differs from the base tip, so the gate refuses and merges nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request --execute: the object read fails, so the gate refuses and merges nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request --execute: the object read finds no commit for the merge base, so the gate refuses and merges nothing"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A git-only head with no history shared with `main` gets the existing fast-forward refusal, not an inherited-anchor one",
+      "verified": "A head with no shared history gets the fast-forward refusal and no inherited-anchor blocker. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:26",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1545: a head with no history shared with main gets the fast-forward refusal, not an inherited-anchor one"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An unreadable R/X/merge-record.json gives `faff merge-gate` exit 1 with a `merge record:` blocker and `faff merge authorize` exit 2, and the file is unchanged",
+      "verified": "An unreadable record gives the gate exit 1 with a 'merge record:' blocker and authorize exit 2; the file is unchanged. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:27",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1545: an unreadable merge record refuses the call and is left as it was"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::pull request: an unreadable record refuses and is left as it was"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-authorize.test.mjs::an unreadable merge record exits 2 and writes no grant, and the file is unchanged"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A R/X/merge-record.json that is not JSON and contains a marker string, and one that is JSON with that marker string as its `pr` or its `head_sha`, each give a `faff merge-gate` blocker and a `faff merge authorize` stderr line that start `merge record:`, contain no text from the file and carry, in parentheses, one of the fixed phrases section 4 lists",
+      "verified": "For a record that is not JSON and holds a marker string, and JSON records with the marker as pr or head_sha, the gate blocker and the authorize stderr line start 'merge record:', hold none of the file's text and carry exactly one of the fixed phrases in parentheses. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:28",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::merge record that is not JSON: the gate blocker starts merge record:, carries one fixed phrase and none of the file's text"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::merge record that is JSON with the marker as its pull request: the gate blocker starts merge record:, carries one fixed phrase and none of the file's text"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::merge record that is JSON with the marker as its head: the gate blocker starts merge record:, carries one fixed phrase and none of the file's text"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A head whose `stack-parent.json` is malformed, with the anchor at the rebase target's tip and not at its merge base, makes the unstacked query texts and gets the interlock's existing exit 2 from `faff merge-gate`, not an `inherited anchor:` blocker",
+      "verified": "A malformed stack-parent.json with the anchor at the rebase target's tip sends the unstacked query texts and gets the interlock's exit 2, with no inherited-anchor text. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:29",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::stacked head with a malformed stack anchor: unstacked query texts, the interlock's exit 2, and no inherited-anchor blocker"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A `--run-dir` whose base name contains a newline gives, for a conflicting merge record and for an inherited anchor, a `faff merge-gate` blocker and a `faff merge authorize` stderr line that are each a single line with no newline or other control character",
+      "verified": "With a run directory whose base name holds a newline, the gate blocker and the authorize stderr line for a conflicting record and for an inherited anchor are single lines with no control character. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:30",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::a run directory whose name holds a newline: a conflicting merge record gives a one-line gate blocker"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-inherited-anchor.test.mjs::a run directory whose name holds a newline: an inherited anchor gives a one-line gate blocker"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1545: a run directory whose name holds a newline gives a one-line blocker for a conflicting record and for an inherited anchor"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-authorize.test.mjs::a run directory whose name holds a newline: a conflicting merge record gives a one-line authorize error"
+        },
+        {
+          "kind": "test",
+          "locator": "test/merge-authorize.test.mjs::a run directory whose name holds a newline: an inherited anchor gives a one-line authorize error"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`node --test` over the whole suite passes; the new cases are in `test/merge-gate-local.test.mjs`, a new `test/merge-gate-inherited-anchor.test.mjs` and `test/merge-authorize.test.mjs`, and the pull request cases use the forge stub",
+      "verified": "The unit rung of the gate ladder ran the whole suite in Linux and passed on the graded head. The new cases are in the three named files and the pull request cases use test/helpers/stub-gh.mjs.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:31",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "./scripts/unit-dagger.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Existing test files change only by stub arms, stub defaults and the two module lists (`test/helpers/merge-gate-modules.mjs` and the expected source list in `test/check-no-boundary-cast.test.mjs`); no other existing assertion is edited, with one exception: in `test/merge-gate-committed-declaration.test.mjs`, the test \"a --base that git does not accept as a branch name reads as unreadable and refuses\" (run with `--base main~1`) changes one assertion, so that its first refusal line matches `^inherited anchor check failed: base tip` in place of the floor's \"could not be read\", because the inherited-anchor read (`read_local`, step 1) refuses before the floor adds its line; the verdict (`refuse`) and the declaration state (`unreadable`) that test asserts do not change",
+      "verified": "Against main, existing test files under test/ lose only: stub lines in test/helpers/stub-gh.mjs and the stub arms of four files with their own gh stub (now matched on the operation names), one line of the Python forge's query matching in test/beep-boop-e2e/wave_forge.py, the expected source list line, the one excepted assertion in test/merge-gate-committed-declaration.test.mjs, and two import lines in test/merge-authorize.test.mjs that the new cases there need (more names imported, no assertion touched). Every other change to an existing test file is an added line: stub arms and the new cases the Tests section places in test/merge-gate-local.test.mjs and test/merge-authorize.test.mjs. Under e2e/ (the fake gh of the end-to-end harnesses, a stand-in the code review found missing the new reads) existing test files lose only import lines and one fixture line of the in-memory repository's files (a stub default); no existing assertion there is edited. One change goes beyond stub arms and defaults, on the operator's decision of 1 January 2027 after the rebase onto f151d6f7: the journey pr-merge-gate-records-on-the-next-call-a-merge-whose-record-could-not-be-written (new on main) loses its two fault steps (a folder put at the record's path, then removed) and gains two that close and reopen the issue's folder; its name and every expectation are unchanged.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:32",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- test e2e | grep '^-[^-]'"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`merge-gate-selftest.js` is unchanged and `faff merge-gate --selftest` exits 0",
+      "verified": "merge-gate-selftest.js has no diff against main and the selftest prints RESULT: PASS, exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:33",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --stat origin/main...HEAD -- plugin/skills/faff/bin/lib/merge-gate-selftest.js"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff merge-gate --selftest"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`python3 -m unittest discover -s test/beep-boop-e2e` passes, with a new case in `test/beep-boop-e2e/test_wave_forge.py` for each new forge arm",
+      "verified": "In the build's Linux container with Python 3.11 and Node 22 the suite runs 42 tests, OK, including one new case for each of the four new forge arms. With Node 26 two older cases of test_wave_forge.py fail there and on main alike, because the forge reads node's TAP summary line and Node 26 prints another format when not on a terminal; that is outside this change and recorded as discovered scope.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:34",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "python3 -m unittest discover -s test/beep-boop-e2e"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Given a repository with no remote and a passing declared check, where run R anchors issues X1 and X2, X1's anchor is on main, and branch x2 adds X2's own anchor on top of main When faff merge-gate --local --issue X2 --run-dir R --branch x2 --execute --json runs with passing records for X2 Then it exits 0 with verdict merge-ok and main moves to x2's head",
+      "verified": "With the first issue's anchor on main and the second issue's branch adding its own anchor on top of main, the git-only gate with --execute exits 0 with verdict merge-ok and main moves to that branch's head. The test passes in the unit rung of the gate ladder (./scripts/unit-dagger.mjs, Linux) on the graded head.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1545#done:41",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/merge-gate-local.test.mjs::FAFF-1545: after one issue of a run merged, the run's next issue merges with its own anchor"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

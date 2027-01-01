@@ -1,6 +1,6 @@
 # ADR 0145 — A PRD criterion id is [ac-N], cited as prd:<slug>#ac-N
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Provenance:** human
 - **Date:** 2027-01-01
 - **Issue:** FAFF-1639

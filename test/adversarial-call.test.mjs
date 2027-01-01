@@ -4555,6 +4555,13 @@ test("FAFF-1238 review-bench mirror: the subset guarantee stops at bullet bodies
   assert.equal(normaliseCleanRefutation(body).normalised, false, "production rejects it via the FAFF-1223 bullet guard");
 });
 
+test("FAFF-1559 review-bench mirror: the subset guarantee is against the strict reading (no lenient heading guard in the mirror)", () => {
+  const body = "## **Critical**: the auth check is missing\nprose\nNo QA objection.";
+  assert.equal(isCleanRefutation(body), true, "the mirror reads a decorated severity heading as prose");
+  assert.equal(normaliseCleanRefutation(body).normalised, true, "so does production's strict reading");
+  assert.equal(normaliseCleanRefutation(body, LENIENT).normalised, false, "spec review's lenient reading rejects it");
+});
+
 test("FAFF-1238 review-bench mirror: still accepts every keep row whose production form is bare or headed", () => {
   for (const [label, content, , form] of FAFF_1238_KEEP) {
     if (form === "bare" || form === "headed") assert.equal(isCleanRefutation(content), true, label);

@@ -2,6 +2,10 @@
 // The subset guarantee (never clean where production rejects) covers heading-guard bodies only: this
 // mirror does not carry the FAFF-1223 triple-bullet guard, so a bullet-bearing body can read clean here
 // while production rejects it (pinned in test/adversarial-call.test.mjs).
+// FAFF-1559: the guarantee is against production's strict reading, which code review uses. Spec review
+// calls production with the lenient reading, whose heading guard also takes a decorated severity heading
+// (`## **Critical**: ...`) as a finding. This mirror keeps its own copy of the strict heading pattern, so
+// such a body can read clean here while spec review rejects it (pinned in the same test file).
 // Node built-ins only (none needed); kept importable on its own so test/adversarial-call.test.mjs can
 // pin it to production with a parity test, while the kit stays copyable as a directory.
 
@@ -32,7 +36,7 @@ export const CLEAN_REFUTATIONS = [
 // here exactly as it would in production without
 // normaliseCleanRefutation's own guard. The guard reuses SEVERITY_LIKE_HEADING_RE below (level-agnostic,
 // #{1,6}) rather than the canonical-3-hash SEV — production's own preamble guard is level-agnostic (see
-// review-call.mjs's SEVERITY_LIKE_HEADING_RE), so a `## Critical: …` preamble line (2 hashes) must be
+// hasSeverityHeading in review-call.mjs, which reads any-level headings through answer-reading.js), so a `## Critical: …` preamble line (2 hashes) must be
 // caught here too, not only the canonical `### critical:` form SEV parses for genuine finding sections.
 const BENCH_ATX_HEADING_RE = /^#{1,6}\s+\S/;
 const SEVERITY_LIKE_HEADING_RE = /^#{1,6}\s*\[?(critical|major|minor|observation)\]?\s*[:—-]/i;

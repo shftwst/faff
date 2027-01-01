@@ -1,0 +1,341 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 3,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/profile.js::failed infra profile read recorded as unusable in profilesources",
+      "title": "Failed infra profile read recorded as unusable in profileSources",
+      "location": "plugin/skills/faff/bin/lib/profile.js:269",
+      "action": "Separate a read failure from a parse failure in profileSources so readProfile reports unread and no notice is shown, and add a test with a directory in place of infra-profile.json.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "major",
+      "source": "standard",
+      "model": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Failed infra profile read recorded as unusable in profileSources",
+          "location": "plugin/skills/faff/bin/lib/profile.js:269",
+          "severity": "major",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/holdout-environment.ts::non-string slots.env treated as the default in readenvironmentsources",
+      "title": "Single-element list slots.env aliasing the default provisioner in readEnvironmentSources",
+      "location": "plugin/skills/faff/bin/lib/holdout-environment.ts",
+      "action": "Guard on typeof string before comparing, so a list holding the default's name is never read as the default.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Non-string slots.env treated as the default in readEnvironmentSources",
+          "location": "plugin/skills/faff/bin/lib/holdout-environment.ts:249",
+          "severity": "minor",
+          "disposition": "open"
+        },
+        {
+          "round": 2,
+          "title": "Single-element list slots.env aliasing the default provisioner in readEnvironmentSources",
+          "location": "plugin/skills/faff/bin/lib/holdout-environment.ts",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "test/holdout-environment.test.mjs::compose-name check differs from the acceptance criterion wording",
+      "title": "Compose-name check differs from the acceptance criterion wording",
+      "location": "test/holdout-environment.test.mjs:138",
+      "action": "Amend the criterion in the committed spec to say the list literal appears once in lib/env.js and no compose name appears in the new module.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Compose-name check differs from the acceptance criterion wording",
+          "location": "test/holdout-environment.test.mjs:138",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/holdout-environment.ts::default slot derived with a fallback in one place and without in environmentnotice",
+      "title": "Default slot derived with a fallback in one place and without in environmentNotice",
+      "location": "plugin/skills/faff/bin/lib/holdout-environment.ts",
+      "action": "Use the same fallback in both places.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Default slot derived with a fallback in one place and without in environmentNotice",
+          "location": "plugin/skills/faff/bin/lib/holdout-environment.ts",
+          "severity": "observation",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/profile.js::profile show reports invalid json for an unreadable profile file",
+      "title": "profile show reports invalid JSON for an unreadable profile file",
+      "location": "plugin/skills/faff/bin/lib/profile.js",
+      "action": "Report a failed read with its own message, in a change that is allowed to alter faff profile show.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "The message and exit 2 are the behaviour before this change, which the spec requires faff profile show to keep.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "profile show reports invalid JSON for an unreadable profile file",
+          "location": "plugin/skills/faff/bin/lib/profile.js",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "test/holdout-handoff.test.mjs::no test for the broken-source notice withheld on a decline",
+      "title": "No test for the broken-source notice withheld on a decline",
+      "location": "test/holdout-handoff.test.mjs",
+      "action": "Add a decline case to the unparseable-manifest test.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "No test for the broken-source notice withheld on a decline",
+          "location": "test/holdout-handoff.test.mjs",
+          "severity": "observation",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/holdout-environment.ts::catch-all in readenvironmentsources turning any throw into unknown",
+      "title": "Catch-all in readEnvironmentSources turning any throw into unknown",
+      "location": "plugin/skills/faff/bin/lib/holdout-environment.ts",
+      "action": "Record which source read failed if a later change needs to tell an internal fault from a failed read.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "The spec requires the reader never to throw and to record unknown; the reviewer notes it is the specified contract.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Catch-all in readEnvironmentSources turning any throw into unknown",
+          "location": "plugin/skills/faff/bin/lib/holdout-environment.ts",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/holdout-handoff.ts::notice left out of the recorded output on a decline",
+      "title": "Notice left out of the recorded output on a decline",
+      "location": "plugin/skills/faff/bin/lib/holdout-handoff.ts",
+      "action": "No change; the ask output already carries the notice before the answer.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": "The spec's definition of done says a recorded output carries the notice only when the decision is accept. The notice reaches the operator in the ask output, before they answer.",
+      "disposition_rationale": "The spec's definition of done says a recorded output carries the notice only when the decision is accept. The notice reaches the operator in the ask output, before they answer.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Notice left out of the recorded output on a decline",
+          "location": "plugin/skills/faff/bin/lib/holdout-handoff.ts",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/holdout-environment.ts::non-string slots.env value stringifying to the default name",
+      "title": "Non-string slots.env value stringifying to the default name",
+      "location": "plugin/skills/faff/bin/lib/holdout-environment.ts",
+      "action": "No change.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": "The reviewer's own analysis concludes the implementation is correct: JSON.stringify of a list or object never equals the bare default name, and the test asserts the list case.",
+      "disposition_rationale": "The reviewer's own analysis concludes the implementation is correct: JSON.stringify of a list or object never equals the bare default name, and the test asserts the list case.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Non-string slots.env value stringifying to the default name",
+          "location": "plugin/skills/faff/bin/lib/holdout-environment.ts",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/holdout-handoff.ts::marker write failure in cmdholdoutoffer",
+      "title": "Marker write failure in cmdHoldoutOffer",
+      "location": "plugin/skills/faff/bin/lib/holdout-handoff.ts",
+      "action": "No change.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": "The reviewer states no finding: a failed write exits 2, and the reader never throws.",
+      "disposition_rationale": "The reviewer states no finding: a failed write exits 2, and the reader never throws.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Marker write failure in cmdHoldoutOffer",
+          "location": "plugin/skills/faff/bin/lib/holdout-handoff.ts",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/holdout-handoff.ts::notice left out of the marker and of a declined output",
+      "title": "Notice left out of the marker and of a declined output",
+      "location": "plugin/skills/faff/bin/lib/holdout-handoff.ts",
+      "action": "No change.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": "Duplicate of the first finding; the marker never storing the notice is a spec requirement.",
+      "disposition_rationale": "Duplicate of the first finding; the marker never storing the notice is a spec requirement.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Notice left out of the marker and of a declined output",
+          "location": "plugin/skills/faff/bin/lib/holdout-handoff.ts",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "test/holdout-environment.test.mjs::compose-name test reading the typescript source and not the emit",
+      "title": "Compose-name test reading the TypeScript source and not the emit",
+      "location": "test/holdout-environment.test.mjs",
+      "action": "No change.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": "test/build-manifest.test.mjs and faff regions check fail on an emit that differs from its source, so the two files cannot diverge unnoticed.",
+      "disposition_rationale": "test/build-manifest.test.mjs and faff regions check fail on an emit that differs from its source, so the two files cannot diverge unnoticed.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Compose-name test reading the TypeScript source and not the emit",
+          "location": "test/holdout-environment.test.mjs",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/holdout-environment.ts::unclosed architecture proposal fence in readproposal",
+      "title": "Unclosed architecture proposal fence in readProposal",
+      "location": "plugin/skills/faff/bin/lib/holdout-environment.ts",
+      "action": "No change.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": "The reviewer states no finding: an unclosed fence reads as absent, which is what the spec says.",
+      "disposition_rationale": "The reviewer states no finding: an unclosed fence reads as absent, which is what the spec says.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Unclosed architecture proposal fence in readProposal",
+          "location": "plugin/skills/faff/bin/lib/holdout-environment.ts",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    }
+  ]
+}

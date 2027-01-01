@@ -10,6 +10,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { findRoot, readLedger, writeOwnerOnlyJson } = require("./shared-infra");
 const writer = require("./holdout-record");
+const environmentModule = require("./holdout-environment");
 const contract = require("./contract-defs-evidence");
 const criteriaUsage = "usage: faff holdout criteria --spec FILE [--counts]";
 exports.HOLDOUT_CRITERIA_SPEC = { flags: { "--spec": { arity: 1 }, "--counts": { arity: 0 } } };
@@ -43,6 +44,9 @@ exports.HOLDOUT_OFFER_SPEC = { flags: {
         "--spec": { arity: 1 }, "--issue": { arity: 1 }, "--run-dir": { arity: 1 }, "--mode": { arity: 1 },
         "--holdout": { arity: 0 }, "--answer": { arity: 1 },
     } };
+const OFFER_QUESTION = "Run the code-blind holdout after build completes? (y/n)";
+const NEXT_WITH_NOTICE = "Show the operator the notice, then the question, and stop. Only pass --answer with their explicit reply.";
+const NEXT_WITHOUT_NOTICE = "Put the question to the operator and stop. Only pass --answer with their explicit reply.";
 function cmdHoldoutOffer(args, classify, resolveRunDir) {
     const { values, errors } = argv.parseArgs(args, exports.HOLDOUT_OFFER_SPEC);
     const { "--issue": issue, "--spec": spec, "--mode": mode, "--answer": answer, "--run-dir": dir } = values;
@@ -63,9 +67,14 @@ function cmdHoldoutOffer(args, classify, resolveRunDir) {
         if (!file)
             throw new Error("unavailable marker");
         const source = fs.readFileSync(spec);
-        const { judged_count, integration_count, delegated_count } = classify(source.toString("utf8"));
+        const specText = source.toString("utf8");
+        const { judged_count, integration_count, delegated_count, holdout_counts } = classify(specText);
         const counts = { judged_count, integration_count, delegated_count };
-        const posture = require("./config-resolve").verificationPosture(ledger, require("./config-core").loadConfig(root)[0], values);
+        const withheld_count = holdout_counts.holdout;
+        const config = require("./config-core").loadConfig(root)[0];
+        const environment = environmentModule.readEnvironmentSources(root, specText, config);
+        const notice = environmentModule.environmentNotice(environment, judged_count, withheld_count);
+        const posture = require("./config-resolve").verificationPosture(ledger, config, values);
         const attended = mode === "interactive";
         let decision = "skip";
         if (judged_count > 0) {
@@ -76,14 +85,18 @@ function cmdHoldoutOffer(args, classify, resolveRunDir) {
             else if (posture.legs.holdout)
                 decision = "accept";
             else {
-                process.stdout.write(JSON.stringify({ action: "ask", next: "Stop and ask the operator. Only pass --answer with their explicit reply.", ...counts }) + "\n");
+                process.stdout.write(JSON.stringify({
+                    action: "ask", question: OFFER_QUESTION, ...(notice === null ? {} : { notice }),
+                    next: notice === null ? NEXT_WITHOUT_NOTICE : NEXT_WITH_NOTICE, ...counts, withheld_count, environment,
+                }) + "\n");
                 return 0;
             }
         }
-        const marker = { issue, source_sha256: require("node:crypto").createHash("sha256").update(source).digest("hex"), decision, attended, ...counts, decided_at: new Date().toISOString() };
+        const marker = { issue, source_sha256: require("node:crypto").createHash("sha256").update(source).digest("hex"), decision, attended, ...counts, withheld_count, environment, decided_at: new Date().toISOString() };
         fs.mkdirSync(path.dirname(file), { recursive: true });
         writeOwnerOnlyJson(file, marker);
-        process.stdout.write(JSON.stringify({ action: "recorded", ...marker }) + "\n");
+        const shown = decision === "accept" && notice !== null ? { notice } : {};
+        process.stdout.write(JSON.stringify({ action: "recorded", ...marker, ...shown }) + "\n");
         return 0;
     }
     catch {

@@ -264,6 +264,26 @@ function validateProfile(obj) {
   return v;
 }
 
+// The two places an infra profile can come from: the stored file and the config `infra` override.
+// storedState is "absent", "parsed", "unparseable" or "unreadable" (the file is there and the read failed). `show` and the holdout offer both read it here.
+function profileSources(root, config) {
+  const profPath = path.join(root, ".faff", "infra-profile.json");
+  const hasStored = fs.existsSync(profPath);
+  let stored = {};
+  let storedState = hasStored ? "parsed" : "absent";
+  if (hasStored) {
+    let text = null;
+    try { text = fs.readFileSync(profPath, "utf8"); } catch { storedState = "unreadable"; }
+    if (text !== null) {
+      try { stored = JSON.parse(text); } catch { storedState = "unparseable"; }
+    }
+  }
+  const override = dig(config, "infra");
+  const hasOverride = override !== null && override !== undefined
+    && typeof override === "object" && !Array.isArray(override) && Object.keys(override).length > 0;
+  return { hasStored, stored, storedState, override, hasOverride };
+}
+
 function cmdProfile(args) {
   // FAFF-576: fail-closed flag gate — unknown flag / missing value exits 2 here.
   const gate = parseArgs(args, PROFILE_SPEC);
@@ -311,26 +331,19 @@ function cmdProfile(args) {
   }
 
   if (cmd === "show") {
-    const profPath = path.join(root, ".faff", "infra-profile.json");
-    const hasStored = fs.existsSync(profPath);
-    let stored = {};
-    if (hasStored) {
-      try { stored = JSON.parse(fs.readFileSync(profPath, "utf8")); }
-      catch {
-        process.stderr.write(`faff profile show: malformed ${path.join(".faff", "infra-profile.json")} (invalid JSON)\n`);
-        return 2;
-      }
+    let cfg = {}; let cfgError = null;
+    try { cfg = loadConfig(root)[0]; } catch (e) { cfgError = e; }
+    const { hasStored, stored, storedState, override, hasOverride } = profileSources(root, cfg);
+    if (storedState === "unparseable" || storedState === "unreadable") {
+      process.stderr.write(`faff profile show: malformed ${path.join(".faff", "infra-profile.json")} (invalid JSON)\n`);
+      return 2;
     }
-    let override = null;
-    try { [override] = [dig(loadConfig(root)[0], "infra")]; }
-    catch (e) {
-      if (e.message === "legacy-config-name" || e.message === "multiple-config") {
-        process.stderr.write(`faff profile show: ${e.message}\n`); return 2;
+    if (cfgError) {
+      if (cfgError.message === "legacy-config-name" || cfgError.message === "multiple-config") {
+        process.stderr.write(`faff profile show: ${cfgError.message}\n`); return 2;
       }
-      throw e;
+      throw cfgError;
     }
-    const hasOverride = override !== null && override !== undefined
-      && typeof override === "object" && !Array.isArray(override) && Object.keys(override).length > 0;
     if (!hasStored && !hasOverride) {
       process.stderr.write("faff profile show: no infra profile; run acquisition\n");
       return 3;
@@ -350,4 +363,4 @@ function cmdProfile(args) {
   return 2;
 }
 
-module.exports = { PROFILE_DATASTORE_PATTERNS, PROFILE_FENCE_CLOSE, PROFILE_FENCE_OPEN, PROFILE_LIST_FIELDS, PROFILE_MINER_NAME, PROFILE_SPEC, PROFILE_SURFACE, cmdProfile, mineRepo, parseProfileInput, profileDedupe, profileRel, profileRepoSlug, profileSafeRead, profileWalk, validateProfile };
+module.exports = { PROFILE_DATASTORE_PATTERNS, PROFILE_FENCE_CLOSE, PROFILE_FENCE_OPEN, PROFILE_LIST_FIELDS, PROFILE_MINER_NAME, PROFILE_SPEC, PROFILE_SURFACE, cmdProfile, profileSources, mineRepo, parseProfileInput, profileDedupe, profileRel, profileRepoSlug, profileSafeRead, profileWalk, validateProfile };

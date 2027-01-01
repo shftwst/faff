@@ -1,0 +1,501 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "In a repository with the default provisioner and none of the four environment sources, `faff holdout offer` in interactive mode with no answer prints a `notice` and a `question`. Checked by a test in `test/holdout-handoff.test.mjs`.",
+      "verified": "The test passes: the ask output carries the exact question and the notice, and no marker is written. Full gate on 854d7c74c passed on Node 20 and 24 on the cilab engine (faff graft verify-build, UNIT pass).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/holdout-handoff.test.mjs::an offer with nothing to stand up carries the question and a notice, and writes no marker"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "For every case in the existing tests of `test/holdout-handoff.test.mjs`, the recorded `decision` is unchanged. Checked by those tests passing after only their expected marker shape gains `withheld_count` and `environment`.",
+      "verified": "The 8 earlier tests in the file pass with only the expected marker shape extended; 23 of 23 (same count, with added assertions) pass on host Node and in the gate.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:2",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --test test/holdout-handoff.test.mjs test/holdout-environment.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`lib/holdout-environment.ts` exists with its committed `lib/holdout-environment.js`, carries the `factory` region marker, and is absent from `plugin/skills/faff/legacy-js-modules.json`. Checked by `faff regions check` exiting 0.",
+      "verified": "Both files are committed, the .js emit starts the factory region marker, the module is not in legacy-js-modules.json (0 matches) and regions check exits 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:3",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions check"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -c holdout-environment plugin/skills/faff/legacy-js-modules.json"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`plugin/skills/faff/build-manifest.json` is regenerated. Checked by `npm run build` in `plugin/skills/faff` leaving `git status` clean.",
+      "verified": "npm run build exited 0 and git status showed 0 changed files afterwards.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:4",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "cd plugin/skills/faff && npm run build && git status --short"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`classifyEnvironment` returns `none` only for the default slot with all four sources absent, `some` only for the default slot with every source read and at least one present, and `unknown` otherwise. The table includes a non-default slot with a present source (`unknown`) and a present source beside an unread one (`unknown`). Checked by a table-driven test in `test/holdout-environment.test.mjs`.",
+      "verified": "The table-driven test passes, including the non-default slot with a present source and a present source beside an unread one.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/holdout-environment.test.mjs::classifyEnvironment is none only for the default slot with every source absent"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`readEnvironmentSources` reads each source as the table in section 3 says, including an unparseable profile, an invalid manifest, an architecture proposal block whose body does not parse (read as `absent`), the config `infra` override and each of the four compose file names. Checked by tests in `test/holdout-environment.test.mjs` over temporary directories.",
+      "verified": "The test passes for each source state, the infra override, the four compose names, an unparseable profile, an invalid manifest and an unparseable proposal block.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/holdout-environment.test.mjs::readEnvironmentSources reads each source and never reports a path"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`readEnvironmentSources` returns state `unknown` and does not throw when a read fails, with each source not yet read recorded as `unread` and none recorded as `unusable` for that reason. Checked by a test that makes a source path a directory.",
+      "verified": "The test makes a source path a directory: state unknown, no throw, unread sources and none unusable. A second test does the same for the infra profile: unread, no notice.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/holdout-environment.test.mjs::readEnvironmentSources returns unknown with unread sources when a read fails"
+        },
+        {
+          "kind": "test",
+          "locator": "test/holdout-environment.test.mjs::a failed infra profile read is unread, not unusable, and brings no notice"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`lib/env.js` exports `ENV_COMPOSE_NAMES` and `envResolveAppOverride` iterates it; `lib/profile.js` exports `profileSources` and `faff profile show` calls it. Checked by a text search finding each compose file name once in `lib/env.js` and none in the new module, and by the existing `faff profile` and `faff env` tests passing unchanged.",
+      "verified": "env.js exports ENV_COMPOSE_NAMES (line 288, iterated at 292) and profile.js exports profileSources, called by show (line 333). The name-list test passes; the new module has 0 compose names. The profile and env test files pass unchanged (185 of 185). The criterion's wording (each name once in env.js) cannot be met literally, because docker-compose.yml also appears in output paths there; the test checks the list literal appears once.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/holdout-environment.test.mjs::the compose file names are listed once, in lib/env.js, and not in the new module"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test test/profile*.test.mjs test/env*.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`profileSources` reports a stored profile, an unparseable stored profile, an `infra` override and neither. Checked by a table-driven test in `test/holdout-environment.test.mjs` or the existing profile test file.",
+      "verified": "The table-driven test passes for a stored profile, an unparseable one, an override and neither.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/holdout-environment.test.mjs::profileSources reports a stored profile, an unparseable one, an override and neither"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The marker and both outputs carry `withheld_count` and `environment`, and no value in `environment` is a filesystem path. Checked by a test in `test/holdout-handoff.test.mjs`.",
+      "verified": "The tests assert withheld_count and environment on the marker, the ask output and the recorded output, and that the environment holds no checkout path.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/holdout-handoff.test.mjs::the marker records the environment and withheld count for every decision and never the notice"
+        },
+        {
+          "kind": "test",
+          "locator": "test/holdout-handoff.test.mjs::an offer with nothing to stand up carries the question and a notice, and writes no marker"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The marker file never contains a `notice` key. Checked by a test in `test/holdout-handoff.test.mjs`.",
+      "verified": "The test asserts the marker has no notice key after yes, no, pre-accepted and autonomous decisions.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/holdout-handoff.test.mjs::the marker records the environment and withheld count for every decision and never the notice"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`environmentNotice` returns the exact text in section 3 for a withheld count of 0 and of 1 or more, the broken-source text when the default slot has no present or unread source and one or two unusable ones, and null for `some`, for a non-default slot and for an unread source. Checked by a test in `test/holdout-environment.test.mjs` comparing whole strings.",
+      "verified": "The test passes for both withheld counts, the broken-source text and the null cases.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/holdout-environment.test.mjs::environmentNotice returns whole strings and stays quiet when it has not established the fact"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`next` equals the first fixed string when a notice is present and the second when not. Checked by a test in `test/holdout-handoff.test.mjs`.",
+      "verified": "The tests assert next equals the with-notice string when a notice is present and the other string when not.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/holdout-handoff.test.mjs::an offer with nothing to stand up carries the question and a notice, and writes no marker"
+        },
+        {
+          "kind": "test",
+          "locator": "test/holdout-handoff.test.mjs::an offer with something to stand up asks the plain question with no notice"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A `recorded` output carries `notice` only when the decision is `accept` and a notice applies (state `none`, or the broken-source case). Checked by a test covering `--answer yes`, `--answer no`, `--holdout` and autonomous mode for state `none`, and `--holdout` with a binding manifest that is not valid JSON, whose output carries the broken-source notice.",
+      "verified": "The tests cover --answer yes, --answer no, --holdout and autonomous mode for state none, and --holdout with an unparseable binding manifest carrying the hedged notice.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/holdout-handoff.test.mjs::the marker records the environment and withheld count for every decision and never the notice"
+        },
+        {
+          "kind": "test",
+          "locator": "test/holdout-handoff.test.mjs::a binding manifest that does not parse gives the hedged notice, also on a pre-accepted run"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`plugin/skills/faff-graft/SKILL.md` line 142 reads as section 4 says and the file has no other change. Checked by two commands: `git diff --numstat <merge-base>` reporting 1 line added and 1 removed for that file, and `grep -cF` for the exact replacement sentence from section 4 returning 1 in the file.",
+      "verified": "numstat against the merge base reports 1 added and 1 removed for the file; grep -cF for the replacement sentence returns 1.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:15",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --numstat 8fc8430c8 -- plugin/skills/faff-graft/SKILL.md"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -cF 'On `ask`, show its `notice` if present, ask its `question` and **stop until the operator answers**, even headless.' plugin/skills/faff-graft/SKILL.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff prose-size check --base <merge-base>` exits 0 without `--allow-growth`.",
+      "verified": "Exit 0 without --allow-growth.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:16",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff prose-size check --base 8fc8430c8"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff rule-inventory check --base <merge-base>` exits 0.",
+      "verified": "Exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:17",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff rule-inventory check --base 8fc8430c8"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff validate-adapters` exits 0.",
+      "verified": "Exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:18",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff validate-adapters"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The `holdout offer` row of `docs/guide/cli.md` names the `question` and the `notice`. Checked by `faff lint-cli-doc` exiting 0 and by review.",
+      "verified": "Row 631 of docs/guide/cli.md names the question and the notice; lint-cli-doc exits 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:19",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff lint-cli-doc"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -n 'holdout offer' docs/guide/cli.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A `judged_count` of 0 records `skip` with `environment` present and prints no notice. Checked by a test.",
+      "verified": "The test passes: decision skip, environment present, no notice.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:20",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/holdout-handoff.test.mjs::an offer with no judged criteria records skip with the environment and no notice"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A non-default `slots.env` gives state `unknown` and no notice. Checked by a test.",
+      "verified": "The test passes: state unknown and no notice.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:21",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/holdout-handoff.test.mjs::a replacement environment provisioner gives state unknown and no notice"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No new `--selftest` block is added. Checked by `faff lint-cli-coverage` exiting 0 and by review of the diff.",
+      "verified": "lint-cli-coverage exits 0. The only added lines that mention selftest are two sentences in the committed spec.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:22",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff lint-cli-coverage"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff 8fc8430c8 | grep '^+.*selftest'"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`node --test test/holdout-handoff.test.mjs test/holdout-environment.test.mjs` passes.",
+      "verified": "23 tests, 23 pass, 0 fail on host Node; both files also pass in the gate on Node 20 and 24.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:23",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --test test/holdout-handoff.test.mjs test/holdout-environment.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff graft verify-build` passes.",
+      "verified": "Action verify-criteria, UNIT pass in 282 s on the cilab engine: Node 20 13788 passed, Node 24 13816 passed, host Docker integration 123 passed.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1522#done:24",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "faff graft verify-build --worktree <worktree> --issue FAFF-1522"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

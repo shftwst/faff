@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1522",
+  "build": {
+    "status": "complete",
+    "diff_hash": "1334f36de10b9119a57a4f135cfdfd027ffa41727386b17c460835149ea5f399",
+    "branch": "feature/FAFF-1522-holdout-offer-says-when-nothing-can-be-stood-up",
+    "pushed_at": "2026-12-31T22:13:01.418Z"
+  },
+  "updated_at": "2026-12-31T22:13:01.418Z"
+}

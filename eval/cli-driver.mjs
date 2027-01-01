@@ -1263,7 +1263,7 @@ export function fanRefutationSpec(evalCase, { spawnFn, systemDir, opts, cfgDir }
     // canonical no-findings token before parseRefutation reads it. Genuinely-malformed output (after
     // normalisation) still fails to parse and errors the rep — the rare real model failure, mirroring how
     // the collapsed eval treats a malformed envelope.
-    const parsed = parseRefutation(normaliseCleanRefutation(stdout).content, lens);
+    const parsed = parseRefutation(normaliseCleanRefutation(stdout, { answerReading: "lenient" }).content, lens);
     if (!parsed.ok) {
       const f = parsed.fault ?? {};
       const reason = f.reason ?? (f.missing_field ? `missing field ${f.missing_field}` : "unparseable refuter output");

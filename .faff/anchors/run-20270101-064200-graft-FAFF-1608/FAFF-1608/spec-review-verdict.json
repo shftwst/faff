@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "reject-approach",
+  "final_verdict": "reject-approach",
+  "admission": {
+    "decision": "accepted",
+    "source": "human",
+    "decided_by": "Alec Hill",
+    "rationale": "Review stopped on churn at round 5 of 5 with two minor objections (architectural: principle sentence false for the empty key; infosec: schema-text deferral reason). Both settled after the round: principle reworded to non-empty keys, schema text moved to `FAFF-1631` with the reason rewritten. No round has seen the final text. Operator's answer: \"as recommended\".",
+    "decision_ref": "linear-comment:a8ebe988-86e1-4ecf-8ddf-444dae5273f2",
+    "issue": "FAFF-1608",
+    "spec_sha256": "bffd8664d848cf2487b862db8d9366daac1213a671e8376b6dbfb8abed29c434",
+    "review_sha256": "199dd24561671fa590816ebc6ead84d08d8e63443aa19d671873a52c51575b3d",
+    "round": 5,
+    "recorded_at": "2027-01-01T06:39:09.417Z"
+  },
+  "rounds_total": 5,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec defines `labelKey` as \"return the key when it is plain and `escapeKey(key)` otherwise\", where plainness is decided by `escapeKey(key) == '\"' + key + '\"'`. This makes the label scheme's correctness (bare-vs-quoted is unambiguous, \"a label step that starts with `\"` is always an escaped key\") depend on `escapeKey` never producing a bare, unquoted token for a non-plain key — a property of `escapeKey`'s implementation (`JSON.stringify` always quotes and escapes `\"` and `\\`) that the spec asserts in the Vocabulary table but never pins anywhere in DONE. The parity rows pin `escapeKey` output for `propertyNames` messages, but no row pins the `labelKey` decision boundary itself (a key that is non-plain solely because it contains `\"` or `\\`, i.e. no control character, is in the edge-case list but not in the HOW parity list).",
+      "evidence": "`### 4. HOW` — `FUNCTION labelKey(key)` and the edge-case bullet \"Key containing only `\"` or `\\`: not plain, printed escaped\"; contrasted with the DONE parity list, which covers newline, ESC, U+2028, `\"`+`\\`, `a.b`, and empty key — the `\"`-only/`\\`-only case is missing from the parity rows even though it is the case that exercises the quoting branch of `labelKey` without any control character.",
+      "predicted_consequence": "If a future edit to `escapeKey` (e.g. the follow-up \"one shared helper for printable untrusted text\" changing its form) alters the quoting behaviour, `labelKey`'s bare/quoted boundary silently shifts and a plain key could collide with an escaped label — undetected because no parity row pins a non-control-character non-plain key through the label path.",
+      "spec_anchor": "`4-how`",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Parity rows now send a quote-only and a backslash-only key through both label paths; round 2 did not repeat it",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The spec defines `labelKey` as \"return the key when it is plain and `escapeKey(key)` otherwise\", where plainness is decided by `escapeKey(key) == '\"' + key + '\"'`. This makes the label scheme's correctness (bare-vs-quoted is unambiguous, \"a label step that starts with `\"` is always an escaped key\") depend on `escapeKey` never producing a bare, unquoted token for a non-plain key — a property of `escapeKey`'s implementation (`JSON.stringify` always quotes and escapes `\"` and `\\`) that the spec asserts in the Vocabulary table but never pins anywhere in DONE. The parity rows pin `escapeKey` output for `propertyNames` messages, but no row pins the `labelKey` decision boundary itself (a key that is non-plain solely because it contains `\"` or `\\`, i.e. no control character, is in the edge-case list but not in the HOW parity list).",
+          "spec_anchor": "`4-how`"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec defines `labelKey` operationally (\"`escaped == '\"' + key + '\"'` → return key\") and then separately asserts a character-class property of the plain set (\"no control character, no `\"` and no `\\`\"). These two definitions are not co-extensive, and the spec's edge-case walkthrough for the empty key contains a false statement about what `escapeKey` returns, which suggests the implementer copying the spec's reasoning rather than its procedure could mis-implement the plain test.",
+      "evidence": "HOW, edge cases: \"Empty key: `escapeKey` gives `\"\"`, which equals a quote, the empty key and a quote, so the empty key is plain\". `escapeKey(\"\")` is the two-character string `\"\"` (an opening and closing quote with nothing between), not \"a quote, the empty key and a quote\" as three concatenated parts; the conclusion (empty key is plain) happens to be right, but the derivation as written does not parse, and the surrounding sentence in WHAT (\"so it holds no control character, no `\"` and no `\\`\") is offered as the definition of plain when the procedure, not the character class, is what must be implemented. A builder who implements the character-class description instead of the equality test (e.g. by scanning for control characters and quotes but forgetting that `\\` must also force the escaped branch, or vice versa) produces a `labelKey` that disagrees with `escapeKey` on keys like `a\\b` — a key with no control character and no quote — and the parity rows the spec lists for `\"`-only and `\\`-only keys would catch the `\\` case only if the builder also implements the row's expected string correctly.",
+      "predicted_consequence": "a `labelKey` that treats a backslash-containing key as plain prints `\\` raw inside a quoted-looking label, and the parity fixture for the `\\`-only key fails — caught, but only after a spec-derivation-induced implementation detour; the fix is a one-line clarification that the equality test is the definition and the character class is its (verified) consequence.",
+      "spec_anchor": "what",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Plain key defined by the equality test, character list stated as its checked consequence, empty-key sentence rewritten; round 3 did not repeat it",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The spec defines `labelKey` operationally (\"`escaped == '\"' + key + '\"'` → return key\") and then separately asserts a character-class property of the plain set (\"no control character, no `\"` and no `\\`\"). These two definitions are not co-extensive, and the spec's edge-case walkthrough for the empty key contains a false statement about what `escapeKey` returns, which suggests the implementer copying the spec's reasoning rather than its procedure could mis-implement the plain test.",
+          "spec_anchor": "what"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec's edge-case list says the empty key \"is plain and its label is built exactly as today\", but under the spec's own PROCEDURE the empty key at the document root produces `child_label = \"\"`, which `walkSchema` renders as `<root>` (`const where = path || \"<root>\"`). A violation under a root-level empty key therefore prints with the label `<root>` — indistinguishable in the message from a violation on the document root itself. The spec notices the ambiguity but attributes it to the pre-ticket state (\"that ambiguity predates this ticket and stays\"); it does not predate the ticket in this form: before the change the empty key also printed as `<root>`, true, but the spec is introducing `labelKey` precisely to make label steps unambiguous, and its chosen decision's stated invariant (\"a label step that starts with `\"` is always an escaped key\") silently does not cover the empty key, whose escaped form `\"\"` is discarded by the plain-key branch. The builder following the PROCEDURE literally gets the `<root>` collapse; the spec never decides whether that is acceptable for the new mechanism or whether the empty key should be forced through the quoted branch.",
+      "evidence": "Spec §4 edge cases (\"Empty key: `escapeKey(\"\")` is the two characters `\"\"` ... so the empty key is plain and its label is built exactly as today. At the document root that label is empty and prints as `<root>`\") vs the chosen decision in §3 (\"plain key bare, any other key as `escapeKey(key)` ... A label step that starts with `\"` is always an escaped key\") and the engine's `where = path || \"<root>\"` in both `walkSchema` copies.",
+      "predicted_consequence": "A violation under a root-level empty key in an open map prints as `<root>: ...`, so a reader (and any string-matching caller such as `introducedViolations`, which the spec leans on to distinguish new from pre-existing violations by message) cannot tell a root violation from a nested one; the parity rows the DONE list mandates for \"the empty key unchanged\" pin the collapsed form without the spec ever having decided it.",
+      "spec_anchor": "how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Empty key made not plain, so it labels as \"\" and no longer collapses to <root>; round 4 did not repeat it",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The spec's edge-case list says the empty key \"is plain and its label is built exactly as today\", but under the spec's own PROCEDURE the empty key at the document root produces `child_label = \"\"`, which `walkSchema` renders as `<root>` (`const where = path || \"<root>\"`). A violation under a root-level empty key therefore prints with the label `<root>` — indistinguishable in the message from a violation on the document root itself. The spec notices the ambiguity but attributes it to the pre-ticket state (\"that ambiguity predates this ticket and stays\"); it does not predate the ticket in this form: before the change the empty key also printed as `<root>`, true, but the spec is introducing `labelKey` precisely to make label steps unambiguous, and its chosen decision's stated invariant (\"a label step that starts with `\"` is always an escaped key\") silently does not cover the empty key, whose escaped form `\"\"` is discarded by the plain-key branch. The builder following the PROCEDURE literally gets the `<root>` collapse; the spec never decides whether that is acceptable for the new mechanism or whether the empty key should be forced through the quoted branch.",
+          "spec_anchor": "how"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The DONE item \"A message about a plain key is byte-identical to its output on `origin/main` at `f151d6f7`\" requires comparing new output to old-code output, but the spec names no mechanism for producing the old output (no golden fixture, no checked-in expected strings, no instruction to run the old validator). Every other DONE item is decidable in the new tree alone; this one is not, and the spec's own ratified precedent (`born-verifiable-done-means-decidable-not-one-dedicated-scenario-per-done-item`) demands the spec name \"what would be run and what the pass condition is.\"",
+      "evidence": "`### From WHY`, second bullet; the spec elsewhere is meticulous about pinning (`grep` audit in `## 6`, parity rows in `### From HOW`), but this criterion has no named fixture or command.",
+      "predicted_consequence": "the builder either drops the check silently or hand-writes a one-off comparison that no later change preserves, so the \"plain keys print exactly as today\" design principle — the load-bearing guarantee that `introducedViolations` string matching keeps working — loses its only guard.",
+      "spec_anchor": "from-why",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "DONE item now checks that existing test rows pass with expected strings unedited; round 5 did not repeat it",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The DONE item \"A message about a plain key is byte-identical to its output on `origin/main` at `f151d6f7`\" requires comparing new output to old-code output, but the spec names no mechanism for producing the old output (no golden fixture, no checked-in expected strings, no instruction to run the old validator). Every other DONE item is decidable in the new tree alone; this one is not, and the spec's own ratified precedent (`born-verifiable-done-means-decidable-not-one-dedicated-scenario-per-done-item`) demands the spec name \"what would be run and what the pass condition is.\"",
+          "spec_anchor": "from-why"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "After this change, a path label step is bare for plain document keys, quoted-escaped for non-plain document keys, and bare for schema `properties` keys regardless of content — three cases, two visual forms, with the disambiguation rule (\"a step starting with `\\\"` is always an escaped key\") holding only because plain keys cannot contain `\"`. But a schema `properties` key *can* contain `\"` or a newline (schemas are data too), producing a bare label step that looks like an escaped key's interior or, with a newline, forges a line — the exact bug class this ticket fixes, reintroduced through the schema side of the same label. The spec's proposed header comment (\"document keys appear only escaped\") is accurate but the design leaves the label grammar ambiguous at the schema/document boundary, and the OUT OF SCOPE schema-text deferral covers enum/pattern text, not the `properties` key that becomes a path label.",
+      "evidence": "`### 4. HOW` — \"Keys under `properties` come from the schema and keep the current label code\"; `## 2. OUT OF SCOPE` — \"Schema text in messages … Treating schema text as untrusted is a separate ticket\"; the threat model in `## 1. WHY` is document keys only.",
+      "predicted_consequence": "the follow-up \"schema text in validator messages\" ticket cannot be done by \"extend[ing] the same two `walkSchema` functions\" as promised — it must first untangle which label steps are schema-derived vs document-derived inside `labelKey`/the walk, because this spec bakes the distinction into the label format itself rather than into a single escaping point.",
+      "spec_anchor": "what",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "labelKey applied at the properties label site too; all 346 schemas use plain keys; round 5 did not repeat it",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "After this change, a path label step is bare for plain document keys, quoted-escaped for non-plain document keys, and bare for schema `properties` keys regardless of content — three cases, two visual forms, with the disambiguation rule (\"a step starting with `\\\"` is always an escaped key\") holding only because plain keys cannot contain `\"`. But a schema `properties` key *can* contain `\"` or a newline (schemas are data too), producing a bare label step that looks like an escaped key's interior or, with a newline, forges a line — the exact bug class this ticket fixes, reintroduced through the schema side of the same label. The spec's proposed header comment (\"document keys appear only escaped\") is accurate but the design leaves the label grammar ambiguous at the schema/document boundary, and the OUT OF SCOPE schema-text deferral covers enum/pattern text, not the `properties` key that becomes a path label.",
+          "spec_anchor": "what"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The WHY section states as a design principle that \"Every message whose key needs no escaping keeps its current bytes\", but the HOW's empty-key edge case changes exactly such a message: today a violation under a root-level empty key prints the label `<root>` (because `where = path || \"<root>\"` collapses the empty label), and after this change it prints `\"\"`. The spec is honest about the change in the edge-case bullet, but the principle sentence as written is false, and a builder or reviewer applying the principle literally (e.g. when triaging the \"diff to existing test rows adds rows and edits none\" DONE item) would conclude the empty-key label must not change.",
+      "evidence": "Spec §1 design principles (\"Plain keys print exactly as today. Every message whose key needs no escaping keeps its current bytes\") vs §4 edge cases (\"Empty key: ... after this change they print as `\"\"` and `parent.\"\"`\"). The `walkSchema` label construction `path ? `${path}.${key}` : key` plus `where = path || \"<root>\"` in both supplied copies confirms the current `<root>` collapse.",
+      "predicted_consequence": "A reviewer or builder flags the empty-key label change as a violation of the stated compatibility guarantee, or the \"no edits to existing rows\" DONE check is argued about at review time; the fix is a one-line rewording of the principle to scope it to non-empty keys.",
+      "spec_anchor": "4-how",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Settled after round 5 without re-review: principle reworded to non-empty keys, empty-key label kept by operator choice. Admitted by Alec Hill (\"as recommended\")",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The WHY section states as a design principle that \"Every message whose key needs no escaping keeps its current bytes\", but the HOW's empty-key edge case changes exactly such a message: today a violation under a root-level empty key prints the label `<root>` (because `where = path || \"<root>\"` collapses the empty label), and after this change it prints `\"\"`. The spec is honest about the change in the edge-case bullet, but the principle sentence as written is false, and a builder or reviewer applying the principle literally (e.g. when triaging the \"diff to existing test rows adds rows and edits none\" DONE item) would conclude the empty-key label must not change.",
+          "spec_anchor": "4-how"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The spec's justification for deferring schema text is that \"Schemas in the repository are reviewed files.\" But the validator's output is consumed *during* review of the very commit that supplies the schema: a PR author can edit a schema file (e.g. add a `required` key holding a newline, or an enum entry with an ESC byte), and a reviewer or model running `faff evidence validate` against that branch sees the raw schema text pasted into `missing required property \"…\"` / `value not in enum […]` messages — raw newline, raw escape sequences, exactly the impact class the ticket exists to close. The adversary (branch author) and the victim (reviewer/model reading validator output) are the same pair as for document keys; only the trusted-file premise differs, and it is circular for unreviewed PR content. The `--candidate-schemas` caller-named path widens this: the spec's rationale covers the governance action (\"does not print messages\") but not direct CLI invocation, where messages *are* printed to stderr.",
+      "evidence": "OUT OF SCOPE bullet \"Schema text in messages\" (\"Schemas in the repository are reviewed files\"); both `walkSchema` copies print `missing required property \"${key}\"` and `value not in enum [${schema.enum.join(\", \")}]` raw (contract-engine.js, validate-schema.mjs); the ticket's own WHY names the victim as \"a branch author or a model writes the evidence documents the validator checks\" and the output consumers as \"the terminal, a log or a model's tool output\".",
+      "predicted_consequence": "A PR under review can still forge terminal lines (fake gate text, fake pass lines) in the validator output that the reviewer or model consumes while judging that same PR — the identical spoofing impact the ticket fixes for document keys, reachable through a field the same adversary controls.",
+      "spec_anchor": "out-of-scope",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Settled after round 5 without re-review: schema text moved to `FAFF-1631` and the out-of-scope reason rewritten to name it. Admitted by Alec Hill (\"as recommended\")",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The spec's justification for deferring schema text is that \"Schemas in the repository are reviewed files.\" But the validator's output is consumed *during* review of the very commit that supplies the schema: a PR author can edit a schema file (e.g. add a `required` key holding a newline, or an enum entry with an ESC byte), and a reviewer or model running `faff evidence validate` against that branch sees the raw schema text pasted into `missing required property \"…\"` / `value not in enum […]` messages — raw newline, raw escape sequences, exactly the impact class the ticket exists to close. The adversary (branch author) and the victim (reviewer/model reading validator output) are the same pair as for document keys; only the trusted-file premise differs, and it is circular for unreviewed PR content. The `--candidate-schemas` caller-named path widens this: the spec's rationale covers the governance action (\"does not print messages\") but not direct CLI invocation, where messages *are* printed to stderr.",
+          "spec_anchor": "out-of-scope"
+        }
+      ]
+    }
+  ]
+}

@@ -219,6 +219,7 @@ function fixture(t, { tracker = "linear", limit, gitOnly = false } = {}) {
     for (let i = 0; i < objectionCount; i++) per[i % used].push({ lens: "architectural", severity: "major", claim: claimText(i, claimLength), ...extra });
     per.forEach((objs, k) => writeFileSync(join(dir, `round-${k + 1}.json`), JSON.stringify({ verdict: "revise", objections: objs })));
     writeFileSync(join(dir, `round-${used + 1}.json`), JSON.stringify({ verdict: "approve", objections: [] }));
+    writeFileSync(join(dir, `decision-${used + 1}.json`), JSON.stringify({ round: used + 1 }));
   };
   const comment = () => ok(["spec-review", "collate-evidence", "--dir", dir, "--comment"]);
   const commentFile = join(root, "comment.md");
@@ -286,6 +287,27 @@ test("prepare-comment prepares a 135,000 character comment as two parts, confirm
   const joined = f.cli(["spec-review", "join-evidence", "--file", prepared.parts[1].body_path, "--file", prepared.parts[0].body_path]);
   assert.equal(joined.status, 0, joined.stderr);
   assert.equal(joined.stdout, whole.stdout);
+});
+
+test("a long comment that no review round covers is refused before it is split, and a covered one records what it covers", (t) => {
+  const f = fixture(t);
+  f.rounds();
+  const whole = f.comment().stdout;
+  const decision = join(f.dir, readdirSync(f.dir).find((n) => n.startsWith("decision-")));
+  const saved = readFileSync(decision);
+  rmSync(decision);
+  const before = readFileSync(f.marker);
+  const refused = f.prepare(whole);
+  assert.equal(refused.status, 2);
+  assert.match(refused.stderr, /review-evidence-uncovered/);
+  assert.deepEqual(readFileSync(f.marker), before);
+  assert.deepEqual(readdirSync(f.dir).filter((n) => n.includes(".part-")), []);
+  writeFileSync(decision, saved);
+  assert.equal(JSON.parse(f.prepare(whole).stdout).token, "ready-to-post-parts");
+  const marker = json(f.marker);
+  assert.equal(marker.review_state, "current");
+  assert.match(marker.review_evidence.covers_sha256, /^[0-9a-f]{64}$/);
+  assert.equal(marker.review_evidence.parts.length, 2);
 });
 
 test("confirm-comment refuses an edited part file and a single id for a one-comment receipt", (t) => {

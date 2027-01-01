@@ -45,7 +45,7 @@
     "bin/lib/graft-admit.ts": "241dc8b3393944258aa9b1016889a193b7984b84611384691df684f4e605a53c",
     "bin/lib/graft-return-fields.ts": "6ddd0c9635acac9ec2aca852a578973f200432071f18deb4bb81f99dcd337f4d",
     "bin/lib/graft-settle-review.ts": "08bf956e733b1aa3a26dd9261f079b978649d1df86e435a79f59b37299df05c0",
-    "bin/lib/graft-verify-build.ts": "8cb774ab72c711a00db0cda58e99f8bbae5dc3d750bf87da1b21f90b63cbdad6",
+    "bin/lib/graft-verify-build.ts": "f397c750be1b95cdc1e97635b20233119c9f8542300a8e38240dc1d241727712",
     "bin/lib/holdout-environment.ts": "bc72201deed717a223258d28ca3bb4c9065a9abbedce29cc75865e1567595081",
     "bin/lib/holdout-handoff.ts": "b595f366d4e1a93d240576b0101313909044671bb52f66f0ce4a6ee4bdaca3b2",
     "bin/lib/human-only-acs.ts": "a133dd350629f28fc564768c589dd56099fd3a80e4e6335c9b2f44700859e990",
@@ -147,7 +147,7 @@
     "bin/lib/graft-admit.js": "191ec52f850bb16d7f28bb02f29b3533f4c9a2afe57af562d9f0e9b876ee8eca",
     "bin/lib/graft-return-fields.js": "3f81c6867406e5540ce95c0122de9db6ac7d09b7b135cc3b41750e48ebf6868f",
     "bin/lib/graft-settle-review.js": "d82af2d94dd8888625302d26b7e25bc1726b75783761ca0a47d53991002f990c",
-    "bin/lib/graft-verify-build.js": "2914f36f6d7ed5c1ccf8b6ded7e740186cd6fe26d4b8aba5cd5f64ca3997527f",
+    "bin/lib/graft-verify-build.js": "ef811d5b3d3ba4bcc6b2d9d315eba633e3a62361e1fe8eeac5243f005c496d40",
     "bin/lib/holdout-environment.js": "5de19faa21e08ecca920d02bacc63c0e46e5691000d6cccf4d0614212f81b6ea",
     "bin/lib/holdout-handoff.js": "277a63adc25832c278ebe6b6b86e9e9c1a288779f5d6afee20d934b34c964ca0",
     "bin/lib/human-only-acs.js": "3972c683d4f34c9c9da60aff42ec903e64216fe05c8cc882b781cd3764b8c622",
@@ -216,5 +216,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "43f7d8d35bf54159665259ece8a34feecf29d8bcafd76159265f5e535cc783b7"
+  "output_digest": "02009ea68bfae83eab9ca09ec65ee4029902d7a69444ae8a03bb61e8a9fd0718"
 }

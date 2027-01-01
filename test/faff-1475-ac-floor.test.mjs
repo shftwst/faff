@@ -150,6 +150,11 @@ describe("readAcFloor", () => {
     assert.equal(run(twoPending, humanOnly({ ids: [AC2, AC3] })).complete, false, "one skippable row does not carry an excepted one");
   });
 
+  test("a non-object criterion row is not skippable and does not throw", () => {
+    const doc = { ...checklist([passedRow(AC1), "x"]), all_verified: false };
+    assert.equal(run(doc, humanOnly()).complete, false);
+  });
+
   test("an all_verified:false checklist whose every row passed has nothing to call out and stays blocked", () => {
     const doc = { ...checklist([passedRow(AC1), passedRow(AC2)]), all_verified: false };
     assert.deepEqual(run(doc, humanOnly()), { complete: false, called_out: [] });

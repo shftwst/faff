@@ -112,6 +112,10 @@ test("ac-checklist: keeps an exception and refuses each exception rule it breaks
     assert.ok(w.stderr.includes(`criteria[0]: ${message}`), `${message}: ${w.stderr}`);
     assert.ok(!w.stderr.includes("wording nobody should see"), message);
   }
+  const passing = f.ac({ all_verified: false, criteria: [{ ...row, ac_id: "issue-1#ac-0", passed: false, exception: undefined }, { ...row, passed: true }] });
+  assert.equal(passing.code, 1);
+  assert.ok(passing.stderr.includes("criteria[1]: an excepted criterion stays unmet"), passing.stderr);
+  assert.ok(!passing.stderr.includes("wording nobody should see"));
 });
 
 test("review-verdict --terminal-only: null-fills every finding key and records one round", (t) => {

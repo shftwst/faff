@@ -1053,6 +1053,17 @@ test("record-criteria: a multi-line justification is stored unchanged and a know
   assert.ok(!readFileSync(x.destination, "utf8").includes(secret));
 });
 
+test("record-criteria: a criterion whose text holds a known secret is refused before anything is written", () => {
+  const secret = "supersecretvalue-0123456789";
+  const spec = SPEC.replace("second item must hold", `second item must hold ${secret}`);
+  const x = exceptionFixture(spec, `tracking:\n  tracker: none\nandon:\n  token: ${secret}\n`);
+  const r = x.record([x.pass(0), x.unmet(1)]);
+  assert.equal(r.status, 1, r.stderr);
+  assert.ok(r.stderr.includes("a criterion's text contains a secret value; its digest cannot be recorded"), r.stderr);
+  assert.ok(!r.stderr.includes(secret));
+  assert.equal(existsSync(x.destination), false);
+});
+
 function interactiveFixture(spec = SPEC) {
   const f = fixture({ spec });
   f.rd = join(f.main, ".faff", "runs", "interactive");

@@ -173,6 +173,8 @@ function cmdRecordCriteria(args) {
             if (!row)
                 return { refused: ["missing or mismatched criterion ID"] };
             grades.delete(ac_id);
+            if (redactKnownSecrets(text, secrets) !== text)
+                return { refused: ["a criterion's text contains a secret value; its digest cannot be recorded"] };
             const policy = require("./ac-verification-policy").criterionPolicy(text, human_only);
             if (policy.authoring_problem)
                 return { refused: [policy.authoring_problem] };

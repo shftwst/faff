@@ -1,0 +1,1233 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "The FAFF-1561 round 3 methodology answer, recorded with three other served lenses, gives a round that does not park on a contract cause and whose three methodology objections carry remediation `revise-spec`.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::FAFF-1561 round 3: recorded with three other served lenses the round does not park on a contract cause"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The six copies of the heading and field grammar are gone from `parse-refutation.mjs` and `review-call.mjs`; both call `answer-reading.js`, and the four comments in `review-call.mjs` that say it imports nothing from faff are reworded.",
+      "verified": "Proved by: graft grading check done:2 (direct-checks.test.mjs in the run's work files); test/adversarial-call.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:2",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "graft grading check done:2 (direct-checks.test.mjs in the run's work files)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A remediation that starts with `revise-spec` or `reslice` reads as that keyword, and the rest of the line is kept in `as_written.remediation`.",
+      "verified": "Proved by: test/answer-reading.test.mjs; test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/answer-reading.test.mjs::remediation \"revise-spec — convert the two assumptions into explicit blocked-by links\" (FAFF-1561 round 3 methodology answer)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A remediation in backticks, bold, quotes or another case reads as the keyword.",
+      "verified": "Proved by: test/answer-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/answer-reading.test.mjs::remediation \"`revise-spec`\" (FAFF-1560 round 4 methodology answer)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An unreadable remediation on a gating methodology finding is re-asked once, of the backend that served that lens, for that value only; a readable reply is used; otherwise `revise-spec` is applied with `defaulted: [\"remediation\"]` and a `default:` warning naming what the reviewer wrote.",
+      "verified": "Proved by: test/impure/spec-review-reask.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/spec-review-reask.test.mjs::a readable reply is used: one re-ask to the backend that served the lens, none to any other, and the transcript is kept"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An unreadable severity on a finding-shaped section is re-asked once, and only a reply of `critical`, `major` or `minor` counts (a reply of `observation` takes the default); otherwise `critical` is applied with `defaulted: [\"severity\"]` and a `default:` warning. It is never recorded lower.",
+      "verified": "Proved by: test/impure/spec-review-reask.test.mjs; test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/spec-review-reask.test.mjs::a readable severity reply is used and named in a re-ask note"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A gating section with no readable claim is re-asked once; otherwise its heading title is used as the claim with `defaulted: [\"claim\"]` and a `default:` warning.",
+      "verified": "Proved by: test/impure/spec-review-reask.test.mjs; test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/spec-review-reask.test.mjs::a readable claim reply is used and named in a re-ask note"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "By itself, no unreadable severity, remediation or claim yields a round action of `park` or `surface-outage`, or a plot route, in either mode, unless the severity was read as `critical`, which routes as today.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs; test/impure/spec-review-reask.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::over each default, in both modes, the round neither parks nor surfaces an outage nor routes to plot"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Every round that ran leaves `round-<n>.json` or `round-<n>.rejected.json`.",
+      "verified": "Proved by: test/spec-review-rejected-round.test.mjs; test/spec-review-round.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-rejected-round.test.mjs::a contract refusal (no block at all) leaves round-1.rejected.json with its cause and error, and no round-1.json"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`plugin/skills/faff/bin/lib/answer-reading.ts` exists with its committed `.js` emit, a `tsconfig.json` include entry and `build-manifest.json` hashes, and exports `readKeyword`, `readSeverityHeading`, `readFieldLine`, `REVIEW_SEVERITY`, `REMEDIATION` and `FINDING_KEYS`.",
+      "verified": "Proved by: graft grading check done:10 (direct-checks.test.mjs in the run's work files); test/answer-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:10",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "graft grading check done:10 (direct-checks.test.mjs in the run's work files)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`REVIEW_SEVERITY` and `REMEDIATION` take their word lists from `review-vocab.js`; the only alias is `blocker` to `critical`.",
+      "verified": "Proved by: test/answer-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/answer-reading.test.mjs::the vocabularies take their word lists from review-vocab; the only alias is blocker to critical"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`spec-review-verdict.schema.json` objection properties include `as_written` as an object of strings with keys limited to `severity`, `remediation` and `claim`, and `defaulted` as a list of those same names; `faff contract spec-review-verdict --describe` lists both.",
+      "verified": "Proved by: graft grading check done:12 (direct-checks.test.mjs in the run's work files); test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:12",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "graft grading check done:12 (direct-checks.test.mjs in the run's work files)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`computeSpecReviewVerdict` keeps `as_written` and `defaulted` when present, with no violation.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::the contract keeps as_written and defaulted as given, and the schema refuses a mistyped value"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`aggregate.mjs` `carryTriple` copies `as_written` and `defaulted`.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::aggregate carries as_written when it is an object and defaulted when it is a list; an observation's never reaches the block"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The spec judge's case file for an objection carrying `as_written` contains none of its text.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::the spec judge's case file carries none of an objection's as_written text"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`routeRejectApproach` leaves a methodology objection whose `defaulted` holds `severity` out of the plot scope; routing of read values is unchanged.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs; test/spec-review-route.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::a methodology objection whose severity took the default never sends the round to plot; read values route as before"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Every heading in the severity heading table reads as the table says, in both `parse-refutation.mjs` and `review-call.mjs` `splitFindings`.",
+      "verified": "Proved by: test/adversarial-call.test.mjs; test/spec-review-reading.test.mjs; test/answer-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:17",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/adversarial-call.test.mjs::FAFF-1559 splitFindings reads every severity heading row as the table says in lenient mode, and with its boundaries unchanged"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The existing clean-pass and shape tests in `test/adversarial-call.test.mjs` (FAFF-746, FAFF-927, FAFF-1053, FAFF-1154, FAFF-1222, FAFF-1238 cases) pass unchanged, apart from the parity test this change replaces.",
+      "verified": "Proved by: test/adversarial-call.test.mjs; graft grading check done:18 (direct-checks.test.mjs in the run's work files)",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:18",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "test/adversarial-call.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The clean-pass guard now refuses a clean sentence followed by a `- remediation:` bullet, and an indented `  - claim:` bullet, as findings; a test asserts each.",
+      "verified": "Proved by: test/adversarial-call.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:19",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/adversarial-call.test.mjs::FAFF-1559 a clean sentence followed by a `- remediation:` bullet is a finding in lenient mode and unchanged in strict mode"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The transport adoption is its own commit; without `--answer-reading lenient` the transport's decisions are byte-identical to today on the existing `test/adversarial-call.test.mjs` and `test/code-review-handoff.test.mjs` cases, and `build-lens-requests.mjs` passes the flag for spec review. The pull request description says code review's guard and shape decisions change (added 31 December 2026, after the build).",
+      "verified": "Proved by: graft grading check done:20 (direct-checks.test.mjs in the run's work files); test/adversarial-call.test.mjs; test/code-review-handoff.test.mjs; and 2 more",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:20",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "graft grading check done:20 (direct-checks.test.mjs in the run's work files)"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -n \"guard and shape decisions\" <pull request description>"
+        },
+        {
+          "kind": "tool",
+          "locator": "ac-tool-evidence.json#1ec351621f9ff727139fdb0cfbda84a4eea8a83aff7eaec1ad91b24d22f416e9"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Every line in the field line table reads as the table says, including `- Claim (em dash) C` and `- claim = C`, and a claim read that way puts `as_written.claim` on the objection.",
+      "verified": "Proved by: test/answer-reading.test.mjs; test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:21",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/answer-reading.test.mjs::field line \"- Claim — C\" (anticipated form, not observed)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An objection with nothing read differently carries no `as_written` key at all.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:22",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::an objection with nothing read differently carries no as_written key at all"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`validateFindingsShape` reports `### **major**: t` with a claim bullet as findings-shaped.",
+      "verified": "Proved by: test/adversarial-call.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:23",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/adversarial-call.test.mjs::FAFF-1559 validateFindingsShape reports `### **major**: t` with a claim bullet as findings-shaped in lenient mode only"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Each re-ask goes only to the chain entry that served that lens, through `review-call.mjs --expect contract`, and is written as `round-<n>-<lens>.reask-<k>.md`.",
+      "verified": "Proved by: test/impure/spec-review-reask.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:24",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/spec-review-reask.test.mjs::a readable reply is used: one re-ask to the backend that served the lens, none to any other, and the transcript is kept"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A re-ask that fails, is cut short or has no budget left applies the default; the dispatch never returns 124 because of a re-ask.",
+      "verified": "Proved by: test/impure/spec-review-reask.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:25",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/spec-review-reask.test.mjs::a failed re-ask for the remediation takes the default and names the exit"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Standalone `faff spec-review record-results` applies the defaults with no re-ask and says so in the notes.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:26",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::standalone record-results applies the default with no re-ask and says so on stderr and in the transcript"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A heading read with changes (for example `### **major**: t`) puts `as_written.severity` on the recorded objection.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:27",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::a heading read with changes puts the heading line in as_written.severity"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`classifyRefutation` takes the resolutions and returns `readings` on both a parsed answer and a fault, and `cmdRecordResults` passes them on.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs; node --input-type=module -e \"classifyRefutation(<prose-only answer>, 'methodology', false, [])\" returns keys entry, r...",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:28",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::resolutions: a readable re-ask reply is used, any other reply takes the default, and the notes say which"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Each changed, failed, re-asked or defaulted reading appears in the round result's `warnings` in the formats given, as exactly one line in which every reviewer value is a JSON string: a value with a line break, a control character or a double quote yields a single-line note that cannot be read as a second note.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs; test/impure/spec-review-reask.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:29",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::dispatch: the reading notes of every lens reach the round result's warnings, one line each, before governance"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Each contract park writes `round-<n>.rejected.json` with the error text, removes `round-<n>.json`, and adds `contract:` warnings naming the objection's lens, severity and claim. This holds on all four paths in the table, including no parseable block and a block with no verdict.",
+      "verified": "Proved by: test/spec-review-rejected-round.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:30",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-rejected-round.test.mjs::a contract refusal (two blocks) leaves round-1.rejected.json with its cause and error, and no round-1.json"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`nextRoundNumber` counts rejected records; cap, churn, convergence and `round_recorded` do not.",
+      "verified": "Proved by: test/spec-review-rejected-round.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:31",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-rejected-round.test.mjs::nextRoundNumber counts a number held only by a rejected record"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff spec-review record-admission` succeeds on a directory holding `round-1.json`, `round-2.rejected.json` and `round-3.json`, and its digest for a directory with no rejected record is unchanged.",
+      "verified": "Proved by: test/spec-review-rejected-round.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:32",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-rejected-round.test.mjs::admission: record-admission succeeds on round-1.json, round-2.rejected.json and round-3.json, and hashes all three in order"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`collateSpecReviewRounds` accepts a number held by a rejected record, lists it in `skipped`, counts only usable rounds, and treats a number held by both files as rejected.",
+      "verified": "Proved by: test/spec-review-rejected-round.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:33",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-rejected-round.test.mjs::collation: a rejected round in the middle holds its number, is named in skipped, and is not counted"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`refute-methodology.md` line 34 asks for the keyword alone first; the file has the same number of lines, and no `SKILL.md` file changes.",
+      "verified": "Proved by: graft grading check done:34 (direct-checks.test.mjs in the run's work files); test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:34",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "graft grading check done:34 (direct-checks.test.mjs in the run's work files)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`revise-spec or reslice` and `revise-spec/reslice` are unreadable with reason `several-words`; `revise-spec, reslice is overkill here` reads as `revise-spec`; `either revise-spec or reslice`, `none`, `n/a`, an empty value and `revise-specification` are unreadable remediations; `revise-spec (em dash) the scope is sound, so no reslice is needed` reads as `revise-spec`.",
+      "verified": "Proved by: test/answer-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:35",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/answer-reading.test.mjs::remediation \"revise-spec or reslice\" (anticipated form, not observed)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`### observation (could be major): t` and `### major (could be minor): t` are unreadable severities; `### major (also blocks the minor cleanup): t` reads as `major`.",
+      "verified": "Proved by: test/answer-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:36",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/answer-reading.test.mjs::severity heading \"### observation (could be major): t\" (anticipated form, not observed)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`### 1. major: t` and `### Finding 1 (em dash) major: t` read as `major`; `### major: minor typo` reads as `major`; `### minor, major: t` and `### minor or major: t` are unreadable.",
+      "verified": "Proved by: test/answer-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:37",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/answer-reading.test.mjs::severity heading \"### 1. major: t\" (anticipated form, not observed)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An unreadable remediation on an observation produces an `unread:` warning and no re-ask.",
+      "verified": "Proved by: test/impure/spec-review-reask.test.mjs; test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:38",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/spec-review-reask.test.mjs::an unreadable remediation on an observation is not re-asked: an unread note, the text kept, and the observation is dropped"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`- claim = C` reads as `claim` = `C`; `### minor or major: t` is unreadable with reason `several-words`; strict mode decides every existing transport test case exactly as the old regular expressions did.",
+      "verified": "Proved by: test/answer-reading.test.mjs; test/adversarial-call.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:39",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/answer-reading.test.mjs::field line \"- claim = C\" (anticipated form, not observed)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A table-driven test of `answer-reading.js` covers every row of the heading and field line tables and the remediation cases, plus the guessing cases that must stay unreadable. A row whose form has been seen cites where: a stored reviewer answer (ticket, round and lens), or a named pattern such as FAFF-1222 or FAFF-1056. Every other row is marked as an anticipated form, not an observed one. Correction of fact, 31 December 2026, after the build: this item said every row cites where it was seen; a search of 662 distinct stored reviewer answers found 6 of the 54 forms that cited only this spec, not the other 48, and two wrong citations.",
+      "verified": "Proved by: test/answer-reading.test.mjs; graft grading check done:40 (direct-checks.test.mjs in the run's work files)",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:40",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "test/answer-reading.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A parser test reads the FAFF-1561 round 3 fixture, committed under `test/fixtures/spec-review-reading/`, as the transport's exit-0 stdout (the header line `## Adversarial findings (em dash) ...` kept verbatim as data, the transcript's `## Transport stderr` section left out), and asserts three objections with remediation `revise-spec` and `as_written.remediation` keeping each line's text.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs; graft grading check done:41 (direct-checks.test.mjs in the run's work files)",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:41",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::FAFF-1561 round 3: the methodology answer reads as three objections with remediation revise-spec, each line's text kept"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A dispatch test with a stubbed fan-out and a stubbed re-ask covers a severity reply of `observation` (default `critical` applies), and each of the three re-ask fields with a readable reply, a reply with extra words, an unreadable reply, a failed re-ask, no budget left, and a serving backend that is unknown or does not match the chain.",
+      "verified": "Proved by: test/impure/spec-review-reask.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:42",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/spec-review-reask.test.mjs::a severity reply of observation never lowers the finding: the default critical applies"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A round test over each default asserts the action is not `park` or `surface-outage` and the route is not plot, in both modes.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:43",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::over each default, in both modes, the round neither parks nor surfaces an outage nor routes to plot"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An admission test covers a directory with a rejected round in the middle.",
+      "verified": "Proved by: test/spec-review-rejected-round.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:44",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-rejected-round.test.mjs::admission: record-admission succeeds on round-1.json, round-2.rejected.json and round-3.json, and hashes all three in order"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A round test asserts a rejected round is not counted by the cap, churn or convergence.",
+      "verified": "Proved by: test/spec-review-rejected-round.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:45",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-rejected-round.test.mjs::a rejected round is not counted by the cap, churn or convergence"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A dispatch test asserts the ninth unread value of one lens takes its default with the reason `re-ask limit`.",
+      "verified": "Proved by: test/impure/spec-review-reask.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:46",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/spec-review-reask.test.mjs::the ninth unread value of one lens takes its default with the reason re-ask limit, and eight are sent"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The dispatch test's stubbed transport records the `--backends-json` entry of each re-ask, and the test asserts it equals the chain entry that served that lens, not the first entry.",
+      "verified": "Proved by: test/impure/spec-review-reask.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:47",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/spec-review-reask.test.mjs::a readable reply is used: one re-ask to the backend that served the lens, none to any other, and the transcript is kept"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A `faff spec-review record-results` test on an answer with an unreadable remediation asserts no re-ask is made, the default applies, and the note says `no re-ask in standalone record-results`.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:48",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::standalone record-results applies the default with no re-ask and says so on stderr and in the transcript"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A routing test asserts a methodology objection with `defaulted: [\"severity\"]` routes to prep, not plot.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:49",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::a methodology objection whose severity took the default never sends the round to plot; read values route as before"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A parser test asserts an unreadable remediation on an observation gives an `unread:` note and no re-ask.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs; test/impure/spec-review-reask.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:50",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::an unreadable remediation on an observation or on another lens gives an unread note and no remediation"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A round test asserts that a contract failure leaves `round-<n>.rejected.json`, does not reuse the number, and names the field in warnings; the existing tests asserting `round-1.json` is absent still pass.",
+      "verified": "Proved by: test/spec-review-rejected-round.test.mjs; test/spec-review-round.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:51",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-rejected-round.test.mjs::scenario: a refused round 2 leaves round-2.rejected.json, no round-2.json, and the next round is 3"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A transport test asserts `### **major**: t` is findings-shaped.",
+      "verified": "Proved by: test/adversarial-call.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:52",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/adversarial-call.test.mjs::FAFF-1559 validateFindingsShape reports `### **major**: t` with a claim bullet as findings-shaped in lenient mode only"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test asserts the parser never emits a severity outside the four words over every row of the reader table.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:53",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::over every row of the reader's heading table, the parser emits only critical, major, minor or observation"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The parity test at `test/adversarial-call.test.mjs` line 4210 is replaced by a test that both files' decisions come from `answer-reading.js`.",
+      "verified": "Proved by: test/adversarial-call.test.mjs; graft grading check done:18 (direct-checks.test.mjs in the run's work files)",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:54",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/adversarial-call.test.mjs::FAFF-1559 the transport and the parser take every heading and field line decision from answer-reading.js over one table"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/eval-grader.test.mjs` and the existing `refutation-spec` eval case validation still pass.",
+      "verified": "Proved by: test/eval-grader.test.mjs; graft grading check done:58 (direct-checks.test.mjs in the run's work files); faff graft verify-build in the Linux box, nine rungs pass on cbeafa7f",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:55",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "test/eval-grader.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff regions check` passes with the new module.",
+      "verified": "Proved by: node plugin/skills/faff/bin/faff regions check; faff graft verify-build in the Linux box, nine rungs pass on cbeafa7f",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:56",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions check"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The full gate passes (`faff gates run --resume --json`).",
+      "verified": "Proved by: faff graft verify-build in the Linux box, nine rungs pass on cbeafa7f",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:57",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "faff graft verify-build in the Linux box, nine rungs pass on cbeafa7f"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No new judgement seam is added: the reviewer seam stays `refutation-spec` in `eval/seam-registry.json`, and `eval/cases/refutation-spec-018.json` and `-019.json` still validate.",
+      "verified": "Proved by: graft grading check done:58 (direct-checks.test.mjs in the run's work files); faff graft verify-build in the Linux box, nine rungs pass on cbeafa7f",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:58",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "graft grading check done:58 (direct-checks.test.mjs in the run's work files)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The five follow-ups in the survey table are described with their sizes, the code review follow-up first. They are not filed by this ticket.",
+      "verified": "Proved by: graft grading check done:59 (direct-checks.test.mjs in the run's work files)",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:59",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "graft grading check done:59 (direct-checks.test.mjs in the run's work files)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Each `as_written` value is one line with no control character and at most 500 characters.",
+      "verified": "Proved by: test/spec-review-reading.test.mjs; test/answer-reading.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:60",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-reading.test.mjs::as_written.severity: a value over 500 characters is cut to 500 with the cut mark"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "With `--answer-reading lenient`, `validateFindingsShape` reports `### Major rework of the cache layer` with a claim bullet as findings-shaped; without the flag it reports `garbled`, and in both modes an answer whose only section is `### Analysis` prose is `garbled`.",
+      "verified": "Proved by: test/adversarial-call.test.mjs; test/spec-review-reading.test.mjs; test/impure/spec-review-reask.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:61",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/adversarial-call.test.mjs::FAFF-1559 validateFindingsShape accepts a finding-shaped section with an unread severity in lenient mode only"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A scratch script loaded `answer-reading.js` with `createRequire` from the source tree, from a copy of `plugin/skills/` outside the repository, and from a copy of main with only the reader added and no caller wired; the build log records all three. Corrected as a fact on 31 December 2026, after the build: this item said the loads ran before the callers were wired, a past event that could not be true as written; they ran on 31 December at 21:51Z, after the wiring of 30 December.",
+      "verified": "Proved by: graft grading check done:62 (direct-checks.test.mjs in the run's work files); node load-check.mjs <worktree>/plugin/skills --callers (scratch script kept with the run's work files); node load-check.mjs <copy of plugin/skills outside the repository> --callers; and 1 more",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:62",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "graft grading check done:62 (direct-checks.test.mjs in the run's work files)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Given a reviewer answer whose finding heading is \"### Major rework of the cache layer\" followed by a claim bullet And a re-ask reply of \"unsure\" When faff spec-review dispatch records the round Then the transport, reading with --answer-reading lenient, does not exit 10 And the parser's entry has severity \"critical\" and the verdict block, after `aggregate.mjs` maps it (line 19), has severity \"blocker\", with defaulted [\"severity\"] And the warnings contain a line starting \"default:\" that names the heading as written And the decision is not \"park\"",
+      "verified": "Proved by: test/impure/spec-review-reask.test.mjs; test/spec-review-reading.test.mjs; test/adversarial-call.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:66",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/spec-review-reask.test.mjs::a decorated heading with a claim bullet passes the transport's lenient shape check, and a reply of unsure takes critical without parking"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Given a first methodology answer whose major finding has \"- remediation: n/a\" and a first fan-out that used the whole turn budget but one second When faff spec-review dispatch records the round Then the objection has remediation \"revise-spec\" and defaulted [\"remediation\"] And the warnings contain a \"default:\" line whose reason is \"no turn budget left\" or \"re-ask cut short by the turn budget\" And the dispatch does not exit 124",
+      "verified": "Proved by: test/impure/spec-review-reask.test.mjs",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1559#done:70",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/impure/spec-review-reask.test.mjs::with no turn budget left no re-ask is sent for the remediation and the default applies"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

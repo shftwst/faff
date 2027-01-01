@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import http from "node:http";
+import { createRequire } from "node:module";
 import {
   assembleUserMessage,
   runReview, parseArgs, unreachableExit, EXIT, DEFAULT_NUM_PREDICT,
@@ -18,9 +19,9 @@ import {
   runReviewChain, chainTerminalExit, mapResultExit, mapThrowStatus, CHAIN_NEEDS_HUMAN, mandatoryRemap,
   RAW_BODY_MAX_BYTES, classifyCapturedResult, captureRawResponseBody, realWrite,
   ledgerMandatory, budgetWarnings,
-  splitFindings, validateFindingsShape, isProviderRefusal, normaliseCleanRefutation, FINDING_BULLET_RE, CLEAN_REFUTATIONS, CANONICAL_NO_FINDINGS, TRUNCATION_SIGNAL,
+  splitFindings, validateFindingsShape, isProviderRefusal, normaliseCleanRefutation, CLEAN_REFUTATIONS, CANONICAL_NO_FINDINGS, TRUNCATION_SIGNAL,
   attributionHeader, ensureHeader, hasHeader,
-  findSyntaxClaims, claimTargets, refuteFindings, realCheck,
+  findSyntaxClaims, claimTargets, refuteFindings, capFixtureFindings, realCheck,
   checkPayloadSize, DEFAULT_MAX_PAYLOAD_BYTES,
   streamWithFirstByte, FirstByteBreachError, isFirstByteBreach, DEFAULT_FIRST_BYTE_MS,
   trimContextFiles, trimOneFile, parseDiffTouched, elisionMarker, pathsMatch,
@@ -28,7 +29,8 @@ import {
   DEFAULT_TRIM_HEAD_LINES, DEFAULT_MAX_ANCHOR_LINES, DEFAULT_RETAINED_CEILING,
   EXIT_BACKSTOP_GRACE_MS, armExitBackstop, runCli,
 } from "../plugin/skills/faffter-dark-adversarial-review/review-call.mjs";
-import { BULLET_RE } from "../plugin/skills/faffter-dark-spec-review/parse-refutation.mjs";
+import { parseRefutation } from "../plugin/skills/faffter-dark-spec-review/parse-refutation.mjs";
+import { FIELD_ROWS, HEADING_ROWS, NOT_FIELD_LINES } from "./helpers/answer-reading-tables.mjs";
 import { isCleanRefutation } from "../eval/review-bench/clean-refutation.mjs";
 
 test("assembleUserMessage fences context files ahead of the diff (the no-hallucination fix)", () => {
@@ -4207,26 +4209,257 @@ test("FAFF-1223 normaliseCleanRefutation: a severity-less finding followed by a 
   }
 });
 
-test("FAFF-1223 FINDING_BULLET_RE stays in parity with parse-refutation BULLET_RE", () => {
-  const lines = [
-    "- claim: x",
-    "- evidence: x",
-    "- predicted_consequence: x",
-    "- spec_anchor: x",
-    "- **claim:** x",
-    "- _evidence_: x",
-    "  - claim: indented",
-    "* claim: star bullet",
-    "The claim: mid-line",
-    "- unrelated: x",
-    "- CLAIM: upper-case key",
-    "- spec_anchor:",
-  ];
-  for (const line of lines) {
-    assert.equal(FINDING_BULLET_RE.test(line), BULLET_RE.test(line), JSON.stringify(line));
+// ── FAFF-1559 the transport reads headings and field lines through answer-reading.js ──
+const LENIENT = { answerReading: "lenient" };
+const answerReading = createRequire(import.meta.url)("../plugin/skills/faff/bin/lib/answer-reading.js");
+const OLD_HEADING_RE = /^###\s*\[?(critical|major|minor|observation)\]?\s*[:—-]\s*(.*)$/i;
+const OLD_SEVERITY_LIKE_RE = /^#{1,6}\s*\[?(critical|major|minor|observation)\]?\s*[:—-]/i;
+const OLD_MID_LINE_RE = /#{1,6}\s*\[?(critical|major|minor|observation)\]?\s*[:—-]/i;
+const OLD_BULLET_RE = /^-\s*(?:\*{1,2}|_{1,2})?(claim|evidence|predicted_consequence|spec_anchor)(?:\*{1,2}|_{1,2})?\s*:\s*(?:\*{1,2}|_{1,2})?\s*(.*)$/i;
+const OLD_NAMESPACE_RE = /^#{1,6}\s+Refutation\s+[—-]/i;
+
+test("FAFF-1559 the transport and the parser take every heading and field line decision from answer-reading.js over one table", () => {
+  for (const [line, value, , , title] of HEADING_ROWS) {
+    const read = answerReading.readSeverityHeading(line, { anyLevel: false });
+    assert.equal(read.severity.value, value, line);
+    const { sections } = splitFindings(`${line}\n- claim: C`, LENIENT);
+    assert.equal(sections[0].severity, value, line);
+    assert.equal(sections[0].title, title, line);
+    if (line !== "### observation: no findings") {
+      const parsed = parseRefutation(`${line}\n- claim: C\n`, "architectural");
+      assert.equal(parsed.ok, true, line);
+      assert.equal(parsed.entry.objections[0].severity, value === null ? "critical" : value, line);
+    }
   }
-  assert.equal(FINDING_BULLET_RE.test("- claim: x"), true, "sanity: the table is not all-reject");
-  assert.equal(FINDING_BULLET_RE.test("  - claim: indented"), false, "sanity: the table is not all-accept");
+  for (const [line, key] of FIELD_ROWS) {
+    assert.equal(answerReading.readFieldLine(line, answerReading.FINDING_KEYS).key, key, line);
+    if (key === "remediation" || key === "claim" || key === "spec_anchor") {
+      const content = `No QA objection.\n${line}`;
+      assert.deepEqual(normaliseCleanRefutation(content, LENIENT), { content, normalised: false, lens: null, form: null }, line);
+    }
+  }
+  for (const line of NOT_FIELD_LINES) {
+    assert.equal(answerReading.readFieldLine(line, answerReading.FINDING_KEYS), null, line);
+    assert.equal(normaliseCleanRefutation(`No QA objection.\n${line}`, LENIENT).normalised, true, line);
+  }
+});
+
+test("FAFF-1559 neither the transport nor the parser keeps its own heading or field line expression", () => {
+  const transport = readFileSync(new URL("../plugin/skills/faffter-dark-adversarial-review/review-call.mjs", import.meta.url), "utf8");
+  const parser = readFileSync(new URL("../plugin/skills/faffter-dark-spec-review/parse-refutation.mjs", import.meta.url), "utf8");
+  for (const [name, source] of [["review-call.mjs", transport], ["parse-refutation.mjs", parser]]) {
+    assert.match(source, /faff\/bin\/lib\/answer-reading\.js/, `${name} loads the reader`);
+    assert.doesNotMatch(source, /(?:SEVERITY_HEADING_RE|SEVERITY_LIKE_HEADING_RE|MID_LINE_SEVERITY_RE|FINDING_BULLET_RE|\bBULLET_RE)\s*=/, `${name} holds no copy of the grammar`);
+    assert.doesNotMatch(source, /\(critical\|major\|minor\|observation\)/, `${name} holds no severity pattern`);
+  }
+  assert.doesNotMatch(transport, /Zero-dependency|no faff CommonJS|no faff\s+CommonJS imports/);
+});
+
+test("FAFF-1559 an indented `  - claim:` bullet beside a clean sentence is a finding in lenient mode and unchanged in strict mode", () => {
+  const content = "No QA objection.\n  - claim: the token is logged";
+  assert.deepEqual(normaliseCleanRefutation(content, LENIENT), { content, normalised: false, lens: null, form: null });
+  assert.equal(normaliseCleanRefutation(content).normalised, true, "without the flag the old decision stands");
+  assert.equal(normaliseCleanRefutation(content, { answerReading: "strict" }).normalised, true);
+});
+
+test("FAFF-1559 a clean sentence followed by a `- remediation:` bullet is a finding in lenient mode and unchanged in strict mode", () => {
+  for (const content of ["No QA objection.\n- remediation: revise-spec", "No methodology objection.\n- remediation: revise-spec", "No QA objection. - remediation: revise-spec", "- remediation: revise-spec\nNo QA objection."]) {
+    assert.deepEqual(normaliseCleanRefutation(content, LENIENT), { content, normalised: false, lens: null, form: null }, content);
+    assert.equal(normaliseCleanRefutation(content).normalised, true, `strict: ${content}`);
+  }
+});
+
+test("FAFF-1559 a clean sentence beside a heading in a form the old expressions rated is never a clean pass in lenient mode", () => {
+  const headings = ["### critical -- the auth check is missing", "### critical --- x", "### major-- x", "###major: x", "### major -x", "### major-league problem: t"];
+  for (const heading of headings) {
+    const contents = [
+      `No QA objection.\n${heading}\nThe spec drops it.`,
+      `${heading.replace("###", "##")}\nNo QA objection.`,
+      `${heading.replace("### ", "##").replace("###", "##")}\nNo QA objection.`,
+      `No QA objection. ${heading}`,
+      `  ${heading}\nprose\nNo QA objection.`,
+    ];
+    for (const content of contents) {
+      assert.deepEqual(normaliseCleanRefutation(content, LENIENT), { content, normalised: false, lens: null, form: null }, content);
+      assert.equal(normaliseCleanRefutation(content).normalised, false, `strict: ${content}`);
+    }
+  }
+  for (const content of ["### Major rework of X\nNo QA objection.", "No QA objection.\n### Analysis\nprose"]) {
+    assert.equal(normaliseCleanRefutation(content, LENIENT).normalised, normaliseCleanRefutation(content).normalised, content);
+  }
+});
+
+test("FAFF-1559 the lenient shape check and splitFindings read a double hyphen heading, and a rated heading that cannot be read is findings-shaped", () => {
+  assert.deepEqual(splitFindings("### critical -- the auth check is missing\nprose", LENIENT).sections.map((s) => [s.severity, s.title]), [["critical", "the auth check is missing"]]);
+  for (const heading of ["### critical -- the auth check is missing", "### major -x", "### major-league problem: t"]) {
+    assert.deepEqual(validateFindingsShape(`${heading}\nprose`, LENIENT), { ok: true }, heading);
+    assert.deepEqual(validateFindingsShape(`${heading}\nprose`), { ok: true }, `strict: ${heading}`);
+  }
+  assert.equal(validateFindingsShape("### Major rework of X\nprose", LENIENT).kind, "garbled");
+});
+
+test("FAFF-1559 validateFindingsShape reports `### **major**: t` with a claim bullet as findings-shaped in lenient mode only", () => {
+  const body = "## Adversarial findings\n\n### **major**: the slice has no owner\n- claim: nobody owns it";
+  assert.deepEqual(validateFindingsShape(body, LENIENT), { ok: true });
+  const strict = validateFindingsShape(body);
+  assert.equal(strict.ok, false);
+  assert.equal(strict.kind, "garbled");
+});
+
+test("FAFF-1559 validateFindingsShape accepts a finding-shaped section with an unread severity in lenient mode only", () => {
+  for (const heading of ["### Major rework of the cache layer", "### High: the slice has no owner"]) {
+    const body = `${heading}\n- claim: nobody owns it`;
+    assert.deepEqual(validateFindingsShape(body, LENIENT), { ok: true }, heading);
+    for (const options of [undefined, { answerReading: "strict" }]) {
+      const strict = validateFindingsShape(body, options);
+      assert.equal(strict.ok, false, heading);
+      assert.equal(strict.kind, "garbled", heading);
+    }
+  }
+});
+
+test("FAFF-1559 validateFindingsShape keeps a prose-only section garbled in every mode", () => {
+  const body = "### Analysis\nThe slice reads well.\nNothing else stands out.";
+  for (const options of [LENIENT, undefined, { answerReading: "strict" }]) {
+    const result = validateFindingsShape(body, options);
+    assert.equal(result.ok, false);
+    assert.equal(result.kind, "garbled");
+  }
+});
+
+test("FAFF-1559 a clean sentence with a field bullet and no heading stays garbled in lenient mode", () => {
+  const content = "No methodology objection.\n- remediation: revise-spec";
+  const result = validateFindingsShape(content, LENIENT);
+  assert.equal(result.ok, false);
+  assert.equal(result.kind, "garbled");
+  assert.equal(normaliseCleanRefutation(content, LENIENT).normalised, false);
+});
+
+test("FAFF-1559 runReviewChain keeps a finding-shaped section with an unread severity in lenient mode and refuses it without the flag", async () => {
+  const content = "### Major rework of the cache layer\n- claim: the cache layer has no owner";
+  const chain = [{ provider: "gemini", model: "primary", host: "https://primary/v1", hostSource: "config" }];
+  const run = (shared) => runReviewChain(chain, { system: "S", user: "U", log: () => {}, runReviewFn: scriptedRunReview({ "https://primary/v1": { status: "ok", content } }), ...shared });
+  const lenient = await run({ answerReading: "lenient" });
+  assert.equal(lenient.exit, EXIT.OK);
+  assert.equal(lenient.content, content);
+  const strict = await run({});
+  assert.notEqual(strict.exit, EXIT.OK);
+  assert.deepEqual(strict.failureClasses, [EXIT.MALFORMED]);
+});
+
+test("FAFF-1559 refuteFindings and capFixtureFindings leave a section with an unread severity as written in lenient mode", () => {
+  const file = tmpJsFile("good.js", "const x = 1;\n");
+  const unread = `### Major rework of the cache layer\n- claim: syntax error in ${file} and test/fixtures/a.json is wrong, findUserByName`;
+  const { content: refuted, refutations } = refuteFindings(unread, [file], { checkFn: () => ({ ok: true }), answerReading: "lenient" });
+  assert.equal(refuted, unread);
+  assert.deepEqual(refutations, []);
+  const diff = "diff --git a/test/fixtures/a.json b/test/fixtures/a.json\n--- a/test/fixtures/a.json\n+++ b/test/fixtures/a.json\n@@ -0,0 +1 @@\n+findUserByName\n";
+  const capped = capFixtureFindings(unread, diff, [], ["test/fixtures/"], undefined, { answerReading: "lenient" });
+  assert.equal(capped.content, unread);
+  assert.deepEqual(capped.caps, []);
+  const read = capFixtureFindings(unread.replace("### Major rework of the cache layer", "### critical: findUserByName is wrong"), diff, [], ["test/fixtures/"], undefined, { answerReading: "lenient" });
+  assert.equal(read.caps.length, 1, "the same body with a read severity is capped, so the diff does reach it");
+});
+
+test("FAFF-1559 splitFindings reads every severity heading row as the table says in lenient mode, and with its boundaries unchanged", () => {
+  const rows = HEADING_ROWS.map(([line]) => line);
+  const content = rows.map((line) => `${line}\n- claim: C`).join("\n\n");
+  const { sections } = splitFindings(content, LENIENT);
+  assert.equal(sections.length, rows.length);
+  HEADING_ROWS.forEach(([line, value, , , title], i) => {
+    assert.equal(sections[i].severity, value, line);
+    assert.equal(sections[i].title, title, line);
+    assert.equal(sections[i].heading, line);
+  });
+  assert.deepEqual(splitFindings(content).sections.map((s) => [s.start, s.end]), sections.map((s) => [s.start, s.end]));
+});
+
+function transportCaseLines() {
+  const source = readFileSync(new URL(import.meta.url), "utf8");
+  const lines = new Set();
+  for (const match of source.matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) {
+    const text = match[2].replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\u2014/g, "—");
+    for (const line of text.split("\n")) {
+      if (line.includes("#") || /^\s*[-*+_]/.test(line)) {
+        lines.add(line);
+        lines.add(`  ${line}`);
+        lines.add(`\t${line}`);
+      }
+    }
+  }
+  return [...lines];
+}
+
+test("FAFF-1559 strict mode decides every line of the existing transport test cases exactly as the old regular expressions did", () => {
+  const lines = transportCaseLines();
+  assert.ok(lines.length > 400, `the corpus is real (${lines.length} lines)`);
+  const affirmation = (line) => CLEAN_REFUTATIONS.some((entry) => line.startsWith(entry.sentence));
+  let headings = 0;
+  let guards = 0;
+  for (const line of lines) {
+    if (/^###\s(?!#)/.test(line)) {
+      const old = OLD_HEADING_RE.exec(line);
+      for (const options of [undefined, {}, { answerReading: "strict" }]) {
+        const [section] = splitFindings(line, options).sections;
+        assert.equal(section.severity, old ? old[1].toLowerCase() : null, line);
+        assert.equal(section.title, old ? old[2] : line.replace(/^###\s*/, ""), line);
+      }
+      if (old) headings += 1;
+    }
+    if (line.trim() === "" || affirmation(line)) continue;
+    const stripped = line.replace(/^[ \t]+/, "").trimEnd();
+    const trimmed = line.trimEnd();
+    const oldRejects = OLD_SEVERITY_LIKE_RE.test(stripped) || OLD_NAMESPACE_RE.test(stripped) || OLD_BULLET_RE.test(trimmed);
+    const content = `No QA objection.\n${line}`;
+    assert.equal(normaliseCleanRefutation(content).normalised, !oldRejects, JSON.stringify(line));
+    const sameLine = `No QA objection. ${trimmed.trim()}`;
+    const oldSameLine = OLD_MID_LINE_RE.test(trimmed.trim()) || /#{1,6}\s+Refutation\s+[—-]/i.test(trimmed.trim()) || OLD_BULLET_RE.test(trimmed.trim());
+    assert.equal(normaliseCleanRefutation(sameLine).normalised, !oldSameLine, JSON.stringify(sameLine));
+    if (oldRejects) guards += 1;
+  }
+  assert.ok(headings > 50 && guards > 50, `the old expressions decided real cases (${headings} headings, ${guards} guard hits)`);
+});
+
+const FAFF_1223_BULLET_LINES = [
+  "- claim: x",
+  "- evidence: x",
+  "- predicted_consequence: x",
+  "- spec_anchor: x",
+  "- **claim:** x",
+  "- _evidence_: x",
+  "  - claim: indented",
+  "* claim: star bullet",
+  "The claim: mid-line",
+  "- unrelated: x",
+  "- CLAIM: upper-case key",
+  "- spec_anchor:",
+];
+
+test("FAFF-1559 strict mode keeps the FAFF-1223 bullet table: a bullet beside a clean sentence is a finding exactly where the old expression said so", () => {
+  for (const line of FAFF_1223_BULLET_LINES) {
+    const content = `No QA objection.\n${line}`;
+    assert.equal(normaliseCleanRefutation(content).normalised, !OLD_BULLET_RE.test(line), JSON.stringify(line));
+  }
+  assert.equal(normaliseCleanRefutation("No QA objection.\n- claim: x").normalised, false, "sanity: the table is not all-accept");
+  assert.equal(normaliseCleanRefutation("No QA objection.\n  - claim: indented").normalised, true, "sanity: strict mode keeps an indented bullet out");
+});
+
+test("FAFF-1559 without the flag runReviewChain decides as it did, and with it reads a decorated heading as a finding", async () => {
+  const content = "### **major**: the slice has no owner\n- claim: nobody owns it";
+  const chain = [{ provider: "gemini", model: "primary", host: "https://primary/v1", hostSource: "config" }];
+  const run = (shared) => runReviewChain(chain, { system: "S", user: "U", log: () => {}, runReviewFn: scriptedRunReview({ "https://primary/v1": { status: "ok", content } }), ...shared });
+  const strict = await run({});
+  assert.notEqual(strict.exit, EXIT.OK);
+  assert.deepEqual(strict.failureClasses, [EXIT.MALFORMED]);
+  const lenient = await run({ answerReading: "lenient" });
+  assert.equal(lenient.exit, EXIT.OK);
+  assert.equal(lenient.content, content);
+});
+
+test("FAFF-1559 --answer-reading accepts only lenient", () => {
+  assert.equal(parseArgs(["--answer-reading", "lenient"]).answerReading, "lenient");
+  assert.equal(parseArgs([]).answerReading, undefined);
+  assert.throws(() => parseArgs(["--answer-reading", "loose"]), /--answer-reading/);
 });
 
 test("FAFF-1223 runReviewChain: a severity-less finding plus a clean affirmation is MALFORMED, never a clean exit 0", async () => {
@@ -4320,6 +4553,13 @@ test("FAFF-1238 review-bench mirror: the subset guarantee stops at bullet bodies
   const body = "- claim: x\n- evidence: y\nNo QA objection.";
   assert.equal(isCleanRefutation(body), true, "the mirror reads a bullet-bearing body as clean");
   assert.equal(normaliseCleanRefutation(body).normalised, false, "production rejects it via the FAFF-1223 bullet guard");
+});
+
+test("FAFF-1559 review-bench mirror: the subset guarantee is against the strict reading (no lenient heading guard in the mirror)", () => {
+  const body = "## **Critical**: the auth check is missing\nprose\nNo QA objection.";
+  assert.equal(isCleanRefutation(body), true, "the mirror reads a decorated severity heading as prose");
+  assert.equal(normaliseCleanRefutation(body).normalised, true, "so does production's strict reading");
+  assert.equal(normaliseCleanRefutation(body, LENIENT).normalised, false, "spec review's lenient reading rejects it");
 });
 
 test("FAFF-1238 review-bench mirror: still accepts every keep row whose production form is bare or headed", () => {

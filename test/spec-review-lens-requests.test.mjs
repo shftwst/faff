@@ -54,6 +54,19 @@ test("FAFF-1051: every lens's argv carries --diff-kind prose, even with no rawDi
   assert.equal(argFor(req.argv, "--diff-kind"), "prose");
 });
 
+test("FAFF-1559: every lens's argv asks the transport for the lenient answer reading", () => {
+  const reqs = buildLensRequests({
+    lenses: LENSES,
+    backendsJson: "b.json", timeout: 120, maxTokens: 2000,
+    systemDir: "d", contextPaths: ["a.js"], diffPath: "spec.md",
+  });
+  assert.equal(reqs.length, LENSES.length);
+  for (const req of reqs) {
+    assert.equal(argFor(req.argv, "--answer-reading"), "lenient", `${req.lens}: --answer-reading lenient`);
+    assert.equal(req.argv.filter((a) => a === "--answer-reading").length, 1);
+  }
+});
+
 test("FAFF-928 AC6: absent rawDir omits the three raw-body flags (byte-for-byte the old argv)", () => {
   const [req] = buildLensRequests({
     lenses: ["architectural"],

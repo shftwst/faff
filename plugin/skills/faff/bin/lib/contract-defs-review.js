@@ -229,6 +229,12 @@ function computeSpecReviewVerdict(extraction) {
       }
       if (typeof o.refutation === "string") out.refutation = o.refutation;
       if (typeof o.disposition_rationale === "string") out.disposition_rationale = o.disposition_rationale;
+      // FAFF-1559: the reviewer's text where faff read a field differently (`as_written`) and the
+      // fields that took a documented default (`defaulted`) are kept as given, so a mistyped value
+      // fails the contract schema instead of vanishing (the same treatment as the FAFF-1267 fields).
+      for (const field of ["as_written", "defaulted"]) {
+        if (o[field] !== undefined && o[field] !== null) out[field] = o[field];
+      }
       // FAFF-1267: the collated-evidence fields ride through unchanged. A null is absent; any other
       // value is kept as written so a mistyped one fails the contract schema instead of vanishing.
       for (const field of ["first_round", "last_round", "occurrences"]) {

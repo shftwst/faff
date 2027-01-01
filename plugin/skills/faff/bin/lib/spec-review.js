@@ -41,7 +41,8 @@ const {
 // routeRejectApproach(record) -> { route } | { error }. Pure partition of a validated
 // `reject-approach` verdict's objections: methodology blockers and majors without explicit
 // revise-spec remediation go to plot (carrying design objections as {lens, severity});
-// anything else re-specs in place on prep (nothing carried). Accepts the raw block body or the
+// anything else re-specs in place on prep (nothing carried). A methodology objection whose severity
+// took the documented default (`defaulted` holds "severity") is left out of that plot scope. Accepts the raw block body or the
 // `faff contract spec-review-verdict` stdout. No fs, no network.
 function routeRejectApproach(record) {
   if (record === null || typeof record !== "object" || Array.isArray(record)) return { error: "verdict record must be a JSON object" };
@@ -56,7 +57,10 @@ function routeRejectApproach(record) {
     if (o && Object.hasOwn(o, "remediation") && !SPEC_REVIEW_REMEDIATIONS.includes(o.remediation)) return { error: `objection[${i}] remediation must be revise-spec or reslice` };
     if (!SPEC_REVIEW_SEVERITIES.includes(severity)) return { error: `objection[${i}] severity ${JSON.stringify(severity)} not in {${SPEC_REVIEW_SEVERITIES.join(",")}}` };
   }
-  const scope = record.objections.filter((o) => o.lens === "methodology" && (o.severity === "blocker" || o.severity === "major"));
+  // FAFF-1559: a severity faff could not read took the documented default (blocker); that default is a
+  // fallback, not a finding the reviewer rated, so it never sends the round to plot.
+  const defaultedSeverity = (o) => Array.isArray(o.defaulted) && o.defaulted.includes("severity");
+  const scope = record.objections.filter((o) => o.lens === "methodology" && (o.severity === "blocker" || o.severity === "major") && !defaultedSeverity(o));
   if (scope.some((o) => o.severity === "blocker" || o.remediation !== "revise-spec")) {
     const design = record.objections.filter((o) => o.lens !== "methodology").map((o) => ({ lens: o.lens, severity: o.severity }));
     return { route: { destination: "plot", reason: "methodology-major-or-above", carried_design_objections: design } };
@@ -108,6 +112,20 @@ function cmdCarryCheck(values) {
   return result.carry ? 0 : 1;
 }
 
+// skippedReason(dir, name) -> why collation skipped a file: a rejected round record says what the contract
+// refused (its `rejected.cause`); any other file was not a conformant round.
+function skippedReason(dir, name) {
+  const plain = name.match(/^round-(\d+)\.json$/);
+  if (plain && fs.existsSync(path.join(dir, `round-${plain[1]}.rejected.json`))) return `round-${plain[1]}.rejected.json holds this round number`;
+  if (!/^round-\d+\.rejected\.json$/.test(name)) return "not a conformant round";
+  let cause = "cause not recorded";
+  try {
+    const rec = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
+    if (rec && rec.rejected && typeof rec.rejected.cause === "string") cause = rec.rejected.cause.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ");
+  } catch { /* an unreadable rejected record still names the file */ }
+  return `a round that ran and could not be used: ${cause}`;
+}
+
 function cmdCollateEvidence(values) {
   const fail = (code, message) => { process.stderr.write(`faff spec-review collate-evidence: ${message}\n`); return code; };
   const dir = values["--dir"];
@@ -122,7 +140,7 @@ function cmdCollateEvidence(values) {
     if (e instanceof EvidenceRefusal) return fail(1, e.message);
     return fail(2, `cannot read round files from ${dir}`);
   }
-  for (const name of collated.skipped) process.stderr.write(`faff spec-review collate-evidence: skipped ${name} (not a conformant round)\n`);
+  for (const name of collated.skipped) process.stderr.write(`faff spec-review collate-evidence: skipped ${name} (${skippedReason(dir, name)})\n`);
   let record = collated.record;
   if (values["--admission"]) {
     if (!values["--spec"] || values["--from-judge"]) return fail(2, "--admission requires --spec and is separate from --from-judge");
@@ -176,13 +194,25 @@ function cmdCollateEvidence(values) {
 // canonical path: a refusal removes it, a fault moves it aside to spec-review-verdict.stale.json (a failed
 // move names the stale path in `stale`). Only WriterFault and SchemaUnavailable are downgraded; anything
 // else propagates. `placed` reports whether placement succeeded.
+// highestRoundHeld(dir, root) -> the highest round number the review folder holds, counting a round the
+// verdict contract refused (FAFF-1559), or null when the folder cannot be read. The evidence writer needs
+// it because a refused round holds its number without counting in rounds_total.
+function highestRoundHeld(dir, root) {
+  const { roundFilesInDir, rejectedRoundFilesInDir } = require("./spec-review-convergence");
+  const at = path.isAbsolute(dir) ? dir : path.join(root || findRoot(), dir);
+  try {
+    const held = [...roundFilesInDir(at), ...rejectedRoundFilesInDir(at)].map((f) => f.n);
+    return held.length > 0 ? Math.max(...held) : null;
+  } catch { return null; }
+}
+
 function writeEvidenceFrom(dir, text, secrets, root) {
   const { placeSpecReviewEvidence, writeSpecReviewVerdictTo, WriterFault, SchemaUnavailable } = require("./evidence");
   let target = null;
   const canonical = () => path.join(target, "spec-review-verdict.json");
   try {
     target = placeSpecReviewEvidence(dir, root).target_dir;
-    const r = writeSpecReviewVerdictTo(target, text, secrets);
+    const r = writeSpecReviewVerdictTo(target, text, secrets, highestRoundHeld(dir, root));
     if (!r.refused) return { written: r.written };
     let stale;
     try { fs.rmSync(canonical(), { force: true }); } catch { stale = `an earlier ${canonical()} could not be removed`; }
@@ -258,11 +288,11 @@ function cmdSpecReview(args) {
     const refutations = import(pathToFileURL(path.join(skillDir, "parse-refutation.mjs")).href);
     const aggregate = import(pathToFileURL(path.join(skillDir, "aggregate.mjs")).href);
     return Promise.all([refutations, aggregate]).then(async ([parser, fold]) => {
-      const record = (argv, enabledLenses, retainVotes, consume) => require("./spec-review-results").cmdRecordResults(argv, { ...parser, ...fold }, retainVotes, enabledLenses, consume);
+      const record = (argv, enabledLenses, retainVotes, consume, reasks) => require("./spec-review-results").cmdRecordResults(argv, { ...parser, ...fold }, retainVotes, enabledLenses, consume, reasks);
       if (args[0] === "record-results") return record(args.slice(1));
       const { runKillable } = await import(pathToFileURL(path.join(__dirname, "killable-spawn.mjs")).href);
       const fanOut = path.resolve(skillDir, "../faffter-dark-adversarial-review/fan-out.mjs");
-      return require("./spec-review-dispatch").cmdDispatch(args.slice(1), path.join(__dirname, "../faff"), fanOut, runKillable, record);
+      return require("./spec-review-dispatch").cmdDispatch(args.slice(1), path.join(__dirname, "../faff"), fanOut, runKillable, record, parser);
     });
   }
   if (args[0] === "round") return require("./spec-review-round").cmdSpecReviewRound(args.slice(1));

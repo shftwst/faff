@@ -803,8 +803,13 @@ function anchoredSpecReview(collated) {
   });
 }
 
-function specReviewWriterViolations(doc) {
+// highestRound is the highest round number the review folder holds, when the caller knows it. A round the
+// verdict contract refused (round-<n>.rejected.json, FAFF-1559) holds its number without counting in
+// rounds_total, so an objection's round can be above rounds_total. Without it the bound is rounds_total.
+function specReviewWriterViolations(doc, highestRound) {
   const out = [];
+  const top = Number.isInteger(highestRound) && highestRound > doc.rounds_total ? highestRound : doc.rounds_total;
+  const bound = top === doc.rounds_total ? "rounds_total" : "the highest round held";
   if (!Number.isInteger(doc.rounds_total) || doc.rounds_total < 1) out.push("rounds_total: at least one recorded review round is required");
   if (Object.hasOwn(doc, "admission")) {
     const a = doc.admission;
@@ -819,7 +824,7 @@ function specReviewWriterViolations(doc) {
     if (!SPEC_REVIEW_LENSES.includes(o.lens)) out.push(`${at}.lens: not in the lens enum`);
     if (!SPEC_REVIEW_SEVERITIES.includes(o.severity)) out.push(`${at}.severity: not in the severity enum`);
     if (o.disposition !== null && !REVIEW_DISPOSITIONS.includes(o.disposition)) out.push(`${at}.disposition: not in the disposition enum`);
-    if (!(o.first_round >= 1 && o.first_round <= o.last_round && o.last_round <= doc.rounds_total)) out.push(`${at}: needs 1 <= first_round <= last_round <= rounds_total`);
+    if (!(o.first_round >= 1 && o.first_round <= o.last_round && o.last_round <= top)) out.push(`${at}: needs 1 <= first_round <= last_round <= ${bound}`);
     o.occurrences.forEach((occ, j) => {
       if (!(occ.round >= o.first_round && occ.round <= o.last_round)) out.push(`${at}.occurrences[${j}].round: outside first_round..last_round`);
     });
@@ -838,9 +843,10 @@ function writeSpecReviewVerdict(runDir, issue, text, secrets) {
   return writeSpecReviewVerdictTo(guardWriterPaths(runDir, issue), text, secrets);
 }
 
-// writeSpecReviewVerdictTo(issueDir, text, secrets) -> { written } | { refused: [message] }. The body of
-// writeSpecReviewVerdict after its path guard: the caller has already placed issueDir.
-function writeSpecReviewVerdictTo(issueDir, text, secrets) {
+// writeSpecReviewVerdictTo(issueDir, text, secrets, highestRound) -> { written } | { refused: [message] }. The
+// body of writeSpecReviewVerdict after its path guard: the caller has already placed issueDir. A caller that
+// holds the review folder passes the highest round number in it (see specReviewWriterViolations).
+function writeSpecReviewVerdictTo(issueDir, text, secrets, highestRound) {
   let collated;
   try { collated = parseSpecReviewComment(text); } catch (e) {
     if (e instanceof EvidenceRefusal) return { refused: [e.message] };
@@ -848,7 +854,7 @@ function writeSpecReviewVerdictTo(issueDir, text, secrets) {
   }
   const doc = anchoredSpecReview(redactKnownSecrets(collated, secrets));
   if (doc.admission && String(doc.admission.issue).toLowerCase() !== path.basename(issueDir).toLowerCase()) return { refused: ["admission: issue differs from the evidence target"] };
-  const violations = [...validateAgainstSchema(doc, schemaFor("spec-review-verdict.json")).map(tidy), ...specReviewWriterViolations(doc)];
+  const violations = [...validateAgainstSchema(doc, schemaFor("spec-review-verdict.json")).map(tidy), ...specReviewWriterViolations(doc, highestRound)];
   if (violations.length > 0) return { refused: violations };
   return { written: writeEvidenceFile(issueDir, "spec-review-verdict.json", doc) };
 }

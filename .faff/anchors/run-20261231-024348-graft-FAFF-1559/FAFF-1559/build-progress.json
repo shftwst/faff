@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1559",
+  "build": {
+    "status": "complete",
+    "diff_hash": "61b974e3d3e985900afa94a41f8887ab58d46ddf17ff9b709c342312262ecce9",
+    "branch": "FAFF-1559-a-spec-review-reads-a-reviewers-answer-when-it-is-not-in-the-exact-format-asked-for-and-never-parks-on-format-alone",
+    "pushed_at": "2027-01-01T06:56:32.293Z"
+  },
+  "updated_at": "2027-01-01T06:56:32.293Z"
+}

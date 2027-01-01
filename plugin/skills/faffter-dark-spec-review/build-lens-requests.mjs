@@ -56,6 +56,8 @@ export function buildLensRequests({
     // FAFF-1051: the spec under scrutiny is a document, not a unified diff — declare the kind so the
     // context trim stops truncating it to 12-line heads.
     argv.push("--diff-kind", "prose");
+    // FAFF-1559: a spec reviewer's headings and field lines are read through the answer reader's tolerant rules.
+    argv.push("--answer-reading", "lenient");
     // FAFF-928: per lens × backend × round raw-response-body capture. Absent rawDir ⇒ no flags (today's argv).
     if (rawDir) argv.push("--raw-dir", String(rawDir), "--lens", String(lens), "--round", String(round));
     return { lens, argv };

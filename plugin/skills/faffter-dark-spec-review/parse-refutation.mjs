@@ -7,7 +7,7 @@
 // converted that prose into the `objections[]` JSON `aggregate.mjs` rolls up — the occupant's own
 // prose told an LLM to hand-build the JSON, and a lens that omitted or malformed a triple field on
 // a GATING objection was silently dropped at three downstream points. This module closes that seam:
-// a deterministic, zero-dependency parser that extracts the triple and fails loud (non-zero exit,
+// a deterministic parser that extracts the triple and fails loud (non-zero exit,
 // never a silent drop) when a gating objection is missing a required field.
 //
 // Input model — the TRANSPORT's post-normalisation exit-0 stdout, never the raw `refute-*.md`
@@ -17,16 +17,21 @@
 // non-gating `[auto-refuted]` observation (`refuteFindings`). Both the grammar below and this
 // module's test fixtures are pinned to those post-normalisation wire bytes.
 //
-// Self-contained by design (see the spec's Design Decision Rationale): this module owns its own
-// small section/bullet grammar rather than importing `review-call.mjs`'s `splitFindings` — no
-// cross-skill runtime import, no transport touch. A fixture test pinned to the transport's actual
-// exit-0 stdout is what keeps the two grammars honest if they ever drift.
+// Reading: every fixed value (severity in a heading, bullet keys, the remediation keyword) goes through
+// `answer-reading.js` in faff's library, loaded with createRequire. This module owns the section and
+// value-extent grammar and holds no regular expression for a heading or a field line. A value that is
+// read differently from how it was written, or that cannot be read, is named in `readings` and keeps the
+// reviewer's text in the objection's `as_written`. An unreadable value takes a documented default.
 //
 // Pure functions carry no I/O and are unit-tested directly; the CLI is a thin stdin->stdout wrapper,
 // the same shape as the sibling `aggregate.mjs`.
 
 import { readFileSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+
+const requireLib = createRequire(import.meta.url);
+const { FINDING_KEYS, REMEDIATION, boundReviewerText, hasRatedHeadingForm, quoteReviewerText, readFieldLine, readKeyword, readSeverityHeading } = requireLib("../faff/bin/lib/answer-reading.js");
 
 // The transport's canonical clean-refutation token (review-call.mjs's CANONICAL_NO_FINDINGS,
 // duplicated here rather than imported — self-contained by design). A clean refutation crosses the
@@ -37,19 +42,17 @@ export const CANONICAL_NO_FINDINGS = "### observation: no findings";
 // Section boundary: a `### ` heading (excludes `####`+ — an h4+ inside a finding body is not a new
 // finding boundary). Mirrors review-call.mjs's HEADING_LINE_RE.
 const HEADING_LINE_RE = /^###\s(?!#)/;
-// Severity classification from the heading line. Mirrors review-call.mjs's SEVERITY_HEADING_RE so
-// the two grammars agree on what counts as a recognised severity word.
-const SEVERITY_HEADING_RE = /^###\s*\[?(critical|major|minor|observation)\]?\s*[:—-]\s*(.*)$/i;
 const GATING_SEVERITIES = new Set(["critical", "major", "minor"]);
-// FAFF-1223: the fault reason for a severity-less section that carries triple/anchor bullets.
-const UNRECOGNISED_FINDING_REASON = "finding section without a recognised severity (### <severity>: ...)";
-
-// A triple/anchor bullet: "- <key>: <value>". Case-insensitive key, same closed vocabulary the
-// refuter prompts emit. The key may carry markdown emphasis ("- **claim:**", "- _claim_:").
-export const BULLET_RE = /^-\s*(?:\*{1,2}|_{1,2})?(claim|evidence|predicted_consequence|spec_anchor|remediation)(?:\*{1,2}|_{1,2})?\s*:\s*(?:\*{1,2}|_{1,2})?\s*(.*)$/i;
 // A heading line of any level — stops a bullet-value continuation from swallowing past a section
 // boundary. Bodies are already sliced to one section, so this is a defensive guard only.
 const ANY_HEADING_RE = /^#{2,}\s(?!#)/;
+
+// The documented defaults for a value that cannot be read: severity never lower than written, the
+// remediation that sends the spec back for a revision, and (for the claim) the heading title.
+const DEFAULT_SEVERITY = "critical";
+const DEFAULT_REMEDIATION = "revise-spec";
+const DEFAULT_WHY = "no re-ask in standalone record-results";
+const REASK_LINES = 20;
 
 // PURE: split content on `### ` heading lines into an ordered list of sections. Each section spans
 // from its heading to (exclusive) the next `### ` heading or EOF.
@@ -63,10 +66,17 @@ function splitSections(content) {
     const end = i + 1 < idxs.length ? idxs[i + 1] : lines.length;
     const heading = lines[start];
     const body = lines.slice(start + 1, end).join("\n");
-    const m = heading.match(SEVERITY_HEADING_RE);
-    const severity = m ? m[1].toLowerCase() : null;
-    const title = m ? m[2].trim() : heading.replace(/^###\s*/, "").trim();
-    sections.push({ heading: heading.trim(), severity, title, body });
+    const reading = readSeverityHeading(heading, { anyLevel: false });
+    sections.push({
+      index: i,
+      heading: heading.trim(),
+      severityReading: reading.severity,
+      severity: reading.severity.value,
+      title: reading.title,
+      // The heading has the rated form (`### major -x`) but its severity cannot be read.
+      rated: reading.severity.value === null && hasRatedHeadingForm(heading),
+      body,
+    });
   }
   return sections;
 }
@@ -79,10 +89,15 @@ function splitSections(content) {
 // the text still yields that text. A closed field ignores lines until the next recognised bullet or
 // any heading line, so a refuter's closing prose is not stored in the last field. A non-bullet,
 // non-heading line before any bullet has been seen is discarded (narrative lead-in, not a field).
-// A repeated key: last one wins.
+// A repeated key: last one wins. An indented field line (one to three spaces) counts only in a
+// section with no field line at column zero, so a quoted `  - claim:` inside an evidence value
+// cannot start a new field. `reads` keeps the field line behind each key, for its separator.
 function parseBullets(body) {
   const lines = String(body == null ? "" : body).split("\n");
+  const read = lines.map((line) => readFieldLine(line, FINDING_KEYS));
+  const hasColumnZero = lines.some((line, i) => read[i] !== null && !line.startsWith(" "));
   const fields = {};
+  const reads = {};
   let key = null;
   let buf = [];
   let closed = false;
@@ -92,12 +107,14 @@ function parseBullets(body) {
     buf = [];
     closed = false;
   };
-  for (const line of lines) {
-    const m = line.match(BULLET_RE);
-    if (m) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const field = read[i] !== null && (!line.startsWith(" ") || !hasColumnZero) ? read[i] : null;
+    if (field) {
       flush();
-      key = m[1].toLowerCase();
-      buf = [m[2]];
+      key = field.key;
+      reads[key] = field;
+      buf = [field.value];
       closed = key === "spec_anchor" || key === "remediation";
       continue;
     }
@@ -113,7 +130,7 @@ function parseBullets(body) {
     buf.push(line);
   }
   flush();
-  return fields;
+  return { fields, reads };
 }
 
 // PURE: the harness-authored header line is `## Adversarial findings — <provider>/<model> (chain[<i>],
@@ -142,116 +159,209 @@ export function servingAttribution(content) {
   return Number.isSafeInteger(index) ? { model: matched[1], index } : null;
 }
 
-// PURE: parseRefutation(content, lens) -> { ok: true, entry: RefutationEntry }
-//                                        | { ok: false, fault: ParseFault }
+export { quoteReviewerText };
+
+// PURE: one reading note as the one-line warning the round result carries. Severity and remediation
+// values are faff's own vocabulary words; any other value is reviewer text and is quoted.
+export function formatReadingNote(note) {
+  const shown = note.field === "severity" || note.field === "remediation" ? String(note.value) : quoteReviewerText(note.value);
+  const head = `${note.kind}: ${note.lens} ${quoteReviewerText(note.title)} ${note.field}`;
+  if (note.kind === "read") return `${head} ${quoteReviewerText(note.as_written)} as ${shown}`;
+  if (note.kind === "unread") return `${head} ${quoteReviewerText(note.as_written)} (${note.reason})`;
+  if (note.kind === "re-ask") return `${head} answered ${quoteReviewerText(note.reply)} as ${shown}`;
+  return `${head} ${quoteReviewerText(note.as_written)} unreadable after re-ask (${note.why}); documented default ${shown} applied`;
+}
+
+// PURE: parseRefutation(content, lens, options) -> { ok: true, entry: RefutationEntry }
+//                                                 | { ok: false, fault: ParseFault }
 //
-// RefutationEntry: { lens, outcome: "refuted"|"clear", objections: [Objection], model?: string }
-// Objection:       { severity, claim, evidence, predicted_consequence, spec_anchor? }  (gating)
+// options: { truncated, resolutions }. `resolutions` are the answers to a re-ask of one unread value
+// ({ lens, section, field, value, via: "re-ask" | "default", reply?, why? }, `section` the position among
+// the `### ` sections, `why` the reason a `default` resolution gives). An unread value with no resolution
+// takes its documented default, with the standalone reason.
+//
+// RefutationEntry: { lens, outcome: "refuted"|"clear", objections: [Objection], model?: string, readings: [ReadingNote] }
+// Objection:       { severity, claim, evidence, predicted_consequence, spec_anchor?, remediation?, as_written?, defaulted? }  (gating)
 //                   { severity, claim?, evidence?, predicted_consequence?, spec_anchor? }  (observation)
-// ParseFault:       { lens, severity, title, missing_field: "claim"|null, reason? }  (FAFF-990: only `claim` gates;
-//                   FAFF-1223: a finding-shaped severity-less section faults with severity "unknown", missing_field null)
-export function parseRefutation(content, lens) {
+// ReadingNote:      { kind: "read"|"unread"|"re-ask"|"default", lens, title, field, as_written, value?, reason?, reply?, why? }
+// UnreadValue:      { lens, section, title, field, as_written, heading, excerpt }  (a re-askable unread value)
+// ParseFault:       { lens, severity, title, missing_field: "claim"|null, reason?, readings, as_written?, reading? }
+//                   FAFF-1559: the only faults are a body with no finding section at all and, on a truncated
+//                   answer, a gating section with no claim (the FAFF-990 hold).
+export function parseRefutation(content, lens, options = {}) {
+  const { truncated = false, resolutions = [] } = options;
   const text = String(content == null ? "" : content);
-  const sections = splitSections(text);
+  const sections = splitSections(text).map((s) => ({ ...s, ...parseBullets(s.body) }));
   const model = headerModel(text);
 
-  // FAFF-1056: skip severity-less `### ` sections as non-finding prose (a reasoning model's leaked
-  // `### Analysis`/`### My reasoning` deliberation headings, a narrative preamble), mirroring
-  // parseBullets' existing discard of a narrative lead-in before the first bullet. The transport's
-  // shape-gate (validateFindingsShape) admits any body with >=1 severity-bearing section; the old
-  // parser then demanded EVERY `### ` section carry a severity and faulted on the first that did not,
-  // so a leaked reasoning heading ahead of a well-formed finding passed the gate but voided the whole
-  // lens (mis-attributed config-fault -> needs-human park). Tolerate the prose here: a severity-less
-  // section with no triple/anchor bullet is skipped. FAFF-1223: a severity-less section that IS
-  // finding-shaped (parseBullets reads at least one key) is a finding the model forgot to head with a
-  // severity, so it faults the lens below instead of being dropped; the parser never guesses a severity.
-  const recognisedSections = sections.filter((s) => s.severity != null);
-
-  // Fault iff NO recognised-severity section survives. This single truthful guard subsumes the old
-  // `sections.length === 0` and `s.severity == null` arms, both of which carried a false
-  // "should be unreachable" premise about the shape-gate establishing `all` when it only guarantees
-  // `>=1`. The guard is reachable by construction (a body of only severity-less sections) and
-  // correctly so: a findings-less body is a genuine fault (no objections to grade), never a silent
-  // clean pass — which would reintroduce exactly the silent-drop this module was built to remove.
-  if (recognisedSections.length === 0) {
+  // FAFF-1056: a severity-less `### ` section with no field line is non-finding prose (a reasoning
+  // model's leaked `### Analysis` heading, a narrative preamble) and is skipped. FAFF-1559: a section
+  // whose severity cannot be read but which carries a field line is a finding; its severity is an
+  // unread value (re-asked, then the documented default) rather than a fault of the lens. So is a
+  // section whose heading has the rated form but cannot be read, with or without a field line: it is
+  // never skipped as prose.
+  const findings = sections.filter((s) => s.severity != null || s.rated || Object.keys(s.fields).length > 0);
+  if (findings.length === 0) {
     return {
       ok: false,
-      fault: { lens, severity: "unknown", title: "(none)", missing_field: null, reason: "no recognised finding section (### <severity>: ...)" },
+      fault: { lens, severity: "unknown", title: "(none)", missing_field: null, reason: "no recognised finding section (### <severity>: ...)", readings: [] },
+      unread: [],
     };
   }
 
-  // FAFF-1223: fail closed on a finding-shaped severity-less section. Runs after the zero-recognised
-  // guard (which keeps priority on an all-severity-less body) and before the clean fast path, so the
-  // canonical clean token cannot mask a finding. The first such section in document order is named.
-  const unrecognisedFinding = sections.find((s) => s.severity == null && Object.keys(parseBullets(s.body)).length > 0);
-  if (unrecognisedFinding) {
-    return {
-      ok: false,
-      fault: { lens, severity: "unknown", title: unrecognisedFinding.title, missing_field: null, reason: UNRECOGNISED_FINDING_REASON },
-    };
-  }
-
-  // Clean refutation: the transport's canonical single-observation token as the ONLY recognised
-  // section. Re-keyed off recognisedSections (not sections.length) so a leaked severity-less
-  // preamble no longer defeats the clean fast-path.
-  const gatingCount = recognisedSections.filter((s) => GATING_SEVERITIES.has(s.severity)).length;
-  if (gatingCount === 0 && recognisedSections.length === 1 && recognisedSections[0].heading === CANONICAL_NO_FINDINGS) {
+  // Clean refutation: the transport's canonical single-observation token as the ONLY finding section.
+  if (findings.length === 1 && findings[0].heading === CANONICAL_NO_FINDINGS) {
     const entry = { lens, outcome: "clear", objections: [] };
     if (model) entry.model = model;
-    return { ok: true, entry };
+    entry.readings = [];
+    return { ok: true, entry, unread: [] };
   }
 
+  const readings = [];
+  const unread = [];
   const objections = [];
-  for (const s of recognisedSections) {
+  for (const s of findings) {
     // The `### observation: no findings` sentinel is the clean marker and is NEVER pushed as an
     // objection — that is what makes a clean lens's objections == []. A mixed body carrying it
     // alongside real findings drops it here, matching the clean fast-path's exclusion above.
     if (s.heading === CANONICAL_NO_FINDINGS) continue;
-    const fields = parseBullets(s.body);
-    const gating = GATING_SEVERITIES.has(s.severity);
-    if (gating) {
-      // FAFF-990: `claim` is the ONLY identifying field a gating objection must carry. `evidence`
-      // and `predicted_consequence` are enrichment — carried when present+non-empty (below), omitted
-      // otherwise, NEVER a fault. A backend that truncated mid-objection (spending its token budget
-      // before finishing the triple) still served a usable claim; voiding the whole lens over a
-      // clipped enrichment field mis-attributed a per-response model transient to config-fault/park.
-      // A gating section with no non-empty `claim` is the one residual fault (missing_field:"claim").
-      const claim = fields.claim;
-      if (typeof claim !== "string" || claim.trim() === "") {
-        return { ok: false, fault: { lens, severity: s.severity, title: s.title, missing_field: "claim" } };
+    const note = (extra) => readings.push({ lens, title: s.title, ...extra });
+    const settle = (field, written, accept, fallback) => {
+      const claimText = typeof s.fields.claim === "string" ? s.fields.claim.trim() : "";
+      unread.push({
+        lens, section: s.index, title: s.title, field, as_written: written, heading: s.heading,
+        excerpt: claimText !== "" ? claimText : s.body.split("\n").slice(0, REASK_LINES).join("\n").trim(),
+      });
+      const resolution = resolutions.find((r) => r && r.section === s.index && r.field === field && (r.lens === undefined || r.lens === lens));
+      let why = DEFAULT_WHY;
+      if (resolution && resolution.via === "re-ask") {
+        const accepted = accept(resolution.value);
+        if (accepted !== null) {
+          note({ kind: "re-ask", field, as_written: written, reply: resolution.reply ?? "", value: accepted });
+          return { value: accepted, defaulted: false };
+        }
+        why = "reply unreadable";
+      } else if (resolution && typeof resolution.why === "string") {
+        why = resolution.why;
+      }
+      note({ kind: "default", field, as_written: written, why, value: fallback });
+      return { value: fallback, defaulted: true };
+    };
+    const asWritten = {};
+    const defaulted = [];
+
+    let severity = s.severity;
+    if (severity != null) {
+      if (s.severityReading.status === "changed") {
+        asWritten.severity = s.heading;
+        note({ kind: "read", field: "severity", as_written: s.heading, value: severity });
+      }
+    } else {
+      asWritten.severity = s.heading;
+      note({ kind: "unread", field: "severity", as_written: s.heading, reason: s.severityReading.reason });
+      const settled = settle("severity", s.heading, (v) => (GATING_SEVERITIES.has(v) ? v : null), DEFAULT_SEVERITY);
+      severity = settled.value;
+      if (settled.defaulted) defaulted.push("severity");
+    }
+    const gating = GATING_SEVERITIES.has(severity);
+
+    // FAFF-990: `claim` is the ONLY identifying field a gating objection must carry. `evidence` and
+    // `predicted_consequence` are enrichment, carried when present and non-empty, never a fault.
+    // FAFF-1559: a gating section with no readable claim is an unread value, not a fault, except on a
+    // truncated answer, where a clipped objection stays the FAFF-990 hold.
+    const claimLine = s.reads.claim;
+    let claim = typeof s.fields.claim === "string" ? s.fields.claim.trim() : "";
+    if (claim !== "" && claimLine.separator !== "colon") {
+      asWritten.claim = claimLine.as_written;
+      note({ kind: "read", field: "claim", as_written: claimLine.as_written, value: claim });
+    } else if (claim === "" && gating) {
+      const written = claimLine ? claimLine.as_written : "";
+      if (truncated) {
+        const fault = { lens, severity, title: s.title, missing_field: "claim", readings };
+        if (claimLine) Object.assign(fault, { as_written: boundReviewerText(written), reading: "empty" });
+        return { ok: false, fault, unread: [] };
+      }
+      if (claimLine) asWritten.claim = written;
+      note({ kind: "unread", field: "claim", as_written: written, reason: "empty" });
+      // A heading with no title (`### major:`) leaves nothing to default to, so the heading line as
+      // written is the claim: a gating objection always carries one (FAFF-990).
+      const fallback = s.title.trim() !== "" ? s.title : s.heading;
+      const settled = settle("claim", written, (v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null), fallback);
+      claim = settled.value;
+      if (settled.defaulted && claim !== "") defaulted.push("claim");
+    }
+
+    const obj = { severity };
+    if (claim !== "") obj.claim = claim;
+    for (const field of ["evidence", "predicted_consequence"]) {
+      if (typeof s.fields[field] === "string" && s.fields[field].trim() !== "") {
+        obj[field] = s.fields[field].trim();
+        if (s.reads[field].separator !== "colon") note({ kind: "read", field, as_written: s.reads[field].as_written, value: obj[field] });
       }
     }
-    // Carry whatever triple/anchor fields are present as non-empty strings — `claim` is required (and
-    // therefore guaranteed present) on a gating section; `evidence`/`predicted_consequence` are
-    // enrichment, omitted when absent (never sentinel-filled), best-effort/unchecked on an observation.
-    const obj = { severity: s.severity };
-    for (const field of ["claim", "evidence", "predicted_consequence"]) {
-      if (typeof fields[field] === "string" && fields[field].trim() !== "") obj[field] = fields[field].trim();
+    if (typeof s.fields.spec_anchor === "string" && s.fields.spec_anchor.trim() !== "") {
+      obj.spec_anchor = s.fields.spec_anchor.trim();
+      if (s.reads.spec_anchor.separator !== "colon") note({ kind: "read", field: "spec_anchor", as_written: s.reads.spec_anchor.as_written, value: obj.spec_anchor });
     }
-    if (typeof fields.spec_anchor === "string" && fields.spec_anchor.trim() !== "") obj.spec_anchor = fields.spec_anchor.trim();
-    if (Object.hasOwn(fields, "remediation")) obj.remediation = fields.remediation.trim();
+    if (Object.hasOwn(s.fields, "remediation")) {
+      const line = s.reads.remediation;
+      const value = s.fields.remediation.trim();
+      const viaOther = line.separator !== "colon";
+      const written = viaOther || value === "" ? line.as_written : value;
+      const read = readKeyword(value, REMEDIATION, { requireSeparator: false, label: null, checkRest: true });
+      if (read.status !== "unreadable") {
+        obj.remediation = read.value;
+        if (read.status === "changed" || viaOther) {
+          asWritten.remediation = written;
+          note({ kind: "read", field: "remediation", as_written: written, value: read.value });
+        }
+      } else {
+        asWritten.remediation = written;
+        note({ kind: "unread", field: "remediation", as_written: written, reason: read.reason });
+        if (gating && lens === "methodology") {
+          const settled = settle("remediation", written, (v) => (REMEDIATION.words.includes(v) ? v : null), DEFAULT_REMEDIATION);
+          obj.remediation = settled.value;
+          if (settled.defaulted) defaulted.push("remediation");
+        }
+      }
+    }
+    if (Object.keys(asWritten).length > 0) {
+      obj.as_written = Object.fromEntries(Object.entries(asWritten).map(([field, text]) => [field, boundReviewerText(text)]));
+    }
+    if (defaulted.length > 0) obj.defaulted = defaulted;
     objections.push(obj);
   }
 
   const outcome = objections.some((o) => GATING_SEVERITIES.has(o.severity)) ? "refuted" : "clear";
   const entry = { lens, outcome, objections };
   if (model) entry.model = model;
-  return { ok: true, entry };
+  entry.readings = readings;
+  return { ok: true, entry, unread };
+}
+
+// PURE: the values of one served answer that the reader could not read and that a re-ask can settle, in
+// section order: the severity of a finding-shaped section, the claim of a gating section with none, and
+// the remediation of a gating methodology finding. Each carries the heading and the claim (or the first
+// lines of the section) that the re-ask sends back to the reviewer. `truncated` is the transport's flag:
+// a clipped answer that holds a claim-less gating section is the FAFF-990 hold and has no unread values.
+export function unreadValues(content, lens, truncated = false) {
+  const result = parseRefutation(content, lens, { truncated: !!truncated });
+  return result.ok ? result.unread : [];
 }
 
 // ---- CLI ------------------------------------------------------------------------------------
 // `parse-refutation.mjs --lens <lens> [--truncated]` reads one refuter's raw exit-0 stdout on stdin.
 //   exit 0      -> the RefutationEntry JSON on stdout (objections may be degraded — claim-only).
-//   exit 1      -> a RESIDUAL parse fault (a gating section with no usable `claim`, a body with no
-//                  recognised-severity section, or a finding-shaped section without a severity, FAFF-1223) WITHOUT --truncated:
+//   exit 1      -> a RESIDUAL parse fault, a body with no finding section (FAFF-1559 reads every other unread
+//                  value as a documented default), WITHOUT --truncated:
 //                  `{lens, outcome:"unavailable", kind:"model-transient", objections:[]}` on stdout, a
 //                  human diagnostic on stderr. FAFF-1056: a parser-stage residual fault is NEVER a
 //                  config fault — `parseRefutation` only ever sees a body the transport served and the
 //                  shape-gate passed, so the config demonstrably worked; the off-grammar content is a
 //                  model-quality transient a re-run is likely to clear. `model-transient` is
 //                  swing-capable -> the `unavailable` verdict + a resumable hold, never a park.
-//   exit 3      -> the same residual fault WITH --truncated (the served response carried a truncation
-//                  signal): `{lens, outcome:"unavailable", kind:"infra-configured", objections:[]}` on
+//   exit 3      -> the same residual fault, or a gating section with no usable `claim`, WITH --truncated
+//                  (the served response carried a truncation signal): `{lens, outcome:"unavailable", kind:"infra-configured", objections:[]}` on
 //                  stdout. `infra-configured` is swing-capable -> the `unavailable` verdict + a
 //                  resumable `faff-awaiting-spec-review` hold (FAFF-900), never a park.
 //   exit 2      -> usage (missing --lens, unreadable stdin) — a real fault, empty stdout; the occupant
@@ -266,16 +376,25 @@ function faultMessage(f, truncated) {
   const parts = [`lens=${f.lens}`, `severity=${f.severity}`, `title=${JSON.stringify(f.title)}`];
   if (f.missing_field) parts.push(`missing_field=${f.missing_field}`);
   if (f.reason) parts.push(`reason=${f.reason}`);
+  if (typeof f.as_written === "string") parts.push(`as_written=${quoteReviewerText(f.as_written)}`);
+  if (f.reading) parts.push(`reading=${f.reading}`);
   parts.push(`truncated=${!!truncated}`);
   return `parse-refutation: parse fault — ${parts.join(" ")}`;
 }
 
-export function classifyRefutation(content, lens, truncated) {
-  const result = parseRefutation(content, lens);
-  if (result.ok) return { entry: result.entry, exit: 0 };
+// classifyRefutation(content, lens, truncated, resolutions) -> { entry, readings, diagnostic?, exit }.
+// `readings` are the reading notes (entry's on success, the fault's on a fault); the entry itself
+// stays the shape `aggregate.mjs` and the retry votes already carry.
+export function classifyRefutation(content, lens, truncated, resolutions) {
+  const result = parseRefutation(content, lens, { truncated: !!truncated, resolutions: resolutions ?? [] });
+  if (result.ok) {
+    const { readings, ...entry } = result.entry;
+    return { entry, readings, exit: 0 };
+  }
   const kind = truncated ? "infra-configured" : "model-transient";
   return {
     entry: { lens, outcome: "unavailable", kind, objections: [] },
+    readings: result.fault.readings,
     diagnostic: faultMessage(result.fault, truncated),
     exit: truncated ? 3 : 1,
   };

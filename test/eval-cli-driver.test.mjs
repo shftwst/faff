@@ -564,6 +564,20 @@ test("FAFF-731 fanRefutationSpec runs four INDEPENDENT per-lens passes and merge
   assert.equal(env.objections[0].severity, "major");
 });
 
+test("FAFF-1559 fanRefutationSpec reads a clean pass as production spec review does: a clean sentence followed by a field bullet is not a clean pass", () => {
+  const c = { id: "rs-guard", kind: "refutation-spec", question: "Refute.", fixture: { spec: "S" } };
+  const canned = [
+    "## Refutation (architectural)\nNo architectural objection.\n",
+    "## Refutation (infosec)\nNo infosec objection.\n",
+    "No methodology objection.\n- remediation: revise-spec\n",
+    "## Refutation (QA)\nNo QA objection.\n",
+  ];
+  let call = 0;
+  const spawnFn = () => ({ stdout: canned[call++], status: 0 });
+  const systemDir = join(DEFAULT_PLUGIN_DIR, "skills", "faffter-dark-spec-review");
+  assert.throws(() => fanRefutationSpec(c, { spawnFn, systemDir, opts: {}, cfgDir: "/tmp/x" }), /lens=methodology produced unparseable output/);
+});
+
 test("FAFF-731 fanRefutationSpec errors the rep when a lens produces unparseable output (never a silent drop)", () => {
   const c = { id: "rs-bad", kind: "refutation-spec", question: "Refute.", fixture: { spec: "S" } };
   const badStdout = "this is not refuter markdown, no ### sections";

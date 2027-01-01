@@ -25,7 +25,9 @@ async function fixture(t, slow, reply = () => "### observation: no findings") {
     requests.push(request);
     if (slow) return;
     res.writeHead(200, { "content-type": "text/event-stream" });
-    const choices = [{ delta: { content: await reply(request.messages[1].content) }, finish_reason: "stop" }];
+    const answer = await reply(request.messages[1].content);
+    const cutOff = typeof answer === "object";
+    const choices = [{ delta: { content: cutOff ? answer.cutOff : answer }, finish_reason: cutOff ? "length" : "stop" }];
     res.end("data: " + JSON.stringify({ choices }) + "\n\ndata: [DONE]\n\n");
   });
   server.listen(0, "127.0.0.1");
@@ -241,7 +243,7 @@ for (const selected of [null, ["architectural", "QA", "infosec"]]) {
     let qaRecovered = false;
     const f = await fixture(t, false, brief => {
       if (brief.includes("**architectural** spec refuter")) return "### major: Missing acceptance check\n- claim: Completion has no pass condition.";
-      if (!qaRecovered && brief.includes("**QA** spec refuter")) return "### major: Missing claim";
+      if (!qaRecovered && brief.includes("**QA** spec refuter")) return { cutOff: "### major: Missing claim" };
       return "### observation: no findings";
     });
     const outcome = await f.call(...(selected ? ["--enabled-lenses", selected.join(",")] : []));
@@ -258,7 +260,7 @@ for (const selected of [null, ["architectural", "QA", "infosec"]]) {
     const final = aggregate(votes.map(v => v.lens === "QA" ? JSON.parse(retry.stdout)[0] : v), votes.length);
     assert.equal(final.verdict, "revise");
     assert.deepEqual(final.objections.map(o => o.lens), ["architectural"]);
-    assert.equal(f.requests.length, votes.length + 1);
+    assert.equal(f.requests.length, votes.length + 2, "the cut-off QA answer is asked for twice, then the retry once");
     const originalQA = f.requests.findIndex(r => r.messages[1].content.includes("**QA** spec refuter"));
     assert.deepEqual(f.bodies.at(-1), f.bodies[originalQA]);
   });
@@ -277,7 +279,7 @@ test("cancelling the caller without a turn budget stops a live fan-out", async t
 
 test("a fresh decision matches ordinary dispatch and round, including served-but-unavailable votes", async t => {
   const f = await fixture(t, false, brief => brief.includes("**QA** spec refuter")
-    ? "### major: Missing claim" : "### observation: no findings");
+    ? { cutOff: "### major: Missing claim" } : "### observation: no findings");
   delete f.env.FAFF_RUN_DIR;
   const issue = "ABC-1";
   f.pinDir = join(f.root, ".faff", "spec-review", issue);
@@ -303,7 +305,8 @@ test("a fresh decision matches ordinary dispatch and round, including served-but
   for (const name of ["round-1.json", "round-1-QA.md", "round-1-architectural.md"]) {
     assert.equal(readFileSync(join(f.pinDir, name), "utf8"), readFileSync(join(before, name), "utf8"), name);
   }
-  assert.deepEqual(f.bodies.slice(2), f.bodies.slice(0, 2));
+  assert.equal(f.bodies.length, 6, "each run asks for the cut-off QA answer twice and architectural once");
+  assert.deepEqual(f.bodies.slice(3), f.bodies.slice(0, 3));
 });
 
 test("a recorded review scopes its marker to the explicit parent and hands a deadline back without a decision", async t => {

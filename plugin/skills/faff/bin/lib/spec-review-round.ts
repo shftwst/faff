@@ -76,6 +76,7 @@ const configApi: ConfigCoreApi = require("./config-core");
 const appetiteApi: { resolveAppetite(cfg: unknown, env: { [k: string]: string | undefined }): unknown } = require("./config-resolve");
 const sharedInfra: SharedInfraApi = require("./shared-infra");
 const argvApi: ArgvApi = require("./argv");
+const readingApi: { quoteReviewerText(text: unknown, limit?: number): string } = require("./answer-reading");
 
 // --- Untyped-JSON helpers. ---
 
@@ -105,6 +106,24 @@ function parseJson(text: string): unknown {
 }
 function isNonNegInt(v: unknown): v is number {
   return typeof v === "number" && Number.isInteger(v) && v >= 0;
+}
+
+const ERROR_TEXT_LIMIT = 200;
+
+// contractWarning(error, objections) -> the one-line `contract:` note for one piece of contract error
+// text. An `objection[<i>]` or `objections[<i>]` reference in the text names that objection's lens,
+// severity and the first 60 characters of its claim. The error text is cut at 200 characters, not 80, so
+// the field it names is never cut off.
+function contractWarning(error: string, objections: unknown[]): string {
+  const quote = readingApi.quoteReviewerText;
+  const word = (v: unknown): string => (typeof v === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(v) ? v : quote(v));
+  const ref = /objections?\[(\d+)\]/.exec(error);
+  const index = ref === null ? undefined : ref[1];
+  const objection = index === undefined ? undefined : objections[parseInt(index, 10)];
+  const text = quote(error, ERROR_TEXT_LIMIT);
+  if (ref === null || !isRecord(objection)) return `contract: ${text}`;
+  const claim = str(field(objection, "claim")) ?? "";
+  return `contract: ${ref[0]} (${word(field(objection, "lens"))}, ${word(field(objection, "severity"))}, ${quote([...claim].slice(0, 60).join(""))}) ${text}`;
 }
 
 // A fault the verb maps to exit 2 with `{action: "errored", reason}`.
@@ -467,6 +486,7 @@ type RoundOpts = {
   root: string;
   reviewedSha?: string;
   actionGuide?: boolean;
+  extraWarnings?: string[];
 };
 
 // The one injectable seam: window governance, so a test can reach the record-missing branch that
@@ -516,7 +536,7 @@ function runRound(o: RoundOpts, deps: RoundDeps = realDeps()): RoundResult {
   }
   const capLimitRes = { cap: capLimit };
   const level = readLevel(o.runDir);
-  const warnings: string[] = [];
+  const warnings: string[] = [...(o.extraWarnings ?? [])];
 
   // 3. Window governance, adversarial occupant only.
   let governance: RoundResult["governance"] = null;
@@ -577,14 +597,27 @@ function runRound(o: RoundOpts, deps: RoundDeps = realDeps()): RoundResult {
     return finish(verdict, objections, { action: "park", cause, carried_design_objections: [], outaged_lenses: [], attempt: null, retry_limit: null, churn: null, convergence: null, retain: null, cap });
   };
 
+  // A round that ran leaves a record even when the contract refuses it.
+  const rejectRound = (verdict: string | null, objections: unknown[], cause: string, errors: string[], written?: string): RoundResult => {
+    writeJsonAtomic(path.join(o.dir, `round-${n}.rejected.json`), {
+      verdict, objections, rejected: { cause, error: errors.join("; "), at: new Date().toISOString() },
+    });
+    if (written !== undefined) fs.rmSync(written, { force: true });
+    for (const e of errors.flatMap((text) => text.split("; "))) warnings.push(contractWarning(e, objections));
+    return parkEarly(verdict, objections, cause);
+  };
+
   // 4. Locate exactly one block.
   const blocks = verdictBlocks(o.verdictText);
   const only = blocks.length === 1 ? blocks[0] : undefined;
   const block = only === undefined ? undefined : parseJson(only);
-  if (!isRecord(block)) return parkEarly(null, [], CAUSE.contract2);
+  if (!isRecord(block)) {
+    const error = only === undefined ? `expected one spec-review-verdict block, found ${blocks.length}` : block === undefined ? "the block is not valid JSON" : "the block is not a JSON object";
+    return rejectRound(null, [], CAUSE.contract2, [error]);
+  }
   const verdict = str(field(block, "verdict")) ?? null;
   const roundRecord: RoundRecord = { verdict: verdict ?? "", objections: objectionsOf(block) };
-  if (verdict === null || !Array.isArray(field(block, "objections"))) return parkEarly(verdict, objectionsOf(block), CAUSE.contract2);
+  if (verdict === null || !Array.isArray(field(block, "objections"))) return rejectRound(verdict, objectionsOf(block), CAUSE.contract2, ["verdict or objections missing"]);
 
   // 5–6. Write the record, then pipe it with round_recorded read from disk.
   const recordPath = path.join(o.dir, `round-${n}.json`);
@@ -597,12 +630,12 @@ function runRound(o: RoundOpts, deps: RoundDeps = realDeps()): RoundResult {
   }
   const c = contractApi.contractSpecReviewVerdict({ verdict: roundRecord.verdict, objections: roundRecord.objections, round_recorded: roundRecorded });
   if ((c.failLoud !== undefined && c.failLoud !== null) || c.contractData === undefined) {
-    fs.rmSync(recordPath, { force: true });
-    return parkEarly(verdict, roundRecord.objections, CAUSE.contract2);
+    return rejectRound(verdict, roundRecord.objections, CAUSE.contract2, [str(c.failLoud) ?? "the contract returned no data"], recordPath);
   }
   if (field(c.contractData, "conformant") !== true) {
-    fs.rmSync(recordPath, { force: true });
-    return parkEarly(verdict, roundRecord.objections, CAUSE.contract1);
+    const found = field(c.contractData, "violations");
+    const violations = (Array.isArray(found) ? found : []).map(str).filter((v): v is string => v !== undefined);
+    return rejectRound(verdict, roundRecord.objections, CAUSE.contract1, violations.length > 0 ? violations : ["the contract is not conformant"], recordPath);
   }
 
   records = readRecords(o.dir);

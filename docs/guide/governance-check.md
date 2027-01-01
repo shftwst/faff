@@ -140,8 +140,9 @@ incomplete: PR narrative is unavailable for its passing content criteria`.
 The `edited` trigger runs the check again whenever the description changes,
 so the result follows the text the merge gate will read. Some edit paths,
 such as an edit through the API by an app, start no run. If a check shows
-the old result after an edit, push a commit or rerun the check. The merge
-gate still reads the live description.
+the old result after an edit, push a commit or edit the description again,
+so that a new run starts with the new text. The merge gate still reads the
+live description.
 
 To check by hand:
 

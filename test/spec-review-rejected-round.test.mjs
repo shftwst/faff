@@ -298,3 +298,40 @@ test("admission: a directory with no rejected record gets the digest computed th
   assert.equal(admission.review_sha256, sha(JSON.stringify(oldWay)));
   assert.equal(admission.round, 2);
 });
+
+// --- Evidence write ---
+
+test("evidence: collate-evidence writes spec-review-verdict.json for round-1.json, round-2.rejected.json and round-3.json", (t) => {
+  const third = usable("revise", [o("QA", "major", { claim: "d" })]);
+  const f = admissionFixture(t, { "round-1.json": usable(), "round-2.rejected.json": rejectBody, "round-3.json": third });
+  const collated = runCli(["spec-review", "collate-evidence", "--dir", f.dir], { cwd: f.root });
+  assert.equal(collated.code, 0, collated.stderr);
+  const record = JSON.parse(collated.stdout);
+  assert.equal(record.rounds_total, 2);
+  assert.deepEqual(record.objections.map((x) => x.last_round), [1, 3]);
+  const dispositions = join(f.root, "dispositions.json");
+  writeFileSync(dispositions, JSON.stringify(record.objections.map((x) => ({ key: x.key, lens: x.lens, disposition: "fixed", disposition_rationale: "Fixed in the spec" }))));
+  const written = runCli(["spec-review", "collate-evidence", "--dir", f.dir, "--dispositions", dispositions, "--comment"], { cwd: f.root });
+  assert.equal(written.code, 0, written.stderr);
+  const evidence = readJson(join(f.dir, "spec-review-verdict.json"));
+  assert.equal(evidence.rounds_total, 2, "rounds_total still counts usable rounds only");
+  assert.deepEqual(evidence.objections.map((x) => [x.first_round, x.last_round]), [[1, 1], [3, 3]]);
+
+  const { writeSpecReviewVerdictTo } = require("../plugin/skills/faff/bin/lib/evidence.js");
+  const out = join(f.root, "out");
+  mkdirSync(out);
+  assert.deepEqual(writeSpecReviewVerdictTo(out, written.stdout, [], 4).written !== undefined, true);
+  assert.deepEqual(writeSpecReviewVerdictTo(out, written.stdout, []), { refused: ["objections[1]: needs 1 <= first_round <= last_round <= rounds_total"] }, "a caller that does not hold the folder keeps the old bound");
+});
+
+test("evidence: a round number above the highest round held is still refused", (t) => {
+  const f = admissionFixture(t, { "round-1.json": usable(), "round-2.rejected.json": rejectBody, "round-3.json": usable("revise", [o("QA", "major", { claim: "d" })]) });
+  const record = JSON.parse(runCli(["spec-review", "collate-evidence", "--dir", f.dir], { cwd: f.root }).stdout);
+  const dispositions = join(f.root, "dispositions.json");
+  writeFileSync(dispositions, JSON.stringify(record.objections.map((x) => ({ key: x.key, lens: x.lens, disposition: "fixed", disposition_rationale: "Fixed in the spec" }))));
+  const comment = runCli(["spec-review", "collate-evidence", "--dir", f.dir, "--dispositions", dispositions, "--comment"], { cwd: f.root }).stdout;
+  const { writeSpecReviewVerdictTo } = require("../plugin/skills/faff/bin/lib/evidence.js");
+  const out = join(f.root, "out");
+  mkdirSync(out);
+  assert.deepEqual(writeSpecReviewVerdictTo(out, comment, [], 2), { refused: ["objections[1]: needs 1 <= first_round <= last_round <= rounds_total"] });
+});

@@ -194,13 +194,25 @@ function cmdCollateEvidence(values) {
 // canonical path: a refusal removes it, a fault moves it aside to spec-review-verdict.stale.json (a failed
 // move names the stale path in `stale`). Only WriterFault and SchemaUnavailable are downgraded; anything
 // else propagates. `placed` reports whether placement succeeded.
+// highestRoundHeld(dir, root) -> the highest round number the review folder holds, counting a round the
+// verdict contract refused (FAFF-1559), or null when the folder cannot be read. The evidence writer needs
+// it because a refused round holds its number without counting in rounds_total.
+function highestRoundHeld(dir, root) {
+  const { roundFilesInDir, rejectedRoundFilesInDir } = require("./spec-review-convergence");
+  const at = path.isAbsolute(dir) ? dir : path.join(root || findRoot(), dir);
+  try {
+    const held = [...roundFilesInDir(at), ...rejectedRoundFilesInDir(at)].map((f) => f.n);
+    return held.length > 0 ? Math.max(...held) : null;
+  } catch { return null; }
+}
+
 function writeEvidenceFrom(dir, text, secrets, root) {
   const { placeSpecReviewEvidence, writeSpecReviewVerdictTo, WriterFault, SchemaUnavailable } = require("./evidence");
   let target = null;
   const canonical = () => path.join(target, "spec-review-verdict.json");
   try {
     target = placeSpecReviewEvidence(dir, root).target_dir;
-    const r = writeSpecReviewVerdictTo(target, text, secrets);
+    const r = writeSpecReviewVerdictTo(target, text, secrets, highestRoundHeld(dir, root));
     if (!r.refused) return { written: r.written };
     let stale;
     try { fs.rmSync(canonical(), { force: true }); } catch { stale = `an earlier ${canonical()} could not be removed`; }

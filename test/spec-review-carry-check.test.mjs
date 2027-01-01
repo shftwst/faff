@@ -563,10 +563,10 @@ test("every git call carries the hardening options, and git log ignores log.show
     assert.deepEqual(evidence.map((e) => [e.found, e.commit]), [[true, head(repo)], [true, head(repo)]]);
     const calls = readFileSync(log, "utf8").trim().split("\n");
     const logCalls = calls.filter((c) => / log /.test(c));
-    assert.equal(logCalls.length, 2);
+    assert.equal(logCalls.length, 3);
     assert.equal(calls.filter((c) => / rev-parse /.test(c)).length, 1, "the work-tree check runs once per makeMoveCheck");
     for (const c of calls) assert.match(c, /^--no-optional-locks --no-replace-objects --literal-pathspecs /);
-    assert.equal(logCalls.filter((c) => / -c --combined-all-paths /.test(c)).length, 1, "only the directory lookup reads merge commits as combined diffs");
+    assert.equal(logCalls.filter((c) => / --full-history --merges /.test(c)).length, 1, "only the directory lookup lists merge commits");
     for (const c of logCalls) {
       assert.match(c, / --no-show-signature /);
       assert.match(c, / -M /);
@@ -576,13 +576,48 @@ test("every git call carries the hardening options, and git log ignores log.show
   });
 });
 
-test("a merge commit that deletes a file from the old directory → files-removed", () => {
-  withRepo(({ repo, run }) => {
-    put(repo, "docs/design/x.md", body("x"));
-    put(repo, "docs/design/y.md", body("y"));
-    commitAll(repo, "add design", "2026-11-01T12:00:00Z");
-    const main = git(repo, ["rev-parse", "--abbrev-ref", "HEAD"]);
-    git(repo, ["checkout", "-q", "-b", "side"]);
+// A repository with docs/design/x.md and y.md on the first branch, and a second branch named "side"
+// checked out. A merge commit tells git nothing file by file, so one that changes either directory
+// on or after the bound date sends a directory move back to review.
+function withDesignAndSide(fn) {
+  withRepo((ctx) => {
+    put(ctx.repo, "docs/design/x.md", body("x"));
+    put(ctx.repo, "docs/design/y.md", body("y"));
+    put(ctx.repo, "README.md", body("readme"));
+    commitAll(ctx.repo, "add design", "2026-11-01T12:00:00Z");
+    const main = git(ctx.repo, ["rev-parse", "--abbrev-ref", "HEAD"]);
+    git(ctx.repo, ["checkout", "-q", "-b", "side"]);
+    fn({ ...ctx, main });
+  });
+}
+
+function archiveDesign(repo, date) {
+  mkdirSync(join(repo, "docs", "archive"), { recursive: true });
+  git(repo, ["mv", "docs/design", "docs/archive/design"]);
+  commitAll(repo, "archive design", date);
+}
+
+const DIRECTORY_REFRESH = [BEFORE_AT("docs/design/"), AFTER_AT("docs/archive/design/")];
+
+function assertBackToReview(r) {
+  assert.equal(r.code, 1);
+  assert.equal(r.json.reason, "path-move-unverified");
+  assert.equal(r.json.path_moves[0].unverified_because, "history-unavailable");
+}
+
+test("a merge commit after the bound that changes the old directory, then a clean move → back to review", () => {
+  withDesignAndSide(({ repo, run, main }) => {
+    put(repo, "docs/design/x.md", body("x") + "edited on side\n");
+    commitAll(repo, "edit x", "2026-12-02T12:00:00Z");
+    git(repo, ["checkout", "-q", main]);
+    git(repo, ["merge", "-q", "--no-ff", "-m", "merge side", "side"], "2026-12-03T12:00:00Z");
+    archiveDesign(repo, "2026-12-05T12:00:00Z");
+    assertBackToReview(run(...DIRECTORY_REFRESH));
+  });
+});
+
+test("a merge commit after the bound that deletes a file from the old directory → back to review", () => {
+  withDesignAndSide(({ repo, run, main }) => {
     mkdirSync(join(repo, "docs", "archive", "design"), { recursive: true });
     git(repo, ["mv", "docs/design/x.md", "docs/archive/design/x.md"]);
     commitAll(repo, "move x", "2026-12-05T12:00:00Z");
@@ -590,31 +625,72 @@ test("a merge commit that deletes a file from the old directory → files-remove
     git(repo, ["merge", "-q", "--no-ff", "--no-commit", "side"], "2026-12-06T12:00:00Z");
     git(repo, ["rm", "-q", "docs/design/y.md"]);
     commitAll(repo, "merge side and delete y", "2026-12-06T12:00:00Z");
-    const r = run(BEFORE_AT("docs/design/"), AFTER_AT("docs/archive/design/"));
-    assert.equal(r.code, 1);
-    assert.equal(r.json.path_moves[0].unverified_because, "files-removed");
+    assertBackToReview(run(...DIRECTORY_REFRESH));
   });
 });
 
-test("a move older than the bound, brought in by a later merge commit → rename-before-spec for a directory and for a file", () => {
-  withRepo(({ repo, run }) => {
-    put(repo, "docs/design/x.md", body("x"));
-    put(repo, "README.md", body("readme"));
-    commitAll(repo, "add design", "2026-11-01T12:00:00Z");
-    const main = git(repo, ["rev-parse", "--abbrev-ref", "HEAD"]);
-    git(repo, ["checkout", "-q", "-b", "side"]);
-    mkdirSync(join(repo, "docs", "archive"), { recursive: true });
-    git(repo, ["mv", "docs/design", "docs/archive/design"]);
-    commitAll(repo, "archive design", "2026-11-10T12:00:00Z");
+test("a merge commit after the bound that changes the new directory → back to review", () => {
+  withDesignAndSide(({ repo, run, main }) => {
+    git(repo, ["checkout", "-q", main]);
+    archiveDesign(repo, "2026-12-03T12:00:00Z");
+    git(repo, ["checkout", "-q", "-B", "side"]);
+    put(repo, "docs/archive/design/x.md", body("x") + "edited on side\n");
+    commitAll(repo, "edit archived x", "2026-12-04T12:00:00Z");
+    git(repo, ["checkout", "-q", main]);
+    git(repo, ["merge", "-q", "--no-ff", "-m", "merge side", "side"], "2026-12-05T12:00:00Z");
+    assertBackToReview(run(...DIRECTORY_REFRESH));
+  });
+});
+
+test("a directory move made on a branch and brought in by a merge commit → back to review", () => {
+  withDesignAndSide(({ repo, run, main }) => {
+    archiveDesign(repo, "2026-12-03T12:00:00Z");
     git(repo, ["checkout", "-q", main]);
     put(repo, "README.md", body("changed"));
     commitAll(repo, "edit readme", "2026-12-04T12:00:00Z");
     git(repo, ["merge", "-q", "--no-ff", "-m", "merge side", "side"], "2026-12-05T12:00:00Z");
-    for (const [before, after] of [["docs/design/", "docs/archive/design/"], ["docs/design/x.md", "docs/archive/design/x.md"]]) {
-      const r = run(BEFORE_AT(before), AFTER_AT(after));
-      assert.equal(r.code, 1);
-      assert.equal(r.json.path_moves[0].unverified_because, "rename-before-spec");
-    }
+    assertBackToReview(run(...DIRECTORY_REFRESH));
+  });
+});
+
+test("a merge commit after the bound that changes neither directory does not block the carry", () => {
+  withDesignAndSide(({ repo, run, main }) => {
+    put(repo, "README.md", body("side"));
+    commitAll(repo, "edit readme", "2026-12-02T12:00:00Z");
+    git(repo, ["checkout", "-q", main]);
+    put(repo, "NOTES.md", body("notes"));
+    commitAll(repo, "add notes", "2026-12-03T12:00:00Z");
+    git(repo, ["merge", "-q", "--no-ff", "-m", "merge side", "side"], "2026-12-04T12:00:00Z");
+    archiveDesign(repo, "2026-12-05T12:00:00Z");
+    const r = run(...DIRECTORY_REFRESH);
+    assert.equal(r.code, 0);
+    assert.equal(r.json.path_moves[0].rename_commit, head(repo));
+  });
+});
+
+test("a merge commit older than the bound that changed the old directory does not block the carry", () => {
+  withDesignAndSide(({ repo, run, main }) => {
+    put(repo, "docs/design/x.md", body("x") + "edited on side\n");
+    commitAll(repo, "edit x", "2026-11-05T12:00:00Z");
+    git(repo, ["checkout", "-q", main]);
+    git(repo, ["merge", "-q", "--no-ff", "-m", "merge side", "side"], "2026-11-10T12:00:00Z");
+    archiveDesign(repo, "2026-12-05T12:00:00Z");
+    const r = run(...DIRECTORY_REFRESH);
+    assert.equal(r.code, 0);
+    assert.equal(r.json.path_moves[0].rename_commit, head(repo));
+  });
+});
+
+test("a file move older than the bound, brought in by a later merge commit → rename-before-spec", () => {
+  withDesignAndSide(({ repo, run, main }) => {
+    archiveDesign(repo, "2026-11-10T12:00:00Z");
+    git(repo, ["checkout", "-q", main]);
+    put(repo, "README.md", body("changed"));
+    commitAll(repo, "edit readme", "2026-12-04T12:00:00Z");
+    git(repo, ["merge", "-q", "--no-ff", "-m", "merge side", "side"], "2026-12-05T12:00:00Z");
+    const r = run(BEFORE_AT("docs/design/x.md"), AFTER_AT("docs/archive/design/x.md"));
+    assert.equal(r.code, 1);
+    assert.equal(r.json.path_moves[0].unverified_because, "rename-before-spec");
   });
 });
 
@@ -631,109 +707,6 @@ test("makeMoveCheck: with git absent from PATH the evidence is history-unavailab
     process.env.PATH = empty;
     let evidence;
     try { evidence = makeMoveCheck(repo).renameEvidence("src/a/index.js", "src/b/index.js", new Date("2026-11-30T00:00:00Z")); } finally { process.env.PATH = savedPath; }
-    assert.deepEqual(evidence, { found: false, commit: null, similarity: null, missing: "history-unavailable" });
-  });
-});
-
-test("a directory move made on a branch after the stamp and brought in by a merge commit carries", () => {
-  withRepo(({ repo, run }) => {
-    put(repo, "docs/design/x.md", body("x"));
-    put(repo, "README.md", body("readme"));
-    commitAll(repo, "add design", "2026-11-01T12:00:00Z");
-    const main = git(repo, ["rev-parse", "--abbrev-ref", "HEAD"]);
-    git(repo, ["checkout", "-q", "-b", "side"]);
-    mkdirSync(join(repo, "docs", "archive"), { recursive: true });
-    git(repo, ["mv", "docs/design", "docs/archive/design"]);
-    commitAll(repo, "archive design", "2026-12-03T12:00:00Z");
-    const move = head(repo);
-    git(repo, ["checkout", "-q", main]);
-    put(repo, "README.md", body("changed"));
-    commitAll(repo, "edit readme", "2026-12-04T12:00:00Z");
-    git(repo, ["merge", "-q", "--no-ff", "-m", "merge side", "side"], "2026-12-05T12:00:00Z");
-    const r = run(BEFORE_AT("docs/design/"), AFTER_AT("docs/archive/design/"));
-    assert.equal(r.code, 0);
-    assert.equal(r.json.path_moves[0].rename_commit, move);
-  });
-});
-
-// A repository with docs/design/x.md and y.md on the first branch and a second branch named "side".
-function withDesignAndSide(fn) {
-  withRepo((ctx) => {
-    put(ctx.repo, "docs/design/x.md", body("x"));
-    put(ctx.repo, "docs/design/y.md", body("y"));
-    put(ctx.repo, "README.md", body("readme"));
-    commitAll(ctx.repo, "add design", "2026-11-01T12:00:00Z");
-    const main = git(ctx.repo, ["rev-parse", "--abbrev-ref", "HEAD"]);
-    git(ctx.repo, ["checkout", "-q", "-b", "side"]);
-    fn({ ...ctx, main });
-  });
-}
-
-test("a merge commit that only edits a file in the old directory, then a clean move → carries", () => {
-  withDesignAndSide(({ repo, run, main }) => {
-    put(repo, "README.md", body("side"));
-    commitAll(repo, "edit readme", "2026-12-02T12:00:00Z");
-    git(repo, ["checkout", "-q", main]);
-    git(repo, ["merge", "-q", "--no-ff", "--no-commit", "side"], "2026-12-03T12:00:00Z");
-    put(repo, "docs/design/x.md", body("x") + "resolved by hand\n");
-    commitAll(repo, "merge side and edit x", "2026-12-03T12:00:00Z");
-    mkdirSync(join(repo, "docs", "archive"));
-    git(repo, ["mv", "docs/design", "docs/archive/design"]);
-    commitAll(repo, "archive design", "2026-12-05T12:00:00Z");
-    const r = run(BEFORE_AT("docs/design/"), AFTER_AT("docs/archive/design/"));
-    assert.equal(r.code, 0);
-    assert.equal(r.json.path_moves[0].rename_commit, head(repo));
-  });
-});
-
-test("a merge commit that renames a file from the old directory to another name in the new one → files-removed", () => {
-  withDesignAndSide(({ repo, run, main }) => {
-    mkdirSync(join(repo, "docs", "archive", "design"), { recursive: true });
-    git(repo, ["mv", "docs/design/x.md", "docs/archive/design/x.md"]);
-    commitAll(repo, "move x", "2026-12-05T12:00:00Z");
-    git(repo, ["checkout", "-q", main]);
-    git(repo, ["merge", "-q", "--no-ff", "--no-commit", "side"], "2026-12-06T12:00:00Z");
-    git(repo, ["mv", "docs/design/y.md", "docs/archive/design/z.md"]);
-    rmSync(join(repo, "docs", "design"), { recursive: true, force: true });
-    commitAll(repo, "merge side and rename y", "2026-12-06T12:00:00Z");
-    const r = run(BEFORE_AT("docs/design/"), AFTER_AT("docs/archive/design/"));
-    assert.equal(r.code, 1);
-    assert.equal(r.json.path_moves[0].unverified_because, "files-removed");
-  });
-});
-
-test("a directory moved on a branch while a file in it was edited on the other, merged → carries with the move commit", () => {
-  withDesignAndSide(({ repo, run, main }) => {
-    mkdirSync(join(repo, "docs", "archive"));
-    git(repo, ["mv", "docs/design", "docs/archive/design"]);
-    commitAll(repo, "archive design", "2026-12-03T12:00:00Z");
-    const move = head(repo);
-    git(repo, ["checkout", "-q", main]);
-    put(repo, "docs/design/x.md", body("x") + "edited on the first branch\n");
-    commitAll(repo, "edit x", "2026-12-04T12:00:00Z");
-    git(repo, ["merge", "-q", "--no-ff", "-m", "merge side", "side"], "2026-12-05T12:00:00Z");
-    const r = run(BEFORE_AT("docs/design/"), AFTER_AT("docs/archive/design/"));
-    assert.equal(r.code, 0);
-    assert.equal(r.json.path_moves[0].rename_commit, move);
-  });
-});
-
-test("makeMoveCheck: a git that does not know --combined-all-paths (older than 2.22) → history-unavailable for a directory move", () => {
-  withRepo(({ dir, repo }) => {
-    put(repo, "docs/design/x.md", body("x"));
-    commitAll(repo, "add design", "2026-11-01T12:00:00Z");
-    mkdirSync(join(repo, "docs", "archive"));
-    git(repo, ["mv", "docs/design", "docs/archive/design"]);
-    commitAll(repo, "archive design", "2026-12-05T12:00:00Z");
-    const realGit = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
-    const bin = join(dir, "old-git");
-    mkdirSync(bin);
-    writeFileSync(join(bin, "git"), `#!/bin/sh\ncase " $* " in *" --combined-all-paths "*) echo "fatal: unrecognized argument: --combined-all-paths" >&2; exit 128;; esac\nexec "${realGit}" "$@"\n`);
-    chmodSync(join(bin, "git"), 0o755);
-    const savedPath = process.env.PATH;
-    process.env.PATH = `${bin}${delimiter}${savedPath}`;
-    let evidence;
-    try { evidence = makeMoveCheck(repo).renameEvidence("docs/design/", "docs/archive/design/", new Date("2026-11-30T00:00:00Z")); } finally { process.env.PATH = savedPath; }
     assert.deepEqual(evidence, { found: false, commit: null, similarity: null, missing: "history-unavailable" });
   });
 });

@@ -417,7 +417,7 @@ function readAcFloor(runDir, issue, humanOnly, specContext, narrative) {
   const listed = new Set(humanOnly.ids.map((id) => id.toLowerCase()));
   const pending = doc.criteria.filter((c) => !c || c.passed !== true);
   if (pending.length === 0) return blocked; // nothing to call out: an all-passed list under all_verified:false stays inconsistent
-  const skippable = (c) => c && require("./ac-verification-policy").criterionPolicy(c.ac || "", true).human_deferral_allowed && typeof c.ac_id === "string" && listed.has(c.ac_id.toLowerCase())
+  const skippable = (c) => c && !("exception" in c) && require("./ac-verification-policy").criterionPolicy(c.ac || "", true).human_deferral_allowed && typeof c.ac_id === "string" && listed.has(c.ac_id.toLowerCase())
     && (!c.assessment || (!require("./verification-assessment").assessmentViolation(c) && require("./verification-assessment").decideAssessment(c.assessment).status === "qa-pending"))
     && Array.isArray(c.verifications) && c.verifications.length > 0
     && c.verifications.every((v) => v && v.kind === "human");

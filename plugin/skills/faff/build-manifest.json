@@ -6,13 +6,14 @@
     "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   },
   "config": {
-    "tsconfig.json": "475f560d67690c521132efc597379433cb509d5389403e87738a263bd756594a"
+    "tsconfig.json": "34fd777f305d4726346ce9726bc019319554104009baff7a0b8eb5f869dd8937"
   },
   "lock": {
     "package-lock.json": "b64bb7ba6298d47694b5700301c5fbec5aec2d5ce8351937d1cda8873fc5697a",
     "package.json": "249331b02133d368292b2a867c07f4fce92083acd3d892850b74e23f95b2ea7c"
   },
   "inputs": {
+    "bin/lib/ac-exception.ts": "c608dceeef7bb53bd32d50aa46de0fcf5592119d59e0ff923ee7c7fdc9f66572",
     "bin/lib/ac-tool-evidence.ts": "6c9a0b0306b2db45d4f5dbcc3e08ab2892a20893dfae06ac8714b58a6331a54f",
     "bin/lib/ac-verification-policy.ts": "155c409e943d0bb46a6b688b6a095e78f22985e4cd7d5d1cbf1ab2f35883bee8",
     "bin/lib/adr-finalize.ts": "45f03c97080731088843836131d43cb7b989794f43319a3f0c10719f337f2959",
@@ -44,7 +45,7 @@
     "bin/lib/graft-admit.ts": "241dc8b3393944258aa9b1016889a193b7984b84611384691df684f4e605a53c",
     "bin/lib/graft-return-fields.ts": "6ddd0c9635acac9ec2aca852a578973f200432071f18deb4bb81f99dcd337f4d",
     "bin/lib/graft-settle-review.ts": "08bf956e733b1aa3a26dd9261f079b978649d1df86e435a79f59b37299df05c0",
-    "bin/lib/graft-verify-build.ts": "4c7307a079ae45eed484024e0c8b1808712bb0205f286bbe13c24b53a0f1a7da",
+    "bin/lib/graft-verify-build.ts": "6cb2a4e4c00bca737bfacd1b4c41b2bf85984553ef965191463a93b71ace3226",
     "bin/lib/holdout-environment.ts": "bc72201deed717a223258d28ca3bb4c9065a9abbedce29cc75865e1567595081",
     "bin/lib/holdout-handoff.ts": "b595f366d4e1a93d240576b0101313909044671bb52f66f0ce4a6ee4bdaca3b2",
     "bin/lib/human-only-acs.ts": "a133dd350629f28fc564768c589dd56099fd3a80e4e6335c9b2f44700859e990",
@@ -67,7 +68,7 @@
     "bin/lib/planning-graph.ts": "c61d8a17ea216b76206f44546c40be20c057b094fb9ae76febb71478ed98eef1",
     "bin/lib/post-merge-rollup.ts": "2158f9c0f9a6ea3ebf6f01971929b9850f78692cb8979c130404fd23740f1ac5",
     "bin/lib/pr-narrative-evidence.ts": "8f7d0fa1494b8278321beb54c4d4b0c60e8e2894fd03ac5bf9f8648176e8e000",
-    "bin/lib/pr-open.ts": "b123405e1ae2b597f4382e20beea2b6876cad6919e00f7094fc30352e0c50784",
+    "bin/lib/pr-open.ts": "8cf7f7b0f33daacacb08cfab2b1ad64163bd8183d72113d7250a3595a1e94901",
     "bin/lib/pr-preflight.ts": "e9719d94a3ac04f53c9578aeca8f8a2c23604c1e5f99cfde784cb1c7cfa1e39c",
     "bin/lib/prd-select.ts": "99ce451442e2f701828a17a4d882c70a75c8df15a0982f9fe8823d149a0a8c3b",
     "bin/lib/prep-attach.ts": "1df16e34029b452587245db059168308c7d641baacaf897690df51248c1a1b5e",
@@ -114,6 +115,7 @@
     "bin/lib/worktree-ensure.ts": "fb87cd52679b5bdf2a8f15c063ff54d37abd5ac0a25a05a07f6debfd4a3dc27d"
   },
   "outputs": {
+    "bin/lib/ac-exception.js": "84ebef77de4a2c9eb9d86b3bece5a0d8be6f6d4d780de9d7df92e5c843dec632",
     "bin/lib/ac-tool-evidence.js": "88f840e09ed47fa3bd9bf4fe89ba70bc71f7d1900bf8c09622c7beeb55de2c25",
     "bin/lib/ac-verification-policy.js": "fdef5235223ffc36b97aa4d4fdd37849efa19b220455319f80096d8bee5d9f1a",
     "bin/lib/adr-finalize.js": "3f3abd53e46cd2121b7bc3a44ac14c12ea91d3493e4f68c68f1b3da9c2a77c61",
@@ -145,7 +147,7 @@
     "bin/lib/graft-admit.js": "191ec52f850bb16d7f28bb02f29b3533f4c9a2afe57af562d9f0e9b876ee8eca",
     "bin/lib/graft-return-fields.js": "3f81c6867406e5540ce95c0122de9db6ac7d09b7b135cc3b41750e48ebf6868f",
     "bin/lib/graft-settle-review.js": "d82af2d94dd8888625302d26b7e25bc1726b75783761ca0a47d53991002f990c",
-    "bin/lib/graft-verify-build.js": "27303d12b3cc79a306521ea46e4ba1d6f8de304606eeb7450851203a03187bfe",
+    "bin/lib/graft-verify-build.js": "0ac36009cce1e5ced1b4ad21699b10090c9c2961c1b7753ba60569f8e234cb8e",
     "bin/lib/holdout-environment.js": "5de19faa21e08ecca920d02bacc63c0e46e5691000d6cccf4d0614212f81b6ea",
     "bin/lib/holdout-handoff.js": "277a63adc25832c278ebe6b6b86e9e9c1a288779f5d6afee20d934b34c964ca0",
     "bin/lib/human-only-acs.js": "3972c683d4f34c9c9da60aff42ec903e64216fe05c8cc882b781cd3764b8c622",
@@ -168,7 +170,7 @@
     "bin/lib/planning-graph.js": "4e487a45f7e579b4fd8168f937f21a043a6209dde53290003ab043586f5e6c30",
     "bin/lib/post-merge-rollup.js": "7cc114caa8fe22595aef12ea4cdad9c291fd8ab99d219c2ec70f50f411c5ee54",
     "bin/lib/pr-narrative-evidence.js": "6e91b52af415638df7ac73137838dfed57c851e064d0543e83eddd16c01db82a",
-    "bin/lib/pr-open.js": "9cb584fa57532fe3edfd0783d037ae5c381eefe8b7cbb099301c9fbec2cdfec5",
+    "bin/lib/pr-open.js": "bd883c6f3f75c476760b24e7e2d36891160c418e598ae937bc878112289af0eb",
     "bin/lib/pr-preflight.js": "52723d82309fde242397e1cbec766c01c62035740bcc4c61d79eb49277d5c22e",
     "bin/lib/prd-select.js": "37514692786f35a4b87c5b603b6332b882c293414714b587494a4e2f9aa451d5",
     "bin/lib/prep-attach.js": "1a3fe4cf8b7eb951422df6f75084a96730e0f7b9268d021be8253c0421c76b8b",
@@ -214,5 +216,5 @@
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "1e1781f910d47a47d055e93625ffe4bf7df186c69cd4d2b2c06717363f829c58"
+  "output_digest": "d984376c1f83d1dffede6ae2cb363428e319ee67a9970f46557413c5655b87d0"
 }

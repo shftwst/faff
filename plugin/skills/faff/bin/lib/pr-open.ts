@@ -323,6 +323,10 @@ function runPrOpen(opts: PrOpenOptions, deps: PrOpenDeps): PrOpenResult {
     return done({ token: "refused", exit: 1, cause: "body-unsafe", blockers: ["omit the Acceptance Criteria section when using --append-ac-checklist"] });
   }
 
+  if (opts.appendAcChecklist && /^ {0,3}##[ \t]+Exceptions[ \t#]*$/im.test(draft)) {
+    return done({ token: "refused", exit: 1, cause: "body-unsafe", blockers: ["omit the Exceptions section when using --append-ac-checklist"] });
+  }
+
   // 3. Branch check.
   const branchR = deps.git(["rev-parse", "--abbrev-ref", "HEAD"]);
   const branch = branchR.status === 0 ? branchR.stdout.trim() : "";

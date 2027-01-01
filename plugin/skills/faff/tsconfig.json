@@ -111,6 +111,7 @@
     "bin/lib/run-request-store.ts",
     "bin/lib/run-sdk-turns.ts",
     "bin/lib/dependency-readiness.ts",
+    "bin/lib/ac-exception.ts",
     "bin/lib/ac-tool-evidence.ts",
     "bin/lib/ac-verification-policy.ts",
     "bin/lib/pr-narrative-evidence.ts",

@@ -666,6 +666,72 @@ test("explicit checklist mode refuses a duplicate heading before publication and
   assert.match(creates(fx)[0].body, /## Acceptance Criteria\nNo acceptance criteria\./);
 });
 
+const exceptedChecklist = (over = {}) => {
+  const { createHash } = require("node:crypto");
+  const ac = "Report lists every row";
+  return { schema_version: 1, all_verified: false, criteria: [
+    { ac: "Report opens", verified: "Green", passed: true, ac_id: "tt-1#ac-1", verifications: [{ kind: "command", locator: "npm test" }] },
+    { ac, verified: "Unverified: no source", passed: false, ac_id: "tt-1#ac-2", verifications: null, text_sha256: createHash("sha256").update(ac).digest("hex"),
+      exception: { justification: "the source has no rows, see TT-2", built_instead: "an empty report", recorded_at: "2027-01-01T10:00:00.000Z" }, ...over },
+  ] };
+};
+
+test("in a scoped delivery the Exceptions section comes before the Deferred acceptance criteria section", () => {
+  const fx = cliFixture();
+  const { createHash } = require("node:crypto");
+  const hash = (text) => createHash("sha256").update(text).digest("hex");
+  const plan = { schema_version: 1, issue: CLI_ISSUE, approval_ref: "tracker-comment:approved", deliveries: [
+    { id: "first", title: "API", reason: "Deliver API first", ac_ids: ["tt-1#done:1"], depends_on: [] },
+    { id: "second", title: "UI", reason: "Deliver UI separately", ac_ids: ["tt-1#done:2"], depends_on: ["first"] }] };
+  const source = "# Example\n\n## DONE\n- [ ] API responds\n- [ ] UI responds\n\n```faff-contract:delivery-plan\n" + JSON.stringify(plan) + "\n```\n\nspec-review: approve\n";
+  const specPath = "docs/specs/2026-12-09-TT-1-example-design.md";
+  mkdirSync(join(fx.repo, "docs/specs"), { recursive: true });
+  writeFileSync(join(fx.repo, specPath), source);
+  git(fx.repo, "add", specPath);
+  git(fx.repo, "commit", "-qm", "Commit approved source");
+  const { scope } = require("../plugin/skills/faff/bin/lib/delivery-scope.js").resolveDeliveryScope({ specText: source, issue: CLI_ISSUE, deliveryId: "first", runId: basename(fx.runDir), specPath, sourceSha256: hash(source), approval: { reference: plan.approval_ref, source_comment_id: "approved", source_sha256: hash(source) } });
+  const unit = join(fx.runDir, CLI_ISSUE), scopeBytes = JSON.stringify(scope, null, 2) + "\n", scopeSha = hash(scopeBytes);
+  const ac = "API responds";
+  const doc = { schema_version: 1, all_verified: false, all_machine_ac_verified: false, all_human_ac_verified: true, delivery_id: "first", delivery_scope_sha256: scopeSha, criteria: [
+    { ac_id: "tt-1#done:1", ac, verified: "Unverified: no source", human_only: false, passed: false, verifications: null, text_sha256: hash(ac),
+      exception: { justification: "the source is missing", built_instead: "a stub", recorded_at: "2027-01-01T10:00:00.000Z" } }] };
+  writeFileSync(join(unit, "delivery-scope.json"), scopeBytes);
+  writeFileSync(join(unit, "ac-checklist.json"), JSON.stringify(doc));
+  writeFileSync(join(unit, "spec-commit.json"), JSON.stringify({ issue: CLI_ISSUE, path: specPath, committed_sha256: hash(source), source_sha256: hash(source), delivery_id: "first", delivery_scope_sha256: scopeSha }));
+  const opened = fx.open("--append-ac-checklist");
+  assert.equal(opened.code, 0, opened.stdout + opened.stderr);
+  const { body } = creates(fx)[0];
+  assert.ok(body.indexOf("## Exceptions") > body.indexOf("## Acceptance Criteria"));
+  assert.ok(body.indexOf("## Deferred acceptance criteria") > body.indexOf("## Exceptions"));
+});
+
+test("a draft that carries its own Exceptions heading is refused before publication under --append-ac-checklist", () => {
+  const fx = cliFixture();
+  const before = fx.originHead();
+  writeFileSync(fx.draft, "Summary.\n\n## Exceptions\nNone, honest.\n");
+  const blocked = fx.open("--append-ac-checklist");
+  const out = JSON.parse(blocked.stdout);
+  assert.equal(out.token, "refused");
+  assert.equal(out.cause, "body-unsafe");
+  assert.deepEqual(out.blockers, ["omit the Exceptions section when using --append-ac-checklist"]);
+  assert.equal(fx.originHead(), before);
+  assert.equal(creates(fx).length, 0);
+});
+
+test("a pull request opens with an excepted row in the anchored checklist and its body holds the sanitised Exceptions section", () => {
+  const fx = cliFixture();
+  writeFileSync(join(fx.runDir, CLI_ISSUE, "ac-checklist.json"), JSON.stringify(exceptedChecklist()));
+  const r = fx.open("--append-ac-checklist");
+  assert.equal(r.code, 0, r.stderr + r.stdout);
+  const { body } = creates(fx)[0];
+  assert.match(body, /- \[ \] `tt-1#ac-2` Report lists every row\n/);
+  assert.match(body, /Exception: unmet by exception, recorded 2027-01-01T10:00:00\.000Z; see Exceptions/);
+  assert.equal(body.match(/^## Exceptions$/gm).length, 1);
+  assert.match(body, /1 acceptance criterion is unmet by exception\. Merging stays refused until a person ratifies it\./);
+  assert.match(body, /```text\nthe source has no rows, see /);
+  assert.doesNotMatch(body, /\bTT-2\b/, "a tracker id in the justification is neutralised like any other");
+});
+
 test("a draft reporting a refused writer can open without displaying an older checklist", () => {
   const fx = cliFixture();
   writeFileSync(fx.draft, "Summary.\n\n## Acceptance Criteria\nChecklist refused: missing criterion ID.\n");

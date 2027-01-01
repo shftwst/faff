@@ -1,0 +1,8 @@
+{
+  "run_id": "run-20270101-054529-graft-FAFF-1627",
+  "issue": "FAFF-1627",
+  "head_seq": 18,
+  "head_sha256": "a88f9eef1fb70098ddc80a830aabadb9f66d38ce4c14f8e99d0a8fef4f35daad",
+  "line_count": 19,
+  "schema_floor": 2
+}

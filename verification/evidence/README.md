@@ -74,6 +74,12 @@ Keep the enforcing check intact.
 
 ## Changelog
 
+- **v0.4, 2027-01-01 (FAFF-1627).** Adds the optional `build-decisions.json`, in which a build records
+  its answers to the open questions of its committed spec and the decisions it made outside the
+  acceptance criteria, as the 19th manifest entry (`versioned_by: "field"`) with its closed
+  `build-decisions` schema. Schema-first: no writer emits the file yet, and FAFF-1621 adds it. The
+  change is additive in place in v0.4 and adds no event type, so every committed anchor that
+  validated still gives the same result. Nothing grades from the file. v0.3 is unchanged.
 - **v0.4, 2027-01-01 (FAFF-1620).** Adds the optional `text_sha256` and `exception` keys to a
   criterion row of `ac-checklist.json`, the optional `ac-exception-ratification.json`, in which a
   person ratifies or rejects each criterion left unmet by exception, as the 18th manifest entry

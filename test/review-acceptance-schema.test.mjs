@@ -64,12 +64,11 @@ function changelogEntry(readme, heading) {
 
 // --- manifest ---------------------------------------------------------------------------
 
-test("review-acceptance: both v0.4 manifests list review-acceptance.json after delivery-scope.json, among 18 entries in all", () => {
+test("review-acceptance: both v0.4 manifests list review-acceptance.json directly after delivery-scope.json", () => {
   for (const [label, root] of TREES) {
     const manifest = readJson(join(root, "anchor-manifest.json"));
     const names = Object.keys(manifest.files);
-    assert.equal(names.length, 18, label);
-    assert.deepEqual(names.slice(-3), ["delivery-scope.json", "review-acceptance.json", "ac-exception-ratification.json"], label);
+    assert.equal(names.indexOf("review-acceptance.json"), names.indexOf("delivery-scope.json") + 1, label);
     assert.deepEqual(manifest.files["review-acceptance.json"], { schema: "schema/review-acceptance.schema.json", format: "json", versioned_by: "field" }, label);
     assert.deepEqual(violations(manifest, schemaIn(root, "anchor-manifest.schema.json")), [], label);
     for (const entry of Object.values(manifest.files)) assert.ok(existsSync(join(root, entry.schema)), `${label}: ${entry.schema}`);
@@ -88,13 +87,13 @@ test("review-acceptance: the manifest example equals the manifest and its invali
   }
 });
 
-test("review-acceptance: the v0.4 manifest page names every entry and states 18 entries, 16 of them copied by the mint", () => {
+test("review-acceptance: the v0.4 manifest page names every entry and states the manifest's count, 16 of them copied by the mint", () => {
   const page = readFileSync(join(SRC, "anchor-manifest.md"), "utf8");
   const manifest = readJson(join(SRC, "anchor-manifest.json"));
   const rows = page.split("\n").filter((line) => /^\| `[^`]+` \| `schema\//.test(line));
   assert.deepEqual(rows.map((line) => line.split("|")[1].trim().replace(/`/g, "")).sort(), Object.keys(manifest.files).sort());
   const text = page.replace(/\s+/g, " ");
-  assert.match(text, /The manifest names 18 files, and the per-PR mint can place 16 of them/);
+  assert.ok(text.includes(`The manifest names ${Object.keys(manifest.files).length} files, and the per-PR mint can place 16 of them`));
   assert.match(text, /does not copy `review-acceptance\.json` until FAFF-1500/);
 });
 

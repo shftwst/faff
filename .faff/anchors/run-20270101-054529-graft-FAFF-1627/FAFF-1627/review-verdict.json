@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 2,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "test/build-decisions-schema.test.mjs::unbounded build-decisions section slice in documents page test",
+      "title": "Unbounded build-decisions section slice in documents page test",
+      "location": "test/build-decisions-schema.test.mjs:78",
+      "action": "End the section slice at the next `## ` heading (and update the spec's \"at the end of the page\" wording), or move the section to the end of evidence-documents.md as the spec says.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Unbounded build-decisions section slice in documents page test",
+          "location": "test/build-decisions-schema.test.mjs:78",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    }
+  ]
+}

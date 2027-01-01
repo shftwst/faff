@@ -414,12 +414,11 @@ test("ac-exception-ratification: validateEvidenceDocument finds the bundled mani
 
 // --- the manifest ------------------------------------------------------------------------------
 
-test("ac-exception-ratification: both v0.4 manifests list the file after review-acceptance.json, 18 entries in all", () => {
+test("ac-exception-ratification: both v0.4 manifests list the file directly after review-acceptance.json", () => {
   for (const [label, root] of TREES) {
     const manifest = readJson(join(root, "anchor-manifest.json"));
     const names = Object.keys(manifest.files);
-    assert.equal(names.length, 18, label);
-    assert.deepEqual(names.slice(-2), ["review-acceptance.json", "ac-exception-ratification.json"], label);
+    assert.equal(names.indexOf("ac-exception-ratification.json"), names.indexOf("review-acceptance.json") + 1, label);
     assert.deepEqual(manifest.files["ac-exception-ratification.json"], { schema: "schema/ac-exception-ratification.schema.json", format: "json", versioned_by: "field" }, label);
     assert.deepEqual(violations(manifest, schemaIn(root, "anchor-manifest.schema.json")), [], label);
     for (const entry of Object.values(manifest.files)) assert.ok(existsSync(join(root, entry.schema)), `${label}: ${entry.schema}`);
@@ -437,14 +436,14 @@ test("ac-exception-ratification: the manifest example equals the manifest and it
   }
 });
 
-test("ac-exception-ratification: the manifest page names every entry and states 18 entries, 16 of them copied by the mint", () => {
+test("ac-exception-ratification: the manifest page names every entry and states the manifest's count, 16 of them copied by the mint", () => {
   for (const [label, root] of TREES) {
     const page = readFileSync(join(root, "anchor-manifest.md"), "utf8");
     const manifest = readJson(join(root, "anchor-manifest.json"));
     const rows = page.split("\n").filter((line) => /^\| `[^`]+` \| `schema\//.test(line));
     assert.deepEqual(rows.map((line) => line.split("|")[1].trim().replace(/`/g, "")).sort(), Object.keys(manifest.files).sort(), label);
     const text = page.replace(/\s+/g, " ");
-    assert.match(text, /The manifest names 18 files, and the per-PR mint can place 16 of them/, label);
+    assert.ok(text.includes(`The manifest names ${Object.keys(manifest.files).length} files, and the per-PR mint can place 16 of them`), label);
     assert.match(text, /`ac-exception-ratification\.json` until FAFF-1624 adds its writer/, label);
   }
 });

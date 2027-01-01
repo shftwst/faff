@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "EX-1",
+  "spec_sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+  "punts": [
+    {
+      "topic": "Which separator the export uses",
+      "answer": "A comma.\nThe existing importer reads commas and nothing else.",
+      "reason": "One clear choice follows from the importer and the shipped issues.",
+      "evidence": [
+        "src/importer.js",
+        "EX-0"
+      ],
+      "answered_by": "build",
+      "mode": "automated",
+      "recorded_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "topic": "Whether the export includes archived items",
+      "answer": "No.",
+      "reason": "The operator chose to build anyway, and the build picked the smaller scope.",
+      "evidence": [],
+      "answered_by": "build",
+      "mode": "interactive",
+      "recorded_at": "2026-01-01T00:05:00.000Z"
+    },
+    {
+      "topic": "How long the export file is kept",
+      "answer": "Seven days.",
+      "reason": "The operator answered during the build.",
+      "evidence": [],
+      "answered_by": "operator",
+      "mode": "interactive",
+      "recorded_at": "2026-01-01T00:10:00Z"
+    },
+    {
+      "topic": "Which file name the export uses",
+      "answer": "The issue id followed by the date.",
+      "reason": "A register entry answers the same question.",
+      "evidence": [
+        "D-example-1"
+      ],
+      "answered_by": "decisions-register",
+      "mode": "automated",
+      "recorded_at": "2026-01-01T00:15:00+00:00"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Log a warning when the export is empty",
+      "reason": "An empty file is otherwise indistinguishable from a failed run.",
+      "within_bounds": "The warning touches only the export command the ticket changes.",
+      "made_by": "build",
+      "mode": "automated",
+      "recorded_at": "2026-01-01T00:20:00.000Z"
+    }
+  ]
+}

@@ -1,0 +1,462 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "Every anchor committed under `.faff/anchors/` gives the same `faff evidence validate` result before and after the change.",
+      "verified": "All 673 directories under .faff/anchors give the same validate output and exit code from main's CLI and the branch's CLI (0 differ).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:1",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "for each directory under .faff/anchors holding a .json or .jsonl file: node <main checkout>/plugin/skills/faff/bin/faff evidence validate <dir> --json, then node plugin/skills/faff/bin/faff evidence validate <dir> --json, and compare output and exit code"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "v0.3 schemas, manifest and examples are byte-identical to main.",
+      "verified": "The branch changes no path under either v0.3 tree.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:2",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD -- verification/evidence/v0.3 plugin/skills/faff/contracts/evidence-v0.3"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: v0.3 does not have the record"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No file under `plugin/skills/faff/bin/lib/` and no file under `plugin/skills/*/SKILL.md` or `plugin/skills/faff/references/` changes, and `docs/decisions.md` is unchanged.",
+      "verified": "The branch changes none of these paths.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:3",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD -- plugin/skills/faff/bin/lib 'plugin/skills/*/SKILL.md' plugin/skills/faff/references docs/decisions.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`build-decisions.schema.json` exists in both v0.4 trees with `$id` `faff/evidence/v0.4/build-decisions`, the fields and patterns of section 3, every object closed, every key required except `faff_version`.",
+      "verified": "The schema is in both trees, identical, with the stated id, fields, patterns, closed objects and required keys.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: the schema carries its id and title, and closes every object"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: both v0.4 manifests hold the entry and the schema file exists in both trees"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: the examples are synthetic and the bundled copies equal the sources"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Through both validator copies the valid example passes, and each of these fails: each required key removed at the root, in a punt entry and in a decision entry; an unknown key at each of the three levels; `answered_by` other than `build`, `operator` or `decisions-register`; `made_by` other than `build` or `operator`; `mode` other than `interactive` or `automated` in either entry; a multi-line `topic`; a whitespace-only `answer`; a `spec_sha256` of 63 characters or uppercase hex; a `null` item in `evidence`; `schema_version: 2`.",
+      "verified": "The valid example passes and every listed broken document fails, with both validator copies agreeing.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: the valid example passes and the invalid example fails on answered_by, in both trees"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: each required key removed at the root, in a punt entry and in a decision entry fails"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: an unknown key at the root, in a punt entry and in a decision entry fails"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: a value outside a closed list fails, and the register is not a made_by value"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: a multi-line topic or decision fails"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: text without a visible character fails"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: a 63-character or uppercase spec_sha256 fails"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: a null evidence item, a bad issue and a bad recorded_at fail"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A multi-line `answer`, `reason` and `within_bounds`, and empty `punts`, `decisions` and `evidence` lists, pass.",
+      "verified": "Multi-line text and empty lists pass through both validator copies.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: a multi-line answer, reason and within_bounds pass"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: empty punts, decisions and evidence lists pass"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The schema description names `FAFF-1621` as the writer, lists the writer-enforced rules of section 3, states the known limit, and says nothing grades from the file and nothing from it is written to `docs/decisions.md`.",
+      "verified": "The description names FAFF-1621, each writer-enforced rule, the self-declared limit, and that nothing grades from the file or goes to docs/decisions.md.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: the schema description names the writer, the writer's rules, the limit and what the record never does"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- verification/evidence/v0.4/schema/build-decisions.schema.json"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The valid example holds one punt entry for each row of the \"who answered\" table and at least one decision entry; every example is synthetic (no real names, emails or run ids) in both trees.",
+      "verified": "The example has one punt entry per route and one decision entry; both examples use issue EX-1 and placeholder values.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: the valid example holds one punt entry for each route, a decision entry and a multi-line answer"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: the examples are synthetic and the bundled copies equal the sources"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Both v0.4 manifests hold `build-decisions.json` as `{ schema: \"schema/build-decisions.schema.json\", format: \"json\", versioned_by: \"field\" }`, the manifest examples follow, and the manifest validates against `anchor-manifest.schema.json`.",
+      "verified": "Both manifests hold the entry, the manifest examples follow, and each manifest validates against its schema.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: both v0.4 manifests hold the entry and the schema file exists in both trees"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: the manifest examples follow the manifest"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`anchor-manifest.md` in both trees has the new row, a count sentence that matches the number of manifest entries, and says the mint does not copy `build-decisions.json` until `FAFF-1621`.",
+      "verified": "Both pages have the row, say 19 files for 19 manifest entries, and say the mint does not copy the file until FAFF-1621.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: the v0.4 manifest page and the documents page describe the record in both trees"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the v0.4 manifest page names every entry and states the manifest's count, 16 of them copied by the mint"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`evidence-documents.md` in both trees has the table row and a `build-decisions.json` section covering every field, the \"who answered\" table, the writer-enforced rules and the known limit.",
+      "verified": "Both pages have the table row and a section with every field, the route table, the writer's rules and the trust note.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: the v0.4 manifest page and the documents page describe the record in both trees"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- verification/evidence/v0.4/evidence-documents.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`verification/evidence/README.md` has a dated v0.4 changelog entry for `FAFF-1627`: a new optional evidence document, schema first with no writer, additive in place, no event type, v0.3 unchanged.",
+      "verified": "The README has one entry dated 2027-01-01 for v0.4 and FAFF-1627 that states each listed fact.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: the evidence README has a dated changelog entry"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- verification/evidence/README.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`node scripts/evidence-v0.3-compose.mjs --check` exits 0.",
+      "verified": "The compose check printed \"up to date\" and exited 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:13",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node scripts/evidence-v0.3-compose.mjs --check"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff evidence validate` on a directory holding only a `build-decisions.json` whose punt entry has `answered_by: \"person\"` exits 1 and its output names `answered_by` (scenario 2).",
+      "verified": "Exit 1, status fail, violation \"punts[0].answered_by: value not in enum [build, operator, decisions-register]\".",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: evidence validate fails a record whose punt entry names answered_by person and names the field"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff evidence validate <directory holding only the invalid example as build-decisions.json> --json"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/review-acceptance-schema.test.mjs` no longer states a manifest count or requires `review-acceptance.json` to be the last entry, and still checks that it directly follows `delivery-scope.json` and that the page's count sentence matches the manifest.",
+      "verified": "The test states no count and no last entry; it checks the entry follows delivery-scope.json and reads the page's count from the manifest.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: both v0.4 manifests list review-acceptance.json directly after delivery-scope.json"
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the v0.4 manifest page names every entry and states the manifest's count, 16 of them copied by the mint"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- test/review-acceptance-schema.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/build-decisions-schema.test.mjs` asserts neither the manifest count nor the entry's position.",
+      "verified": "The new test file reads the manifest entry by name and asserts no count or position.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:16",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -n 'Object.keys(manifest' test/build-decisions-schema.test.mjs"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-decisions-schema.test.mjs::build-decisions: both v0.4 manifests hold the entry and the schema file exists in both trees"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The new tests live in `test/` and add no `--selftest` block.",
+      "verified": "The new tests are in test/build-decisions-schema.test.mjs; no test or code file adds a selftest line; the only added lines are this item in the committed spec and the anchored checklist's copy of it.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:17",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD | grep '^+.*selftest'"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff --name-status origin/main...HEAD -- test"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/build-decisions-schema.test.mjs`, `test/review-acceptance-schema.test.mjs`, `test/evidence-spec.test.mjs` and `test/validator-extension-sweep.test.mjs` pass.",
+      "verified": "build-decisions-schema 25 of 25, review-acceptance-schema 48 of 48, evidence-spec 167 of 167, validator-extension-sweep 147 of 147.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:18",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/build-decisions-schema.test.mjs test/review-acceptance-schema.test.mjs test/evidence-spec.test.mjs test/validator-extension-sweep.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The full gate passes (`faff graft verify-build`).",
+      "verified": "verify-build on c207e018 returned verify-criteria with all nine rungs passing after the rebase onto main ff65d107.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1627#done:19",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "faff graft verify-build --worktree <worktree> --spec <captured spec> --run-dir <run dir> --issue FAFF-1627"
+        },
+        {
+          "kind": "command",
+          "locator": "./scripts/unit-dagger.mjs"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

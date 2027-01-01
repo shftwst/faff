@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "faff/evidence/v0.4/build-decisions",
+  "title": "<anchor-dir>/build-decisions.json",
+  "description": "What one build decided that its spec and acceptance criteria did not settle: the answer to each open question (`**Punt:**`) of the committed spec that the build settled, and each decision the build made outside the acceptance criteria. Written by the build-decisions writer of FAFF-1621; no command writes it yet. The record is never a verdict: nothing grades a criterion, passes a review or allows a merge from it, and nothing from it is written to `docs/decisions.md`. The record is self-declared: the builder writes it, `answered_by: operator` is the builder's statement that a person answered, and nothing verifies it or names the person; FAFF-1499 is where an authenticated decider arrives. The writer, not this schema, enforces that `issue` names the run directory's issue, that `spec_sha256` equals `committed_sha256` in the same anchor's `spec-commit.json`, that `mode` matches the build that recorded the entry and is paired with `answered_by` or `made_by` as one of the documented routes, that each `topic` is one `faff punt-scan` reports for the committed spec and appears at most once, that an entry with `answered_by: decisions-register` names the register entry id in `evidence`, that a punt `faff punt-scan` reports as eligible (tagged non-blocking and out of scope) may be left out, and that text fields hold no known secret value.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "issue",
+    "spec_sha256",
+    "punts",
+    "decisions"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "enum": [
+        1
+      ],
+      "description": "evidence document version; stamped by the writer"
+    },
+    "faff_version": {
+      "type": "string",
+      "description": "faff plugin release version that wrote this document; \"unknown\" when unresolved"
+    },
+    "issue": {
+      "type": "string",
+      "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "spec_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "digest of the exact committed spec bytes; equals committed_sha256 in spec-commit.json"
+    },
+    "punts": {
+      "type": "array",
+      "description": "open questions of the committed spec that the build settled, in the order recorded; may be empty",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "topic",
+          "answer",
+          "reason",
+          "evidence",
+          "answered_by",
+          "mode",
+          "recorded_at"
+        ],
+        "properties": {
+          "topic": {
+            "type": "string",
+            "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$",
+            "description": "the topic string `faff punt-scan` reports for a `**Punt:**` line of the committed spec"
+          },
+          "answer": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "reason": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "evidence": {
+            "type": "array",
+            "description": "what the answer rests on, such as a file or a register entry id; may be empty",
+            "items": {
+              "type": "string",
+              "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$"
+            }
+          },
+          "answered_by": {
+            "type": "string",
+            "enum": [
+              "build",
+              "operator",
+              "decisions-register"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "interactive",
+              "automated"
+            ],
+            "description": "how the build that recorded the entry was run"
+          },
+          "recorded_at": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+          }
+        }
+      }
+    },
+    "decisions": {
+      "type": "array",
+      "description": "choices the build made that no acceptance criterion or spec decision covers, in the order recorded; may be empty",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "decision",
+          "reason",
+          "within_bounds",
+          "made_by",
+          "mode",
+          "recorded_at"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]*$",
+            "description": "what was decided"
+          },
+          "reason": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "within_bounds": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "why the decision stays within the ticket"
+          },
+          "made_by": {
+            "type": "string",
+            "enum": [
+              "build",
+              "operator"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "interactive",
+              "automated"
+            ],
+            "description": "how the build that recorded the entry was run"
+          },
+          "recorded_at": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+          }
+        }
+      }
+    }
+  }
+}

@@ -159,6 +159,9 @@ const offline = (inputs: PlanInputs): readonly Draft[] => {
     inRepo("lint-cli-coverage", 300, [...faff, "lint-cli-coverage"]),
     inRepo("regions-check", 300, [...faff, "regions", "check"]),
     inRepo("prompt-size-gate", 300, ["node", "eval/size-census.mjs", "--gate", "--against", "eval/baselines/prompt-size.json"]),
+    // The scripted journeys, as CI runs them: the commit's own journeys against its own plugin, with no model. A pull request
+    // that fixes a fault a journey waits on removes the mark in the same change, so main's journeys would judge it wrongly.
+    inRepo("journeys", 900, ["bash", "e2e/journeys.sh"]),
     // Run from the suite's checkout, so the test files that judge a pull request are main's.
     step("offline", "workflow-suite-quick", {
       ...PLAIN,

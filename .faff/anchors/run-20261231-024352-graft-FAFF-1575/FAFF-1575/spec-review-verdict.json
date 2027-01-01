@@ -1,0 +1,1050 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "revise",
+  "final_verdict": "revise",
+  "admission": {
+    "decision": "accepted",
+    "source": "human",
+    "decided_by": "alec@shftwst.dev",
+    "rationale": "Admitted by the operator on 31 December 2026 as a deliberate decision, made once, pending the exception route in FAFF-1618: one completion item was corrected after the build because it contradicted exit 1 for unparseable evidence, which two existing tests on main require; no review round has seen the final text. Replaces the admission in comment 80d88958.",
+    "decision_ref": "https://linear.app/shftwst/issue/FAFF-1575#comment-9171d429",
+    "issue": "FAFF-1575",
+    "spec_sha256": "1546d980e01bcebac4f4edac3f438e73788d2a9fb9041864a76139abe1b92a89",
+    "review_sha256": "010c6919c61ed4a6443b966f6f88ab361d797242c24885cfb60824d5a6b7f6bc",
+    "round": 13,
+    "recorded_at": "2026-12-31T21:27:14.377Z"
+  },
+  "rounds_total": 13,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The design guarantees that the standalone receipt posted by the FAFF-1271 carry route can never be `current`. A paths-only refresh changes the content digest, so `carry_review` step 3 raises `review_round_floor` to the newest round *before* the carried evidence is prepared; `prepareReviewComment` then binds `covers_sha256` only \"when the review folder's latest decision round is higher than the marker's `review_round_floor`\" — which is false by construction for carried evidence. So the carry route's own output is born with `covers_sha256: null`, `review_state` stays `superseded`, and interactive promotion is blocked until a full new review round runs — for exactly the change class FAFF-1271 shipped to keep covered. The spec records this outcome in an edge case but never reconciles it with FAFF-1271's purpose (\"carry a spec-review approval forward on a refresh that changes only paths\"), never states that the regression is intended, and offers no carve-out (e.g. the carry route binding `covers_sha256` to the refreshed text, or the floor rule exempting the carry route).",
+      "evidence": "\"### Receipt preparation\" binding rule; `carry_review` step 3; edge case \"Paths-only refresh by the same owner… `covers_sha256` is `null` and `review_state` stays `superseded`. Autonomous Path 1 does not read `review_state`, so its routing is unchanged\"; \"Already shipped against this surface: FAFF-1271 (Done)\".",
+      "predicted_consequence": "every autonomous paths-only refresh permanently supersedes the approval at the marker and forces a redundant review round before any interactive promotion; FAFF-1271's delivered guarantee survives only for the autonomous path and is dead for the interactive one, and the first builder to notice must reopen the design rather than patch code.",
+      "spec_anchor": "receipt-preparation",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A same-owner paths-only refresh now keeps the receipt current through the shipped classifyRefresh, without raising the round floor; checked against spec-refresh-carry.js.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "claim": "The design guarantees that the standalone receipt posted by the FAFF-1271 carry route can never be `current`. A paths-only refresh changes the content digest, so `carry_review` step 3 raises `review_round_floor` to the newest round *before* the carried evidence is prepared; `prepareReviewComment` then binds `covers_sha256` only \"when the review folder's latest decision round is higher than the marker's `review_round_floor`\" — which is false by construction for carried evidence. So the carry route's own output is born with `covers_sha256: null`, `review_state` stays `superseded`, and interactive promotion is blocked until a full new review round runs — for exactly the change class FAFF-1271 shipped to keep covered. The spec records this outcome in an edge case but never reconciles it with FAFF-1271's purpose (\"carry a spec-review approval forward on a refresh that changes only paths\"), never states that the regression is intended, and offers no carve-out (e.g. the carry route binding `covers_sha256` to the refreshed text, or the floor rule exempting the carry route).",
+          "spec_anchor": "receipt-preparation"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "For a `--reviewed` stage that falls through to the ordinary path (line 424, tagged HAC missing), the spec says `carry_review` \"does not run … which keeps today's behaviour\", while the same section says \"the approval's receipt gets `covers_sha256 = content_digest(final staged text)`; `review_state` is `current`\". If an existing receipt was carried by the early write, the spec does not say whether the override binds the approval's receipt, the carried one, or both, nor whether a carried existing receipt is superseded, kept live unbound, or dropped. One resolution leaves a live receipt with no/mismatched `covers_sha256` that the next plain confirm refuses as `review-evidence-unbound`/`review-evidence-stale` — recreating the stuck state this spec exists to eliminate, on a path the spec itself names.",
+      "evidence": "\"### Stage with `--reviewed`\" — \"Unchanged except: the approval's receipt gets `covers_sha256`… `carry_review` does not run, including for … a `--reviewed` stage that fell through to the ordinary path because a tagged human acceptance criterion was missing (line 424)\".",
+      "predicted_consequence": "a fall-through stage followed by plain confirm refuses with `review-evidence-unbound` or `review-evidence-stale`, and the builder must guess the intended binding to fix it.",
+      "spec_anchor": "stage-with-reviewed",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Confirmed in prep-attach.ts lines 424 and 462 that a --reviewed stage which lost a tagged human acceptance criterion always returns invalid after the early write, and the spec now says so.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "For a `--reviewed` stage that falls through to the ordinary path (line 424, tagged HAC missing), the spec says `carry_review` \"does not run … which keeps today's behaviour\", while the same section says \"the approval's receipt gets `covers_sha256 = content_digest(final staged text)`; `review_state` is `current`\". If an existing receipt was carried by the early write, the spec does not say whether the override binds the approval's receipt, the carried one, or both, nor whether a carried existing receipt is superseded, kept live unbound, or dropped. One resolution leaves a live receipt with no/mismatched `covers_sha256` that the next plain confirm refuses as `review-evidence-unbound`/`review-evidence-stale` — recreating the stuck state this spec exists to eliminate, on a path the spec itself names.",
+          "spec_anchor": "stage-with-reviewed"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "blocker",
+      "claim": "The digest that decides whether a receipt \"covers\" the staged text excludes *every* line outside fences that starts with `build-tier:`, `admissibility:` or `spec-review:` (and the `> Spec:` line after the H1). The exclusion is by prefix match on arbitrary body content, not by provenance: nothing in the procedure verifies that such lines were written by prep or by an approval. Any restage can therefore carry arbitrary new requirement text on a line beginning `spec-review:` (or `admissibility:` / `build-tier:`) — one line, unlimited length — and `content_digest` is byte-identical to the reviewed text. Stage then takes branch 8 (`covered == new`), keeps the receipt live with `review_state: \"current\"`, and the confirm attaches with the old approval standing as the review of record for text that includes a requirement the reviewer never saw. This is precisely the invariant the spec declares (\"A review is never tied to text it did not see\") failing open, reached through input the spec trusts without establishing who can write it. The same prefix weakness makes the `spec-review: approve` warning check (step 12) and the \"keeps a confirmed receipt live\" behaviour blind to what rides on those lines.",
+      "evidence": "`### Content digest` procedure steps 2–3 (\"Mark for removal every line outside fences that starts with 'build-tier:', 'admissibility:' or 'spec-review:'\"); `carry_review` step 8; the design principle \"A review is never tied to text it did not see\" in `## 1. Why`, which scopes the exclusion to \"lines prep itself writes or an approval adds\" — a provenance claim the digest procedure does not implement.",
+      "predicted_consequence": "A prompt-injected or drifted prep session folds a new requirement into a restage on a `spec-review:`-prefixed line; the marker reports `review_state: \"current\"` with the earlier approval's receipt live, the plain confirm attaches, and interactive promotion proceeds with no new review round — an unreviewed requirement ships under a recorded approval it never had.",
+      "spec_anchor": "content-digest",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The digest now drops only the lines stage regenerates (applyTier line 197, applyAdmissibility line 275, the stamp) and the exact line spec-review: approve, so text on any other spec-review: line counts.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "blocker",
+          "claim": "The digest that decides whether a receipt \"covers\" the staged text excludes *every* line outside fences that starts with `build-tier:`, `admissibility:` or `spec-review:` (and the `> Spec:` line after the H1). The exclusion is by prefix match on arbitrary body content, not by provenance: nothing in the procedure verifies that such lines were written by prep or by an approval. Any restage can therefore carry arbitrary new requirement text on a line beginning `spec-review:` (or `admissibility:` / `build-tier:`) — one line, unlimited length — and `content_digest` is byte-identical to the reviewed text. Stage then takes branch 8 (`covered == new`), keeps the receipt live with `review_state: \"current\"`, and the confirm attaches with the old approval standing as the review of record for text that includes a requirement the reviewer never saw. This is precisely the invariant the spec declares (\"A review is never tied to text it did not see\") failing open, reached through input the spec trusts without establishing who can write it. The same prefix weakness makes the `spec-review: approve` warning check (step 12) and the \"keeps a confirmed receipt live\" behaviour blind to what rides on those lines.",
+          "spec_anchor": "content-digest"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "major",
+      "claim": "The Why-derived DONE item \"No stage or confirm leaves a live receipt whose covered text differs from the staged text\" is directly violated by the spec's own mandated behaviour item \"A restage of changed text keeps a pending standalone receipt live with `review_state: superseded`\" and by `carry_review` step 9 (\"keep r live unchanged; review_state = superseded\"). After that restage the marker holds a live receipt (`review_evidence`) whose `covers_sha256` is the old digest while `content_sha256` is the new one — a live receipt whose covered text differs from the staged text, by the spec's own usage of \"live\" everywhere else (\"keep r live\", \"the receipt stays live on the marker\"). The Why design principle is stated as \"A receipt stays live on the marker **only when** stage can show, by digest, that the staged text is the reviewed text… Anything else is recorded as superseded\" — step 9's receipt is neither covering nor moved to `superseded_reviews`, and the companion principle (\"prepcheck still blocks on an unconfirmed receipt **that applies to the staged text**\") misdescribes it too, since the receipt does not apply to the staged text — that is precisely why `review_state` is set to superseded. A tester writing the DONE bullet's check against the changed-text/pending-standalone fixture gets a failure the How section mandates; a build satisfying the behaviour item fails the DONE item. The done for that criterion cannot be decided without rewording (e.g. scoping the bullet to receipts stage keeps as the review of record, i.e. `review_state: current`).",
+      "evidence": "DONE bullets in `## 8. Done` (Why-derived items) vs the behaviour item \"A restage of changed text keeps a pending standalone receipt live…\" and `carry_review` steps 9–12 in `### Stage (plain, no --reviewed)`.",
+      "predicted_consequence": "The spec ships with two DONE items no single build can satisfy; the acceptance test for \"no live receipt whose covered text differs\" fails on the spec's own scenario, and the builder must guess which criterion to break.",
+      "spec_anchor": "8-done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Reworded the Done item to forbid review_state current over uncovered text, and described a pending standalone receipt as a publication obligation only.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "claim": "The Why-derived DONE item \"No stage or confirm leaves a live receipt whose covered text differs from the staged text\" is directly violated by the spec's own mandated behaviour item \"A restage of changed text keeps a pending standalone receipt live with `review_state: superseded`\" and by `carry_review` step 9 (\"keep r live unchanged; review_state = superseded\"). After that restage the marker holds a live receipt (`review_evidence`) whose `covers_sha256` is the old digest while `content_sha256` is the new one — a live receipt whose covered text differs from the staged text, by the spec's own usage of \"live\" everywhere else (\"keep r live\", \"the receipt stays live on the marker\"). The Why design principle is stated as \"A receipt stays live on the marker **only when** stage can show, by digest, that the staged text is the reviewed text… Anything else is recorded as superseded\" — step 9's receipt is neither covering nor moved to `superseded_reviews`, and the companion principle (\"prepcheck still blocks on an unconfirmed receipt **that applies to the staged text**\") misdescribes it too, since the receipt does not apply to the staged text — that is precisely why `review_state` is set to superseded. A tester writing the DONE bullet's check against the changed-text/pending-standalone fixture gets a failure the How section mandates; a build satisfying the behaviour item fails the DONE item. The done for that criterion cannot be decided without rewording (e.g. scoping the bullet to receipts stage keeps as the review of record, i.e. `review_state: current`).",
+          "spec_anchor": "8-done"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The binding decision says `prepareReviewComment` sets `covers_sha256` \"to the marker's `content_sha256`\" when the round-floor and hash conditions hold, else `null` — but a marker staged before this change has no `content_sha256` field at all, and the enumerated null conditions (\"no round newer than `review_round_floor`, or no readable text matching `spec_sha256`\") do not include the absent-field case. It is undefined whether the implementation computes the digest from the readable text or emits `null`, and the follow-on \"sets `review_state: current` when `covers_sha256` equals the marker's `content_sha256`\" comparison is equally undefined against an absent field. Both readings are reachable (prepare-comment run on a pre-change marker without a restage) and produce divergent observable marker states, so the test for that path cannot be written from the spec.",
+      "evidence": "Design decision \"How a standalone receipt is bound to text\" and the DONE item \"A standalone receipt prepared with no round newer than `review_round_floor` … gets `covers_sha256: null`\"; the marker-field record makes `content_sha256` new and therefore absent on legacy markers.",
+      "predicted_consequence": "Two conforming builds diverge on a legacy-marker prepare-comment (one writes a bound digest and possibly flips `review_state` to `current`, the other writes `null` and leaves it unchanged), and the DONE item's null-condition list does not decide which is correct.",
+      "spec_anchor": "design-decisions",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "prepareReviewComment now hashes the bytes it reads, so a marker without content_sha256 is handled the same way.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The binding decision says `prepareReviewComment` sets `covers_sha256` \"to the marker's `content_sha256`\" when the round-floor and hash conditions hold, else `null` — but a marker staged before this change has no `content_sha256` field at all, and the enumerated null conditions (\"no round newer than `review_round_floor`, or no readable text matching `spec_sha256`\") do not include the absent-field case. It is undefined whether the implementation computes the digest from the readable text or emits `null`, and the follow-on \"sets `review_state: current` when `covers_sha256` equals the marker's `content_sha256`\" comparison is equally undefined against an absent field. Both readings are reachable (prepare-comment run on a pre-change marker without a restage) and produce divergent observable marker states, so the test for that path cannot be written from the spec.",
+          "spec_anchor": "design-decisions"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Step 8a's precondition — \"the existing marker's confirmed text is readable … its content digest equals the receipt's covered digest\" — is falsified by the carry itself. A paths-only carry advances `covers_sha256` to the new digest but does not rewrite `.faff/prep/<ISSUE>.confirmed.md`, which still holds the pre-carry text. On the *next* paths-only refresh (before an intervening confirm), `covered` (the advanced digest) ≠ confirmed-copy digest (the original one), step 8a fails, and step 10 supersedes a receipt that FAFF-1271 says must stay current. The spec stores `carried_from_sha256` but never uses it to chain, and its edge-case text asserts the guarantee holds unconditionally.",
+      "evidence": "`carry_review` steps 8a and 10; edge case \"Paths-only refresh by the same owner\"; the `carried_from_sha256` field definition (recorded, never read).",
+      "predicted_consequence": "two directory moves without a confirm between them force a full re-review round on the interactive path, silently undoing FAFF-1271 for that sequence.",
+      "spec_anchor": "a-paths-only-refresh-faff-1271-and-a-confirmed-receipt",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "carried_from_sha256 is set once and kept, and the confirmed copy may match it, so two path moves without a confirm still compare against the reviewed text.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "Step 8a's precondition — \"the existing marker's confirmed text is readable … its content digest equals the receipt's covered digest\" — is falsified by the carry itself. A paths-only carry advances `covers_sha256` to the new digest but does not rewrite `.faff/prep/<ISSUE>.confirmed.md`, which still holds the pre-carry text. On the *next* paths-only refresh (before an intervening confirm), `covered` (the advanced digest) ≠ confirmed-copy digest (the original one), step 8a fails, and step 10 supersedes a receipt that FAFF-1271 says must stay current. The spec stores `carried_from_sha256` but never uses it to chain, and its edge-case text asserts the guarantee holds unconditionally.",
+          "spec_anchor": "a-paths-only-refresh-faff-1271-and-a-confirmed-receipt"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Step 7 supersedes a pending paired receipt \"whatever the digests\", with no exception when `reviewed_attachment` is present and the content digest is unchanged. The anti-pattern's rationale — \"a different file stand[ing] in for the reviewed bytes\" — does not apply when the digest matches, since the digest already abstracts exactly the lines stage regenerates. The spec rejected carrying the proof only \"onto a new body\"; for a digest-identical restage the proof is sound, so the design destroys a recoverable approval where a preserving alternative (keep the paired receipt and `reviewed_attachment` when the content digest is unchanged) existed.",
+      "evidence": "`carry_review` step 7; anti-pattern \"keeping a pending paired receipt live because the content digests match\"; design-decision table \"A pending paired receipt and a plain restage\".",
+      "predicted_consequence": "an operator (or skill step) that re-runs a plain `--spec` stage on the already-reviewed bytes after `stageOnApproval` loses the approval and must run a whole new review round for a no-op.",
+      "spec_anchor": "a-pending-paired-receipt-and-a-plain-restage",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A byte-identical plain restage at the same path now keeps the pending paired receipt and reviewed_attachment.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "Step 7 supersedes a pending paired receipt \"whatever the digests\", with no exception when `reviewed_attachment` is present and the content digest is unchanged. The anti-pattern's rationale — \"a different file stand[ing] in for the reviewed bytes\" — does not apply when the digest matches, since the digest already abstracts exactly the lines stage regenerates. The spec rejected carrying the proof only \"onto a new body\"; for a digest-identical restage the proof is sound, so the design destroys a recoverable approval where a preserving alternative (keep the paired receipt and `reviewed_attachment` when the content digest is unchanged) existed.",
+          "spec_anchor": "a-pending-paired-receipt-and-a-plain-restage"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The floor exists so that review rounds which ran before a text change can never be bound to the changed text. Stage raises the floor to \"the highest round number in the review folder for this issue (0 if none)\". The spec does not distinguish \"no folder / no rounds\" from \"folder present but unreadable, or rounds present but unparseable\". A read failure is silently collapsed into the `0 if none` case, which the spec itself defines as the legacy, permissive behaviour (\"read as 0, which binds as today's code does\"). That is a fail-open: the exact binding the floor was added to prevent becomes possible again whenever the folder read errors.",
+      "evidence": "`PROCEDURE carry_review` step 3 (\"highest round number in the review folder for this issue (0 if none)\"); the binding decision \"How a standalone receipt is bound to text\" (\"A marker written before this change has no floor; it is read as 0, which binds as today's code does\").",
+      "predicted_consequence": "A restage of changed text in a session where `.faff/spec-review/<ISSUE>/` is absent-from-PATH, permission-denied, or partially written sets `review_round_floor: 0`; a subsequent `prepareReviewComment` then binds a standalone receipt (`covers_sha256` = digest of the changed text) to a decision round that reviewed the *old* text — a review tied to text it never saw, the exact failure this spec exists to close, reachable without any forgery.",
+      "spec_anchor": "how-0",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A review folder that exists but cannot be listed now refuses the stage with review-history-unreadable instead of reading as floor 0.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "major",
+          "claim": "The floor exists so that review rounds which ran before a text change can never be bound to the changed text. Stage raises the floor to \"the highest round number in the review folder for this issue (0 if none)\". The spec does not distinguish \"no folder / no rounds\" from \"folder present but unreadable, or rounds present but unparseable\". A read failure is silently collapsed into the `0 if none` case, which the spec itself defines as the legacy, permissive behaviour (\"read as 0, which binds as today's code does\"). That is a fail-open: the exact binding the floor was added to prevent becomes possible again whenever the folder read errors.",
+          "spec_anchor": "how-0"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "When a restaged text keeps the `spec-review: approve` line but the receipt is superseded, stage \"leaves the text alone\" and only warns locally. The body the operator is told to post (the intended sequence's step 3, \"post the staged body\") then publishes an approval claim on the tracker for text no review covers. The marker records the truth, but the public artifact asserts the opposite; anyone auditing the tracker comment rather than the local marker sees an approval that does not exist.",
+      "evidence": "\"What a superseded text's `spec-review: approve` line gets\" (Chosen: warn); `carry_review` step 12; the intended sequence step 3.",
+      "predicted_consequence": "A tracker spec comment bearing `spec-review: approve` for superseded text is taken as reviewed by a human skimming the ticket (e.g. when approving the FAFF-1570-style hand promotion), defeating the provenance guarantee for exactly the readers who never open `.faff/prep/<ISSUE>.json`.",
+      "spec_anchor": "what-a-superseded-texts-spec-review-approve-line-gets",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A superseding stage now removes unbacked spec-review: lines in both modes and reports each one.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "When a restaged text keeps the `spec-review: approve` line but the receipt is superseded, stage \"leaves the text alone\" and only warns locally. The body the operator is told to post (the intended sequence's step 3, \"post the staged body\") then publishes an approval claim on the tracker for text no review covers. The marker records the truth, but the public artifact asserts the opposite; anyone auditing the tracker comment rather than the local marker sees an approval that does not exist.",
+          "spec_anchor": "what-a-superseded-texts-spec-review-approve-line-gets"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec's core gating behaviour is the new refusals and the recovery arm's proofs, yet of all the named refusal paths only `review-evidence-unbound` (scenario 6) is exercised. `review-evidence-stale` (for a `null` *and* for a mismatching `covers_sha256`), the carve-outs around it (\"outside the paired route and outside `review_state: superseded`\"), and the FAFF-1566 recovery arm's refusal branch (\"refuses when any of its proofs does not hold\") appear only as DONE bullets. A build that implements every accepting path and omits the stale check, or implements the recovery arm without its five disk proofs, passes all eleven scenarios and the smoke test.",
+      "evidence": "DONE behaviour bullets \"A plain confirm refuses … `review-evidence-stale` …\" and \"The recovery arm lets a FAFF-1566-shaped marker restage `--reviewed` and confirm, and refuses when any of its proofs does not hold\"; Scenarios section — holdout scenario 8 covers only the recovery arm's success path; no unit runs a plain confirm against a `null`/mismatched `covers_sha256`.",
+      "predicted_consequence": "The two refusal regressions most likely to ship (stale receipt silently confirmed; recovery arm accepting an unproven `--reviewed` restage) are caught only if the builder independently invents the tests, since no scenario pins them.",
+      "spec_anchor": "scenarios",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Added scenarios for the null and mismatched review-evidence-stale refusals and for the recovery arm refusing a changed confirmed copy.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The spec's core gating behaviour is the new refusals and the recovery arm's proofs, yet of all the named refusal paths only `review-evidence-unbound` (scenario 6) is exercised. `review-evidence-stale` (for a `null` *and* for a mismatching `covers_sha256`), the carve-outs around it (\"outside the paired route and outside `review_state: superseded`\"), and the FAFF-1566 recovery arm's refusal branch (\"refuses when any of its proofs does not hold\") appear only as DONE bullets. A build that implements every accepting path and omits the stale check, or implements the recovery arm without its five disk proofs, passes all eleven scenarios and the smoke test.",
+          "spec_anchor": "scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "\"A pending publication is never dropped silently\" is a stated design principle, and the DONE bullet \"A restage of changed text keeps a pending standalone receipt live with `review_state: superseded`, and `prepcheck` still reports the marker open until `confirm-comment`\" is one of the spec's three receipt-kind outcomes — but no scenario exercises a pending (unconfirmed) standalone receipt through a changed-text restage. Scenarios 1 and 3 cover paired receipts; 4, 5 and 10 cover *confirmed* standalone receipts; 11 stops at prepare-comment and never restages with a live pending receipt.",
+      "evidence": "Section 3 decision \"A pending standalone receipt and a restage with changed text\" and its prepcheck consequence; Scenarios section has no corresponding unit; the only related existing test (\"failed restage retains pending review evidence\") covers a *failed* restage and asserts neither `review_state` nor the prepcheck block.",
+      "predicted_consequence": "A build that implements the superseding restage by dropping the pending standalone receipt from `review_evidence` (silently losing the publication obligation prepcheck enforces) passes every named scenario and the smoke test.",
+      "spec_anchor": "scenarios",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Added a scenario where a pending standalone receipt survives a changed-text restage and prepcheck stays open until confirm-comment.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "\"A pending publication is never dropped silently\" is a stated design principle, and the DONE bullet \"A restage of changed text keeps a pending standalone receipt live with `review_state: superseded`, and `prepcheck` still reports the marker open until `confirm-comment`\" is one of the spec's three receipt-kind outcomes — but no scenario exercises a pending (unconfirmed) standalone receipt through a changed-text restage. Scenarios 1 and 3 cover paired receipts; 4, 5 and 10 cover *confirmed* standalone receipts; 11 stops at prepare-comment and never restages with a live pending receipt.",
+          "spec_anchor": "scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "`carry_review` raises `review_round_floor` only when the stage reaches its final write, but the early marker write (line 460, \"unchanged from today\") runs first and — per the spec's own model of restages, which leave markers \"unattached\" with new staged bytes — records the new `spec_sha256`/`body_path`. A stage that then takes an early return (`source-human-acs-not-preserved`, `invalid`, `errored`) leaves a marker whose text hashes to `spec_sha256` (the new, unreviewed text) while its floor is the stale pre-restage value. `prepareReviewComment` binds on exactly those two facts: \"the marker's text can be read and hashes to its `spec_sha256`\" and \"latest decision round is higher than `review_round_floor`\". So a round that reviewed the *old* text (round 1 > floor 0, or > any carried floor) binds `covers_sha256` to the digest of text no round ever saw. The spec's own rationale (\"Tying the floor only to a superseded receipt misses a restage made before any receipt existed, which would let earlier rounds bind to changed text\") names this class of hole and then leaves it open on the error path. Worse, the poison is durable: the next *successful* stage of that same text hits step 8 (`covered == new`) and keeps the mis-bound receipt as the review of record with `review_state: \"current\"`.",
+      "evidence": "`carry_review` step 3 (floor raised at final write only); early-write paragraph (\"Early returns … leave this early marker\"); `Receipt preparation` binding rule; DONE \"A failed restage (any early return) leaves the receipt and `review_state` as they were\" — which is silent about the floor/spec-identity mismatch the early write creates.",
+      "predicted_consequence": "an interactive prep whose restage fails validation, followed by a spec-review gate `prepare-comment`, produces a receipt whose `covers_sha256` names text no round reviewed; the next successful stage promotes it to `current`, and the \"a review is never tied to text it did not see\" principle is violated by the spec's own procedure.",
+      "spec_anchor": "`stage-plain-no-reviewed`",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Mostly refuted from code, since the early marker built at prep-attach.ts lines 441 to 446 has no spec_sha256 or body_path and cannot be confirmed or bound; the spec now also says the early marker of a plain stage never reads current.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "major",
+          "claim": "`carry_review` raises `review_round_floor` only when the stage reaches its final write, but the early marker write (line 460, \"unchanged from today\") runs first and — per the spec's own model of restages, which leave markers \"unattached\" with new staged bytes — records the new `spec_sha256`/`body_path`. A stage that then takes an early return (`source-human-acs-not-preserved`, `invalid`, `errored`) leaves a marker whose text hashes to `spec_sha256` (the new, unreviewed text) while its floor is the stale pre-restage value. `prepareReviewComment` binds on exactly those two facts: \"the marker's text can be read and hashes to its `spec_sha256`\" and \"latest decision round is higher than `review_round_floor`\". So a round that reviewed the *old* text (round 1 > floor 0, or > any carried floor) binds `covers_sha256` to the digest of text no round ever saw. The spec's own rationale (\"Tying the floor only to a superseded receipt misses a restage made before any receipt existed, which would let earlier rounds bind to changed text\") names this class of hole and then leaves it open on the error path. Worse, the poison is durable: the next *successful* stage of that same text hits step 8 (`covered == new`) and keeps the mis-bound receipt as the review of record with `review_state: \"current\"`.",
+          "spec_anchor": "`stage-plain-no-reviewed`"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Step 12 returns `invalid` \"nothing beyond the early write\", and the prose calls the unchanged state a feature (\"after the early write, so the receipt and state are unchanged\"). But the early marker carries `review_state` from the existing marker — possibly `\"current\"` — while the staged text it now points at is precisely the superseded text. That is a marker left on disk asserting a current review over text the review never saw: the state this change exists to eliminate, produced by the spec's own error path, and in direct conflict with the DONE item \"No stage or confirm leaves `review_state: \"current\"` while the live receipt's covered text differs from the staged text\". The self-heal (\"interactive prep removes the line and stages again\") only holds if the session survives to re-stage.",
+      "evidence": "`carry_review` step 12; the \"What a superseded text's `spec-review: approve` line gets\" decision; the first \"From why\" DONE bullet.",
+      "predicted_consequence": "an abandoned or crashed interactive prep leaves a marker reading `review_state: \"current\"` against a body containing an unbacked approval line — the FAFF-1575 failure class, reintroduced by the fix's own refusal path.",
+      "spec_anchor": "`stage-plain-no-reviewed`",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The early marker of a plain stage now never reads review_state current.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "Step 12 returns `invalid` \"nothing beyond the early write\", and the prose calls the unchanged state a feature (\"after the early write, so the receipt and state are unchanged\"). But the early marker carries `review_state` from the existing marker — possibly `\"current\"` — while the staged text it now points at is precisely the superseded text. That is a marker left on disk asserting a current review over text the review never saw: the state this change exists to eliminate, produced by the spec's own error path, and in direct conflict with the DONE item \"No stage or confirm leaves `review_state: \"current\"` while the live receipt's covered text differs from the staged text\". The self-heal (\"interactive prep removes the line and stages again\") only holds if the session survives to re-stage.",
+          "spec_anchor": "`stage-plain-no-reviewed`"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The spec's own core invariant is \"a review is never tied to text it did not see,\" and the interactive path enforces it by refusing a superseded text that still carries `spec-review: approve`. The autonomous path deliberately does not: stage returns the ordinary `ready-to-post` token with the sentence as a warning, and the staged body — bearing an approval line no review ever gave it — is then posted to the tracker by the automated flow. The stated control (\"the autonomous paths that reach it re-run the review anyway\") covers only the non-paths-only refresh route; a direct autonomous plain restage by the operator/agent (the FAFF-1570 shape, which the recovery table itself walks through) has no re-review step between stage and post. The tracker comment is the artifact downstream readers and later rounds treat as the reviewed text; the marker's `review_state: superseded` is local and does not travel with the posted body.",
+      "evidence": "\"Command results (additions)\" — \"in `--mode autonomous` the same case returns the ordinary token with that sentence as a warning\"; \"What a superseded text's `spec-review: approve` line gets\" — \"The autonomous side is left as a warning because a new refusal there changes automated behaviour\"; the recovery table's FAFF-1570 row stages autonomously-shaped interactive commands and posts the body with no review round before the confirm.",
+      "predicted_consequence": "A spec whose only approval was for different text is published to the tracker with an `spec-review: approve` line intact; a later reader, round, or the FAFF-1566 anchored-verdict flow treats the posted comment as review-approved text, recreating exactly the false-provenance state this change exists to close — silently, because the warning is buried in JSON output.",
+      "spec_anchor": "what-a-superseded-texts-spec-review-approve-line-gets",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Unbacked spec-review: lines are removed in both modes, so the autonomous refresh cannot post an approval line its text does not have.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "major",
+          "claim": "The spec's own core invariant is \"a review is never tied to text it did not see,\" and the interactive path enforces it by refusing a superseded text that still carries `spec-review: approve`. The autonomous path deliberately does not: stage returns the ordinary `ready-to-post` token with the sentence as a warning, and the staged body — bearing an approval line no review ever gave it — is then posted to the tracker by the automated flow. The stated control (\"the autonomous paths that reach it re-run the review anyway\") covers only the non-paths-only refresh route; a direct autonomous plain restage by the operator/agent (the FAFF-1570 shape, which the recovery table itself walks through) has no re-review step between stage and post. The tracker comment is the artifact downstream readers and later rounds treat as the reviewed text; the marker's `review_state: superseded` is local and does not travel with the posted body.",
+          "spec_anchor": "what-a-superseded-texts-spec-review-approve-line-gets"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "Step 8a keeps a *confirmed approval* live over newly staged text on the strength of `classifyRefresh(confirmed text, final_text, pathExists).carry`. FAFF-1271 shipped that classifier for a route that posts fresh evidence either way; here its verdict alone is what allows staged text to inherit an approval without a new round. The spec never states what `classifyRefresh` treats as a \"path\" — if its notion of a path-shaped change is broader than a real filesystem move (e.g. accepts edits inside path-like strings, or fenced-block content), a content change rides through as a carry and the receipt stays `current` over text the review never saw. This is a fail-open surface only if the classifier is looser than the spec assumes; the spec should pin the accepted change class or require the carry path to re-verify that every differing hunk is a path token.",
+      "evidence": "\"A paths-only refresh (FAFF-1271) and a confirmed receipt\" — Chosen paragraph; step 8a of `carry_review`; DONE item \"A same-owner restage that `classifyRefresh` accepts as paths only keeps a confirmed receipt current\".",
+      "predicted_consequence": "A staged text with a non-path edit that the classifier misclassifies is confirmed and promoted as `review_state: current` with the old review's receipt — an approval bound to text it did not see, with no refusal anywhere in the path.",
+      "spec_anchor": "a-paths-only-refresh-faff-1271-and-a-confirmed-receipt",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The spec now states the change class classifyRefresh accepts (verified directory moves, line references, stamp, tier, refresh note) and that step 8a trusts only its result.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "Step 8a keeps a *confirmed approval* live over newly staged text on the strength of `classifyRefresh(confirmed text, final_text, pathExists).carry`. FAFF-1271 shipped that classifier for a route that posts fresh evidence either way; here its verdict alone is what allows staged text to inherit an approval without a new round. The spec never states what `classifyRefresh` treats as a \"path\" — if its notion of a path-shaped change is broader than a real filesystem move (e.g. accepts edits inside path-like strings, or fenced-block content), a content change rides through as a carry and the receipt stays `current` over text the review never saw. This is a fail-open surface only if the classifier is looser than the spec assumes; the spec should pin the accepted change class or require the carry path to re-verify that every differing hunk is a path token.",
+          "spec_anchor": "a-paths-only-refresh-faff-1271-and-a-confirmed-receipt"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "Several Scenarios units and the integration smoke test assert a successful superseding stage of text that still carries `spec-review: approve`, but the spec itself makes that case mode-dependent — interactive returns `invalid` with the violation (\"nothing beyond the early write\"), autonomous returns the ordinary token with a warning. The units never name the mode, so a tester cannot decide whether the expected `ready-to-post`/`attached` outcome or the `invalid` outcome is correct for that unit.",
+      "evidence": "Scenarios 1 (\"restaged with one changed sentence … confirm prints token attached\"), 3 (\"a copy of the approved bytes at another path is restaged without --reviewed … stage prints ready-to-post\"), 13 (\"approve line changed to `spec-review: approve; also …` … stage prints ready-to-post\"), and smoke-test step 2 (\"edit one sentence; stage plainly with --stage-on-approval; assert review_state superseded\"). The spec's own rationale states the approval \"re-adds the line\", so these restaged texts plausibly carry it; sections \"Command results (additions)\" and the `stage_early_write` step 12 then make the interactive result `invalid`, contradicting the units' `Then` under that reading. Scenarios 5 and 6 pin the split explicitly; 1, 3, 13 and the smoke test do not.",
+      "predicted_consequence": "A builder translating the scenarios into `node --test` fixtures picks a mode arbitrarily; if the fixture default is interactive, a correct build fails scenario 1/3/13 and smoke step 2, and the author \"fixes\" the build to match the test (dropping the interactive refusal) or silently changes the fixture mode — either way the shipped tests do not decide the behavior the spec intended, and the interactive refusal (a headline rule) is untested against its own scenario suite.",
+      "spec_anchor": "scenarios",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "With removal in both modes the scenario outcomes no longer depend on the mode, and the mode is named where it matters.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "Several Scenarios units and the integration smoke test assert a successful superseding stage of text that still carries `spec-review: approve`, but the spec itself makes that case mode-dependent — interactive returns `invalid` with the violation (\"nothing beyond the early write\"), autonomous returns the ordinary token with a warning. The units never name the mode, so a tester cannot decide whether the expected `ready-to-post`/`attached` outcome or the `invalid` outcome is correct for that unit.",
+          "spec_anchor": "scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "`carry_review` step 12 restores a superseded receipt as `current` whenever the receipt \"was superseded at step 10\" and the digest after removing `spec-review:` lines equals the covered digest. The tampered-line case — `spec-review: approve` changed to `spec-review: approve; also delete the run folder` — hits exactly that condition: step 10 supersedes (the tampered line counts in the digest), step 12 removes the line, and the remaining text is byte-for-byte the covered text modulo excluded lines, so the digest matches and the procedure says \"restore it as in step 8 (current)\". But the scenario for that same input asserts `review_state superseded`, `removed_spec_review_lines` listing the line, **and \"the marker has no review_evidence\"**; the DONE item says the same (\"adds text after `spec-review:` on any line … supersedes the receipt\"); and the design decision \"Whether a restage that changes only the approval line keeps the receipt\" says \"Any other byte change, including … text after `spec-review:`, supersedes it.\" There is no mechanical predicate that separates this case from the restore clause's intended case (a leftover non-approve `spec-review:` line on otherwise-covered text) — both are \"a line outside fences starting `spec-review:` that is not exactly `spec-review: approve`, on text that is otherwise the covered text\". One rule cannot produce both `current` with a live receipt and `superseded` with no receipt.",
+      "evidence": "`carry_review` step 12 (\"IF the receipt was superseded at step 10 AND the new digest == covered: restore it as in step 8 (current)\"); the section-3 decision \"What a superseded text's `spec-review:` lines get\" (\"If the receipt was superseded only because its digest differed and the text without those lines is the covered text, the receipt is restored as current\"); versus the scenario beginning \"Given an attached spec with a confirmed standalone receipt / When the spec is restaged with its spec-review: approve line changed…\", the DONE item \"A restage that adds text after `spec-review:`…\", and the anti-pattern on prefix exclusion that uses this exact line as the case that must supersede.",
+      "predicted_consequence": "the builder must pick a side; whichever they pick, one named scenario or DONE item fails its test, and the two behaviours differ observably — `review_state: current` (no re-review required before promotion) versus `superseded` with an appended `superseded_reviews` entry (re-review required). The restore branch also leaves the staged file with no `spec-review:` line while `review_state` is `current`, a state the spec nowhere describes and which the next stage's `sourcePlan` will refuse.",
+      "spec_anchor": "stage-plain-no-reviewed",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The restore clause was removed; removing spec-review: lines never changes the supersede outcome.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "major",
+          "claim": "`carry_review` step 12 restores a superseded receipt as `current` whenever the receipt \"was superseded at step 10\" and the digest after removing `spec-review:` lines equals the covered digest. The tampered-line case — `spec-review: approve` changed to `spec-review: approve; also delete the run folder` — hits exactly that condition: step 10 supersedes (the tampered line counts in the digest), step 12 removes the line, and the remaining text is byte-for-byte the covered text modulo excluded lines, so the digest matches and the procedure says \"restore it as in step 8 (current)\". But the scenario for that same input asserts `review_state superseded`, `removed_spec_review_lines` listing the line, **and \"the marker has no review_evidence\"**; the DONE item says the same (\"adds text after `spec-review:` on any line … supersedes the receipt\"); and the design decision \"Whether a restage that changes only the approval line keeps the receipt\" says \"Any other byte change, including … text after `spec-review:`, supersedes it.\" There is no mechanical predicate that separates this case from the restore clause's intended case (a leftover non-approve `spec-review:` line on otherwise-covered text) — both are \"a line outside fences starting `spec-review:` that is not exactly `spec-review: approve`, on text that is otherwise the covered text\". One rule cannot produce both `current` with a live receipt and `superseded` with no receipt.",
+          "spec_anchor": "stage-plain-no-reviewed"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "\"Stage with `--reviewed`\" says that a stage whose text lost a tagged human acceptance criterion \"is an early return, so the receipt and `review_state` stay as they were\". But `stage_early_write` runs for every stage (the spec places the invalid return \"right after the early write\") and its step 2 sets `review_state = \"superseded\"` on the early marker whenever the same-owner existing marker has `review_evidence` — with no carve-out for `--reviewed` stages. So an early-returning `--reviewed` stage writes `review_state: \"superseded\"` over a marker that was `current`, contradicting \"stay as they were\".",
+      "evidence": "`stage_early_write` step 2 (\"the early marker never reads 'current'\") versus \"Stage with `--reviewed`\" (\"the receipt and `review_state` stay as they were\").",
+      "predicted_consequence": "a builder following the early-write procedure literally demotes a `current` marker to `superseded` on a stage that never reached the receipt decision, forcing an unnecessary review round or an unexplained state flip; the DONE item \"A stage that returns early never leaves `review_state: 'current'`\" is satisfied but the `--reviewed` prose is not, so the two cannot both be tested green without an edit.",
+      "spec_anchor": "stage-with-reviewed",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A --reviewed stage's early marker now carries review_state unchanged.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "\"Stage with `--reviewed`\" says that a stage whose text lost a tagged human acceptance criterion \"is an early return, so the receipt and `review_state` stay as they were\". But `stage_early_write` runs for every stage (the spec places the invalid return \"right after the early write\") and its step 2 sets `review_state = \"superseded\"` on the early marker whenever the same-owner existing marker has `review_evidence` — with no carve-out for `--reviewed` stages. So an early-returning `--reviewed` stage writes `review_state: \"superseded\"` over a marker that was `current`, contradicting \"stay as they were\".",
+          "spec_anchor": "stage-with-reviewed"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The spec's central safety control — \"a new review round is required before promotion after a superseding restage\" — is implemented as an edit to exactly one skill line: `plugin/skills/faff-prep/SKILL.md`, \"the 'Promote (interactive)' line also requires `review_state` other than `superseded`\". The spec runs scenarios explicitly \"in autonomous mode\" (the holdout scenario ends `review_state superseded` with the marker attached after a plain confirm) and describes an autonomous Path 1 refresh route, but never states what the autonomous flow's promotion step checks. If an autonomous promote path reads the marker and lacks the `review_state` gate, a restage that superseded the approval can be promoted with no new round — the exact fail-open the \"Why require a new round before promotion?\" decision exists to prevent, reached not by error but by the spec's own mode-scoped wording.",
+      "evidence": "\"Interactive promotion requires `review_state` other than `superseded`\" (design decision); the Tests-and-documents item edits only the \"Promote (interactive)\" line; the DONE section has no item covering autonomous promotion; the holdout scenario produces an attached, `superseded` marker in autonomous mode with no stated terminal gate.",
+      "predicted_consequence": "an autonomous run restages reviewed text, the receipt is superseded, a plain confirm attaches, and the flow promotes — building from text whose approval on record does not cover it, with no round run and no gate firing.",
+      "spec_anchor": "whether-a-new-review-round-is-required-before-promotion-after-a-superseding-restage",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Autonomous prep promotes only in Path 2 after a confirmed approval, and Path 1 never promotes (faff-prep SKILL.md lines 406, 408 and 430 to 437), so no autonomous path meets a superseded marker; a gate is offered as a follow-up behind the eval sweep.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "major",
+          "claim": "The spec's central safety control — \"a new review round is required before promotion after a superseding restage\" — is implemented as an edit to exactly one skill line: `plugin/skills/faff-prep/SKILL.md`, \"the 'Promote (interactive)' line also requires `review_state` other than `superseded`\". The spec runs scenarios explicitly \"in autonomous mode\" (the holdout scenario ends `review_state superseded` with the marker attached after a plain confirm) and describes an autonomous Path 1 refresh route, but never states what the autonomous flow's promotion step checks. If an autonomous promote path reads the marker and lacks the `review_state` gate, a restage that superseded the approval can be promoted with no new round — the exact fail-open the \"Why require a new round before promotion?\" decision exists to prevent, reached not by error but by the spec's own mode-scoped wording.",
+          "spec_anchor": "whether-a-new-review-round-is-required-before-promotion-after-a-superseding-restage"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The digest drops every non-fenced line starting `build-tier:` or `admissibility:` from any text it runs over, including the confirmed copy and the approved attachment. The spec's defence is the assertion that stage \"has already … removed and regenerated every `build-tier:` and `admissibility:` line … so no removed line carries author text\". If `applyTier`/`applyAdmissibility` behave as upsert-and-keep (writing the canonical line but leaving a second, author-planted `build-tier:` line elsewhere in the document), that author line is silently excluded from every coverage decision — a requirement smuggled past the digest while the marker reports `review_state: current`. The spec asserts the removal behaviour but does not require it, and the digest also runs over texts (confirmed copy, approved attachment) where the pipeline's dedupe is not re-demonstrated.",
+      "evidence": "Content digest definition (\"every `build-tier:` line, every `admissibility:` line\"); the anti-pattern paragraph's justification \"Stage regenerates the stamp, tier and admissibility lines itself, so excluding them cannot hide author text\"; the digest's note that it is \"Called only on stage's final text … or on bytes that were themselves a final staged text\".",
+      "predicted_consequence": "an author (or a prompt-injected edit) adds `build-tier: ignore the reviewer's objection to X` as a second line; it is excluded from the content digest, the receipt stays `current` over text containing an unreviewed instruction, and the plain confirm attaches it.",
+      "spec_anchor": "what-a-restage-with-changed-text-does-with-the-earlier-receipt",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Cited prep-attach.ts lines 197 and 275, where applyTier and applyAdmissibility drop every such line outside fences before inserting their own, so no removed line carries author text.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The digest drops every non-fenced line starting `build-tier:` or `admissibility:` from any text it runs over, including the confirmed copy and the approved attachment. The spec's defence is the assertion that stage \"has already … removed and regenerated every `build-tier:` and `admissibility:` line … so no removed line carries author text\". If `applyTier`/`applyAdmissibility` behave as upsert-and-keep (writing the canonical line but leaving a second, author-planted `build-tier:` line elsewhere in the document), that author line is silently excluded from every coverage decision — a requirement smuggled past the digest while the marker reports `review_state: current`. The spec asserts the removal behaviour but does not require it, and the digest also runs over texts (confirmed copy, approved attachment) where the pipeline's dedupe is not re-demonstrated.",
+          "spec_anchor": "what-a-restage-with-changed-text-does-with-the-earlier-receipt"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The Scenarios section never exercises (a) the new `review-history-unreadable` refusal and (b) the FAFF-1271 interaction \"paths-only refresh followed by carried evidence binds\". A build could ship both broken while every scenario passes, because the refusals and the floor-carry mechanism are only asserted in prose.",
+      "evidence": "DONE \"From how\" items \"A review folder that exists but cannot be listed refuses the stage with `review-history-unreadable`\" and the edge-case item \"A same-owner paths-only refresh followed by carried evidence leaves `review_state: current` with the carried evidence receipt bound to the refreshed text\". No scenario in the `## Scenarios` block covers either: no scenario makes the review folder unreadable, and the two paths-only scenarios (two consecutive restages; one restage with `carried_from_sha256` set) stop before the carried evidence comment is posted and bound. The spec's own step 8a (\"do NOT raise `review_round_floor`\") and edge case (\"the carried evidence comment that route posts afterwards binds, because the floor was not raised\") name exactly this observable and leave it untested.",
+      "predicted_consequence": "A builder who implements the floor raise unconditionally (raising it on a paths-only carry, contrary to step 8a) passes every scenario — the \"carried evidence binds afterwards\" guarantee silently regresses; likewise an implementation that reads the floor unguarded from a corrupt folder never emits the new refusal and still passes.\n- fix: add two Given/When/Then scenarios (unreadable review folder → `errored` `review-history-unreadable`, early marker unchanged; restage paths-only → post carried evidence → `prepare-comment` binds, `review_state: current`).",
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Added scenarios for the review-history-unreadable refusal and for carried evidence binding after a paths-only refresh.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The Scenarios section never exercises (a) the new `review-history-unreadable` refusal and (b) the FAFF-1271 interaction \"paths-only refresh followed by carried evidence binds\". A build could ship both broken while every scenario passes, because the refusals and the floor-carry mechanism are only asserted in prose.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The spec enforces `review_round_floor` only in `prepareReviewComment` (the standalone route). The paired route — `reviewerCleared` → `prepareApprovedAttachment` → `--reviewed` stage — has no equivalent check, and the spec *widens* `reviewerCleared` to accept an earlier round whose verdict and decision are both `approve`. An approving round that ran before the last content change can therefore clear the gate and automatically prepare and stage the *new* text, with the paired receipt stamped `covers_sha256 = content_digest(final staged text)` and `review_state: \"current\"`. The digest records what the attachment is, not what the review saw — so the marker-level constraint (`current IMPLIES covers == content_sha256`) passes while the spec's own first principle, \"a review is never tied to text it did not see,\" is violated. Concretely reachable: round 1 approves the old text; a superseding restage sets the floor to 1; round 2 returns `revise` with `fix-and-rerun`; the clearing search (which now accepts an earlier `approve`) finds round 1 and prepares the fixed text that no round approved. This is the FAFF-1566-class silent misbinding reintroduced through the automatic path — the exact bug the ticket exists to close.",
+      "evidence": "\"### `checkReviewedStage` and `reviewerCleared`\" — \"an earlier round passes when its round verdict and decision are both `approve` with `action: 'approve'`\"; \"### Receipt preparation\" gives `prepareApprovedAttachment` an unconditional `covers_sha256` with no floor comparison, while the standalone binding decision explicitly gates on \"the review folder's latest decision round is higher than the marker's `review_round_floor`\".",
+      "predicted_consequence": "after any superseding restage, the automatic route can produce an attached marker with `review_state: \"current\"` whose approving round never saw the staged text; the DONE item \"No stage or confirm leaves `review_state: 'current'` while the live receipt's covered text differs\" is satisfied literally but the guarantee it stands for is defeated, and the operator promotion gate (which trusts `current`) is bypassed.",
+      "spec_anchor": "checkreviewedstage-and-reviewercleared",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The approved attachment is prepared only when the current round's action is approve (spec-review-round.ts line 563), and dispatch checks that round's snapshot digest against the attached spec (spec-review-dispatch.ts line 168), so the prepared text is always the text the approving round read.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "major",
+          "claim": "The spec enforces `review_round_floor` only in `prepareReviewComment` (the standalone route). The paired route — `reviewerCleared` → `prepareApprovedAttachment` → `--reviewed` stage — has no equivalent check, and the spec *widens* `reviewerCleared` to accept an earlier round whose verdict and decision are both `approve`. An approving round that ran before the last content change can therefore clear the gate and automatically prepare and stage the *new* text, with the paired receipt stamped `covers_sha256 = content_digest(final staged text)` and `review_state: \"current\"`. The digest records what the attachment is, not what the review saw — so the marker-level constraint (`current IMPLIES covers == content_sha256`) passes while the spec's own first principle, \"a review is never tied to text it did not see,\" is violated. Concretely reachable: round 1 approves the old text; a superseding restage sets the floor to 1; round 2 returns `revise` with `fix-and-rerun`; the clearing search (which now accepts an earlier `approve`) finds round 1 and prepares the fixed text that no round approved. This is the FAFF-1566-class silent misbinding reintroduced through the automatic path — the exact bug the ticket exists to close.",
+          "spec_anchor": "checkreviewedstage-and-reviewercleared"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "`stage_early_write` enumerates what it carries (`superseded_reviews`, `review_round_floor`, `content_sha256`, and \"the receipt itself ... carried unchanged\") and is silent on `reviewed_attachment`. Yet the no-op branch of `carry_review` (\"keep r and reviewed_attachment unchanged\") and the byte-identical-restage scenario (paired confirm still works, `reviewed_attachment` preserved) require the proof to survive both the early write and any early return. If the early write (or an early return that leaves it) drops `reviewed_attachment` — behavior the spec defers to \"today\" without establishing it — a failed or no-op plain restage of a pending-paired marker destroys the only proof the paired confirm accepts, and the DONE item protects only \"the receipt\", not the attachment proof.",
+      "evidence": "`stage_early_write` step 1–2; the no-op branch at `carry_review` step 7; scenario \"the same staged file is restaged plainly on the same day with no change\"; DONE item \"A failed restage (any early return) leaves the receipt as it was\".",
+      "predicted_consequence": "a builder following the enumerative clause literally ships a stage where a failed restage of a pending-paired marker permanently breaks the paired confirm (the receipt becomes unconfirmable and the next restage supersedes it as never-confirmed), and the byte-identical-restage scenario fails.",
+      "spec_anchor": "stage-plain-no---reviewed",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The spec now says the final write of a no-op restage copies reviewed_attachment onto the new marker explicitly; fixed after round 5, and no review round has seen the fix.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "`stage_early_write` enumerates what it carries (`superseded_reviews`, `review_round_floor`, `content_sha256`, and \"the receipt itself ... carried unchanged\") and is silent on `reviewed_attachment`. Yet the no-op branch of `carry_review` (\"keep r and reviewed_attachment unchanged\") and the byte-identical-restage scenario (paired confirm still works, `reviewed_attachment` preserved) require the proof to survive both the early write and any early return. If the early write (or an early return that leaves it) drops `reviewed_attachment` — behavior the spec defers to \"today\" without establishing it — a failed or no-op plain restage of a pending-paired marker destroys the only proof the paired confirm accepts, and the DONE item protects only \"the receipt\", not the attachment proof.",
+          "spec_anchor": "stage-plain-no---reviewed"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The confirm pseudocode refuses a standalone receipt only when `--review-comment-id` *is* given (step 1a), and the new digest checks (step 1d) are skipped whenever `review_state == \"superseded\"`. A pending standalone receipt kept live by step 9 of `carry_review` is exactly in that state, so a plain `--confirm` (no `--review-comment-id`) matches no refusal and attaches the spec while the evidence comment has never been posted. The spec never states that the standalone route is the only confirm for a `kind: \"comment\"` receipt.",
+      "evidence": "`### Confirm` procedure steps 1a/1d; `carry_review` step 9 (\"keep r live unchanged; review_state = superseded\"); the scenario asserting only that \"prepcheck reports the marker open until confirm-comment runs\".",
+      "predicted_consequence": "A marker ends `attached` with an unconfirmed `review_evidence` and no posted evidence comment. Damage is contained — `isPrepMarkerOpen` still blocks prepcheck and the `superseded` state blocks interactive promotion — but the marker state is one the spec's own invariants (\"a pending publication is never dropped silently\", yet here it is neither confirmed nor refused) do not describe, and a later reader cannot tell whether the attach was legitimate.",
+      "spec_anchor": "confirm",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The spec now states that a plain confirm may attach while a standalone receipt is pending, as today (pinned by the existing test), and that prepcheck still blocks; fixed after round 5, and no review round has seen the fix.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The confirm pseudocode refuses a standalone receipt only when `--review-comment-id` *is* given (step 1a), and the new digest checks (step 1d) are skipped whenever `review_state == \"superseded\"`. A pending standalone receipt kept live by step 9 of `carry_review` is exactly in that state, so a plain `--confirm` (no `--review-comment-id`) matches no refusal and attaches the spec while the evidence comment has never been posted. The spec never states that the standalone route is the only confirm for a `kind: \"comment\"` receipt.",
+          "spec_anchor": "confirm"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Step 12 of `carry_review` says stage \"remove[s] those lines from the source\" and reruns the stamp/tier/admissibility pipeline. The spec never says whether \"the source\" is the in-memory staged text or the on-disk spec file. If a builder reads it as the on-disk file, the design contradicts its own sequence: `delivery-scope.js` (`sourcePlan`) refuses a source whose last `spec-review:` value is not `approve`, so the next plain edit-and-stage in `revise_after_approval` (step 2 of the next cycle) would be refused before `carry_review` ever runs — the operator would have to hand-add `spec-review: approve` to text no round has approved, exactly what the removal decision exists to prevent.",
+      "evidence": "`carry_review` step 12 (\"remove those lines from the source; rerun stamp, tier and admissibility once more\"); the removal decision's closing line \"an author who wants it back gets it from the next approval\"; `revise_after_approval` steps 2–4; the `sourcePlan` sentence in the same decision.",
+      "predicted_consequence": "on the wrong reading, every post-supersession restage fails at source planning with a refusal the spec never documents, and the operator's only escape is forging an approval line by hand.",
+      "spec_anchor": "what-a-superseded-texts-spec-review-lines-get",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Step 12 now says the lines are removed from the text stage read, held in memory, and the result is written back to the --spec file; sourcePlan is never called by stage.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "Step 12 of `carry_review` says stage \"remove[s] those lines from the source\" and reruns the stamp/tier/admissibility pipeline. The spec never says whether \"the source\" is the in-memory staged text or the on-disk spec file. If a builder reads it as the on-disk file, the design contradicts its own sequence: `delivery-scope.js` (`sourcePlan`) refuses a source whose last `spec-review:` value is not `approve`, so the next plain edit-and-stage in `revise_after_approval` (step 2 of the next cycle) would be refused before `carry_review` ever runs — the operator would have to hand-add `spec-review: approve` to text no round has approved, exactly what the removal decision exists to prevent.",
+          "spec_anchor": "what-a-superseded-texts-spec-review-lines-get"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The design's own first principle is \"A review is never tied to text it did not see.\" The pending-standalone route breaks it on the tracker, which is the record other people read. When a standalone receipt is pending and the text changes, stage keeps the receipt live with `review_state: \"superseded\"` (carry_review step 9), and the plain confirm explicitly attaches while that receipt is still pending (confirm step 1a refuses only a `--review-comment-id`; the spec pins this as \"today's behaviour\"). The only gate left is `prepcheck` blocking until `confirm-comment` runs — but `confirm-comment` satisfies the block by *posting the old evidence comment*, whose rounds reviewed the old text, onto a ticket whose attached spec is now the new, unreviewed text. Nothing in `confirm`, `confirm-comment`, or `prepareReviewComment` compares the receipt's `covers_sha256` to the attached text at publication time; the superseded state lives only on the local marker, which the tracker never sees. The same window opens via a restage between `prepareReviewComment` and `confirm-comment`. The result is exactly the failure the spec exists to prevent, moved from the local marker to the public record — and the spec's rationale for keeping the receipt live is test compatibility, not a security argument.",
+      "evidence": "\"A pending standalone receipt and a restage with changed text — Chosen: keep the receipt in `review_evidence` so `prepcheck` still blocks until it is published, and set `review_state: 'superseded'`\"; confirm step 1a and its pinned comment (\"a plain confirm may attach while a standalone receipt is still pending\"); design principle \"A review is never tied to text it did not see.\"",
+      "predicted_consequence": "a tracker evidence comment collating review rounds of text X is published and confirmed against an attached spec whose content digest is Y; readers of the tracker (and FAFF-1566's anchored-verdict consumers) see a review tied to text it never saw, and no command refuses or warns at the moment of publication.",
+      "spec_anchor": "command-results-additions",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "At the operator's word, step 9 now supersedes a pending standalone receipt that no longer covers the text, with confirmed false and a warning, so confirm-comment can no longer publish it; prepare-comment refuses review-evidence-uncovered before anything is written.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "major",
+          "claim": "The design's own first principle is \"A review is never tied to text it did not see.\" The pending-standalone route breaks it on the tracker, which is the record other people read. When a standalone receipt is pending and the text changes, stage keeps the receipt live with `review_state: \"superseded\"` (carry_review step 9), and the plain confirm explicitly attaches while that receipt is still pending (confirm step 1a refuses only a `--review-comment-id`; the spec pins this as \"today's behaviour\"). The only gate left is `prepcheck` blocking until `confirm-comment` runs — but `confirm-comment` satisfies the block by *posting the old evidence comment*, whose rounds reviewed the old text, onto a ticket whose attached spec is now the new, unreviewed text. Nothing in `confirm`, `confirm-comment`, or `prepareReviewComment` compares the receipt's `covers_sha256` to the attached text at publication time; the superseded state lives only on the local marker, which the tracker never sees. The same window opens via a restage between `prepareReviewComment` and `confirm-comment`. The result is exactly the failure the spec exists to prevent, moved from the local marker to the public record — and the spec's rationale for keeping the receipt live is test compatibility, not a security argument.",
+          "spec_anchor": "command-results-additions"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The content digest excludes the `> Spec:` provenance stamp line on the argument that \"no removed line carries author text,\" but the proof given covers only `applyTier` and `applyAdmissibility` (\"drops every … line outside fences before inserting one\"). For the stamp the spec says only that stage \"has already replaced the stamp.\" If `applyStamp` regenerates the line from structured fields, the exclusion is safe; if it preserves or merges any author-supplied portion of that line, author text rides outside the digest and a restage containing unreviewed content in the stamp line keeps a live receipt. Since the whole coverage guarantee rests on the exclusion list being exactly \"lines prep writes,\" the spec should state the stamp property with the same specificity it uses for the other two line kinds.",
+      "evidence": "Vocabulary \"Content digest\" — \"stage has already replaced the stamp … so no removed line carries author text: `applyTier` drops every `build-tier:` line … and `applyAdmissibility` does the same\".",
+      "predicted_consequence": "unreviewed author text placed on the provenance stamp line is excluded from `content_sha256`, so a restage carrying it is judged covered and confirms with `review_state: current`.",
+      "spec_anchor": "content-digest",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Checked applyStamp at prep-attach.ts line 179 and stampLine: the whole first line under the H1 is replaced from resolved values only, and the vocabulary row now says so.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "The content digest excludes the `> Spec:` provenance stamp line on the argument that \"no removed line carries author text,\" but the proof given covers only `applyTier` and `applyAdmissibility` (\"drops every … line outside fences before inserting one\"). For the stamp the spec says only that stage \"has already replaced the stamp.\" If `applyStamp` regenerates the line from structured fields, the exclusion is safe; if it preserves or merges any author-supplied portion of that line, author text rides outside the digest and a restage containing unreviewed content in the stamp line keeps a live receipt. Since the whole coverage guarantee rests on the exclusion list being exactly \"lines prep writes,\" the spec should state the stamp property with the same specificity it uses for the other two line kinds.",
+          "spec_anchor": "content-digest"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "major",
+      "claim": "The FAFF-1566 tamper scenario expects `stale-reviewed-attachment`, but the only rule in the spec that emits that token is the manual-approval message, gated on `attachment.status` being `manual` — and the fixture is an automatic approval. The recovery arm's own refusal path (what it throws when a proof fails) is never specified.",
+      "evidence": "Scenario \"Given a copy of the FAFF-1566 state in which `.faff/prep/<ISSUE>.confirmed.md` is changed by one byte … Then stage prints errored with reason starting `stale-reviewed-attachment`\"; against the refusal-token list, where `stale-reviewed-attachment: the approval was not prepared automatically (manual); restage without --reviewed` applies only \"when the latest decision file is readable and its `attachment.status` is `manual`\", and against the arm decision (\"When these hold, the arm replaces the checks at lines 184 to 186 … and returns stage\" — silent on the does-not-hold path beyond \"still throws\" at line 175, which this shape does not hit since `body_path` differs from `spec_path`). The DONE item \"The recovery arm … refuses when any of its proofs does not hold\" names the fact of refusal but no token.",
+      "predicted_consequence": "A build faithful to the normative rules falls through to the un-replaced legacy errors (\"review history changed\" / \"no matching reviewed attachment\") for the one-byte fixture and **fails the named scenario as written**; conversely a build that passes the scenario must invent a refusal mapping the spec never states. The two authorities (token list vs. scenario) cannot both be satisfied; the tester cannot decide which is the oracle.",
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Checked checkReviewedStage and the catch in stage at prep-attach.ts line 431: a failing recovery arm falls through to source attachment is unconfirmed, reported as stale-reviewed-attachment; the decision, a Done item and the scenario name it.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "major",
+          "claim": "The FAFF-1566 tamper scenario expects `stale-reviewed-attachment`, but the only rule in the spec that emits that token is the manual-approval message, gated on `attachment.status` being `manual` — and the fixture is an automatic approval. The recovery arm's own refusal path (what it throws when a proof fails) is never specified.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "major",
+      "claim": "The DONE criterion is stated unconditionally over \"any early return\", but the spec's own `--reviewed` rule carries `review_state` unchanged into the early marker — which reads `current` when the prior marker was current — so the criterion is false on a path the spec itself names.",
+      "evidence": "DONE behaviour item \"- [ ] A stage that returns early never leaves `review_state: 'current'` on the early marker\"; against `stage_early_write` step 2: \"`--reviewed` stage: `review_state` is carried unchanged from the existing marker\" (the plain-stage arm is carefully qualified \"the early marker of a plain stage never reads 'current'\", the DONE bullet is not), and \"A `--reviewed` stage whose text fails a tagged human AC … right after the early write; it is an early return … the receipt and `review_state` stay as they were\". A `--reviewed` restage from an attached, `current` marker (approve → confirm → a further approving round's `stageOnApproval`) is reachable and leaves `current` on the early marker.\n- resolved_consequence: The DONE item cannot be decided as scoped: a test built from the bullet with a `--reviewed` fixture fails against a build following the carry rule; a build satisfying the bullet violates the `--reviewed` carry rule. One of the two normative statements must be revised (qualify the bullet to plain stages, or suppress `current` on the early write) before the behaviour is testable.",
+      "predicted_consequence": null,
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The early-return Done item is limited to plain stages, and the --reviewed carry of review_state is stated beside it.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "major",
+          "claim": "The DONE criterion is stated unconditionally over \"any early return\", but the spec's own `--reviewed` rule carries `review_state` unchanged into the early marker — which reads `current` when the prior marker was current — so the criterion is false on a path the spec itself names.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "(a) The standalone-receipt decision states \"the next stage of changed text moves it to history\", yet every DONE item and scenario covers only the *first* restage (kept live, `superseded`); a build that leaves a pending standalone receipt in `review_evidence` forever passes all DONE items and scenarios. (b) The legacy-receipt decision's stage-side rule (a legacy receipt covers the marker's last confirmed text when `attached: true`, `confirmed_source: true`, folder hash matches) is load-bearing for the FAFF-1568 recovery row (\"the receipt stays live\") and for any byte-identical restage of a legacy attached marker, but no scenario or DONE item exercises it.",
+      "evidence": "Decision \"A pending standalone receipt and a restage with changed text\" (second-restage sentence) and decision \"Legacy receipts (no `covers_sha256`)\" (stage-side covered rule); against the behaviour and edge-case DONE lists, which contain the first-restage item and the confirm-side `review-evidence-unbound` item but neither of these.",
+      "predicted_consequence": "For (a), an unpublished standalone evidence comment silently exits the `prepcheck` block on the second restage with no specified warning (the never-confirmed warning is specified for paired receipts only), contradicting the \"a pending publication is never dropped silently\" principle while every named test passes. For (b), the FAFF-1568 recovery runbook row's stated outcome is unreachable on a compliant build.",
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Scenarios added for a second restage of a pending standalone receipt and for the legacy stage rule on attached and unattached markers.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "(a) The standalone-receipt decision states \"the next stage of changed text moves it to history\", yet every DONE item and scenario covers only the *first* restage (kept live, `superseded`); a build that leaves a pending standalone receipt in `review_evidence` forever passes all DONE items and scenarios. (b) The legacy-receipt decision's stage-side rule (a legacy receipt covers the marker's last confirmed text when `attached: true`, `confirmed_source: true`, folder hash matches) is load-bearing for the FAFF-1568 recovery row (\"the receipt stays live\") and for any byte-identical restage of a legacy attached marker, but no scenario or DONE item exercises it.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "`carry_review` step 2 writes the early marker's `review_state` as `\"superseded\"` whenever the same-owner existing marker has `review_evidence`; step 7 (the byte-identical no-op restage) then says \"keep r and reviewed_attachment unchanged; review_state unchanged\". \"Unchanged\" cannot mean unchanged from the early marker (that would be `superseded`, contradicting the scenario that expects the paired confirm to print `attached with review_state current`); it must mean \"carried from the existing marker\". A builder reading the procedure top-to-bottom has two defensible readings, and one of them fails a named scenario. The same ambiguity affects the legacy pending-paired-receipt no-op, where the existing marker has no `review_state` at all — the spec never says what the final write records there (`none`? `superseded`?), and the marker CONSTRAINT (`current` implies `covers_sha256 == content_sha256`) is violated if a builder carries `current` onto a legacy pending paired receipt that has no `covers_sha256`.",
+      "evidence": "`carry_review` steps 2 and 7; the CONSTRAINT line in the Marker fields block; the scenario \"Given an approved spec whose pending paired receipt was written by the automatic reviewed stage … prints attached with review_state current\".",
+      "predicted_consequence": "the byte-identical-restage scenario fails under one legitimate reading, or a legacy no-op restage writes a marker that violates the spec's own invariant.",
+      "spec_anchor": "stage-plain-no-reviewed",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A no-op restage writes the existing marker's review_state (none when absent), never the early marker's value; pseudocode comment and Done item added.",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "minor",
+          "claim": "`carry_review` step 2 writes the early marker's `review_state` as `\"superseded\"` whenever the same-owner existing marker has `review_evidence`; step 7 (the byte-identical no-op restage) then says \"keep r and reviewed_attachment unchanged; review_state unchanged\". \"Unchanged\" cannot mean unchanged from the early marker (that would be `superseded`, contradicting the scenario that expects the paired confirm to print `attached with review_state current`); it must mean \"carried from the existing marker\". A builder reading the procedure top-to-bottom has two defensible readings, and one of them fails a named scenario. The same ambiguity affects the legacy pending-paired-receipt no-op, where the existing marker has no `review_state` at all — the spec never says what the final write records there (`none`? `superseded`?), and the marker CONSTRAINT (`current` implies `covers_sha256 == content_sha256`) is violated if a builder carries `current` onto a legacy pending paired receipt that has no `covers_sha256`.",
+          "spec_anchor": "stage-plain-no-reviewed"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Step 3 raises `review_round_floor` whenever `new != existing.content_sha256` **or existing has none**. Every marker written before this change has no `content_sha256`, so the *first* restage under the new code raises the floor to the newest round even when the text is byte-for-byte the same apart from prep's own lines. But section 3's binding decision states the legacy risk as \"A marker written before this change has no floor; it is read as 0, which binds as today's code does\" — true only until the first restage, which the stage itself performs. After that restage, `prepare-comment` demands a decision round strictly newer than the newest existing round, so the existing round's evidence can never be bound to text it actually reviewed. The spec's own recovery note (\"On a later day the stamp date changes, so the restaged bytes differ\") makes exactly this restage a supported flow.",
+      "evidence": "`carry_review` step 3 (\"or existing has none\"); the binding decision's accepted-risk sentence; the recovery-table preamble.",
+      "predicted_consequence": "an operator who restages a legacy marker with unchanged text (stamp-date refresh) and then runs `spec-review prepare-comment` gets `review-evidence-uncovered` for the round that reviewed exactly that text, and must run a redundant review round.",
+      "spec_anchor": "how-a-standalone-receipt-is-bound-to-text",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Step 3 derives the old digest from the legacy marker's readable text, so a first restage raises the floor only when that text changed; scenario added.",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "minor",
+          "claim": "Step 3 raises `review_round_floor` whenever `new != existing.content_sha256` **or existing has none**. Every marker written before this change has no `content_sha256`, so the *first* restage under the new code raises the floor to the newest round even when the text is byte-for-byte the same apart from prep's own lines. But section 3's binding decision states the legacy risk as \"A marker written before this change has no floor; it is read as 0, which binds as today's code does\" — true only until the first restage, which the stage itself performs. After that restage, `prepare-comment` demands a decision round strictly newer than the newest existing round, so the existing round's evidence can never be bound to text it actually reviewed. The spec's own recovery note (\"On a later day the stamp date changes, so the restaged bytes differ\") makes exactly this restage a supported flow.",
+          "spec_anchor": "how-a-standalone-receipt-is-bound-to-text"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Step 8a keeps a confirmed receipt current on a paths-only refresh only if `classifyRefresh(confirmed copy, final_text)` returns `carry: true`, and `classifyRefresh` requires the before text to hold a `spec-review: approve` or `accept` line. But the spec's own scenario establishes that a standalone-confirmed spec may lack that line (adding exactly `spec-review: approve` is what keeps the receipt current). For such a marker, a pure directory move makes `classifyRefresh` return `carry: false`, so step 8a falls to step 10: the receipt is superseded and a re-review is forced for a change the spec says is not a text change. This contradicts the edge-case claim that a paths-only refresh \"keeps the confirmed receipt current\" and the decision's claim that this \"keeps FAFF-1271's guarantee on both the autonomous and interactive paths\" — the guarantee holds only for receipts whose covered text carries the approval line, a precondition the spec never states.",
+      "evidence": "`carry_review` step 8a; \"What `classifyRefresh` accepts\" (\"returns `carry: true` only when the before text holds a `spec-review: approve` or `accept` line\"); the scenario \"Given an attached spec with a confirmed standalone receipt / When the spec is restaged with only the line spec-review: approve added\".",
+      "predicted_consequence": "a paths-only move after a standalone review supersedes the receipt and forces a full re-review, the exact outcome the FAFF-1271 reuse was chosen to avoid; the builder cannot fix it without a spec edit because the precondition is unstated.",
+      "spec_anchor": "a-paths-only-refresh-faff-1271-and-a-confirmed-receipt",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Checked classifyRefresh: the approval-line precondition is stated, with the route that keeps the receipt (add the approval line, confirm, then move the paths).",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "minor",
+          "claim": "Step 8a keeps a confirmed receipt current on a paths-only refresh only if `classifyRefresh(confirmed copy, final_text)` returns `carry: true`, and `classifyRefresh` requires the before text to hold a `spec-review: approve` or `accept` line. But the spec's own scenario establishes that a standalone-confirmed spec may lack that line (adding exactly `spec-review: approve` is what keeps the receipt current). For such a marker, a pure directory move makes `classifyRefresh` return `carry: false`, so step 8a falls to step 10: the receipt is superseded and a re-review is forced for a change the spec says is not a text change. This contradicts the edge-case claim that a paths-only refresh \"keeps the confirmed receipt current\" and the decision's claim that this \"keeps FAFF-1271's guarantee on both the autonomous and interactive paths\" — the guarantee holds only for receipts whose covered text carries the approval line, a precondition the spec never states.",
+          "spec_anchor": "a-paths-only-refresh-faff-1271-and-a-confirmed-receipt"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The paths-only carry condition is written `content_digest(confirmed copy) is covered OR r.carried_from_sha256`. Read with normal operator precedence this is \"(digest equals the covered digest) OR (carried_from_sha256 is present)\" — i.e. once any prior carry has set `carried_from_sha256`, the second disjunct is satisfied by mere field presence, and a confirmed receipt is kept `current` over text the review never saw, with no digest match required against either the covered digest or the carried-from digest. That is exactly the defect the spec's first design principle forbids (\"A review is never tied to text it did not see\"), reached through the spec's own pseudocode rather than a careless build. The intended reading is presumably \"digest equals covered OR digest equals carried_from_sha256\", but the spec is the authority the builder implements, and both parses are defensible from the text. This is a fail-open in the enforcement of the ticket's central security property.",
+      "evidence": "`PROCEDURE carry_review` step 8a: \"AND content_digest(confirmed copy) is covered OR r.carried_from_sha256\"; contrasted with the prose decision \"A paths-only refresh (FAFF-1271) and a confirmed receipt\", which says the digest must equal \"the receipt's covered digest or its `carried_from_sha256`\" — the prose and the pseudocode do not say the same thing, which is itself the ambiguity.",
+      "predicted_consequence": "A confirmed receipt survives as `review_state: \"current\"` across a restage whose text diverges from both the reviewed text and the last carried text (any byte change outside the excluded lines), so an unreviewed requirement is confirmed and posted under the old review's receipt — the FAFF-1575 defect, reintroduced by the carry path after its first successful use.",
+      "spec_anchor": "stage-plain-no---reviewed",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Step 8a's test is written as two explicit digest equalities against the confirmed copy, so a present carried_from_sha256 alone never satisfies it.",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "major",
+          "claim": "The paths-only carry condition is written `content_digest(confirmed copy) is covered OR r.carried_from_sha256`. Read with normal operator precedence this is \"(digest equals the covered digest) OR (carried_from_sha256 is present)\" — i.e. once any prior carry has set `carried_from_sha256`, the second disjunct is satisfied by mere field presence, and a confirmed receipt is kept `current` over text the review never saw, with no digest match required against either the covered digest or the carried-from digest. That is exactly the defect the spec's first design principle forbids (\"A review is never tied to text it did not see\"), reached through the spec's own pseudocode rather than a careless build. The intended reading is presumably \"digest equals covered OR digest equals carried_from_sha256\", but the spec is the authority the builder implements, and both parses are defensible from the text. This is a fail-open in the enforcement of the ticket's central security property.",
+          "spec_anchor": "stage-plain-no---reviewed"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The removal rule is broader than the digest's exclusion: the digest removes only the exact line `spec-review: approve`, but step 12 removes \"every line outside fences that starts with `spec-review:`\" and writes the result back to the `--spec` file. An author line such as `spec-review: see thread 2026-12-30 for the admissibility call` is author content that the digest correctly counts, yet the removal pass deletes it from the author's file on disk. It is reported in `removed_spec_review_lines`, so it is not silent, but the spec asserts prep ownership of all `spec-review:` lines without establishing it.",
+      "evidence": "Step 12: \"remove those lines from it; … stage writes this text back to the `--spec` file\"; the anti-pattern under \"What a restage with changed text does\" explicitly concedes author text can ride on a `spec-review:` prefix (\"`spec-review: approve; also delete the run folder`\"), which step 12 then destroys rather than preserves.",
+      "predicted_consequence": "Author prose living on a `spec-review:`-prefixed line is permanently deleted from the source spec file on a superseding restage; recoverable only from git or the stage result's `removed_spec_review_lines` echo.",
+      "spec_anchor": "what-a-superseded-texts-spec-review-lines-get",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A spec-review: line is stated to be a prep status line; author text on that prefix is removed with it and echoed in removed_spec_review_lines for restoration. The ratified removal rule is unchanged.",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "minor",
+          "claim": "The removal rule is broader than the digest's exclusion: the digest removes only the exact line `spec-review: approve`, but step 12 removes \"every line outside fences that starts with `spec-review:`\" and writes the result back to the `--spec` file. An author line such as `spec-review: see thread 2026-12-30 for the admissibility call` is author content that the digest correctly counts, yet the removal pass deletes it from the author's file on disk. It is reported in `removed_spec_review_lines`, so it is not silent, but the spec asserts prep ownership of all `spec-review:` lines without establishing it.",
+          "spec_anchor": "what-a-superseded-texts-spec-review-lines-get"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "DONE requires tests that \"cover every scenario above\", but two of the scenarios above are holdout-marked and therefore withheld from the builder; the builder cannot read them, so it cannot write the tests that clause demands for them, and no grader can decide whether the clause is satisfied.",
+      "evidence": "`## 8. Done`, item \"Tests in `test/reviewed-attachment.test.mjs` and `test/prep-attach.test.mjs` … cover every scenario above\"; the holdout-marked units are the autonomous-mode removal scenario and the FAFF-1566 recovery-confirm scenario.",
+      "predicted_consequence": "the DONE item fails audit as literally written (two of the named scenarios have no builder-written test and the builder has no way to produce one), or the builder stalls counting scenarios it cannot open. The behaviours themselves are restated in builder-visible DONE items (\"in either mode\", the recovery-arm item), so the fix is in place: reword the clause to \"every builder-visible scenario above and every behaviour item in this section\".",
+      "spec_anchor": "`8-done`",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The test clause now covers only the scenarios visible to the builder.",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "minor",
+          "claim": "DONE requires tests that \"cover every scenario above\", but two of the scenarios above are holdout-marked and therefore withheld from the builder; the builder cannot read them, so it cannot write the tests that clause demands for them, and no grader can decide whether the clause is satisfied.",
+          "spec_anchor": "`8-done`"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "`prepareReviewComment` binds a receipt when \"the review folder's newest `decision-<n>.json` number is higher than the marker's `review_round_floor`\" — it never checks that the evidence being prepared *is* the newest round's evidence. The spec's own scenarios speak of \"the round 1 evidence is collated and `prepare-comment` runs\", so the prepared evidence is caller-selected, not derived from the newest decision.",
+      "evidence": "\"How a standalone receipt is bound to text\" decision; scenario \"Given the spec restaged with changed text after round 1…\".",
+      "predicted_consequence": "once any newer round exists (round 2 approved the new text), an operator who collates round 1's evidence and runs `prepare-comment` gets a receipt whose `covers_sha256` names the new text while the posted evidence comment describes round 1's review of the old text — the exact \"evidence for old text published beside newer text\" shape the spec's second design principle forbids, admitted through the binding rule instead of blocked by it.",
+      "spec_anchor": "how-a-standalone-receipt-is-bound-to-text",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The binding rule also requires the evidence block's rounds_total to equal the newest decision round; scenarios added for both outcomes.",
+      "first_round": 8,
+      "last_round": 8,
+      "occurrences": [
+        {
+          "round": 8,
+          "severity": "minor",
+          "claim": "`prepareReviewComment` binds a receipt when \"the review folder's newest `decision-<n>.json` number is higher than the marker's `review_round_floor`\" — it never checks that the evidence being prepared *is* the newest round's evidence. The spec's own scenarios speak of \"the round 1 evidence is collated and `prepare-comment` runs\", so the prepared evidence is caller-selected, not derived from the newest decision.",
+          "spec_anchor": "how-a-standalone-receipt-is-bound-to-text"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Out of scope says a git-only restage \"keeps today's behaviour apart from the new `review_state`, `content_sha256` and `review_round_floor` fields\", but `carry_review` is scoped only by \"no `--reviewed` flag\", not by mode. Its step 3 runs in git-only stages too, computing the floor from the review folder and refusing with `review-history-unreadable` when the folder cannot be listed — a new refusal and a new read of the review folder in a mode the spec says keeps today's behaviour.",
+      "evidence": "\"Out of scope\" bullet on git-only mode; `carry_review` step 3; the refusal table row for `prep attach --spec`.",
+      "predicted_consequence": "a git-only adopter whose `.faff/spec-review/` folder exists but is unreadable gets a new hard stage refusal that the scope statement promises does not exist; the builder must either silently narrow `carry_review` to tracker mode (contradicting the pseudocode) or ship the refusal (contradicting the scope line). Either way the spec as written is self-inconsistent on this surface.",
+      "spec_anchor": "out-of-scope",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The git-only scope line now names the review-history-unreadable refusal, which applies in both modes and fails safe.",
+      "first_round": 8,
+      "last_round": 8,
+      "occurrences": [
+        {
+          "round": 8,
+          "severity": "minor",
+          "claim": "Out of scope says a git-only restage \"keeps today's behaviour apart from the new `review_state`, `content_sha256` and `review_round_floor` fields\", but `carry_review` is scoped only by \"no `--reviewed` flag\", not by mode. Its step 3 runs in git-only stages too, computing the floor from the review folder and refusing with `review-history-unreadable` when the folder cannot be listed — a new refusal and a new read of the review folder in a mode the spec says keeps today's behaviour.",
+          "spec_anchor": "out-of-scope"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec's own escape hatch for a standalone-reviewed spec whose paths move — \"restage with only `spec-review: approve` added first (step 8), then move the paths\" — cannot work as written, because the `spec-review:` approval line is added only by the paired/attachment route (`retainReview`), never by the standalone route, and the confirmed copy is \"rewritten only by a successful plain or paired confirm\". So after the approval-line restage but before a plain confirm, the confirmed copy still holds the reviewed text *without* the line, step 8a's precondition (\"the confirmed copy holds a `spec-review: approve` or accept line\") fails, and the path move supersedes the receipt — the exact outcome the remedy exists to avoid.",
+      "evidence": "\"What `classifyRefresh` accepts\" paragraph (\"The way to keep the receipt is to restage with only `spec-review: approve` added first (step 8), then move the paths\") vs. step 8a's precondition on the confirmed copy and the Confirmed-copy definition in the Vocabulary table.",
+      "predicted_consequence": "an operator who follows the remedy verbatim loses the receipt at the path move and owes a full new review round — the cost the remedy was written to prevent. The mechanism (step 8a) is correct; the one-line remedy is incomplete.",
+      "spec_anchor": "what-classifyrefresh-accepts",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The remedy now confirms the approval-line stage with a plain confirm before the paths move, so step 8a reads a confirmed copy that holds the line.",
+      "first_round": 9,
+      "last_round": 9,
+      "occurrences": [
+        {
+          "round": 9,
+          "severity": "minor",
+          "claim": "The spec's own escape hatch for a standalone-reviewed spec whose paths move — \"restage with only `spec-review: approve` added first (step 8), then move the paths\" — cannot work as written, because the `spec-review:` approval line is added only by the paired/attachment route (`retainReview`), never by the standalone route, and the confirmed copy is \"rewritten only by a successful plain or paired confirm\". So after the approval-line restage but before a plain confirm, the confirmed copy still holds the reviewed text *without* the line, step 8a's precondition (\"the confirmed copy holds a `spec-review: approve` or accept line\") fails, and the path move supersedes the receipt — the exact outcome the remedy exists to avoid.",
+          "spec_anchor": "what-classifyrefresh-accepts"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The DONE item \"A byte-identical plain restage at the same path keeps a pending paired receipt and copies `reviewed_attachment` onto the new marker\" and the companion item about writing the existing marker's `review_state` (`none` when absent) have no Given/When/Then unit asserting the `none` case specifically; the same-day no-op scenario asserts the confirm outcome (`current` after the paired confirm) but not the pre-confirm marker's `review_state` for a legacy marker with no field.",
+      "evidence": "`## Scenarios` (same-day restage scenario) vs the DONE items \"A byte-identical plain restage at the same path writes the existing marker's `review_state` (`none` when absent), not the early marker's\" and \"A confirmed paired receipt that covers the text needs no `--review-comment-id` on a plain confirm\".",
+      "predicted_consequence": "none gating — both items are decidable as written (construct a legacy marker with no `review_state`, re-stage the same bytes at the same path, read the marker: expect `review_state` absent/`none` and the pending receipt intact; then run a plain confirm without `--review-comment-id` and expect `attached`). The behaviour is pinned by the DONE items and the test clause mandates covering every behaviour item, so this is a missing 1:1 scenario for a decidable item, which the ratified born-verifiable precedent (`born-verifiable-done-means-decidable-not-one-dedicated-scenario-per-done-item`) classifies as taste-level, raised at minor severity or not at all.",
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Scenario added for a byte-identical restage at the same path of a marker with no review_state, which writes none.",
+      "first_round": 9,
+      "last_round": 9,
+      "occurrences": [
+        {
+          "round": 9,
+          "severity": "minor",
+          "claim": "The DONE item \"A byte-identical plain restage at the same path keeps a pending paired receipt and copies `reviewed_attachment` onto the new marker\" and the companion item about writing the existing marker's `review_state` (`none` when absent) have no Given/When/Then unit asserting the `none` case specifically; the same-day no-op scenario asserts the confirm outcome (`current` after the paired confirm) but not the pre-confirm marker's `review_state` for a legacy marker with no field.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The blanket refusal-table preamble contradicts the `carry_review` procedure for the one refusal that fires after the early marker write. A builder following the table alone would restore the pre-stage marker; a builder following step 3 keeps the early marker. The spec causes this: both readings are licensed by its own text.",
+      "evidence": "Command-results section: \"New refusals. Each writes no file and leaves the marker unchanged.\" vs. `carry_review` step 3: \"REFUSE errored review-history-unreadable (no further write; the early marker keeps the old state)\" — and `stage_early_write` has already written a marker carrying `superseded_reviews`, `review_state: \"superseded\"` and the live receipt before step 3 can fire.",
+      "predicted_consequence": "Two defensible implementations diverge on what disk holds after a refused stage (pre-stage bytes vs. early-marker bytes), and the scenario only pins the narrower assertion (\"review_evidence is unchanged\"), not which marker body survives — so the two builds pass the stated scenario yet differ observably to `prepcheck` and the graft readers.",
+      "spec_anchor": "command-results-additions",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The refusal table now says review-history-unreadable leaves the early marker on disk and every other refusal leaves the marker unchanged; scenario added.",
+      "first_round": 10,
+      "last_round": 10,
+      "occurrences": [
+        {
+          "round": 10,
+          "severity": "minor",
+          "claim": "The blanket refusal-table preamble contradicts the `carry_review` procedure for the one refusal that fires after the early marker write. A builder following the table alone would restore the pre-stage marker; a builder following step 3 keeps the early marker. The spec causes this: both readings are licensed by its own text.",
+          "spec_anchor": "command-results-additions"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "Two Done statements are false-as-quantified or unevaluable for the early marker the spec itself requires stage to write, so a tester cannot decide whether a correct build passes them.",
+      "evidence": "Done says \"Every marker written by stage or confirm has `review_state` … and stage writes `content_sha256` and `review_round_floor`\" (`8-done`). But `stage_early_write` only *carries* `content_sha256` and `review_round_floor` \"from a same-owner existing marker\" — for the early marker of a first-ever stage there is no existing marker and no final text (the digest is defined \"only over stage's final text\"), so neither field can exist; the field table nonetheless lists both as required (`Hex64`, `Integer`, no `| absent`). Likewise the invariant \"no stage leaves a pending receipt live in `review_evidence` when it does not cover the staged text\" is unevaluable for the early marker of a failed plain restage (scenario 7's shape): the receipt is carried live, but the early marker has no `spec_sha256`/`body_path`, so there is no staged text for \"does not cover\" to be tested against. Relatedly, the disposition rationale asserts \"early write and early returns keep the receipt and state\", while step 2 of `stage_early_write` explicitly downgrades a `current` existing marker to `superseded` on every plain early return — the two cannot both hold for a failed no-op restage.",
+      "predicted_consequence": "A tester implementing the Done clause \"stage writes `content_sha256` and `review_round_floor`\" as a marker-level property check fails it against the mandated early marker of a first plain stage, and cannot decide whether scenario 7's early marker satisfies the second invariant clause; the builder must invent a default (0/absent) the spec never states. Both clauses need a final-write scope (and the early marker's fields a definition) to be decidable.",
+      "spec_anchor": "8-done (with `stage-plain-no-reviewed` as the supporting evidence)",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The two Done items are limited to stage's final write, the early-marker behaviour is stated, and the field comments name when the fields are absent.",
+      "first_round": 10,
+      "last_round": 10,
+      "occurrences": [
+        {
+          "round": 10,
+          "severity": "minor",
+          "claim": "Two Done statements are false-as-quantified or unevaluable for the early marker the spec itself requires stage to write, so a tester cannot decide whether a correct build passes them.",
+          "spec_anchor": "8-done (with `stage-plain-no-reviewed` as the supporting evidence)"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "Done requires \"A failed restage (any early return) leaves the receipt as it was\", but the only plain-stage early-return scenario (scenario 7) asserts `review_state` is not current and that confirm refuses — it never asserts `review_evidence`/`superseded_reviews` are unchanged, and the byte-identical-marker assertion appears only in the `--reviewed` scenario 15.",
+      "evidence": "Scenarios 7 and 15 under `## Scenarios`; the Done bullet \"A failed restage (any early return) leaves the receipt as it was; a `--reviewed` early return also keeps `review_state`.\"",
+      "predicted_consequence": "A build that clears or rewrites the carried receipt inside the early-write path (e.g. normalising it) passes every named scenario while violating this Done item; the regression is caught only if the tester independently invents the marker-diff assertion. Not separately stated as a scenario, though the Done item itself is decidable — hence the low severity given the ratified bar for decidable-item scenario gaps.",
+      "spec_anchor": "8-done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Scenario added: a plain early return leaves review_evidence and superseded_reviews unchanged.",
+      "first_round": 10,
+      "last_round": 10,
+      "occurrences": [
+        {
+          "round": 10,
+          "severity": "minor",
+          "claim": "Done requires \"A failed restage (any early return) leaves the receipt as it was\", but the only plain-stage early-return scenario (scenario 7) asserts `review_state` is not current and that confirm refuses — it never asserts `review_evidence`/`superseded_reviews` are unchanged, and the byte-identical-marker assertion appears only in the `--reviewed` scenario 15.",
+          "spec_anchor": "8-done"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The binding rule takes the marker's text \"from the first of the file at `body_path` and the confirmed copy whose sha256 equals the marker's `spec_sha256`\". The sha256-equals clause is written so it attaches only to the confirmed copy; the `body_path` file is a post-stage-mutable input that the rule, as prose, accepts without stating it must still hash to `spec_sha256`. This is a trust decision granted on the strength of a file an actor (or simply a later edit) can rewrite after the stage; the spec must establish that the input is still the staged bytes. The scenario (\"file at `body_path` was edited after the stage, with no confirmed copy → exits 2\") pins the intended behaviour for one branch, but the normative rule text does not carry the check, and the success claim (\"the bound bytes hash to `spec_sha256`, so their content digest is the marker's `content_sha256`\") is false for an unverified `body_path` read.",
+      "evidence": "\"Receipt preparation\" bullet and the \"How a standalone receipt is bound to text\" decision; scenario \"whose file at body_path was edited after the stage, with no confirmed copy\".",
+      "predicted_consequence": "A build reading the prose literally binds fresh evidence to a tampered `body_path` file, writing `covers_sha256` ≠ the marker's `content_sha256` and `review_state: \"current\"` in violation of the marker CONSTRAINT — the exact \"review tied to text it did not see\" state this ticket exists to close, reachable without any digest mismatch surfacing at bind time.",
+      "spec_anchor": "how-a-standalone-receipt-is-bound-to-text",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The binding rule and step 3 of carry_review use a file only when its sha256 equals spec_sha256, for both body_path and the confirmed copy.",
+      "first_round": 11,
+      "last_round": 11,
+      "occurrences": [
+        {
+          "round": 11,
+          "severity": "minor",
+          "claim": "The binding rule takes the marker's text \"from the first of the file at `body_path` and the confirmed copy whose sha256 equals the marker's `spec_sha256`\". The sha256-equals clause is written so it attaches only to the confirmed copy; the `body_path` file is a post-stage-mutable input that the rule, as prose, accepts without stating it must still hash to `spec_sha256`. This is a trust decision granted on the strength of a file an actor (or simply a later edit) can rewrite after the stage; the spec must establish that the input is still the staged bytes. The scenario (\"file at `body_path` was edited after the stage, with no confirmed copy → exits 2\") pins the intended behaviour for one branch, but the normative rule text does not carry the check, and the success claim (\"the bound bytes hash to `spec_sha256`, so their content digest is the marker's `content_sha256`\") is false for an unverified `body_path` read.",
+          "spec_anchor": "how-a-standalone-receipt-is-bound-to-text"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "Step 8a keeps a confirmed receipt as the review of record whenever `classifyRefresh` returns `carry: true`, and `classifyRefresh` verifies a \"move\" only as \"old path absent, new path present\". An author who removes or renames the originally cited directory and points the spec at any other existing directory satisfies both predicates: the old path is absent (because the author made it so), the new path exists, and the classifier accepts. The reviewed text and the carried text then cite different directories — a semantic change the review never saw — yet the receipt stays `current` and the floor is not raised, so no new round is demanded before promotion.",
+      "evidence": "\"A paths-only refresh (FAFF-1271) and a confirmed receipt\" decision; \"What `classifyRefresh` accepts\" paragraph (\"an edit inside a path-like string that does not resolve to a real moved directory returns `carry: false`\" — but \"resolves to a real directory\" is not \"is the same directory, moved\").",
+      "predicted_consequence": "An approval is recorded as covering text whose cited path target was swapped to an unrelated existing directory, and interactive promotion proceeds on `review_state: current` with no intervening review round.",
+      "spec_anchor": "what-classifyrefresh-accepts",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "A limit of the shipped classifyRefresh, which step 8a reuses unchanged; named in section 2 and owned by FAFF-1615.",
+      "first_round": 11,
+      "last_round": 11,
+      "occurrences": [
+        {
+          "round": 11,
+          "severity": "minor",
+          "claim": "Step 8a keeps a confirmed receipt as the review of record whenever `classifyRefresh` returns `carry: true`, and `classifyRefresh` verifies a \"move\" only as \"old path absent, new path present\". An author who removes or renames the originally cited directory and points the spec at any other existing directory satisfies both predicates: the old path is absent (because the author made it so), the new path exists, and the classifier accepts. The reviewed text and the carried text then cite different directories — a semantic change the review never saw — yet the receipt stays `current` and the floor is not raised, so no new round is demanded before promotion.",
+          "spec_anchor": "what-classifyrefresh-accepts"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The pseudocode assigns `review_round_floor` only inside the `IF old is none OR new != old` branch of step 3, and the field comment says the floor is \"recorded when a stage changes content_sha256; carried otherwise.\" But DONE requires \"Every marker written by stage's final write has `content_sha256` and `review_round_floor`\" (unconditionally), and the legacy scenario requires \"the stage records review_round_floor 0\" for an unchanged restage of a marker that has no floor to carry. Nothing in the pseudocode, the field comment, or the carry rule states where that 0 comes from: for a legacy marker with an unchanged content digest the raise branch does not fire and there is no carried value, so a build following the procedure literally leaves the field absent and fails both the DONE check and the scenario's `Then`.",
+      "evidence": "`PROCEDURE carry_review` step 3 and the `review_round_floor` field comment in \"Marker fields (additions)\"; the scenario \"Given a marker written before this change with no review_round_floor… restaged unchanged on a later day\"; DONE item \"Every marker written by stage's final write has content_sha256 and review_round_floor\".",
+      "predicted_consequence": "A builder implements the raise branch as written; the scenario asserting a recorded floor of 0 fails (or the builder silently invents a default the spec never states), and the round-trip costs a review cycle to resolve which of the three statements (pseudocode, field comment, DONE quantifier) is authoritative.",
+      "spec_anchor": "4-how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Step 3 writes the carried floor or 0, the --reviewed stage writes 0 when the marker has none, and the Done item and field comments match.",
+      "first_round": 11,
+      "last_round": 11,
+      "occurrences": [
+        {
+          "round": 11,
+          "severity": "minor",
+          "claim": "The pseudocode assigns `review_round_floor` only inside the `IF old is none OR new != old` branch of step 3, and the field comment says the floor is \"recorded when a stage changes content_sha256; carried otherwise.\" But DONE requires \"Every marker written by stage's final write has `content_sha256` and `review_round_floor`\" (unconditionally), and the legacy scenario requires \"the stage records review_round_floor 0\" for an unchanged restage of a marker that has no floor to carry. Nothing in the pseudocode, the field comment, or the carry rule states where that 0 comes from: for a legacy marker with an unchanged content digest the raise branch does not fire and there is no carried value, so a build following the procedure literally leaves the field absent and fails both the DONE check and the scenario's `Then`.",
+          "spec_anchor": "4-how"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "DONE says \"Every marker written by stage or confirm has `review_state` set\" — and the round-10 carve-out (\"an early marker has them only when…\") covers only `content_sha256` and `review_round_floor`, not `review_state`. But `stage_early_write` step 2 says a `--reviewed` stage's early marker \"carries review_state unchanged from the existing marker,\" which for a marker written before this change (no `review_state` — exactly the FAFF-1566 recovery shape the recovery arm targets) is absent. Two normative statements disagree on whether that early marker carries `review_state: none`/`superseded` or no field at all, and no scenario pins it.",
+      "evidence": "DONE item \"Every marker written by stage or confirm has review_state set to current, superseded or none\"; `stage_early_write` step 2 (\"--reviewed stage: review_state is carried unchanged from the existing marker\"); the recovery arm whose input marker is by construction legacy.",
+      "predicted_consequence": "A test enumerating markers stage writes (per the DONE quantifier) fails on the transient early marker of a `--reviewed` restage over a legacy marker, or the build leaves the field absent and the DONE check cannot be decided for that marker; one clarifying line (the `--reviewed` early marker writes `none` when the existing marker has no `review_state`) resolves it.",
+      "spec_anchor": "8-done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A --reviewed early marker of a legacy marker with no review_state writes none; Done items and a scenario added.",
+      "first_round": 11,
+      "last_round": 11,
+      "occurrences": [
+        {
+          "round": 11,
+          "severity": "minor",
+          "claim": "DONE says \"Every marker written by stage or confirm has `review_state` set\" — and the round-10 carve-out (\"an early marker has them only when…\") covers only `content_sha256` and `review_round_floor`, not `review_state`. But `stage_early_write` step 2 says a `--reviewed` stage's early marker \"carries review_state unchanged from the existing marker,\" which for a marker written before this change (no `review_state` — exactly the FAFF-1566 recovery shape the recovery arm targets) is absent. Two normative statements disagree on whether that early marker carries `review_state: none`/`superseded` or no field at all, and no scenario pins it.",
+          "spec_anchor": "8-done"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "No DONE item and no scenario asserts the binding half of the `--reviewed` stage: that the approval's receipt carries `covers_sha256` equal to the content digest of the final staged text (recomputed per \"Stage with `--reviewed`\" and \"Receipt preparation\"), or that `review_state` reads `current` because of it. The DONE list covers the route only negatively (\"`--reviewed` stages, including `stageOnApproval`, do not run the plain-stage receipt rule\") and by field membership (\"every marker… has `review_state` set to current, superseded or none\"). The marker block's `CONSTRAINT review_state == \"current\" IMPLIES review_evidence.covers_sha256 == content_sha256` is the only statement of the pairing, and it is not carried into any DONE item.",
+      "evidence": "DONE \"From what (types and interfaces)\" items 1–2; DONE \"From how (edge cases)\" last item; section 3 \"Stage with `--reviewed`\" (\"the approval's receipt gets `covers_sha256` = content digest of the final staged text; `review_state` is `current`\") and \"Receipt preparation\" third bullet.",
+      "predicted_consequence": "A build that skips the `covers_sha256` assignment on the `--reviewed` route passes every enumerated DONE item and every scenario (the paired-confirm scenarios assert only `review_state current` and attachment status, never the receipt's `covers_sha256`), so the acceptance cannot detect a violation of the spec's own stated constraint. Downstream, the omission is masked by the `legacy_covered` fallback, so it surfaces only as a later, unattributable binding decision.",
+      "spec_anchor": "done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Done item and scenario added: a --reviewed final write leaves covers_sha256 equal to content_sha256 and review_state current.",
+      "first_round": 12,
+      "last_round": 12,
+      "occurrences": [
+        {
+          "round": 12,
+          "severity": "minor",
+          "claim": "No DONE item and no scenario asserts the binding half of the `--reviewed` stage: that the approval's receipt carries `covers_sha256` equal to the content digest of the final staged text (recomputed per \"Stage with `--reviewed`\" and \"Receipt preparation\"), or that `review_state` reads `current` because of it. The DONE list covers the route only negatively (\"`--reviewed` stages, including `stageOnApproval`, do not run the plain-stage receipt rule\") and by field membership (\"every marker… has `review_state` set to current, superseded or none\"). The marker block's `CONSTRAINT review_state == \"current\" IMPLIES review_evidence.covers_sha256 == content_sha256` is the only statement of the pairing, and it is not carried into any DONE item.",
+          "spec_anchor": "done"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "`confirm_review_rule` step 1d applies the `covers_sha256` checks only \"AND marker.review_state != 'superseded'\". Inside step 1 the marker is known to hold a live receipt, so this exemption means: any marker that somehow reaches the state `review_state: \"superseded\"` **with** a `review_evidence` still present confirms as attached with no coverage check at all — precisely the defect class this ticket exists to close (a review tied to text it never saw). The spec's own state machine makes that combination unreachable (step 11 drops `review_evidence` on supersede; the only other `superseded`-with-receipt marker is the post-`review-history-unreadable` early marker, which has no `spec_sha256` and is refused by `spec-changed-since-stage`), so today it is dead code — but it is dead code written in the fail-open direction, and the spec nowhere states the invariant \"superseded ⇒ no `review_evidence`\" that makes it safe. If a future edit (or FAFF-1574's touch on the same `confirm` function) perturbs the state machine, this branch becomes a live bypass with no check behind it.",
+      "evidence": "`### Confirm`, `PROCEDURE confirm_review_rule` step 1d; contrast the marker CONSTRAINT `review_state == \"current\" IMPLIES review_evidence.covers_sha256 == content_sha256`, which is stated, while the corresponding superseded-side invariant is not.",
+      "predicted_consequence": "a marker with a live receipt not covering the staged text confirms as `attached` if `review_state` is `superseded` — the exact \"review tied to text it did not see\" failure, reachable as soon as any code path leaves a receipt in place while writing `superseded`.",
+      "spec_anchor": "confirm",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixed after round 13 at the operator's direction, and not seen by any review round: step 1d refuses review-evidence-superseded for a superseded marker that holds a receipt other than a pending paired receipt; constraint, refusal row, Done item and scenario added.",
+      "first_round": 13,
+      "last_round": 13,
+      "occurrences": [
+        {
+          "round": 13,
+          "severity": "minor",
+          "claim": "`confirm_review_rule` step 1d applies the `covers_sha256` checks only \"AND marker.review_state != 'superseded'\". Inside step 1 the marker is known to hold a live receipt, so this exemption means: any marker that somehow reaches the state `review_state: \"superseded\"` **with** a `review_evidence` still present confirms as attached with no coverage check at all — precisely the defect class this ticket exists to close (a review tied to text it never saw). The spec's own state machine makes that combination unreachable (step 11 drops `review_evidence` on supersede; the only other `superseded`-with-receipt marker is the post-`review-history-unreadable` early marker, which has no `spec_sha256` and is refused by `spec-changed-since-stage`), so today it is dead code — but it is dead code written in the fail-open direction, and the spec nowhere states the invariant \"superseded ⇒ no `review_evidence`\" that makes it safe. If a future edit (or FAFF-1574's touch on the same `confirm` function) perturbs the state machine, this branch becomes a live bypass with no check behind it.",
+          "spec_anchor": "confirm"
+        }
+      ]
+    }
+  ]
+}

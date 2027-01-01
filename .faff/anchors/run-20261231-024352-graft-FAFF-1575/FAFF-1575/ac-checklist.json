@@ -1,0 +1,1061 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "A same-session restage of changed text after an approved review, followed by a plain confirm, ends `attached` with `review_state: superseded`, and a following review round with `--prepare-attachment` can run and approve.",
+      "verified": "The smoke test restages changed text after an approval, confirms plainly (attached, superseded), then a second round with --prepare-attachment prepares and the paired confirm attaches as current.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::smoke: restage after an approval, plain confirm, second approval, paired confirm"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No stage or confirm leaves `review_state: \"current\"` while the live receipt's covered text differs from the staged text, and no stage that reaches its final write leaves a pending receipt live in `review_evidence` when it does not cover the staged text. A plain stage that returns before its final write leaves the early marker, which never reads `current`, carries the receipt unchanged and has no `spec_sha256`, so a plain confirm refuses it with `spec-changed-since-stage`.",
+      "verified": "Superseding stages drop the live receipt in both modes; a stage that fails before its final write leaves a marker that is not current and a plain confirm refuses spec-changed-since-stage; a confirm refuses a receipt that does not cover the text.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a restage of changed text supersedes a confirmed receipt and a plain confirm attaches, autonomous"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a restage of changed text supersedes a confirmed receipt and a plain confirm attaches, interactive"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a restage that fails before its final write never leaves the marker current"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a pending standalone receipt is superseded by a restage of changed text and never published"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a plain confirm refuses a live receipt that does not cover the staged text, covers=null"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Every receipt `prepareReviewComment` writes has `covers_sha256` set to a hex digest; every receipt a plain stage keeps live has `covers_sha256` equal to the marker's `content_sha256`, except a pending paired receipt kept by a byte-identical restage at the same path, which keeps its fields unchanged.",
+      "verified": "Receipts written by prepareReviewComment carry a hex covers_sha256; receipts a plain stage keeps equal the marker's content_sha256; a byte-identical restage keeps the pending pair unchanged.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::preparing evidence on a marker written before the change digests the bytes it reads"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a paths-only restage keeps the receipt current and never raises the floor"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a receipt written before the change stays current through an approval-line-only restage of an attached marker"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a byte-identical plain restage keeps a pending reviewed pair and its proof"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Every marker written by stage or confirm has `review_state` set to `current`, `superseded` or `none`. Every marker written by a same-owner plain stage's final write, or by a `--reviewed` stage's final write, has `content_sha256` and `review_round_floor`, the floor 0 when step 3 of `carry_review` records none and the existing marker has none to carry; an early marker has them only when the same-owner existing marker had them. A marker a different owner stages plainly follows today's rule (section 2).",
+      "verified": "Stage and confirm write review_state; same-owner and --reviewed final writes carry content_sha256 and a floor (0 when none); the early marker carries them only from a same-owner marker; a different owner's plain stage writes neither.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prep-attach.test.mjs::stage records the content digest, a round floor of zero and no review for a first stage"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a reviewed restage binds the approval to the staged text and writes a floor of 0 when the marker has none"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::an early marker carries the digest and floor only from a marker of the same owner"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a different prep owner replaces a confirmed receipt and starts with no history"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`superseded_reviews` entries hold the receipt verbatim, `confirmed`, `superseded_at` and `staged_sha256`, and are carried by every later stage of the same owner and dropped for a different owner.",
+      "verified": "History entries hold the receipt verbatim, confirmed, a dated superseded_at and staged_sha256; a later same-owner stage carries them and a different owner drops them.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a restage of changed text supersedes a confirmed receipt and a plain confirm attaches, autonomous"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a superseding stage writes one text to the file, the post body and both digests, and dates the history entry"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a different prep owner replaces a confirmed receipt and starts with no history"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A `--reviewed` stage that reaches its final write leaves the approval's receipt with `covers_sha256` equal to the marker's `content_sha256`, and `review_state: current`.",
+      "verified": "In tracker mode a --reviewed final write binds the approval's receipt to the marker's content_sha256 and reads current. In git-only mode it reads current and the marker holds no tracker receipt, as section 2 of the spec says of git-only markers.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a reviewed restage binds the approval to the staged text and writes a floor of 0 when the marker has none"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::smoke: restage after an approval, plain confirm, second approval, paired confirm"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a git-only reviewed restage reads current and holds no tracker receipt"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Stage and confirm JSON results on `ready-to-post` and `attached` include `review_state`; a superseding stage includes `superseded_review` and the warnings that apply.",
+      "verified": "ready-to-post and attached results carry review_state; superseding stages carry superseded_review and their warnings.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::smoke: restage after an approval, plain confirm, second approval, paired confirm"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a plain restage of a pending reviewed pair supersedes it as never confirmed, changed=true"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a pending standalone receipt is superseded by a restage of changed text and never published"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A restage that changes only the stamp, `build-tier:` or `admissibility:` lines, or adds or removes the exact line `spec-review: approve`, keeps a confirmed receipt current.",
+      "verified": "Adding or removing the exact approval line and changing the build-tier line keep the receipt current; the content digest ignores the stamp, tier and admissibility lines.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::only prep's own lines and the exact approval line leave a confirmed receipt current"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prep-attach.test.mjs::content digest ignores the stamp, tier, admissibility and the exact approval line"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A restage that adds text after `spec-review:` on any line (for example `spec-review: approve; also delete the run folder`) supersedes the receipt.",
+      "verified": "Text after the approval keyword supersedes the receipt and the line is removed.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::text after the approval keyword supersedes the receipt and is removed"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A same-owner restage that `classifyRefresh` accepts as paths only keeps a confirmed receipt current with `carried_from_sha256` set, and does not raise `review_round_floor`.",
+      "verified": "A paths-only restage keeps the receipt current with carried_from_sha256 and the same floor.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a paths-only restage keeps the receipt current and never raises the floor"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A plain restage with a pending paired receipt supersedes it with `confirmed: false` and the never-confirmed warning, whether or not the content changed, unless it is a byte-identical restage at the same path; a plain confirm then attaches.",
+      "verified": "A plain restage of a pending pair supersedes it with confirmed false and the never-confirmed warning, changed or not, and a plain confirm attaches; the byte-identical restage at the same path keeps it.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a plain restage of a pending reviewed pair supersedes it as never confirmed, changed=false"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a plain restage of a pending reviewed pair supersedes it as never confirmed, changed=true"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a byte-identical plain restage keeps a pending reviewed pair and its proof"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A restage of changed text supersedes a pending standalone receipt with `confirmed: false` and the warning `review evidence superseded before it was published`; `confirm-comment` then refuses it, and after a plain confirm `prepcheck` reports `attached`.",
+      "verified": "Changed text supersedes a pending standalone receipt with confirmed false and the warning; confirm-comment exits 2; after a plain confirm prepcheck reports attached.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a pending standalone receipt is superseded by a restage of changed text and never published"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A restage of text the pending standalone receipt covers keeps it live and pending, and `prepcheck` reports the marker open until `confirm-comment`.",
+      "verified": "Restaging covered text keeps the pending standalone receipt and prepcheck reports open.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a restage of the same text twice keeps a pending standalone receipt after a failed restage"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A failed restage (any early return) leaves the receipt as it was; a `--reviewed` early return also keeps `review_state` (`none` when the existing marker has none).",
+      "verified": "Early returns leave the receipt as it was; a --reviewed early return keeps review_state, or none when the marker had none.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a plain early return leaves the receipt and the history unchanged and reads superseded"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a reviewed early return keeps the marker's review state and receipt"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a reviewed early return writes review state none for a marker that has none"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A plain stage of an attached marker written before this change treats its legacy receipt as covering the confirmed copy when `confirmed_source` is true and the copy hashes to `spec_sha256`: an approval-line-only restage keeps it current, a content change supersedes it with `confirmed` set by its `comment_id`. Without those proofs the legacy receipt covers nothing.",
+      "verified": "A legacy receipt on an attached marker covers the confirmed copy: an approval-line-only restage keeps it current, new text supersedes it as confirmed; unattached it covers nothing.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a receipt written before the change stays current through an approval-line-only restage of an attached marker"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a receipt written before the change is superseded by new text on an attached marker and a plain confirm attaches"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a receipt written before the change covers nothing on an unattached marker"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a receipt written before the change covers the last confirmed text of an attached marker only"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Removing `spec-review:` lines on a superseding stage never turns the outcome back to `current`.",
+      "verified": "Stages that remove spec-review lines still read superseded.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a new paragraph supersedes the receipt and drops the unbacked approval line, interactive"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a restage of changed text supersedes a confirmed receipt and a plain confirm attaches, autonomous"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A superseding stage, in either mode, removes every `spec-review:` line outside fences, reruns the stamp, tier and admissibility lines, records digests of the written text, and lists the removed lines in the result.",
+      "verified": "In both modes a superseding stage removes spec-review lines outside fences, keeps fenced examples, records digests of the written text and lists the removed lines.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:17",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a new paragraph supersedes the receipt and drops the unbacked approval line, interactive"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a superseding stage writes one text to the file, the post body and both digests, and dates the history entry"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A plain stage that returns early never leaves `review_state: \"current\"` on the early marker; a `--reviewed` stage's early marker carries the existing `review_state` unchanged, or `none` when the existing marker has no `review_state`.",
+      "verified": "A plain early return never leaves current; a --reviewed early marker keeps the existing state or none.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:18",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a restage that fails before its final write never leaves the marker current"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a reviewed early return keeps the marker's review state and receipt"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a reviewed early return writes review state none for a marker that has none"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A superseding stage removes `spec-review:` lines from the text it read in memory and writes the result back to the `--spec` file, so the file, `body_path`, `post_body`, `spec_sha256` and `content_sha256` all describe the same bytes.",
+      "verified": "After a superseding stage the file, body_path, post_body and spec_sha256 describe the same bytes, and content_sha256 is recorded for them.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:19",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a superseding stage writes one text to the file, the post body and both digests, and dates the history entry"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a new paragraph supersedes the receipt and drops the unbacked approval line, interactive"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A byte-identical plain restage at the same path keeps a pending paired receipt and copies `reviewed_attachment` onto the new marker.",
+      "verified": "A byte-identical plain restage at the same path keeps the pending pair and reviewed_attachment.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:20",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a byte-identical plain restage keeps a pending reviewed pair and its proof"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Two paths-only restages without a confirm between them keep the receipt current, with `carried_from_sha256` set once.",
+      "verified": "Two paths-only restages with no confirm keep the receipt current with carried_from_sha256 set once.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:21",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::two paths-only restages without a confirm between them keep the receipt current"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A paths-only carry reads the confirmed copy directly, whether or not the marker is attached, and uses it only when its content digest equals the receipt's covered digest or `carried_from_sha256`.",
+      "verified": "The carry reads the confirmed copy when the marker is unattached, and does not use it when its digest matches neither value.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:22",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a paths-only restage after an unchanged unconfirmed restage carries from the confirmed copy"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a path move supersedes a standalone receipt whose confirmed copy has no approval line"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A review folder that exists but cannot be listed refuses the stage with `review-history-unreadable`.",
+      "verified": "A review folder that cannot be listed refuses the stage with review-history-unreadable in both modes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:23",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a review folder that cannot be listed refuses a restage and leaves the early marker"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a git-only restage refuses when the review folder cannot be listed"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A first restage of a marker written before this change raises `review_round_floor` only when the content digest of the marker's readable text differs from the new one, and otherwise writes 0.",
+      "verified": "A first restage of a marker written before the change writes floor 0 for unchanged text and raises it to the newest round for changed text.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:24",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a marker written before the change keeps floor 0 on an unchanged restage and then binds evidence"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a marker written before the change raises the floor on its first restage of changed text"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A byte-identical plain restage at the same path writes the existing marker's `review_state` (`none` when absent), not the early marker's.",
+      "verified": "A byte-identical restage writes the existing marker's state, none when absent.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:25",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a byte-identical restage of a marker with no review state reads none and keeps the pending pair"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a byte-identical plain restage keeps a pending reviewed pair and its proof"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A plain confirm refuses `review-evidence-unbound` for a legacy receipt and `review-evidence-stale` for a `null` or non-matching `covers_sha256`, outside the paired route and outside `review_state: superseded`.",
+      "verified": "A plain confirm refuses review-evidence-unbound for a legacy receipt and review-evidence-stale for null or non-matching covers_sha256.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:26",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a plain confirm refuses a receipt written before the change as unbound"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a plain confirm refuses a live receipt that does not cover the staged text, covers=null"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a plain confirm refuses a live receipt that does not cover the staged text, covers=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A plain confirm of a marker that reads `review_state: superseded` and holds a receipt other than a pending paired receipt refuses `review-evidence-superseded` and leaves the marker unchanged.",
+      "verified": "A plain confirm of a superseded marker that still holds a receipt refuses review-evidence-superseded and leaves the marker byte-identical.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:27",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a plain confirm refuses a marker that reads superseded and still holds a confirmed receipt"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A confirmed paired receipt that covers the text needs no `--review-comment-id` on a plain confirm.",
+      "verified": "A confirmed paired receipt that covers the text needs no review comment id on a plain confirm.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:28",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a confirmed paired receipt that covers the text needs no review comment ID on a plain confirm"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "In tracker mode, `spec-review prepare-comment` with no decision round newer than `review_round_floor`, with evidence that parses and whose `rounds_total` is not the newest decision round, or with neither `body_path` nor the confirmed copy hashing to `spec_sha256`, exits 2 with `review-evidence-uncovered` and writes no marker, anchored evidence or prepared comment. Evidence that does not parse, when the other two conditions hold, is refused by the existing evidence writer with exit 1, as today.",
+      "verified": "prepare-comment exits 2 with review-evidence-uncovered and writes nothing for rounds not newer than the floor, for parsed evidence reporting an older round, and when neither file hashes to spec_sha256. Evidence that does not parse is refused by the evidence writer with exit 1.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:29",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::rounds that ran before a text change never bind to the changed text"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::evidence from before a later approving round is refused and the later evidence binds"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a body file edited after the stage covers nothing when no confirmed copy exists"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::standalone reviewer evidence remains pending until its exact comment is acknowledged"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::standalone judge evidence remains pending until its exact comment is acknowledged"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`reviewerCleared` accepts an earlier approving round, so a second approval after a superseding restage yields a `prepared` attachment.",
+      "verified": "A second approval after an earlier approving round prepares automatically.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:30",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::an earlier approving round does not stop the next approval from preparing automatically"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::smoke: restage after an approval, plain confirm, second approval, paired confirm"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`--reviewed` on a manual approval prints the manual-approval message; a missing decision file keeps today's error.",
+      "verified": "--reviewed on a manual approval prints the manual-approval message; a missing decision file keeps the earlier error.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:31",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a reviewed restage of a manual approval says so"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a reviewed restage with no decision file keeps the earlier error"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The recovery arm lets a FAFF-1566-shaped marker restage `--reviewed` and confirm; when any of its proofs does not hold, stage refuses with `stale-reviewed-attachment: source attachment is unconfirmed` and writes no file.",
+      "verified": "A FAFF-1566-shaped marker restages with --reviewed and confirms. Each of four failed proofs (confirmed copy changed, approved spec edited, receipt path differs, proof present) exits 2 with stale-reviewed-attachment: source attachment is unconfirmed and leaves the marker byte-identical.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:32",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a marker left by a plain restage of approved bytes recovers through a reviewed restage"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::the recovery arm refuses when a proof fails: confirmed copy changed"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::the recovery arm refuses when a proof fails: approved spec edited"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::the recovery arm refuses when a proof fails: receipt moved"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::the recovery arm refuses when a proof fails: proof present"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A different prep owner keeps today's behaviour for pending and confirmed receipts.",
+      "verified": "A different owner cannot discard a pending receipt and replaces a confirmed one, as before.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:33",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a new prep owner can replace completed review evidence but cannot discard a pending post"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a different prep owner replaces a confirmed receipt and starts with no history"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A same-owner paths-only refresh followed by carried evidence leaves `review_state: current` with the carried evidence receipt bound to the refreshed text.",
+      "verified": "Carried evidence after a paths-only refresh binds to the refreshed text and the marker reads current.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:34",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::carried evidence after a paths-only restage binds to the refreshed text"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`prepareReviewComment` on a marker written before this change computes the content digest from the bytes it read.",
+      "verified": "prepareReviewComment on a marker written before the change digests the bytes it reads.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:35",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::preparing evidence on a marker written before the change digests the bytes it reads"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`--reviewed` stages, including `stageOnApproval`, do not run the plain-stage receipt rule.",
+      "verified": "--reviewed stages, the automatic stage on approval included, bind the approval and read current without the plain-stage rule.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:36",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::smoke: restage after an approval, plain confirm, second approval, paired confirm"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a reviewed restage binds the approval to the staged text and writes a floor of 0 when the marker has none"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Tests in `test/reviewed-attachment.test.mjs` and `test/prep-attach.test.mjs`, run under `node --test`, cover every scenario above that is visible to the builder and every behaviour item in this section, using the existing `fixture` helper.",
+      "verified": "Each scenario and each behaviour item in section 8 maps to a named test in the two files, all using the fixture helper; both files pass under node --test (120 and 70 tests).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:37",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --test test/reviewed-attachment.test.mjs test/prep-attach.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The existing tests \"a plain restage cannot establish reviewed provenance\", \"a superseding stage or a different session cannot receive the reviewed tracker comment ID\", \"failed restage retains pending review evidence for the next valid stage\" and \"a new prep owner can replace completed review evidence but cannot discard a pending post\" pass unchanged.",
+      "verified": "The branch's diff removes no line from these tests and all pass.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:38",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a plain restage cannot establish reviewed provenance in git-only"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a plain restage cannot establish reviewed provenance in tracker"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a superseding stage or a different session cannot receive the reviewed tracker comment ID"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::failed restage retains pending review evidence for the next valid stage"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a new prep owner can replace completed review evidence but cannot discard a pending post"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- test/reviewed-attachment.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The integration smoke test below runs as a test in `test/reviewed-attachment.test.mjs`.",
+      "verified": "The smoke test runs as a test in the file.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:39",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::smoke: restage after an approval, plain confirm, second approval, paired confirm"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The committed `.js` emits and `plugin/skills/faff/build-manifest.json` are rebuilt from the edited `.ts` sources.",
+      "verified": "npm run build on the head leaves git status clean, so the committed emits and manifest match the sources.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:40",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "cd plugin/skills/faff && npm run build && git status --short"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`docs/guide/cli.md` rows for `prep attach --spec` and `prep attach --confirm` describe `review_state`, supersede and the new refusals, and the `spec-review prepare-comment` row names the `review-evidence-uncovered` refusal.",
+      "verified": "The three rows describe review_state, supersede, the three confirm refusals and review-evidence-uncovered; lint-cli-doc passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:41",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff lint-cli-doc"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- docs/guide/cli.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "In `plugin/skills/faff-prep/SKILL.md`, the \"Promote (interactive)\" line also requires `review_state` other than `superseded`, and Scenario A Step 3's \"Resolve\" line says to run the Spec-review gate again after re-attaching. Two existing lines are edited and no line is added.",
+      "verified": "The diff changes the Promote (interactive) line and the Resolve line and adds no line; validate-adapters and rule-inventory check pass.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:42",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- plugin/skills/faff-prep/SKILL.md"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff rule-inventory check"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Given an attached spec with a confirmed standalone receipt When the spec is restaged in autonomous mode with a new paragraph added and the line spec-review: approve kept Then stage prints ready-to-post with review_state superseded and removed_spec_review_lines listing spec-review: approve And the staged file has no spec-review: line outside fences And the marker has no review_evidence",
+      "verified": "An autonomous restage of a confirmed standalone receipt with a new paragraph and the approval line kept prints ready-to-post, superseded, lists the removed line, leaves no spec-review line outside fences and no review_evidence.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:47",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a superseding stage writes one text to the file, the post body and both digests, and dates the history entry"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Given a copy of the FAFF-1566 state: an approval with a prepared attachment, a pending paired receipt, and a later plain restage of the same approved bytes from another file, written before this change When the attachment spec is restaged with --reviewed and confirmed with a new comment id, the attachment spec path and the evidence id Then the confirm prints attached with review_state current",
+      "verified": "The FAFF-1566-shaped marker restages with --reviewed and the paired confirm prints attached with review_state current.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1575#done:67",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::a marker left by a plain restage of approved bytes recovers through a reviewed restage"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 2,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/prep-attach.ts::missing round floor after a different-owner plain stage",
+      "title": "Missing round floor after a different-owner plain stage",
+      "location": "plugin/skills/faff/bin/lib/prep-attach.ts:748",
+      "action": "Fix under FAFF-1626: on a different-owner plain stage, write content_sha256 and set review_round_floor to the newest round, or supersede the review outright; list the finding as accepted and open in the pull request.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "major",
+      "source": "standard",
+      "model": "claude-fable-5-2",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Not fixed and not refuted. Operator decision recorded in comment bfb8dfd1-a078-4b7d-baeb-a1bb206ff5af on FAFF-1575: accepted as a known limit of this ticket, to be listed in the pull request as accepted and open. Follow-up FAFF-1626 (Backlog, High) carries it. The admitted spec's section 2 scopes a different prep owner's restage out, and main already bound any evidence before this change.",
+      "first_round": 1,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Missing round floor after a different-owner plain stage",
+          "location": "plugin/skills/faff/bin/lib/prep-attach.ts:748",
+          "severity": "major",
+          "disposition": "open"
+        },
+        {
+          "round": 2,
+          "title": "Missing round floor after a different-owner plain stage",
+          "location": "plugin/skills/faff/bin/lib/prep-attach.ts:748",
+          "severity": "major",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff-prep/SKILL.md::hand-added approval line removed on the manual route after a supersede",
+      "title": "Hand-added approval line removed on the manual route after a supersede",
+      "location": "plugin/skills/faff-prep/SKILL.md:167",
+      "action": "Fix under FAFF-1626: reword the Other review evidence line so evidence is published with prepare-comment before the spec-review line is added and restaged; list it as accepted and open in the pull request.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "claude-fable-5-2",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Unchanged. The fix is a third skill-line edit, which the admitted spec's completion item (two existing lines edited, no line added) rules out for this build. Comment bfb8dfd1-a078-4b7d-baeb-a1bb206ff5af on FAFF-1575 assigns it to FAFF-1626; that comment's acceptance sentence names only the major finding. A workaround exists: run prepare-comment first, then restage with the line.",
+      "first_round": 1,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Hand-added approval line removed on the manual route after a supersede",
+          "location": "plugin/skills/faff-prep/SKILL.md:167",
+          "severity": "minor",
+          "disposition": "open"
+        },
+        {
+          "round": 2,
+          "title": "Hand-added approval line removed on the manual route after a supersede",
+          "location": "plugin/skills/faff-prep/SKILL.md:167",
+          "severity": "minor",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/prep-attach.ts::git-only reviewed marker reads current without a receipt",
+      "title": "Git-only reviewed marker reads current without a receipt",
+      "location": "plugin/skills/faff/bin/lib/prep-attach.ts:728",
+      "action": "Under FAFF-1626, qualify the section 3 marker constraint on review_state current to tracker-mode markers; no code change.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "standard",
+      "model": "claude-fable-5-2",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Unchanged. Spec sections 2 and 4 and a test support the behaviour; only the constraint wording disagrees, and the spec may not be edited in this build. Comment bfb8dfd1-a078-4b7d-baeb-a1bb206ff5af on FAFF-1575 assigns it to FAFF-1626.",
+      "first_round": 1,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Git-only reviewed marker reads current without a receipt",
+          "location": "plugin/skills/faff/bin/lib/prep-attach.ts:728",
+          "severity": "observation",
+          "disposition": "open"
+        },
+        {
+          "round": 2,
+          "title": "Git-only reviewed marker reads current without a receipt",
+          "location": "plugin/skills/faff/bin/lib/prep-attach.ts:728",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    }
+  ]
+}

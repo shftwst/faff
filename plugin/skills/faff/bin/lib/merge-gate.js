@@ -43,10 +43,11 @@ const MERGE_GATE_SPEC = { flags: {
 const { FLOOR_LEVELS, decideFloor, resolveGateLevel } = require("./contract-defs");
 const { MERGE_FLAG_ALLOW, parseMergeArgs, MERGE_METHOD_FLAGS, resolveMergeFlags, fenceHumanFlags, nonGraftFloorSignature, narrowReviewUnavailableExcusable, NON_GRAFT_REMEDY_STRING, classifyHeadShaChecks, classifyCiObservation, classifyMergeFailure, classifyPostMerge, extractRequiredChecks, classifyBranchProtection, classifyGithubAuth } = require("./merge-gate-classify");
 const { readRunnerGhConfig, resolveRunnerGhEnv, runGh, githubActorMatches, resolveRunnerIdentity, recordRunnerIdentity, ghJson, ghRepoSlug, cmdBranchProtectionCheck, cmdGithubAuthCheck, githubAuthSelftest, branchProtectionSelftest } = require("./merge-gate-gh");
-const { gitRun, resolveAnchorLevel, anchorRefusal, alreadyMergedReconcile, observeCi, mergeRecordPath, writeMergeRecord, resolveIntegrity, buildMergeFloorDigestVerify, readAcComplete, readAcFloor, readAnchoredHumanOnly, readReviewVerdict, holdoutIsFresh, laneBoundaryPromisesCage, laneBoundaryDispatchState, evaluateCustody, readHoldout, readCanRun, readCaged, readLedgerSutEnvStood, resolveCanRun, resolveHoldoutLeg } = require("./merge-gate-floor");
-const { mergeEffectsFor, warnUncoveredMergeObserves, observeMergeEffects, governanceRequiredSentinelPresent, repoSlugFromPrUrl, hasPullRequestRule, makeTrustContext, checkLeg, resolveCommissaireDecisionGrantDetail, resolvePrCreateGrantDetail, resolveBranchDeleteGrantDetail, resolveCommissaireDecisionGrant, resolvePrCreateGrant, resolveBranchDeleteGrant, legReport, runIsGoverned, andGrants, legCovered, mergeCoveredBySchema3Grant, prCreateCoveredBySchema3Grant } = require("./merge-gate-effects");
+const { gitRun, resolveAnchorLevel, anchorRefusal, alreadyMergedReconcile, observeCi, mergeRecordPath, mergeRecordConflict, writeMergeRecord, resolveIntegrity, buildMergeFloorDigestVerify, readAcComplete, readAcFloor, readAnchoredHumanOnly, readReviewVerdict, holdoutIsFresh, laneBoundaryPromisesCage, laneBoundaryDispatchState, evaluateCustody, readHoldout, readCanRun, readCaged, readLedgerSutEnvStood, resolveCanRun, resolveHoldoutLeg } = require("./merge-gate-floor");
+const { validRepoSlug, mergeEffectsFor, warnUncoveredMergeObserves, observeMergeEffects, governanceRequiredSentinelPresent, repoSlugFromPrUrl, hasPullRequestRule, makeTrustContext, checkLeg, resolveCommissaireDecisionGrantDetail, resolvePrCreateGrantDetail, resolveBranchDeleteGrantDetail, resolveCommissaireDecisionGrant, resolvePrCreateGrant, resolveBranchDeleteGrant, legReport, runIsGoverned, andGrants, legCovered, mergeCoveredBySchema3Grant, prCreateCoveredBySchema3Grant } = require("./merge-gate-effects");
 const { baseCheckedOutWorktree, gitRemoteEmpty, resolveLocalBase, gatesSignalToCiState, landBaseFfOnly, cmdMergeGateLocal } = require("./merge-gate-local");
 const { withCommittedDeclaration, committedDeclarationBlockers, committedDeclarationField } = require("./merge-gate-declaration"); // FAFF-1490
+const { readInheritedAnchor, inheritedAnchorBlocker, stackedRebaseBase } = require("./merge-gate-inherited-anchor"); // FAFF-1545
 const { readStackAnchor, classifyDependencyGate, boundedRebaseOntoMain, dependencyInterlock } = require("./merge-gate-stack");
 const { cmdPrCreate } = require("./merge-gate-pr-create");
 const { mergeGateSelftest } = require("./merge-gate-selftest");
@@ -206,12 +207,36 @@ function cmdMergeGate(args) {
   const anchorHeadSha = headSha;
   const humanOnly = readAnchoredHumanOnly(cwd, repo, runDir, issue, anchorHeadSha, ledgerLevel); // FAFF-1475: head-pinned, null means no skip
 
+  // FAFF-1545: a run whose merge record names another pull request or head is never merged or rewritten.
+  const recordConflict = mergeRecordConflict(runDir, issue, pr, headSha);
+  if (recordConflict) {
+    const merged = hv.data.state === "MERGED";
+    return emit({
+      verdict: "refuse", merged, blockers: [recordConflict.line],
+      ci_state: merged ? "not-observed-already-merged" : "not-observed",
+      head_sha: headSha, integrity: integrity.display, warnings: [], ...committedDeclarationField(integrity),
+    }, 1);
+  }
+
   // Idempotent: a PR a peer already merged is a no-op, never a double-merge (gateway → status
   // monotonicity). FAFF-690 (F3): but success evidence is now conditional on the RETROSPECTIVE floor
   // — an already-merged PR whose AC/review/(at-L4)holdout/integrity cannot be re-proven refuses (exit
   // 1) and writes no merge-record.json. Never spawns `gh pr merge` either way.
   if (hv.data.state === "MERGED") {
     return alreadyMergedReconcile(emit, runDir, issue, pr, headSha, level, integrity, humanOnly, landedCommit(hv.data, repo, pr, headSha, hv.data.baseRefName), { cwd, headSha, prBody: hv.data.body ?? null, publishedPr: true });
+  }
+
+  // FAFF-1545: after the already-merged answer, before the stacked rebase's push, the repository's checks and any write.
+  const urlSlug = repoSlugFromPrUrl(hv.data.url); // a URL slug that fails the slug pattern names no usable repository: the resolved one stands in
+  const inheritedBlocker = inheritedAnchorBlocker(readInheritedAnchor({
+    transport: "remote", cwd, runDir, issue, headSha, base: hv.data.baseRefName || null, repoSlug: validRepoSlug(urlSlug) ? urlSlug : repo, pr: Number(pr),
+    rebaseBase: stackedRebaseBase(cwd, runDir, issue, headSha),
+  }));
+  if (inheritedBlocker) {
+    return emit({
+      verdict: "refuse", merged: false, blockers: [inheritedBlocker], ci_state: "not-observed",
+      head_sha: headSha, integrity: integrity.display, warnings: [], ...committedDeclarationField(integrity),
+    }, 1);
   }
 
   // FAFF-1077: the stacked-dependency merge-order interlock. ADDITIVE — it can only push the
@@ -343,7 +368,8 @@ function cmdMergeGate(args) {
       result.merged = true;
       result.verdict = "merge-ok";
       result.warnings = [...(result.warnings || []), pm.warning];
-      writeMergeRecord(runDir, issue, pr, headSha, integrity.display, undefined, undefined, undefined, acFloor.called_out, landing); // FAFF-397
+      const recordWarning = writeMergeRecord(runDir, issue, pr, headSha, integrity.display, undefined, undefined, undefined, acFloor.called_out, landing); // FAFF-397
+      if (recordWarning) result.warnings = [...result.warnings, recordWarning];
       // FAFF-383: path (b) — the post-merge step's own success is unconfirmed (that's WHY gh
       // exited non-zero here), so observe the merge only, never branch-delete.
       // FAFF-1034: suppress the schema:2 auto-declare/observe for a merge covered by a schema:3 grant
@@ -360,7 +386,8 @@ function cmdMergeGate(args) {
   }
   result.merged = true;
   result.verdict = "merge-ok";
-  writeMergeRecord(runDir, issue, pr, headSha, integrity.display, undefined, undefined, undefined, acFloor.called_out, landing); // FAFF-397
+  const recordWarning = writeMergeRecord(runDir, issue, pr, headSha, integrity.display, undefined, undefined, undefined, acFloor.called_out, landing); // FAFF-397
+  if (recordWarning) result.warnings = [...(result.warnings || []), recordWarning];
   // FAFF-383: path (a) — the clean-success tail; branch-delete observes iff this invocation's own
   // merge-args carried --delete-branch (resolved.flags, not the raw --merge-args string).
   // FAFF-1034: suppressed for a merge covered by a schema:3 grant (single schema:3 lineage).

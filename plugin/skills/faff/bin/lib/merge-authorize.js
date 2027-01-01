@@ -30,6 +30,7 @@ const config = require("./config");
 const sharedInfra = require("./shared-infra");
 const events = require("./events");
 const ledgerEffects = require("./effects");
+const inheritedAnchor = require("./merge-gate-inherited-anchor");
 const FAFF_BIN = path.resolve(__dirname, "..", "faff");
 const STEP = "merge";
 const USAGE = "usage: faff merge authorize|observe --run-dir DIR --issue ID (--pr N [--delete-branch] | --local [--base B] [--branch BR]) [--json]";
@@ -67,7 +68,7 @@ function resolvePrTarget(pr, deleteBranch, cwd) {
     const slug = effects.repoSlugFromPrUrl(data["url"]);
     const repo = slug !== "" ? slug : gh.ghRepoSlug(null);
     const trust = effects.makeTrustContext({ transport: "remote", repo_dir: cwd, repo_slug: slug, base_ref: base });
-    return { base, head, headSha, merged: data["state"] === "MERGED", repo, trust };
+    return { base, head, headSha, merged: data["state"] === "MERGED", repo, pr: Number(pr), trust };
 }
 // The git-only form: the same base and branch `merge-gate --local` resolves, and no forge.
 function resolveLocalTarget(baseFlag, branchFlag, cwd) {
@@ -84,7 +85,7 @@ function resolveLocalTarget(baseFlag, branchFlag, cwd) {
         throw new MergeAuthorizeError(2, `cannot resolve the head of branch ${branch}`);
     const merged = floor.gitRun(cwd, ["merge-base", "--is-ancestor", branch, base]).ok;
     const trust = effects.makeTrustContext({ transport: "local", repo_dir: cwd, base_ref: base });
-    return { base, head: null, headSha: sha.stdout, merged, repo: null, trust };
+    return { base, head: null, headSha: sha.stdout, merged, repo: null, pr: null, trust };
 }
 // Level, attendance and holdout, each from the source `merge-gate` reads for the same decision.
 // `faff pr open` (FAFF-1416) derives its pr-create grant inputs through this same function, so the
@@ -191,10 +192,27 @@ function authorizeEffect(runDir, producer, issue, eff, inputs) {
     const seq = parsed["verdict_seq"];
     return { kind: eff.kind, target: eff.target, verdict, reason: str(parsed["reason"]) ?? "", verdict_seq: typeof seq === "number" ? seq : null };
 }
+// FAFF-1545: the two refusals the merge gate makes, asked before a grant is written for a merge it would refuse.
+function refuseOtherChange(c, cwd) {
+    const { target } = c;
+    const conflict = floor.mergeRecordConflict(c.runDir, c.issue, target.pr, target.headSha);
+    if (conflict !== null)
+        throw new MergeAuthorizeError(conflict.unreadable ? 2 : 1, conflict.unreadable ? conflict.line : `${conflict.line}; no grant is written`);
+    const read = inheritedAnchor.readInheritedAnchor({
+        transport: target.pr === null ? "local" : "remote", cwd, runDir: c.runDir, issue: c.issue, headSha: target.headSha,
+        base: target.base, repoSlug: target.repo, pr: target.pr,
+        rebaseBase: target.pr === null ? null : inheritedAnchor.stackedRebaseBase(cwd, c.runDir, c.issue, target.headSha),
+    });
+    const line = inheritedAnchor.inheritedAnchorBlocker(read);
+    if (line === null)
+        return;
+    throw new MergeAuthorizeError(read.state === "unreadable" ? 2 : 1, read.state === "unreadable" ? line : `${line}; no grant is written`);
+}
 function authorize(c, cwd) {
     if (c.target.merged)
         throw new MergeAuthorizeError(1, "already-merged: no grant is written after the merge");
     const inputs = deriveInputs(c.runDir, c.issue, c.target, cwd);
+    refuseOtherChange(c, cwd);
     let entries = ledgerEntries(c.runDir);
     const producer = producerOf(c.runDir, entries);
     const outcomes = [];

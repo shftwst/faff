@@ -6,6 +6,13 @@ import type { Expectation, Journey, RunStep, Step } from "../journey.ts";
 import { BODY, BRANCH, FORGE, ISSUE, RUN_FOLDER, builtBranch, openPullRequest, opened, reviewedWithRecordedRound } from "./pull-request.ts";
 
 const MERGE_RECORD = `${RUN_FOLDER}/${ISSUE}/merge-record.json`;
+const ISSUE_FOLDER = `${RUN_FOLDER}/${ISSUE}`;
+
+// The merge record cannot be written while its folder takes no new file, and nothing sits where the
+// record goes, so the gate has no record to read. The script fails, and the journey is not set up,
+// where taking the permission away does not stop a write, as for root.
+const CLOSE_FOLDER = "const fs=require('node:fs');const d=process.argv[1];fs.chmodSync(d,0o555);try{fs.writeFileSync(d+'/probe','');}catch{process.exit(0);}fs.rmSync(d+'/probe');process.exit(1);";
+const OPEN_FOLDER = "require('node:fs').chmodSync(process.argv[1],0o755);";
 
 const gate = (name: string, how: "--execute" | "--check-only", expect: readonly Expectation[]): RunStep =>
   faff(name, ["merge-gate", "--pr", "1", "--issue", ISSUE, "--run-dir", RUN_FOLDER, how, "--squash", "--json"], expect);
@@ -246,14 +253,14 @@ const recordUnwritable: Journey = journey({
   fixture: "timer-kit",
   steps: [
     ...openedPullRequest,
-    replaceWithFolder("a folder sits where the merge record goes", MERGE_RECORD),
+    arrange("the run's folder for the issue takes no new file", "node", ["-e", CLOSE_FOLDER, ISSUE_FOLDER]),
     gate("the gate is asked to merge", "--execute", [
       prints("the pull request was merged", "merged", equals(true)),
       stderr("the missing record is warned about", contains("could not write merge-record.json")),
       pullRequestIs("MERGED"),
       mergeAttempts(1),
     ]),
-    removeFile("the folder is taken away", MERGE_RECORD),
+    arrange("the folder takes new files again", "node", ["-e", OPEN_FOLDER, ISSUE_FOLDER]),
     gate("the gate is asked again", "--execute", [
       exits("the gate answers merge-ok", 0),
       prints("the answer says it was already merged", "note", equals("already merged")),

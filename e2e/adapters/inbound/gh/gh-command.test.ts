@@ -104,6 +104,25 @@ test("the landing query's answer holds the fields the query selects and no other
   assert.equal((await landing({ kind: "landing-view", pullRequest: DONE, baseTip: MERGED, selection })).pullRequest.headRef, null);
 });
 
+test("the merge gate's base read prints the pull request's base branch and its tip as a commit, and the rebase branch only when the query asked", async () => {
+  const printedData = async (output: ForgeOutput) => JSON.parse((await printed(output, "api", "graphql")).stdout).data.repository;
+  const row = { number: 1, baseRefName: "main", baseRef: { name: "main", target: { __typename: "Commit", oid: MERGED } } };
+  assert.deepEqual(await printedData({ kind: "base-view", pullRequest: OPEN, baseTip: MERGED, rebaseTip: Maybe.nothing() }), { pullRequest: row });
+  assert.deepEqual(await printedData({ kind: "base-view", pullRequest: OPEN, baseTip: MERGED, rebaseTip: Maybe.some(Maybe.some(HEAD)) }), { pullRequest: row, rebaseRef: { target: { __typename: "Commit", oid: HEAD } } });
+  assert.deepEqual(await printedData({ kind: "base-view", pullRequest: OPEN, baseTip: MERGED, rebaseTip: Maybe.some(Maybe.nothing()) }), { pullRequest: row, rebaseRef: null });
+});
+
+test("the merge gate's object read prints each lookup as its type, or null when there is nothing there, and the rebase lookup only when the query asked", async () => {
+  const printedData = async (output: ForgeOutput) => JSON.parse((await printed(output, "api", "graphql")).stdout).data.repository;
+  assert.deepEqual(await printedData({ kind: "object-view", mergeBase: Maybe.some("commit"), anchor: Maybe.some("tree"), rebaseAnchor: Maybe.nothing() }), { mergeBase: { __typename: "Commit" }, anchor: { __typename: "Tree" } });
+  assert.deepEqual(await printedData({ kind: "object-view", mergeBase: Maybe.some("commit"), anchor: Maybe.some("blob"), rebaseAnchor: Maybe.some(Maybe.nothing()) }), {
+    mergeBase: { __typename: "Commit" },
+    anchor: { __typename: "Blob" },
+    rebaseAnchor: null,
+  });
+  assert.deepEqual(await printedData({ kind: "object-view", mergeBase: Maybe.nothing(), anchor: Maybe.nothing(), rebaseAnchor: Maybe.some(Maybe.some("tree")) }), { mergeBase: null, anchor: null, rebaseAnchor: { __typename: "Tree" } });
+});
+
 test("a contents read prints the file in base64, with the status line first when headers are asked for", async () => {
   const file: ForgeOutput = { kind: "file-content", bytes: new TextEncoder().encode("hi\n") };
   assert.equal((await printed(file, "api", "repos/fixture/timer-kit/contents/a")).stdout, '{"content": "aGkK", "encoding": "base64"}\n');

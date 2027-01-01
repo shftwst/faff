@@ -9,9 +9,10 @@ const { decideFloor, resolveGateLevel } = require("./contract-defs");
 const { runLadder } = require("./gates");
 const { parseWorktreeEntries } = require("./worktree-prune");
 const { parseMergeArgs, fenceHumanFlags, nonGraftFloorSignature, narrowReviewUnavailableExcusable, NON_GRAFT_REMEDY_STRING } = require("./merge-gate-classify");
-const { gitRun, resolveAnchorLevel, anchorRefusal, alreadyMergedReconcile, writeMergeRecord, resolveIntegrity, buildMergeFloorDigestVerify, readAcFloor, readAnchoredHumanOnly, readReviewVerdict, evaluateCustody, resolveHoldoutLeg } = require("./merge-gate-floor");
+const { gitRun, resolveAnchorLevel, anchorRefusal, alreadyMergedReconcile, writeMergeRecord, mergeRecordConflict, resolveIntegrity, buildMergeFloorDigestVerify, readAcFloor, readAnchoredHumanOnly, readReviewVerdict, evaluateCustody, resolveHoldoutLeg } = require("./merge-gate-floor");
 const { makeTrustContext, resolveCommissaireDecisionGrantDetail, legReport } = require("./merge-gate-effects");
 const { withCommittedDeclaration, committedDeclarationBlockers, committedDeclarationField } = require("./merge-gate-declaration"); // FAFF-1490
+const { readInheritedAnchor, inheritedAnchorBlocker } = require("./merge-gate-inherited-anchor"); // FAFF-1545
 
 // ===========================================================================
 // === FAFF-526: the git-only `--local` branch of the SAME merge locus. ====================
@@ -220,6 +221,13 @@ async function cmdMergeGateLocal({ issue, runDir, branchFlag, baseFlag, flagLeve
   // FAFF-1490: an unstamped L3 run is also unattended when the config committed on the base branch says so.
   const integrity = withCommittedDeclaration(resolveIntegrity(runDir, issue, level, mfDigestVerify, cfg), level, { transport: "local", cwd, base });
 
+  // FAFF-1545: a run whose merge record names another head is never merged or rewritten, whether or not this branch is already merged.
+  const recordConflict = mergeRecordConflict(runDir, issue, null, headShaBefore);
+  if (recordConflict) {
+    const merged = gitRun(cwd, ["merge-base", "--is-ancestor", branch, base]).ok;
+    return emit({ verdict: "refuse", merged, blockers: [recordConflict.line], ci_state: "n/a", head_sha: headShaBefore, integrity: integrity.display, warnings: [], ...committedDeclarationField(integrity) }, 1);
+  }
+
   // Idempotent: a peer/earlier invocation that already landed this branch is a no-op, never a
   // double-merge (gateway → status monotonicity; mirrors the PR path's already-MERGED short-circuit).
   // FAFF-1493: the merge record is written only when the run's records pass, through the same
@@ -227,6 +235,12 @@ async function cmdMergeGateLocal({ issue, runDir, branchFlag, baseFlag, flagLeve
   if (gitRun(cwd, ["merge-base", "--is-ancestor", branch, base]).ok) {
     const humanOnly = readAnchoredHumanOnly(cwd, null, runDir, issue, headShaBefore, ledgerLevel);
     return alreadyMergedReconcile(emit, runDir, issue, null, headShaBefore, level, integrity, humanOnly, null, { cwd, headSha: headShaBefore });
+  }
+
+  // FAFF-1545: after the already-merged answer (a merged head is its own merge base), before the repository's checks and any write.
+  const inheritedBlocker = inheritedAnchorBlocker(readInheritedAnchor({ transport: "local", cwd, runDir, issue, headSha: headShaBefore, base }));
+  if (inheritedBlocker) {
+    return emit({ verdict: "refuse", merged: false, blockers: [inheritedBlocker], ci_state: "n/a", head_sha: headShaBefore, integrity: integrity.display, warnings: [], ...committedDeclarationField(integrity) }, 1);
   }
 
   // ff-only (spec §5 decision — rebase-first if the base moved; non-ff is out of scope).
@@ -327,7 +341,8 @@ async function cmdMergeGateLocal({ issue, runDir, branchFlag, baseFlag, flagLeve
   }
   result.merged = true;
   result.verdict = "merge-ok";
-  writeMergeRecord(runDir, issue, null, headShaNow, integrity.display, undefined, undefined, undefined, acFloor.called_out); // FAFF-397: pr:0 (null coerced by Number())
+  const recordWarning = writeMergeRecord(runDir, issue, null, headShaNow, integrity.display, undefined, undefined, undefined, acFloor.called_out); // FAFF-397: pr:0 (null coerced by Number())
+  if (recordWarning) result.warnings = [...result.warnings, recordWarning];
   return emit(result, 0);
 }
 

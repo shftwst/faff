@@ -49,6 +49,7 @@ export const needsOf = (command: ForgeCommand): FactNeeds => {
       return { tips: true, currentBranch: command.selector.isNothing(), bodyFile: false };
     case "pr-list":
     case "landing-query":
+    case "inherited-base-query":
       return { tips: true, currentBranch: false, bodyFile: false };
     case "auth-status":
     case "repository-view":
@@ -58,6 +59,7 @@ export const needsOf = (command: ForgeCommand): FactNeeds => {
     case "check-runs":
     case "compare":
     case "contents":
+    case "inherited-anchor-query":
     case "merge-route":
       return { tips: false, currentBranch: false, bodyFile: false };
     default:

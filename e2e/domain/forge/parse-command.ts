@@ -7,6 +7,7 @@ import type { BodySource, ForgeCommand, Invocation, ListedState, MergeStrategy }
 import { commandForRoute, endpointOf, routeArgument } from "./endpoint.ts";
 import type { ForgeError } from "./forge-error.ts";
 import { selectionOf } from "./graphql-selection.ts";
+import { inheritedQueryCommand, inheritedQueryOf, keyed } from "./inherited-anchor-query.ts";
 import { type OptionSpec, type Options, flag, notModelled, notModelledValued, readOptions, valued } from "./options.ts";
 import { MAIN_BRANCH, OWNER, REPOSITORY_NAME, SLUG } from "./repository.ts";
 
@@ -89,17 +90,21 @@ const inThisRepository = (options: Options): Result<Options, ForgeError> =>
     some: (named) => (named === SLUG ? Result.ok(options) : Result.err(notModelledHere(`a repository other than ${SLUG} (--repo ${named})`))),
   });
 
-const keyed = (fields: readonly string[], key: string): Maybe<string> => Maybe.fromNullable(fields.find((field) => field.startsWith(`${key}=`))).map((field) => field.slice(key.length + 1));
-
 const GRAPHQL_VARIABLES: readonly string[] = ["query", "number", "owner", "repo"];
 
-/** The GraphQL call: one pull request by number, with whatever of it the query selects. */
-const graphql = (options: Options): Result<ForgeCommand, ForgeError> => {
-  const fields = [...options.values("--raw-field"), ...options.values("--field")];
-  const stray = Maybe.fromNullable(fields.find((field) => !GRAPHQL_VARIABLES.some((key) => field.startsWith(`${key}=`))));
-  if (stray.isSome()) return Result.err(notModelledHere(`the GraphQL variable in ${stray.value}`));
+/** The call posts one query: it is not paginated and its method is POST. */
+const postedOnce = (options: Options): Result<Options, ForgeError> => {
   if (options.has("--paginate")) return Result.err({ kind: "option-not-modelled", command: "api graphql", option: "--paginate" });
   if (options.value("--method").unwrapOr("POST").toUpperCase() !== "POST") return Result.err(notModelledHere("gh api graphql with a method other than POST"));
+  return Result.ok(options);
+};
+
+/** One pull request by number, with whatever of it the query selects. */
+const landing = (options: Options, fields: readonly string[]): Result<ForgeCommand, ForgeError> => {
+  const stray = Maybe.fromNullable(fields.find((field) => !GRAPHQL_VARIABLES.some((key) => field.startsWith(`${key}=`))));
+  if (stray.isSome()) return Result.err(notModelledHere(`the GraphQL variable in ${stray.value}`));
+  const posted = postedOnce(options);
+  if (posted.isErr()) return Result.err(posted.error);
   if (!["{owner}", OWNER].includes(keyed(fields, "owner").unwrapOr(OWNER)) || !["{repo}", REPOSITORY_NAME].includes(keyed(fields, "repo").unwrapOr(REPOSITORY_NAME)))
     return Result.err(notModelledHere(`a GraphQL query about a repository other than ${SLUG}`));
   return Result.struct({
@@ -110,6 +115,17 @@ const graphql = (options: Options): Result<ForgeCommand, ForgeError> => {
       .filter((text) => /^\d+$/.test(text))
       .toResult(() => notModelledHere("a GraphQL query without a whole number in its number variable")),
   }).map(({ selection, number }): ForgeCommand => ({ kind: "landing-query", number, selection }));
+};
+
+/** The GraphQL call: one of the merge gate's four reads of an inherited anchor, or else a pull request by number. */
+const graphql = (options: Options): Result<ForgeCommand, ForgeError> => {
+  const fields = [...options.values("--raw-field"), ...options.values("--field")];
+  return keyed(fields, "query")
+    .andThen(inheritedQueryOf)
+    .match({
+      some: (query) => postedOnce(options).andThen(() => inheritedQueryCommand(query, fields)),
+      nothing: () => landing(options, fields),
+    });
 };
 
 const rest = (route: string, options: Options, args: readonly string[]): Result<ForgeCommand, ForgeError> => {

@@ -10,9 +10,9 @@ import type { ForgeFacts } from "./facts.ts";
 import type { ForgeError, UntestedRevision } from "./forge-error.ts";
 import type { Transition } from "./output.ts";
 import { type ForgeState, checkOf } from "./state.ts";
-import { landingView, listPullRequests, markReady, openPullRequest, reportChecks, viewPullRequest } from "./transitions/pull-requests.ts";
+import { inheritedBaseView, landingView, listPullRequests, markReady, openPullRequest, reportChecks, viewPullRequest } from "./transitions/pull-requests.ts";
 
-export type StateCommand = Exclude<ForgeCommand, { readonly kind: "compare" | "contents" | "pr-merge" | "merge-route" }>;
+export type StateCommand = Exclude<ForgeCommand, { readonly kind: "compare" | "contents" | "inherited-anchor-query" | "pr-merge" | "merge-route" }>;
 
 /** The state the command leaves and what to print, why the forge refuses it, or the commit that must be tested first. */
 export const transition = (state: ForgeState, command: StateCommand, facts: ForgeFacts): Result<Transition, ForgeError | UntestedRevision> => {
@@ -31,6 +31,8 @@ export const transition = (state: ForgeState, command: StateCommand, facts: Forg
       return checkOf(state, command.revision).map((run) => ({ state, output: { kind: "check-runs", runs: [run] } }));
     case "landing-query":
       return landingView(state, command, facts);
+    case "inherited-base-query":
+      return inheritedBaseView(state, command, facts);
     case "pr-create":
       return openPullRequest(state, command, facts);
     case "pr-list":

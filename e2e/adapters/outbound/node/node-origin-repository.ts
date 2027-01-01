@@ -6,7 +6,7 @@ import type { Exit, ProcessRunner } from "../../../application/ports/outbound/pr
 import type { RunFile } from "../../../application/ports/outbound/run-store.ts";
 import type { RefUpdate } from "../../../domain/forge/merge.ts";
 import type { GitIdentity } from "../../../domain/scenario/seed.ts";
-import type { Comparison } from "../../../domain/forge/output.ts";
+import type { Comparison, ObjectKind } from "../../../domain/forge/output.ts";
 import { unreachable } from "../../../kernel/defect.ts";
 import { Maybe } from "../../../kernel/maybe.ts";
 import { Result } from "../../../kernel/result.ts";
@@ -34,6 +34,8 @@ const failed = (args: readonly string[], exit: Exit): GitError => ({ kind: "git-
 /** What git prints when an object or a path in a tree is not there. */
 const ABSENT = /Not a valid object name|does not exist in|exists on disk, but not in/;
 const NO_REPOSITORY = /not a git repository/i;
+
+const OBJECT_KINDS: readonly ObjectKind[] = ["commit", "tree", "blob", "tag"];
 
 export class NodeOriginRepository implements OriginRepository {
   readonly #processes: ProcessRunner;
@@ -73,6 +75,27 @@ export class NodeOriginRepository implements OriginRepository {
         // A folder below the root, a submodule or nothing at all: none is a file the forge can give back.
         if (named.map((exit) => exit.stdout.trim()).filter((type) => type === "blob").isNothing()) return Result.ok(Maybe.nothing());
         return (await this.#git(origin, ["cat-file", "blob", object])).map((exit) => Maybe.some<TreeEntry>({ kind: "file", bytes: new TextEncoder().encode(exit.stdout) }));
+      });
+    });
+  }
+
+  /**
+   * `cat-file --batch-check` answers for a missing object with a line ending in "missing" and exit 0,
+   * which is told apart from a repository that cannot be read, and it takes the name from standard
+   * input, so no name is read as an option. Any other word is not something the forge can describe: a failure, not absence.
+   */
+  async kindAt(origin: RunFile, revision: string, path: string): Promise<Result<Maybe<ObjectKind>, GitError>> {
+    const object = path === "" ? revision : `${revision}:${path}`;
+    // A name with a line break would be read as two names. The forge models no path that has one.
+    if (/[\r\n]/.test(object)) return Result.ok(Maybe.nothing());
+    const args = ["cat-file", "--batch-check=%(objecttype)"];
+    const named = await this.#git(origin, args, `${object}\n`);
+    return named.andThen((exit): Result<Maybe<ObjectKind>, GitError> => {
+      const answer = exit.stdout.trim();
+      if (answer.endsWith(" missing")) return Result.ok(Maybe.nothing());
+      return Maybe.fromNullable(OBJECT_KINDS.find((kind) => kind === answer)).match({
+        some: (kind) => Result.ok(Maybe.some(kind)),
+        nothing: () => Result.err(failed(args, exit)),
       });
     });
   }

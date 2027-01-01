@@ -6,11 +6,11 @@ import { unreachable } from "../../kernel/defect.ts";
 import { Maybe } from "../../kernel/maybe.ts";
 import { Result } from "../../kernel/result.ts";
 import type { CheckRun } from "../../domain/forge/check-run.ts";
-import type { CommandOf, ForgeCommand } from "../../domain/forge/command.ts";
+import type { CommandOf, CommitPath, ForgeCommand } from "../../domain/forge/command.ts";
 import { type ForgeFacts, needsOf, tipOf } from "../../domain/forge/facts.ts";
 import type { ForgeError, UntestedRevision } from "../../domain/forge/forge-error.ts";
 import { abandonMerge, admitMerge, completeMerge, planMerge, recoveryOf, resultOf, settleInterrupted } from "../../domain/forge/merge.ts";
-import type { ForgeOutput } from "../../domain/forge/output.ts";
+import type { ForgeOutput, ObjectKind } from "../../domain/forge/output.ts";
 import { invocationOf, parseCommand } from "../../domain/forge/parse-command.ts";
 import { MAIN_BRANCH } from "../../domain/forge/repository.ts";
 import { type CallOutcome, type ForgeState, type MergeIntent, checkOf, withCall, withCheck, withMergeAttempt, withPendingMerge } from "../../domain/forge/state.ts";
@@ -111,6 +111,8 @@ export class AnswerGhCommand implements AnswerForgeCommand {
         return { state, answer: (await this.#origin.compare(this.#layout.origin(), command.base, command.head)).map((comparison): ForgeOutput => ({ kind: "comparison", comparison })).mapErr(repositoryFailure) };
       case "contents":
         return { state, answer: await this.#contents(command) };
+      case "inherited-anchor-query":
+        return { state, answer: await this.#objects(command) };
       case "pr-merge":
         return this.#merge(state, command, save);
       case "merge-route":
@@ -122,6 +124,7 @@ export class AnswerGhCommand implements AnswerForgeCommand {
       case "commit-status":
       case "check-runs":
       case "landing-query":
+      case "inherited-base-query":
       case "pr-create":
       case "pr-list":
       case "pr-view":
@@ -167,6 +170,18 @@ export class AnswerGhCommand implements AnswerForgeCommand {
         .map((found): ForgeOutput => (found.kind === "file" ? { kind: "file-content", bytes: found.bytes } : { kind: "folder-listing" }))
         .toResult((): ForgeCommandError => ({ kind: "content-not-found", path: command.path, ref: command.ref })),
     );
+  }
+
+  /** What the repository holds at each of the commits and paths the merge gate asks about. */
+  async #objects(command: CommandOf<"inherited-anchor-query">): Promise<Answer> {
+    const kindAt = async ({ commit, path }: CommitPath): Promise<Result<Maybe<ObjectKind>, ForgeCommandError>> => (await this.#origin.kindAt(this.#layout.origin(), commit, path)).mapErr(repositoryFailure);
+    const mergeBase = await kindAt({ commit: command.mergeBase, path: "" });
+    const anchor = await kindAt(command.anchor);
+    const rebaseAnchor = await command.rebaseAnchor.match({
+      some: async (at): Promise<Result<Maybe<Maybe<ObjectKind>>, ForgeCommandError>> => (await kindAt(at)).map((found) => Maybe.some(found)),
+      nothing: async (): Promise<Result<Maybe<Maybe<ObjectKind>>, ForgeCommandError>> => Result.ok(Maybe.nothing()),
+    });
+    return Result.struct({ mergeBase, anchor, rebaseAnchor }).map((found): ForgeOutput => ({ kind: "object-view", ...found }));
   }
 
   /** The facts the command reads, and no others. */

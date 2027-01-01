@@ -33,6 +33,7 @@ interface FloorApi {
   resolveAnchorLevel(cwd: string, repo: string | null, runDir: string, issue: string, headSha: string): AnchorLevel;
   readHoldout(runDir: string, issue: string): string;
   mergeRecordPath(runDir: string, issue: string): string;
+  mergeRecordConflict(runDir: string, issue: string, pr: number | null, headSha: string): { line: string; unreadable: boolean } | null;
 }
 interface TrustContext { transport: string; base_ref: string }
 interface LegDetail { verdict_seq: unknown; reason: unknown }
@@ -64,6 +65,7 @@ const config: ConfigApi = require("./config");
 const sharedInfra: SharedInfraApi = require("./shared-infra");
 const events: EventsApi = require("./events");
 const ledgerEffects: LedgerEffectsApi = require("./effects");
+const inheritedAnchor: typeof import("./merge-gate-inherited-anchor") = require("./merge-gate-inherited-anchor");
 
 const FAFF_BIN: string = path.resolve(__dirname, "..", "faff");
 const STEP = "merge";
@@ -79,7 +81,7 @@ const MERGE_SPEC = {
 type Effect = { kind: string; target: string };
 interface Inputs { level: string; attended: boolean; holdout: string; base: string; head: string | null }
 interface EffectOutcome { kind: string; target: string; verdict: string; reason: string; verdict_seq: number | null }
-interface Target { base: string; head: string | null; headSha: string; merged: boolean; repo: string | null; trust: TrustContext }
+interface Target { base: string; head: string | null; headSha: string; merged: boolean; repo: string | null; pr: number | null; trust: TrustContext }
 
 function isRecord(v: unknown): v is { [k: string]: unknown } {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -108,7 +110,7 @@ function resolvePrTarget(pr: string, deleteBranch: boolean, cwd: string): Target
   const slug = effects.repoSlugFromPrUrl(data["url"]);
   const repo = slug !== "" ? slug : gh.ghRepoSlug(null);
   const trust = effects.makeTrustContext({ transport: "remote", repo_dir: cwd, repo_slug: slug, base_ref: base });
-  return { base, head, headSha, merged: data["state"] === "MERGED", repo, trust };
+  return { base, head, headSha, merged: data["state"] === "MERGED", repo, pr: Number(pr), trust };
 }
 
 // The git-only form: the same base and branch `merge-gate --local` resolves, and no forge.
@@ -122,7 +124,7 @@ function resolveLocalTarget(baseFlag: string | null, branchFlag: string | null, 
   if (!sha.ok || sha.stdout === "") throw new MergeAuthorizeError(2, `cannot resolve the head of branch ${branch}`);
   const merged = floor.gitRun(cwd, ["merge-base", "--is-ancestor", branch, base]).ok;
   const trust = effects.makeTrustContext({ transport: "local", repo_dir: cwd, base_ref: base });
-  return { base, head: null, headSha: sha.stdout, merged, repo: null, trust };
+  return { base, head: null, headSha: sha.stdout, merged, repo: null, pr: null, trust };
 }
 
 // Level, attendance and holdout, each from the source `merge-gate` reads for the same decision.
@@ -231,9 +233,25 @@ function authorizeEffect(runDir: string, producer: string, issue: string, eff: E
 
 interface Common { runDir: string; issue: string; deleteBranch: boolean; target: Target }
 
+// FAFF-1545: the two refusals the merge gate makes, asked before a grant is written for a merge it would refuse.
+function refuseOtherChange(c: Common, cwd: string): void {
+  const { target } = c;
+  const conflict = floor.mergeRecordConflict(c.runDir, c.issue, target.pr, target.headSha);
+  if (conflict !== null) throw new MergeAuthorizeError(conflict.unreadable ? 2 : 1, conflict.unreadable ? conflict.line : `${conflict.line}; no grant is written`);
+  const read = inheritedAnchor.readInheritedAnchor({
+    transport: target.pr === null ? "local" : "remote", cwd, runDir: c.runDir, issue: c.issue, headSha: target.headSha,
+    base: target.base, repoSlug: target.repo, pr: target.pr,
+    rebaseBase: target.pr === null ? null : inheritedAnchor.stackedRebaseBase(cwd, c.runDir, c.issue, target.headSha),
+  });
+  const line = inheritedAnchor.inheritedAnchorBlocker(read);
+  if (line === null) return;
+  throw new MergeAuthorizeError(read.state === "unreadable" ? 2 : 1, read.state === "unreadable" ? line : `${line}; no grant is written`);
+}
+
 function authorize(c: Common, cwd: string): { inputs: Inputs; outcomes: EffectOutcome[]; written: boolean } {
   if (c.target.merged) throw new MergeAuthorizeError(1, "already-merged: no grant is written after the merge");
   const inputs = deriveInputs(c.runDir, c.issue, c.target, cwd);
+  refuseOtherChange(c, cwd);
   let entries = ledgerEntries(c.runDir);
   const producer = producerOf(c.runDir, entries);
   const outcomes: EffectOutcome[] = [];

@@ -98,6 +98,44 @@ def merge(arm, doc, args, pr):
     return {"merged": True, "sha": merged, "head_sha": sha, "number": pr["number"]}
 
 
+def inherited_base(arm, doc, args):
+    number = next((a[7:] for a in args if a.startswith("number=")), "")
+    if not number.isdigit():
+        raise ValueError("expected a pull request number")
+    pr = select(arm, doc, ["pr", "view", number])
+    base = pr["baseRefName"]
+    view = {"number": pr["number"], "baseRefName": base,
+            "baseRef": {"name": base, "target": {"__typename": "Commit", "oid": head(arm, base)}}}
+    repository = {"pullRequest": view}
+    rebase = next((a[10:] for a in args if a.startswith("rebaseRef=")), None)
+    if rebase is not None:
+        found = rebase.startswith("refs/heads/") and object_type(arm, rebase) == "commit"
+        repository["rebaseRef"] = {"target": {"__typename": "Commit", "oid": head(arm, rebase[11:])}} if found else None
+    return {"data": {"repository": repository}}
+
+
+def object_type(arm, spec):
+    found = subprocess.run(["git", "--git-dir", str(arm / "origin.git"), "cat-file", "-t", spec],
+                           capture_output=True, text=True, timeout=30)
+    return found.stdout.strip() if found.returncode == 0 else None
+
+
+def inherited_anchor(arm, args):
+    merge_base = next((a[10:] for a in args if a.startswith("mergeBase=")), "")
+    expression = next((a[11:] for a in args if a.startswith("expression=")), "")
+    if not re.fullmatch(r"[a-f0-9]{40}", merge_base) or not expression.startswith(merge_base + ":"):
+        raise ValueError("expected the inherited anchor query")
+    commit = {"__typename": "Commit"} if object_type(arm, merge_base) == "commit" else None
+    kind = object_type(arm, expression)
+    anchor = {"__typename": kind.capitalize()} if kind else None
+    repository = {"mergeBase": commit, "anchor": anchor}
+    rebase = next((a[17:] for a in args if a.startswith("rebaseExpression=")), None)
+    if rebase is not None:
+        found = object_type(arm, rebase)
+        repository["rebaseAnchor"] = {"__typename": found.capitalize()} if found else None
+    return {"data": {"repository": repository}}
+
+
 def operate(arm, doc, args, endpoint):
     op = tuple(args[:2])
     if op == ("repo", "view") or endpoint in ("repos/" + SLUG, "repos/{owner}/{repo}"):
@@ -106,7 +144,12 @@ def operate(arm, doc, args, endpoint):
                 "permissions": {"push": True, "admin": True}, "allow_squash_merge": True, "allow_merge_commit": True,
                 "squashMergeAllowed": True, "mergeCommitAllowed": True, "isPrivate": True}
     if op == ("api", "graphql"):
-        query = next((a for a in args if a.startswith("query=query FaffLanding(")), "")
+        query = next((a for a in args if a.startswith("query=")), "")
+        if query.startswith(("query=query FaffInheritedBase(", "query=query FaffInheritedBaseStacked(")):
+            return inherited_base(arm, doc, args)
+        if query.startswith(("query=query FaffInheritedAnchor(", "query=query FaffInheritedAnchorStacked(")):
+            return inherited_anchor(arm, args)
+        query = query if query.startswith("query=query FaffLanding(") else ""
         number = next((a[7:] for a in args if a.startswith("number=")), "")
         if not number.isdigit() or not all(field in query for field in ("baseRef{", "headRef{")):
             raise ValueError("expected the landing ref query")

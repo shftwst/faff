@@ -4,12 +4,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { program } from "./adapters/outbound/claude-code/testing/stand-in-claude.ts";
 import { GATE_ANSWER, harnessCopy } from "./adapters/outbound/node/testing/harness-copy.ts";
+import { baseArguments } from "./domain/forge/testing/inherited-anchor-queries.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FAFF = path.join(HERE, "..", "plugin", "skills", "faff", "bin", "faff");
@@ -204,4 +206,74 @@ test("faff plans the landing of a pull request from the forge's live refs, befor
   git("fetch", "--quiet", "origin");
   plan();
   assert.deepEqual(forge().calls.at(-1).op, ["api", "graphql"]);
+});
+
+/** What the merge gate's reader (plugin/skills/faff/bin/lib/merge-gate-inherited-anchor.js) gives back. */
+interface InheritedAnchorRead {
+  readonly state: string;
+  readonly anchor_path: string;
+  readonly base_ref: string | null;
+  readonly merge_base: string | null;
+  readonly source: string;
+  readonly detail: string | null;
+}
+
+interface InheritedAnchorReader {
+  readonly readInheritedAnchor: (args: {
+    readonly transport: "remote";
+    readonly cwd: string;
+    readonly runDir: string;
+    readonly issue: string;
+    readonly headSha: string;
+    readonly base: string | null;
+    readonly repoSlug: string;
+    readonly pr: number;
+    readonly rebaseBase: "main" | null;
+    readonly gh: (args: string[]) => { readonly status: number | null; readonly stdout: string };
+  }) => InheritedAnchorRead;
+}
+
+test("the merge gate's reader, run against the forge, finds the anchor its own or inherited from the base branch, with its three reads answered from the origin", () => {
+  const reader: InheritedAnchorReader = createRequire(import.meta.url)(path.join(HERE, "..", "plugin", "skills", "faff", "bin", "lib", "merge-gate-inherited-anchor.js"));
+  const { runFolder, start, gh, publish, mainOnOrigin, forge } = run("inherited-anchor");
+  const anchor = ".faff/anchors/run-1/KIT-17";
+  const read = (pr: number, headSha: string, rebaseBase: "main" | null): InheritedAnchorRead =>
+    reader.readInheritedAnchor({
+      transport: "remote",
+      cwd: path.join(runFolder, "repo"),
+      runDir: path.join(runFolder, "repo", ".faff", "runs", "run-1"),
+      issue: "KIT-17",
+      headSha,
+      base: null,
+      repoSlug: "fixture/timer-kit",
+      pr,
+      rebaseBase,
+      gh: (args) => start("gh", args),
+    });
+  const own = { state: "own", anchor_path: anchor, base_ref: "refs/heads/main", merge_base: null, source: "remote-base", detail: null };
+
+  const anchored = publish("anchored", `${anchor}/run-ledger.json`, '{"level":"L3"}\n');
+  const old = publish("old", "old.js", "export const old = true;\n");
+  // The base branch does not hold the anchor yet, so the pull request that adds it carries its own.
+  assert.deepEqual([read(1, anchored, null), read(1, anchored, "main")], [own, own]);
+  // Each read is three calls: the base branch, the comparison by commit id, and the objects.
+  const sequence = forge().calls.slice(-6).map((call: { op: string[]; endpoint: string | null }) => (call.endpoint ?? call.op.join(" ")).replace(/[0-9a-f]{40}/g, "<id>"));
+  assert.deepEqual(sequence, ["api graphql", "repos/fixture/timer-kit/compare/<id>...<id>", "api graphql", "api graphql", "repos/fixture/timer-kit/compare/<id>...<id>", "api graphql"]);
+
+  gh("pr", "merge", "1", "--merge", "--match-head-commit", anchored);
+  const later = publish("later", "later.js", "export const later = true;\n");
+  // A branch cut from the base branch after that merge meets it where it holds the anchor, so the anchor is inherited.
+  const inherited = { ...own, state: "inherited", merge_base: mainOnOrigin() };
+  assert.deepEqual([read(3, later, null), read(3, later, "main")], [inherited, inherited]);
+  // A head cut earlier does not meet the base where it holds the anchor. Only a stacked head, rebased onto the branch's new tip, would inherit it.
+  assert.deepEqual(read(2, old, null), own);
+  assert.deepEqual(read(2, old, "main"), inherited);
+});
+
+test("the forge refuses a read of the merge gate's kind that it does not model, in its own words and with exit 1", () => {
+  const { refusal, publish } = run("inherited-refused");
+  publish("topic", "topic.js", "export const topic = true;\n");
+  assert.equal(refusal(...baseArguments(1).map((each) => (each === "owner=fixture" ? "owner=someone" : each))), "the faff test forge does not support a GraphQL query about a repository other than fixture/timer-kit");
+  assert.equal(refusal(...baseArguments(1, "main"), "-f", "after=x"), "the faff test forge does not support the GraphQL variable in after=x");
+  assert.equal(refusal(...baseArguments(9)), "no pull request found");
 });

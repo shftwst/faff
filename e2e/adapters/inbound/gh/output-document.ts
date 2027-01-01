@@ -2,7 +2,7 @@
 // domain's own record documents; this file adds what belongs to an answer and to no stored record.
 
 import { CHECK_NAME } from "../../../domain/forge/check-run.ts";
-import { type ForgeOutput, comparisonStatus } from "../../../domain/forge/output.ts";
+import { type ForgeOutput, type ObjectKind, comparisonStatus } from "../../../domain/forge/output.ts";
 import { isOpen } from "../../../domain/forge/pull-request.ts";
 import { checkRunDocument, mergeResultDocument, pullRequestDocument } from "../../../domain/forge/record-documents.ts";
 import { MAIN_BRANCH, OWNER, REPOSITORY_NAME, REPOSITORY_URL, SLUG, VIEWER } from "../../../domain/forge/repository.ts";
@@ -41,6 +41,13 @@ const document = (value: DocumentValue): Printed => ({ kind: "document", documen
 
 const ref = (name: string, oid: string): Document => ({ name, target: { oid } });
 
+const TYPENAMES: Readonly<Record<ObjectKind, string>> = { commit: "Commit", tree: "Tree", blob: "Blob", tag: "Tag" };
+
+/** What a GraphQL `object(...)` lookup answers with: its type, or null when there is no such object. */
+const lookup = (found: Maybe<ObjectKind>): Maybe<Document> => found.map((kind): Document => ({ __typename: TYPENAMES[kind] }));
+
+const commitTarget = (oid: string): Document => ({ target: { __typename: "Commit", oid } });
+
 export const printedFor = (output: ForgeOutput): Printed => {
   switch (output.kind) {
     case "authenticated":
@@ -74,6 +81,16 @@ export const printedFor = (output: ForgeOutput): Printed => {
       const headRef = isOpen(pullRequest) ? Maybe.some(ref(pullRequest.headRefName, pullRequest.headRefOid)) : Maybe.nothing<Document>();
       const held: Document = { repository: { nameWithOwner: SLUG, pullRequest: { ...pullRequestDocument(pullRequest), baseRef: ref(pullRequest.baseRefName, baseTip), headRef } } };
       return document({ data: selectTree(held, output.selection) });
+    }
+    case "base-view": {
+      const { pullRequest, baseTip, rebaseTip } = output;
+      const rebase: Document = rebaseTip.match({ some: (tip) => ({ rebaseRef: tip.map((oid): Document => commitTarget(oid)) }), nothing: () => ({}) });
+      const row: Document = { number: pullRequest.number, baseRefName: pullRequest.baseRefName, baseRef: { name: pullRequest.baseRefName, ...commitTarget(baseTip) } };
+      return document({ data: { repository: { pullRequest: row, ...rebase } } });
+    }
+    case "object-view": {
+      const rebase: Document = output.rebaseAnchor.match({ some: (found) => ({ rebaseAnchor: lookup(found) }), nothing: () => ({}) });
+      return document({ data: { repository: { mergeBase: lookup(output.mergeBase), anchor: lookup(output.anchor), ...rebase } } });
     }
     case "created":
       return text(output.url);

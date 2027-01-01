@@ -143,6 +143,14 @@ case "$1" in
       merge)  printf '%s' "$*" > "$STUB_MERGE_SENTINEL"; exit 0 ;;
     esac ;;
   api)
+    # FAFF-1545: the inherited-anchor read: the base ref, the compare and the object read.
+    case "$*" in
+      *graphql*"query FaffInheritedBaseStacked("*) printf '{"data":{"repository":{"pullRequest":{"number":%s,"baseRefName":"main","baseRef":{"name":"main","target":{"__typename":"Commit","oid":"5555555555555555555555555555555555555555"}}},"rebaseRef":{"target":{"__typename":"Commit","oid":"5555555555555555555555555555555555555555"}}}}}' "$(printf '%s\\n' "$@" | sed -n 's/^number=//p')"; exit 0 ;;
+      *graphql*"query FaffInheritedBase("*) printf '{"data":{"repository":{"pullRequest":{"number":%s,"baseRefName":"main","baseRef":{"name":"main","target":{"__typename":"Commit","oid":"5555555555555555555555555555555555555555"}}}}}}' "$(printf '%s\\n' "$@" | sed -n 's/^number=//p')"; exit 0 ;;
+      *graphql*"query FaffInheritedAnchorStacked("*) printf '{"data":{"repository":{"mergeBase":{"__typename":"Commit"},"anchor":null,"rebaseAnchor":null}}}'; exit 0 ;;
+      *graphql*"query FaffInheritedAnchor("*) printf '{"data":{"repository":{"mergeBase":{"__typename":"Commit"},"anchor":null}}}'; exit 0 ;;
+      */compare/*) printf '{"base":"5555555555555555555555555555555555555555","merge_base":"6666666666666666666666666666666666666666"}'; exit 0 ;;
+    esac
     case "$*" in
       *check-runs*) printf '%s' "$STUB_CHECK_RUNS"; exit 0 ;;
       *status*)     printf '%s' "$STUB_STATUS"; exit 0 ;;

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1545",
+  "build": {
+    "status": "complete",
+    "diff_hash": "0d51f674f2e62b68d31feff48df9028b1635fff7f5dcef2f7ed2d5c619987eaa",
+    "branch": "FAFF-1545-the-merge-gate-refuses-a-branch-whose-anchor-it-inherited-from-the-base-branch",
+    "pushed_at": "2026-12-31T23:17:14.632Z"
+  },
+  "updated_at": "2026-12-31T23:17:14.632Z"
+}

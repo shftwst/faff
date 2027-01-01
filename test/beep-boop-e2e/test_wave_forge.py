@@ -96,6 +96,57 @@ class LocalMerge(unittest.TestCase):
         plan()
         self.assertEqual(json.loads((self.arm / "forge.json").read_text())["calls"][-1]["op"], ["api", "graphql"])
 
+    def test_answer_the_base_ref_read_from_the_live_branch(self):
+        second = self.publish("second", "export const n = 2;\n")
+        query = "query=query FaffInheritedBase($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){number baseRefName baseRef{name target{__typename ... on Commit{oid}}}}}}"
+        read = json.loads(self.gh("api", "graphql", "-f", "owner=fixture", "-f", "name=timer-kit", "-F", "number=1", "-f", query))
+        self.assertEqual(read["data"]["repository"]["pullRequest"], {
+            "number": 1, "baseRefName": "main",
+            "baseRef": {"name": "main", "target": {"__typename": "Commit", "oid": self.seed}}})
+        self.assertNotEqual(second, self.seed)
+        self.gh("api", "graphql", "-f", "owner=fixture", "-f", "name=timer-kit", "-F", "number=9", "-f", query, success=False)
+
+    def test_answer_the_object_read_from_the_bare_repository(self):
+        second = self.publish("second", "export const n = 2;\n")
+        query = "query=query FaffInheritedAnchor($owner:String!,$name:String!,$mergeBase:GitObjectID!,$expression:String!){repository(owner:$owner,name:$name){mergeBase:object(oid:$mergeBase){__typename} anchor:object(expression:$expression){__typename}}}"
+
+        def read(merge_base, path):
+            body = json.loads(self.gh("api", "graphql", "-f", "owner=fixture", "-f", "name=timer-kit", "-f", f"mergeBase={merge_base}",
+                                      "-f", f"expression={merge_base}:{path}", "-f", query))
+            return body["data"]["repository"]
+
+        self.assertEqual(read(second, "second.js"), {"mergeBase": {"__typename": "Commit"}, "anchor": {"__typename": "Blob"}})
+        self.assertEqual(read(second, "no-such-path"), {"mergeBase": {"__typename": "Commit"}, "anchor": None})
+        self.assertEqual(read("f" * 40, "second.js"), {"mergeBase": None, "anchor": None})
+        self.gh("api", "graphql", "-f", "owner=fixture", "-f", "name=timer-kit", "-f", "mergeBase=main", "-f", "expression=main:second.js", "-f", query, success=False)
+
+    def test_answer_the_stacked_base_ref_read_with_the_rebase_target(self):
+        second = self.publish("second", "export const n = 2;\n")
+        query = "query=query FaffInheritedBaseStacked($owner:String!,$name:String!,$number:Int!,$rebaseRef:String!){repository(owner:$owner,name:$name){pullRequest(number:$number){number baseRefName baseRef{name target{__typename ... on Commit{oid}}}} rebaseRef:ref(qualifiedName:$rebaseRef){target{__typename ... on Commit{oid}}}}}"
+
+        def read(rebase):
+            body = json.loads(self.gh("api", "graphql", "-f", "owner=fixture", "-f", "name=timer-kit", "-F", "number=1",
+                                      "-f", f"rebaseRef={rebase}", "-f", query))
+            return body["data"]["repository"]
+
+        self.assertEqual(read("refs/heads/main")["rebaseRef"], {"target": {"__typename": "Commit", "oid": self.seed}})
+        self.assertEqual(read("refs/heads/main")["pullRequest"]["baseRef"]["target"]["oid"], self.seed)
+        self.assertIsNone(read("refs/heads/no-such-branch")["rebaseRef"])
+        self.assertNotEqual(second, self.seed)
+
+    def test_answer_the_stacked_object_read_with_the_anchor_at_the_rebase_tip(self):
+        second = self.publish("second", "export const n = 2;\n")
+        query = "query=query FaffInheritedAnchorStacked($owner:String!,$name:String!,$mergeBase:GitObjectID!,$expression:String!,$rebaseExpression:String!){repository(owner:$owner,name:$name){mergeBase:object(oid:$mergeBase){__typename} anchor:object(expression:$expression){__typename} rebaseAnchor:object(expression:$rebaseExpression){__typename}}}"
+
+        def read(merge_base, path, tip):
+            body = json.loads(self.gh("api", "graphql", "-f", "owner=fixture", "-f", "name=timer-kit", "-f", f"mergeBase={merge_base}",
+                                      "-f", f"expression={merge_base}:{path}", "-f", f"rebaseExpression={tip}:{path}", "-f", query))
+            return body["data"]["repository"]
+
+        self.assertEqual(read(self.seed, "second.js", second), {"mergeBase": {"__typename": "Commit"}, "anchor": None, "rebaseAnchor": {"__typename": "Blob"}})
+        self.assertEqual(read(self.seed, "no-such-path", second)["rebaseAnchor"], None)
+        self.assertEqual(read(second, "second.js", self.seed)["rebaseAnchor"], None)
+
     def test_stale_head_failed_and_multiple_landings(self):
         bad = self.publish("bad.test", "throw new Error('red');\n")
         self.gh("pr", "merge", "1", "--squash", "--match-head-commit", bad, success=False)

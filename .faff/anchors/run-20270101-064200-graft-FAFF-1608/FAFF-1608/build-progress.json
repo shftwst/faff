@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1608",
+  "build": {
+    "status": "complete",
+    "diff_hash": "1d74ba761cc93c2aa4422ed58a31335d97af8b827810ef47b3542d7809ee9454",
+    "branch": "FAFF-1608-the-schema-validator-prints-a-key-from-the-validated-document-raw-in-its-messages",
+    "pushed_at": "2027-01-01T07:42:15.432Z"
+  },
+  "updated_at": "2027-01-01T07:42:15.432Z"
+}

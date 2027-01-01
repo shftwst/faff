@@ -1,0 +1,304 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "On the reproduction above (`run-ledger.json` with a forged `outcomes` key), `faff evidence validate` without `--json` prints no ESC byte and no line beginning `evidence validate /anchor: pass`",
+      "verified": "On 9be13896 the reproduction prints the key as one quoted, escaped token: no ESC byte, no forged line (main prints both).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1608#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: faff evidence validate prints a forged outcomes key escaped, on one line, with no ESC byte"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff evidence validate <dir holding the forged run-ledger.json>"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A message about a plain key is unchanged: every existing row of `test/validator-parity.test.mjs` and every existing pinned message in `test/` passes with its expected string untouched, so the pull request's diff to existing test rows adds rows and edits none",
+      "verified": "The diff to test/ removes no line; all 114 parity tests pass, and the full unit suite passed in the gate.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1608#done:2",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- test | grep -c '^-[^-]'"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/validator-parity.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Both copies print `additional property ${escapeKey(key)} not allowed`",
+      "verified": "Both copies build the message with escapeKey(key); parity rows pin it for both.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1608#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: an additional property key with a newline prints escaped"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: an additional property key with an ESC character prints escaped"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Both copies build every path label step for an object key with `labelKey(key)`, under a schema-valued `additionalProperties` and under `properties`: bare for a plain key, `escapeKey(key)` otherwise",
+      "verified": "Both label sites in both copies call labelKey; rows pin bare plain keys and escaped others.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1608#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: an open map label escapes a key with a newline"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: a properties key with a newline is labelled escaped"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: an open map label keeps a plain key bare"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`validateAgainstSchemaDetailed` records keep the raw key in `path`; exported shapes are unchanged",
+      "verified": "Detailed records keep the raw key in path; neither file's exports change in the diff.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1608#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: detailed records keep the raw key in path while the message escapes it"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- plugin | grep -E '^[+-].*(export|module.exports)'"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Both header comments describe where document keys appear and that they appear escaped",
+      "verified": "Both header comments now say document keys appear only escaped, through escapeKey and labelKey.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1608#done:6",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- plugin/skills/faff/bin/lib/contract-engine.js plugin/skills/faff/contracts/validate-schema.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Parity rows, run through both copies: a newline key and an ESC key under `additionalProperties: false`; the same two keys under an `additionalProperties` schema; an escaped key with a nested `required` miss and enum miss (both messages carry the escaped label); a key holding only `\"` and a key holding only `\\`, each under `additionalProperties: false` and under an `additionalProperties` schema, so the quoted branch of `labelKey` is pinned for a key with no control character; a key holding U+2028; a schema `properties` key holding a newline, labelled escaped; a plain key (`FAFF-1`) and a plain key with a dot (`a.b`) under an `additionalProperties` schema, both unchanged; the empty key under an `additionalProperties` schema, at the root and nested, labelled `\"\"`; the empty key under `additionalProperties: false` unchanged",
+      "verified": "19 new parity rows cover every listed case and pass through both copies.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1608#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: an escaped key label carries into a required miss and an enum miss below it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: an open map label escapes a key that is only a backslash"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: an open map label quotes the empty key at the root"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: additionalProperties false prints the empty key as before"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/validator-parity.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A `propertyNames` miss under an escaped ancestor key carries the escaped ancestor in its label, in both copies",
+      "verified": "Row passes in both copies.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1608#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: propertyNames under an escaped ancestor key carries the escaped ancestor"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test in `test/` runs `validate-schema.mjs` from the command line on a newline key under `additionalProperties: false` and asserts that no standard error line starts with the forged text",
+      "verified": "The test spawns validate-schema.mjs and finds one violation line and no stderr line starting with PASS.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1608#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: the standalone CLI prints a forged newline key as one escaped violation line"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test in `test/` runs `faff evidence validate` without `--json` on an anchor directory whose `run-ledger.json` has a forged `outcomes` key and asserts the output holds no ESC byte and no forged line",
+      "verified": "The test runs the verb without --json and finds no ESC byte and no forged line.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1608#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: faff evidence validate prints a forged outcomes key escaped, on one line, with no ESC byte"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/validator-parity.test.mjs` passes",
+      "verified": "114 of 114 pass on 9be13896.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1608#done:11",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/validator-parity.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The existing tests that pin validator messages pass unchanged: `test/evidence-*.test.mjs`, `test/run-ledger-writer-inventory.test.mjs` and the tests `./scripts/unit-dagger.mjs --affected --quick` selects for the change",
+      "verified": "No existing test file is edited; the full unit suite, which holds these files, passed in the gate on 9be13896 (the affected-test selection falls back to the full suite for this change).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1608#done:12",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "./scripts/unit-dagger.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "./scripts/unit-dagger.mjs --affected --quick --list"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Given a document whose open map has a key made of a, an ESC character, [31m and b, holding an object that lacks a required property and has a value outside an enum When either validator copy checks it Then both messages start with the same escaped label \"a\\u001b[31mb\" and neither message contains an ESC byte",
+      "verified": "Both messages start with the label \"a\\u001b[31mb\" in both copies, and no message holds a control byte.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1608#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: an open map key holding ESC and [31m labels both messages the same way"
+        },
+        {
+          "kind": "test",
+          "locator": "test/validator-parity.test.mjs::validator-parity: no message holds an ESC byte or a newline when a key does"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

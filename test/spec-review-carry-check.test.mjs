@@ -4,10 +4,10 @@
 // own behaviour is covered by test/spec-refresh-carry.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, linkSync, symlinkSync, rmSync, realpathSync, renameSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, linkSync, symlinkSync, rmSync, realpathSync, renameSync, readFileSync, chmodSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { runCli } from "./helpers/run-cli.mjs";
 import { makeMoveCheck, makePathExists } from "../plugin/skills/faff/bin/lib/spec-review.js";
 
@@ -534,5 +534,43 @@ test("makeMoveCheck: outside git the evidence is history-unavailable, and pathEx
     const check = makeMoveCheck(root);
     assert.equal(check.pathExists("here.md"), true);
     assert.deepEqual(check.renameEvidence("a.md", "here.md", new Date("2026-11-30T00:00:00Z")), { found: false, commit: null, similarity: null, missing: "history-unavailable" });
+  });
+});
+
+test("every git call carries the hardening options, and git log ignores log.showSignature and diff.renames", () => {
+  withRepo(({ dir, repo }) => {
+    put(repo, "docs/design/x.md", body("x"));
+    commitAll(repo, "add design", "2026-11-01T12:00:00Z");
+    mkdirSync(join(repo, "docs", "archive"), { recursive: true });
+    git(repo, ["mv", "docs/design", "docs/archive/design"]);
+    commitAll(repo, "move design", "2026-12-05T12:00:00Z");
+
+    const realGit = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+    const bin = join(dir, "bin");
+    const log = join(dir, "git-calls.log");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "git"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\nexec "${realGit}" "$@"\n`);
+    chmodSync(join(bin, "git"), 0o755);
+    const savedPath = process.env.PATH;
+    process.env.PATH = `${bin}${delimiter}${savedPath}`;
+    let evidence;
+    try {
+      const since = new Date("2026-11-30T00:00:00Z");
+      const check = makeMoveCheck(repo);
+      evidence = [check.renameEvidence("docs/design/", "docs/archive/design/", since), check.renameEvidence("docs/design/x.md", "docs/archive/design/x.md", since)];
+    } finally { process.env.PATH = savedPath; }
+
+    assert.deepEqual(evidence.map((e) => [e.found, e.commit]), [[true, head(repo)], [true, head(repo)]]);
+    const calls = readFileSync(log, "utf8").trim().split("\n");
+    const logCalls = calls.filter((c) => / log /.test(c));
+    assert.equal(logCalls.length, 2);
+    assert.equal(calls.filter((c) => / rev-parse /.test(c)).length, 1, "the work-tree check runs once per makeMoveCheck");
+    for (const c of calls) assert.match(c, /^--no-optional-locks --no-replace-objects --literal-pathspecs /);
+    for (const c of logCalls) {
+      assert.match(c, / --no-show-signature /);
+      assert.match(c, / -M /);
+      assert.match(c, / -- docs\//);
+    }
+    assert.ok(calls.some((c) => / ls-tree .* -- docs\/archive\/design$/.test(c)));
   });
 });

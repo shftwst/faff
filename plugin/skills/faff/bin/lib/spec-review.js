@@ -124,7 +124,8 @@ function parseNameStatusLog(out) {
   return commits;
 }
 
-const LOG_ARGS = ["log", "-z", "-M", "--name-status", "--format=%x01%H%x09%ct"];
+// --no-show-signature: a user's log.showSignature would print verification text before each commit.
+const LOG_ARGS = ["log", "--no-show-signature", "-z", "-M", "--name-status", "--format=%x01%H%x09%ct"];
 const isRename = (record) => record.status[0] === "R" && record.new !== null;
 const similarityOf = (record) => Number(record.status.slice(1));
 

@@ -1,0 +1,294 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "revise",
+  "final_verdict": "revise",
+  "admission": {
+    "decision": "accepted",
+    "source": "human",
+    "decided_by": "alec@shftwst.dev",
+    "rationale": "Admitted by the operator on 1 January 2027 (\"as recommended\") after the review stopped on churn at round 6 with two minor objections; both were fixed after the round (step 3a carries a preamble line that does not fit to the next part; collate-evidence states its size line when the split would refuse, with a DONE item); no review round has seen the final text.",
+    "decision_ref": "https://linear.app/shftwst/issue/FAFF-1617#comment-123cf5fd",
+    "issue": "FAFF-1617",
+    "spec_sha256": "5871bff13ff60b91197025d59477589e95bdade7a81a2167a6129e9456d346a6",
+    "review_sha256": "2b8b16b35376dd75b8401ce753a6ea9595e2c04716870e8837a0da8e48281a16",
+    "round": 6,
+    "recorded_at": "2027-01-01T07:11:37.691Z"
+  },
+  "rounds_total": 6,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The split procedure's only refusal paths are \"not a whole evidence comment\" (step 1), the too-small-limit message, and the oversized-preamble-line refusal (step 3c). But step 3a's cut rule — \"moving each cut back to the nearest safe position\", where safe means *between two ASCII letters or digits* — can fail: if the block region within a part's room contains no letter-to-letter/digit-to-digit boundary (a long run of punctuation, symbols or whitespace inside recorded text — prose quotes, `---` rules, URL fragments), the nearest safe position lies beyond the budget, and the procedure specifies neither a refusal nor a fallback. The loop over `n` does not help: adding parts adds overhead but the unsafe region is a property of the block text, not of the part count.",
+      "evidence": "§4 `PROCEDURE splitEvidenceComment` step 3a and 3c; §3 Part format (\"A cut between two slices falls only between two ASCII letters or digits\"); §4 Edge cases lists three refusals, none of which covers this.",
+      "predicted_consequence": "on a block whose text has a punctuation-dense stretch longer than the slack in a part, the builder must invent behaviour the spec never named — an unbounded `n` loop, a crash, or a silent violation of the safe-cut invariant that a tracker then trims or fence-closes. The refusal surface that `prepare-comment` and the skill prose depend on is incomplete.",
+      "spec_anchor": "splitting",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Step 3d added a named 'no safe cut' refusal; reviewed in round 2, which did not repeat the objection.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The split procedure's only refusal paths are \"not a whole evidence comment\" (step 1), the too-small-limit message, and the oversized-preamble-line refusal (step 3c). But step 3a's cut rule — \"moving each cut back to the nearest safe position\", where safe means *between two ASCII letters or digits* — can fail: if the block region within a part's room contains no letter-to-letter/digit-to-digit boundary (a long run of punctuation, symbols or whitespace inside recorded text — prose quotes, `---` rules, URL fragments), the nearest safe position lies beyond the budget, and the procedure specifies neither a refusal nor a fallback. The loop over `n` does not help: adding parts adds overhead but the unsafe region is a property of the block text, not of the part count.",
+          "spec_anchor": "splitting"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The edge-case table says an invalid `tracking.comment_max_chars` makes `collate-evidence` \"print no size line and warn once that the key is invalid\", but no DONE criterion and no scenario requires it — and the edge case is silent on `collate-evidence`'s exit code in that case (only `prepare-comment`'s exit 2 is stated). A builder can omit the warning entirely, or exit 1 vs 0 vs 2, and still satisfy every DONE item.",
+      "evidence": "`### From HOW (edge cases)` lists only \"An invalid `tracking.comment_max_chars` makes `prepare-comment` exit 2 with nothing written\"; the `collate-evidence` half lives only in the `### Edge cases` prose. No scenario in `## Scenarios` touches an invalid key.",
+      "predicted_consequence": "A build that passes all DONE items and the smoke test can ship `collate-evidence` that silently ignores the invalid key (no warning) or hard-fails where the spec implies a warn-and-continue; the acceptance run cannot mark either build wrong, because nothing in `## DONE` decides it.",
+      "spec_anchor": "edge-cases",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The edge case and a DONE item now state collate-evidence behaviour for an invalid key; reviewed in round 2.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The edge-case table says an invalid `tracking.comment_max_chars` makes `collate-evidence` \"print no size line and warn once that the key is invalid\", but no DONE criterion and no scenario requires it — and the edge case is silent on `collate-evidence`'s exit code in that case (only `prepare-comment`'s exit 2 is stated). A builder can omit the warning entirely, or exit 1 vs 0 vs 2, and still satisfy every DONE item.",
+          "spec_anchor": "edge-cases"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "`splitEvidenceComment` (step 3a/3d) is a greedy layout: each part takes preamble lines until full, then fills \"the remaining room\" with block characters, and the cut search \"moves back no further than the first block character of the current part\" — it may not fall back to ending the part at the preamble boundary or allocating fewer block characters to a part. If the small residual block window in a part happens to contain no two adjacent ASCII alphanumerics, the procedure refuses, even though a non-greedy layout (part ends at the preamble boundary, block starts in the next part) would succeed. The spec then asserts \"Adding parts cannot help, so the loop stops\", which is true only *within* the greedy layout; the message (\"characters <a> to <b> of the block hold no two adjacent ASCII letters or digits\") presents a layout artifact as an intrinsic property of the block.",
+      "evidence": "section 4, `PROCEDURE splitEvidenceComment` steps 3a, 3c, 3d; edge case \"A block with no safe cut in a part's range\".",
+      "predicted_consequence": "a long evidence comment that admits a valid split exits 1 with nothing written and a message asserting impossibility; the operator's only remedy is raising `tracking.comment_max_chars` (lowering it makes parts smaller and worse), so the ticket again ends up with no posted evidence — the exact failure this spec exists to fix, reproduced for a splittable input. In practice real JSON blocks rarely contain such windows, so this is an edit-worth-making, not a redesign.",
+      "spec_anchor": "splitting",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Step 3d now ends a part after its preamble before refusing; reviewed in round 3.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "`splitEvidenceComment` (step 3a/3d) is a greedy layout: each part takes preamble lines until full, then fills \"the remaining room\" with block characters, and the cut search \"moves back no further than the first block character of the current part\" — it may not fall back to ending the part at the preamble boundary or allocating fewer block characters to a part. If the small residual block window in a part happens to contain no two adjacent ASCII alphanumerics, the procedure refuses, even though a non-greedy layout (part ends at the preamble boundary, block starts in the next part) would succeed. The spec then asserts \"Adding parts cannot help, so the loop stops\", which is true only *within* the greedy layout; the message (\"characters <a> to <b> of the block hold no two adjacent ASCII letters or digits\") presents a layout artifact as an intrinsic property of the block.",
+          "spec_anchor": "splitting"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "the graft skill edit (section 4, \"Skill prose\") says only: when the newest evidence comment is `part 1 of n`, save it and parts 2..n, join, and \"a refusal means no `$evidence`\". It never states *how* parts 2..n are identified on the ticket — by the header's `sha256`/`of`, by heading numbers, or by recency. The spec's own failure-modes section contemplates re-preparation after a failed post (\"The operator lowers `tracking.comment_max_chars` and runs `prepare-comment` again\"), which can leave parts of two different sets on one ticket. Selecting by \"part 1 of n\" plus recency can then mix sets; the join correctly refuses (fail-closed), but the skill line converts that refusal into \"no `$evidence`\" — evidence that exists on the ticket is silently not grafted, with no signal to the operator.",
+      "evidence": "section 4 \"Skill prose\" (graft Step 9b item 1); section 4 failure modes (\"The margin is too small…\"); section 3 part header carrying `sha256` (the natural matching key, present but never named as the retrieval key).",
+      "predicted_consequence": "after a partially-failed post and re-preparation, `faff pr open`/graft proceeds with no evidence for an admitted spec — the FAFF-1575/FAFF-1559 situation recreated by the recovery path itself. A one-clause edit to the graft line (\"parts matching the header `sha256`\") closes it.",
+      "spec_anchor": "skill-prose",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The graft line now picks parts by matching of and sha256 and reports a join refusal; reviewed in round 3.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "the graft skill edit (section 4, \"Skill prose\") says only: when the newest evidence comment is `part 1 of n`, save it and parts 2..n, join, and \"a refusal means no `$evidence`\". It never states *how* parts 2..n are identified on the ticket — by the header's `sha256`/`of`, by heading numbers, or by recency. The spec's own failure-modes section contemplates re-preparation after a failed post (\"The operator lowers `tracking.comment_max_chars` and runs `prepare-comment` again\"), which can leave parts of two different sets on one ticket. Selecting by \"part 1 of n\" plus recency can then mix sets; the join correctly refuses (fail-closed), but the skill line converts that refusal into \"no `$evidence`\" — evidence that exists on the ticket is silently not grafted, with no signal to the operator.",
+          "spec_anchor": "skill-prose"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The spec's security property \"a part never carries the plain `## Spec-review evidence` heading or the `faff-contract:spec-review-verdict` fence\" holds only for the part's *scaffold*. The block slice is posted inside a `faff-contract:spec-review-verdict-part` fence, and the safe-cut rule constrains only the cut boundaries — it does nothing about `` ``` `` sequences occurring *inside* the slice. The block is one-line JSON quoting objection text from review rounds; JSON does not escape backticks, so objection text containing a fence sequence closes the part's fence early on the tracker, and the remainder of the slice renders as raw markdown — including any `## Spec-review evidence` or `sha256:` lines that text contains. A reader scanning the ticket (graft Step 9b, which matches the heading in comment text) can then find injected evidence-looking lines inside a part comment, exactly the fragment-reading the fail-closed principle exists to prevent. The same breakout exists for today's single comment, so it is pre-existing — but this spec *asserts* the property as a design guarantee, and the split is the natural place to enforce it (refuse, or validate the block contains no fence sequence).",
+      "evidence": "Part format and safe-cut rule (\"A cut between two slices falls only between two ASCII letters or digits\" — constrains boundaries only); \"Fail closed for old readers. A part never carries the plain `## Spec-review evidence` heading…\"; block content is quoted objection text (section 1: 49 objections for `FAFF-1575`).",
+      "predicted_consequence": "A crafted or merely backtick-heavy objection record renders, after splitting and posting, tracker comment text containing fake evidence headings/digest lines that a heading-scanning reader can accept as evidence.",
+      "spec_anchor": "part-format",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "A closing fence must start a line and the block holds no newline, so backticks inside a slice cannot close the fence; the Part format states this. Reviewed in round 3.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The spec's security property \"a part never carries the plain `## Spec-review evidence` heading or the `faff-contract:spec-review-verdict` fence\" holds only for the part's *scaffold*. The block slice is posted inside a `faff-contract:spec-review-verdict-part` fence, and the safe-cut rule constrains only the cut boundaries — it does nothing about `` ``` `` sequences occurring *inside* the slice. The block is one-line JSON quoting objection text from review rounds; JSON does not escape backticks, so objection text containing a fence sequence closes the part's fence early on the tracker, and the remainder of the slice renders as raw markdown — including any `## Spec-review evidence` or `sha256:` lines that text contains. A reader scanning the ticket (graft Step 9b, which matches the heading in comment text) can then find injected evidence-looking lines inside a part comment, exactly the fragment-reading the fail-closed principle exists to prevent. The same breakout exists for today's single comment, so it is pre-existing — but this spec *asserts* the property as a design guarantee, and the split is the natural place to enforce it (refuse, or validate the block contains no fence sequence).",
+          "spec_anchor": "part-format"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The normative `splitEvidenceComment` procedure never emits the refusal that the edge-case list and a DONE item require, so a tester cannot decide which observable behaviour is correct for a too-small limit.",
+      "evidence": "`PROCEDURE splitEvidenceComment` (### Splitting) defines exactly three refusals: \"not a whole evidence comment\", \"preamble line <k> is <L> characters, longer than a part allows (<room>)\", and \"no safe cut in part <i>\". The edge case \"A limit at or below `PART_MARGIN` plus the fixed part overhead: the split refuses with 'the comment limit <limit> leaves no room for a part'\" and the DONE item \"A limit too small for any part refuses with the named message\" (### From HOW (edge cases)) name a fourth message that appears nowhere in the procedure. The two conditions overlap: with a budget at or below the fixed part overhead, even an empty part exceeds budget, so no preamble line fits and step 3c fires — producing the preamble-line message, not the \"leaves no room\" message. A tester running the tiny-limit fixture gets one of two named outcomes depending on an implementation choice the spec leaves contradictory.",
+      "predicted_consequence": "The DONE item \"A limit too small for any part refuses with the named message\" is undecided against the procedure as written: a literal build fails it (it emits the 3c message), a build that adds an unstated pre-check passes it — and the paired DONE item \"A preamble line longer than a part allows refuses with its line number and length\" gives the tester no rule for which fixture distinguishes them.",
+      "spec_anchor": "edge-cases",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Step 2a now emits the 'leaves no room for a part' refusal the edge case and DONE item name; reviewed in round 3.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The normative `splitEvidenceComment` procedure never emits the refusal that the edge-case list and a DONE item require, so a tester cannot decide which observable behaviour is correct for a too-small limit.",
+          "spec_anchor": "edge-cases"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "`joinEvidenceParts` step 5 prescribes one exact reconstruction template (`\"## Spec-review evidence\\n\\n\" + preamble + \"\\n\\n\" + fence + block + \"\\n```\\nsha256: \" + digest + \"\\n\"`), and the DONE item plus smoke-test step 5 require the result to equal the prepared whole comment byte for byte. But the spec never states `renderSpecReviewComment`'s exact serialization (blank-line placement, trailing newline). If the renderer emits any spacing the template doesn't mirror, the join normalizes it and the byte-for-byte criterion fails — and the faithful builder, following the spec's template, is the one who breaks the test.",
+      "evidence": "section 4, `PROCEDURE joinEvidenceParts` step 5; section 5 smoke test step 5 (\"e.md equals comment.md\"); section 8 DONE \"Joining untouched parts returns the prepared whole comment byte for byte\".",
+      "predicted_consequence": "the builder implements the spec's template verbatim, the byte-for-byte test fails against real renderer output, and the fix (deriving the template from `renderSpecReviewComment`) is a deviation from the spec text rather than a choice it authorises.",
+      "spec_anchor": "joining",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The join rebuild now matches renderSpecReviewComment's layout (preamble is every line between heading and fence); reviewed in round 4.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "`joinEvidenceParts` step 5 prescribes one exact reconstruction template (`\"## Spec-review evidence\\n\\n\" + preamble + \"\\n\\n\" + fence + block + \"\\n```\\nsha256: \" + digest + \"\\n\"`), and the DONE item plus smoke-test step 5 require the result to equal the prepared whole comment byte for byte. But the spec never states `renderSpecReviewComment`'s exact serialization (blank-line placement, trailing newline). If the renderer emits any spacing the template doesn't mirror, the join normalizes it and the byte-for-byte criterion fails — and the faithful builder, following the spec's template, is the one who breaks the test.",
+          "spec_anchor": "joining"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "Section 4 (\"Joining\") promises that when the tracker rewrites text outside the fences (issue identifiers turned into links, tracker issue `FAFF-1521`), `join-evidence` still succeeds — \"the joined preamble differs but the block and digest still check, which is all `parseSpecReviewComment` reads\". No DONE item and no scenario asserts this. A build whose join reconstructs the preamble and then requires it to match the prepared whole comment byte-for-byte (a natural implementation, since the byte-for-byte guarantee is the headline property) would refuse such parts and still pass every DONE criterion and every scenario, because every scenario joins untouched parts.",
+      "evidence": "DONE items \"Joining untouched parts returns the prepared whole comment byte for byte…\" and \"Joining refuses a missing, repeated or foreign part, a changed slice and a mismatched digest line\" — neither covers the mutated-preamble-but-valid-digest case; Scenarios 1 and 3 both use unchanged part files.",
+      "predicted_consequence": "on a tracker that linkifies issue ids (the spec's own named example), `join-evidence` refuses, graft Step 9b gets no `$evidence`, and the ticket again holds no checkable evidence — the exact failure this ticket exists to remove — while the build is judged DONE.",
+      "spec_anchor": "joining",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "DONE item and scenario line added: parts with a changed preamble still join; reviewed in round 4.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "Section 4 (\"Joining\") promises that when the tracker rewrites text outside the fences (issue identifiers turned into links, tracker issue `FAFF-1521`), `join-evidence` still succeeds — \"the joined preamble differs but the block and digest still check, which is all `parseSpecReviewComment` reads\". No DONE item and no scenario asserts this. A build whose join reconstructs the preamble and then requires it to match the prepared whole comment byte-for-byte (a natural implementation, since the byte-for-byte guarantee is the headline property) would refuse such parts and still pass every DONE criterion and every scenario, because every scenario joins untouched parts.",
+          "spec_anchor": "joining"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "On the ordinary approval path, `prepareApprovedAttachment` currently renders the evidence comment that downstream steps consume; the chosen design returns `{status:\"manual\"}` **before writing any file**, and the spec's only stated recovery is that prep's skill routes `manual` to \"Other review evidence\", which \"reaches `prepare-comment`\". What is not stated is how the evidence file reaches `pr open` afterwards — `pr open` \"reads the evidence file it is given\" and nothing in the spec says who gives it `review-comment.md` once the attachment writer bailed. The design's selling point (\"leaves the reviewed-attachment proof untouched\") is true for the proof but not for the data flow behind it.",
+      "evidence": "section 4, \"The ordinary approval path\"; section 1 reference table row for `pr-open.ts` (\"it does not check that the file was posted\").",
+      "predicted_consequence": "a long-evidence approval proceeds through prep attach → manual → prepare-comment, and then `pr open` runs without an evidence file (or the agent improvises the handoff), so the admitted PR silently lacks the `spec-review-verdict` write — the exact symptom this ticket exists to remove, reintroduced on the second path.",
+      "spec_anchor": "the-ordinary-approval-path",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The approval path now states that graft joins the parts from the ticket into the evidence file for pr open; reviewed in round 5.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "On the ordinary approval path, `prepareApprovedAttachment` currently renders the evidence comment that downstream steps consume; the chosen design returns `{status:\"manual\"}` **before writing any file**, and the spec's only stated recovery is that prep's skill routes `manual` to \"Other review evidence\", which \"reaches `prepare-comment`\". What is not stated is how the evidence file reaches `pr open` afterwards — `pr open` \"reads the evidence file it is given\" and nothing in the spec says who gives it `review-comment.md` once the attachment writer bailed. The design's selling point (\"leaves the reviewed-attachment proof untouched\") is true for the proof but not for the data flow behind it.",
+          "spec_anchor": "the-ordinary-approval-path"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Step 1 of `confirm-comment` requires re-hashing \"the whole comment and every part file\" against the receipt. But the whole comment is byte-for-byte reconstructible from the parts — that is `joinEvidenceParts`' guarantee and the reason `join-evidence` exists. Requiring the operator to retain `review-comment.md` until confirm adds a retention constraint the architecture does not need; the parts plus the receipt's whole-comment `sha256` are sufficient (hash the parts, concatenate, compare the digest).",
+      "evidence": "section 4, \"Prepare and confirm\", step 1; contrast with `joinEvidenceParts` step 5 (\"untouched parts rebuild it byte for byte\").",
+      "predicted_consequence": "an operator who posts the parts and deletes the now-redundant whole-comment file gets `exit 2, \"prepared review comment is missing or changed\"` on confirm, with a pending receipt blocking the session until the file is regenerated — a failure mode the spec's own join machinery makes unnecessary.",
+      "spec_anchor": "prepare-and-confirm",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "confirm-comment checks the joined part files against the whole-comment sha256 and no longer needs review-comment.md; reviewed in round 5.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "Step 1 of `confirm-comment` requires re-hashing \"the whole comment and every part file\" against the receipt. But the whole comment is byte-for-byte reconstructible from the parts — that is `joinEvidenceParts`' guarantee and the reason `join-evidence` exists. Requiring the operator to retain `review-comment.md` until confirm adds a retention constraint the architecture does not need; the parts plus the receipt's whole-comment `sha256` are sufficient (hash the parts, concatenate, compare the digest).",
+          "spec_anchor": "prepare-and-confirm"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The part-format bullet asserts \"every slice starts with a letter or digit\" as part of the fence-closure safety argument. The first slice of the block always starts at block position 0, which is `{` (the JSON block is one JSON object line) — not a letter or digit. The cut rule (\"a cut between two slices falls only between two ASCII letters or digits\") correctly constrains only *cuts*, not the block start, so the two statements in section 3 contradict each other. The fence-closure conclusion itself still holds, but via the argument the spec also gives (the block holds no newline, so no slice contains a newline, so no interior backtick run can start a line) — the \"starts with a letter or digit\" clause is both false and unnecessary.",
+      "evidence": "Section 3, Part format, third bullet: \"every slice starts with a letter or digit. This holds for today's single comment too.\" Against the same section's cut rule and the block being one JSON line beginning with `{`.",
+      "predicted_consequence": "A builder who encodes the stated invariant as an assertion or refusal in `splitEvidenceComment` makes the very first split of any real evidence comment refuse (\"no safe cut\"), i.e. the feature never fires on the FAFF-1575-shaped input it exists for. Even where the builder notices, the spec's own safety proof is wrong as written and will be cited in review of the PR.",
+      "spec_anchor": "part-format",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The Part format bullets now apply the cut rule at cuts only and rest the fence argument on the block holding no newline; reviewed in round 6.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The part-format bullet asserts \"every slice starts with a letter or digit\" as part of the fence-closure safety argument. The first slice of the block always starts at block position 0, which is `{` (the JSON block is one JSON object line) — not a letter or digit. The cut rule (\"a cut between two slices falls only between two ASCII letters or digits\") correctly constrains only *cuts*, not the block start, so the two statements in section 3 contradict each other. The fence-closure conclusion itself still holds, but via the argument the spec also gives (the block holds no newline, so no slice contains a newline, so no interior backtick run can start a line) — the \"starts with a letter or digit\" clause is both false and unnecessary.",
+          "spec_anchor": "part-format"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Step 3a fills each part \"with preamble lines in order while the part stays within budget; then fill the remaining room with block characters\", and step 3c refuses only when a line \"cannot fit in an otherwise empty part\". The intermediate case — a preamble line that would fit a fresh part but not the part currently being filled — is unspecified: a literal reading stops assigning preamble at that part and starts block characters, leaving the line unplaced, so step 3b (\"every preamble line ... is placed\") is never satisfied and the `FOR n = 2, 3, ...` loop has no stated exit. The deferring behaviour (carry the line to the next part's preamble) is clearly intended but not written, and the loop-termination argument in step 4 (\"each part places at least budget minus overhead characters\") silently assumes it.",
+      "evidence": "section 4, `PROCEDURE splitEvidenceComment`, steps 3a–3d and the termination note.",
+      "predicted_consequence": "a builder following 3a literally can build a layout that never satisfies 3b for a comment whose preamble contains one long line (e.g. a very long admission or summary line), producing a non-terminating or wrongly-refusing split; the DONE item \"every preamble line stays whole\" then fails in the one case the edge-case list names.",
+      "spec_anchor": "splitting",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixed after round 6 at the operator's direction, and not seen by any review round: step 3a says a preamble line that does not fit the room left ends the part and starts the next; 3c refuses only when it does not fit an empty part.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "Step 3a fills each part \"with preamble lines in order while the part stays within budget; then fill the remaining room with block characters\", and step 3c refuses only when a line \"cannot fit in an otherwise empty part\". The intermediate case — a preamble line that would fit a fresh part but not the part currently being filled — is unspecified: a literal reading stops assigning preamble at that part and starts block characters, leaving the line unplaced, so step 3b (\"every preamble line ... is placed\") is never satisfied and the `FOR n = 2, 3, ...` loop has no stated exit. The deferring behaviour (carry the line to the next part's preamble) is clearly intended but not written, and the loop-termination argument in step 4 (\"each part places at least budget minus overhead characters\") silently assumes it.",
+          "spec_anchor": "splitting"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The stderr line that `collate-evidence --comment` must print contains \"prepare-comment will prepare it as `<n>` parts\", but when the comment is over budget and `splitEvidenceComment` refuses (no safe cut, a preamble line longer than a part, or a limit too small for an empty part), `n` does not exist. The spec defines the refusal exits for `prepare-comment` (exit 1 / exit 2) and the invalid-config stderr line for `collate-evidence`, but never says what `collate-evidence` prints — or whether it prints anything — on the over-budget-but-un splittable path. A tester cannot decide the expected stderr for that branch.",
+      "evidence": "Section 3 command table row for `collate-evidence`; DONE item \"A review whose whole evidence comment is longer than the Linear limit is prepared as parts…\"; edge-case list covers only the invalid-config line for `collate-evidence`.",
+      "predicted_consequence": "A build could print a size line naming a part count the split then refuses, print no line at all, or print the refusal text — each passes every named DONE item, and the behaviour differs; the `collate-evidence` stderr contract is undecidable for this branch.",
+      "spec_anchor": "command-surfaces",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixed after round 6 at the operator's direction, and not seen by any review round: collate-evidence prints 'prepare-comment will refuse it: <refusal text>' when the split would refuse, exit code and stdout unchanged; DONE item added.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "The stderr line that `collate-evidence --comment` must print contains \"prepare-comment will prepare it as `<n>` parts\", but when the comment is over budget and `splitEvidenceComment` refuses (no safe cut, a preamble line longer than a part, or a limit too small for an empty part), `n` does not exist. The spec defines the refusal exits for `prepare-comment` (exit 1 / exit 2) and the invalid-config stderr line for `collate-evidence`, but never says what `collate-evidence` prints — or whether it prints anything — on the over-budget-but-un splittable path. A tester cannot decide the expected stderr for that branch.",
+          "spec_anchor": "command-surfaces"
+        }
+      ]
+    }
+  ]
+}

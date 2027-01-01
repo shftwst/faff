@@ -1,0 +1,610 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "A review whose whole evidence comment is longer than the Linear limit is prepared as parts that each fit, instead of one comment the tracker refuses.",
+      "verified": "A comment of about 135,000 characters under tracking.tracker: linear is prepared as two part files, each at most 99,000 characters.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::prepare-comment prepares a 135,000 character comment as two parts, confirm records both, and join rebuilds it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::integration: collate, prepare, confirm, join and write the verdict from a long review"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`collate-evidence --comment` prints the size line on stderr when the comment will be split, and its exit code and stdout are unchanged.",
+      "verified": "collate-evidence --comment exits 0, prints the whole comment on stdout and the line 'the comment is <L> characters; the tracker's limit is 100000; prepare-comment will prepare it as 2 parts' on stderr.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::prepare-comment prepares a 135,000 character comment as two parts, confirm records both, and join rebuilds it"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "When the split would refuse, `collate-evidence --comment` prints the refusal form of the size line, naming the refusal text, with its exit code and stdout unchanged.",
+      "verified": "With a limit of 1100, collate-evidence --comment exits 0 and prints '...prepare-comment will refuse it: the comment limit 1100 leaves no room for a part' on stderr.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::a comment the split would refuse stops prepare-comment with exit 1 and writes nothing, and collate-evidence says so"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`tracking.comment_max_chars` is a registered key, absent by default; `faff config get tracking.comment_max_chars` exits 0.",
+      "verified": "faff config get tracking.comment_max_chars exits 0 and prints an empty value in a root that does not set it; the key is in DEFAULTS in config-core.js with an empty value.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:4",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff config get tracking.comment_max_chars"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::trackerCommentLimit reads the key, then the built-in table, then nothing"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`trackerCommentLimit` returns the key's value when set, 100,000 for `tracking.tracker: linear`, and null otherwise; an invalid value is a named error.",
+      "verified": "trackerCommentLimit returns 5000 for a set value, 100000 for linear, null for other trackers and for inherited object keys, and throws a named error for 0, negative, fractional and text values.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::trackerCommentLimit reads the key, then the built-in table, then nothing"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Each part has the heading, fence, header line and trailing digest described in section 3, and no part has the heading `## Spec-review evidence` alone or the `faff-contract:spec-review-verdict` fence.",
+      "verified": "Each part starts with '## Spec-review evidence, part i of n', holds the -part fence with its header line, and the last ends with the sha256 line; no part matches the plain heading or the plain fence, and the existing readers find no evidence in one.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::a part is never evidence to a reader that does not know about parts"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::a long comment is split into parts that each fit and join back byte for byte"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`prepare-comment` returns `ready-to-post-parts` with the `PreparedParts` fields, and writes the multi-part receipt.",
+      "verified": "prepare-comment returns token ready-to-post-parts with issue, body_path, sha256, limit and parts (part, body_path, sha256, length), and the marker holds the multi-part receipt with no ids; a comment no review round covers is refused before any part is written.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::prepare-comment prepares a 135,000 character comment as two parts, confirm records both, and join rebuilds it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::a long comment that no review round covers is refused before it is split, and a covered one records what it covers"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`confirm-comment` accepts repeated `--comment-id` and records one id per part, with part 1's id in `comment_id`; it checks the joined part files against the whole-comment sha256 and succeeds when `review-comment.md` has been removed.",
+      "verified": "confirm-comment with two --comment-id values records one id per part and part 1's id in comment_id, after review-comment.md was removed; one, three, repeated, blank and spec-comment ids are refused with the marker unchanged.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::prepare-comment prepares a 135,000 character comment as two parts, confirm records both, and join rebuilds it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::confirm-comment refuses an edited part file and a single id for a one-comment receipt"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff spec-review join-evidence` exists, is listed in the `spec-review` usage line and in `docs/guide/cli.md`, and writes nothing.",
+      "verified": "join-evidence is a spec-review verb, appears in the usage line and in docs/guide/cli.md, and a run in a scratch folder leaves the folder's file list unchanged.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::join-evidence names a missing part, a changed slice and accepts a relinked preamble that the verdict writer still takes"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff spec-review --help 2>&1 | grep join-evidence"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -n 'spec-review join-evidence' docs/guide/cli.md"
+        },
+        {
+          "kind": "command",
+          "locator": "ls before and after node plugin/skills/faff/bin/faff spec-review join-evidence --file <part 1> --file <part 2> in a scratch folder"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The new pure functions (`trackerCommentLimit`, `splitEvidenceComment`, `joinEvidenceParts`) live in a new TypeScript module under `plugin/skills/faff/bin/lib/` in the factory region, with its committed emit.",
+      "verified": "The three functions are exported from plugin/skills/faff/bin/lib/evidence-parts.ts (region:factory) with its committed evidence-parts.js; regions check passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:10",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions check"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff --name-status origin/main...HEAD -- plugin/skills/faff/bin/lib/evidence-parts.ts plugin/skills/faff/bin/lib/evidence-parts.js"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A comment within the part budget is prepared, posted and confirmed exactly as before; existing tests for `prepare-comment` and `confirm-comment` pass unchanged.",
+      "verified": "A comment within the budget comes back as one untouched comment with token ready-to-post; no existing test file for prepare-comment or confirm-comment is changed, and prep-attach, prepcheck and reviewed-attachment tests pass.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::a comment within the budget comes back whole and untouched"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::a tracker with no built-in limit and no configured limit prepares one comment as before"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff --name-status origin/main...HEAD -- test"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/prep-attach.test.mjs test/prepcheck.test.mjs test/reviewed-attachment.test.mjs test/spec-review-evidence-write.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Cuts fall only between two ASCII letters or digits, and every preamble line stays whole.",
+      "verified": "At budgets of 30,000, 45,000 and 99,000 every cut has an ASCII letter or digit on both sides, and the parts' preamble lines equal the whole comment's, line for line.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::cuts fall between two ASCII letters or digits and every preamble line stays whole"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "When a part holding preamble lines has no safe cut in its block room, the split ends that part after its preamble and starts the block in the next part, rather than refusing.",
+      "verified": "Across budgets 400 to 1399 every successful split joins back, and at least one has a first part with preamble lines and an empty slice.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::a part that holds preamble lines and has no safe cut ends after its preamble and the block starts in the next part"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Joining untouched parts returns the prepared whole comment byte for byte, and the result passes `parseSpecReviewComment`.",
+      "verified": "Joining the two untouched parts, in reverse order, returns the whole comment byte for byte and parseSpecReviewComment accepts it.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::a long comment is split into parts that each fit and join back byte for byte"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::prepare-comment prepares a 135,000 character comment as two parts, confirm records both, and join rebuilds it"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Joining refuses a missing, repeated or foreign part, a changed slice and a mismatched digest line, naming the cause.",
+      "verified": "Join refuses with 'part 1 of 2 is missing', 'given more than once', 'belongs to a different evidence', 'digest mismatch' and 'the sha256 line after part 2 does not match'.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::joining refuses a missing, repeated, foreign or changed part and a mismatched digest line, naming the cause"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::join-evidence names a missing part, a changed slice and accepts a relinked preamble that the verdict writer still takes"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Joining parts whose text outside the fences was changed (preamble lines edited, as a tracker does when it links issue identifiers) still succeeds, and the block and digest are still checked.",
+      "verified": "A part whose preamble gained a link still joins, the output differs from the prepared comment only outside the fence, and faff evidence write spec-review-verdict accepts it; a changed slice is still refused.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::joining parts whose text outside the fences changed still succeeds and still checks the block"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::join-evidence names a missing part, a changed slice and accepts a relinked preamble that the verdict writer still takes"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`prepcheck` treats a multi-part receipt as confirmed only when every part has an id.",
+      "verified": "prepcheck reports attached with both ids, and open when one part's id is missing or blank or the receipt has a single part.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:17",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::prepcheck treats a multi-part receipt as confirmed only when every part has an id"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`prepareApprovedAttachment` returns `manual` with the size reason, and writes no file, when the rendered evidence is longer than the part budget.",
+      "verified": "With a limit of 1100, an approving review round's attachment has status manual with 'review evidence is <L> characters, over the part budget of 100; publish it with collate-evidence and prepare-comment' and leaves no attachment folder.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:18",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::an approved review whose evidence is over the part budget returns manual and writes no file"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Re-running `prepare-comment` on the same comment returns `posted` when confirmed and `ready-to-post-parts` when pending, and leaves no part file from an earlier, longer preparation.",
+      "verified": "A second prepare-comment returns the same ready-to-post-parts result while pending and posted with both ids once confirmed; after a three-part split, a two-part split leaves only part-1 and part-2 files, and a comment that fits again leaves none.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:19",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::re-running prepare-comment returns ready-to-post-parts while pending and posted once confirmed, and drops parts of an earlier longer split"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::a comment that fits after the limit is raised is prepared as one comment and leaves no part file or parts receipt"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Git-only `prepare-comment` returns `embed` for a comment of any length.",
+      "verified": "A git-only prep returns token embed for the 135,000-character comment and writes no part file.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:20",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::git-only prepare-comment returns embed for a comment of any length"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The prep skill's Publish line and graft Step 9b item 1 are edited as section 4 states, with no new paragraph.",
+      "verified": "The diff of the two skills against origin/main is one changed line each: the Publish line gains the ready-to-post-parts route at its end, and Step 9b item 1 gains the join of parts, triggered by any part comment because parts are posted in order and the newest is the last; no line is added or removed.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:21",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --numstat origin/main...HEAD -- plugin/skills/faff-prep/SKILL.md plugin/skills/faff-graft/SKILL.md"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff validate-adapters"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An invalid `tracking.comment_max_chars` makes `prepare-comment` exit 2 with nothing written, and makes `collate-evidence --comment` print one stderr line naming the key and its value, with its exit code and stdout unchanged.",
+      "verified": "With comment_max_chars: many, prepare-comment exits 2 with the marker and folder unchanged, and collate-evidence --comment exits 0 with one stderr line naming tracking.comment_max_chars and the value.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:22",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::an invalid tracking.comment_max_chars stops prepare-comment with exit 2 and writes nothing, and collate-evidence names the key on stderr"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A block with no safe cut in a part's range makes the split refuse with the \"no safe cut\" message, and `prepare-comment` exit 1 with nothing written.",
+      "verified": "A block of punctuation longer than a part refuses with 'no safe cut in part <i>: characters <a> to <b> of the block hold no two adjacent ASCII letters or digits', and prepare-comment exits 1 with no file written.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:23",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::a block with no two adjacent letters or digits in a part's range refuses with the no safe cut message"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::a comment the split would refuse stops prepare-comment with exit 1 and writes nothing, and collate-evidence says so"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A limit too small for an empty part refuses with \"the comment limit <limit> leaves no room for a part\" (step 2a), before any other refusal.",
+      "verified": "A budget of 100 refuses with exactly 'the comment limit 1100 leaves no room for a part'.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:24",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::a limit too small for an empty part refuses before any other refusal"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::a comment the split would refuse stops prepare-comment with exit 1 and writes nothing, and collate-evidence says so"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::no returned part exceeds the budget when part numbers grow to several digits"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A preamble line longer than a part allows refuses with its line number and length.",
+      "verified": "A 900-character preamble line at a budget of 700 refuses with 'preamble line <k> is <L> characters, longer than a part allows (<room>)'.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:25",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::a preamble line longer than a part allows refuses with its line number and length"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Tests live in `test/`, run under `node --test`, and add no `--selftest` block; `join-evidence` has its `lint-cli-coverage` entry.",
+      "verified": "The new tests are in test/evidence-parts.test.mjs (27 tests under node --test); the branch adds no selftest line outside the committed spec; lint-cli-coverage passes with the file listed for spec-review.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:26",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- . ':!records' | grep '^+.*selftest'"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff lint-cli-coverage"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/evidence-parts.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test splits and joins a fixture built to the measured shape of the `FAFF-1575` evidence (13 rounds, 49 objections, about 135,000 characters) and checks the part count, every part's length and the byte-for-byte join.",
+      "verified": "A fixture of 13 rounds and 49 objections, between 120,000 and 160,000 characters, splits into 2 parts of at most 99,000 characters and joins back byte for byte.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1617#done:27",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-parts.test.mjs::a long comment is split into parts that each fit and join back byte for byte"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 3,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "docs/guide/governance-check.md::rerun advice for a stale description check in the governance-check guide",
+      "title": "Rerun advice for a stale description check in the governance-check guide",
+      "location": "docs/guide/governance-check.md:143",
+      "action": "Replace \"push a commit or rerun the check\" with remedies that send a new event (push a commit, edit the description again, or close and reopen the pull request), and correct the matching \"manual rerun\" sentence in the spec's failure modes.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Rerun advice for a stale description check in the governance-check guide",
+          "location": "docs/guide/governance-check.md:143",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "docs/guide/governance-check.md::guide remedies for a stale description check after an edit that starts no run",
+      "title": "Guide remedies for a stale description check after an edit that starts no run",
+      "location": "docs/guide/governance-check.md:143",
+      "action": "Name a remedy that works when a push is unwanted and the edit path sends no event, such as closing and reopening the pull request.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Guide remedies for a stale description check after an edit that starts no run",
+          "location": "docs/guide/governance-check.md:143",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": ".github/actions/governance-check/action.yml::head_sha test in the run governance-check step as the only condition on passing the body file",
+      "title": "HEAD_SHA test in the Run governance-check step as the only condition on passing the body file",
+      "location": ".github/actions/governance-check/action.yml:337",
+      "action": "Keep the condition as the spec's action interface gives it.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": "The spec's action interface gives this exact condition (\"IF HEAD_SHA is non-empty: a pull_request event, the test the discovery steps use\"). The action is a reusable composite action that adopters call from their own workflows on any trigger, so the condition is reachable; faff's own workflow is one caller. An empty body and an absent body both read as unavailable by the spec's edge cases.",
+      "disposition_rationale": "Behaviour matches the spec and the finding itself says it is not a defect in behaviour.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "HEAD_SHA test in the Run governance-check step as the only condition on passing the body file",
+          "location": ".github/actions/governance-check/action.yml:337",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/governance-check.js::constant published flag on the narrative input built by evaluatemergefloorleg",
+      "title": "Constant published flag on the narrative input built by evaluateMergeFloorLeg",
+      "location": "plugin/skills/faff/bin/lib/governance-check.js:141",
+      "action": "Keep the flag as the spec's leg interface gives it.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": "The spec's leg interface fixes it: \"otherwise: narrative = { body: options.prBody, published: true }\". The flag's file holds the published body by definition; readAcFloor's own narrative parameter stays caller-controlled.",
+      "disposition_rationale": "Matches the spec as written; no caller needs an unpublished body.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Constant published flag on the narrative input built by evaluateMergeFloorLeg",
+          "location": "plugin/skills/faff/bin/lib/governance-check.js:141",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    }
+  ]
+}

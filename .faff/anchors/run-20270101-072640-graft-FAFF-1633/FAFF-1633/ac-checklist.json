@@ -1,0 +1,419 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "`faff governance-check --anchor-dir` on an anchor with a passing narrative-bound criterion and a matching `--pr-body-file` passes the merge_floor leg.",
+      "verified": "Anchor with a matching body file: merge_floor passes, exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::a matching body file passes the merge floor for an anchor"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Without `--pr-body-file`, the same run names \"PR narrative is unavailable for its passing content criteria\" in its merge_floor reason.",
+      "verified": "Same anchor, no body file: exit 1 with the named narrative reason.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::without a body file the merge floor names the missing narrative"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`--pr-body-file FILE` is accepted, listed in the usage line, and an unreadable file exits 2 with \"--pr-body-file unreadable\" before any leg runs.",
+      "verified": "Flag is in the flag table and the usage line; a missing file exits 2 and prints no leg result.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::an unreadable body file exits 2 before any leg result is printed"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -c -- '\\[--pr-body-file FILE\\]' plugin/skills/faff/bin/lib/governance-check.js"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`readPrNarrativeProblem` resolves the issue segment `\".\"` to the issue directory's name.",
+      "verified": "The anchor tests read the anchor with '.' and pass only with the new resolution.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::a matching body file passes the merge floor for an anchor"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::a body that differs by one word names the criterion"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- plugin/skills/faff/bin/lib/pr-narrative-evidence.ts"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`readAcComplete` and `readAcFloor` accept a narrative input that only the narrative reader reads; with no narrative input they behave exactly as today.",
+      "verified": "Only the narrative reader gets the new input; the earlier floor tests pass unchanged in the full unit run.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:5",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- plugin/skills/faff/bin/lib/merge-gate-floor.js"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::a checklist with tool evidence and no narrative-bound criterion gets the same verdict with and without a body file"
+        },
+        {
+          "kind": "command",
+          "locator": "./scripts/unit-dagger.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`evaluateMergeFloorLeg` takes an options object with `prBody`, and both `evaluateRunDir` and `evaluateAnchorDir` pass it through.",
+      "verified": "Both the anchor leg and the run-dir leg pass with the body file.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::a matching body file passes the merge floor for an anchor"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::a run dir passes the merge floor with the matching body file"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The merge_floor reason reads \"ac-checklist.json incomplete: <reason>\" when the AC floor returns a reason, and \"ac-checklist.json missing/incomplete\" otherwise; the summary table escapes `|` in it.",
+      "verified": "Reason text asserted in full; a pipe in the reason is escaped in the summary table.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::without a body file the merge floor names the missing narrative"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::the summary table escapes a pipe in a merge floor reason"
+        },
+        {
+          "kind": "command",
+          "locator": "./scripts/unit-dagger.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The action's \"Run governance-check\" step sets `PR_BODY` from `github.event.pull_request.body` in `env`, writes it with `printf '%s'` to a file under `$RUNNER_TEMP`, and passes `--pr-body-file` only when the head SHA is non-empty; no `run:` script in the action contains `pull_request.body`.",
+      "verified": "The step's env, printf line and flag are asserted; no run block contains pull_request.body.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::no run block in the governance-check action pastes the pull request body"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -n 'pull_request.body' .github/actions/governance-check/action.yml"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`.github/workflows/governance.yml` and the snippet in `docs/guide/governance-check.md` declare `types: [opened, synchronize, reopened, edited]`.",
+      "verified": "Both files declare the four trigger types.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::the governance workflow and the guide snippet rerun the check when the description is edited"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`docs/guide/governance-check.md` and `docs/guide/cli.md` describe `--pr-body-file`, the reason text, and the known limit from Failure modes.",
+      "verified": "The guide has the flag, the reason text and the known limit; cli.md has the flag row.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:10",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- docs/guide/governance-check.md docs/guide/cli.md"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff lint-cli-doc"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A checklist with tool evidence and no narrative-bound criterion gets the same verdict and reasons with and without `--pr-body-file`.",
+      "verified": "Anchor resting on attached browser evidence: same result with and without a body file, exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::a checklist with tool evidence and no narrative-bound criterion gets the same verdict with and without a body file"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A body that differs from the recorded narrative produces \"PR narrative differs from the evidence for <ac_id>\" in the reason.",
+      "verified": "A one-word difference exits 1 and names the criterion's id.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::a body that differs by one word names the criterion"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The calls to `readAcFloor` in `merge-gate.js` and `merge-gate-local.js` are unchanged.",
+      "verified": "Neither file is in the branch diff.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:13",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD -- plugin/skills/faff/bin/lib/merge-gate.js plugin/skills/faff/bin/lib/merge-gate-local.js"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test file under `test/` covers each Scenario above through the CLI, building its fixture with `graft record-criteria --pr-body` as `test/spec-commit.test.mjs` does.",
+      "verified": "The new test file drives the CLI for all six scenarios; 10 of 10 pass.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:14",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/faff-1633-governance-check-pr-body.test.mjs"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::a matching body file passes the merge floor for an anchor"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::without a body file the merge floor names the missing narrative"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::a body that differs by one word names the criterion"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::a run dir passes the merge floor with the matching body file"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::an unreadable body file exits 2 before any leg result is printed"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::a checklist with tool evidence and no narrative-bound criterion gets the same verdict with and without a body file"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test under `test/` asserts that no `run:` block in `.github/actions/governance-check/action.yml` contains `github.event.pull_request.body`.",
+      "verified": "The action test checks every run block.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::no run block in the governance-check action pastes the pull request body"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The committed `pr-narrative-evidence.js` and `build-manifest.json` are rebuilt from the edited `.ts` (`npm run build` under `plugin/skills/faff`), and `faff regions check` passes.",
+      "verified": "A rebuild leaves the committed files unchanged; regions check passes in the gate.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:16",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "cd plugin/skills/faff && npm run build && git status --short"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions check"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`lint-cli-coverage` passes with the new flag.",
+      "verified": "lint-cli-coverage passes, 159 subcommands.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:17",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff lint-cli-coverage"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Given the same anchor dir And a body file whose narrative part differs from the recorded narrative by one word When faff governance-check runs with --anchor-dir on it and --pr-body-file on the file Then the merge_floor reason names \"PR narrative differs from the evidence for\" and the criterion's id And the command exits 1",
+      "verified": "A one-word difference exits 1 with 'PR narrative differs from the evidence for' and the criterion's id.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1633#done:20",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1633-governance-check-pr-body.test.mjs::a body that differs by one word names the criterion"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

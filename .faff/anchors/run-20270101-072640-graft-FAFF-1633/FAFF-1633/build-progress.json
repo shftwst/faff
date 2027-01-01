@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1633",
+  "build": {
+    "status": "complete",
+    "diff_hash": "bdf7777c3496e1a960237ac1efc49cac7837e9effdba3f974ebd115d5ac067f1",
+    "branch": "FAFF-1633-the-governance-check-in-ci-is-given-the-pull-request-body",
+    "pushed_at": "2027-01-01T22:41:37.077Z"
+  },
+  "updated_at": "2027-01-01T22:41:37.077Z"
+}

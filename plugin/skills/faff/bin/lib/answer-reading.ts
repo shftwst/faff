@@ -56,6 +56,7 @@ export interface KeywordOptions {
   readonly checkRest?: boolean;
   readonly commaOffers?: boolean;
   readonly equalsBoundary?: boolean;
+  readonly hyphenRun?: boolean;
 }
 
 export interface HeadingOptions {
@@ -81,6 +82,7 @@ const NEGATIONS = new Set(["not", "no", "never", "without", "don't", "don’t"])
 
 const SEVERITY_HEADING_STRICT = /^###\s*\[?(critical|major|minor|observation)\]?\s*[:—-]\s*(.*)$/i;
 const SEVERITY_LIKE_HEADING_STRICT = /^#{1,6}\s*\[?(critical|major|minor|observation)\]?\s*[:—-]\s*/i;
+const HYPHEN_RUN = /^-+(?=\s|$)/;
 const FIELD_LINE_STRICT = /^-\s*(?:\*{1,2}|_{1,2})?(claim|evidence|predicted_consequence|spec_anchor)(?:\*{1,2}|_{1,2})?\s*:\s*(?:\*{1,2}|_{1,2})?\s*(.*)$/i;
 
 type Detailed = Reading & { readonly after: string };
@@ -217,6 +219,8 @@ function readDetailed(text: string, vocabulary: Vocabulary, options: KeywordOpti
   const equalsBoundary = options.equalsBoundary === true;
   const stripped = stripLeading(stripLabelAndPrefix(written, options), DECORATION + " \t\r\n");
   const body = stripped.trimStart();
+  // A heading may separate the word from its title with a run of hyphens before whitespace ("--").
+  const bounded = (rest: string): boolean => atBoundary(rest, equalsBoundary) || (options.hyphenRun === true && HYPHEN_RUN.test(rest));
   let noSeparator = false;
   for (const match of leadingMatches(body, table)) {
     const { after } = match;
@@ -225,12 +229,12 @@ function readDetailed(text: string, vocabulary: Vocabulary, options: KeywordOpti
     }
     if (options.requireSeparator === true && isWhitespace(after.charAt(0))) {
       const next = after.trimStart();
-      if (next !== "" && !atBoundary(next, equalsBoundary)) {
+      if (next !== "" && !bounded(next)) {
         noSeparator = true;
         continue;
       }
     }
-    if (!atBoundary(after, equalsBoundary)) {
+    if (!bounded(after)) {
       noSeparator = true;
       continue;
     }
@@ -301,7 +305,7 @@ function qualifierOffersSeverity(qualifier: string, table: Map<string, string>):
 
 function headingTail(text: string): string {
   let tail = stripLeading(text.trimStart(), CLOSING_DECORATION).trimStart();
-  const separator = /^(?:[:,.;—–]|-(?=\s|$))/.exec(tail);
+  const separator = /^(?:[:,.;—–]|-+(?=\s|$))/.exec(tail);
   if (separator !== null) tail = stripLeading(tail.slice(separator[0].length), CLOSING_DECORATION);
   return tail.trim();
 }
@@ -309,12 +313,13 @@ function headingTail(text: string): string {
 export function readSeverityHeading(line: string, options: HeadingOptions = {}): HeadingReading | null {
   const anyLevel = options.anyLevel === true;
   if (options.strict === true) return readStrictHeading(line, anyLevel);
-  const lead = (anyLevel ? /^#{1,6}\s+/ : /^###\s+/).exec(line);
+  // Whitespace after the hashes is optional, as it was for the expressions this reader replaced.
+  const lead = (anyLevel ? /^#{1,6}(?!#)\s*/ : /^###(?!#)\s*/).exec(line);
   if (lead === null) return null;
   const trimmed = line.trim();
   const heading = line.slice(lead[0].length).trim();
   const read = readDetailed(heading, REVIEW_SEVERITY, {
-    requireSeparator: true, label: "Severity", prefix: true, checkRest: true, commaOffers: true,
+    requireSeparator: true, label: "Severity", prefix: true, checkRest: true, commaOffers: true, hyphenRun: true,
   });
   if (read.status === "unreadable") {
     return { severity: severityUnreadable(trimmed, read.reason ?? "unknown-word"), title: heading };
@@ -336,6 +341,14 @@ export function readSeverityHeading(line: string, options: HeadingOptions = {}):
     severity: { status: exact ? "exact" : "changed", value, as_written: trimmed, rest: title === "" ? null : title, reason: null },
     title,
   };
+}
+
+// True when the line has the form the strict reading takes as a rated heading: a severity word right
+// after the hashes, then a colon, an em dash or a hyphen. A heading of that form that the lenient
+// reading cannot read (`### major -x`) is still a reviewer's rating, so callers treat it as a finding
+// with an unread severity and never as prose or a clean pass.
+export function hasRatedHeadingForm(line: string, options: HeadingOptions = {}): boolean {
+  return (options.anyLevel === true ? SEVERITY_LIKE_HEADING_STRICT : SEVERITY_HEADING_STRICT).test(line);
 }
 
 export function readFieldLine(line: string, keys: Vocabulary, options: FieldOptions = {}): FieldLine | null {

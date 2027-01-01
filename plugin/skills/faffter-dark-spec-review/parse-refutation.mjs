@@ -31,7 +31,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
 const requireLib = createRequire(import.meta.url);
-const { FINDING_KEYS, REMEDIATION, boundReviewerText, quoteReviewerText, readFieldLine, readKeyword, readSeverityHeading } = requireLib("../faff/bin/lib/answer-reading.js");
+const { FINDING_KEYS, REMEDIATION, boundReviewerText, hasRatedHeadingForm, quoteReviewerText, readFieldLine, readKeyword, readSeverityHeading } = requireLib("../faff/bin/lib/answer-reading.js");
 
 // The transport's canonical clean-refutation token (review-call.mjs's CANONICAL_NO_FINDINGS,
 // duplicated here rather than imported — self-contained by design). A clean refutation crosses the
@@ -73,6 +73,8 @@ function splitSections(content) {
       severityReading: reading.severity,
       severity: reading.severity.value,
       title: reading.title,
+      // The heading has the rated form (`### major -x`) but its severity cannot be read.
+      rated: reading.severity.value === null && hasRatedHeadingForm(heading),
       body,
     });
   }
@@ -195,8 +197,10 @@ export function parseRefutation(content, lens, options = {}) {
   // FAFF-1056: a severity-less `### ` section with no field line is non-finding prose (a reasoning
   // model's leaked `### Analysis` heading, a narrative preamble) and is skipped. FAFF-1559: a section
   // whose severity cannot be read but which carries a field line is a finding; its severity is an
-  // unread value (re-asked, then the documented default) rather than a fault of the lens.
-  const findings = sections.filter((s) => s.severity != null || Object.keys(s.fields).length > 0);
+  // unread value (re-asked, then the documented default) rather than a fault of the lens. So is a
+  // section whose heading has the rated form but cannot be read, with or without a field line: it is
+  // never skipped as prose.
+  const findings = sections.filter((s) => s.severity != null || s.rated || Object.keys(s.fields).length > 0);
   if (findings.length === 0) {
     return {
       ok: false,

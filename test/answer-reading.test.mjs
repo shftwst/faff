@@ -12,10 +12,10 @@ import { FIELD_ROWS, GUESSES, HEADING_ROWS, NOT_FIELD_LINES, NOT_HEADINGS, REMED
 const requireLib = createRequire(import.meta.url);
 const reading = requireLib("../plugin/skills/faff/bin/lib/answer-reading.js");
 const vocab = requireLib("../plugin/skills/faff/bin/lib/review-vocab.js");
-const { FINDING_KEYS, REMEDIATION, REVIEW_SEVERITY, boundReviewerText, quoteReviewerText, readFieldLine, readKeyword, readSeverityHeading } = reading;
+const { FINDING_KEYS, REMEDIATION, REVIEW_SEVERITY, boundReviewerText, hasRatedHeadingForm, quoteReviewerText, readFieldLine, readKeyword, readSeverityHeading } = reading;
 
-test("an .mjs file loads the emit with createRequire and gets the eight exports", () => {
-  assert.deepEqual(Object.keys(reading).sort(), ["FINDING_KEYS", "REMEDIATION", "REVIEW_SEVERITY", "boundReviewerText", "quoteReviewerText", "readFieldLine", "readKeyword", "readSeverityHeading"]);
+test("an .mjs file loads the emit with createRequire and gets the nine exports", () => {
+  assert.deepEqual(Object.keys(reading).sort(), ["FINDING_KEYS", "REMEDIATION", "REVIEW_SEVERITY", "boundReviewerText", "hasRatedHeadingForm", "quoteReviewerText", "readFieldLine", "readKeyword", "readSeverityHeading"]);
 });
 
 test("the vocabularies take their word lists from review-vocab; the only alias is blocker to critical", () => {
@@ -212,4 +212,50 @@ test("every row of the reader tables cites a stored answer, a named pattern, or 
   const total = HEADING_ROWS.length + FIELD_ROWS.length + REMEDIATION_ROWS.length;
   assert.equal(counts.anticipated + counts.sighting + counts.named, total, `counted ${JSON.stringify(counts)} over ${total} rows`);
   assert.ok(counts.anticipated > 0 && counts.sighting > 0 && counts.named > 0, JSON.stringify(counts));
+});
+
+// Forms the expressions this reader replaced took as a rated heading. None is in the spec's heading
+// table; all are anticipated forms, not observed ones.
+const OLD_FORM_READ = [
+  ["### critical -- the auth check is missing", "critical", "the auth check is missing"],
+  ["### critical --- x", "critical", "x"],
+  ["### major-- x", "major", "x"],
+  ["###major: x", "major", "x"],
+  ["##Critical: x", "critical", "x"],
+];
+const OLD_FORM_UNREAD = ["### major -x", "### major-league problem: t", "### critical -the check"];
+
+test("a run of hyphens before whitespace separates the severity from the title, and whitespace after the hashes is optional", () => {
+  for (const [line, value, title] of OLD_FORM_READ) {
+    const read = readSeverityHeading(line, { anyLevel: true });
+    assert.deepEqual([read.severity.status, read.severity.value, read.severity.as_written, read.title], ["changed", value, line, title], line);
+  }
+  assert.equal(readSeverityHeading("###major: x", { anyLevel: false }).severity.value, "major");
+  assert.equal(readSeverityHeading("####major: x", { anyLevel: false }), null);
+});
+
+test("a hyphen with no whitespace after it is still no separator, and the heading is marked as having the rated form", () => {
+  for (const line of OLD_FORM_UNREAD) {
+    const read = readSeverityHeading(line, { anyLevel: false });
+    assert.deepEqual([read.severity.status, read.severity.value, read.severity.reason], ["unreadable", null, "no-separator"], line);
+    assert.equal(hasRatedHeadingForm(line), true, line);
+    assert.equal(hasRatedHeadingForm(line.replace("###", "##"), { anyLevel: true }), true, line);
+    assert.equal(hasRatedHeadingForm(line.replace("###", "##")), false, line);
+  }
+  for (const line of ["### Major rework of X", "### major t", "### Analysis", "### Note on major: t", "### High: t"]) assert.equal(hasRatedHeadingForm(line, { anyLevel: true }), false, line);
+});
+
+test("every heading the strict reading rates is read as the same severity in lenient mode, or is unreadable and has the rated form", () => {
+  const separators = [":", " :", "\u2014", " \u2014 ", "-", " - ", " -", "--", " -- ", " --- ", "-x"];
+  for (const hashes of ["#", "##", "###", "######"]) for (const gap of ["", " ", "  "]) for (const open of ["", "["]) {
+    for (const word of ["critical", "Major", "MINOR", "observation"]) for (const separator of separators) {
+      const line = `${hashes}${gap}${open}${word}${open === "" ? "" : "]"}${separator}the title`;
+      const strict = readSeverityHeading(line, { anyLevel: true, strict: true });
+      if (strict === null || strict.severity.value === null) continue;
+      const lenient = readSeverityHeading(line, { anyLevel: true });
+      assert.notEqual(lenient, null, line);
+      if (lenient.severity.value === null) assert.equal(hasRatedHeadingForm(line, { anyLevel: true }), true, line);
+      else assert.equal(lenient.severity.value, strict.severity.value, line);
+    }
+  }
 });

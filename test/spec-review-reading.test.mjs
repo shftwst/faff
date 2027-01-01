@@ -265,6 +265,34 @@ test("a gating heading with no title and no claim bullet takes the heading line 
   assert.ok(noteLines(parsed.entry).some((line) => line.startsWith("default: methodology") && line.includes('documented default "### major:" applied')), noteLines(parsed.entry).join("\n"));
 });
 
+test("a heading with a double hyphen keeps its written severity, and its prose section is a finding", () => {
+  const parsed = parseRefutation(answer(finding("### minor: typo", "- claim: c"), "", "### critical -- the auth check is missing\nThe spec drops it."), "QA");
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.entry.objections[1], { severity: "critical", claim: "the auth check is missing", as_written: { severity: "### critical -- the auth check is missing" }, defaulted: ["claim"] });
+  assert.deepEqual(parsed.unread.map((u) => u.field), ["claim"]);
+});
+
+for (const heading of ["### major -x", "### major-league problem: t"]) {
+  test(`a rated heading the reader cannot read (${heading}) is never skipped as prose: its severity is asked for again, then defaulted`, () => {
+    const text = answer(finding("### minor: typo", "- claim: c"), "", `${heading}\nThe spec drops it.`);
+    const parsed = parseRefutation(text, "QA");
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.entry.objections.length, 2);
+    assert.deepEqual(parsed.entry.objections[1], { severity: "critical", claim: heading.slice(4), as_written: { severity: heading }, defaulted: ["severity", "claim"] });
+    assert.deepEqual(parsed.unread.map((u) => [u.section, u.field, u.as_written]), [[1, "severity", heading], [1, "claim", ""]]);
+    assert.ok(noteLines(parsed.entry).some((line) => line.startsWith("unread: QA") && line.includes("no-separator")), noteLines(parsed.entry).join("\n"));
+    assert.deepEqual(validateFindingsShape(text, { answerReading: "lenient" }), { ok: true });
+    const alone = parseRefutation(answer(`${heading}\nThe spec drops it.`), "QA");
+    assert.equal(alone.ok, true, "the only section is still a finding, not a lens with nothing to read");
+    assert.equal(alone.entry.objections[0].severity, "critical");
+  });
+}
+
+test("a heading that only starts with a severity word stays prose when it has no field line", () => {
+  const parsed = parseRefutation(answer(finding("### minor: typo", "- claim: c"), "", "### Major rework of X\nThe spec drops it."), "QA");
+  assert.equal(parsed.entry.objections.length, 1);
+});
+
 test("the transport's lenient shape check and the parser agree on a finding-shaped heading with an unreadable severity", () => {
   const heading = "### Major rework of the cache layer";
   const stdout = answer(finding(heading, "- claim: the cache layer has no owner"));

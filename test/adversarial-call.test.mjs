@@ -4269,6 +4269,35 @@ test("FAFF-1559 a clean sentence followed by a `- remediation:` bullet is a find
   }
 });
 
+test("FAFF-1559 a clean sentence beside a heading in a form the old expressions rated is never a clean pass in lenient mode", () => {
+  const headings = ["### critical -- the auth check is missing", "### critical --- x", "### major-- x", "###major: x", "### major -x", "### major-league problem: t"];
+  for (const heading of headings) {
+    const contents = [
+      `No QA objection.\n${heading}\nThe spec drops it.`,
+      `${heading.replace("###", "##")}\nNo QA objection.`,
+      `${heading.replace("### ", "##").replace("###", "##")}\nNo QA objection.`,
+      `No QA objection. ${heading}`,
+      `  ${heading}\nprose\nNo QA objection.`,
+    ];
+    for (const content of contents) {
+      assert.deepEqual(normaliseCleanRefutation(content, LENIENT), { content, normalised: false, lens: null, form: null }, content);
+      assert.equal(normaliseCleanRefutation(content).normalised, false, `strict: ${content}`);
+    }
+  }
+  for (const content of ["### Major rework of X\nNo QA objection.", "No QA objection.\n### Analysis\nprose"]) {
+    assert.equal(normaliseCleanRefutation(content, LENIENT).normalised, normaliseCleanRefutation(content).normalised, content);
+  }
+});
+
+test("FAFF-1559 the lenient shape check and splitFindings read a double hyphen heading, and a rated heading that cannot be read is findings-shaped", () => {
+  assert.deepEqual(splitFindings("### critical -- the auth check is missing\nprose", LENIENT).sections.map((s) => [s.severity, s.title]), [["critical", "the auth check is missing"]]);
+  for (const heading of ["### critical -- the auth check is missing", "### major -x", "### major-league problem: t"]) {
+    assert.deepEqual(validateFindingsShape(`${heading}\nprose`, LENIENT), { ok: true }, heading);
+    assert.deepEqual(validateFindingsShape(`${heading}\nprose`), { ok: true }, `strict: ${heading}`);
+  }
+  assert.equal(validateFindingsShape("### Major rework of X\nprose", LENIENT).kind, "garbled");
+});
+
 test("FAFF-1559 validateFindingsShape reports `### **major**: t` with a claim bullet as findings-shaped in lenient mode only", () => {
   const body = "## Adversarial findings\n\n### **major**: the slice has no owner\n- claim: nobody owns it";
   assert.deepEqual(validateFindingsShape(body, LENIENT), { ok: true });

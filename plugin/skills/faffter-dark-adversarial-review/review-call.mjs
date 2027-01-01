@@ -23,7 +23,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 
 const requireLib = createRequire(import.meta.url);
-const { FINDING_KEYS, readFieldLine, readSeverityHeading } = requireLib("../faff/bin/lib/answer-reading.js");
+const { FINDING_KEYS, hasRatedHeadingForm, readFieldLine, readSeverityHeading } = requireLib("../faff/bin/lib/answer-reading.js");
 
 // Exit codes the skill maps to a verdict: 0 ok · 4 model-not-served (→ needs-human) ·
 // 5 provider-unreachable, explicitly-configured host (→ pass+skip) ·
@@ -689,6 +689,7 @@ export function validateFindingsShape(content, options = {}) {
   const { sections } = splitFindings(content, options);
   const strict = isStrictReading(options);
   const hasFindingShape = (s) => s.severity != null
+    || (!strict && hasRatedHeadingForm(s.heading))
     || (!strict && s.body.split("\n").some((line) => readFieldLine(line, FINDING_KEYS, { strict }) !== null));
   if (!sections.some(hasFindingShape)) {
     if (isProviderRefusal(trimmed)) {
@@ -754,7 +755,9 @@ const MID_LINE_NAMESPACE_RE = /#{1,6}\s+Refutation\s+[—-]/i;
 // A severity-worded heading at any ATX level, read by the shared answer reader.
 function hasSeverityHeading(line, strict) {
   const read = readSeverityHeading(line, { anyLevel: true, strict });
-  return read !== null && read.severity.value !== null;
+  if (read !== null && read.severity.value !== null) return true;
+  // A heading in the rated form that the lenient reading cannot read is still a finding, not decoration.
+  return !strict && hasRatedHeadingForm(line, { anyLevel: true });
 }
 
 // A severity-worded heading starting anywhere inside the remainder of an affirmation line.

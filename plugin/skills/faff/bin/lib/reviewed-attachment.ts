@@ -10,6 +10,8 @@ const { placeSpecReviewEvidence } = require("./evidence");
 const { writeEvidenceFrom } = require("./spec-review");
 const { resolveKnownSecretValues } = require("./redact");
 const { applyDispositions, collateSpecReviewRounds, renderSpecReviewComment } = require("./evidence-collate");
+const { loadConfig } = require("./config-core");
+const { trackerCommentLimit, PART_MARGIN } = require("./evidence-parts");
 
 type Round = { action: string; round: number; verdict: string | null; window_start: number; retain: string | null };
 type Context = { issue: string; dir: string; root: string; runDir: string | null };
@@ -121,6 +123,10 @@ export function prepareApprovedAttachment(ctx: Context, latest: Round, digest: s
     const dispositions = collated.record.objections.map(({ key, lens }: { key: string; lens: string }) =>
       ({ key, lens, disposition: "fixed" }));
     const comment = renderSpecReviewComment(applyDispositions(collated.record, dispositions, secrets), collated.rounds);
+    const limit: number | null = m.mode === "tracker" ? trackerCommentLimit(loadConfig(root)[0]) : null;
+    if (limit !== null && comment.length > limit - PART_MARGIN) {
+      return { status: "manual", reason: `review evidence is ${comment.length} characters, over the part budget of ${limit - PART_MARGIN}; publish it with collate-evidence and prepare-comment` };
+    }
     work = mkdtempSync(join(realpathSync(dir), "attachment-"));
     const specPath = join(work, "spec.md");
     const commentPath = m.mode === "tracker" ? join(work, "comment.md") : null;

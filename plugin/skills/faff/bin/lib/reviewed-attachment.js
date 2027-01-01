@@ -13,6 +13,8 @@ const { placeSpecReviewEvidence } = require("./evidence");
 const { writeEvidenceFrom } = require("./spec-review");
 const { resolveKnownSecretValues } = require("./redact");
 const { applyDispositions, collateSpecReviewRounds, renderSpecReviewComment } = require("./evidence-collate");
+const { loadConfig } = require("./config-core");
+const { trackerCommentLimit, PART_MARGIN } = require("./evidence-parts");
 const sha256 = (bytes) => (0, node_crypto_1.createHash)("sha256").update(bytes).digest("hex");
 function specialHistory(name) {
     return /^ratified-\d+\.json$/.test(name) || name === "cap-reset.json" || name === "judge";
@@ -119,6 +121,10 @@ function prepareApprovedAttachment(ctx, latest, digest, records) {
         }
         const dispositions = collated.record.objections.map(({ key, lens }) => ({ key, lens, disposition: "fixed" }));
         const comment = renderSpecReviewComment(applyDispositions(collated.record, dispositions, secrets), collated.rounds);
+        const limit = m.mode === "tracker" ? trackerCommentLimit(loadConfig(root)[0]) : null;
+        if (limit !== null && comment.length > limit - PART_MARGIN) {
+            return { status: "manual", reason: `review evidence is ${comment.length} characters, over the part budget of ${limit - PART_MARGIN}; publish it with collate-evidence and prepare-comment` };
+        }
         work = (0, node_fs_1.mkdtempSync)((0, node_path_1.join)((0, node_fs_1.realpathSync)(dir), "attachment-"));
         const specPath = (0, node_path_1.join)(work, "spec.md");
         const commentPath = m.mode === "tracker" ? (0, node_path_1.join)(work, "comment.md") : null;

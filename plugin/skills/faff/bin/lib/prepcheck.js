@@ -24,7 +24,9 @@ function reviewEvidenceConfirmed(receipt) {
     typeof receipt.path === "string" && receipt.path.trim() !== "" &&
     typeof receipt.sha256 === "string" && /^[a-f0-9]{64}$/.test(receipt.sha256) &&
     typeof receipt.comment_id === "string" && receipt.comment_id.trim() !== "" &&
-    typeof receipt.confirmed_at === "string" && Number.isFinite(Date.parse(receipt.confirmed_at));
+    typeof receipt.confirmed_at === "string" && Number.isFinite(Date.parse(receipt.confirmed_at)) &&
+    (receipt.parts === undefined || (Array.isArray(receipt.parts) && receipt.parts.length >= 2 &&
+      receipt.parts.every((p) => !!p && typeof p.comment_id === "string" && p.comment_id.trim() !== "")));
 }
 
 function isPrepMarkerOpen(m) {

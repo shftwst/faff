@@ -37,6 +37,7 @@
     "bin/lib/peer-cred.ts",
     "bin/lib/prep-attach.ts",
     "bin/lib/judge-dispositions.ts",
+    "bin/lib/evidence-parts.ts",
     "bin/lib/merge-authorize.ts",
     "bin/lib/builtin-landing.ts",
     "bin/lib/graft-admit.ts",

@@ -1048,9 +1048,14 @@ function emit(res, json) {
     ].filter(Boolean);
     console.log(`prep attach ${res.issue}: ${res.token}${res.reason ? `:${res.reason}` : ""}${bits.length ? ` (${bits.join("; ")})` : ""}`);
 }
+function validReviewParts(parts) {
+    return parts === undefined || (Array.isArray(parts) && parts.length >= 2 && parts.every((p) => isRecord(p) &&
+        typeof p.path === "string" && typeof p.sha256 === "string" && /^[a-f0-9]{64}$/.test(p.sha256) &&
+        (p.comment_id === undefined || (typeof p.comment_id === "string" && Boolean(p.comment_id.trim())))));
+}
 function validReviewReceipt(value) {
     return isRecord(value) && typeof value.path === "string" && typeof value.sha256 === "string" &&
-        /^[a-f0-9]{64}$/.test(value.sha256) && (value.kind === undefined || value.kind === "comment") &&
+        /^[a-f0-9]{64}$/.test(value.sha256) && (value.kind === undefined || value.kind === "comment") && validReviewParts(value.parts) &&
         ((value.comment_id === undefined && value.confirmed_at === undefined) ||
             (typeof value.comment_id === "string" && Boolean(value.comment_id.trim()) &&
                 typeof value.confirmed_at === "string" && Number.isFinite(Date.parse(value.confirmed_at))));
@@ -1097,6 +1102,31 @@ function standaloneCoverage(root, issue, m, file, text, deps) {
         return null;
     }
 }
+const partFileName = (file, index) => file.replace(/\.md$/, "") + `.part-${index}.md`;
+// The split of the whole comment when the tracker's limit is known and the comment is over the part budget.
+// A bad limit throws CommentLimitError; a comment that cannot be split throws EvidenceRefusal.
+function planReviewParts(root, text) {
+    const { trackerCommentLimit, splitEvidenceComment, PART_MARGIN } = require("./evidence-parts");
+    const limit = trackerCommentLimit(loadConfig(root)[0]);
+    if (limit === null || text.length <= limit - PART_MARGIN)
+        return null;
+    const split = splitEvidenceComment(text, limit - PART_MARGIN);
+    if (!split.ok)
+        throw new (require("./evidence-collate").EvidenceRefusal)(split.error);
+    return { limit, parts: split.value };
+}
+function removeStalePartFiles(file, keep) {
+    const dir = path.dirname(file);
+    const stem = path.basename(file).replace(/\.md$/, "");
+    for (const name of fs.readdirSync(dir)) {
+        const index = new RegExp(`^${stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.part-([0-9]+)\\.md$`).exec(name)?.[1];
+        if (index !== undefined && Number(index) > keep)
+            fs.rmSync(path.join(dir, name), { force: true });
+    }
+}
+function reviewPartsResult(token, file, whole, receipt, lengths, limit) {
+    return { token, body_path: file, sha256: sha256(whole), parts: receipt.map((p, i) => ({ part: i + 1, body_path: p.path, sha256: p.sha256, length: lengths[i] })), limit };
+}
 function prepareReviewComment(root, issue, file, text, expected, standalone = false, publish, covers) {
     const deps = defaultDeps(root);
     const work = () => {
@@ -1110,6 +1140,7 @@ function prepareReviewComment(root, issue, file, text, expected, standalone = fa
         const coverage = standalone && m.mode === "tracker" ? standaloneCoverage(root, issue, m, file, text, deps) : null;
         if (standalone && m.mode === "tracker" && coverage === null)
             throw new Error(UNCOVERED);
+        const plan = standalone && m.mode === "tracker" ? planReviewParts(root, text) : null;
         if (publish)
             publish();
         if (deps.readText(file) !== text)
@@ -1124,7 +1155,26 @@ function prepareReviewComment(root, issue, file, text, expected, standalone = fa
         const covered = standalone ? coverage : covers;
         if (covered !== undefined)
             receipt.covers_sha256 = covered;
-        if (isRecord(prior) && prior.path === receipt.path && prior.sha256 === receipt.sha256 && prior.kind === receipt.kind) {
+        const bound = standalone ? { review_state: "current", content_sha256: m.content_sha256 ?? coverage } : {};
+        if (plan) {
+            receipt.parts = plan.parts.map((part, i) => ({ path: partFileName(file, i + 1), sha256: sha256(part) }));
+            plan.parts.forEach((part, i) => deps.writeTextAtomic(partFileName(file, i + 1), part, 0o600));
+            removeStalePartFiles(file, plan.parts.length);
+            const lengths = plan.parts.map((part) => part.length);
+            const sameParts = isRecord(prior) && Array.isArray(prior.parts) && JSON.stringify(prior.parts.map((p) => [p.path, p.sha256])) === JSON.stringify(receipt.parts.map((p) => [p.path, p.sha256]));
+            if (isRecord(prior) && sameParts && prior.path === receipt.path && prior.sha256 === receipt.sha256 && prior.kind === receipt.kind) {
+                if (prior.comment_id !== undefined || prior.confirmed_at !== undefined) {
+                    const recorded = prior.parts.map((p) => p.comment_id);
+                    if (!validReviewReceipt(prior) || !recorded.every((id) => typeof id === "string" && id.trim()) || typeof prior.comment_id !== "string" || typeof prior.confirmed_at !== "string")
+                        throw new Error("review comment receipt is malformed");
+                    return { ...reviewPartsResult("posted", file, text, receipt.parts, lengths, plan.limit), comment_id: prior.comment_id, comment_ids: recorded };
+                }
+                return reviewPartsResult("ready-to-post-parts", file, text, receipt.parts, lengths, plan.limit);
+            }
+            deps.writeJsonAtomic(markerPath(root, issue), { ...m, review_evidence: receipt, ...bound });
+            return reviewPartsResult("ready-to-post-parts", file, text, receipt.parts, lengths, plan.limit);
+        }
+        if (isRecord(prior) && prior.path === receipt.path && prior.sha256 === receipt.sha256 && prior.kind === receipt.kind && prior.parts === undefined) {
             if (prior.comment_id !== undefined) {
                 if (typeof prior.comment_id !== "string" || !prior.comment_id.trim() || typeof prior.confirmed_at !== "string" || !Number.isFinite(Date.parse(prior.confirmed_at)))
                     throw new Error("review comment receipt is malformed");
@@ -1134,17 +1184,59 @@ function prepareReviewComment(root, issue, file, text, expected, standalone = fa
                 throw new Error("review comment receipt is malformed");
             return { token: "ready-to-post", body_path: file, sha256: receipt.sha256 };
         }
-        const bound = standalone ? { review_state: "current", content_sha256: m.content_sha256 ?? coverage } : {};
         deps.writeJsonAtomic(markerPath(root, issue), { ...m, review_evidence: receipt, ...bound });
         return { token: "ready-to-post", body_path: file, sha256: receipt.sha256 };
     };
     return deps.withMarkerLock ? deps.withMarkerLock(issue, work) : work();
 }
-function confirmReviewComment(root, issue, file, commentId) {
+function confirmReviewParts(root, issue, m, receipt, file, ids, deps) {
+    const missing = "prepared review comment is missing or changed";
+    const parts = receipt.parts;
+    if (ids.length !== parts.length)
+        throw new Error(`review comment is prepared as ${parts.length} parts: give ${parts.length} --comment-id values, one per part in part order`);
+    if (receipt.path !== file || typeof receipt.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(receipt.sha256) ||
+        ids.some((id) => !id.trim() || id === m.comment_id) || new Set(ids).size !== ids.length)
+        throw new Error(missing);
+    const texts = [];
+    for (const part of parts) {
+        let bytes;
+        try {
+            bytes = deps.readBytes(part.path);
+        }
+        catch {
+            throw new Error(missing);
+        }
+        if (sha256(bytes) !== part.sha256)
+            throw new Error(missing);
+        texts.push(bytes.toString("utf8"));
+    }
+    const joined = require("./evidence-parts").joinEvidenceParts(texts);
+    if (!joined.ok || sha256(joined.value) !== receipt.sha256)
+        throw new Error(missing);
+    const recorded = parts.map((p) => p.comment_id);
+    if (receipt.comment_id !== undefined) {
+        if (recorded.some((id, i) => id !== ids[i]) || typeof receipt.confirmed_at !== "string" || !Number.isFinite(Date.parse(receipt.confirmed_at)))
+            throw new Error("review comment receipt changed");
+        return { token: "posted", comment_id: ids[0], comment_ids: ids, sha256: receipt.sha256 };
+    }
+    if (receipt.confirmed_at !== undefined)
+        throw new Error("review comment receipt is malformed");
+    const confirmed = { ...receipt, parts: parts.map((p, i) => ({ ...p, comment_id: ids[i] })), comment_id: ids[0], confirmed_at: deps.now() };
+    deps.writeJsonAtomic(markerPath(root, issue), { ...m, review_evidence: confirmed });
+    return { token: "posted", comment_id: ids[0], comment_ids: ids, sha256: receipt.sha256 };
+}
+function confirmReviewComment(root, issue, file, commentIds) {
     const deps = defaultDeps(root);
+    const ids = Array.isArray(commentIds) ? commentIds : [commentIds];
     const work = () => {
         const m = reviewCommentMarker(root, issue, deps);
         const receipt = m.review_evidence;
+        if (m.mode === "tracker" && isRecord(receipt) && receipt.kind === "comment" && receipt.parts !== undefined && validReviewParts(receipt.parts)) {
+            return confirmReviewParts(root, issue, m, receipt, file, ids, deps);
+        }
+        const commentId = ids[0] ?? "";
+        if (ids.length !== 1)
+            throw new Error("this review comment is one comment: give exactly one --comment-id");
         if (m.mode !== "tracker" || !isRecord(receipt) || receipt.kind !== "comment" || receipt.path !== file ||
             typeof receipt.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(receipt.sha256) || !commentId.trim() || commentId === m.comment_id ||
             sha256(deps.readBytes(file)) !== receipt.sha256)

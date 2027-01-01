@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "revise",
+  "final_verdict": "revise",
+  "admission": {
+    "decision": "accepted",
+    "source": "human",
+    "decided_by": "Alec Hill",
+    "rationale": "Review stopped on churn at round 3 with two minors, settled after the round: the QA minor (no scenario for a file added to the new directory and deleted before the move) is fixed with a tenth scenario; the methodology minor (merge-order coupling with pull request 1726 carried only in prose) is refuted because the design needs no tracker edge, as a caller left on the old signature throws TypeError and fails the other change's tests. No review round has seen the final text. Operator answer: as recommended (1 January 2027).",
+    "decision_ref": "linear-comment:99948ab2-0506-42fe-8080-4a3abc28c089",
+    "issue": "FAFF-1615",
+    "spec_sha256": "cc7392b79b6ea66e6afe76edb1bef298d8d0d6ac629e410622eeb784149f1455",
+    "review_sha256": "afaacc88037d12e5c4f763ab32d072620f346b4b607fafaf2d402e2b7868378d",
+    "round": 3,
+    "recorded_at": "2027-01-01T06:39:13.991Z"
+  },
+  "rounds_total": 3,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The design's own stated principle is \"Fail safe to re-review. Missing evidence never carries,\" but searching *all* history reachable from `HEAD` means evidence that predates the approval can carry — a wrong carry, i.e. the exact failure class this ticket exists to close. The failure-modes section names it, then resolves it as \"Proceed,\" on the grounds that bounding needs a recorded approval commit (out of scope). But a full commit id is not needed for a heuristic bound: the rename record's commit date can be compared against the spec's existing stamp date (which the spec itself already uses as the detection signal in that very paragraph — \"rename_commit in the logged JSON predates the spec's stamp date\"). That bound needs no new record, no prep-marker field, and no out-of-scope work.",
+      "evidence": "\"### Failure modes\" first bullet; \"Fail safe to re-review\" design principle in \"## 1. Why\"; the out-of-scope item \"Recording the commit a spec was approved at.\"",
+      "predicted_consequence": "a spec approved citing a path that was later deleted, re-created, and deleted again carries its approval on a rename record from before the approval — the operator gets `paths-only` and no review lens sees the new file, which is the reported gap replayed through a narrower window.",
+      "spec_anchor": "failure-modes",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixed after round 1: a rename counts only if its commit's committer date is on or after the before spec's stamp date minus one day, with the new reason rename-before-spec.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The design's own stated principle is \"Fail safe to re-review. Missing evidence never carries,\" but searching *all* history reachable from `HEAD` means evidence that predates the approval can carry — a wrong carry, i.e. the exact failure class this ticket exists to close. The failure-modes section names it, then resolves it as \"Proceed,\" on the grounds that bounding needs a recorded approval commit (out of scope). But a full commit id is not needed for a heuristic bound: the rename record's commit date can be compared against the spec's existing stamp date (which the spec itself already uses as the detection signal in that very paragraph — \"rename_commit in the logged JSON predates the spec's stamp date\"). That bound needs no new record, no prep-marker field, and no out-of-scope work.",
+          "spec_anchor": "failure-modes"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "For a directory path move, the chosen evidence bar is \"at least one rename record from inside the old directory to the same relative path inside the new one.\" A single renamed file satisfies it, so a spec citing `docs/design/` can be re-pointed to `docs/archive/design/` and carry even if every other file under the new directory is new, unrelated, or never reviewed — exactly the class of gap the ticket exists to close (\"no review lens sees the new file\"), surviving the fix for directories. The rename record is written by any committer, i.e. by the party the review gate polices; planting `git mv docs/design/placeholder.txt docs/archive/design/placeholder.txt` while populating the rest of the new directory is enough. The rationale weighs only the cost of the stricter alternative (two more git calls), not the strength of the evidence, and the failure-modes table does not name this residual.",
+      "evidence": "`### How` → `PROCEDURE rename_evidence` step 3 directory branch; `### Design decision rationale` → \"**What does a directory move need?**\" Chosen line; `### Failure modes` (residual absent).",
+      "predicted_consequence": "an approved spec's review silently extends to a directory whose contents were substantially replaced; the `carry-check` exits 0 and no review lens sees the new files.",
+      "spec_anchor": "how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixed after round 1: every removal from the old directory since the bound date must be a rename to the matching path in the new directory, with the new reason files-removed.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "For a directory path move, the chosen evidence bar is \"at least one rename record from inside the old directory to the same relative path inside the new one.\" A single renamed file satisfies it, so a spec citing `docs/design/` can be re-pointed to `docs/archive/design/` and carry even if every other file under the new directory is new, unrelated, or never reviewed — exactly the class of gap the ticket exists to close (\"no review lens sees the new file\"), surviving the fix for directories. The rename record is written by any committer, i.e. by the party the review gate polices; planting `git mv docs/design/placeholder.txt docs/archive/design/placeholder.txt` while populating the rest of the new directory is enough. The rationale weighs only the cost of the stricter alternative (two more git calls), not the strength of the evidence, and the failure-modes table does not name this residual.",
+          "spec_anchor": "how"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The directory-move control answers deletions from the old directory but never examines what the new directory contains. An actor with commit access (the very actor this gate polices — the agent that writes code and refreshes specs) adds a file under the destination directory (or adds one to the old directory after the stamp and moves it along), commits the directory rename, and re-points the spec. Every removal since `since` is a rename to the matching path, so the check returns `found` and the verb exits 0 — the human-approved spec now covers a file no reviewer ever saw. The spec's own rationale names the threat (\"the review would then cover a directory it never saw\") and offers the removals rule as the answer; the rule does not answer the additions direction, and the procedure as specified gives the builder no room to close it.",
+      "evidence": "`rename_evidence` step 4 collects only \"removals … whose old path starts with b + \"/\" (rename records and deletion records)\" and requires them all to be renames into `a`; no step inspects entries in `a` that no removal produced. The rationale line \"a committer could move one placeholder file and delete the rest, and the review would then cover a directory it never saw\" states the threat the control is cited for.",
+      "predicted_consequence": "`faff spec-review carry-check` exits 0 with `paths-only` for a refresh whose destination directory contains post-approval, never-reviewed files; the approval silently extends to them and no review lens is run.",
+      "spec_anchor": "rename-evidence-i-o-shell",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixed after round 2: the new directory must hold nothing that did not arrive by those renames (files-added); after round 3's architectural reading this is checked against the new directory's tree at the last move commit. Later additions are content drift, out of scope as for files.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "major",
+          "claim": "The directory-move control answers deletions from the old directory but never examines what the new directory contains. An actor with commit access (the very actor this gate polices — the agent that writes code and refreshes specs) adds a file under the destination directory (or adds one to the old directory after the stamp and moves it along), commits the directory rename, and re-points the spec. Every removal since `since` is a rename to the matching path, so the check returns `found` and the verb exits 0 — the human-approved spec now covers a file no reviewer ever saw. The spec's own rationale names the threat (\"the review would then cover a directory it never saw\") and offers the removals rule as the answer; the rule does not answer the additions direction, and the procedure as specified gives the builder no room to close it.",
+          "spec_anchor": "rename-evidence-i-o-shell"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The spec grants carry authority partly on the strength of the stamp date parsed out of the before text, but the before text is agent-written prose passed as `--before F`; the spec nowhere states that the stamp is checked against an approval record or any other trusted source, and the out-of-scope list explicitly declines to record an approval commit. A stale or backdated stamp widens the rename window so a rename that predates the true approval verifies as a post-approval move. Per the trust-decision bar, an input that grants authority needs its writer and currency established; this one is neither.",
+      "evidence": "\"The bound date\" paragraph (\"`since` is the first `YYYY-MM-DD` date on the before text's `> Spec:` stamp line\"); the failure-modes entry discusses only the ±1-day slack, not the provenance of the date itself; out-of-scope: \"Recording the commit a spec was approved at. No spec record holds one today.\"",
+      "predicted_consequence": "A rename committed well before the spec's real approval (to content since rewritten) is accepted as move evidence because the stamp line in the approved text carries an earlier or wrong date; the carry fires over content older than the review.",
+      "spec_anchor": "3-what",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixed after round 2 by a stated boundary: the before text already supplies the approval line the carry keeps, so trusting its stamp date adds no new trust.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The spec grants carry authority partly on the strength of the stamp date parsed out of the before text, but the before text is agent-written prose passed as `--before F`; the spec nowhere states that the stamp is checked against an approval record or any other trusted source, and the out-of-scope list explicitly declines to record an approval commit. A stale or backdated stamp widens the rename window so a rename that predates the true approval verifies as a post-approval move. Per the trust-decision bar, an input that grants authority needs its writer and currency established; this one is neither.",
+          "spec_anchor": "3-what"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "minor",
+      "remediation": "revise-spec",
+      "claim": "The slice's only external dependency — whichever of this change and draft PR 1726 merges second must update the one `classifyRefresh` call in `prep-attach.ts` — is carried entirely in spec prose, with no tracker edge or ordering metadata, so the pipeline cannot see it and the coordination can be silently dropped.",
+      "evidence": "\"Dependencies: no blocker. The change meets draft pull request 1726 at one call in `prep-attach.ts`; whichever merges second updates it, and the `TypeError` makes a missed update fail its tests\" (methodology critique), and the same claim in the spec's Callers section. The repo's own precedent (`an-unattributable-evidence-row-is-closed-at-the-writer-never-tolerated-at-the-ga`) carries such ordering as a tracker `blocks` edge, not as a note in a spec.",
+      "predicted_consequence": "If 1726 merges first and its restage lands against the old signature, its paths-only tests throw a `TypeError`; the fix is discoverable only by whoever reads this spec's prose, and the failure surfaces as a broken build on the other ticket rather than a planned handoff.",
+      "spec_anchor": "does-this-ticket-wait-for-pull-request-1726",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Refuted after round 3 on the operator's answer: the design needs no tracker edge, because a caller left on the old signature throws TypeError and fails the other change's tests; the methodology critique now says so. No round has seen this text.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "remediation": "revise-spec",
+          "claim": "The slice's only external dependency — whichever of this change and draft PR 1726 merges second must update the one `classifyRefresh` call in `prep-attach.ts` — is carried entirely in spec prose, with no tracker edge or ordering metadata, so the pipeline cannot see it and the coordination can be silently dropped.",
+          "spec_anchor": "does-this-ticket-wait-for-pull-request-1726"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The `## 8. Done` clause asserts that \"Files added to the new directory before the move and deleted again before it do not block the carry\" (and the pseudocode echoes it: \"a file added under the new directory after the last move commit carries\"), but no `## 5. Scenarios` unit exercises it, and the Tests DONE list only promises coverage of \"each `unverified_because` value and the `TypeError`\" — a builder could implement the carve-out wrong (e.g. treat *any* extra file in the `ls-tree` as `files-added`) and pass every listed test.",
+      "evidence": "The `files-added` DONE bullet in `### From how`, against the nine scenarios in section 5 and the Tests checklist.",
+      "predicted_consequence": "A build satisfies every listed test while a real directory move that landed in a directory which previously held and removed a file is incorrectly refused (`files-added`) — the positive carry behaviour the spec explicitly promises is silently broken.",
+      "spec_anchor": "how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixed after round 3, before admission: a tenth scenario shows a file added to the new directory and deleted before the move does not block the carry (checked with real git), and the Tests line names ten scenarios. No round has seen the fix.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The `## 8. Done` clause asserts that \"Files added to the new directory before the move and deleted again before it do not block the carry\" (and the pseudocode echoes it: \"a file added under the new directory after the last move commit carries\"), but no `## 5. Scenarios` unit exercises it, and the Tests DONE list only promises coverage of \"each `unverified_because` value and the `TypeError`\" — a builder could implement the carve-out wrong (e.g. treat *any* extra file in the `ls-tree` as `files-added`) and pass every listed test.",
+          "spec_anchor": "how"
+        }
+      ]
+    }
+  ]
+}

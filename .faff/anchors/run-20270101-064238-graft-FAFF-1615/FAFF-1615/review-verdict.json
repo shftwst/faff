@@ -1,0 +1,234 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 5,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/spec-review.js::signature display breaks the rename lookup in log_args",
+      "title": "Signature display breaks the rename lookup in LOG_ARGS",
+      "location": "plugin/skills/faff/bin/lib/spec-review.js:123",
+      "action": "Add --no-show-signature to LOG_ARGS and add a CLI test that sets log.showSignature=true through the git environment and still expects the committed move to carry.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Signature display breaks the rename lookup in LOG_ARGS",
+          "location": "plugin/skills/faff/bin/lib/spec-review.js:123",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/spec-review.js::merge-commit removals missed by directorymove",
+      "title": "Merge-commit removals missed by directoryMove",
+      "location": "plugin/skills/faff/bin/lib/spec-review.js:154",
+      "action": "Pass -m (or --diff-merges=separate) in the directory move's git log so a deletion made in a merge commit counts as a removal, and add a CLI test where the merge that brings in the move also deletes a file from the old directory and the result is files-removed.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Merge-commit removals missed by directoryMove",
+          "location": "plugin/skills/faff/bin/lib/spec-review.js:154",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "test/spec-review-carry-check.test.mjs::no test for a missing git binary in makemovecheck",
+      "title": "No test for a missing git binary in makeMoveCheck",
+      "location": "test/spec-review-carry-check.test.mjs",
+      "action": "Add a test that calls makeMoveCheck's renameEvidence with git absent from PATH and expects history-unavailable.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "No test for a missing git binary in makeMoveCheck",
+          "location": "test/spec-review-carry-check.test.mjs",
+          "severity": "observation",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/spec-review.js::merge-commit edits counted as removals in directorymove",
+      "title": "Merge-commit edits counted as removals in directoryMove",
+      "location": "plugin/skills/faff/bin/lib/spec-review.js:162",
+      "action": "In leavesOldDirectory, count a merge commit's record as a removal only when its combined status contains a deletion (D), and add a test where a merge commit edits a file in the old directory before a clean git mv and the move still carries.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Merge-commit edits counted as removals in directoryMove",
+          "location": "plugin/skills/faff/bin/lib/spec-review.js:162",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/spec-review.js::merge-commit removals missed in directorymove",
+      "title": "Merge-commit removals missed in directoryMove",
+      "location": "plugin/skills/faff/bin/lib/spec-review.js:164",
+      "action": "Run the directory lookup with --full-history and compare each merge commit with every parent (for example -m), counting a path that a parent held inside the old directory and the merge result lacks as a removal unless it lands at its matching path in the new directory, and add tests for a merge that drops a file only one parent had and for a clean merge of a branch that deleted the file before the bound date.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "major",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "title": "Merge-commit removals missed in directoryMove",
+          "location": "plugin/skills/faff/bin/lib/spec-review.js:164",
+          "severity": "major",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/spec-refresh-carry.js::earliest date on a multi-date stamp line sets the rename bound in renamebounddate",
+      "title": "Earliest date on a multi-date stamp line sets the rename bound in renameBoundDate",
+      "location": "plugin/skills/faff/bin/lib/spec-refresh-carry.js",
+      "action": "Take the last date, match the documented stamp shape, or report no-spec-date for a stamp with several dates.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": "The spec (section 4, 'The bound date', and its completion item) fixes the bound as the first date on the before text's stamp line minus one day, and the stamp faff prep attach writes puts its one date first.",
+      "disposition_rationale": "The code does what the spec states; a stamp with several dates is not a shape faff writes.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "title": "Earliest date on a multi-date stamp line sets the rename bound in renameBoundDate",
+          "location": "plugin/skills/faff/bin/lib/spec-refresh-carry.js",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/spec-review.js::rename made only inside a merge commit not seen by filemove",
+      "title": "Rename made only inside a merge commit not seen by fileMove",
+      "location": "plugin/skills/faff/bin/lib/spec-review.js",
+      "action": "No change in this pull request; recorded as a known limit.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "It reports no-rename-record, which sends the spec back to review; the safe direction.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "title": "Rename made only inside a merge commit not seen by fileMove",
+          "location": "plugin/skills/faff/bin/lib/spec-review.js",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/spec-review.js::transient git failures reported as history-unavailable by rungit",
+      "title": "Transient git failures reported as history-unavailable by runGit",
+      "location": "plugin/skills/faff/bin/lib/spec-review.js",
+      "action": "No change in this pull request; recorded as a known limit.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "The spec maps a failed or timed-out git call to history-unavailable; the result is a review round.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "title": "Transient git failures reported as history-unavailable by runGit",
+          "location": "plugin/skills/faff/bin/lib/spec-review.js",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/spec-review.js::rename evidence read through the git found on path",
+      "title": "Rename evidence read through the git found on PATH",
+      "location": "plugin/skills/faff/bin/lib/spec-review.js",
+      "action": "No change in this pull request; recorded as a known limit.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "The same pattern as gitRun in merge-gate-floor.js, which the spec names as the pattern to follow.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "title": "Rename evidence read through the git found on PATH",
+          "location": "plugin/skills/faff/bin/lib/spec-review.js",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    }
+  ]
+}

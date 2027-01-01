@@ -1,0 +1,586 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "A refresh that deletes a cited file and re-points the spec at an unrelated file with the same name exits 1 with `path-move-unverified`",
+      "verified": "Scenario 1 passes: exit 1, path-move-unverified, no-rename-record.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 1: a deleted file and a re-pointed spec at an unrelated file of the same name → no carry"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A directory move committed with `git mv` after approval still exits 0 with `paths-only`",
+      "verified": "Scenario 2 passes: exit 0, paths-only, rename_commit is the move commit.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 2: a directory moved with git mv after the stamp still carries, with the move commit"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::CLI carry-check: verified directory move → exit 0, one JSON line"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Each `path_moves` entry carries `rename_commit` (full commit id or null) and `unverified_because` (null or one of `old-path-exists`, `new-path-missing`, `no-spec-date`, `no-rename-record`, `rename-before-spec`, `files-removed`, `files-added`, `history-shallow`, `history-unavailable`), with `rename_commit` non-null exactly when `verified` is true",
+      "verified": "Unit tests cover all nine reasons; rename_commit is set only on a verified move.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::evidence reporting no-rename-record → no carry, unverified_because no-rename-record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::evidence reporting rename-before-spec → no carry, unverified_because rename-before-spec"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::evidence reporting files-removed → no carry, unverified_because files-removed"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::evidence reporting files-added → no carry, unverified_because files-added"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::evidence reporting history-shallow → no carry, unverified_because history-shallow"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::evidence reporting history-unavailable → no carry, unverified_because history-unavailable"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::a move with rename evidence carries and reports the rename commit"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::evidence found without a commit id never carries"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::old path still present → old-path-exists, git not asked"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::new path missing → new-path-missing, git not asked"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::a before text with no stamp line → no-spec-date, git not asked"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`since` is the first date on the before text's `> Spec:` line minus one day; with no such date every path move reports `no-spec-date` and no git command runs",
+      "verified": "The fake receives the stamp date minus one day; no date gives no-spec-date with zero calls.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::renameEvidence receives the moved paths and the stamp date minus one day"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::the bound date comes from the first date on the before text's stamp line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::a before text with no stamp line → no-spec-date, git not asked"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::a stamp line with no date → no-spec-date, git not asked"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::a move committed on the day before the stamp date is inside the bound"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`classifyRefresh` throws a `TypeError` when its third argument is not an object with `pathExists` and `renameEvidence` functions",
+      "verified": "A function, null and an object missing either function each throw TypeError.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::a third argument that is not a MoveCheck throws a TypeError before any comparison"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`makeMoveCheck` is exported from `spec-review.js` and `makePathExists` stays exported",
+      "verified": "module.exports of spec-review.js lists makePathExists and makeMoveCheck; both are tested.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::makeMoveCheck: outside git the evidence is history-unavailable, and pathExists is makePathExists's"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -n 'module.exports' plugin/skills/faff/bin/lib/spec-review.js"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`carry-check` keeps its flags, its `reason` values and its exit codes",
+      "verified": "The existing CLI tests for flags, reasons and exit codes 0, 1 and 2 pass unchanged.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::CLI carry-check: unreadable --before/--after → exit 2, nothing on stdout"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::CLI carry-check: missing --before or --after → exit 2, nothing on stdout"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::CLI carry-check: both paths exist → exit 1, path-move-unverified"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::CLI carry-check: a content change (DONE item edit) → exit 1, content-changed"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 2: a directory moved with git mv after the stamp still carries, with the move commit"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`renameEvidence` is called only for moves whose old path is absent and whose new path exists; a refresh with no path change runs no git command",
+      "verified": "The fake's call count stays zero for an existing old path, a missing new path and no path change.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::old path still present → old-path-exists, git not asked"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::new path missing → new-path-missing, git not asked"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::a refresh with no path change leaves renameEvidence uncalled, even with no stamp date"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 10: a directory outside git → history-unavailable for a move, and a paths-free refresh still carries"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A file move found through several rename hops carries when the hop that left the old path is on or after `since`; an older hop reports `rename-before-spec`",
+      "verified": "Scenario 3 carries through two hops; scenario 8 reports rename-before-spec.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 3: a file moved in two commits carries through both hops"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 8: a move older than the stamp date minus one day, with a new file later created at the old path → rename-before-spec"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A directory move carries only when every removal from the old directory on or after `since` is a rename to the matching path in the new directory, and the new directory's tree at the last move commit holds only those renamed files; a deletion reports `files-removed` and another file reports `files-added`. Files added to the new directory before the move and deleted again before it do not block the carry",
+      "verified": "Scenarios 2, 5, 6 and 7 pass. By the operator's decision a recent merge commit touching either directory sends the move back to review.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 2: a directory moved with git mv after the stamp still carries, with the move commit"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 5: a directory move that also deleted a file → files-removed"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 6: a move into a directory that already held another file → files-added"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 7: a file added to the new directory and deleted again before the move does not block the carry"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::a merge commit after the bound that deletes a file from the old directory → back to review"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::a merge commit after the bound that changes the new directory → back to review"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::a merge commit after the bound that changes neither directory does not block the carry"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Git is run with an argument array, `--literal-pathspecs`, `--no-optional-locks`, `--no-replace-objects`, an explicit `-M`, `--` before paths and a 15-second timeout",
+      "verified": "A test records every git call and checks the options; runGit sets a 15000 ms timeout.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::every git call carries the hardening options, and git log ignores log.showSignature and diff.renames"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::a path token starting with a dash is read as a literal path, not a git option"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -n 'GIT_TIMEOUT_MS' plugin/skills/faff/bin/lib/spec-review.js"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A shallow clone with no matching record reports `history-shallow`; a root outside git, a missing git or a failed git call reports `history-unavailable`",
+      "verified": "Scenario 9 reports history-shallow; scenario 10, a root below the top level and git absent from PATH report history-unavailable.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 9: a depth-1 clone whose history stops after the move → history-shallow"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 10: a directory outside git → history-unavailable for a move, and a paths-free refresh still carries"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::a --root below the work tree's top level → history-unavailable"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::makeMoveCheck: with git absent from PATH the evidence is history-unavailable"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::evidence reporting history-unavailable → no carry, unverified_because history-unavailable"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Every caller of `classifyRefresh` on the build's base branch passes `makeMoveCheck`",
+      "verified": "git grep finds one caller outside tests, cmdCarryCheck, and it passes makeMoveCheck(root).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:13",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git grep -n 'classifyRefresh(' -- plugin scripts"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The \"No git\" header comments in `spec-review.js` and `spec-refresh-carry.js` are corrected, and the `carry-check` row in `docs/guide/cli.md` describes the verb",
+      "verified": "Both header comments now say where git is called; the cli.md row has the spec's wording.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:14",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- docs/guide/cli.md plugin/skills/faff/bin/lib/spec-review.js plugin/skills/faff/bin/lib/spec-refresh-carry.js | grep -n 'git'"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/spec-refresh-carry.test.mjs` covers each `unverified_because` value and the `TypeError` with an injected fake `MoveCheck`, and its existing cases pass with a `MoveCheck` in place of the `exists` helper",
+      "verified": "50 of 50 pass, with a fake MoveCheck in every existing case, each reason and the TypeError.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::evidence reporting no-rename-record → no carry, unverified_because no-rename-record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::evidence reporting rename-before-spec → no carry, unverified_because rename-before-spec"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::evidence reporting files-removed → no carry, unverified_because files-removed"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::evidence reporting files-added → no carry, unverified_because files-added"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::evidence reporting history-shallow → no carry, unverified_because history-shallow"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::evidence reporting history-unavailable → no carry, unverified_because history-unavailable"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::a third argument that is not a MoveCheck throws a TypeError before any comparison"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::verified directory move carries (reason paths-only)"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/spec-refresh-carry.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "In `test/spec-refresh-carry.test.mjs`, a before text with no stamp date and a refresh with no path change each leave the fake `MoveCheck`'s `renameEvidence` call count at zero",
+      "verified": "Both tests assert a call count of zero.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::a before text with no stamp line → no-spec-date, git not asked"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-refresh-carry.test.mjs::a refresh with no path change leaves renameEvidence uncalled, even with no stamp date"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/spec-review-carry-check.test.mjs` runs the real CLI in temporary git repositories for the ten scenarios in section 5, with commit dates set through `GIT_COMMITTER_DATE`, including the deleted-and-re-pointed case reproduced on `f151d6f7`",
+      "verified": "Ten scenario tests run the real CLI in temporary repositories with GIT_COMMITTER_DATE set; 39 of 39 pass.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:17",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 1: a deleted file and a re-pointed spec at an unrelated file of the same name → no carry"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 2: a directory moved with git mv after the stamp still carries, with the move commit"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 3: a file moved in two commits carries through both hops"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 4: a move that replaces the whole content is a delete and an add → no carry"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 5: a directory move that also deleted a file → files-removed"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 6: a move into a directory that already held another file → files-added"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 7: a file added to the new directory and deleted again before the move does not block the carry"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 8: a move older than the stamp date minus one day, with a new file later created at the old path → rename-before-spec"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 9: a depth-1 clone whose history stops after the move → history-shallow"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::scenario 10: a directory outside git → history-unavailable for a move, and a paths-free refresh still carries"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The existing CLI test \"verified directory move → exit 0\" builds its fixture as a git repository with the move committed",
+      "verified": "The fixture is a git repository and the move is committed with git mv.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:18",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-carry-check.test.mjs::CLI carry-check: verified directory move → exit 0, one JSON line"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`node --test test/spec-refresh-carry.test.mjs test/spec-review-carry-check.test.mjs test/prep-attach.test.mjs` passes",
+      "verified": "The three files pass: 50, 39 and 65 tests, 0 failures.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1615#done:19",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/spec-refresh-carry.test.mjs test/spec-review-carry-check.test.mjs test/prep-attach.test.mjs"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

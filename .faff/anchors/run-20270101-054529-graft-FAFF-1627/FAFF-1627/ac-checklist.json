@@ -7,7 +7,7 @@
   "criteria": [
     {
       "ac": "Every anchor committed under `.faff/anchors/` gives the same `faff evidence validate` result before and after the change.",
-      "verified": "All 669 directories under .faff/anchors give the same validate output and exit code from main's CLI and the branch's CLI (0 differ).",
+      "verified": "All 673 directories under .faff/anchors give the same validate output and exit code from main's CLI and the branch's CLI (0 differ).",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -234,7 +234,7 @@
     },
     {
       "ac": "`anchor-manifest.md` in both trees has the new row, a count sentence that matches the number of manifest entries, and says the mint does not copy `build-decisions.json` until `FAFF-1621`.",
-      "verified": "Both pages have the row, say 18 files for 18 manifest entries, and say the mint does not copy the file until FAFF-1621.",
+      "verified": "Both pages have the row, say 19 files for 19 manifest entries, and say the mint does not copy the file until FAFF-1621.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -395,7 +395,7 @@
     },
     {
       "ac": "The new tests live in `test/` and add no `--selftest` block.",
-      "verified": "The new tests are in test/build-decisions-schema.test.mjs; the branch's only added line containing selftest is this item in the committed spec.",
+      "verified": "The new tests are in test/build-decisions-schema.test.mjs; no test or code file adds a selftest line; the only added lines are this item in the committed spec and the anchored checklist's copy of it.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -418,7 +418,7 @@
     },
     {
       "ac": "`test/build-decisions-schema.test.mjs`, `test/review-acceptance-schema.test.mjs`, `test/evidence-spec.test.mjs` and `test/validator-extension-sweep.test.mjs` pass.",
-      "verified": "build-decisions-schema 25 of 25, review-acceptance-schema 48 of 48, evidence-spec 163 of 163, validator-extension-sweep 146 of 146.",
+      "verified": "build-decisions-schema 25 of 25, review-acceptance-schema 48 of 48, evidence-spec 167 of 167, validator-extension-sweep 147 of 147.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -437,7 +437,7 @@
     },
     {
       "ac": "The full gate passes (`faff graft verify-build`).",
-      "verified": "verify-build on b7f58bbf returned verify-criteria with all nine rungs passing on the gate run for this head.",
+      "verified": "verify-build on c207e018 returned verify-criteria with all nine rungs passing after the rebase onto main ff65d107.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",

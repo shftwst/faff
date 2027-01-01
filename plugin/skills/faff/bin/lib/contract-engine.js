@@ -55,12 +55,19 @@ function escapeKey(key) {
   return JSON.stringify(key).replace(/[\u007f-\u009f\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
+// A plain key prints bare in a path label; any other key prints through escapeKey.
+function labelKey(key) {
+  const escaped = escapeKey(key);
+  return key !== "" && escaped === `"${key}"` ? key : escaped;
+}
+
 // Returns Violation records { path: (string|number)[], message } (empty = valid). The path is the
 // segment list from the document root; a `required` violation reports the missing property's own
 // path, an `additionalProperties` violation the extra property's own path and a `propertyNames`
 // violation the failing key's own path, every other keyword the node's path. No message contains
-// a data value: enum, pattern and discriminator misses name the schema text only, and a
-// propertyNames miss names the failing key, escaped.
+// a data value: enum, pattern and discriminator misses name the schema text only. Document keys
+// appear only escaped: through escapeKey in the additional property and propertyNames messages
+// and through labelKey in path labels.
 function validateAgainstSchemaDetailed(data, schema, path = "", segs = []) {
   return walkSchema(data, schema, path, segs).map(({ path: at, message }) => ({ path: at, message }));
 }
@@ -133,13 +140,13 @@ function walkSchema(data, schema, path, segs) {
       const extra = schema.additionalProperties;
       for (const key of Object.keys(data)) {
         if (key in props) continue;
-        if (extra === false) add([...segs, key], `${where}: additional property "${key}" not allowed`);
+        if (extra === false) add([...segs, key], `${where}: additional property ${escapeKey(key)} not allowed`);
         else if (extra && typeof extra === "object") {
-          errs.push(...walkSchema(data[key], extra, path ? `${path}.${key}` : key, [...segs, key]));
+          errs.push(...walkSchema(data[key], extra, path ? `${path}.${labelKey(key)}` : labelKey(key), [...segs, key]));
         }
       }
       for (const [key, sub] of Object.entries(props)) {
-        if (key in data) errs.push(...walkSchema(data[key], sub, path ? `${path}.${key}` : key, [...segs, key]));
+        if (key in data) errs.push(...walkSchema(data[key], sub, path ? `${path}.${labelKey(key)}` : labelKey(key), [...segs, key]));
       }
     }
     if (Object.hasOwn(schema, "propertyNames")) checkPropertyNames(data, schema.propertyNames);

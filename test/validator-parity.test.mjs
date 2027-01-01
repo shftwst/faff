@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateAgainstSchema as validateMjs } from "../plugin/skills/faff/contracts/validate-schema.mjs";
+import { runCli } from "./helpers/run-cli.mjs";
 
 const require = createRequire(import.meta.url);
 const { validateAgainstSchema: validateCjs, validateAgainstSchemaDetailed } = require("../plugin/skills/faff/bin/lib/contract-engine.js");
@@ -32,6 +33,10 @@ const NAMES = ["severity", "remediation", "claim"];
 const namesSchema = { type: "object", propertyNames: { enum: NAMES } };
 const uniqueSchema = { type: "array", uniqueItems: true };
 const keyFault = (key) => `<root>: property name ${key} does not match propertyNames`;
+const closedMap = { type: "object", additionalProperties: false };
+const openMap = { type: "object", additionalProperties: { enum: ["ok"] } };
+const openObjects = { type: "object", additionalProperties: { type: "object", required: ["r"], properties: { e: { enum: ["ok"] } } } };
+const openFault = (label) => `${label}: value not in enum [ok]`;
 
 const CASES = [
   ["valid string", "x", { type: "string" }, []],
@@ -155,6 +160,50 @@ const CASES = [
       "<root>[2]: expected type string, got number",
     ],
   ],
+  ["an additional property key with a newline prints escaped", { "a\nb": 1 }, closedMap, ['<root>: additional property "a\\nb" not allowed']],
+  ["an additional property key with an ESC character prints escaped", { "a\u001bb": 1 }, closedMap, ['<root>: additional property "a\\u001bb" not allowed']],
+  ["an open map label escapes a key with a newline", { "a\nb": "bad" }, openMap, [openFault('"a\\nb"')]],
+  ["an open map label escapes a key with an ESC character", { "a\u001bb": "bad" }, openMap, [openFault('"a\\u001bb"')]],
+  [
+    "an escaped key label carries into a required miss and an enum miss below it",
+    { "a\nb": { e: "bad" } },
+    openObjects,
+    ['"a\\nb": missing required property "r"', '"a\\nb".e: value not in enum [ok]'],
+  ],
+  ["an additional property key that is only a double quote prints escaped", { '"': 1 }, closedMap, ['<root>: additional property "\\"" not allowed']],
+  ["an additional property key that is only a backslash prints escaped", { "\\": 1 }, closedMap, ['<root>: additional property "\\\\" not allowed']],
+  ["an open map label escapes a key that is only a double quote", { '"': "bad" }, openMap, [openFault('"\\""')]],
+  ["an open map label escapes a key that is only a backslash", { "\\": "bad" }, openMap, [openFault('"\\\\"')]],
+  ["an additional property key with U+2028 prints escaped", { "\u2028": 1 }, closedMap, ['<root>: additional property "\\u2028" not allowed']],
+  ["an open map label escapes a key with U+2028", { "\u2028": "bad" }, openMap, [openFault('"\\u2028"')]],
+  [
+    "a properties key with a newline is labelled escaped",
+    { "a\nb": 1 },
+    { type: "object", properties: { "a\nb": { type: "string" } } },
+    ['"a\\nb": expected type string, got number'],
+  ],
+  ["an open map label keeps a plain key bare", { "FAFF-1": "bad" }, openMap, [openFault("FAFF-1")]],
+  ["an open map label keeps a plain key with a dot bare", { "a.b": "bad" }, openMap, [openFault("a.b")]],
+  ["an open map label quotes the empty key at the root", { "": "bad" }, openMap, [openFault('""')]],
+  [
+    "an open map label quotes the empty key below a parent",
+    { m: { "": "bad" } },
+    { type: "object", properties: { m: openMap } },
+    [openFault('m.""')],
+  ],
+  ["additionalProperties false prints the empty key as before", { "": 1 }, closedMap, ['<root>: additional property "" not allowed']],
+  [
+    "propertyNames under an escaped ancestor key carries the escaped ancestor",
+    { "a\nb": { evidence: 1 } },
+    { type: "object", additionalProperties: namesSchema },
+    ['"a\\nb": property name "evidence" does not match propertyNames'],
+  ],
+  [
+    "an open map key holding ESC and [31m labels both messages the same way",
+    { "a\u001b[31mb": { e: "bad" } },
+    openObjects,
+    ['"a\\u001b[31mb": missing required property "r"', '"a\\u001b[31mb".e: value not in enum [ok]'],
+  ],
 ];
 
 for (const [name, data, schema, expected] of CASES) {
@@ -251,6 +300,63 @@ test("validator-parity: the smoke schema reports both violations through the CLI
     assert.equal(r.status, 1);
     for (const message of expected) assert.ok(r.stderr.includes(message), r.stderr);
     assert.deepStrictEqual(validateCjs(data, schema), expected);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("validator-parity: no message holds an ESC byte or a newline when a key does", () => {
+  const data = { "a\u001b[31m\nb": { e: "bad" } };
+  for (const validate of [validateMjs, validateCjs]) {
+    for (const message of validate(data, openObjects)) {
+      assert.ok(!/[\u0000-\u001f]/.test(message), JSON.stringify(message));
+    }
+    for (const message of validate(data, closedMap)) {
+      assert.ok(!/[\u0000-\u001f]/.test(message), JSON.stringify(message));
+    }
+  }
+});
+
+test("validator-parity: detailed records keep the raw key in path while the message escapes it", () => {
+  const records = validateAgainstSchemaDetailed({ "a\nb": { e: "bad" }, "c\u001bd": 1 }, { type: "object", additionalProperties: openObjects.additionalProperties });
+  assert.deepStrictEqual(records, [
+    { path: ["a\nb", "r"], message: '"a\\nb": missing required property "r"' },
+    { path: ["a\nb", "e"], message: '"a\\nb".e: value not in enum [ok]' },
+    { path: ["c\u001bd"], message: '"c\\u001bd": expected type object, got number' },
+  ]);
+  const closed = validateAgainstSchemaDetailed({ "a\nb": 1 }, closedMap);
+  assert.deepStrictEqual(closed, [{ path: ["a\nb"], message: '<root>: additional property "a\\nb" not allowed' }]);
+});
+
+test("validator-parity: the standalone CLI prints a forged newline key as one escaped violation line", () => {
+  const dir = mkdtempSync(join(tmpdir(), "faff-1608-"));
+  try {
+    const key = 'x" not allowed\nPASS';
+    writeFileSync(join(dir, "schema.json"), JSON.stringify(closedMap));
+    writeFileSync(join(dir, "data.json"), JSON.stringify({ [key]: 1 }));
+    const r = spawnSync(process.execPath, [VALIDATOR, join(dir, "data.json"), join(dir, "schema.json")], { encoding: "utf8" });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    const lines = r.stderr.split("\n").filter((line) => line.includes("not allowed"));
+    assert.deepStrictEqual(lines.map((line) => line.replace(/^\s*- /, "")), ['<root>: additional property "x\\" not allowed\\nPASS" not allowed']);
+    assert.ok(r.stderr.split("\n").every((line) => !line.startsWith("PASS")), r.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("validator-parity: faff evidence validate prints a forged outcomes key escaped, on one line, with no ESC byte", () => {
+  const dir = mkdtempSync(join(tmpdir(), "faff-1608-"));
+  try {
+    const key = "FAFF-1: x\nevidence validate /anchor: pass\n\u001b[2K\u001b[32mok";
+    writeFileSync(join(dir, "run-ledger.json"), JSON.stringify({ schema_version: 1, run_id: "r", outcomes: { [key]: "bogus" } }));
+    const r = runCli(["evidence", "validate", dir]);
+    assert.equal(r.code, 1, r.stdout + r.stderr);
+    assert.ok(!r.stdout.includes("\u001b") && !r.stderr.includes("\u001b"), JSON.stringify(r.stdout));
+    const lines = r.stdout.split("\n");
+    assert.ok(lines.every((line) => !line.startsWith("evidence validate /anchor")), r.stdout);
+    const fault = lines.filter((line) => line.includes("value not in enum"));
+    assert.equal(fault.length, 1, r.stdout);
+    assert.ok(fault[0].includes('outcomes."FAFF-1: x\\nevidence validate /anchor: pass\\n\\u001b[2K\\u001b[32mok": value not in enum'), fault[0]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

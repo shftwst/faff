@@ -103,8 +103,10 @@ function runGit(root, args) {
 }
 
 // Parses `git log -z -M --name-status --format=%x01%H%x09%ct%x09%P` into commits, newest first, each
-// with its records: { status, old, new, merge }. `new` is null for records that name one path. A
-// record under a merge commit comes from a combined diff (-c): a two-letter status and one path.
+// with its records: { status, old, new, parentPaths }. `new` is null for records that name one path.
+// A record under a merge commit comes from a combined diff (-c --combined-all-paths): one status
+// letter and one path per parent, then the path in the merge result (`old`); `parentPaths` is null
+// for every other record.
 function parseNameStatusLog(out) {
   const tokens = out.split("\0");
   const commits = [];
@@ -113,13 +115,18 @@ function parseNameStatusLog(out) {
     if (token === "") continue;
     if (token.startsWith("\x01")) {
       const [id, ct, parents = ""] = token.slice(1).split("\t");
-      commits.push({ id, day: Math.floor(Number(ct) / 86400), merge: parents.includes(" "), records: [] });
+      commits.push({ id, day: Math.floor(Number(ct) / 86400), parents: parents.split(" ").filter(Boolean).length, records: [] });
       continue;
     }
     const current = commits[commits.length - 1];
     if (!current) continue;
-    const twoPaths = !current.merge && (token[0] === "R" || token[0] === "C");
-    current.records.push({ status: token, old: tokens[i + 1], new: twoPaths ? tokens[i + 2] : null, merge: current.merge });
+    if (current.parents > 1) {
+      current.records.push({ status: token, old: tokens[i + 1 + current.parents], new: null, parentPaths: tokens.slice(i + 1, i + 1 + current.parents) });
+      i += current.parents + 1;
+      continue;
+    }
+    const twoPaths = token[0] === "R" || token[0] === "C";
+    current.records.push({ status: token, old: tokens[i + 1], new: twoPaths ? tokens[i + 2] : null, parentPaths: null });
     i += twoPaths ? 2 : 1;
   }
   return commits;
@@ -127,7 +134,7 @@ function parseNameStatusLog(out) {
 
 // --no-show-signature: a user's log.showSignature would print verification text before each commit.
 const LOG_ARGS = ["log", "--no-show-signature", "-z", "-M", "--name-status", "--format=%x01%H%x09%ct%x09%P"];
-const isRename = (record) => record.status[0] === "R" && record.new !== null;
+const isRename = (record) => record.parentPaths === null && record.status[0] === "R" && record.new !== null;
 const similarityOf = (record) => Number(record.status.slice(1));
 
 // makeMoveCheck(root) -> { pathExists, renameEvidence }. The I/O behind classifyRefresh's move
@@ -156,13 +163,22 @@ function makeMoveCheck(root) {
   }
 
   function directoryMove(b, a, sinceDay) {
-    // -c lists what a merge commit itself changed, so a file it deletes from the old directory counts.
-    const out = runGit(root, [...LOG_ARGS, "-c", "--", b, a]);
+    // -c --combined-all-paths (git 2.22 or later; an older git fails the call) lists what a merge
+    // commit itself changed, with each parent's path, so a file it takes out of the old directory counts.
+    const out = runGit(root, [...LOG_ARGS, "-c", "--combined-all-paths", "--", b, a]);
     if (out === null) return missing("history-unavailable");
     const commits = parseNameStatusLog(out);
     const prefix = `${b}/`;
     const landsInNew = (record) => isRename(record) && record.new === `${a}/${record.old.slice(prefix.length)}`;
-    const leavesOldDirectory = (record) => (record.merge || record.status[0] === "R" || record.status[0] === "D") && record.old.startsWith(prefix);
+    // A merge record is a removal when it deletes or renames a path inside the old directory, unless
+    // every such path lands at its matching path in the new one. It is never the rename evidence.
+    const mergeRemoval = (record) => {
+      const inside = record.parentPaths.filter((p) => p.startsWith(prefix));
+      return /[DR]/.test(record.status) && inside.length > 0 && !inside.every((p) => record.old === `${a}/${p.slice(prefix.length)}`);
+    };
+    const leavesOldDirectory = (record) => (record.parentPaths !== null
+      ? mergeRemoval(record)
+      : (record.status[0] === "R" || record.status[0] === "D") && record.old.startsWith(prefix));
     const removalsOf = (commit) => commit.records.filter(leavesOldDirectory);
     const recent = commits.filter((c) => c.day >= sinceDay);
     const removals = recent.flatMap((c) => removalsOf(c).map((record) => ({ commit: c, record })));

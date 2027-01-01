@@ -566,11 +566,92 @@ test("every git call carries the hardening options, and git log ignores log.show
     assert.equal(logCalls.length, 2);
     assert.equal(calls.filter((c) => / rev-parse /.test(c)).length, 1, "the work-tree check runs once per makeMoveCheck");
     for (const c of calls) assert.match(c, /^--no-optional-locks --no-replace-objects --literal-pathspecs /);
+    assert.equal(logCalls.filter((c) => / -c /.test(c)).length, 1, "only the directory lookup reads merge commits as combined diffs");
     for (const c of logCalls) {
       assert.match(c, / --no-show-signature /);
       assert.match(c, / -M /);
       assert.match(c, / -- docs\//);
     }
     assert.ok(calls.some((c) => / ls-tree .* -- docs\/archive\/design$/.test(c)));
+  });
+});
+
+test("a merge commit that deletes a file from the old directory → files-removed", () => {
+  withRepo(({ repo, run }) => {
+    put(repo, "docs/design/x.md", body("x"));
+    put(repo, "docs/design/y.md", body("y"));
+    commitAll(repo, "add design", "2026-11-01T12:00:00Z");
+    const main = git(repo, ["rev-parse", "--abbrev-ref", "HEAD"]);
+    git(repo, ["checkout", "-q", "-b", "side"]);
+    mkdirSync(join(repo, "docs", "archive", "design"), { recursive: true });
+    git(repo, ["mv", "docs/design/x.md", "docs/archive/design/x.md"]);
+    commitAll(repo, "move x", "2026-12-05T12:00:00Z");
+    git(repo, ["checkout", "-q", main]);
+    git(repo, ["merge", "-q", "--no-ff", "--no-commit", "side"], "2026-12-06T12:00:00Z");
+    git(repo, ["rm", "-q", "docs/design/y.md"]);
+    commitAll(repo, "merge side and delete y", "2026-12-06T12:00:00Z");
+    const r = run(BEFORE_AT("docs/design/"), AFTER_AT("docs/archive/design/"));
+    assert.equal(r.code, 1);
+    assert.equal(r.json.path_moves[0].unverified_because, "files-removed");
+  });
+});
+
+test("a move older than the bound, brought in by a later merge commit → rename-before-spec for a directory and for a file", () => {
+  withRepo(({ repo, run }) => {
+    put(repo, "docs/design/x.md", body("x"));
+    put(repo, "README.md", body("readme"));
+    commitAll(repo, "add design", "2026-11-01T12:00:00Z");
+    const main = git(repo, ["rev-parse", "--abbrev-ref", "HEAD"]);
+    git(repo, ["checkout", "-q", "-b", "side"]);
+    mkdirSync(join(repo, "docs", "archive"), { recursive: true });
+    git(repo, ["mv", "docs/design", "docs/archive/design"]);
+    commitAll(repo, "archive design", "2026-11-10T12:00:00Z");
+    git(repo, ["checkout", "-q", main]);
+    put(repo, "README.md", body("changed"));
+    commitAll(repo, "edit readme", "2026-12-04T12:00:00Z");
+    git(repo, ["merge", "-q", "--no-ff", "-m", "merge side", "side"], "2026-12-05T12:00:00Z");
+    for (const [before, after] of [["docs/design/", "docs/archive/design/"], ["docs/design/x.md", "docs/archive/design/x.md"]]) {
+      const r = run(BEFORE_AT(before), AFTER_AT(after));
+      assert.equal(r.code, 1);
+      assert.equal(r.json.path_moves[0].unverified_because, "rename-before-spec");
+    }
+  });
+});
+
+test("makeMoveCheck: with git absent from PATH the evidence is history-unavailable", () => {
+  withRepo(({ dir, repo }) => {
+    put(repo, "src/a/index.js", body("a"));
+    commitAll(repo, "add a", "2026-11-01T12:00:00Z");
+    mkdirSync(join(repo, "src", "b"));
+    git(repo, ["mv", "src/a/index.js", "src/b/index.js"]);
+    commitAll(repo, "move a", "2026-12-05T12:00:00Z");
+    const empty = join(dir, "no-git");
+    mkdirSync(empty);
+    const savedPath = process.env.PATH;
+    process.env.PATH = empty;
+    let evidence;
+    try { evidence = makeMoveCheck(repo).renameEvidence("src/a/index.js", "src/b/index.js", new Date("2026-11-30T00:00:00Z")); } finally { process.env.PATH = savedPath; }
+    assert.deepEqual(evidence, { found: false, commit: null, similarity: null, missing: "history-unavailable" });
+  });
+});
+
+test("a directory move made on a branch after the stamp and brought in by a merge commit carries", () => {
+  withRepo(({ repo, run }) => {
+    put(repo, "docs/design/x.md", body("x"));
+    put(repo, "README.md", body("readme"));
+    commitAll(repo, "add design", "2026-11-01T12:00:00Z");
+    const main = git(repo, ["rev-parse", "--abbrev-ref", "HEAD"]);
+    git(repo, ["checkout", "-q", "-b", "side"]);
+    mkdirSync(join(repo, "docs", "archive"), { recursive: true });
+    git(repo, ["mv", "docs/design", "docs/archive/design"]);
+    commitAll(repo, "archive design", "2026-12-03T12:00:00Z");
+    const move = head(repo);
+    git(repo, ["checkout", "-q", main]);
+    put(repo, "README.md", body("changed"));
+    commitAll(repo, "edit readme", "2026-12-04T12:00:00Z");
+    git(repo, ["merge", "-q", "--no-ff", "-m", "merge side", "side"], "2026-12-05T12:00:00Z");
+    const r = run(BEFORE_AT("docs/design/"), AFTER_AT("docs/archive/design/"));
+    assert.equal(r.code, 0);
+    assert.equal(r.json.path_moves[0].rename_commit, move);
   });
 });

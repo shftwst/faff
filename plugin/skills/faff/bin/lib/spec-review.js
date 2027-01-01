@@ -102,8 +102,9 @@ function runGit(root, args) {
   return r.error || r.status !== 0 ? null : r.stdout;
 }
 
-// Parses `git log -z -M --name-status --format=%x01%H%x09%ct` into commits, newest first, each with
-// its records: { status, old, new }. `new` is null for records that name one path.
+// Parses `git log -z -M --name-status --format=%x01%H%x09%ct%x09%P` into commits, newest first, each
+// with its records: { status, old, new, merge }. `new` is null for records that name one path. A
+// record under a merge commit comes from a combined diff (-c): a two-letter status and one path.
 function parseNameStatusLog(out) {
   const tokens = out.split("\0");
   const commits = [];
@@ -111,21 +112,21 @@ function parseNameStatusLog(out) {
     const token = tokens[i].replace(/^\n/, "");
     if (token === "") continue;
     if (token.startsWith("\x01")) {
-      const [id, ct] = token.slice(1).split("\t");
-      commits.push({ id, day: Math.floor(Number(ct) / 86400), records: [] });
+      const [id, ct, parents = ""] = token.slice(1).split("\t");
+      commits.push({ id, day: Math.floor(Number(ct) / 86400), merge: parents.includes(" "), records: [] });
       continue;
     }
     const current = commits[commits.length - 1];
     if (!current) continue;
-    const twoPaths = token[0] === "R" || token[0] === "C";
-    current.records.push({ status: token, old: tokens[i + 1], new: twoPaths ? tokens[i + 2] : null });
+    const twoPaths = !current.merge && (token[0] === "R" || token[0] === "C");
+    current.records.push({ status: token, old: tokens[i + 1], new: twoPaths ? tokens[i + 2] : null, merge: current.merge });
     i += twoPaths ? 2 : 1;
   }
   return commits;
 }
 
 // --no-show-signature: a user's log.showSignature would print verification text before each commit.
-const LOG_ARGS = ["log", "--no-show-signature", "-z", "-M", "--name-status", "--format=%x01%H%x09%ct"];
+const LOG_ARGS = ["log", "--no-show-signature", "-z", "-M", "--name-status", "--format=%x01%H%x09%ct%x09%P"];
 const isRename = (record) => record.status[0] === "R" && record.new !== null;
 const similarityOf = (record) => Number(record.status.slice(1));
 
@@ -155,12 +156,13 @@ function makeMoveCheck(root) {
   }
 
   function directoryMove(b, a, sinceDay) {
-    const out = runGit(root, [...LOG_ARGS, "--", b, a]);
+    // -c lists what a merge commit itself changed, so a file it deletes from the old directory counts.
+    const out = runGit(root, [...LOG_ARGS, "-c", "--", b, a]);
     if (out === null) return missing("history-unavailable");
     const commits = parseNameStatusLog(out);
     const prefix = `${b}/`;
     const landsInNew = (record) => isRename(record) && record.new === `${a}/${record.old.slice(prefix.length)}`;
-    const leavesOldDirectory = (record) => (record.status[0] === "R" || record.status[0] === "D") && record.old.startsWith(prefix);
+    const leavesOldDirectory = (record) => (record.merge || record.status[0] === "R" || record.status[0] === "D") && record.old.startsWith(prefix);
     const removalsOf = (commit) => commit.records.filter(leavesOldDirectory);
     const recent = commits.filter((c) => c.day >= sinceDay);
     const removals = recent.flatMap((c) => removalsOf(c).map((record) => ({ commit: c, record })));

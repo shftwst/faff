@@ -239,6 +239,7 @@ test("a hyphen with no whitespace after it is still no separator, and the headin
     const read = readSeverityHeading(line, { anyLevel: false });
     assert.deepEqual([read.severity.status, read.severity.value, read.severity.reason], ["unreadable", null, "no-separator"], line);
     assert.equal(hasRatedHeadingForm(line), true, line);
+    assert.equal(hasRatedHeadingForm(`${line}\r`), true, `${line} with a carriage return`);
     assert.equal(hasRatedHeadingForm(line.replace("###", "##"), { anyLevel: true }), true, line);
     assert.equal(hasRatedHeadingForm(line.replace("###", "##")), false, line);
   }

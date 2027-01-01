@@ -294,7 +294,8 @@ function readSeverityHeading(line, options = {}) {
 // reading cannot read (`### major -x`) is still a reviewer's rating, so callers treat it as a finding
 // with an unread severity and never as prose or a clean pass.
 function hasRatedHeadingForm(line, options = {}) {
-    return (options.anyLevel === true ? SEVERITY_LIKE_HEADING_STRICT : SEVERITY_HEADING_STRICT).test(line);
+    // Trailing whitespace is removed first: a carriage return at the end of a CRLF line would stop the match.
+    return (options.anyLevel === true ? SEVERITY_LIKE_HEADING_STRICT : SEVERITY_HEADING_STRICT).test(line.trimEnd());
 }
 function readFieldLine(line, keys, options = {}) {
     if (options.strict === true) {

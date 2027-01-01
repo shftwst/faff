@@ -288,6 +288,14 @@ for (const heading of ["### major -x", "### major-league problem: t"]) {
   });
 }
 
+test("a rated heading the reader cannot read is kept in an answer with CRLF line ends", () => {
+  const text = "### minor: typo\r\n- claim: c\r\n\r\n### major -x\r\nThe spec drops the auth check.\r\n";
+  assert.deepEqual(validateFindingsShape(text, { answerReading: "lenient" }), { ok: true });
+  const parsed = parseRefutation(text, "QA");
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.entry.objections.map((o) => [o.severity, o.defaulted ?? null]), [["minor", null], ["critical", ["severity", "claim"]]]);
+});
+
 test("a heading that only starts with a severity word stays prose when it has no field line", () => {
   const parsed = parseRefutation(answer(finding("### minor: typo", "- claim: c"), "", "### Major rework of X\nThe spec drops it."), "QA");
   assert.equal(parsed.entry.objections.length, 1);

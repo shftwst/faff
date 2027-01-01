@@ -4,13 +4,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCli } from "./helpers/run-cli.mjs";
 
 const require = createRequire(import.meta.url);
-const { emitGenesisRunStart } = require("../plugin/skills/faff/bin/lib/events.js");
+const { appendEventRecord, emitGenesisRunStart } = require("../plugin/skills/faff/bin/lib/events.js");
 const { readReviewVerdict } = require("../plugin/skills/faff/bin/lib/merge-gate.js");
 const { recordedPassSource } = require("../plugin/skills/faff/bin/lib/evidence.js");
 const { collateReviewRounds } = require("../plugin/skills/faff/bin/lib/evidence-collate.js");
@@ -558,9 +558,23 @@ test("ambiguous, foreign and unavailable fenced returns cannot record a round", 
   assert.equal(existsSync(f.verdictPath), false);
 });
 
+const TERMINAL_WRITER = "faff evidence write review-verdict --terminal-only";
+
+function recordTerminalOnlyEvent(f, issue = ISSUE, data = { issue, writer: TERMINAL_WRITER }) {
+  appendEventRecord(f.runDir, "run-20991231-000000-graft-ISSUE-1", { phase: "build", type: "evidence-terminal-only", issue, data });
+}
+
+function handWritePass(f, extra = {}) {
+  mkdirSync(f.issueDir, { recursive: true });
+  writeFileSync(f.verdictPath, JSON.stringify({ signal: "pass", findings: [], ...extra }));
+}
+
+const publication = (f) => readReviewVerdict(f.runDir, ISSUE, { forPublication: true });
+
 test("publication checks the pass without reclassifying an archived review", (t) => {
   const f = fixture(t);
   mkdirSync(f.issueDir, { recursive: true });
+  recordTerminalOnlyEvent(f);
   const substantiated = { location_present: true, action_present: true };
   for (const [findings, expected] of [
     [[], "pass"],
@@ -571,10 +585,153 @@ test("publication checks the pass without reclassifying an archived review", (t)
     [[{ ...substantiated, action_present: false }], "needs-human"],
     [[substantiated, { ...substantiated, severity: "unknown" }], "needs-human"],
   ]) {
-    const verdict = { signal: "pass", findings, conformant: expected !== "pass" };
+    const verdict = { signal: "pass", round_history: "terminal-only", findings, conformant: expected !== "pass" };
     writeFileSync(f.verdictPath, JSON.stringify(verdict));
     assert.equal(readReviewVerdict(f.runDir, ISSUE, { forPublication: true }), expected, JSON.stringify(findings));
     assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass");
+  }
+});
+
+test("publication reads a pass with no round_history as unrecorded while the landing read still passes it", (t) => {
+  const f = fixture(t);
+  handWritePass(f);
+  assert.equal(publication(f), "unrecorded");
+  assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass");
+  writeRound(f, 1, [A], "fail");
+  assert.equal(publication(f), "unrecorded");
+  assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass");
+});
+
+test("publication reads a pass with an unknown round_history as unrecorded while the landing read still passes it", (t) => {
+  const f = fixture(t);
+  for (const round_history of ["bogus", "Recorded", "Terminal-only", null, "", 1]) {
+    handWritePass(f, { round_history });
+    assert.equal(publication(f), "unrecorded", JSON.stringify(round_history));
+    assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass", JSON.stringify(round_history));
+  }
+});
+
+test("publication reads a hand-written terminal-only pass with no event as unrecorded", (t) => {
+  const f = fixture(t);
+  handWritePass(f, { round_history: "terminal-only" });
+  assert.equal(publication(f), "unrecorded");
+  assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass");
+  writeRound(f, 1, [A], "fail");
+  assert.equal(publication(f), "unrecorded");
+});
+
+test("publication reads a terminal-only pass as unrecorded when the event is for another issue or another writer", (t) => {
+  const f = fixture(t);
+  handWritePass(f, { round_history: "terminal-only" });
+  recordTerminalOnlyEvent(f, "ISSUE-2", { issue: "ISSUE-2", writer: TERMINAL_WRITER });
+  assert.equal(publication(f), "unrecorded");
+  recordTerminalOnlyEvent(f, ISSUE, { issue: ISSUE, writer: "someone else" });
+  assert.equal(publication(f), "unrecorded");
+  recordTerminalOnlyEvent(f, ISSUE, { issue: "ISSUE-2", writer: TERMINAL_WRITER });
+  assert.equal(publication(f), "unrecorded");
+  appendFileSync(join(f.runDir, "events.jsonl"), JSON.stringify({ type: "evidence-recorded", issue: ISSUE, data: { issue: ISSUE, writer: TERMINAL_WRITER } }) + "\n");
+  assert.equal(publication(f), "unrecorded");
+});
+
+test("publication reads a terminal-only pass with no events.jsonl as unrecorded", (t) => {
+  const f = fixture(t);
+  handWritePass(f, { round_history: "terminal-only" });
+  rmSync(join(f.runDir, "events.jsonl"));
+  assert.equal(publication(f), "unrecorded");
+});
+
+test("publication reads a terminal-only pass as unrecorded when events.jsonl is unreadable", (t) => {
+  const f = fixture(t);
+  handWritePass(f, { round_history: "terminal-only" });
+  rmSync(join(f.runDir, "events.jsonl"));
+  mkdirSync(join(f.runDir, "events.jsonl"));
+  assert.equal(publication(f), "unrecorded");
+  assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass");
+});
+
+test("publication reads a terminal-only pass with its event and a round file as unrecorded", (t) => {
+  const f = fixture(t);
+  handWritePass(f, { round_history: "terminal-only" });
+  recordTerminalOnlyEvent(f);
+  assert.equal(publication(f), "pass");
+  writeRound(f, 1, [A], "fail");
+  assert.equal(publication(f), "unrecorded");
+});
+
+test("publication reads a terminal-only pass as unrecorded when review-rounds cannot be listed", (t) => {
+  const f = fixture(t);
+  handWritePass(f, { round_history: "terminal-only" });
+  recordTerminalOnlyEvent(f);
+  writeFileSync(join(f.issueDir, "review-rounds"), "not a folder");
+  assert.equal(publication(f), "unrecorded");
+});
+
+test("publication ignores files in review-rounds that are not round records", (t) => {
+  const f = fixture(t);
+  handWritePass(f, { round_history: "terminal-only" });
+  recordTerminalOnlyEvent(f);
+  mkdirSync(join(f.issueDir, "review-rounds"));
+  writeFileSync(join(f.issueDir, "review-rounds", "notes.txt"), "x");
+  assert.equal(publication(f), "pass");
+});
+
+test("publication matches the terminal-only event issue case-insensitively", (t) => {
+  const f = fixture(t);
+  handWritePass(f, { round_history: "terminal-only" });
+  recordTerminalOnlyEvent(f, ISSUE.toLowerCase(), { issue: ISSUE.toLowerCase(), writer: TERMINAL_WRITER });
+  assert.equal(publication(f), "pass");
+});
+
+test("publication still reads a nonconformant terminal-only pass with its event as needs-human", (t) => {
+  const f = fixture(t);
+  handWritePass(f, { round_history: "terminal-only", findings: [{ location_present: false, action_present: true }] });
+  recordTerminalOnlyEvent(f);
+  assert.equal(publication(f), "needs-human");
+});
+
+test("publication leaves non-pass signals as they were whatever the round_history", (t) => {
+  const f = fixture(t);
+  mkdirSync(f.issueDir, { recursive: true });
+  for (const signal of ["fail", "needs-human", "unavailable"]) {
+    for (const round_history of [undefined, "bogus", "terminal-only"]) {
+      writeFileSync(f.verdictPath, JSON.stringify({ signal, round_history, findings: [] }));
+      assert.notEqual(publication(f), "unrecorded", `${signal} ${round_history}`);
+    }
+  }
+});
+
+test("publication reads a hand-written recorded pass with no round files as missing", (t) => {
+  const f = fixture(t);
+  handWritePass(f, { round_history: "recorded" });
+  assert.equal(publication(f), "missing");
+});
+
+test("publication reads the terminal-only writer's pass as pass and a collated recorded pass as pass", (t) => {
+  const terminal = fixture(t);
+  const w = terminal.cli(["evidence", "write", "review-verdict", "--terminal-only", "--run-dir", terminal.runDir, "--issue", ISSUE], JSON.stringify({ signal: "pass", findings: [] }));
+  assert.equal(w.code, 0, w.stderr);
+  assert.equal(terminal.verdict().round_history, "terminal-only");
+  assert.equal(publication(terminal), "pass");
+  const recorded = fixture(t);
+  recordAll(recorded, [{ signal: "pass", findings: [] }]);
+  assert.equal(recorded.write().code, 0);
+  assert.equal(recorded.verdict().round_history, "recorded");
+  assert.equal(publication(recorded), "pass");
+});
+
+test("publication reads a terminal-only writer pass as unrecorded once a round file is added", (t) => {
+  const f = fixture(t);
+  const w = f.cli(["evidence", "write", "review-verdict", "--terminal-only", "--run-dir", f.runDir, "--issue", ISSUE], JSON.stringify({ signal: "pass", findings: [] }));
+  assert.equal(w.code, 0, w.stderr);
+  writeRound(f, 1, [A], "fail");
+  assert.equal(publication(f), "unrecorded");
+});
+
+test("the landing read returns pass for a pass with no round_history, a bogus one and a hand-written terminal-only one", (t) => {
+  for (const extra of [{}, { round_history: "bogus" }, { round_history: "terminal-only" }]) {
+    const f = fixture(t);
+    handWritePass(f, extra);
+    assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass", JSON.stringify(extra));
   }
 });
 

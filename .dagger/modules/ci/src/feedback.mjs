@@ -62,3 +62,56 @@ export async function serialSuite(run) {
   }
   return Object.entries(sum).map(([key, value]) => "# " + key + " " + value).join("\n")
 }
+
+const testFileName = /^(?:\/repo\/)?(test\/\S+\.[cm]?[jt]s)$/
+const excerptLines = 200
+
+function reportLines(text) {
+  const lines = text.split("\n")
+  if (lines.at(-1) === "") lines.pop()
+  return lines
+}
+
+// What the full suite prints on failure: each top-level failure with the 16 lines after it, and for
+// a test file that died, the last case that file announced before its record. Then the last 15 lines.
+export function failureExcerpt(tap) {
+  const lines = reportLines(tap)
+  const out = []
+  lines.forEach((line, index) => {
+    const failure = /^not ok \d+ - (.*)$/.exec(line)
+    if (!failure) return
+    // A block stops before the next failure, which prints its own block.
+    const next = lines.findIndex((l, i) => i > index && l.startsWith("not ok "))
+    const end = Math.min(index + 16, next === -1 ? lines.length - 1 : next - 1)
+    out.push(...lines.slice(index, end + 1))
+    const file = testFileName.exec(failure[1])?.[1]
+    if (!file) return
+    const prefix = "# faff-case-start: " + file + " > "
+    const last = lines.slice(0, index).findLast(l => l.startsWith(prefix))
+    out.push(last ?? "# no case-start line for " + file)
+  })
+  return [...out.slice(0, excerptLines), ...lines.slice(-15)].join("\n")
+}
+
+// One "UNIT died:" line for each test file whose process died, read from failureExcerpt output.
+// A record counts once, and only with the case-start note that follows its block, so a record the
+// 200-line cap cut off, or one the closing lines merely repeat, is left out.
+export function deathSummary(text) {
+  const lines = reportLines(text)
+  const seen = new Set()
+  const deaths = []
+  lines.forEach((line, index) => {
+    const file = testFileName.exec(/^not ok \d+ - (.*)$/.exec(line)?.[1] ?? "")?.[1]
+    if (!file || seen.has(line)) return
+    seen.add(line)
+    const nextFailure = lines.findIndex((l, i) => i > index && l.startsWith("not ok "))
+    const block = lines.slice(index + 1, Math.min(index + 18, nextFailure === -1 ? lines.length : nextFailure))
+    const started = "# faff-case-start: " + file + " > "
+    const note = block.find(l => l.startsWith(started) || l === "# no case-start line for " + file)
+    const cause = block.map(l => /^\s+signal: '([A-Z0-9]+)'$/.exec(l)?.[1] ?? /^\s+exitCode: (\d+)$/.exec(l)?.[1]).find(Boolean)
+    if (!note || !cause) return
+    const how = /^\d+$/.test(cause) ? "exit " + cause : cause
+    deaths.push("UNIT died: " + file + " (" + how + ") last case: " + (note.startsWith(started) ? note.slice(started.length) : "none"))
+  })
+  return deaths
+}

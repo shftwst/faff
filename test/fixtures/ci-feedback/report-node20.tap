@@ -1,0 +1,70 @@
+# Captured on Node v20.20.2: docker run --rm -v <fixture dir>:/repo -w /repo node:20-bookworm-slim sh -c 'node --test --test-reporter=tap --test-concurrency=16 > report-node20.tap 2>&1'
+TAP version 13
+# faff-case-start: test/killed-with-lines.test.mjs > first case passes
+# faff-case-start: test/killed-with-lines.test.mjs > second case kills its own process
+# Subtest: /repo/test/killed-with-lines.test.mjs
+not ok 1 - /repo/test/killed-with-lines.test.mjs
+  ---
+  duration_ms: 40.938667
+  location: '/repo/test/killed-with-lines.test.mjs:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: ~
+  signal: 'SIGKILL'
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: /repo/test/killed-without-lines.test.mjs
+not ok 2 - /repo/test/killed-without-lines.test.mjs
+  ---
+  duration_ms: 40.056664
+  location: '/repo/test/killed-without-lines.test.mjs:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: ~
+  signal: 'SIGKILL'
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: a case that passes
+ok 3 - a case that passes
+  ---
+  duration_ms: 1.178172
+  ...
+# Subtest: a case that fails an assertion
+not ok 4 - a case that fails an assertion
+  ---
+  duration_ms: 1.112546
+  location: '/repo/test/ordinary-failure.test.mjs:5:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    one is not two
+    
+    1 !== 2
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 2
+  actual: 1
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///repo/test/ordinary-failure.test.mjs:6:10)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: a case that passes
+ok 5 - a case that passes
+  ---
+  duration_ms: 0.823087
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 2
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 55.151976

@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { focusedFiles, focusedResult, linuxPlatform, selected, serialSuite, totals } from "../.dagger/modules/ci/src/feedback.mjs";
+import { readFileSync } from "node:fs";
+import { deathSummary, failureExcerpt, focusedFiles, focusedResult, linuxPlatform, selected, serialSuite, totals } from "../.dagger/modules/ci/src/feedback.mjs";
+
+// Real reports from a three-file fixture on each Node version; the first line of each names the command.
+const reports = { 20: "report-node20.tap", 24: "report-node24.tap" };
+const report = node => readFileSync(new URL("./fixtures/ci-feedback/" + reports[node], import.meta.url), "utf8");
+const lastLines = (text, n) => text.trimEnd().split("\n").slice(-n);
 
 const path = "test/example.test.mjs";
 const pass = [
@@ -88,4 +94,67 @@ test("serial suites stop on a missing, repeated, empty, failed or rejected shard
     }), /Expected Shard 2|No passing tests|Invalid TAP|cancelled/);
     assert.deepEqual(started, ["1", "2"]);
   }
+});
+
+for (const node of [20, 24]) {
+  const prefix = node === 20 ? "/repo/" : "";
+
+  test(`Node ${node}: a killed file shows its record, its signal and the last case it started`, () => {
+    const excerpt = failureExcerpt(report(node)).split("\n");
+    const record = excerpt.indexOf(`not ok 1 - ${prefix}test/killed-with-lines.test.mjs`);
+    assert.ok(record >= 0);
+    assert.ok(excerpt.slice(record, record + 17).includes("  signal: 'SIGKILL'"));
+    assert.ok(excerpt.includes("# faff-case-start: test/killed-with-lines.test.mjs > second case kills its own process"));
+  });
+
+  test(`Node ${node}: a killed file with no case-start lines says so and keeps its signal`, () => {
+    const excerpt = failureExcerpt(report(node)).split("\n");
+    assert.ok(excerpt.includes("# no case-start line for test/killed-without-lines.test.mjs"));
+    const record = excerpt.indexOf(`not ok 2 - ${prefix}test/killed-without-lines.test.mjs`);
+    assert.ok(excerpt.slice(record, record + 17).includes("  signal: 'SIGKILL'"));
+  });
+
+  test(`Node ${node}: an ordinary case failure keeps today's block and gets no case-start line`, () => {
+    const tap = report(node).split("\n");
+    const at = tap.indexOf("not ok 4 - a case that fails an assertion");
+    const excerpt = failureExcerpt(report(node));
+    assert.ok(excerpt.includes(tap.slice(at, at + 17).join("\n")));
+    assert.ok(!excerpt.includes("no case-start line for test/ordinary-failure"));
+  });
+
+  test(`Node ${node}: the excerpt ends with the report's last 15 lines`, () => {
+    assert.deepEqual(lastLines(failureExcerpt(report(node)), 15), lastLines(report(node), 15));
+  });
+
+  test(`Node ${node}: the summary names each killed file, its signal and its last case`, () => {
+    assert.deepEqual(deathSummary(failureExcerpt(report(node))), [
+      "UNIT died: test/killed-with-lines.test.mjs (SIGKILL) last case: second case kills its own process",
+      "UNIT died: test/killed-without-lines.test.mjs (SIGKILL) last case: none",
+    ]);
+  });
+}
+
+test("a passing report has no failure blocks, only its last 15 lines", () => {
+  const tap = report(24).replace(/^not ok/gm, "ok");
+  assert.deepEqual(failureExcerpt(tap).split("\n"), lastLines(tap, 15));
+  assert.deepEqual(deathSummary(failureExcerpt(tap)), []);
+});
+
+test("a file killed by an exit code is summarised by that code", () => {
+  const tap = report(24).replace("exitCode: ~", "exitCode: 137").replace("signal: 'SIGKILL'", "signal: ~");
+  assert.match(deathSummary(failureExcerpt(tap))[0], /^UNIT died: test\/killed-with-lines\.test\.mjs \(exit 137\) last case: /);
+});
+
+test("the excerpt keeps at most 200 lines of failure blocks, and the summary leaves out files cut by that cap", () => {
+  const record = n => [
+    "# faff-case-start: test/f" + n + ".test.mjs > case " + n,
+    "# Subtest: test/f" + n + ".test.mjs", "not ok " + n + " - test/f" + n + ".test.mjs", "  ---", "  duration_ms: 1",
+    "  exitCode: ~", "  signal: 'SIGKILL'", "  error: 'test failed'", "  ...",
+  ];
+  const tap = Array.from({ length: 40 }, (_, i) => record(i + 1)).flat().concat("# tests 40").join("\n") + "\n";
+  const excerpt = failureExcerpt(tap).split("\n");
+  assert.equal(excerpt.length, 200 + 15);
+  const counted = deathSummary(excerpt.join("\n"));
+  assert.ok(counted.length > 0 && counted.length < 40);
+  assert.ok(counted.every(line => !line.includes("test/f40.test.mjs")));
 });

@@ -140,8 +140,11 @@ export class Ci {
     if (version === 20) c = c.withEnvVariable("NODE_V8_COVERAGE", "/tmp/v8")
     return shell(c, `
       node --import ./test/hermetic-env.mjs --test --test-reporter=tap ${flags} > /tmp/report.tap 2>&1 || {
-        grep -A 16 '^not ok' /tmp/report.tap | head -200 || true
-        tail -15 /tmp/report.tap
+        node --input-type=module -e '
+          import { readFileSync } from "node:fs"
+          import { failureExcerpt } from "./.dagger/modules/ci/src/feedback.mjs"
+          console.log(failureExcerpt(readFileSync("/tmp/report.tap", "utf8")))
+        ' || tail -15 /tmp/report.tap
         exit 1
       }
       tail -9 /tmp/report.tap

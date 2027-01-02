@@ -1,0 +1,378 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "reject-approach",
+  "final_verdict": "reject-approach",
+  "admission": {
+    "decision": "accepted",
+    "source": "human",
+    "decided_by": "Alec Hill",
+    "rationale": "Operator answered \"as recommended\" on 1 January 2027: apply the three round 5 settlements and admit without another review round. Review parked on churn at round 5 (1 major, 2 minors), all settled after the round; no review round has seen the final text.",
+    "decision_ref": "Linear comment 53acd3ab-db69-4413-944b-143842f31d39 on FAFF-1623",
+    "issue": "FAFF-1623",
+    "spec_sha256": "ccba5362671b723cc3f7ce7b26be66e4f0b2e1e8331b4f9d43b5edb27bc28241",
+    "review_sha256": "1a26a29718b3241e27750fc453282eb50f32f64d77f7a6eb33cb3031e484386b",
+    "round": 5,
+    "recorded_at": "2027-01-01T07:12:08.164Z"
+  },
+  "rounds_total": 5,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The merge-floor check is stated as closing hand edits of criterion text, but its own table makes that false for the cheapest edit: a row's `text_sha256` is optional, and every table row that performs a check is conditioned on the row carrying `text_sha256`. Deleting one row's digest (leaving the others) makes that row unchecked while the checklist still reads as a live record — the \"legacy\" escape fires only when *no* row carries a digest. A second escape sits in the `#done:N` exemption: any row relabelled to `#done:N` with `N` above the committed spec's DONE count is \"checked against its own `ac` only\", which is self-consistent by construction, so an edited DONE-criterion row escapes spec comparison by changing its id string alone. The known-limit paragraph considers only \"removing `text_sha256` from every row\" and routes that to `FAFF-1499`; both escapes above require exactly the same deliberate anchored-file edit and so land in the same `FAFF-1499` backstop — but the sentence \"The check closes a hand edit of `ac` or of one digest\" overclaims, and nothing in the spec tells the builder or the doc reader that the floor's guarantee is per-row opt-out.",
+      "evidence": "`### The merge floor checks text against the committed spec` table (conditions keyed on \"a row with `text_sha256`\"; legacy escape on \"no row carries `text_sha256`\"); `### Known limit: the digest is self-declared` (\"The check closes a hand edit of `ac` or of one digest… stripping every digest needs a deliberate edit\").",
+      "predicted_consequence": "`evidence-documents.md` ships stating the floor closes single-row hand edits; the first audit that walks the table finds a one-row digest strip or an `ac_id` relabel defeats the check, and the documented guarantee is wrong rather than merely limited.",
+      "spec_anchor": "known-limit-the-digest-is-self-declared",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Every-row-or-none rule, duplicate refusal and a row for every DONE criterion added after round 1; not raised again in round 2.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The merge-floor check is stated as closing hand edits of criterion text, but its own table makes that false for the cheapest edit: a row's `text_sha256` is optional, and every table row that performs a check is conditioned on the row carrying `text_sha256`. Deleting one row's digest (leaving the others) makes that row unchecked while the checklist still reads as a live record — the \"legacy\" escape fires only when *no* row carries a digest. A second escape sits in the `#done:N` exemption: any row relabelled to `#done:N` with `N` above the committed spec's DONE count is \"checked against its own `ac` only\", which is self-consistent by construction, so an edited DONE-criterion row escapes spec comparison by changing its id string alone. The known-limit paragraph considers only \"removing `text_sha256` from every row\" and routes that to `FAFF-1499`; both escapes above require exactly the same deliberate anchored-file edit and so land in the same `FAFF-1499` backstop — but the sentence \"The check closes a hand edit of `ac` or of one digest\" overclaims, and nothing in the spec tells the builder or the doc reader that the floor's guarantee is per-row opt-out.",
+          "spec_anchor": "known-limit-the-digest-is-self-declared"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The id writer derives the recorded criterion text \"with `parseLocalAcId` and `parseHumanMarker`, as `dodClassify` does, without calling `dodClassify`\" — i.e. it duplicates the composition rule (strip id; needs-human reduces to reason) that `dodClassify` owns, rather than extracting that pure derivation into a helper both call. The anti-pattern section rejects a third DONE *parser* on exactly this logic (\"a third copy could read a different section\"); the same argument applies to the text derivation the mint now carries. The DONE criterion \"For a minted spec, `dodClassify(...).criteria` DONE texts equal those of the unminted spec\" does not catch drift — it pins that minting does not change bytes, not that the mint's derivation matches `dodClassify`'s. If `dodClassify`'s text rule ever evolves, carry-over and duplicate detection silently diverge from what `record-criteria` records.",
+      "evidence": "`### The id writer` (\"derives the recorded text with `parseLocalAcId` and `parseHumanMarker`, as `dodClassify` does, without calling `dodClassify`, which writes advisories to standard error\"); the anti-pattern paragraph under `## 4. HOW`.",
+      "predicted_consequence": "a later change to `dodClassify`'s recorded-text rule leaves `mintAcIds` comparing stale digests, so a revision silently fails carry-over and renumbers a stable id — the exact failure this ticket exists to prevent — with no test failing.",
+      "spec_anchor": "the-id-writer",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Shared doneCriterionText added after round 1; not raised again in round 2.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The id writer derives the recorded criterion text \"with `parseLocalAcId` and `parseHumanMarker`, as `dodClassify` does, without calling `dodClassify`\" — i.e. it duplicates the composition rule (strip id; needs-human reduces to reason) that `dodClassify` owns, rather than extracting that pure derivation into a helper both call. The anti-pattern section rejects a third DONE *parser* on exactly this logic (\"a third copy could read a different section\"); the same argument applies to the text derivation the mint now carries. The DONE criterion \"For a minted spec, `dodClassify(...).criteria` DONE texts equal those of the unminted spec\" does not catch drift — it pins that minting does not change bytes, not that the mint's derivation matches `dodClassify`'s. If `dodClassify`'s text rule ever evolves, carry-over and duplicate detection silently diverge from what `record-criteria` records.",
+          "spec_anchor": "the-id-writer"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The WHY states staging mints ids \"so every criterion has an authored id before review sees it\", and the OUT OF SCOPE row for review checks rests on \"the id writer makes every id present, unique and lowercase before review, so a review check would find nothing\". But the staging table exempts `--reviewed` and `stageOnApproval` from minting entirely, and the rule is stated unconditionally (\"the reviewed bytes are staged as reviewed\"), not as a legacy-only transition. On any forward-looking pass through that path, review sees unminted bytes and the spec enters the build with positional `#done:N` ids for unauthored items — the exact instability the ticket names as the problem. The edge-case list frames the no-mint case as \"a spec reviewed *before this change*\", but the rule as written applies to every reviewed stage hereafter.",
+      "evidence": "`### Staging calls the id writer` table row \"Reviewed stage (`--reviewed`, and `stageOnApproval`)\"; `## 2. OUT OF SCOPE` row \"Spec review checks on ids\"; edge case \"A spec reviewed before this change and restaged with `--reviewed`\".",
+      "predicted_consequence": "a producer who routes specs through the reviewed path gets a build whose criteria carry shifting positional ids with no authored-id guarantee, and the dropped review-check rationale in OUT OF SCOPE is false for that path; the discrepancy surfaces as a review-check ticket that finds plenty.",
+      "spec_anchor": "staging-calls-the-id-writer",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Reviewed-stage wording and a DONE item added after round 1; not raised again in round 2.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The WHY states staging mints ids \"so every criterion has an authored id before review sees it\", and the OUT OF SCOPE row for review checks rests on \"the id writer makes every id present, unique and lowercase before review, so a review check would find nothing\". But the staging table exempts `--reviewed` and `stageOnApproval` from minting entirely, and the rule is stated unconditionally (\"the reviewed bytes are staged as reviewed\"), not as a legacy-only transition. On any forward-looking pass through that path, review sees unminted bytes and the spec enters the build with positional `#done:N` ids for unauthored items — the exact instability the ticket names as the problem. The edge-case list frames the no-mint case as \"a spec reviewed *before this change*\", but the rule as written applies to every reviewed stage hereafter.",
+          "spec_anchor": "staging-calls-the-id-writer"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The floor's purpose is to detect a hand-edited criterion row (the spec's own scenario 4 is exactly a hand-edited row). The exemption for `ac_id = <ticket>#done:N` with `N` above the committed spec's DONE count lets an editor insert a *fabricated* criterion row — any text, any `ac_id` of that shape, digest self-computed — that the floor never compares against the committed spec, while all legitimate rows stay intact. This is cheaper and quieter than the conceded \"strip every digest\" limit: it touches one added row, leaves the tamper-evidence on every real row looking healthy, and the added row renders into the pull request checklist as a satisfied criterion. The spec concedes the strip-everything bypass in its known-limit paragraph but does not acknowledge this narrower one, which needs no deliberate stripping at all.",
+      "evidence": "\"A row with `text_sha256` whose `ac_id` is not a DONE criterion of the committed spec, and is not `<ticket>#done:N` with `N` above the committed spec's DONE count\" → error; and \"A row whose `ac_id` is `#done:N` above the DONE count … is checked against its own `ac` only.\"",
+      "predicted_consequence": "a hand-added criterion row with a `#done:N` id above the committed spec's DONE count passes `readAcComplete`/`readAcFloor` on every merge path and the `governance-check` leg without ever being compared to the committed spec.",
+      "spec_anchor": "the-merge-floor-checks-text-against-the-committed-spec",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A done:N scenario row must occur in the committed spec, added after round 1; round 2 narrowed the claim (2#3).",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The floor's purpose is to detect a hand-edited criterion row (the spec's own scenario 4 is exactly a hand-edited row). The exemption for `ac_id = <ticket>#done:N` with `N` above the committed spec's DONE count lets an editor insert a *fabricated* criterion row — any text, any `ac_id` of that shape, digest self-computed — that the floor never compares against the committed spec, while all legitimate rows stay intact. This is cheaper and quieter than the conceded \"strip every digest\" limit: it touches one added row, leaves the tamper-evidence on every real row looking healthy, and the added row renders into the pull request checklist as a satisfied criterion. The spec concedes the strip-everything bypass in its known-limit paragraph but does not acknowledge this narrower one, which needs no deliberate stripping at all.",
+          "spec_anchor": "the-merge-floor-checks-text-against-the-committed-spec"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The result table in `readCriterionTextAgainstSpec` lists \"A checklist without `delivery_id` that has no row for a DONE criterion of the committed spec\" and \"No committed spec, or more than one, at the ref\" without the digest-presence qualifier, while the design decision in section 6 says \"only checklists carrying `text_sha256`\" are checked. Implemented literally in table order the early return saves it, but the completeness row as written is a new global invariant on every anchored checklist, which would change `readAcComplete` results for the 8 pre-`record-criteria` anchors and contradict the DONE item requiring identical before/after results.",
+      "evidence": "Section 3 table rows 5 and 9 vs. section 6 \"**Which rows does the floor check?** … Chosen: only checklists carrying `text_sha256`\"; DONE item \"Every anchored `ac-checklist.json` … gives the same `readAcComplete` result before and after\".",
+      "predicted_consequence": "A builder who implements the completeness check as an unconditional invariant (the table row does not carry the qualifier) fails the anchor-regression DONE item, or worse, ships a floor that refuses legacy anchors at merge — the exact \"no historical anchor changes meaning\" outcome the design decision rules out.",
+      "spec_anchor": "the-merge-floor-checks-text-against-the-committed-spec",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Digest qualifier stated before the reader table after round 2; not raised again in round 3.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The result table in `readCriterionTextAgainstSpec` lists \"A checklist without `delivery_id` that has no row for a DONE criterion of the committed spec\" and \"No committed spec, or more than one, at the ref\" without the digest-presence qualifier, while the design decision in section 6 says \"only checklists carrying `text_sha256`\" are checked. Implemented literally in table order the early return saves it, but the completeness row as written is a new global invariant on every anchored checklist, which would change `readAcComplete` results for the 8 pre-`record-criteria` anchors and contradict the DONE item requiring identical before/after results.",
+          "spec_anchor": "the-merge-floor-checks-text-against-the-committed-spec"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The edge case for the FAFF-1622→FAFF-1623 window says \"Running `record-criteria` again after this change writes every digest and clears it\", but nothing in the spec (or the named context) establishes that `record-criteria` can be re-run against an already-graded, anchored run whose build is closed. If re-grading a closed run is not possible, the stated remediation is void and the only exit is a build restart, which the spec does not name.",
+      "evidence": "Section 4 edge case \"A checklist written after `FAFF-1622` merges and before this ticket does…\"; section 3 \"Every criterion row carries its text digest\" (digest written at grading, from the verified spec).",
+      "predicted_consequence": "Builds in flight at upgrade time are refused at every merge path with no working remediation short of a restart; the spec's stated fix silently fails on the first such anchor.",
+      "spec_anchor": "edge_cases",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The round 3 carve-out was rejected; after round 3 the window was removed by the operator's decision that FAFF-1622 writes a digest on every row. Not raised again in rounds 4 or 5.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The edge case for the FAFF-1622→FAFF-1623 window says \"Running `record-criteria` again after this change writes every digest and clears it\", but nothing in the spec (or the named context) establishes that `record-criteria` can be re-run against an already-graded, anchored run whose build is closed. If re-grading a closed run is not possible, the stated remediation is void and the only exit is a build restart, which the spec does not name.",
+          "spec_anchor": "edge_cases"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The merge floor's tamper-evidence is enforced only on rows carrying `text_sha256`, and a checklist with the field removed from *every* row is classified as legacy and skipped entirely. The adversary this ticket targets — the party editing the anchored checklist before merge — defeats the whole mechanism with a single mechanical edit (delete one property from all rows), and the floor then silently enforces nothing new. This is a fail-open path in the exact check the spec adds: the error/degraded state (\"no digests present\") causes the check to be skipped rather than refused.",
+      "evidence": "\"One form stays unchecked: a checklist with `text_sha256` removed from every row reads as a legacy record, which the floor does not compare with the spec.\" (Known limit); the reader table row \"`checklist.criteria` absent, or no row carries `text_sha256` → `[]`\"; the DONE item \"unchanged for a checklist with no `text_sha256`\".",
+      "predicted_consequence": "A builder who reworded a criterion after grading strips `text_sha256` from all rows, and every merge path plus the `governance-check` `merge_floor` leg accepts the edited checklist with no comparison against the committed spec — the tamper the ticket exists to detect passes silently.",
+      "spec_anchor": "known-limit-the-digest-is-self-declared",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Stripping every digest: accepted by the operator on 1 January 2027 as a known limit, follow-up FAFF-1630. Raised again as 5#1.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "major",
+          "claim": "The merge floor's tamper-evidence is enforced only on rows carrying `text_sha256`, and a checklist with the field removed from *every* row is classified as legacy and skipped entirely. The adversary this ticket targets — the party editing the anchored checklist before merge — defeats the whole mechanism with a single mechanical edit (delete one property from all rows), and the floor then silently enforces nothing new. This is a fail-open path in the exact check the spec adds: the error/degraded state (\"no digests present\") causes the check to be skipped rather than refused.",
+          "spec_anchor": "known-limit-the-digest-is-self-declared"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The floor's defence against a fabricated row on the scenario-row path is only \"the row's normalised `ac` occurs in the normalised text of the committed spec\". Any prose lifted from anywhere in the committed spec (a scenario line, a WHY sentence, another criterion's wording not currently rowed) satisfies that substring check, so a fabricated scenario row is not refused — contrary to the Known-limit paragraph's claim that the floor refuses \"a fabricated row\".",
+      "evidence": "Reader table row \"A `#done:N` row with `N` above the DONE count whose normalised `ac` does not occur in the normalised text of the committed spec\"; Known limit: \"The floor refuses … a fabricated row\".",
+      "predicted_consequence": "A fabricated scenario row built from spec prose is accepted by `readCriterionTextAgainstSpec`; the merge floor's stated refusal does not hold for that class of row.",
+      "spec_anchor": "the-merge-floor-checks-text-against-the-committed-spec",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Known limit reworded after round 2; the remaining limit was raised again as 5#2.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The floor's defence against a fabricated row on the scenario-row path is only \"the row's normalised `ac` occurs in the normalised text of the committed spec\". Any prose lifted from anywhere in the committed spec (a scenario line, a WHY sentence, another criterion's wording not currently rowed) satisfies that substring check, so a fabricated scenario row is not refused — contrary to the Known-limit paragraph's claim that the floor refuses \"a fabricated row\".",
+          "spec_anchor": "the-merge-floor-checks-text-against-the-committed-spec"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec names several floor and writer refusal behaviours as first-class table rows and edge cases, but no scenario exercises any of them, and the DONE items only pin them indirectly (\"returns each result in its table\"). The behaviours: a near-miss id refusal (`[AC-3]`), a duplicate authored id refusal, the partly-digested legacy checklist refusal (\"some rows carry text_sha256 and some do not\"), the `#done:N`-above-count occurrence check, and the split-delivery row-by-row path.",
+      "evidence": "Section 3 tables (\"Some rows carry `text_sha256` and some do not\", \"A `#done:N` row with `N` above the DONE count…\", \"A split delivery…\"), rule 1 refusals, and the Edge cases bullets; the `## Scenarios` unit contains only four scenarios (mint, carry-over, duplicate text, one floor edit).",
+      "predicted_consequence": "A build that implements the happy-path mint and the single edited-row floor check but mishandles the mixed-digest or near-miss refusal still passes every scenario; the failure surfaces only if the tester independently constructs those fixtures, which the spec does not require.",
+      "spec_anchor": "scenarios",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Two refusal scenarios added after round 2; QA raised no gating objection in rounds 3 to 5.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The spec names several floor and writer refusal behaviours as first-class table rows and edge cases, but no scenario exercises any of them, and the DONE items only pin them indirectly (\"returns each result in its table\"). The behaviours: a near-miss id refusal (`[AC-3]`), a duplicate authored id refusal, the partly-digested legacy checklist refusal (\"some rows carry text_sha256 and some do not\"), the `#done:N`-above-count occurrence check, and the split-delivery row-by-row path.",
+          "spec_anchor": "scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The every-row rule exists precisely to catch a partial digest strip (it was the round-1 architectural fix for exactly that escape). The carve-out for the `FAFF-1622` window — \"the every-row rule does not apply\" when \"every row that carries it also carries an `exception`\" — is a shape-based heuristic that cannot distinguish a genuine window checklist from a tampered modern one: a builder strips `text_sha256` from every non-exception row, keeps the excepted rows' digests, and the resulting checklist is byte-indistinguishable from a window checklist. All digest-gated conditions then apply only to the excepted rows; every non-exception row is unchecked, with rows and completeness intact. This directly contradicts the spec's own guarantee prose, which claims the floor refuses \"a row with its digest removed while others keep theirs\". The DONE item \"A checklist whose only digest-carrying rows carry an `exception` is not refused by the every-row rule\" codifies the hole as correct behaviour.",
+      "evidence": "`### The merge floor checks text against the committed spec` — the every-row condition with its `exception` proviso, the post-table paragraph \"The every-row rule does not apply to it, so a build in flight across the two merges is not refused\", and the known-limit preamble \"The floor refuses an edited row, a row with its digest removed while others keep theirs, …\".",
+      "predicted_consequence": "The tamper-evidence guarantee the spec states is false for any checklist carrying exception rows: the class of edit the every-row rule was added to catch passes the floor on those checklists, and the shipped tests assert the passing behaviour. Closing it later means either a new carve-out mechanism or the `FAFF-1630` chained record landing with a wider hole than the operator accepted (the accepted limit was strip-everything, not strip-everything-except-exceptions).",
+      "spec_anchor": "the-merge-floor-checks-text-against-the-committed-spec",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Exemption removed after round 3 (FAFF-1622 writes a digest on every row, operator decision of 1 January 2027); not raised again in rounds 4 or 5.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "major",
+          "claim": "The every-row rule exists precisely to catch a partial digest strip (it was the round-1 architectural fix for exactly that escape). The carve-out for the `FAFF-1622` window — \"the every-row rule does not apply\" when \"every row that carries it also carries an `exception`\" — is a shape-based heuristic that cannot distinguish a genuine window checklist from a tampered modern one: a builder strips `text_sha256` from every non-exception row, keeps the excepted rows' digests, and the resulting checklist is byte-indistinguishable from a window checklist. All digest-gated conditions then apply only to the excepted rows; every non-exception row is unchecked, with rows and completeness intact. This directly contradicts the spec's own guarantee prose, which claims the floor refuses \"a row with its digest removed while others keep theirs\". The DONE item \"A checklist whose only digest-carrying rows carry an `exception` is not refused by the every-row rule\" codifies the hole as correct behaviour.",
+          "spec_anchor": "the-merge-floor-checks-text-against-the-committed-spec"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The no-refusal claim for `FAFF-1622`-window checklists overreaches beyond the every-row rule. A window checklist whose digest-carrying rows are all excepted still meets \"every other condition\" — but one of those conditions is \"Two rows carry the same `text_sha256`\". The 1622 writer predates this ticket's duplicate-text refusal at prep, so a spec staged before this change can carry two identical excepted criteria; its window checklist is then refused at the floor, contradicting \"a build in flight across the two merges is not refused\".",
+      "evidence": "The condition row \"Two rows carry the same `text_sha256`\" (applies whenever at least one row carries a digest) versus the carve-out paragraph's blanket no-refusal claim.",
+      "predicted_consequence": "An in-flight build with duplicate excepted criteria is refused at merge despite the carve-out designed to keep it merging; the builder either \"fixes\" it by weakening the duplicate rule (wrong) or discovers the claim was overstated.",
+      "spec_anchor": "the-merge-floor-checks-text-against-the-committed-spec",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Overclaim removed with the exemption after round 3; not raised again in round 4.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The no-refusal claim for `FAFF-1622`-window checklists overreaches beyond the every-row rule. A window checklist whose digest-carrying rows are all excepted still meets \"every other condition\" — but one of those conditions is \"Two rows carry the same `text_sha256`\". The 1622 writer predates this ticket's duplicate-text refusal at prep, so a spec staged before this change can carry two identical excepted criteria; its window checklist is then refused at the floor, contradicting \"a build in flight across the two merges is not refused\".",
+          "spec_anchor": "the-merge-floor-checks-text-against-the-committed-spec"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The every-row rule is skipped \"when every row that carries `text_sha256` also carries an `exception`\", and rows *without* `text_sha256` are compared against nothing (the per-row conditions all begin \"A row **with** `text_sha256`\"). So an editor who strips the digest from selected rows *and* stamps those rows `exception` produces a checklist where every remaining digest-carrier is untouched (rule skipped) and every edited row is digest-less (never compared). The spec explicitly claims the floor refuses \"a row with its digest removed while others keep theirs\" — this construction defeats exactly that claim, row by row, while leaving the checklist looking partially protected (untouched rows still carry digests, so it does not read as the all-rows legacy case the operator accepted). The compatibility carve-out for the FAFF-1622 window is the door: the same predicate that spares in-flight builds spares a selectively stripped checklist.",
+      "evidence": "\"The merge floor checks text against the committed spec\" — skip condition \"unless every row that carries it also carries an `exception`\"; per-row condition table keyed on \"A row with `text_sha256`\"; the claimed refusal list in \"Known limit: the digest is self-declared\" (\"a row with its digest removed while others keep theirs\"); the FAFF-1622-window paragraph.",
+      "predicted_consequence": "A tampered acceptance checklist passes `readAcComplete`/`readAcFloor` on every merge path and the `governance-check` `merge_floor` leg: edited or fabricated rows escape all comparison, so a merge proceeds against criteria that were never graded from the committed spec — the exact failure this ticket exists to close.",
+      "spec_anchor": "the-merge-floor-checks-text-against-the-committed-spec",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Exemption removed after round 3; infosec raised nothing in round 4.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "major",
+          "claim": "The every-row rule is skipped \"when every row that carries `text_sha256` also carries an `exception`\", and rows *without* `text_sha256` are compared against nothing (the per-row conditions all begin \"A row **with** `text_sha256`\"). So an editor who strips the digest from selected rows *and* stamps those rows `exception` produces a checklist where every remaining digest-carrier is untouched (rule skipped) and every edited row is digest-less (never compared). The spec explicitly claims the floor refuses \"a row with its digest removed while others keep theirs\" — this construction defeats exactly that claim, row by row, while leaving the checklist looking partially protected (untouched rows still carry digests, so it does not read as the all-rows legacy case the operator accepted). The compatibility carve-out for the FAFF-1622 window is the door: the same predicate that spares in-flight builds spares a selectively stripped checklist.",
+          "spec_anchor": "the-merge-floor-checks-text-against-the-committed-spec"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The floor's central security property is \"every criterion row carries `text_sha256`, or none does\", with the exemption deliberately removed as forgeable. Its soundness therefore depends on **every writer of checklist rows** writing the digest at birth. But the spec's own text places the two row writers in different modules: criterion rows are pushed by `record-criteria` (`graft-verify-build.ts`), while scenario rows on a declined holdout \"enter the checklist … with `#done:N` ids numbered after the DONE items with gaps (`spec-commit.ts`, line 425)\" — and the out-of-scope table again points scenario-row work at `spec-commit.ts`/`runSpecVerify`. The digest write is specified only inside the `record-criteria` paragraph (\"each criterion row **pushed** to the checklist carries `text_sha256` … This includes scenario rows\"), yet scenario rows are not pushed by `record-criteria` — they already exist in the checklist when grading runs. The file-change table lists no edit to `spec-commit.ts` or `runSpecVerify`, so a builder following the declared change set leaves every declined-holdout scenario row undigested.",
+      "evidence": "`### Every criterion row carries its text digest` vs `### The merge floor checks text against the committed spec` (\"Scenario rows enter the checklist only on a declined holdout, with `#done:N` ids … (`spec-commit.ts`, line 425)\") and the out-of-scope row \"Stable ids for scenario rows … | `spec-commit.ts`, `runSpecVerify`\"; the `### HOW` file table contains neither file. The hedge \"FAFF-1622's build writes it on every row … this ticket adds the write only if that build did not\" cannot rescue this: the DONE item attributes the scenario-row write to `record-criteria` (\"including a declined-holdout scenario row\"), a module that by the spec's own account does not create those rows.",
+      "predicted_consequence": "every checklist from a declined-holdout run fails the every-row rule at merge (`criteria: every criterion carries text_sha256, or none does`), blocking that entire class of merge, until the builder edits a file the spec's change inventory omits — i.e. the fix requires a spec edit, not a build-time choice. Alternatively the builder silently narrows the DONE item, and the every-row guarantee the round-3 review bought by removing the exemption is hollow for exactly the rows the floor's substring check was added to cover.",
+      "spec_anchor": "every-criterion-row-carries-its-text-digest",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Checked in code after round 4: runSpecVerify only selects scenario rows and record-criteria pushes every row at graft-verify-build.ts line 165; cited in the spec. Not raised again in round 5.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "major",
+          "claim": "The floor's central security property is \"every criterion row carries `text_sha256`, or none does\", with the exemption deliberately removed as forgeable. Its soundness therefore depends on **every writer of checklist rows** writing the digest at birth. But the spec's own text places the two row writers in different modules: criterion rows are pushed by `record-criteria` (`graft-verify-build.ts`), while scenario rows on a declined holdout \"enter the checklist … with `#done:N` ids numbered after the DONE items with gaps (`spec-commit.ts`, line 425)\" — and the out-of-scope table again points scenario-row work at `spec-commit.ts`/`runSpecVerify`. The digest write is specified only inside the `record-criteria` paragraph (\"each criterion row **pushed** to the checklist carries `text_sha256` … This includes scenario rows\"), yet scenario rows are not pushed by `record-criteria` — they already exist in the checklist when grading runs. The file-change table lists no edit to `spec-commit.ts` or `runSpecVerify`, so a builder following the declared change set leaves every declined-holdout scenario row undigested.",
+          "spec_anchor": "every-criterion-row-carries-its-text-digest"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The design exempts `--reviewed` (and `stageOnApproval`) from minting on the grounds that \"the bytes a review reads were staged by an ordinary stage first, so after this change they already carry an id on every DONE item\". That is a claim about the prep flow, not something the spec arranges: if the spec file is edited between the ordinary stage and the reviewed restage (the normal reviewer-requests-changes path, if that path re-enters via `--reviewed`), the added DONE items carry no id, minting is skipped, and those criteria reach the build with positional `#done:N` ids — the exact instability this ticket exists to remove, silently. The DONE item (\"a spec first staged by an ordinary stage reaches the reviewed stage with an authored id on every DONE item\") only tests the unedited path, so it passes while the hole remains.",
+      "evidence": "`### Staging calls the id writer`, case \"Reviewed stage (`--reviewed`, and `stageOnApproval`)\"; DONE item under `### From WHAT (id writer)`.",
+      "predicted_consequence": "criteria added in response to review feedback get shifting positional ids in records and on the pull request line, and the \"every criterion has a stable id from prep\" goal quietly does not hold for the most edit-heavy specs.",
+      "spec_anchor": "staging-calls-the-id-writer",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Checked in code after round 4: checkReviewedStage refuses any body whose sha256 differs from the approved spec's; cited in the spec. Not raised again in round 5.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The design exempts `--reviewed` (and `stageOnApproval`) from minting on the grounds that \"the bytes a review reads were staged by an ordinary stage first, so after this change they already carry an id on every DONE item\". That is a claim about the prep flow, not something the spec arranges: if the spec file is edited between the ordinary stage and the reviewed restage (the normal reviewer-requests-changes path, if that path re-enters via `--reviewed`), the added DONE items carry no id, minting is skipped, and those criteria reach the build with positional `#done:N` ids — the exact instability this ticket exists to remove, silently. The DONE item (\"a spec first staged by an ordinary stage reaches the reviewed stage with an authored id on every DONE item\") only tests the unedited path, so it passes while the hole remains.",
+          "spec_anchor": "staging-calls-the-id-writer"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The reader's `criteria[i]: duplicate criterion text` rule refuses any checklist where two rows share a `text_sha256`. Two rows share a digest exactly when the graded spec contains two DONE criteria with equal normalised recorded text — and in that case both rows also pass the per-row digest check and the committed-spec comparison (each row faithfully mirrors its own criterion). So the duplicate rule's only effect on honest input is to refuse a legitimate checklist. Prep-side refusal (`same criterion text`) prevents this for specs staged after this change, but a spec already in flight when the change ships was staged with no minting and no duplicate-text refusal; when `record-criteria` grades it, it writes duplicate digests, the floor refuses at merge, the spec is frozen (`committed-spec-differs`), and a regrade reproduces the identical refusal — the only remedy is restarting the build on a reworded spec. The spec's compatibility probe (78 of 86 anchored checklists match their committed spec text) tests text-match, not duplicate normalised criterion texts, so this exposure is unmeasured.",
+      "evidence": "The condition table row \"Two rows carry the same `text_sha256` → `criteria[i]: duplicate criterion text`\" (section 3, merge floor table); the refusal path \"return token `invalid`, `reason: \"ac-ids\"` … `DONE items <j> and <k>: same criterion text`\" applies only at staging; the edge case \"A spec first staged before this change and restaged with `--reviewed`: no minting\" establishes in-flight specs bypass prep refusal; the anti-forgery rationale in the self-review (\"refuses duplicate digests\") does not hold for honest input, since a forged row must already match the committed spec's criterion for its `ac_id` to survive the spec-comparison row — the one forgery the duplicate rule uniquely closes (a fabricated `#done:N` scenario row copying another row's text) is already inside the accepted known limit that a scenario row quoting committed prose passes.",
+      "predicted_consequence": "An in-flight build whose spec contains two identical normalised DONE criteria (e.g. the same \"exits 0\" item written twice) becomes unmergeable with no in-place remedy: the floor refuses, the spec cannot change, and regrade rewrites the same duplicate digests. The builder also cannot satisfy the DONE item \"every anchored `ac-checklist.json` … gives the same `readAcComplete` result before and after\" if any post-`FAFF-1622` anchor on main happens to carry duplicate criterion texts — a case the spec never probes.",
+      "spec_anchor": "the-merge-floor-checks-text-against-the-committed-spec",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Settled after round 5 without re-review: the floor's duplicate-digest rule was dropped, prep's duplicate-text refusal kept; a forged duplicate is caught by the ac_id comparison with the committed spec. No review round has seen this text; admitted by the operator.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The reader's `criteria[i]: duplicate criterion text` rule refuses any checklist where two rows share a `text_sha256`. Two rows share a digest exactly when the graded spec contains two DONE criteria with equal normalised recorded text — and in that case both rows also pass the per-row digest check and the committed-spec comparison (each row faithfully mirrors its own criterion). So the duplicate rule's only effect on honest input is to refuse a legitimate checklist. Prep-side refusal (`same criterion text`) prevents this for specs staged after this change, but a spec already in flight when the change ships was staged with no minting and no duplicate-text refusal; when `record-criteria` grades it, it writes duplicate digests, the floor refuses at merge, the spec is frozen (`committed-spec-differs`), and a regrade reproduces the identical refusal — the only remedy is restarting the build on a reworded spec. The spec's compatibility probe (78 of 86 anchored checklists match their committed spec text) tests text-match, not duplicate normalised criterion texts, so this exposure is unmeasured.",
+          "spec_anchor": "the-merge-floor-checks-text-against-the-committed-spec"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "`readCriterionTextAgainstSpec` decides whether to enforce anything at all by looking at the rows themselves: \"When `checklist.criteria` is absent or **no row carries `text_sha256`**, the reader returns `[]` at once ... and checks nothing else.\" The predicate that switches the check on lives inside the data the check exists to protect. An actor who can edit the anchored checklist — the exact threat the floor is built to catch, per the spec's own list of what it refuses (\"an edited row, a row with its digest removed while others keep theirs\") — defeats the entire text-comparison with one edit: strip `text_sha256` from every row. The checklist then reads as \"legacy\", the floor skips the spec comparison, and the merge proceeds on whatever the rows now say. This is a fail-open design: the enforcement condition is attacker-selected, not established out of band (e.g. by record date, build tier, or a chained statement that the checklist was graded with digests).",
+      "evidence": "\"Known limit: the digest is self-declared\", first bullet; the reader table's early-return row in \"The merge floor checks text against the committed spec\".",
+      "predicted_consequence": "a deliberately edited anchored checklist merges through every merge path and the `governance-check` CI leg with the acceptance leg reporting complete, because the check that would catch the edit was silently disabled by the edit itself.",
+      "spec_anchor": "known-limit-the-digest-is-self-declared",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Settled after round 5 without re-review: already decided by the operator on 1 January 2027 as the accepted known limit, follow-up FAFF-1630.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "major",
+          "claim": "`readCriterionTextAgainstSpec` decides whether to enforce anything at all by looking at the rows themselves: \"When `checklist.criteria` is absent or **no row carries `text_sha256`**, the reader returns `[]` at once ... and checks nothing else.\" The predicate that switches the check on lives inside the data the check exists to protect. An actor who can edit the anchored checklist — the exact threat the floor is built to catch, per the spec's own list of what it refuses (\"an edited row, a row with its digest removed while others keep theirs\") — defeats the entire text-comparison with one edit: strip `text_sha256` from every row. The checklist then reads as \"legacy\", the floor skips the spec comparison, and the merge proceeds on whatever the rows now say. This is a fail-open design: the enforcement condition is attacker-selected, not established out of band (e.g. by record date, build tier, or a chained statement that the checklist was graded with digests).",
+          "spec_anchor": "known-limit-the-digest-is-self-declared"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "for a `#done:N` row numbered above the committed spec's DONE count, the reader only requires that the row's normalised `ac` \"occur in the normalised text of the committed spec\". Any prose anywhere in the spec satisfies this, so a fabricated scenario row can quote an unrelated sentence (a vocabulary definition, a rationale line) and pass. The spec names this as its second known limit but assigns it no follow-up — `FAFF-1630` covers only the strip-all form.",
+      "evidence": "\"A declined-holdout scenario row is only checked to quote the committed spec, so a row built from other prose in that spec passes.\"",
+      "predicted_consequence": "a fabricated scenario row with text lifted from any spec paragraph passes the merge floor's acceptance leg.",
+      "spec_anchor": "known-limit-the-digest-is-self-declared",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Settled after round 5 without re-review: the scenario-row substring limit is recorded on FAFF-1630; accepted by the operator.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "for a `#done:N` row numbered above the committed spec's DONE count, the reader only requires that the row's normalised `ac` \"occur in the normalised text of the committed spec\". Any prose anywhere in the spec satisfies this, so a fabricated scenario row can quote an unrelated sentence (a vocabulary definition, a rationale line) and pass. The spec names this as its second known limit but assigns it no follow-up — `FAFF-1630` covers only the strip-all form.",
+          "spec_anchor": "known-limit-the-digest-is-self-declared"
+        }
+      ]
+    }
+  ]
+}

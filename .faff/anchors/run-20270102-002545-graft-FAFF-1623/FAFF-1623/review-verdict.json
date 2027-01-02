@@ -1,0 +1,291 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 4,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/criterion-text-reader.ts::ambiguous committed spec refusal in committedspec",
+      "title": "Ambiguous committed spec refusal in committedSpec",
+      "location": "plugin/skills/faff/bin/lib/criterion-text-reader.ts:32",
+      "action": "Find the committed spec by the path the build recorded or the configured spec folder so a second dated ticket-named file elsewhere in the tree does not refuse the merge, or amend the spec to state the refusal and its remedy.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "major",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Ambiguous committed spec refusal in committedSpec",
+          "location": "plugin/skills/faff/bin/lib/criterion-text-reader.ts:32",
+          "severity": "major",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/governance-check.js::live run folder leg of governance-check reads the wrong head",
+      "title": "Live run folder leg of governance-check reads the wrong head",
+      "location": "plugin/skills/faff/bin/lib/governance-check.js:142",
+      "action": "Pass the checkout the command runs in as cwd for the run folder leg, or state in docs/guide/cli.md that this leg reads the spec from the checkout that holds the run folder.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Live run folder leg of governance-check reads the wrong head",
+          "location": "plugin/skills/faff/bin/lib/governance-check.js:142",
+          "severity": "minor",
+          "disposition": "open"
+        },
+        {
+          "round": 2,
+          "title": "Live run folder leg of governance-check reads the wrong head",
+          "location": "plugin/skills/faff/bin/lib/governance-check.js:142",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/ac-id-mint.ts::mintacids output that a second pass refuses",
+      "title": "mintAcIds output that a second pass refuses",
+      "location": "plugin/skills/faff/bin/lib/ac-id-mint.ts:68",
+      "action": "Refuse an empty DONE item and an authored id number beyond the safe integer range, each with a position-only message, and add a test for both.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "mintAcIds output that a second pass refuses",
+          "location": "plugin/skills/faff/bin/lib/ac-id-mint.ts:68",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/criterion-text-reader.ts::empty criterion text accepted for a scenario row in againstspec",
+      "title": "Empty criterion text accepted for a scenario row in againstSpec",
+      "location": "plugin/skills/faff/bin/lib/criterion-text-reader.ts:63",
+      "action": "Require a non-empty normalised ac before the containment check and add a test row for it.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Empty criterion text accepted for a scenario row in againstSpec",
+          "location": "plugin/skills/faff/bin/lib/criterion-text-reader.ts:63",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/criterion-text-reader.ts::deprecated config name ignored by committedspec",
+      "title": "Deprecated config name ignored by committedSpec",
+      "location": "plugin/skills/faff/bin/lib/criterion-text-reader.ts:54",
+      "action": "Choose the committed config name with selectNamed over the blob list, as merge-gate-declaration.ts does, and add a test with a committed .faffrc.yaml.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Deprecated config name ignored by committedSpec",
+          "location": "plugin/skills/faff/bin/lib/criterion-text-reader.ts:54",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/prep-attach.ts::source preservation check satisfied by a minted id in stage",
+      "title": "Source preservation check satisfied by a minted id in stage",
+      "location": "plugin/skills/faff/bin/lib/prep-attach.ts:581",
+      "action": "Run missingSourceHumanIds on the spec text as read, before minting, and add a test where the tracker's tagged needs-human item is dropped and an unmarked needs-human item would take its number.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Source preservation check satisfied by a minted id in stage",
+          "location": "plugin/skills/faff/bin/lib/prep-attach.ts:581",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-floor.js::unreachable second text check in readacfloor",
+      "title": "Unreachable second text check in readAcFloor",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:417",
+      "action": "Remove the second readCriterionTextAgainstSpec call, which the check on line 412 makes unreachable.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Unreachable second text check in readAcFloor",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:417",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/criterion-text-reader.ts::committed spec name pattern narrower than other issue id patterns",
+      "title": "Committed spec name pattern narrower than other issue id patterns",
+      "location": "plugin/skills/faff/bin/lib/criterion-text-reader.ts:13",
+      "action": "No change: see the rationale.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "faff spec commit accepts only issue ids of this same shape (ISSUE_RE, spec-commit.ts line 86, refused at line 471) and names the file with SPEC_NAME_RE (line 88), which the reader's pattern equals. No spec can be committed for an id of another shape, so no checklist for such an id reaches this lookup through faff. The spec prescribes this match, the one delivery-scope-reader.ts uses.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "title": "Committed spec name pattern narrower than other issue id patterns",
+          "location": "plugin/skills/faff/bin/lib/criterion-text-reader.ts:13",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/prep-attach.ts::carry-over source in stage not tied to marker ownership",
+      "title": "Carry-over source in stage not tied to marker ownership",
+      "location": "plugin/skills/faff/bin/lib/prep-attach.ts:579",
+      "action": "No change: see the rationale.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "The spec names .faff/prep/<ISSUE>.confirmed.md as the previous text. An id is carried over only to an item whose normalised text has the same digest, and never when an item of the new spec already holds it, so a stale copy can return an old number to identical text and do nothing else. The reviewer asks for no action.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "title": "Carry-over source in stage not tied to marker ownership",
+          "location": "plugin/skills/faff/bin/lib/prep-attach.ts:579",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/ac-id-mint.ts::minted line numbers relative to the spec before the stamp lines",
+      "title": "Minted line numbers relative to the spec before the stamp lines",
+      "location": "plugin/skills/faff/bin/lib/ac-id-mint.ts:70",
+      "action": "No change: see the rationale.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "The stage result reports only the count ac_ids_minted. Nothing reads minted[].line outside the unit tests, which check it against the text passed in. The reviewer asks for no action.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "title": "Minted line numbers relative to the spec before the stamp lines",
+          "location": "plugin/skills/faff/bin/lib/ac-id-mint.ts:70",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/criterion-text-reader.ts::one refusal message for every read failure in the text reader",
+      "title": "One refusal message for every read failure in the text reader",
+      "location": "plugin/skills/faff/bin/lib/criterion-text-reader.ts:120",
+      "action": "No change: see the rationale.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The spec's table gives this one result, criterion text could not be verified, for any read or parse failure. Not found and ambiguous keep their own messages, and the floor now returns the message as its reason.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "title": "One refusal message for every read failure in the text reader",
+          "location": "plugin/skills/faff/bin/lib/criterion-text-reader.ts:120",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    }
+  ]
+}

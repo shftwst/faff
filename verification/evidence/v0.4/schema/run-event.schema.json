@@ -1142,6 +1142,12 @@
                     "branch": {
                       "type": "string"
                     },
+                    "chain": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "sequential": {
                       "type": "boolean"
                     },

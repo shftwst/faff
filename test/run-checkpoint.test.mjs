@@ -569,3 +569,67 @@ test("an estimate-only token event repeats budget facts without claiming a secon
   assert.deepEqual(result.ledger_write,pair);
   assert.ok(!result.faults.includes("custody-ledger-receipt-gap"));
 });
+
+// --- FAFF-1556: park_issues under both verdict scopes, with the real `faff sentry check` ---
+
+const ago = (secs) => new Date(Date.now() - secs * 1000).toISOString();
+const CHAIN_1556 = ["FAFF-A", "FAFF-B", "FAFF-C"];
+
+// A run directory whose rows and heartbeat files are written with past times, as the sentry
+// fixtures do. `beats` and `returns` map an issue to its age in seconds.
+function sentryFx({ rows, beats = {}, returns = {}, persisted = [], runAgo = 5 }) {
+  const fx = makeRun();
+  const ledger = JSON.parse(readFileSync(join(fx.runDir, "run-ledger.json"), "utf8"));
+  ledger.level = "L4";
+  ledger.admitted = rows.map((r) => r.issue);
+  ledger.owner = { status: "running", started_at: ago(200), last_heartbeat: ago(runAgo) };
+  ledger.evidence_persisted = persisted.map((issue) => ({ issue }));
+  ledger.budget = { measure_root: fx.root };
+  writeFileSync(join(fx.runDir, "run-ledger.json"), JSON.stringify(ledger));
+  writeFileSync(join(fx.runDir, "events.jsonl"), rows.map((r, seq) => JSON.stringify({ schema: 1, run_id: RUN_ID, seq, ts: ago(r.ago), phase: "build", type: "build-start", issue: r.issue, ...(r.chain ? { data: { chain: r.chain } } : {}) })).join("\n") + "\n");
+  for (const [k, secs] of Object.entries(beats)) writeFileSync(join(fx.runDir, `heartbeat.${k}`), ago(secs) + "\n");
+  for (const [k, secs] of Object.entries(returns)) writeFileSync(join(fx.runDir, `returned.${k}`), ago(secs) + "\n");
+  return fx;
+}
+const realSentry = (args, cwd) => {
+  const r = spawnSync("node", [CLI, ...args], { encoding: "utf8", cwd });
+  return { status: r.status, stdout: r.stdout || "", stderr: r.stderr || "" };
+};
+function realSentryDeps(fx) {
+  const deps = fakeDeps({ "sentry check": (args) => { const r = realSentry(args, fx.root); deps.lastSentry = r.stdout; return r; } }, { autonomous: { unattended: true } });
+  return deps;
+}
+
+test("member scope: a stale chain parks only its lead", () => {
+  const rows = CHAIN_1556.map((issue) => ({ issue, ago: 7200, chain: CHAIN_1556 }));
+  const fx = sentryFx({ rows, beats: { "FAFF-A": 7200, "FAFF-B": 1000 } });
+  const deps = realSentryDeps(fx);
+  const r = run(fx, deps);
+  const member = JSON.parse(deps.lastSentry).verdicts.filter((v) => v.scope === "member");
+  assert.deepEqual(member.map((v) => [v.member, v.evidence.source]), [["FAFF-B", "heartbeat.FAFF-B"]]);
+  assert.deepEqual([r.action, r.park_issues], ["park-issues", ["FAFF-B"]]);
+});
+
+test("run scope: the grace names the running member only, and park_issues holds no held member", () => {
+  const rows = [...CHAIN_1556.map((issue) => ({ issue, ago: 7200, chain: CHAIN_1556 })), { issue: "FAFF-X", ago: 7200 }];
+  const fx = sentryFx({ rows, beats: { "FAFF-B": 1000, "FAFF-X": 3600 }, returns: { "FAFF-X": 1800 }, persisted: ["FAFF-X"], runAgo: 1000 });
+  const deps = realSentryDeps(fx);
+  const r = run(fx, deps);
+  const grace = JSON.parse(deps.lastSentry).verdicts.find((v) => v.signal === "wall-clock-runaway" && v.scope === undefined);
+  assert.equal(grace.evidence.grace, "in-flight-unit");
+  assert.deepEqual(grace.evidence.in_flight, ["FAFF-B"]);
+  assert.deepEqual([r.action, r.park_issues], ["park-issues", ["FAFF-B"]]);
+});
+
+test("run scope: with only returned members in flight the checkpoint continues with one pause-unattributed judgement", () => {
+  const fx = sentryFx({ rows: [{ issue: "FAFF-X", ago: 7200 }], returns: { "FAFF-X": 1800 }, persisted: ["FAFF-X"], runAgo: 1000 });
+  const deps = realSentryDeps(fx);
+  const r = run(fx, deps);
+  const sentryResult = JSON.parse(deps.lastSentry);
+  assert.equal(sentryResult.intervention, "pause");
+  const grace = sentryResult.verdicts.find((v) => v.signal === "wall-clock-runaway" && v.scope === undefined);
+  assert.deepEqual([grace.evidence.grace, grace.evidence.in_flight], ["in-flight-unit", []]);
+  assert.equal(r.action, "continue");
+  assert.deepEqual(r.park_issues, []);
+  assert.deepEqual(r.needs_judgement, [{ kind: "pause-unattributed" }]);
+});

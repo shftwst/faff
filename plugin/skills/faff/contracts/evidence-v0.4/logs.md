@@ -46,7 +46,7 @@ Each event type accepts every phase. Keys marked * are required. The telemetry t
 | `issue-admitted` | optional | `verdict`, `confidence`, `build_tier` | yes |
 | `prep-start` | optional | none | yes |
 | `prep-done` | optional | `return`, `outcome`, `verdict`, `result`, `confidence`, `disposition`, `bucket`, `spec_review`, `iterations`, `rounds` | yes |
-| `build-start` | optional | `resume`, `attempt`, `worktree`, `branch`, `sequential` | yes |
+| `build-start` | optional | `resume`, `attempt`, `worktree`, `branch`, `chain`, `sequential` | yes |
 | `issue-outcome` | required | `outcome`*, `pr`, `verdict`, `via`, `fingerprint` | yes |
 | `discovered-scope-filed` | optional | `source` | yes |
 | `budget-checkpoint` | optional | the `faff budget check` BudgetState: `spent`, `breached`, `outcome`, `resume_at`, `warnings`, `indeterminate`, `reason`, `spend_sources`, `unmetered_engines`; also `at`, `note` | yes |

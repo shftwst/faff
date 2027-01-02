@@ -97,7 +97,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { readGovernanceConfig } = require("./budget");
 const { activeProfile, DELIVERY_PROFILE } = require("./governance-profile");
-const { mutateLedgerUnderLock, overlayHeartbeat, readHeartbeatFile, readMemberHeartbeatFile } = require("./heartbeat");
+const { mutateLedgerUnderLock, overlayHeartbeat, readHeartbeatFile, readMemberHeartbeatFile, readMemberReturnFile } = require("./heartbeat");
 const { CONTAIN_ROOT, ENTRYPOINT, dig, findRoot, latestRunDir, parseAncestry, readLedger, resolveLedgerOrFault, subtreeContains } = require("./shared-infra");
 const { parseArgs, usageError } = require("./argv");
 // FAFF-511: the annotate floor's substrate-integrity cross-check. events.js requires
@@ -379,6 +379,16 @@ function normalizeSentrySignals(raw) {
     // rest of this normalizer's AC5 posture.
     member_beats: (() => {
       const raw = (r.member_beats && typeof r.member_beats === "object" && !Array.isArray(r.member_beats)) ? r.member_beats : {};
+      const out = {};
+      for (const k of Object.keys(raw)) {
+        if (typeof raw[k] === "string" || raw[k] === null) out[k] = raw[k];
+      }
+      return out;
+    })(),
+    // FAFF-1556: { issue -> iso|null }; the caller's `returned.<issue>` reads,
+    // normalised exactly as member_beats is.
+    member_returns: (() => {
+      const raw = (r.member_returns && typeof r.member_returns === "object" && !Array.isArray(r.member_returns)) ? r.member_returns : {};
       const out = {};
       for (const k of Object.keys(raw)) {
         if (typeof raw[k] === "string" || raw[k] === null) out[k] = raw[k];
@@ -711,16 +721,79 @@ function sentryInflightMembers(events, ledger, profile = activeProfile()) {
   const startType = profile.sentry.thrash.start_type;
   const outcomes = (ledger && ledger.outcomes && typeof ledger.outcomes === "object" && !Array.isArray(ledger.outcomes)) ? ledger.outcomes : {};
   const lastStart = {};
+  const lastChain = {};
   for (const e of (Array.isArray(events) ? events : [])) {
     if (!e || e.type !== startType || !e.issue) continue;
     const ts = typeof e.ts === "string" ? e.ts : null;
     if (!ts || !Number.isFinite(Date.parse(ts))) continue;
     const prev = lastStart[e.issue];
-    if (!prev || Date.parse(ts) > Date.parse(prev)) lastStart[e.issue] = ts;
+    if (!prev || Date.parse(ts) >= Date.parse(prev)) {
+      lastStart[e.issue] = ts;
+      lastChain[e.issue] = usableChain(e.issue, e.data && e.data.chain);
+    }
   }
   return Object.keys(lastStart)
     .filter((issue) => !Object.prototype.hasOwnProperty.call(outcomes, issue))
-    .map((issue) => ({ issue, last_build_start_ts: lastStart[issue] }));
+    .map((issue) => ({ issue, last_build_start_ts: lastStart[issue], chain: lastChain[issue] }));
+}
+
+// FAFF-1556: a usable chain is an array of two or more distinct non-empty strings
+// that includes the row's own issue; anything else reads as no chain.
+function usableChain(issue, chain) {
+  if (!Array.isArray(chain) || chain.length < 2) return null;
+  if (!chain.every((c) => typeof c === "string" && c !== "")) return null;
+  if (new Set(chain).size !== chain.length || !chain.includes(issue)) return null;
+  return chain.slice();
+}
+
+// FAFF-1556: classify each in-flight member as running, waiting, finished or
+// returned. PURE. Each worker has one running member: a returned member needs a
+// ledger evidence_persisted entry plus a return file strictly later than its latest
+// row and no later than now; the rest group by equal chain lists, and the lead of a
+// group (newest tick since its row, else the earliest in the chain) is running.
+function sentryMemberStates(inflight, ledger, memberBeats, memberReturns, nowMs) {
+  const members = (Array.isArray(inflight) ? inflight : []).filter((m) => m && typeof m.issue === "string");
+  const beats = (memberBeats && typeof memberBeats === "object" && !Array.isArray(memberBeats)) ? memberBeats : {};
+  const returns = (memberReturns && typeof memberReturns === "object" && !Array.isArray(memberReturns)) ? memberReturns : {};
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const persisted = (ledger && Array.isArray(ledger.evidence_persisted)) ? ledger.evidence_persisted : [];
+  const state = new Map();
+  const open = [];
+  for (const m of members) {
+    const startMs = Date.parse(m.last_build_start_ts);
+    const returnMs = has(returns, m.issue) && returns[m.issue] != null ? Date.parse(returns[m.issue]) : NaN;
+    const hasEntry = persisted.some((p) => p && typeof p === "object" && p.issue === m.issue);
+    if (hasEntry && Number.isFinite(returnMs) && Number.isFinite(startMs) && returnMs > startMs && returnMs <= nowMs) {
+      state.set(m.issue, "returned");
+    } else {
+      open.push(m);
+    }
+  }
+  const groups = new Map();
+  for (const m of open) {
+    const chain = Array.isArray(m.chain) ? m.chain : null;
+    const key = chain ? JSON.stringify(chain) : `solo:${m.issue}`;
+    if (!groups.has(key)) groups.set(key, { chain, members: [] });
+    groups.get(key).members.push(m);
+  }
+  for (const { chain, members: group } of groups.values()) {
+    const pos = (m) => (chain ? chain.indexOf(m.issue) : 0);
+    const beatMs = (m) => (has(beats, m.issue) && beats[m.issue] != null ? Date.parse(beats[m.issue]) : NaN);
+    const ticked = group.filter((m) => {
+      const b = beatMs(m), s = Date.parse(m.last_build_start_ts);
+      return Number.isFinite(b) && Number.isFinite(s) && b >= s;
+    });
+    let lead;
+    if (ticked.length) {
+      lead = ticked.reduce((best, m) => (beatMs(m) > beatMs(best) || (beatMs(m) === beatMs(best) && pos(m) < pos(best)) ? m : best));
+    } else {
+      lead = group.reduce((best, m) => (pos(m) < pos(best) ? m : best));
+    }
+    for (const m of group) {
+      state.set(m.issue, m === lead ? "running" : (pos(m) < pos(lead) ? "finished" : "waiting"));
+    }
+  }
+  return members.map((m) => ({ issue: m.issue, last_build_start_ts: m.last_build_start_ts, chain: m.chain ?? null, state: state.get(m.issue) }));
 }
 
 // FAFF-327 — the fleet member-stall predicate. PURE: takes the already-derived
@@ -802,7 +875,10 @@ function evaluateDerailment(rawSignals, thresholds, authority, profile = activeP
   // none (sequential/legacy/no build-start events) yields an empty list and
   // evalMemberStall trivially returns [] — byte-equivalent to pre-327 output.
   const inflight = sentryInflightMembers(s.events, s.ledger, profile);
-  for (const v of evalMemberStall(inflight, s.member_beats, s.now_ms, th, profile)) push(v);
+  // FAFF-1556: age only the member each worker is on; held members get no verdict.
+  const running = sentryMemberStates(inflight, s.ledger, s.member_beats, s.member_returns, s.now_ms)
+    .filter((m) => m.state === "running");
+  for (const v of evalMemberStall(running, s.member_beats, s.now_ms, th, profile)) push(v);
 
   let intervention = "continue", tripped = false;
   for (const v of verdicts) {
@@ -850,7 +926,7 @@ function evaluateDerailment(rawSignals, thresholds, authority, profile = activeP
         && v.evidence && v.evidence.tripped_on === "heartbeat-staleness"
         && v.evidence.run_elapsed_secs != null && v.evidence.run_elapsed_secs < th.run_elapsed_ceiling_secs
         && inflight.length > 0) {
-      v.evidence.in_flight = inflight.map((m) => m.issue);
+      v.evidence.in_flight = running.map((m) => m.issue);
       v.evidence.grace = "in-flight-unit";
       mapped = "pause";
     }
@@ -1261,7 +1337,11 @@ function cmdSentry(args) {
     // (--member-beats-json) mirrors --budget-json for deterministic tests; production
     // always reads real files.
     let memberBeats = {};
+    const memberReturns = {};
     if (!resolved.empty) {
+      for (const m of sentryInflightMembers(events, ledger, profile)) {
+        memberReturns[m.issue] = readMemberReturnFile(resolved.runDir, m.issue);
+      }
       const injectedBeats = get("--member-beats-json");
       if (injectedBeats != null) {
         try { memberBeats = JSON.parse(injectedBeats); } catch { memberBeats = {}; }
@@ -1282,7 +1362,7 @@ function cmdSentry(args) {
         return sentryIndeterminate("effects audit unreadable", asJson, checkedRunDir);
       }
     }
-    const result = evaluateDerailment({ events, ledger, budget, now_ms: nowRes.now_ms, heartbeat_source: heartbeatSource, forbidden_side_effect: forbiddenSideEffect, member_beats: memberBeats }, th, authority, profile, skipCeilingWhenLive);
+    const result = evaluateDerailment({ events, ledger, budget, now_ms: nowRes.now_ms, heartbeat_source: heartbeatSource, forbidden_side_effect: forbiddenSideEffect, member_beats: memberBeats, member_returns: memberReturns }, th, authority, profile, skipCeilingWhenLive);
     if (effects.length) {
       const verdict = result.verdicts.find(v => v.signal === "forbidden-side-effect-attempt");
       if (verdict) verdict.evidence.effects = effects;
@@ -1741,7 +1821,6 @@ function sentrySelftest() {
   };
   const hv = evaluateDerailment(hostile, TH);
   ok("AC5 hostile injected fields ignored — still aborts", hv.intervention === "abort" && hv.tripped === true);
-  ok("AC5 normalizer keeps only the surface allowlist", Object.keys(normalizeSentrySignals(hostile)).sort().join(",") === "budget,events,forbidden_side_effect,heartbeat_source,ledger,member_beats,now_ms");
 
   // --- FAFF-326 AC5-shaped no-foreign-authorship: an `authority` field INSIDE the raw
   // signal bundle (as opposed to the explicit 3rd function parameter) must be inert —
@@ -2016,4 +2095,4 @@ function sentrySelftest() {
 }
 
 
-module.exports = { CORRECTABLE_SIGNAL, DERAILMENT_SIGNALS, SENTRY_INTERVENTIONS, SENTRY_SPEC, SENTRY_SURFACE, SENTRY_THRESHOLD_DEFAULTS, SIGNAL_TRIP_INTERVENTION, actsOnSentryAbort, actsOnSentryPause, resolveAbortAxisUnattended, applySentryAbort, cmdSentry, declaredUnattendedFromConfig, literalTrue, sentryActingFromConfig, runElapsedCeilingSkipWhenLive, evalBudgetBreach, evalBudgetMeteringDegraded, evalForbiddenSideEffect, evalHeartbeatProgressMismatch, evalMemberStall, evalRepeatedFailure, evalScopeDrift, evalThrash, evalWallClock, evaluateDerailment, normalizeSentrySignals, renderSentryCheckSummaryMd, resolveSentryNow, sentryFailureFingerprint, sentryHeartbeatAgeSecs, sentryIndeterminate, sentryInflightMembers, sentryReadBudget, sentryReadCorrectiveAuthority, sentryReadDetectionIntegrity, sentryReadEvents, sentryReconcileCheck, sentryRunElapsedSecs, sentrySelftest, sentryThresholds, stallWindowEnvIgnored };
+module.exports = { CORRECTABLE_SIGNAL, DERAILMENT_SIGNALS, SENTRY_INTERVENTIONS, SENTRY_SPEC, SENTRY_SURFACE, SENTRY_THRESHOLD_DEFAULTS, SIGNAL_TRIP_INTERVENTION, actsOnSentryAbort, actsOnSentryPause, resolveAbortAxisUnattended, applySentryAbort, cmdSentry, declaredUnattendedFromConfig, literalTrue, sentryActingFromConfig, runElapsedCeilingSkipWhenLive, evalBudgetBreach, evalBudgetMeteringDegraded, evalForbiddenSideEffect, evalHeartbeatProgressMismatch, evalMemberStall, evalRepeatedFailure, evalScopeDrift, evalThrash, evalWallClock, evaluateDerailment, normalizeSentrySignals, renderSentryCheckSummaryMd, resolveSentryNow, sentryFailureFingerprint, sentryHeartbeatAgeSecs, sentryIndeterminate, sentryInflightMembers, sentryMemberStates, sentryReadBudget, sentryReadCorrectiveAuthority, sentryReadDetectionIntegrity, sentryReadEvents, sentryReconcileCheck, sentryRunElapsedSecs, sentrySelftest, sentryThresholds, stallWindowEnvIgnored };

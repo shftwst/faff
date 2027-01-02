@@ -2,6 +2,7 @@
 import { noteTiming } from "./run-timing";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { readManifest } from "./run-custody";
 
@@ -9,7 +10,7 @@ const { parseArgs, usageError } = require("./argv");
 const { diffAgainstManifest } = require("./integrity-digest");
 const { guardWriterPaths, claimFromStdin, claimFromLedgerDocument, verifyReturn } = require("./evidence");
 
-const { mutateLedgerUnderLock, atomicWriteSingleValueFile, redactLedgerDocument } = require("./heartbeat");
+const { mutateLedgerUnderLock, atomicWriteSingleValueFile, redactLedgerDocument, memberReturnFileName, writeMemberReturnFile } = require("./heartbeat");
 const { appendEventRecord, walkPhysicalChain } = require("./events");
 const { readLeafNoFollow } = require("./leaf-read");
 const { rebaselineFold } = require("./integrity-digest");
@@ -57,7 +58,8 @@ function intendedHash(before: Buffer, held: string, entry: Row): string {
   return digest(JSON.stringify(redactLedgerDocument(doc), null, 2) + "\n");
 }
 
-function recordEntry(dir: string, manifest: Manifest, entry: Row) {
+// Returns the manifest to hold next and whether this call wrote the entry, as decided under the ledger lock.
+function recordEntry(dir: string, manifest: Manifest, entry: Row): { manifest: Manifest; appended: boolean } {
   const member = manifest.members[ledgerName];
   const events = manifest.members["events.jsonl"];
   if (!object(member) || typeof member.sha256 !== "string" || !object(events) || !object(events.events)) {
@@ -96,7 +98,7 @@ function recordEntry(dir: string, manifest: Manifest, entry: Row) {
   if (write.written && write.after_sha256 !== intended) throw new Error("ledger writer returned an unexpected digest");
   if (intended === held) {
     if (diffAgainstManifest(dir, manifest).length) throw new Error("custody changed after verification");
-    return manifest;
+    return { manifest, appended: false };
   }
   const next = rebaselineFold(dir, manifest, ledgerName, intended, null, true);
   if (!next.ok) throw new Error(next.reason);
@@ -105,7 +107,7 @@ function recordEntry(dir: string, manifest: Manifest, entry: Row) {
   if (chain.status !== "verified" || chain.torn_tail || last?.data?.ledger_sha256 !== intended) {
     throw new Error("ledger write event unconfirmed; retry with original manifest");
   }
-  return next.manifest;
+  return { manifest: next.manifest, appended: Boolean(write.written) };
 }
 
 function tampered(issue: string, paths: string[]): number {
@@ -121,6 +123,18 @@ function checkPostOpen(issueDir: string, issue: string): void {
   if (leaf.kind !== "regular") throw new Error("post-open checkpoint is not a regular file");
   const { phase } = require("./pr-open").parsePostOpen(leaf.bytes.toString("utf8"), issue);
   if (phase !== "complete") throw new Error("post-open tracker transition is " + phase);
+}
+
+// Sentry reads this file with the ledger entry to tell a verified return from a running member.
+// A replay that appends nothing keeps an existing file, so its time never passes a later dispatch.
+function recordReturn(dir: string, issue: string, appended: boolean): void {
+  try {
+    if (appended || !existsSync(join(dir, memberReturnFileName(issue)))) {
+      writeMemberReturnFile(dir, issue, new Date().toISOString());
+    }
+  } catch (err) {
+    console.error("faff dispatch verify-member: could not write " + memberReturnFileName(issue) + ": " + (err instanceof Error ? err.message : String(err)));
+  }
 }
 
 export function cmdVerifyMember(args: string[]): number {
@@ -165,9 +179,12 @@ export function cmdVerifyMember(args: string[]): number {
     if (retry && (verdict !== "agree" || !evidence_persisted)) return unavailable("run", issue, "unconfirmed ledger change");
     let baseline;
     if (values["--record"] && verdict === "agree") {
+      let appended = false;
       try {
-        baseline = evidence_persisted ? recordEntry(dir, manifest, evidence_persisted) : manifest;
+        if (evidence_persisted) ({ manifest: baseline, appended } = recordEntry(dir, manifest, evidence_persisted));
+        else baseline = manifest;
       } catch (err) { return unavailable("run", issue, err); }
+      recordReturn(dir, issue, appended);
     }
     console.log(JSON.stringify({ scope: "member", issue, verdict, park_cause, tampered_paths, evidence_persisted, baseline }));
     return verdict === "agree" ? 0 : 1;

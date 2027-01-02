@@ -1,0 +1,849 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "A chain's waiting member, a chain's finished member and a verified member waiting for the merge get no member-scoped verdict while their worker or the merge queue is healthy.",
+      "verified": "No member verdict for a healthy chain's waiting and finished members, or for a verified member.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "b41bc9a05f6015ed8cb02bd0f5a627998de44fdd398c0a561a44dc9c7a185683",
+      "ac_id": "faff-1556#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::a healthy chain gets no member verdict and the intervention is continue"
+        },
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::a finished and a waiting member are not named while the middle member ticks"
+        },
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::a verified independent issue gets no verdict; a second row after the verification ages it again"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A checkpoint that acts on `pause` returns no held member in `park_issues`, under a member-scoped verdict and under the run-scoped grace.",
+      "verified": "park_issues holds only the running member under both scopes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "b6a103360b2d58416e43d6b89b6909628259ffbaf3c38b863efa4625f75989ba",
+      "ac_id": "faff-1556#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/run-checkpoint.test.mjs::member scope: a stale chain parks only its lead"
+        },
+        {
+          "kind": "test",
+          "locator": "test/run-checkpoint.test.mjs::run scope: the grace names the running member only, and park_issues holds no held member"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A dispatched independent issue that never ticks still trips from its row after the stall window.",
+      "verified": "An independent issue that never ticked trips from its row.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "ce82903d5765277f875d0520cef893c93caa296f7a4c99cff651fc2589f24033",
+      "ac_id": "faff-1556#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::an independent issue that never ticked trips from its row"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`sentryInflightMembers` returns the same issues and timestamps as before for every existing test, and each entry has `chain`.",
+      "verified": "Issues and timestamps unchanged, chain added; existing Sentry tests pass in the gate.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "622d794d1dfa2bbc151a8a6bb515e5cc31fa5ffbd557eec74f72b5fcab3f8139",
+      "ac_id": "faff-1556#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::in-flight members keep their issues and timestamps and gain a chain, null unless usable"
+        },
+        {
+          "kind": "command",
+          "locator": "faff graft verify-build (UNIT ./scripts/unit-dagger.mjs on the cilab engine, the branch head)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`sentryMemberStates` is exported and returns one state per in-flight member, in input order.",
+      "verified": "Exported; one state per member in input order.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "c5dd652ecba70c037553aa018c6267fe99d944927fb0ce8e47eef87de8b351fb",
+      "ac_id": "faff-1556#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::output keeps input order and copies the chain"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The v0.4 `build-start` schema accepts `data.chain` as an array of strings, and `node scripts/evidence-v0.3-compose.mjs --check` exits 0.",
+      "verified": "Schema accepts data.chain; compose --check exited 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "0b2521093605ee186ef8a9345d1ad6e6ffcd84bb283a952695c4b294ed3a903e",
+      "ac_id": "faff-1556#done:6",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node scripts/evidence-v0.3-compose.mjs --check"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`verification/evidence/README.md` has a dated changelog entry naming FAFF-1556 that says no writer emits the field yet.",
+      "verified": "README line 77 has the entry dated 2027-01-01 naming the ticket and saying no writer emits the field yet.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "62e9d953405fa39ea5bf94dc6924b664658d3c9fc35a54ae3576326b1091cf1c",
+      "ac_id": "faff-1556#done:7",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -n 'FAFF-1556' verification/evidence/README.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`verification/evidence/v0.4/logs.md` lists `chain` among the `build-start` data keys.",
+      "verified": "logs.md line 49 lists chain among the build-start data keys.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "047bb002bbb4f5125851d1afcfff3c9ec274d35fb0a672eb491e101a2725c60e",
+      "ac_id": "faff-1556#done:8",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -n 'chain' verification/evidence/v0.4/logs.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The member-scoped and run-scoped verdicts carry no field they did not carry before.",
+      "verified": "Member verdict keys and graced run verdict keys equal the earlier set.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "8f057bae67d9ba4296cc75c928c0b89efb8934530ea30d09a0b2c96121ead749",
+      "ac_id": "faff-1556#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::the member verdict and the graced run verdict carry the fields they carried before"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A stale chain yields exactly one member-scoped verdict, for its lead.",
+      "verified": "One verdict, for the lead.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "fc12e82f5f3c734a7899b9fe81fc74c3359ed1e6f17b68735270d19977337c2e",
+      "ac_id": "faff-1556#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::a stale chain yields one verdict, for its lead, with the lead's heartbeat as source"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A chain with no tick yields one verdict for its first member with source `build-start`.",
+      "verified": "First member named with source build-start.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "1b9de99d24b2560a297816ad283d81c136c8f7800015c297d39ca963dedcbdb2",
+      "ac_id": "faff-1556#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::a chain that never ticked trips its first member from its row"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A row whose `data.chain` is malformed, has one entry or omits its own issue is treated as having no chain.",
+      "verified": "Malformed, one-entry and self-omitting chains read as null.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "c42fc1a57a64969cc915bdf70f7f8c9de4f1d6ff10021d6fce23aa26fed8ceea",
+      "ac_id": "faff-1556#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::in-flight members keep their issues and timestamps and gain a chain, null unless usable"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Two rows group only when their `data.chain` lists are equal.",
+      "verified": "Rows group only on equal lists.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "aeaa06ea8180d777bf0e823e76d104ef0d5d0916daf12bf8f711a16ebf533188",
+      "ac_id": "faff-1556#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::rows group only when their chain lists are equal"
+        },
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::a chained row with an unchained row for its chain-mate does not group them"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A member is returned only with an `evidence_persisted` entry and a return file later than its latest row and no later than now; a return file with the same second as the latest row leaves the member aged.",
+      "verified": "Ledger entry and a strictly later return file both required; same second leaves it aged.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "6d7db9d390ae8883aaf609d63b08bbfd27d2a73025686f5d97617657f407b29f",
+      "ac_id": "faff-1556#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::a returned member needs the ledger entry and a return file strictly after its row and not after now"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A member dispatched again after a verified return is no longer returned, and is aged from the new row when that row has no usable chain or the member is its group's lead.",
+      "verified": "A second row ages the member again, as an independent issue and as a chain lead.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "fdba38e0b850fe4b6286db7e2597738de487c08807389a2f99653d84b8351258",
+      "ac_id": "faff-1556#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::a verified independent issue gets no verdict; a second row after the verification ages it again"
+        },
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::a chain lead dispatched again after a verified return is aged from its new row"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The run-scoped grace applies whenever any issue has a row and no outcome, and its `in_flight` lists running members only.",
+      "verified": "Grace applies with any row and no outcome; in_flight lists running members only.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "61ddafa687c715b0d07037935cca7c18cadfb9c80d2584abaf7e2f6422c44c91",
+      "ac_id": "faff-1556#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::the run-scoped grace names running members only"
+        },
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::with every member returned the grace still applies and in_flight is empty"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "In a chain A, B, C where A has no evidence and no outcome, and B and C are returned, `faff sentry check` classifies A as running and ages it from its last heartbeat.",
+      "verified": "A runs and is aged from its heartbeat.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "ad09dfee02557f0dcd90f01add1431b0136e475d8e238c0003a621da6487b431",
+      "ac_id": "faff-1556#done:17",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::chain A, B, C where A has no evidence and B and C are returned: A runs and ages from its heartbeat"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "With only returned members in flight, the checkpoint answers `continue` with one `pause-unattributed` judgement and an empty `park_issues`.",
+      "verified": "continue, one pause-unattributed judgement, empty park_issues.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "8c80fcaf1b6776a209f5a655887daf8fbabaaaa68b33bd4b340040bf9d9ce7de",
+      "ac_id": "faff-1556#done:18",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/run-checkpoint.test.mjs::run scope: with only returned members in flight the checkpoint continues with one pause-unattributed judgement"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff dispatch verify-member --record` writes `returned.<issue>` on verdict `agree` and on no other verdict.",
+      "verified": "File written on agree with --record only.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "c0b084f49cc0c200ea5709cdb0d5a6cda2df60d3517bad291c706a3eb161315d",
+      "ac_id": "faff-1556#done:19",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/dispatch-verify-returned.test.mjs::agree with --record writes returned.<issue> holding one ISO timestamp and a newline"
+        },
+        {
+          "kind": "test",
+          "locator": "test/dispatch-verify-returned.test.mjs::a mismatch exits 1 and writes no return file"
+        },
+        {
+          "kind": "test",
+          "locator": "test/dispatch-verify-returned.test.mjs::a call without --record writes no return file"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A repeated `faff dispatch verify-member --record` whose ledger step appends nothing leaves an existing `returned.<issue>` byte-identical; after a later `build-start` row for that issue, `faff sentry check` classifies the member as running.",
+      "verified": "Replay keeps the file byte for byte; after a second dispatch the member reads as running.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "1aba84834e2e0946e4a4ed667402290659384aa50aa8cade3362f2db17f730be",
+      "ac_id": "faff-1556#done:20",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/dispatch-verify-returned.test.mjs::an identical replay keeps an existing return file byte for byte"
+        },
+        {
+          "kind": "test",
+          "locator": "test/dispatch-verify-returned.test.mjs::after a second dispatch, an identical replay leaves faff sentry check ageing the member from its new row"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A failed return-file write leaves `verify-member`'s stdout and exit code unchanged and prints one stderr line.",
+      "verified": "stdout and exit code unchanged, one stderr line.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "91945835912238e3bc81789c93f8827e7265496fabadf4c8ae184302bce92639",
+      "ac_id": "faff-1556#done:21",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/dispatch-verify-returned.test.mjs::a failed return-file write leaves stdout and the exit code unchanged and prints one stderr line"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "With no `build-start` rows the `faff sentry check` payload is byte for byte what it was before.",
+      "verified": "Payload key set unchanged and no member verdict with no rows; the existing Sentry suites pass unmodified in the gate.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "ff99b9bc46e49c26336049774d2d0038e5a9d8156dd38f4e6f346d9675d20507",
+      "ac_id": "faff-1556#done:22",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::no build-start rows: the payload carries no member verdict and the same keys as before"
+        },
+        {
+          "kind": "command",
+          "locator": "faff graft verify-build (UNIT ./scripts/unit-dagger.mjs on the cilab engine, the branch head)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "With `--member-beats-json` giving a member a heartbeat 1000 seconds old, a row older than that, an `evidence_persisted` entry and a valid `returned.<issue>` in the run directory, `faff sentry check` raises no member-scoped verdict for it. The same call with the return file removed raises one, so the return file is what decides.",
+      "verified": "No verdict with the return file, one without it.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "0477a7a00638939627698c3fd575b9dd5679ec10606516ffed0544151c0dafb4",
+      "ac_id": "faff-1556#done:23",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::--member-beats-json: a valid return file hides a stale member, and removing it raises a verdict"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff events append` keeps a `chain` key on a `build-start` row and reports no dropped key.",
+      "verified": "chain kept, no dropped key.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "24e1cf791e742bf223220c804b6a2c3c3dca2034256194a2808f938f2f18689e",
+      "ac_id": "faff-1556#done:24",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::a chain key on a build-start row survives faff events append with no dropped key"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Line 60 of `plugin/skills/faffter-dark-concurrency-parallel/SKILL.md` reads as given under \"Member-park procedure\", and the file is smaller in bytes than at `f1151d07e`.",
+      "verified": "Line 60 matches the spec text; 16,333 bytes against 16,335 at f1151d07e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "47cd1e7bf983843ca43359a8ba3560dc09343224068a600e1b06fa34395a5f30",
+      "ac_id": "faff-1556#done:25",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/executor-verify-record-prose.test.mjs::the member-park procedure verifies a returned worker's members before parking"
+        },
+        {
+          "kind": "command",
+          "locator": "wc -c plugin/skills/faffter-dark-concurrency-parallel/SKILL.md"
+        },
+        {
+          "kind": "command",
+          "locator": "git show f1151d07e:plugin/skills/faffter-dark-concurrency-parallel/SKILL.md | wc -c"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/sentry-member-states.test.mjs` exists and passes, covering the classification procedure and the `faff sentry check` scenarios.",
+      "verified": "File exists; 29 of 29 pass on host Node and in the gate.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "7a0f1fb5628051b778373a9690bcf2573a9f41022f4e4b13f0eca8240d08df96",
+      "ac_id": "faff-1556#done:26",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --test test/sentry-member-states.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/run-checkpoint.test.mjs` passes with cases for `park_issues` under both verdict scopes.",
+      "verified": "Passes with three new cases covering both scopes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "1ca83714996c4453bd621edc2a59a3fedf39e90101018831f60b86e63065bd64",
+      "ac_id": "faff-1556#done:27",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --test test/run-checkpoint.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/dispatch-verify-returned.test.mjs` exists and passes, covering the return file on agree, on mismatch, on a failed write and on an identical replay after a second dispatch.",
+      "verified": "File exists; 7 of 7 pass.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "0224b52f0423ff6a53fdbbb98ad871570a3aa73c8d146cb1fb6b28b95f6f2eb4",
+      "ac_id": "faff-1556#done:28",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --test test/dispatch-verify-returned.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/sentry.test.mjs`, `test/sentrycheck.test.mjs`, `test/sentry-poller.test.mjs`, `test/evidence-return.test.mjs` and `test/evidence-payload-coverage.test.mjs` pass without a weakened assertion. Their fixtures carry no `data.chain` and no return file, so every in-flight member in them is running and the grace's `in_flight` is unchanged.",
+      "verified": "The five files are unchanged on the branch and pass in the gate on Node 20 and 24.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "b27d3c0a92a5f7cfe9bd4e9e4e1be4fb60f0a0598027a786789bfe372cc1bcb0",
+      "ac_id": "faff-1556#done:29",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main --stat -- test/sentry.test.mjs test/sentrycheck.test.mjs test/sentry-poller.test.mjs test/evidence-return.test.mjs test/evidence-payload-coverage.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "faff graft verify-build (UNIT ./scripts/unit-dagger.mjs on the cilab engine, the branch head)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff regions check` and `faff rule-inventory check` exit 0, and `dispatch-verify.js` and `build-manifest.json` match a fresh build.",
+      "verified": "Both exit 0; a fresh npm run build leaves the tree clean.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "6ee21047400a2619bf16ce3223df9b4e2e76c525485ed70d5de0f6355316d8a1",
+      "ac_id": "faff-1556#done:30",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions check"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff rule-inventory check"
+        },
+        {
+          "kind": "command",
+          "locator": "cd plugin/skills/faff && npm run build && git status --short"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No `--selftest` block gains a case.",
+      "verified": "The diff under bin/lib adds no ok( line; one selftest case moved to test/.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "485695bfa443eadb05a5fe0de9c748f98899f535569a05d75a3c4a690908db79",
+      "ac_id": "faff-1556#done:31",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main -- plugin/skills/faff/bin/lib/ | grep -c '^+ *ok('"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test in `test/` reads the bundled executor skill files and fails when a line cited under \"Is every return verified with --record?\" no longer calls `faff dispatch verify-member --record`, in the way `test/beep-boop-admission-prose.test.mjs` pins skill wording. A later change that drops `--record` then fails a test.",
+      "verified": "Three cases read the executor skill files for verify-member --record.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "e0c5697a0799c68d59d66feb5142c755eadff90383d6abef15d495e79e60345e",
+      "ac_id": "faff-1556#done:32",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/executor-verify-record-prose.test.mjs::the parallel executor runs verify-member --record on each subagent return"
+        },
+        {
+          "kind": "test",
+          "locator": "test/executor-verify-record-prose.test.mjs::the sequential executor runs verify-member --record for each returned member"
+        },
+        {
+          "kind": "test",
+          "locator": "test/executor-verify-record-prose.test.mjs::obligation 6 says both bundled executors add --record"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The same test fails when the collision-group line of `plugin/skills/faffter-dark-concurrency-parallel/SKILL.md` no longer says that member N+1 starts only after member N reaches a terminal state.",
+      "verified": "The collision-group line is pinned.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "3fab248bf63062d553191417ca962aed101232b13bd1da58ef3d7d422f3df7aa",
+      "ac_id": "faff-1556#done:33",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/executor-verify-record-prose.test.mjs::the collision-group line says member N+1 starts only after member N reaches a terminal state"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/sentry-member-states.test.mjs` has the pair of `--member-beats-json` cases from the DONE item above: no member-scoped verdict with the return file, one verdict without it.",
+      "verified": "The pair is one test with both calls.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "c70775a8dac1bc3a6a34c08b1f185c82223730400bc05cb5c5127f87d485e445",
+      "ac_id": "faff-1556#done:34",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::--member-beats-json: a valid return file hides a stale member, and removing it raises a verdict"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "When the pull request is opened, its description records one check, made once: FAFF-1544's description and comments held the paused-spec paragraph, the checklist, the joint test and the note on the drafted refresh on that date. A later edit on FAFF-1544 does not fail this ticket",
+      "verified": "The pull request description records the check, made on 2 January 2027 by a tracker read: description paragraph, checklist comment, joint-test comment and drafted-refresh comment were present.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "a0f6a2ddf0934f481cc984861e7dfd3d177202ea05a4db3bd00fc385cda2b841",
+      "ac_id": "faff-1556#done:35",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "Linear read of FAFF-1544 description and comments, 2027-01-02"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Given an independent issue FAFF-X whose return was verified with faff dispatch verify-member --record and which has no ledger outcome And a second build-start row for FAFF-X is appended after the verification, with no tick since When faff sentry check runs 1000 seconds after that row Then a member-scoped verdict names FAFF-X with source build-start",
+      "verified": "Second row after verification: verdict names FAFF-X with source build-start.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "32ad5b55f0b6d316f1933080cc61eadb95dbbe8bcf78fcd07bec75cfd99f49f1",
+      "ac_id": "faff-1556#done:41",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::a verified independent issue gets no verdict; a second row after the verification ages it again"
+        },
+        {
+          "kind": "test",
+          "locator": "test/dispatch-verify-returned.test.mjs::after a second dispatch, an identical replay leaves faff sentry check ageing the member from its new row"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Given a run heartbeat 1000 seconds old, a run elapsed time under the ceiling, and FAFF-X verified with no outcome as the only issue with a build-start row And the run acts on pause When faff run checkpoint runs for the build phase Then the checkpoint's Sentry result has intervention pause, grace in-flight-unit and an empty in_flight And the checkpoint's action is continue with an empty park_issues And needs_judgement holds one pause-unattributed entry",
+      "verified": "pause, grace in-flight-unit, empty in_flight; checkpoint continues with one judgement.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "5038b10deb1bd0f6a146d2bec78df0f88bce39042d927621cc009245a0b66766",
+      "ac_id": "faff-1556#done:44",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/run-checkpoint.test.mjs::run scope: with only returned members in flight the checkpoint continues with one pause-unattributed judgement"
+        },
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::with every member returned the grace still applies and in_flight is empty"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Given FAFF-P whose row lists data.chain as FAFF-P then FAFF-Q, and FAFF-Q whose row has no data.chain And FAFF-Q ticked 60 seconds ago and FAFF-P's row is 1000 seconds old with no tick When faff sentry check runs Then a member-scoped verdict names FAFF-P",
+      "verified": "Verdict names FAFF-P; the unchained chain-mate does not group.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "8899c072b7a36ff078349bf7c0b04d2e194e87363f82cfe834c32a60b07dd422",
+      "ac_id": "faff-1556#done:46",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/sentry-member-states.test.mjs::a chained row with an unchained row for its chain-mate does not group them"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

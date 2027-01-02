@@ -567,7 +567,7 @@ such as testing or security. `--appetite` takes `low`, `medium`, `high` or
 | `spec-review-window --read --dir DIR` | Inspect the start of the current window. `--next-round`, `--set N` and `--govern --round N` with `--any-served` or `--no-lens` advance the review state. |
 | `spec-review hold --read --issue ID` | Inspect a paused review. `--cause outage` or `--cause turn-budget` with `--issue ID --mode MODE` records a hold. `--clear --issue ID` clears it. |
 | `spec-review route [--file FILE]` | Route a rejected approach to a rewritten spec or a new split of the work. |
-| `spec-review-churn --prev FILE --curr FILE` | Compare consecutive verdicts for repeated objections. |
+| `spec-review-churn --prev FILE [--prev FILE ...] --curr FILE` | Compare a verdict with every earlier round given, and report any objecting lens none of them named. |
 | `spec-review-convergence --dir DIR [--window-start N]` | Check whether the rounds are resolving objections. |
 
 ### Keep the decision with the spec

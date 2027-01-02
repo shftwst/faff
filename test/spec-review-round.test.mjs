@@ -720,8 +720,8 @@ test("corpus replay: every historical round re-records identically and churn and
       assert.equal(code, 0, where);
       assert.deepEqual(readJson(join(fx.dir, `round-${k}.json`)), orig, `${where}: written record`);
       if (res.churn !== null) {
-        const prev = ns.filter((n) => n < k && n >= ws).pop();
-        const c = cli(["spec-review-churn", "--prev", join(src, `round-${prev}.json`), "--curr", join(src, `round-${k}.json`)]);
+        const prevs = ns.filter((n) => n < k && n >= ws).flatMap((n) => ["--prev", join(src, `round-${n}.json`)]);
+        const c = cli(["spec-review-churn", ...prevs, "--curr", join(src, `round-${k}.json`)]);
         assert.deepEqual(res.churn, c.res, `${where}: churn`);
         if (res.churn.churn) seen.churn = true;
       }
@@ -745,4 +745,53 @@ test("revisable methodology rejection keeps its objection and runs another full 
   assert.equal(res.verdict, "reject-approach");
   assert.equal(res.action, "fix-and-rerun");
   assert.deepEqual(readJson(join(fx.dir, "round-1.json")).objections, [objection]);
+});
+
+// --- FAFF-1576: churn compares with every earlier round in the window ---
+
+test("FAFF-1559 sequence: a lens quiet for one round that objects again is not churn", () => {
+  const fx = scratch({
+    1: rec("revise", [o("architectural", "minor"), o("infosec", "minor"), o("QA", "minor")]),
+    2: rec("revise", [o("architectural", "minor"), o("infosec", "minor")]),
+  });
+  const { code, res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("infosec", "minor"), o("QA", "minor")])), { appetite: "high" });
+  assert.equal(code, 0);
+  assert.equal(res.action, "fix-and-rerun");
+  assert.equal(res.churn.churn, false);
+  assert.deepEqual(res.churn.prev_lenses, ["QA", "architectural", "infosec"]);
+});
+
+test("a lens objecting for the first time in the window still parks, naming the latest earlier round", () => {
+  const fx = scratch({ 1: REVISE_ARCH, 2: REVISE_ARCH });
+  const { res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("infosec", "minor")])), { appetite: "high" });
+  assert.equal(res.action, "park");
+  assert.equal(res.cause, "spec-review churn detected — new objecting lens(es) since round 2: infosec");
+});
+
+test("two first-time lenses are named sorted by code point", () => {
+  const fx = scratch({ 1: REVISE_ARCH, 2: REVISE_ARCH });
+  const { res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("infosec", "minor"), o("QA", "minor")])), { appetite: "high" });
+  assert.equal(res.action, "park");
+  assert.equal(res.cause, "spec-review churn detected — new objecting lens(es) since round 2: QA, infosec");
+});
+
+test("a lens that objected only before window_start is new and parks", () => {
+  const fx = scratch(
+    { 1: rec("revise", [o("QA", "minor")]), 3: REVISE_ARCH },
+    { "window.json": { window_start: 3 } },
+  );
+  const { res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("QA", "minor")])), { appetite: "high" });
+  assert.equal(res.action, "park");
+  assert.deepEqual(res.churn.new_lenses, ["QA"]);
+  assert.deepEqual(res.churn.prev_lenses, ["architectural"]);
+});
+
+test("a down lens in an unavailable earlier round is not an earlier objection", () => {
+  const fx = scratch({
+    1: rec("revise", [o("architectural", "minor", { claim: "c" })]),
+    2: rec("unavailable", [o("infosec", "minor")]),
+  });
+  const { res } = round(fx, block(rec("revise", [o("architectural", "minor", { claim: "c" }), o("infosec", "minor", { claim: "c" })])), { appetite: "high" });
+  assert.equal(res.action, "park");
+  assert.deepEqual(res.churn.new_lenses, ["infosec"]);
 });

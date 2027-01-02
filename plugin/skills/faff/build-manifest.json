@@ -111,7 +111,7 @@
     "bin/lib/spec-review-hold.ts": "538479bf72ec1d3f63b6894fdaa462b7a40d0c07d44cb2d45a57a38cced91790",
     "bin/lib/spec-review-prepare.ts": "6b408218671893184281592f4274f2360429d3da69af10ad4136cb12595fcd43",
     "bin/lib/spec-review-results.ts": "4f67ffb98b0e4b870cbceeea1433c4f870d69d8939e221389f153ff3a913d7de",
-    "bin/lib/spec-review-round.ts": "9a648e153d7a2b72c65b49b17317b2a0ca3171fa21aa760dcfa59b8de8ad7d4c",
+    "bin/lib/spec-review-round.ts": "1bf46452ade2f168e7db3d7d8741600fb5db643636d27ae1f666b95c98c62c32",
     "bin/lib/ticket-template-fields.ts": "941c59ca966d83726037a38173615b34d2da2b1d249b784f576e7c25faf9caa6",
     "bin/lib/verification-assessment.ts": "760ba43dfc0b5a7f6c005bc478016ea1e0ca5a07a575e687daababa5e166ea2c",
     "bin/lib/worktree-ensure.ts": "fb87cd52679b5bdf2a8f15c063ff54d37abd5ac0a25a05a07f6debfd4a3dc27d"
@@ -215,10 +215,10 @@
     "bin/lib/spec-review-hold.js": "1e3ab668ca1acbb249470c5dfd12f4d0d46c8b530a0fb9443bb79b26baa58f8d",
     "bin/lib/spec-review-prepare.js": "13a42aeab74d045d4d5dbf867a06720cb26700e18b4760ebac1c3a9438d85225",
     "bin/lib/spec-review-results.js": "f75246d299ec2aae85e32dc7f11fc87b89cb159071c2cf47cac422d6683b1c3c",
-    "bin/lib/spec-review-round.js": "2fd0d4ed57a83f1ddda8427c70aabee868ccfb9c58dcee053abfc5e8dd2518fa",
+    "bin/lib/spec-review-round.js": "cf8cd631e63a031ddad7fde933df6aa89a4156370124b8eb2e8999f596ead2d2",
     "bin/lib/ticket-template-fields.js": "cad41dea75d4ff0ade0a9e85a703f6a6380b401fe95c1e000ed9bc7b8d0b4958",
     "bin/lib/verification-assessment.js": "0e01c6e98391ba8d543a57664dd34fcc5f4e849312460233f001ba5dc74f5612",
     "bin/lib/worktree-ensure.js": "6b117bd9e65705b3362a6024515ec9718385aa84c9ab559529d0dc410340fdcc"
   },
-  "output_digest": "7b3064f821af1a6b72319b44a2152c40fb8da6087daad75a09340e1603ab95a8"
+  "output_digest": "b205242ce630d4dd1aceb83d73bdf09331f6444509b3828aff1c84637621447a"
 }

@@ -279,13 +279,13 @@ function cmdSpecJudgeEvidence(args) {
     return 2;
   }
 
-  // churn — shelled over the last two in-window round records (the same pairing faff-prep's own
-  // churn check uses). Fewer than two in-window rounds degrades to the churn-false null form.
+  // churn — shelled over every in-window round record, the last as --curr (the same comparison
+  // faff-prep's own churn check uses). Fewer than two in-window rounds degrades to the churn-false null form.
   let churn;
   if (files.length >= 2) {
-    const prev = files[files.length - 2].path;
+    const prevArgs = files.slice(0, -1).flatMap((f) => ["--prev", f.path]);
     const curr = files[files.length - 1].path;
-    const churnRes = runFaff(["spec-review-churn", "--prev", prev, "--curr", curr]);
+    const churnRes = runFaff(["spec-review-churn", ...prevArgs, "--curr", curr]);
     if (churnRes.code !== 0) {
       process.stderr.write(`faff spec-judge-evidence: spec-review-churn failed (exit ${churnRes.code})\n${churnRes.stderr}`);
       return 2;

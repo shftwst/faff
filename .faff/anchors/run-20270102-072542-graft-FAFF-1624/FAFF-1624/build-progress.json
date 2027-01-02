@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1624",
+  "build": {
+    "status": "complete",
+    "diff_hash": "537be48feacb7060dc6e3edbc76382e5a3093d38e87832ed5edf5217e288a251",
+    "branch": "feature/FAFF-1624-a-person-ratifies-an-acceptance-criterion-exception-and-every-merge-path-then-accepts-the-pull-request",
+    "pushed_at": "2027-01-02T09:16:06.229Z"
+  },
+  "updated_at": "2027-01-02T09:16:06.229Z"
+}

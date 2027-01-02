@@ -77,6 +77,15 @@ When a change touches a module that still has a selftest, move the cases it touc
 
 There is one exception until FAFF-1419 lands: a command in the `governance` region keeps a runnable selftest, because `regions selftest` fails a governance member registered as `null` (the provable-boundary claim). Place new commands in the `factory` region unless they belong in governance.
 
+## End-to-end harness stays current
+
+A change to what a `faff` command does, prints or refuses updates `e2e/` in the same pull request. [`e2e/README.md`](e2e/README.md) describes the harness.
+
+- **Journeys.** Find the journeys that drive the command under `e2e/domain/journey/journeys/`. Update each expectation the change moves. Add a journey for new behaviour an operator relies on.
+- **Waiting marks.** A journey marked as waiting on a ticket reports `now-holds` and fails CI once it holds. The pull request that fixes the ticket removes the mark. If the fix differs from what the journey expects, rewrite the journey to the decided behaviour.
+- **Fakes.** When faff makes a new tracker or `gh` call, teach the fake to answer it.
+- **Check.** Run `bash e2e/check.sh` and `node e2e/run.ts journeys`.
+
 ## Commit sign-off
 
 Every commit carries a `Signed-off-by` trailer with the operator's git identity. It certifies the [Developer Certificate of Origin](https://developercertificate.org) and is required on PRs by the `dco` check. Once `scripts/link-skills.sh` has set `core.hooksPath` to `.githooks/`, the tracked `prepare-commit-msg` hook adds the trailer from `git config user.name`/`user.email` on every commit, so a forgotten `-s` no longer fails the check; `git commit -s` adds the same trailer by hand. The identity is the operator's own; a machine identity such as `faff-runner` is never used for the sign-off.

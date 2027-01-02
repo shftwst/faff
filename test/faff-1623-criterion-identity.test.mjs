@@ -87,6 +87,24 @@ test("minting never changes a recorded criterion text, and both DONE readers agr
   assert.deepEqual(classified.map((c) => c.ac_id), ["ex-1#ac-4", "ex-1#ac-10", "ex-1#ac-9"]);
 });
 
+test("mintAcIds numbers past an authored id too large for a double, and a second pass is clean", () => {
+  const r = mintAcIds(done("[ac-99999999999999999999] A", "B", "C"), null);
+  assert.deepEqual(doneOf(r.text), ["[ac-99999999999999999999] A", "[ac-100000000000000000000] B", "[ac-100000000000000000001] C"]);
+  const again = mintAcIds(r.text, null);
+  assert.deepEqual(again.violations, []);
+  assert.equal(again.text, r.text);
+});
+
+test("mintAcIds refuses an empty DONE item and returns the text unchanged", () => {
+  for (const blank of ["", "   "]) {
+    const spec = done("A", blank, "B");
+    const r = mintAcIds(spec, null);
+    assert.deepEqual(r.violations, ["DONE item 2: empty item"]);
+    assert.equal(r.text, spec);
+    assert.deepEqual(r.minted, []);
+  }
+});
+
 // --- the admissibility exports ---
 
 function everySpec() {
@@ -211,13 +229,73 @@ test("the text reader refuses a missing, ambiguous or unreadable committed spec 
   const repo = scratchRepo();
   const checklist = checklistOf(rows());
   assert.deepEqual(read(scratchRepo({ "docs/readme.md": "x" }), checklist), ["committed spec not found"]);
-  assert.deepEqual(read(scratchRepo({ "a/2027-01-01-EX-9-one-design.md": SPEC9, "b/2027-01-02-EX-9-two-design.md": SPEC9 }), checklist), ["committed spec is ambiguous"]);
+  assert.deepEqual(read(scratchRepo({ "docs/specs/2027-01-01-EX-9-one-design.md": SPEC9, "docs/specs/2027-01-02-EX-9-two-design.md": SPEC9 }), checklist), ["committed spec is ambiguous"]);
   const plain = mkdtempSync(join(tmpdir(), "faff-1623-plain-"));
   assert.deepEqual(readCriterionTextAgainstSpec(plain, checklist, "EX-9", { cwd: plain, headSha: "a".repeat(40) }), ["criterion text could not be verified"]);
   writeFileSync(join(repo.dir, "docs/specs/2027-01-01-EX-9-thing-design.md"), SPEC9.replace("first item", "first item, changed"));
   git(repo.dir, "commit", "-qam", "edit after grading");
   assert.deepEqual(read(repo, checklist, { headSha: "HEAD" }), ["criteria[0]: criterion text differs from the committed spec"]);
   assert.deepEqual(read(repo, checklist, { headSha: repo.head }), []);
+});
+
+test("the text reader refuses a positional scenario row whose text is empty", () => {
+  const repo = scratchRepo();
+  const empty = { ...row(1, ""), ac_id: "ex-9#done:4" };
+  assert.deepEqual(read(repo, checklistOf([...rows(), empty])), ["criteria[3]: criterion text is not in the committed spec"]);
+});
+
+const CONFIG_FOR = (folder) => `tracking:\n  tracker: none\n  spec_docs_path: ${folder}\n`;
+const SPEC_FILE = "2027-01-01-EX-9-thing-design.md";
+
+test("the text reader takes the spec folder from the config committed at the head", () => {
+  const checklist = checklistOf(rows());
+  const custom = scratchRepo({ ".faff/config.yaml": CONFIG_FOR("specs/custom/ # where specs go"), [`specs/custom/${SPEC_FILE}`]: SPEC9, [`docs/specs/${SPEC_FILE}`]: "decoy" });
+  assert.deepEqual(read(custom, checklist), []);
+  const quoted = scratchRepo({ ".faff/config.yaml": CONFIG_FOR('"./specs/custom//"'), [`specs/custom/${SPEC_FILE}`]: SPEC9 });
+  assert.deepEqual(read(quoted, checklist), []);
+});
+
+test("the text reader uses docs/specs when no folder is configured, or doc/specs when only doc/ exists", () => {
+  const checklist = checklistOf(rows());
+  assert.deepEqual(read(scratchRepo({ [`docs/specs/${SPEC_FILE}`]: SPEC9 }), checklist), []);
+  assert.deepEqual(read(scratchRepo({ ".faff/config.yaml": "tracking:\n  tracker: none\n", [`docs/specs/${SPEC_FILE}`]: SPEC9 }), checklist), []);
+  assert.deepEqual(read(scratchRepo({ [`doc/specs/${SPEC_FILE}`]: SPEC9, "doc/a.txt": "x" }), checklist), []);
+  assert.deepEqual(read(scratchRepo({ [`records/specs/${SPEC_FILE}`]: SPEC9 }), checklist), ["committed spec not found"]);
+});
+
+test("the text reader counts only files under the spec folder", () => {
+  const checklist = checklistOf(rows());
+  const spike = scratchRepo({ [`docs/specs/${SPEC_FILE}`]: SPEC9, "records/spikes/2027-01-01-EX-9-log.md": "a log" });
+  assert.deepEqual(read(spike, checklist), []);
+  const two = scratchRepo({ [`docs/specs/${SPEC_FILE}`]: SPEC9, "docs/specs/2027-01-02-EX-9-other-design.md": SPEC9 });
+  assert.deepEqual(read(two, checklist), ["committed spec is ambiguous"]);
+  const outside = scratchRepo({ [`records/spikes/${SPEC_FILE}`]: SPEC9 });
+  assert.deepEqual(read(outside, checklist), ["committed spec not found"]);
+});
+
+test("the text reader reads the config from the head and not from the working tree", () => {
+  const checklist = checklistOf(rows());
+  const repo = scratchRepo({ ".faff/config.yaml": CONFIG_FOR("specs/custom"), [`specs/custom/${SPEC_FILE}`]: SPEC9 });
+  writeFileSync(join(repo.dir, ".faff", "config.yaml"), CONFIG_FOR("elsewhere"));
+  assert.deepEqual(read(repo, checklist), []);
+  assert.deepEqual(read(repo, checklist, { headSha: "HEAD" }), [], "HEAD is the committed config too");
+});
+
+test("the text reader refuses an unusable spec folder in the committed config", () => {
+  const checklist = checklistOf(rows());
+  const bad = {
+    absolute: CONFIG_FOR("/etc/specs"),
+    parent: CONFIG_FOR("../specs"),
+    inner_parent: CONFIG_FOR("specs/../other"),
+    backslash: CONFIG_FOR('"specs\\\\custom"'),
+    list: "tracking:\n  spec_docs_path:\n    - specs\n",
+    mapping: "tracking:\n  spec_docs_path:\n    a: b\n",
+    flow: CONFIG_FOR("{a: b}"),
+  };
+  for (const [name, config] of Object.entries(bad)) {
+    const repo = scratchRepo({ ".faff/config.yaml": config, [`docs/specs/${SPEC_FILE}`]: SPEC9 });
+    assert.deepEqual(read(repo, checklist), ["criterion text could not be verified"], name);
+  }
 });
 
 function runDirWith(repo, checklist) {
@@ -242,6 +320,21 @@ test("the merge floor is complete for a graded checklist and not complete once a
   const reworded = runDirWith(repo, checklistOf(passed().map((r, i) => (i === 1 ? { ...r, ac: "anything", text_sha256: digest("anything") } : r))));
   assert.equal(readAcComplete(reworded, "EX-9", context), false);
   assert.equal(readAcFloor(reworded, "EX-9", { unattended: true, ids: ["ex-9#ac-2"] }, context).complete, false);
+});
+
+test("the merge floor finds the spec under the committed spec folder despite a second ticket-named file elsewhere", () => {
+  const checklist = checklistOf(rows().map((r) => ({ ...r, human_only: false })));
+  const repo = scratchRepo({ ".faff/config.yaml": CONFIG_FOR("specs/custom/"), [`specs/custom/${SPEC_FILE}`]: SPEC9, "records/spikes/2027-01-01-EX-9-log.md": "a log" });
+  assert.equal(readAcComplete(runDirWith(repo, checklist), "EX-9", { cwd: repo.dir, headSha: repo.head }), true);
+});
+
+test("the merge floor names the text reader's problem as the reason", () => {
+  const noSpec = scratchRepo({ "README.md": "no spec is committed here" });
+  const context = { cwd: noSpec.dir, headSha: noSpec.head };
+  const rd = runDirWith(noSpec, checklistOf(rows().map((r) => ({ ...r, human_only: false }))));
+  const floor = readAcFloor(rd, "EX-9", null, context);
+  assert.equal(floor.complete, false);
+  assert.equal(floor.reason, "committed spec not found");
 });
 
 test("the merge floor reads a checklist with no text_sha256 exactly as before", () => {
@@ -284,7 +377,7 @@ test("governance-check fails the merge floor when a row loses its digest or is r
 
   const stripped = mergeFloorLeg(repo, anchorWith(repo, passed().map((r, i) => (i === 1 ? { ...r, text_sha256: undefined } : r))));
   assert.equal(stripped.pass, false);
-  assert.deepEqual(stripped.issues[0].reasons, ["ac-checklist.json missing/incomplete"]);
+  assert.deepEqual(stripped.issues[0].reasons, ["ac-checklist.json incomplete: criteria: every criterion carries text_sha256, or none does"]);
 
   const reworded = mergeFloorLeg(repo, anchorWith(repo, passed().map((r, i) => (i === 1 ? { ...r, ac: "anything", text_sha256: digest("anything") } : r))));
   assert.equal(reworded.pass, false);

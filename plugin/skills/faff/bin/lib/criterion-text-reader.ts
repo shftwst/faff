@@ -20,13 +20,44 @@ function gitRoot(cwd: string): string {
 
 type CommittedSpec = { text: string } | { problem: string };
 
+const { parseYamlSubset }: { parseYamlSubset(text: string): unknown } = require("./shared-infra");
+const CONFIG_PATH = ".faff/config.yaml";
+const UNSAFE_FOLDER = /[\\\u0000-\u001F\u007F]/;
+
+// The committed config is untrusted: a folder that is absolute, climbs out, or is not one plain scalar is refused.
+function folderFromConfig(text: string): string | null {
+  const parsed = parseYamlSubset(text);
+  const tracking = object(parsed) ? parsed.tracking : undefined;
+  const value = object(tracking) ? tracking.spec_docs_path : undefined;
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "string") throw new Error("spec folder is not a plain scalar");
+  const folder = value.trim().replace(/^(?:\.\/)+/, "").replace(/\/+$/, "");
+  if (folder === "" || folder.startsWith("/") || /^[A-Za-z]:/.test(folder) || UNSAFE_FOLDER.test(folder) || /^[[{&*!|>%@`]/.test(folder) || folder.split("/").some((part) => part === ".." || part === "")) {
+    throw new Error("spec folder is not usable");
+  }
+  return folder;
+}
+
+function defaultFolder(paths: string[]): string {
+  if (paths.some((file) => file.startsWith("docs/"))) return "docs/specs";
+  return paths.some((file) => file.startsWith("doc/")) ? "doc/specs" : "docs/specs";
+}
+
 function committedSpec(cwd: string, ref: string, ticket: string): CommittedSpec {
   const tree = spawnSync("git", ["ls-tree", "-rz", ref], { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
   if (tree.status !== 0) throw new Error("tree unreadable");
-  const files = tree.stdout.split("\0").flatMap((record) => {
+  const blobs = tree.stdout.split("\0").flatMap((record) => {
     const file = REGULAR_BLOB.exec(record)?.[1];
-    return file !== undefined && SPEC_NAME.exec(basename(file))?.[1]?.toLowerCase() === ticket.toLowerCase() ? [file] : [];
+    return file === undefined ? [] : [file];
   });
+  let configured: string | null = null;
+  if (blobs.includes(CONFIG_PATH)) {
+    const config = spawnSync("git", ["show", `${ref}:${CONFIG_PATH}`], { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+    if (config.status !== 0) throw new Error("config unreadable");
+    configured = folderFromConfig(config.stdout);
+  }
+  const prefix = `${configured ?? defaultFolder(tree.stdout.split("\0").map((record) => record.split("\t")[1] ?? ""))}/`;
+  const files = blobs.filter((file) => file.startsWith(prefix) && SPEC_NAME.exec(basename(file))?.[1]?.toLowerCase() === ticket.toLowerCase());
   if (files.length === 0) return { problem: "committed spec not found" };
   const [only] = files;
   if (files.length > 1 || only === undefined) return { problem: "committed spec is ambiguous" };
@@ -60,7 +91,7 @@ function againstSpec(rows: Row[], specText: string, ticket: string, scoped: bool
     }
     const digits = id.startsWith(positionalPrefix) ? id.slice(positionalPrefix.length) : "";
     if (!/^[1-9][0-9]*$/.test(digits) || Number(digits) <= done.length) return [`${at}: ac_id is not in the committed spec`];
-    return typeof row.ac === "string" && specBody.includes(normalised(row.ac)) ? [] : [`${at}: criterion text is not in the committed spec`];
+    return typeof row.ac === "string" && normalised(row.ac) !== "" && specBody.includes(normalised(row.ac)) ? [] : [`${at}: criterion text is not in the committed spec`];
   });
   const rowIds = new Set(rows.map((row) => row.ac_id));
   if (!scoped && done.some((criterion) => !rowIds.has(criterion.ac_id))) out.push("criteria: a DONE criterion of the committed spec has no row");

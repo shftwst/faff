@@ -11,15 +11,15 @@ const { criterionTextSha256 }: { criterionTextSha256(text: string): string } = r
 export type MintedId = { line: number; id: string };
 export type MintResult = { text: string; minted: MintedId[]; violations: string[] };
 
-type Item = { index: number; local: string | null; nearMiss: boolean; digest: string };
+type Item = { index: number; local: string | null; nearMiss: boolean; empty: boolean; digest: string };
 
 const CHECKBOX_PREFIX = /^\s*[-*+]\s+\[[ xX]\]\s+/;
-const idNumber = (id: string): number => Number(id.slice("ac-".length));
+const idNumber = (id: string): bigint => BigInt(id.slice("ac-".length));
 
 function readItems(specText: string): Item[] {
   return doneChecklistLines(specText).map(({ index, text }) => {
     const { local, nearMiss } = parseLocalAcId(text);
-    return { index, local, nearMiss, digest: criterionTextSha256(doneCriterionText(text)) };
+    return { index, local, nearMiss, empty: text.trim() === "", digest: criterionTextSha256(doneCriterionText(text)) };
   });
 }
 
@@ -29,6 +29,7 @@ function refusals(items: Item[]): string[] {
   const firstWithDigest = new Map<string, number>();
   items.forEach((item, at) => {
     const position = at + 1;
+    if (item.empty) out.push(`DONE item ${position}: empty item`);
     if (item.nearMiss) out.push(`DONE item ${position}: id is not a lowercase [ac-N]`);
     if (item.local !== null) {
       const earlier = firstWithId.get(item.local);
@@ -62,7 +63,7 @@ export function mintAcIds(specText: string, previousText: string | null): MintRe
       taken.add(carried);
     }
   }
-  const highest = Math.max(0, ...[...items, ...previous].flatMap((item) => (item.local === null ? [] : [idNumber(item.local)])));
+  const highest = [...items, ...previous].reduce((top, item) => (item.local === null || idNumber(item.local) <= top ? top : idNumber(item.local)), 0n);
   let next = highest;
   for (const item of items) {
     if (item.local === null && !assigned.has(item.index)) assigned.set(item.index, `ac-${++next}`);

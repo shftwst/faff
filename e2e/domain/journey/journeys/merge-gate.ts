@@ -177,7 +177,7 @@ const refusesWithRemote: Journey = journey({
   ],
 });
 
-const SPEC = `{repo}/records/specs/2027-01-01-${ISSUE}-a-timer-design.md`;
+const SPEC = `{repo}/docs/specs/2027-01-01-${ISSUE}-a-timer-design.md`;
 const CHECKLIST = `${RUN_FOLDER}/${ISSUE}/ac-checklist.json`;
 const STOPS = { text: "The timer stops at zero", sha256: "487d888064c4592711824957ed5ac4734ec5f37a2e47e38f396142f8625b9614" };
 const PAUSES = { text: "The timer can be paused", sha256: "1cb5566c4afa182ae55ad4cab271776cddc966f52dd946359e1114e5c43e0a01" };

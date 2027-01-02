@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 3,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "scripts/unit-dagger.mjs::unit died line for a record outside the 16 mib kept in the failure log",
+      "title": "UNIT died line for a record outside the 16 MiB kept in the failure log",
+      "location": "scripts/unit-dagger.mjs:206",
+      "action": "Keep the summary on the collected text and the log on its last 16 MiB, as the spec's failure log interface gives them.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "The spec defines both: the summary reads the collected stderr and the log keeps its last 16 MiB. They differ only when the engine's stderr passes 16 MiB; the log from the box run was 2,422 bytes, and the excerpt is capped at 215 lines for each Node version and printed at the end of the output.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "UNIT died line for a record outside the 16 MiB kept in the failure log",
+          "location": "scripts/unit-dagger.mjs:206",
+          "severity": "minor",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "scripts/unit-dagger.mjs::16 mib cut in writefailurelog inside a multi-byte character",
+      "title": "16 MiB cut in writeFailureLog inside a multi-byte character",
+      "location": "scripts/unit-dagger.mjs:186",
+      "action": "Move the cut to a character boundary.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "16 MiB cut in writeFailureLog inside a multi-byte character",
+          "location": "scripts/unit-dagger.mjs:186",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "scripts/unit-dagger.mjs::missing error handler on the piped engine stderr in collectstderr",
+      "title": "Missing error handler on the piped engine stderr in collectStderr",
+      "location": "scripts/unit-dagger.mjs:165",
+      "action": "Leave as is.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "A read error on a child's stderr pipe ends the runner with a non-zero exit, so a failed check cannot turn into a pass; the stdout pipe beside it has the same exposure today.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Missing error handler on the piped engine stderr in collectStderr",
+          "location": "scripts/unit-dagger.mjs:165",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "scripts/unit-dagger.mjs::ignore check in writefailurelog not covering the temporary log file",
+      "title": "Ignore check in writeFailureLog not covering the temporary log file",
+      "location": "scripts/unit-dagger.mjs:184",
+      "action": "Check the temporary path is ignored before writing it.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Ignore check in writeFailureLog not covering the temporary log file",
+          "location": "scripts/unit-dagger.mjs:184",
+          "severity": "observation",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": ".dagger/modules/ci/src/feedback.mjs::deathsummary search window for the signal line of a long record",
+      "title": "deathSummary search window for the signal line of a long record",
+      "location": ".dagger/modules/ci/src/feedback.mjs:108",
+      "action": "No change.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": "A file-level record's block is nine lines on Node 20 and Node 24 (the captured fixtures in test/fixtures/ci-feedback), with signal on the sixth, and has no error or stack text to push it out; the finding says the same.",
+      "disposition_rationale": "Not reachable with the records Node writes.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "deathSummary search window for the signal line of a long record",
+          "location": ".dagger/modules/ci/src/feedback.mjs:108",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": ".dagger/modules/ci/src/feedback.mjs::repeated findindex scans in failureexcerpt and deathsummary",
+      "title": "Repeated findIndex scans in failureExcerpt and deathSummary",
+      "location": ".dagger/modules/ci/src/feedback.mjs:83",
+      "action": "Leave as is.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "One scan per failing record, on the failure path only; the box report of 14,452 tests with one failure was handled in the same run that printed it.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Repeated findIndex scans in failureExcerpt and deathSummary",
+          "location": ".dagger/modules/ci/src/feedback.mjs:83",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": ".dagger/modules/ci/src/feedback.mjs::deathsummary dedupe keyed on the whole record line",
+      "title": "deathSummary dedupe keyed on the whole record line",
+      "location": ".dagger/modules/ci/src/feedback.mjs:104",
+      "action": "No change.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": "The finding states the dedupe is correct and names no defect; the record number makes the line unique in a report.",
+      "disposition_rationale": "Works as written.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "deathSummary dedupe keyed on the whole record line",
+          "location": ".dagger/modules/ci/src/feedback.mjs:104",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": ".dagger/modules/ci/src/feedback.mjs::control characters from a case-start line reaching a unit died line in deathsummary",
+      "title": "Control characters from a case-start line reaching a UNIT died line in deathSummary",
+      "location": ".dagger/modules/ci/src/feedback.mjs:113",
+      "action": "Replace control characters in each returned line with a space.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Control characters from a case-start line reaching a UNIT died line in deathSummary",
+          "location": ".dagger/modules/ci/src/feedback.mjs:113",
+          "severity": "observation",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "test/gates-dagger-runner.test.mjs::multi-byte cut test that never reaches the 16 mib cut in writefailurelog",
+      "title": "Multi-byte cut test that never reaches the 16 MiB cut in writeFailureLog",
+      "location": "test/gates-dagger-runner.test.mjs:564",
+      "action": "Make the fake client exit only after its stderr write has finished, give this test's run a maxBuffer above the text size, and assert the log is longer than a pipe buffer.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Multi-byte cut test that never reaches the 16 MiB cut in writeFailureLog",
+          "location": "test/gates-dagger-runner.test.mjs:564",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "scripts/unit-dagger.mjs::leading newline of a long engine output dropped by redact",
+      "title": "Leading newline of a long engine output dropped by redact",
+      "location": "scripts/unit-dagger.mjs:179",
+      "action": "Strip the added newline only when redactDetail left it in place.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Leading newline of a long engine output dropped by redact",
+          "location": "scripts/unit-dagger.mjs:179",
+          "severity": "observation",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": ".dagger/modules/ci/src/feedback.mjs::lastwholechars result for a zero byte limit",
+      "title": "lastWholeChars result for a zero byte limit",
+      "location": ".dagger/modules/ci/src/feedback.mjs:121",
+      "action": "Leave as is.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Not reachable: the one caller passes the 16 MiB constant, and the finding says it is not a live defect.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "lastWholeChars result for a zero byte limit",
+          "location": ".dagger/modules/ci/src/feedback.mjs:121",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "scripts/unit-dagger.mjs::120-character cut of a unit died line inside a surrogate pair",
+      "title": "120-character cut of a UNIT died line inside a surrogate pair",
+      "location": "scripts/unit-dagger.mjs:207",
+      "action": "Leave as is.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Cosmetic and only for a case title with an astral character at position 120; the spec gives the cut as 120 characters.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "120-character cut of a UNIT died line inside a surrogate pair",
+          "location": "scripts/unit-dagger.mjs:207",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "scripts/unit-dagger.mjs::local copy of redactdetail's 500-character threshold in redact",
+      "title": "Local copy of redactDetail's 500-character threshold in redact",
+      "location": "scripts/unit-dagger.mjs:179",
+      "action": "Leave as is.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "The spec allows no change to shipped exports, so the runner cannot import the constant; a drift would shift the log's first line by one character and nothing else.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Local copy of redactDetail's 500-character threshold in redact",
+          "location": "scripts/unit-dagger.mjs:179",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "test/gates-budget-ceiling.test.mjs::fixed 4 second wait in budget-ceiling case 1",
+      "title": "Fixed 4 second wait in budget-ceiling case 1",
+      "location": "test/gates-budget-ceiling.test.mjs:24",
+      "action": "Keep the wait as the spec's step 4b gives it.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": "The spec's ceiling_case procedure, step 4b, says to wait 4 seconds after the call returns and assert the marker is still absent, and the DONE item repeats it; the finding says it is not a defect.",
+      "disposition_rationale": "The spec prescribes it.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Fixed 4 second wait in budget-ceiling case 1",
+          "location": "test/gates-budget-ceiling.test.mjs:24",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    }
+  ]
+}

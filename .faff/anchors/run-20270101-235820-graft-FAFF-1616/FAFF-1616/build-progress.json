@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1616",
+  "build": {
+    "status": "complete",
+    "diff_hash": "910de11f0cc053a3f9b6f5ea421797f564f42c79e2e180fc01f5fedfb6462371",
+    "branch": "feature/FAFF-1616-two-gate-tests-assert-on-short-wall-clock-limits-and-fail-in-the-full-gate-when-the-machine-is-busy",
+    "pushed_at": "2027-01-02T03:41:42.118Z"
+  },
+  "updated_at": "2027-01-02T03:41:42.118Z"
+}

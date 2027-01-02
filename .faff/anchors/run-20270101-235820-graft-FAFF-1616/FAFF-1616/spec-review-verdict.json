@@ -1,0 +1,559 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "revise",
+  "final_verdict": "approve",
+  "rounds_total": 10,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The DONE item \"No assertion in either file is removed or weakened apart from the `Date.now() - t0 < 4000` check\" is falsified by the spec's own HOW, which materially changes overflow case 5 (70 MiB of real output under the 64 MiB production ceiling → ~2 MiB under a 1 MiB test ceiling, with a different detail text) and adds a new case. A builder following both clauses cannot satisfy them simultaneously, and the diff-review check named in that bullet would flag the case-5 change as a violation.",
+      "evidence": "`## 7. DONE` bullet under \"From WHY\" vs. `## 4. HOW` \"Overflow file after the change\" and the corresponding \"From HOW\" bullet.",
+      "predicted_consequence": "the diff-review gate fails on the delivered PR, or the builder silently treats the WHY bullet as non-normative — either way the DONE section is internally inconsistent before build starts.",
+      "spec_anchor": "7-done-definition-of-done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 1; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The DONE item \"No assertion in either file is removed or weakened apart from the `Date.now() - t0 < 4000` check\" is falsified by the spec's own HOW, which materially changes overflow case 5 (70 MiB of real output under the 64 MiB production ceiling → ~2 MiB under a 1 MiB test ceiling, with a different detail text) and adds a new case. A builder following both clauses cannot satisfy them simultaneously, and the diff-review check named in that bullet would flag the case-5 change as a violation.",
+          "spec_anchor": "7-done-definition-of-done"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The spec requires `scripts/unit-dagger.mjs` to write \"everything the Dagger CLI wrote to stderr during that call\" to `.faff/gates/unit-failure.log`. That stderr includes failing tests' output, which in this repo routinely includes command lines, environment dumps and fixture payloads; any of these can carry a credential or token printed by a failing test or by the Dagger CLI (engine connection material, registry auth). The spec's controls — gitignored, mode 0600 — cover git and local file permissions, but the file lives inside `.faff/`, the tree faff itself collects into run artifacts, evidence anchors and bundle refs that get committed and pushed to origin under `git-remote` bundle storage. The spec asserts gitignore protection but does not establish that faff's own artifact/anchor collection (which by design sweeps named subtrees of `.faff/` and does not necessarily respect `.gitignore`) excludes `.faff/gates/`. If any collector picks the log up, the credential-bearing stderr becomes a persisted, pushed artifact — a strictly wider exposure than today's terminal-only stderr.",
+      "evidence": "\"FILE .faff/gates/unit-failure.log … gitignored (.faff/.gitignore ignores everything but named subtrees) … content: everything the Dagger CLI wrote to stderr during that call\"; ratified scope entry `faff-git-ref-storage-location-follows-bundle-store` (faff refs, including run artifacts, are pushed to origin under `git-remote`).",
+      "predicted_consequence": "A credential printed by a failing test or the Dagger CLI is persisted into `.faff/gates/unit-failure.log` and, if a faff artifact collector sweeps the directory, committed and pushed to origin.",
+      "spec_anchor": "what-how-behaviour (runner-on-a-failed-full-check clause under `## 4. HOW: behaviour`)",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 1; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The spec requires `scripts/unit-dagger.mjs` to write \"everything the Dagger CLI wrote to stderr during that call\" to `.faff/gates/unit-failure.log`. That stderr includes failing tests' output, which in this repo routinely includes command lines, environment dumps and fixture payloads; any of these can carry a credential or token printed by a failing test or by the Dagger CLI (engine connection material, registry auth). The spec's controls — gitignored, mode 0600 — cover git and local file permissions, but the file lives inside `.faff/`, the tree faff itself collects into run artifacts, evidence anchors and bundle refs that get committed and pushed to origin under `git-remote` bundle storage. The spec asserts gitignore protection but does not establish that faff's own artifact/anchor collection (which by design sweeps named subtrees of `.faff/` and does not necessarily respect `.gitignore`) excludes `.faff/gates/`. If any collector picks the log up, the credential-bearing stderr becomes a persisted, pushed artifact — a strictly wider exposure than today's terminal-only stderr.",
+          "spec_anchor": "what-how-behaviour (runner-on-a-failed-full-check clause under `## 4. HOW: behaviour`)"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "minor",
+      "remediation": "revise-spec",
+      "claim": "DONE requires \"48 copies at a time on an 8-core host … produce 0 failing runs\" for both files, but the spec's own evidence table states the overflow file's death \"does not reproduce on macOS, which has no comparable out-of-memory killer\" — the host where that run would be performed. The overflow half of that criterion is therefore satisfiable by the unmodified code and verifies nothing about the actual fix; only the budget-ceiling half discriminates.",
+      "evidence": "Evidence row \"Overflow file, 64 copies run 24 and 48 at a time on the 8-core host — 0 failures\"; DONE item \"run 48 copies at a time on an 8-core host until 32 runs of each have finished, produce 0 failing runs\".",
+      "predicted_consequence": "The pull request records a green load run that would have been green before the change, presenting false confirmation that the overflow fix works; the real confirmation is deferred to the next full-gate failure (or absence thereof) on the shared engine, which the smoke test cannot guarantee either.",
+      "spec_anchor": "done-definition-of-done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 1; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "remediation": "revise-spec",
+          "claim": "DONE requires \"48 copies at a time on an 8-core host … produce 0 failing runs\" for both files, but the spec's own evidence table states the overflow file's death \"does not reproduce on macOS, which has no comparable out-of-memory killer\" — the host where that run would be performed. The overflow half of that criterion is therefore satisfiable by the unmodified code and verifies nothing about the actual fix; only the budget-ceiling half discriminates.",
+          "spec_anchor": "done-definition-of-done"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "minor",
+      "remediation": "revise-spec",
+      "claim": "The excerpt function's value (naming the running case of a dying file) rests on an unverified assumption about Node 20/24 TAP behaviour, checked \"before building\" per the assumption — but nothing in DONE or the scenarios makes that fixture run a gate on the rest of the slice, so a builder could ship the excerpt and helper against a shape that never occurs.",
+      "evidence": "Assumptions section: \"Check before building: run a three-case fixture … and save the two TAP reports as the `test/ci-feedback.test.mjs` fixtures\"; failure mode two concedes the fallback (\"report the case-start gap … as discovered scope\").",
+      "predicted_consequence": "If the assumption fails late, the case-start half of the diagnosis ships as dead output (lines no report shows), and the slice's diagnosis outcome rests solely on the failure log — a narrower increment than the spec claims, discovered only at diff review.",
+      "spec_anchor": "open-questions-and-assumptions",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 1; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "remediation": "revise-spec",
+          "claim": "The excerpt function's value (naming the running case of a dying file) rests on an unverified assumption about Node 20/24 TAP behaviour, checked \"before building\" per the assumption — but nothing in DONE or the scenarios makes that fixture run a gate on the rest of the slice, so a builder could ship the excerpt and helper against a shape that never occurs.",
+          "spec_anchor": "open-questions-and-assumptions"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "DONE item 1 (\"run 48 copies at a time on an 8-core host until 32 runs of each have finished, produce 0 failing runs\") cannot verify the overflow file's fix, because the spec's own evidence table establishes that the overflow file's death does not reproduce on that host: \"Verified: the death does not reproduce on macOS, which has no comparable out-of-memory killer\" (64 copies, 0 failures, pre-change). A build that leaves the 300 MB case intact passes this criterion for the overflow file exactly as the pre-change code did.",
+      "evidence": "`### From WHY` first checkbox, read against the evidence row \"Overflow file, 64 copies run 24 and 48 at a time on the 8-core host | 0 failures\".",
+      "predicted_consequence": "the pass/fail line for the overflow file under load is satisfiable by the unmodified file, so the only criterion that actually decides the overflow fix is the separate <100 MB memory item; a reviewer ticking DONE item 1 as evidence the overflow file is load-independent would be recording a vacuous pass. The spec should state which criterion carries the overflow file's load-independence claim (the memory proxy, or a Linux-box run where the death reproduces), or the item over-claims.",
+      "spec_anchor": "from-why",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 1; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "DONE item 1 (\"run 48 copies at a time on an 8-core host until 32 runs of each have finished, produce 0 failing runs\") cannot verify the overflow file's fix, because the spec's own evidence table establishes that the overflow file's death does not reproduce on that host: \"Verified: the death does not reproduce on macOS, which has no comparable out-of-memory killer\" (64 copies, 0 failures, pre-change). A build that leaves the 300 MB case intact passes this criterion for the overflow file exactly as the pre-change code did.",
+          "spec_anchor": "from-why"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The Assumptions section fixes the build environment as \"the command-only box on the shared engine\", but the load criterion and the memory measurement in DONE require \"an 8-core host\" — the host the spec author used for the pre-change evidence, whose availability to the builder is never asserted. If the box is not that host, DONE item 1 and the memory item have no stated pass/fail execution site.",
+      "evidence": "`### From WHY` DONE items 1–2 vs `## 6. OPEN QUESTIONS AND ASSUMPTIONS` (\"Assumes: the build runs its full gate in the command-only box on the shared engine\").",
+      "predicted_consequence": "the builder cannot decide whether DONE items 1 and 2 are met — either they skip the check, or they run it on an unspecified machine and the \"host recorded in the pull request description\" becomes the only guarantee, which is not a pass condition. One sentence naming the host the builder will use (or relaxing to \"any host where the pre-change budget-ceiling reproduction is known to fire\") closes it.",
+      "spec_anchor": "6-open-questions-and-assumptions",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 1; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The Assumptions section fixes the build environment as \"the command-only box on the shared engine\", but the load criterion and the memory measurement in DONE require \"an 8-core host\" — the host the spec author used for the pre-change evidence, whose availability to the builder is never asserted. If the box is not that host, DONE item 1 and the memory item have no stated pass/fail execution site.",
+          "spec_anchor": "6-open-questions-and-assumptions"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Today, overflow case 5 pushes 70 MiB through the real CLI rung path, which is the only thing proving that `gates-exec.js` actually wires `MAX_RUNG_STDOUT_BYTES` into `spawnSync`'s `maxBuffer` and reaches the ENOBUFS branch in production. After the change, case 5 calls `runSingleSpawnSync` directly with a 1 MiB ceiling, and the new synthetic case pins `classifyRungResult`'s default detail — but nothing any longer asserts that the CLI's rung path calls `runSingleSpawnSync` with no ceiling argument (i.e. that the default parameter is what production actually passes). The spec's own principle \"Each test keeps proving what it proves today\" is violated on this one link, and the recorded trade-off (\"no test any longer pushes 64 MiB through the path\") covers the memory-heavy run, not this wiring gap.",
+      "evidence": "WHAT \"Decision: how to make the overflow case stop depending on free memory\" — chosen option; DONE item \"runSingleSpawnSync and classifyRungResult accept an optional per-stream ceiling; runRung and every other existing caller pass none\" asserts the caller behaviour but names no test that decides it.",
+      "predicted_consequence": "a future refactor of the rung path (e.g. a caller passing an explicit smaller buffer, or bypassing `runSingleSpawnSync`) passes the whole suite green while production overflow classification silently changes — discovered only at the next real 64 MiB rung.",
+      "spec_anchor": "decision-how-to-make-the-overflow-case-stop-depending-on-free-memory",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 2; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "Today, overflow case 5 pushes 70 MiB through the real CLI rung path, which is the only thing proving that `gates-exec.js` actually wires `MAX_RUNG_STDOUT_BYTES` into `spawnSync`'s `maxBuffer` and reaches the ENOBUFS branch in production. After the change, case 5 calls `runSingleSpawnSync` directly with a 1 MiB ceiling, and the new synthetic case pins `classifyRungResult`'s default detail — but nothing any longer asserts that the CLI's rung path calls `runSingleSpawnSync` with no ceiling argument (i.e. that the default parameter is what production actually passes). The spec's own principle \"Each test keeps proving what it proves today\" is violated on this one link, and the recorded trade-off (\"no test any longer pushes 64 MiB through the path\") covers the memory-heavy run, not this wiring gap.",
+          "spec_anchor": "decision-how-to-make-the-overflow-case-stop-depending-on-free-memory"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "major",
+      "claim": "DONE item 1 cannot be decided as a pass for a correct build, because its pass condition (\"produces 0 failing runs\") covers the entire file, while the spec elsewhere concedes that the two unchanged cases with ~1 s of margin may still fail under load and routes that to a follow-up.",
+      "evidence": "DONE \"From WHY\" item 1: \"`test/gates-budget-ceiling.test.mjs` run 48 copies at a time until 32 runs have finished produces 0 failing runs.\" Against this, Failure modes: \"**The failure:** cases 2 or 3 of the budget-ceiling file fail under load … **What it means:** a follow-up on the same file.\" Cases 2 and 3 are explicitly out of scope (OUT OF SCOPE bullet 4). A builder who fixes case 1 exactly as specified can still fail this DONE item because an out-of-scope case tripped during the 32-run load run — and per the spec's own failure-mode table, that outcome means \"follow-up\", not \"build incorrect\". The criterion as written gives no pass line that separates \"case 1 fixed\" from \"case 2/3 flaked\".",
+      "predicted_consequence": "the build's acceptance hinges on an out-of-scope case's luck across 32 runs; a correct build is rejected (or the criterion is silently reinterpreted as \"case 1 produced 0 failures\", which is not what it says), so done cannot be decided for the ticket's headline load-independence claim.",
+      "spec_anchor": "done-definition-of-done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 2; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "major",
+          "claim": "DONE item 1 cannot be decided as a pass for a correct build, because its pass condition (\"produces 0 failing runs\") covers the entire file, while the spec elsewhere concedes that the two unchanged cases with ~1 s of margin may still fail under load and routes that to a follow-up.",
+          "spec_anchor": "done-definition-of-done"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "Smoke step 3 requires the second full-gate run to match the first, but the spec's own premise is that the remaining failures come from *intermittent* files outside this ticket; an intermittent file can fail run 1 and pass run 2 (or vice versa), so \"the same\" is not an observable expectation.",
+      "evidence": "\"PROCEDURE smoke: … 2. Expect the UNIT rung to pass on its first run, or to fail only on test files other than the two in this ticket with the gate record naming .faff/gates/unit-failure.log 3. Run it once more and expect the same\". Step 2's condition is decidable per run; step 3's \"expect the same\" is not, since the ratified design decision (\"Accept a failure confined to other files…\") explicitly tolerates other-file failures that are by definition non-deterministic.",
+      "predicted_consequence": "the builder cannot tell whether a differing second run (e.g. run 1 failed on `review-acceptance-schema`, run 2 passed) satisfies or fails the smoke test; the recorded results in the pull request cannot be judged against a stated expectation.",
+      "spec_anchor": "integration-smoke-test",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 2; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "Smoke step 3 requires the second full-gate run to match the first, but the spec's own premise is that the remaining failures come from *intermittent* files outside this ticket; an intermittent file can fail run 1 and pass run 2 (or vice versa), so \"the same\" is not an observable expectation.",
+          "spec_anchor": "integration-smoke-test"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The spec's stated goal is that \"the next full run that hits it must say which case was running and what signal or exit code ended it, without a rerun.\" The mechanism writes the diagnosis to `.faff/gates/unit-failure.log` inside the box's checkout and has the gate record name that path — but the spec never establishes how the log's *content* reaches the builder. The gate record itself still carries only the 500-character tail plus the announcement line; the log is a file on the box filesystem. Every piece of evidence in the spec's own table was recovered from gate output artifacts (`box-vb*.json`), not from logging into a box after the fact. If the box is ephemeral, or the next failing build's checkout is not the one a human inspects, the log is written and then unread, and the diagnosis goal fails exactly as it does today.",
+      "evidence": "\"announced: the runner's last stdout line on failure is `UNIT failure output: .faff/gates/unit-failure.log`\"; the gate keeps \"a 500-character tail plus `GateDiagnostic`'s first result line and `error:` line\"; the evidence table shows diagnosis today happens from `box-vb*.json` artifacts. Nowhere does the spec state the log is uploaded, archived, or otherwise retrievable from the artifact stream.",
+      "predicted_consequence": "The next overflow-file death produces a gate record pointing at a log nobody can open; the builder still cannot confirm cause without box access or a rerun — the exact failure the spec's design principles promise to remove.",
+      "spec_anchor": "failure-log",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixed by the operator's choice of option A on 1 January 2027: the runner prints UNIT died: summary lines into the gate tail. No later round raised it again and round 10 approved.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "major",
+          "claim": "The spec's stated goal is that \"the next full run that hits it must say which case was running and what signal or exit code ended it, without a rerun.\" The mechanism writes the diagnosis to `.faff/gates/unit-failure.log` inside the box's checkout and has the gate record name that path — but the spec never establishes how the log's *content* reaches the builder. The gate record itself still carries only the 500-character tail plus the announcement line; the log is a file on the box filesystem. Every piece of evidence in the spec's own table was recovered from gate output artifacts (`box-vb*.json`), not from logging into a box after the fact. If the box is ephemeral, or the next failing build's checkout is not the one a human inspects, the log is written and then unread, and the diagnosis goal fails exactly as it does today.",
+          "spec_anchor": "failure-log"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec asserts \"the ceiling cut kills the unit's process group (`spawnAsync` `killGroup`), so the marker cannot appear later either\" — but the procedure and scenario only assert the marker is absent *immediately after the call returns* (at ~2 s, with the touch scheduled at 4 s). If `killGroup` regresses or the shell survives the cut, `sleep 4 && touch` still completes after the assertion window and the test passes while the unit ran to completion. The spec presents the kill as the reason the marker is sound, yet builds no check of it.",
+      "evidence": "`PROCEDURE ceiling_case()` step 4 (\"ASSERT marker does not exist\") and the scenario's \"And the marker file does not exist\", both evaluated at return time; the killGroup sentence in the WHAT decision.",
+      "predicted_consequence": "A silent regression in the ceiling's kill behaviour is invisible to the very test the spec redesigns to guard this case; the case proves \"the call returned early\" but not \"the unit was actually cut\", weakening the guarantee the marker was chosen to provide.",
+      "spec_anchor": "budget-ceiling-case-1-after-the-change",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 3; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The spec asserts \"the ceiling cut kills the unit's process group (`spawnAsync` `killGroup`), so the marker cannot appear later either\" — but the procedure and scenario only assert the marker is absent *immediately after the call returns* (at ~2 s, with the touch scheduled at 4 s). If `killGroup` regresses or the shell survives the cut, `sleep 4 && touch` still completes after the assertion window and the test passes while the unit ran to completion. The spec presents the kill as the reason the marker is sound, yet builds no check of it.",
+          "spec_anchor": "budget-ceiling-case-1-after-the-change"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The failure log is redacted before it is written, but the summary lines are derived by `deathSummary` from the *unredacted* collected Dagger stderr and printed to stdout, where they land in the gate's shipped 500-character record. A case title or file path carrying a secret-shaped substring (the same scrub `redactDetail` applies to the log) would be redacted in the file yet shipped verbatim in the gate record — the exact inversion of the spec's intent (\"redacted … before it is written\" vs \"the gate record names the file, its signal … and the running case\").",
+      "evidence": "WHAT, `FILE .faff/gates/unit-failure.log` block (\"redacted: passed through the same secret redaction … before it is written\") and the `deathSummary` paragraph (\"reads the collected Dagger stderr … returns one entry per file-level record\"); DESIGN DECISION RATIONALE, \"How does the diagnosis reach a reader who cannot open the log?\" (summary lines chosen so they land in the gate's tail).",
+      "predicted_consequence": "A secret value appearing in a test title or path is published in the gate record while being scrubbed from the log the record points at.",
+      "spec_anchor": "how-behaviour",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 4; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The failure log is redacted before it is written, but the summary lines are derived by `deathSummary` from the *unredacted* collected Dagger stderr and printed to stdout, where they land in the gate's shipped 500-character record. A case title or file path carrying a secret-shaped substring (the same scrub `redactDetail` applies to the log) would be redacted in the file yet shipped verbatim in the gate record — the exact inversion of the spec's intent (\"redacted … before it is written\" vs \"the gate record names the file, its signal … and the running case\").",
+          "spec_anchor": "how-behaviour"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "major",
+      "claim": "The primary DONE item is conditional on a control the builder must first reproduce (\"on a host where the unchanged file fails case 1 under the load below (the builder runs that control first...)\"), but the fallback branch (\"If no available host makes the unchanged file fail... the load run uses the highest concurrency the host allows, and the remaining risk is stated\") replaces the pass condition with a documentation act — \"the remaining risk is stated\" — that has no pass/fail line. A tester cannot decide whether \"the remaining risk is stated\" is satisfied adequately; any sentence qualifies. In the fallback branch, the item that \"carries the budget-ceiling file's load independence\" is decided by whether prose was written, not by an observation.",
+      "evidence": "DONE item 1 under \"From WHY\": \"If no available host makes the unchanged file fail, the control is the box gate output where case 1 failed (`FAFF-1607` build, `not ok 6779`), the load run uses the highest concurrency the host allows, and the remaining risk is stated.\"",
+      "predicted_consequence": "If the builder's host cannot reproduce the control (plausible: the evidence table shows the death does not reproduce on macOS, and the box reproductions were under the full Dagger suite's specific load, not a standalone 48-at-a-time run), the item's verdict rests on an unstated-risk sentence. Two testers could reach opposite verdicts on the same build — one accepting \"risk: the fix may not hold under full-suite load\" as stated, one requiring quantification — so done cannot be decided for the item that carries the ticket's headline fix.",
+      "spec_anchor": "done-definition-of-done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 4; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "major",
+          "claim": "The primary DONE item is conditional on a control the builder must first reproduce (\"on a host where the unchanged file fails case 1 under the load below (the builder runs that control first...)\"), but the fallback branch (\"If no available host makes the unchanged file fail... the load run uses the highest concurrency the host allows, and the remaining risk is stated\") replaces the pass condition with a documentation act — \"the remaining risk is stated\" — that has no pass/fail line. A tester cannot decide whether \"the remaining risk is stated\" is satisfied adequately; any sentence qualifies. In the fallback branch, the item that \"carries the budget-ceiling file's load independence\" is decided by whether prose was written, not by an observation.",
+          "spec_anchor": "done-definition-of-done"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "Smoke step 2 accepts a UNIT failure \"only on test files other than the two in this ticket with the gate record naming .faff/gates/unit-failure.log\". But the gate record is a 500-character tail plus the summary lines; it names dying files (up to 3) but does not name case-level failing files. When the failure is an ordinary case-level `not ok` in another file (the evidence shows these exist, e.g. `not ok 8669 - budget baseline under a held ledger lock`), the gate record may not name which file failed, so the tester cannot decide from the record whether the failure is \"confined to files other than the two in this ticket\" — they must open the failure log. The step never says the log is the arbiter, and the log is only guaranteed to hold the Dagger stderr, from which file attribution is possible but the decision procedure is unstated.",
+      "evidence": "\"Integration smoke test\" step 2: \"Expect the UNIT rung to pass on its first run, or to fail only on test files other than the two in this ticket with the gate record naming .faff/gates/unit-failure.log\".",
+      "predicted_consequence": "A build where the UNIT rung fails on `test/review-acceptance-schema.test.mjs` (named in the spec as sharing the file-level death signature) or on an ordinary case failure in another file: the tester reading only the gate record cannot confirm the failure is out of scope, and the smoke verdict is ambiguous. If the tester must instead read the log, the spec should say so; as written, two testers can disagree on whether step 2 is met.",
+      "spec_anchor": "integration-smoke-test",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 4; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "Smoke step 2 accepts a UNIT failure \"only on test files other than the two in this ticket with the gate record naming .faff/gates/unit-failure.log\". But the gate record is a 500-character tail plus the summary lines; it names dying files (up to 3) but does not name case-level failing files. When the failure is an ordinary case-level `not ok` in another file (the evidence shows these exist, e.g. `not ok 8669 - budget baseline under a held ledger lock`), the gate record may not name which file failed, so the tester cannot decide from the record whether the failure is \"confined to files other than the two in this ticket\" — they must open the failure log. The step never says the log is the arbiter, and the log is only guaranteed to hold the Dagger stderr, from which file attribution is possible but the decision procedure is unstated.",
+          "spec_anchor": "integration-smoke-test"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec defines `deathSummary(text)` as returning \"one entry per file-level record\" from \"the collected Dagger stderr (which holds `failureExcerpt`'s output)\", and the summary format ends with \"and <n> more if there are more\". But the only thing the host ever sees is the *excerpt* — a function the spec itself caps at 200 lines and which appends only the report's last 15 lines. Records cut by the 200-line cap (many dying files, or long YAML blocks) are absent from the excerpt, so \"one entry per file-level record\" and the exact `n` in \"and <n> more\" are not computable from the stated source; the raw `/tmp/report.tap` lives in the container and never reaches the runner. The same mismatch appears in the log contract: \"content: everything the Dagger CLI wrote to stderr\" versus the builder's \"keep the last 16 MiB\" — the log is a tail, not everything.",
+      "evidence": "WHAT, `FUNCTION deathSummary(...)` paragraph and the `FILE .faff/gates/unit-failure.log` block (`content:` line vs the 16 MiB cap in \"Runner on a failed full check\"); `FUNCTION failureExcerpt` step 2's 200-line cap.",
+      "predicted_consequence": "With more than a handful of dying files in one run, the summary under-reports and the \"and <n> more\" count is wrong or undefined; the builder must silently redefine the source (count within the excerpt) — a small but real contradiction between two normative blocks of the same spec.",
+      "spec_anchor": "what-behaviour",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 5; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The spec defines `deathSummary(text)` as returning \"one entry per file-level record\" from \"the collected Dagger stderr (which holds `failureExcerpt`'s output)\", and the summary format ends with \"and <n> more if there are more\". But the only thing the host ever sees is the *excerpt* — a function the spec itself caps at 200 lines and which appends only the report's last 15 lines. Records cut by the 200-line cap (many dying files, or long YAML blocks) are absent from the excerpt, so \"one entry per file-level record\" and the exact `n` in \"and <n> more\" are not computable from the stated source; the raw `/tmp/report.tap` lives in the container and never reaches the runner. The same mismatch appears in the log contract: \"content: everything the Dagger CLI wrote to stderr\" versus the builder's \"keep the last 16 MiB\" — the log is a tail, not everything.",
+          "spec_anchor": "what-behaviour"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The DONE item \"Budget-ceiling load run\" offers two different acceptance procedures with different pass conditions, and the assumption section states a third that conflicts with the DONE fallback. In the fallback branch (\"If no available host makes the unchanged file fail, the control is the box gate output where case 1 failed (FAFF-1607 build, not ok 6779)\"), the control never runs on the test host — yet the evidence table records that the overflow file alone already passes 6 of 6 in the box, and the budget-ceiling file passes 16 of 16 at 16-at-a-time on the host. A build that changed nothing can satisfy the fallback's pass condition (0 failures of case 1 at \"the highest concurrency the host allows\", plus no case-1 failure in two smoke runs), because those are exactly the behaviours the unchanged file already exhibits on any host where the control does not reproduce. The item therefore cannot decide whether the fix landed in that branch. Additionally, the assumption \"the load run and the memory measurement in DONE may run in the box or on any other host, **as long as the budget-ceiling control fails there first**\" forbids the very fallback the DONE item permits, so the builder cannot tell which text governs.",
+      "evidence": "DONE item 1 (\"Budget-ceiling load run… If no available host makes the unchanged file fail, the control is the box gate output… the load run uses the highest concurrency the host allows, and the item passes only when that run shows 0 failures of case 1 and budget-ceiling case 1 fails in neither smoke run below\") vs. Assumptions (\"as long as the budget-ceiling control fails there first\").",
+      "predicted_consequence": "If the build lands on a host where the control does not reproduce, the builder must choose between two contradictory acceptance texts; whichever it picks, the DONE item's pass condition in the fallback branch is met by the unchanged code, so \"done\" for this item cannot be decided — the recorded evidence would look identical for a correct and an incorrect build. \"Highest concurrency the host allows\" also has no stated endpoint (what observation tells the tester the maximum is reached?), so the run itself is not repeatable.",
+      "spec_anchor": "done-definition-of-done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 5; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The DONE item \"Budget-ceiling load run\" offers two different acceptance procedures with different pass conditions, and the assumption section states a third that conflicts with the DONE fallback. In the fallback branch (\"If no available host makes the unchanged file fail, the control is the box gate output where case 1 failed (FAFF-1607 build, not ok 6779)\"), the control never runs on the test host — yet the evidence table records that the overflow file alone already passes 6 of 6 in the box, and the budget-ceiling file passes 16 of 16 at 16-at-a-time on the host. A build that changed nothing can satisfy the fallback's pass condition (0 failures of case 1 at \"the highest concurrency the host allows\", plus no case-1 failure in two smoke runs), because those are exactly the behaviours the unchanged file already exhibits on any host where the control does not reproduce. The item therefore cannot decide whether the fix landed in that branch. Additionally, the assumption \"the load run and the memory measurement in DONE may run in the box or on any other host, **as long as the budget-ceiling control fails there first**\" forbids the very fallback the DONE item permits, so the builder cannot tell which text governs.",
+          "spec_anchor": "done-definition-of-done"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The `case_start_line` format interpolates the case title (and file path) verbatim into a stderr line that the new pipeline then propagates into three trusted-ish display surfaces: the Dagger excerpt (`# faff-case-start: ...`), the runner's stdout summary (`UNIT died: <file> (<signal>) last case: <case title>`), and the persisted failure log. A case title containing a newline or carriage return breaks the one-line format: `deathSummary`'s \"at most 3 lines, each cut to 120 characters\" cut is defined per generated entry, so an embedded newline yields extra physical stdout lines that land in the gate's 500-character tail, and a crafted title can make one dying file appear to name another file's case (the excerpt matches case-start lines by file path, so a test can emit a case-start line naming a different file and poison the attribution the whole feature exists to provide). The input is repo-contributor-controlled, so this is display/attribution integrity in a diagnostic path, not an exploit path — but the spec defines the format with no escaping rule, so the builder has nothing to implement against.",
+      "evidence": "`FORMAT case_start_line: \"faff-case-start: <repository-relative test file> > <case title>\\n\"` with no character restriction; `deathSummary(text) -> String[]` \"reads the collected Dagger stderr\"; summary lines \"each cut to 120 characters\"; excerpt step 1b matches \"the last `# faff-case-start: <that file, repository-relative> > ...` line\".",
+      "predicted_consequence": "A case title containing a newline produces more than three physical summary lines in the gate record tail, and a case-start line naming a different file misattributes the running case in the excerpt, the summary and the log — the diagnosis the spec's \"next failure must explain itself\" principle rests on is silently wrong.",
+      "spec_anchor": "what-vocabulary-and-interfaces",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 6; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "The `case_start_line` format interpolates the case title (and file path) verbatim into a stderr line that the new pipeline then propagates into three trusted-ish display surfaces: the Dagger excerpt (`# faff-case-start: ...`), the runner's stdout summary (`UNIT died: <file> (<signal>) last case: <case title>`), and the persisted failure log. A case title containing a newline or carriage return breaks the one-line format: `deathSummary`'s \"at most 3 lines, each cut to 120 characters\" cut is defined per generated entry, so an embedded newline yields extra physical stdout lines that land in the gate's 500-character tail, and a crafted title can make one dying file appear to name another file's case (the excerpt matches case-start lines by file path, so a test can emit a case-start line naming a different file and poison the attribution the whole feature exists to provide). The input is repo-contributor-controlled, so this is display/attribution integrity in a diagnostic path, not an exploit path — but the spec defines the format with no escaping rule, so the builder has nothing to implement against.",
+          "spec_anchor": "what-vocabulary-and-interfaces"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The primary acceptance path for the budget-ceiling fix cannot isolate the budget-ceiling change, because the only load known to reproduce case 1's failure includes the overflow file beside it — and the fix changes the overflow file's memory profile, so the \"same load\" is not the same after the change.",
+      "evidence": "DONE item \"Budget-ceiling load run\" says \"on a host where the unchanged file fails case 1 under the load below (the builder runs that control first on the same host and records it), `test/gates-budget-ceiling.test.mjs` run 48 copies at a time until 32 runs have finished shows 0 failures of case 1.\" The evidence table records the only observed reproduction as \"Budget-ceiling file, 32 copies run 48 at a time **beside the overflow file**: 32 of 32 failed case 1\"; the file alone was only shown passing at 16 at a time. If the builder reproduces the control with the unchanged overflow file beside it (the only known reproducing load), the fixed run then has the *changed* overflow file beside it — the pass could be attributable to the overflow fix removing ~300 MB, not to the marker assertion. The spec never pins whether the control load may include the overflow file, nor says the fixed run must use the unchanged overflow file to keep the load identical.",
+      "predicted_consequence": "The builder runs the control with the overflow file beside it, the fixed run passes, and the recorded acceptance evidence supports \"budget-ceiling load independence\" when the result may be an artifact of the overflow change — the DONE item's verdict is not attributable to the change it claims to carry. The fallback delayed-start control avoids this, but nothing in the item tells the builder the primary path is confounded or forces the fallback when the only reproducing load involves the sibling file.",
+      "spec_anchor": "done-definition-of-done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 6; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "The primary acceptance path for the budget-ceiling fix cannot isolate the budget-ceiling change, because the only load known to reproduce case 1's failure includes the overflow file beside it — and the fix changes the overflow file's memory profile, so the \"same load\" is not the same after the change.",
+          "spec_anchor": "done-definition-of-done"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The load-run DONE item's pass condition is underspecified on its own terms: \"run 48 copies at a time until 32 runs have finished shows 0 failures of case 1\" — but the reproduction evidence is \"32 of 32 failed\", i.e. the failure rate was 100%, so any sample size would show improvement. The item does not say how many fixed runs must finish (32? the same count as the control?) or whether a single flaky failure among, say, 32 runs fails the item.",
+      "evidence": "Same DONE item. The control half says \"the builder runs that control first … and records it\" with no count either, but the control only needs to demonstrate failure (one suffices given the 100% rate); the fixed half needs a pass rate, and \"0 failures\" over an unspecified n is not a decidable pass line — a builder could run 2 copies, see 0 failures, and claim the item.",
+      "predicted_consequence": "Two builders given this spec can record different sample sizes (2 vs 32) and both satisfy the item as written; the acceptance evidence is not comparable and the item does not decide done uniformly.",
+      "spec_anchor": "done-definition-of-done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 6; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "The load-run DONE item's pass condition is underspecified on its own terms: \"run 48 copies at a time until 32 runs have finished shows 0 failures of case 1\" — but the reproduction evidence is \"32 of 32 failed\", i.e. the failure rate was 100%, so any sample size would show improvement. The item does not say how many fixed runs must finish (32? the same count as the control?) or whether a single flaky failure among, say, 32 runs fails the item.",
+          "spec_anchor": "done-definition-of-done"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The failure log keeps \"the last 16 MiB\" of collected Dagger stderr and is \"passed through the same secret redaction … before it is written\". The spec never states whether redaction runs on the full buffer before truncation or on the truncated tail. If the builder truncates first (the natural reading of \"content: … keeping the last 16 MiB\" followed by a separate \"redacted:\" line), a secret-shaped token straddling the 16 MiB cut boundary is split in half and no longer matches the secret-shape scrub or any `knownSecrets` value, so it persists verbatim in `.faff/gates/unit-failure.log`. Dagger stderr carries test-process output, which can include tokens printed by failing rungs — exactly the material this log is built to capture.",
+      "evidence": "FILE `.faff/gates/unit-failure.log` block: \"content: the Dagger CLI's stderr from that call, keeping the last 16 MiB / redacted: passed through the same secret redaction the gate applies to its detail … before it is written\".",
+      "predicted_consequence": "A split credential is persisted unredacted in a file on the build checkout disk; contained (0600, gitignored, symlink-checked) but a real secret-at-rest escape the redaction step was meant to prevent.",
+      "spec_anchor": "failure-log",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 7; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "minor",
+          "claim": "The failure log keeps \"the last 16 MiB\" of collected Dagger stderr and is \"passed through the same secret redaction … before it is written\". The spec never states whether redaction runs on the full buffer before truncation or on the truncated tail. If the builder truncates first (the natural reading of \"content: … keeping the last 16 MiB\" followed by a separate \"redacted:\" line), a secret-shaped token straddling the 16 MiB cut boundary is split in half and no longer matches the secret-shape scrub or any `knownSecrets` value, so it persists verbatim in `.faff/gates/unit-failure.log`. Dagger stderr carries test-process output, which can include tokens printed by failing rungs — exactly the material this log is built to capture.",
+          "spec_anchor": "failure-log"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "major",
+      "claim": "DONE item 1 requires \"the changed case 1 passes under it in exactly 32 of 32 finished runs\", but the spec never defines what counts as a \"finished run\" nor what must happen when a copy does not finish. A run can fail to finish for reasons this ticket explicitly leaves in scope-elsewhere (the other intermittent files, a process death like the overflow file's, an unrelated crash). The tester cannot state the expected result for the case \"31 finished, 1 killed\": is that a pass (all finished runs passed) or a fail (not exactly 32 of 32)? The supporting check has the same gap (\"show 0 failures of case 1\" — does a run that never reports case 1 count as a failure of case 1?).",
+      "evidence": "`### From WHY`, first checkbox: \"The unchanged case 1 fails under that delay; the changed case 1 passes under it in exactly 32 of 32 finished runs. Supporting check: 32 copies of `test/gates-budget-ceiling.test.mjs` alone, run 48 at a time, show 0 failures of case 1\".",
+      "predicted_consequence": "the acceptance evidence for this item cannot be adjudicated — a builder recording \"31/31 finished, all passed\" and a reviewer reading \"exactly 32 of 32\" reach opposite verdicts on the same evidence, so done cannot be decided for the ticket's central load-independence claim.",
+      "spec_anchor": "from-why",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 7; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "major",
+          "claim": "DONE item 1 requires \"the changed case 1 passes under it in exactly 32 of 32 finished runs\", but the spec never defines what counts as a \"finished run\" nor what must happen when a copy does not finish. A run can fail to finish for reasons this ticket explicitly leaves in scope-elsewhere (the other intermittent files, a process death like the overflow file's, an unrelated crash). The tester cannot state the expected result for the case \"31 finished, 1 killed\": is that a pass (all finished runs passed) or a fail (not exactly 32 of 32)? The supporting check has the same gap (\"show 0 failures of case 1\" — does a run that never reports case 1 count as a failure of case 1?).",
+          "spec_anchor": "from-why"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "major",
+      "claim": "The first scenario's When is \"When `faff gates run --json --resume --budget-secs 1` returns on a heavily loaded machine\". Nothing in the spec defines how \"heavily loaded\" is produced, measured, or recognised — the evidence table's load reproduction (32 copies beside the overflow file) is evidence-gathering, not a specified test condition. A code-blind holdout cannot decide whether the When held, so the scenario checks nothing; the precise control that would make it decidable (the 3-second delayed start) lives only in the DONE item and is never restated as the scenario's When.",
+      "evidence": "`## Scenarios`, first block: \"When faff gates run --json --resume --budget-secs 1 returns on a heavily loaded machine\".",
+      "predicted_consequence": "the scenario is unfalsifiable as written — any run of the procedure on any machine can be claimed to have been \"heavily loaded\" after a pass or \"not loaded enough\" after a fail, so the scenario cannot fail a build that reintroduced an elapsed bound.",
+      "spec_anchor": "scenarios",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 7; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "major",
+          "claim": "The first scenario's When is \"When `faff gates run --json --resume --budget-secs 1` returns on a heavily loaded machine\". Nothing in the spec defines how \"heavily loaded\" is produced, measured, or recognised — the evidence table's load reproduction (32 copies beside the overflow file) is evidence-gathering, not a specified test condition. A code-blind holdout cannot decide whether the When held, so the scenario checks nothing; the precise control that would make it decidable (the 3-second delayed start) lives only in the DONE item and is never restated as the scenario's When.",
+          "spec_anchor": "scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "DONE requires `deathSummary` output \"at most 3, each at most 120 characters, then an 'and <n> more' line\", and the WHAT block specifies the counting rule (\"records cut by the excerpt's 200-line cap are not counted\"). No scenario covers a death count above 3, and the `test/gates-dagger-runner.test.mjs` DONE item names only \"one `UNIT died:` line for a killed file... and by nothing when no file died\" — never the many-deaths case. The `<n>` semantics (further records *in the excerpt*, not in the report) is exactly the kind of off-by-boundary a test should pin, and nothing pins it.",
+      "evidence": "`### From WHAT`, fifth checkbox; `### From HOW`, `test/gates-dagger-runner.test.mjs` coverage item.",
+      "predicted_consequence": "a builder can implement `<n>` as the total death count (including excerpt-cut records) or omit the 120-character cut and still satisfy every named scenario and every named test assertion in the runner coverage item.",
+      "spec_anchor": "from-how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 7; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "minor",
+          "claim": "DONE requires `deathSummary` output \"at most 3, each at most 120 characters, then an 'and <n> more' line\", and the WHAT block specifies the counting rule (\"records cut by the excerpt's 200-line cap are not counted\"). No scenario covers a death count above 3, and the `test/gates-dagger-runner.test.mjs` DONE item names only \"one `UNIT died:` line for a killed file... and by nothing when no file died\" — never the many-deaths case. The `<n>` semantics (further records *in the excerpt*, not in the report) is exactly the kind of off-by-boundary a test should pin, and nothing pins it.",
+          "spec_anchor": "from-how"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec makes \"runner's stderr is a terminal → today's `inherit`, no log written\" an explicit edge case and a design decision (ratified in self-review as fixing a major). No scenario covers it, and the `test/gates-dagger-runner.test.mjs` DONE item lists the edge cases only by reference (\"a passing check, a focused run, a failed log write and an unignored log path behave as the edge-case table says\") — the terminal case is not in that enumeration, so whether the builder's test covers it is left to inference.",
+      "evidence": "`### HOW: behaviour`, edge-case table row \"The runner's stderr is a terminal\"; `### From HOW`, `test/gates-dagger-runner.test.mjs` item.",
+      "predicted_consequence": "a build that always pipes (breaking the operator's interactive Dagger display, the exact regression the self-review called major) passes every scenario and every explicitly enumerated runner test assertion; the regression is caught only if the tester independently reads the edge-case table's reference.",
+      "spec_anchor": "from-how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 7; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "minor",
+          "claim": "The spec makes \"runner's stderr is a terminal → today's `inherit`, no log written\" an explicit edge case and a design decision (ratified in self-review as fixing a major). No scenario covers it, and the `test/gates-dagger-runner.test.mjs` DONE item lists the edge cases only by reference (\"a passing check, a focused run, a failed log write and an unignored log path behave as the edge-case table says\") — the terminal case is not in that enumeration, so whether the builder's test covers it is left to inference.",
+          "spec_anchor": "from-how"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "Smoke step 2 says a failure \"only on test files other than the two in this ticket\" is acceptable, but it never says whether that tolerance covers a *case-level* assertion failure in another file, or only the file-level process deaths this ticket's diagnosis targets. The two failure shapes behave differently: a file-level death names its file in the `not ok` line and is exactly the residue this spec's diagnosis was built to explain; a case-level `not ok` in, say, `test/adversarial-call.test.mjs` is an ordinary assertion failure that the failure log merely preserves. A tester running the smoke procedure twice cannot decide from the spec text whether the second shape passes or fails the smoke test.",
+      "evidence": "`## DONE: definition of done` → `### Integration smoke test`, step 2: \"to fail only on test files other than the two in this ticket with the gate record naming .faff/gates/unit-failure.log. The failure log decides which files failed: a file-level death names its file in the 'not ok' line; a case failure names it in the record's location: field\". The sentence explains how to *read* the log for both shapes but never states which shapes are tolerated.",
+      "predicted_consequence": "Two testers running the same smoke procedure on the same build can record opposite verdicts — one treats a case-level failure in an excluded file as \"meets step 2\", the other fails the build for it. The smoke test, which is the only end-to-end check in the setting where the deaths actually reproduced, cannot adjudicate its own pass condition.",
+      "spec_anchor": "integration-smoke-test",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 8; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 8,
+      "last_round": 8,
+      "occurrences": [
+        {
+          "round": 8,
+          "severity": "minor",
+          "claim": "Smoke step 2 says a failure \"only on test files other than the two in this ticket\" is acceptable, but it never says whether that tolerance covers a *case-level* assertion failure in another file, or only the file-level process deaths this ticket's diagnosis targets. The two failure shapes behave differently: a file-level death names its file in the `not ok` line and is exactly the residue this spec's diagnosis was built to explain; a case-level `not ok` in, say, `test/adversarial-call.test.mjs` is an ordinary assertion failure that the failure log merely preserves. A tester running the smoke procedure twice cannot decide from the spec text whether the second shape passes or fails the smoke test.",
+          "spec_anchor": "integration-smoke-test"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec specifies that a repeated failed check replaces the failure log (\"mode: 0600, replaced on each failed check\"; edge-case table: \"Two checks fail in a row | The second log replaces the first\"), but no DONE item or scenario requires any test to observe it, so a build that appends instead of replaces (or leaves the first log untouched on the second failure) satisfies every named criterion.",
+      "evidence": "The `test/gates-dagger-runner.test.mjs` DONE item enumerates its coverage — failed full check writes the log and announcement, `UNIT died:` lines, secret redaction, four-killed-files counting, terminal-stderr inheritance, passing check, focused run, failed log write, unignored log path — and \"two consecutive failures\" is not among them; no scenario covers it either.",
+      "predicted_consequence": "A build could ship a runner that never overwrites a stale failure log; the next operator reading `unit-failure.log` after a second failure would diagnose the first failure, and no acceptance criterion fails.",
+      "spec_anchor": "edge-cases",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Revised after round 9; no later round raised it again and round 10 approved the revised spec.",
+      "first_round": 9,
+      "last_round": 9,
+      "occurrences": [
+        {
+          "round": 9,
+          "severity": "minor",
+          "claim": "The spec specifies that a repeated failed check replaces the failure log (\"mode: 0600, replaced on each failed check\"; edge-case table: \"Two checks fail in a row | The second log replaces the first\"), but no DONE item or scenario requires any test to observe it, so a build that appends instead of replaces (or leaves the first log untouched on the second failure) satisfies every named criterion.",
+          "spec_anchor": "edge-cases"
+        }
+      ]
+    }
+  ]
+}

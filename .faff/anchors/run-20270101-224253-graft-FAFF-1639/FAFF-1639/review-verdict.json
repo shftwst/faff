@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 2,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/prd-criteria.ts::merge refusal number in mintrefusal differs from the spec's first differing criterion",
+      "title": "Merge refusal number in mintRefusal differs from the spec's first differing criterion",
+      "location": "plugin/skills/faff/bin/lib/prd-criteria.ts:182",
+      "action": "Reword minting rule 5 in the spec to say which criterion the merge message names (the absorbed one, with the first differing one as fallback), or change mintRefusal and its two tests to name the first criterion that differs.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Merge refusal number in mintRefusal differs from the spec's first differing criterion",
+          "location": "plugin/skills/faff/bin/lib/prd-criteria.ts:182",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/prd.js::outdated comment above prdvalidate",
+      "title": "Outdated comment above prdValidate",
+      "location": "plugin/skills/faff/bin/lib/prd.js:136",
+      "action": "Update the comment to say that every authored PRD is checked for criterion ids in every mode and that a non-Draft PRD needs at least one acceptance criterion.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Outdated comment above prdValidate",
+          "location": "plugin/skills/faff/bin/lib/prd.js:136",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/prd-criteria.ts::prefix accounting in the minting walk diverges from rule 4 for two untested layouts",
+      "title": "Prefix accounting in the minting walk diverges from rule 4 for two untested layouts",
+      "location": "plugin/skills/faff/bin/lib/prd-criteria.ts:96",
+      "action": "Mint a bare tier-prefixed criterion and place the id after a list marker inside a fence, with a test for each.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": "Run in node on the reviewed head. A bare `holdout: Given a, When b, Then c` is not refused: the classifier strips a tier prefix only after a list marker, so the criterion text is `holdout: Given ...` and minting writes `[ac-1] holdout: Given ...`, directly before that text, with no violation. Inside a fence the classifier keeps the line raw, so the criterion text is `- Given ...` and the id is written directly before that text; the reread and the validator agree with it. That a fenced list item is read as one criterion with its marker was already recorded as discovered scope for this build, since changing it means changing the classifier, which the spec forbids.",
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Prefix accounting in the minting walk diverges from rule 4 for two untested layouts",
+          "location": "plugin/skills/faff/bin/lib/prd-criteria.ts:96",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/prd.js::the acceptance section is classified twice in strict or frozen validation",
+      "title": "The acceptance section is classified twice in strict or Frozen validation",
+      "location": "plugin/skills/faff/bin/lib/prd.js:164",
+      "action": "Read the criteria once and pass them to the strict form check.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": "The spec's validator section (line 118) prescribes this shape: prdValidate reports `readPrdCriteria(text, { status })` violations and the strict form check iterates `readPrdCriteria(text).criteria`. Both reads go through the one reader, so the units cannot differ; the reviewer reports no behavioural difference.",
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "The acceptance section is classified twice in strict or Frozen validation",
+          "location": "plugin/skills/faff/bin/lib/prd.js:164",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/prd.js::the mint-ids write has no error path",
+      "title": "The mint-ids write has no error path",
+      "location": "plugin/skills/faff/bin/lib/prd.js:275",
+      "action": "Catch a failed write in mint-ids and exit with a documented code.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "The spec's verbs table defines no exit code for a failed file write, and `faff prd new` in the same module writes the same way. An uncaught write error ends the command with a non-zero status and a message, so it is not reported as success. Raised by the reviewer as an observation, not a defect.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "The mint-ids write has no error path",
+          "location": "plugin/skills/faff/bin/lib/prd.js:275",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    }
+  ]
+}

@@ -533,7 +533,7 @@ the structure and the evidence recorded for each criterion.
 
 | Command | Related operations |
 |---|---|
-| `prd list` | Find product requirements by container. `path` resolves the file, `new` creates it, `link` connects it to the tracker and `validate --strict` checks it. |
+| `prd list` | Find product requirements by container. `path` resolves the file, `new` creates it, `link` connects it to the tracker and `validate --strict` checks it. `mint-ids` writes a missing `[ac-N]` id on each criterion and `criteria --json` lists the criteria with their `prd:<slug>#ac-N` citations. |
 | `prd select [--json] [--root DIR]` | Resolve a product requirements document for planning or show the candidates when a person needs to choose. |
 | `prd-checklist FILE` | Extract Markdown task list completion from a checklist PRD. Fenced code examples do not count. |
 | `prdr list` | Inspect product requirements decision records. Manage files with `path`, `new`, `accept`, `supersede` and `renumber`. Check them with `validate`, `admit`, `yagni`, `coverage` and `distance`. `land` records delivery. |

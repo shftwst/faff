@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1639",
+  "build": {
+    "status": "complete",
+    "diff_hash": "a09f06a1d2b3c9015e7f1bc0e1431c915debe703c27554021460b59380dfe16e",
+    "branch": "FAFF-1639-every-acceptance-criterion-in-a-requirements-document-carries-a-stable-id-so-specs-and-pull-requests-can-cite-it",
+    "pushed_at": "2027-01-02T02:21:17.749Z"
+  },
+  "updated_at": "2027-01-02T02:21:17.749Z"
+}

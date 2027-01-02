@@ -1,7 +1,7 @@
 // Journeys through `faff pr open`, against the fake forge: the review precondition, the anchor
 // commit, the push and the pull request.
 
-import { arrange, contains, equals, exactly, exits, faff, field, fileJson, git, itemsWhere, journey, lacks, matches, prints, removeFile, stdout, textThat, waitingOn, withFault, withStdin, writeFile } from "../build.ts";
+import { arrange, contains, equals, exactly, exits, faff, field, fileJson, git, itemsWhere, journey, lacks, matches, prints, removeFile, stdout, textThat, withFault, withStdin, writeFile } from "../build.ts";
 import type { Expectation, Journey, RunStep, Step } from "../journey.ts";
 
 export const ISSUE = "KIT-17";
@@ -99,36 +99,25 @@ const refusesWithoutReview: Journey = journey({
   ],
 });
 
-const terminalOnlyPass: Journey = waitingOn(
-  {
-    ticket: "FAFF-1570",
-    fault: "`faff pr open` accepts a review pass written by the manual-recovery writer, which carries no record of its rounds (`round_history: terminal-only`), and goes on to push and open the pull request",
-    step: "the pull request is asked for",
-  },
-  {
-    name: "pr-open-refuses-a-review-pass-with-no-record-of-its-rounds",
-    proves: "A review pass that carries no record of the rounds that led to it does not satisfy `faff pr open`: nothing is pushed and no pull request is created.",
-    forks: [],
-    fixture: "timer-kit",
-    steps: [
-      ...builtBranch,
-      withStdin(
-        faff("a passing review verdict is written with no rounds recorded", ["evidence", "write", "review-verdict", "--terminal-only", "--run-dir", RUN_FOLDER, "--issue", ISSUE, "--json"], [
-          exits("the verdict is written", 0),
-          fileJson("the verdict says only its last state was written", `${RUN_FOLDER}/${ISSUE}/review-verdict.json`, "round_history", equals("terminal-only")),
-        ]),
-        PASS,
-      ),
-      openPullRequest("the pull request is asked for", [
-        exits("the call is refused", 1),
-        prints("the answer says refused", "token", equals("refused")),
-        prints("the cause is the review", "cause", equals("review-not-pass")),
-        ...noPullRequest,
-      ]),
-      NOT_PUSHED,
-    ],
-  },
-);
+const terminalOnlyPass: Journey = journey({
+  name: "pr-open-refuses-a-review-pass-with-no-record-of-its-rounds",
+  proves: "A review verdict written by hand as a pass marked `terminal-only`, with no event from the manual-recovery writer in the run, does not satisfy `faff pr open`: it is refused as unrecorded, with no anchor commit, no push and no pull request.",
+  forks: [],
+  fixture: "timer-kit",
+  steps: [
+    ...builtBranch,
+    writeFile("a passing review verdict is written by hand", `${RUN_FOLDER}/${ISSUE}/review-verdict.json`, JSON.stringify({ schema_version: 1, signal: "pass", rounds_total: 1, round_history: "terminal-only", findings: [] })),
+    openPullRequest("the pull request is asked for", [
+      exits("the call is refused", 1),
+      prints("the answer says refused", "token", equals("refused")),
+      prints("the cause is the review", "cause", equals("review-not-pass")),
+      prints("the blocker says the pass is unrecorded", "blockers", itemsWhere([field("", textThat(contains("unrecorded")))], exactly(1))),
+      ...noPullRequest,
+    ]),
+    git("the branch's last commit is looked at", ["log", "-1", "--format=%s"], [stdout("no anchor commit was made", lacks("anchor run evidence"))]),
+    NOT_PUSHED,
+  ],
+});
 
 const createRefused: Journey = journey({
   name: "pr-open-reports-a-forge-that-refuses-to-create-and-finishes-on-retry",

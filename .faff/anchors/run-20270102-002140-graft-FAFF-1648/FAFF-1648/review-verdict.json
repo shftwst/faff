@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 2,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "test/build-manifest.test.mjs::the untracked-manifest test ignores git's exit status",
+      "title": "The untracked-manifest test ignores git's exit status",
+      "location": "test/build-manifest.test.mjs:221",
+      "action": "Assert that git ls-files ran and exited 0 before trusting its empty output.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "The untracked-manifest test ignores git's exit status",
+          "location": "test/build-manifest.test.mjs:221",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/scripts/build-manifest.js::verify reports a read failure other than a missing file as not valid json",
+      "title": "verify reports a read failure other than a missing file as not valid JSON",
+      "location": "plugin/skills/faff/scripts/build-manifest.js:141",
+      "action": "Report a manifest that cannot be read with its error code, and keep the not valid JSON message for a parse failure.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "verify reports a read failure other than a missing file as not valid JSON",
+          "location": "plugin/skills/faff/scripts/build-manifest.js:141",
+          "severity": "observation",
+          "disposition": "open"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,421 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "Two branches cut from the same post-change commit, each editing a different `bin/lib` TypeScript module with its emit rebuilt, merge with `git merge-tree --write-tree` exiting 0",
+      "verified": "Two scratch commits cut from the branch head, one adding an export to bin/lib/result.ts and one to bin/lib/ac-exception.ts, each with its emit rebuilt, merged with git merge-tree --write-tree: exit 0, one tree id printed, no conflict on commit b95d0ba61 (the head before the review fix 2da525515, which changes only scripts/build-manifest.js and its test). Each scratch commit changed only its .ts and .js.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "43ebfc2569a2952bc39de471b8fe1d592dd669c188d630b8e6ace6e1b7a9d42e",
+      "ac_id": "faff-1648#done:1",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git merge-tree --write-tree <scratch commit editing result.ts> <scratch commit editing ac-exception.ts>"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`git ls-files plugin/skills/faff/build-manifest.json` prints nothing on the branch head",
+      "verified": "The command prints nothing on commit b95d0ba61 (the head before the review fix 2da525515, which changes only scripts/build-manifest.js and its test); the unit test that asserts it passed in the gate ladder on the head 2da525515.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "4841f024e531eb515811bc47cb2623d7ea54176cbc31f71d39268bf2886c06bf",
+      "ac_id": "faff-1648#done:2",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git ls-files plugin/skills/faff/build-manifest.json"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-manifest.test.mjs::the build manifest is not tracked by git and plugin/skills/faff/.gitignore lists it"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`plugin/skills/faff/.gitignore` contains a `build-manifest.json` line and `git check-ignore plugin/skills/faff/build-manifest.json` exits 0",
+      "verified": "Line 9 of plugin/skills/faff/.gitignore is build-manifest.json; git check-ignore printed the path and exited 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "8384df4b5918d175bccc39fda8592f2187e125bcd0b306da01a627e4f213eaa2",
+      "ac_id": "faff-1648#done:3",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -n build-manifest plugin/skills/faff/.gitignore"
+        },
+        {
+          "kind": "command",
+          "locator": "git check-ignore plugin/skills/faff/build-manifest.json"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-manifest.test.mjs::the build manifest is not tracked by git and plugin/skills/faff/.gitignore lists it"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`node scripts/build-manifest.js check` exits 2 with a usage line naming `write` and `verify`",
+      "verified": "Exit 2, printing 'usage: node scripts/build-manifest.js <write|verify>'.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "bef1d73cff28fdf3bbfc1dab6fe314e46f26e40ed503cdaaee0148e6505854ea",
+      "ac_id": "faff-1648#done:4",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "cd plugin/skills/faff && node scripts/build-manifest.js check"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-manifest.test.mjs::an unknown mode, the former check mode and no mode each exit 2 with the usage line"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`node scripts/build-manifest.js verify` exits 0 after `npm run build`, and exits 1 after the manifest's `compiler.version` is edited",
+      "verified": "verify exited 0 after npm run build; after compiler.version in the manifest was set to 0.0.0 it exited 1 with 'build-manifest.json compiler does not match the typescript entry of package-lock.json'; after a rebuild it exited 0 again.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "7bf2f0167a49333e645e0b39ad75280cbe1a01c935ae1269754627fa4727d4c3",
+      "ac_id": "faff-1648#done:5",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "cd plugin/skills/faff && npm run build && node scripts/build-manifest.js verify"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-manifest.test.mjs::verify exits 0 on a freshly written manifest"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-manifest.test.mjs::verify exits 1 when the compiler version or integrity differs from the lockfile"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The manifest written by `npm run build` has the same top-level keys in the same order as today: `schema`, `compiler`, `config`, `lock`, `inputs`, `outputs`, `output_digest`",
+      "verified": "The keys of the manifest written by npm run build, in order: schema, compiler, config, lock, inputs, outputs, output_digest. The same list and order as the manifest on main.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "e6ca8edaa174d6ed788e5d4896eb2360cb8eb90669a4567047adb66e89c249c5",
+      "ac_id": "faff-1648#done:6",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "cd plugin/skills/faff && node -e 'console.log(Object.keys(JSON.parse(require(\"fs\").readFileSync(\"build-manifest.json\",\"utf8\"))).join(\",\"))'"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-manifest.test.mjs::verify exits 1 when a top-level key is missing or the keys are reordered"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`npm ci && npm run build` in `plugin/skills/faff` writes a non-empty `build-manifest.json` and leaves `git status --porcelain` empty",
+      "verified": "In a fresh worktree of the branch head, npm ci (exit 0) then npm run build (exit 0) wrote build-manifest.json of 21,492 bytes and git status --porcelain printed nothing.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "6297d1471353f6815090985bd433e61319fd1f96369c5cd1f9184b49ff7a7fd0",
+      "ac_id": "faff-1648#done:7",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "cd plugin/skills/faff && npm ci && npm run build && wc -c build-manifest.json && git status --porcelain"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The `source` job in `.github/workflows/validate.yml` still deletes every include entry's `.js`, keeps the `removed === 0` guard, runs `npm run build`, runs `node scripts/build-manifest.js verify`, and runs `git diff --exit-code`",
+      "verified": "Read in .github/workflows/validate.yml on commit b95d0ba61 (the head before the review fix 2da525515, which changes only scripts/build-manifest.js and its test): the source job still deletes each include entry's .js and fails when removed === 0, runs npm run build, then the new step 'Check the build wrote a manifest that names the locked compiler' runs node scripts/build-manifest.js verify (line 562), then git diff --exit-code. The diff against main removes only the manifest existence check and its deletion and adds the verify step.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "156c4022219ebed287341a12dbfb7f15dace8139d127b535b0303dfa331f6eee",
+      "ac_id": "faff-1648#done:8",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- .github/workflows/validate.yml"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -n 'removed === 0\\|npm run build\\|build-manifest.js verify\\|git diff --exit-code' .github/workflows/validate.yml"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The Dagger `compiler` directory no longer includes `build-manifest.json`, the path is excluded from every uploaded host directory, and `rebuilt` runs `node scripts/build-manifest.js verify` after the build",
+      "verified": "Read in .dagger/modules/ci/src/index.ts on commit b95d0ba61 (the head before the review fix 2da525515, which changes only scripts/build-manifest.js and its test): the compiler directory include list is bin, scripts, tsconfig.json; '**/build-manifest.json' is in the exclude list shared by every host directory argument (line 11); rebuilt runs node scripts/build-manifest.js verify straight after npm run build (line 198) and no longer deletes the manifest.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "70dd4a138446dbaff4f55fadb94cca60103af00d702b9ffdc8f86d83c54e7ee0",
+      "ac_id": "faff-1648#done:9",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- .dagger/modules/ci/src/index.ts"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -n 'build-manifest' .dagger/modules/ci/src/index.ts"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The Dagger verify-emit check passes on the branch head with a locally built, stale `build-manifest.json` present in the working tree (made by running `npm run build` and then editing one digest in the manifest's `outputs` by hand, so the manifest no longer matches the tree while every `.ts` and `.js` is unchanged)",
+      "verified": "The gate ladder ran on the branch with a stale manifest in the working tree (built with npm run build, then the first outputs digest set to 64 zeros; no .ts or .js changed). The unit rung, which runs the Dagger rebuild check, passed on the head 2da525515. An earlier focused run on an earlier head with the same stale manifest printed 'Rebuilt outputs match the input tree'. Note: the runner copies only tracked and unignored files, so the stale file is also kept out before the Dagger exclude applies.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "95874c8f2bf5f3ec89382ae627d55a0d7b0f117ec6de5632d0f4e3ff38cf7be5",
+      "ac_id": "faff-1648#done:10",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "./scripts/unit-dagger.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node -e 'const m=JSON.parse(require(\"fs\").readFileSync(\"plugin/skills/faff/build-manifest.json\",\"utf8\"));console.log(Object.values(m.outputs)[0])'"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The Dagger verify-emit check fails on a scratch copy of the branch head with one byte of a committed `bin/lib` `.js` edited",
+      "verified": "A scratch worktree of the branch (at commit 1ad8c4b7, before three rebases and the review fix, none of which changed the Dagger module or result.js) had one space appended to plugin/skills/faff/bin/lib/result.js. The focused Dagger feedback run exited 1, failing in the rebuilt step after npm run build with 'diff --git a/bin/lib/result.js b/bin/lib/result.js'. The run exercised the rebuilt function; that verify-emit calls the same function is from reading the module, not from a separate run of verify-emit.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "a2a272ceb2d3e430c6cffdcfd034caa4547b1fcfa4f14b645f53b61ad90bb70a",
+      "ac_id": "faff-1648#done:11",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "./scripts/unit-dagger.mjs test/build-manifest.test.mjs (in a scratch worktree with one byte of plugin/skills/faff/bin/lib/result.js edited)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`scripts/affected-inputs.mjs` no longer names `plugin/skills/faff/build-manifest.json`, and still lists `build-manifest` in the \"library scans\" suite",
+      "verified": "grep finds one build-manifest mention in scripts/affected-inputs.mjs, the 'library scans' suite on line 63; the path plugin/skills/faff/build-manifest.json is gone. test/affected-tests.test.mjs passes 11 of 11.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "85ee705de5c90bc5fd5d9bd5357e55111dbb8dac52c9843f66489c8f96084653",
+      "ac_id": "faff-1648#done:12",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -n build-manifest scripts/affected-inputs.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/affected-tests.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/build-manifest.test.mjs` passes with the changes listed in section 4, including the new tests for the untracked file and the exit 2 usage line",
+      "verified": "test/build-manifest.test.mjs passes 19 of 19 on the host on 2da525515 and passed in the gate ladder on the head 2da525515, including the untracked-and-ignored test and the exit 2 usage test.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "6cd89bbf534809d9bd68f64e9b51646957c919ab3bf74ac85d6ef4ee6f5822cf",
+      "ac_id": "faff-1648#done:13",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/build-manifest.test.mjs"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-manifest.test.mjs::the build manifest is not tracked by git and plugin/skills/faff/.gitignore lists it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-manifest.test.mjs::an unknown mode, the former check mode and no mode each exit 2 with the usage line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-manifest.test.mjs::write succeeds when the installed compiler matches the lockfile, and a second write gives identical bytes"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The existing compiler-guard tests (typescript not installed, version mismatch, integrity mismatch) pass unchanged",
+      "verified": "The three tests pass, and the diff against main changes no line inside them. The shared copyPackage fixture now computes a manifest for its copy, because the repository no longer carries one; this is the fixture decision listed in the pull request.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "c3d39773802aac69793021d294904d70f0499ab02d6e21a0ede212c06f5bde4e",
+      "ac_id": "faff-1648#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/build-manifest.test.mjs::write exits 1 and writes nothing when typescript is not installed"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-manifest.test.mjs::write exits 1 and writes nothing when the installed version differs from the lockfile"
+        },
+        {
+          "kind": "test",
+          "locator": "test/build-manifest.test.mjs::write exits 1 and writes nothing when the installed integrity differs from the lockfile"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- test/build-manifest.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/affected-tests.test.mjs` and `e2e/domain/daily-suite/tools.test.ts` pass",
+      "verified": "test/affected-tests.test.mjs passes 11 of 11 on 2da525515 and e2e/domain/daily-suite/tools.test.ts passes 16 of 16 on b95d0ba61, both on the host; the fix commit touches neither.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "fda921786019160783a0bc92b0eedf692bc73024866009bd3a6ec0d56a419401",
+      "ac_id": "faff-1648#done:15",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/affected-tests.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test e2e/domain/daily-suite/tools.test.ts"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`AGENTS.md` no longer tells contributors to commit `build-manifest.json` and says the build writes it as an ignored file",
+      "verified": "AGENTS.md line 105 now reads: 'Commit the regenerated .js alongside the .ts. The build also writes build-manifest.json, which git ignores.' It is the only mention of the file in AGENTS.md.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "28f246ec79072948c5b08ef3d3f1d3778bc0439ae9c1dba1b63c7581a323e2a3",
+      "ac_id": "faff-1648#done:16",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -n build-manifest AGENTS.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The TypeScript row of the table in `CONTRIBUTING.md` no longer names `build-manifest.json`",
+      "verified": "grep finds no mention of build-manifest in CONTRIBUTING.md; the TypeScript row reads 'The source, regenerated JavaScript beside it. New library modules use TypeScript.'",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "db64e2c421a57ddba68d8d8a49abea022dc3dc692cda76534f2d37fe9b1acefb",
+      "ac_id": "faff-1648#done:17",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -c build-manifest CONTRIBUTING.md"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

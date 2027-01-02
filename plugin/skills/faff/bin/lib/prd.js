@@ -136,9 +136,13 @@ function prdHasLink(text) { return /^[\s>*-]*\*{0,2}PRD[ \t*]*:/mi.test(prdHeade
 // NEVER checks WHICH sections (format-flexible). Flags a url+body collision (both a link line
 // and "## " sections — linked and authored are mutually exclusive).
 //
+// Every authored PRD is checked for acceptance-criterion ids in every mode and status. Outside
+// Draft, an authored PRD is also refused for whole-line italic lines in the acceptance section
+// and for an acceptance section with no criteria.
+//
 // FAFF-254: the born-verifiable strict form-check layers on top — run for EVERY PRD when
 // `--strict`, and ALWAYS for a `Frozen`-status PRD (the freeze precondition: a frozen PRD must
-// have well-formed born-verifiable stop-conditions). Draft/Active/Stale stay lenient unless --strict.
+// have well-formed born-verifiable stop-conditions).
 function prdValidate(dir, opts) {
   const strict = !!(opts && opts.strict);
   // FAFF-1156: an optional `only` slug scopes validation to one PRD; null/absent = whole-dir (unchanged).

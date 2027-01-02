@@ -202,7 +202,7 @@ test("edge: a fenced block whose fence follows a blank line or the heading is mi
 test("edge: two Given blocks in one fence are refused with the merge message and nothing is written", () => {
   const text = prdWith("```\nGiven a, When b, Then c\nGiven d, When e, Then f\n```");
   assert.deepEqual(mintPrdCriterionIds(text), { text, minted: [], violations: [
-    "criterion 2: minting would merge it with the criterion before it; give each Given/When/Then block its own fence or bullet, separated by a blank line" ] });
+    "criterion 1: minting would merge it with the criterion before it; give each Given/When/Then block its own fence or bullet, separated by a blank line" ] });
 });
 
 test("edge: two fences with no blank line between are refused with the merge message", () => {
@@ -210,21 +210,21 @@ test("edge: two fences with no blank line between are refused with the merge mes
   const r = mintPrdCriterionIds(text);
   assert.equal(r.text, text);
   assert.deepEqual(r.minted, []);
-  assert.match(r.violations[0], /^criterion 2: minting would merge it with the criterion before it; /);
+  assert.match(r.violations[0], /^criterion 1: minting would merge it with the criterion before it; /);
 });
 
 test("edge: a bare Given line directly after another unit is refused with the merge message", () => {
   const text = prdWith("Given a, When b, Then c\nGiven d, When e, Then f");
   const r = mintPrdCriterionIds(text);
   assert.equal(r.text, text);
-  assert.match(r.violations[0], /^criterion 2: minting would merge it with the criterion before it; /);
+  assert.match(r.violations[0], /^criterion 1: minting would merge it with the criterion before it; /);
 });
 
 test("mint: a fence with an id on the first block only refuses, leaving the text as written", () => {
   const text = prdWith("```\n[ac-1] Given a, When b, Then c\nGiven d, When e, Then f\n```");
   const r = mintPrdCriterionIds(text);
   assert.equal(r.text, text);
-  assert.match(r.violations[0], /^criterion 2: minting would merge it with the criterion before it; /);
+  assert.match(r.violations[0], /^criterion 1: minting would merge it with the criterion before it; /);
 });
 
 test("edge: after the highest id is removed minting reuses its number", () => {
@@ -247,10 +247,10 @@ test("mint: CRLF line endings are kept", () => {
   assert.equal(r.text, text.replace("- The a", "- [ac-1] The a").replace("- The c", "- [ac-2] The c"));
 });
 
-test("mint: a count that differs with an earlier criterion's text also changed gives the merge message for the absorbed criterion", () => {
+test("mint: a count that differs with an earlier criterion's text also changed gives the merge message for the first criterion that differs", () => {
   const text = prdWith("- The a MUST be b\n  The c MUST be d\n  more words\n- The c MUST be d\nGiven x, When y, Then z");
   assert.deepEqual(mintPrdCriterionIds(text), { text, minted: [], violations: [
-    "criterion 3: minting would merge it with the criterion before it; give each Given/When/Then block its own fence or bullet, separated by a blank line" ] });
+    "criterion 1: minting would merge it with the criterion before it; give each Given/When/Then block its own fence or bullet, separated by a blank line" ] });
 });
 
 test("mint: a continuation line that repeats the next criterion's words is refused with the change message", () => {

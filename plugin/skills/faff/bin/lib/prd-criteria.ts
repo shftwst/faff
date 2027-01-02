@@ -178,16 +178,8 @@ function mintRefusal(before: PrdCriterion[], expectedIds: string[], after: Detai
     return now === undefined || was === undefined || now.text !== was.text || now.kind !== was.kind || now.id !== expectedIds[i];
   };
   const merged = after.criteria.length !== before.length || after.problems.some((problem) => problem.cause === "merged");
-  if (merged) {
-    const absorbed = before.findIndex((was, i) => {
-      const now = after.criteria[i];
-      return now === undefined || (differs(i) && now.text.length > was.text.length && now.text.startsWith(was.text));
-    });
-    if (absorbed !== -1) return mergeMessage(absorbed + 1 + (after.criteria[absorbed] === undefined ? 0 : 1));
-    const first = before.findIndex((_, i) => differs(i));
-    return mergeMessage(first === -1 ? Math.min(before.length, after.criteria.length) + 1 : first + 1);
-  }
   const first = before.findIndex((_, i) => differs(i));
+  if (merged) return mergeMessage(first === -1 ? Math.min(before.length, after.criteria.length) + 1 : first + 1);
   if (first === -1 && after.problems.length === 0) return null;
   return changeMessage(first + 1 || 1);
 }

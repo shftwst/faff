@@ -383,6 +383,7 @@ function readAcComplete(runDir, issue, specContext, narrative) {
   catch { return false; }                                                // fail-closed
   if (!j || typeof j !== "object") return false;
   if (require("./delivery-scope-reader").readDeliveryScopeAgainstSpec(path.join(runDir, issue), j, issue, specContext).length) return false;
+  if (require("./criterion-text-reader").readCriterionTextAgainstSpec(path.join(runDir, issue), j, issue, specContext).length) return false;
   if (require("./ac-tool-evidence").readToolEvidenceAgainstSpec(path.join(runDir, issue), j, issue, specContext).length) return false;
   const input = narrativeInput(specContext, narrative);
   if (require("./pr-narrative-evidence").readPrNarrativeProblem(path.join(runDir, issue), issue, input.body, input.published)) return false;
@@ -406,10 +407,12 @@ function readAcFloor(runDir, issue, humanOnly, specContext, narrative) {
   const input = narrativeInput(specContext, narrative);
   const narrativeProblem = require("./pr-narrative-evidence").readPrNarrativeProblem(path.join(runDir, issue), issue, input.body, input.published);
   if (narrativeProblem) return { ...blocked, reason: narrativeProblem };
-  if (!humanOnly || humanOnly.unattended !== true) return blocked;
   let doc;
   try { doc = JSON.parse(fs.readFileSync(path.join(runDir, issue, "ac-checklist.json"), "utf8")); }
   catch { return blocked; }
+  const [textProblem] = doc && typeof doc === "object" ? require("./criterion-text-reader").readCriterionTextAgainstSpec(path.join(runDir, issue), doc, issue, specContext) : [];
+  if (textProblem) return { ...blocked, reason: textProblem };
+  if (!humanOnly || humanOnly.unattended !== true) return blocked;
   if (!doc || typeof doc !== "object" || doc.all_verified !== false) return blocked;
   if (require("./delivery-scope-reader").readDeliveryScopeAgainstSpec(path.join(runDir, issue), doc, issue, specContext).length) return blocked;
   if (require("./ac-tool-evidence").readToolEvidenceAgainstSpec(path.join(runDir, issue), doc, issue, specContext).length) return blocked;

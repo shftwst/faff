@@ -143,9 +143,9 @@ describe("readAcFloor", () => {
     const excepted = { ...criterion, text_sha256: createHash("sha256").update(criterion.ac).digest("hex"), exception };
     const doc = checklist([passedRow(AC1), excepted]);
     assert.deepEqual(run(checklist([passedRow(AC1), humanRow(AC2)]), humanOnly()), { complete: true, called_out: [AC2] }, "the same row without an exception is still skipped");
-    assert.deepEqual(run(doc, humanOnly()), { complete: false, called_out: [] });
-    assert.deepEqual(run(doc, humanOnly({ unattended: false })), { complete: false, called_out: [] });
-    assert.deepEqual(run(doc, null), { complete: false, called_out: [] });
+    assert.deepEqual(run(doc, humanOnly()), { complete: false, called_out: [], reason: "criteria: every criterion carries text_sha256, or none does" });
+    assert.deepEqual(run(doc, humanOnly({ unattended: false })), { complete: false, called_out: [], reason: "criteria: every criterion carries text_sha256, or none does" });
+    assert.deepEqual(run(doc, null), { complete: false, called_out: [], reason: "criteria: every criterion carries text_sha256, or none does" });
     const twoPending = checklist([passedRow(AC1), humanRow(AC3), excepted]);
     assert.equal(run(twoPending, humanOnly({ ids: [AC2, AC3] })).complete, false, "one skippable row does not carry an excepted one");
   });

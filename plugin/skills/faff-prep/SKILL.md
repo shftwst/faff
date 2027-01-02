@@ -54,7 +54,7 @@ Every fresh or refreshed spec must satisfy gateway **Spec readiness (fixed)**: d
 
 ### Stage and attach (`faff prep attach`)
 
-`faff prepcheck --hook` blocks session end via the staged `.faff/prep/<ISSUE>.json` marker. Staging writes gateway provenance, `build-tier:`, advisory `admissibility:` and `spec_sha256` for graft's check against the capture.
+`faff prepcheck --hook` blocks session end via the staged `.faff/prep/<ISSUE>.json` marker. Staging writes gateway provenance, `build-tier:`, advisory `admissibility:`, `[ac-N]` ids (an `ac-ids` `invalid` is fixed and restaged like any other) and `spec_sha256` for graft's check against the capture.
 - **Run ownership.** Set `FAFF_RUN_DIR` to the exact parent run directory in every stage, confirm, park and review shell. Never infer it from the latest run. Leave it unset in standalone prep.
 - **Source (tracker).** Before production, narrowing or refresh, copy the fresh description as one JSON string (quoted, escapes intact) to a UTF-8 file. Pass it once to `faff prep source --issue <ISSUE> --description-json "$file" --json`. Give the producer the unchanged description. Preserve explicit `[ac-N] needs-human: <reason>` checkboxes as marked DONE IDs. Stage with `--source-sha` set to the returned `source_sha256`. Require `source_preservation.status: checked` for tracker prep. This checks only tagged IDs. Missing legacy/manual captures are `unavailable`. Recapture changes for a new digest.
 - **When.** Stage after production, before rendering, on every path. Restage before revisions, retained-review edits, methodology critiques or refreshes, replacing stamps and tier lines.

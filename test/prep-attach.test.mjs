@@ -602,7 +602,7 @@ test("FAFF-1443 scenario 5: a vague DONE item adds R2b to the line by id, never 
   const out = stage(f, [], "FAFF-9001").json();
   assert.ok(out.admissibility.reasons.some((r) => r.includes("vague DONE item") && r.includes("admissibility: admissible, works correctly")));
   assert.deepEqual(admLines(f), ["admissibility: refused — R1.scenarios (0 of 3 units count), R2b.done-concrete; prose scenarios: scenarios:1, scenarios:2, scenarios:3"]);
-  assert.ok(readFileSync(f.specFile, "utf8").includes("- [ ] admissibility: admissible, works correctly"), "a DONE item containing the word is left alone");
+  assert.ok(readFileSync(f.specFile, "utf8").includes("- [ ] [ac-2] admissibility: admissible, works correctly"), "a DONE item containing the word keeps its text and gains only an id");
 });
 
 test("FAFF-1443 scenario 6: git-only autonomous attached carries the field and the store carries the line", () => {
@@ -1009,4 +1009,81 @@ test("git-only restage keeps today's behaviour and records the new fields", () =
   const m = readJson(f.marker());
   assert.equal(m.content_sha256, prepAttach.contentDigest(readFileSync(f.specFile, "utf8")));
   assert.equal(m.review_round_floor, 0);
+});
+
+// --- FAFF-1623: staging writes an [ac-N] id on every DONE item that lacks one ---
+
+const doneSpec = (items) => spec().replace("- [ ] first item must hold", items.join("\n"));
+const doneLines = (text) => text.split("\n").filter((l) => /^- \[[ x]\] /.test(l));
+const retainConfirmed = (f, items, issue = "EX-1") => {
+  mkdirSync(join(f.root, ".faff", "prep"), { recursive: true });
+  writeFileSync(join(f.root, ".faff", "prep", `${issue}.confirmed.md`), doneSpec(items));
+};
+
+test("FAFF-1623 scenario 1: unmarked DONE items are numbered above the highest authored id and the count is reported", () => {
+  const f = fixture({ text: doneSpec(["- [ ] [ac-2] A", "- [ ] B", "- [ ] C"]) });
+  const out = stage(f).json();
+  assert.equal(out.token, "ready-to-post");
+  assert.equal(out.ac_ids_minted, 2);
+  assert.deepEqual(doneLines(readFileSync(f.specFile, "utf8")), ["- [ ] [ac-2] A", "- [ ] [ac-3] B", "- [ ] [ac-4] C"]);
+  assert.equal(readJson(f.marker()).spec_sha256, sha(readFileSync(f.specFile)));
+});
+
+test("FAFF-1623 scenario 2: an item whose text is unchanged from the previous confirmed spec gets its old id back", () => {
+  const f = fixture({ text: doneSpec(["- [ ] B", "- [ ] D"]) });
+  retainConfirmed(f, ["- [ ] [ac-1] A", "- [ ] [ac-2] B"]);
+  const out = stage(f).json();
+  assert.equal(out.ac_ids_minted, 2);
+  assert.deepEqual(doneLines(readFileSync(f.specFile, "utf8")), ["- [ ] [ac-2] B", "- [ ] [ac-3] D"]);
+});
+
+test("FAFF-1623: a re-stage of an already numbered spec mints nothing and keeps the bytes", () => {
+  const f = fixture({ text: doneSpec(["- [ ] A", "- [ ] B"]) });
+  assert.equal(stage(f).json().ac_ids_minted, 2);
+  const before = readFileSync(f.specFile);
+  const again = stage(f).json();
+  assert.equal(again.ac_ids_minted, 0);
+  assert.ok(readFileSync(f.specFile).equals(before));
+});
+
+test("FAFF-1623 scenario 3: two DONE items with the same text are refused as ac-ids and the spec file is unchanged", () => {
+  const f = fixture({ text: doneSpec(["- [ ] Exits 0", "- [ ] Exits  0 "]) });
+  const before = readFileSync(f.specFile);
+  const r = stage(f);
+  assert.equal(r.status, 0, r.stderr);
+  const out = r.json();
+  assert.equal(out.token, "invalid");
+  assert.equal(out.reason, "ac-ids");
+  assert.deepEqual(out.violations, ["DONE items 1 and 2: same criterion text"]);
+  assert.ok(readFileSync(f.specFile).equals(before));
+});
+
+test("FAFF-1623 scenario 4: a near-miss id is refused as ac-ids and the spec file is unchanged", () => {
+  const f = fixture({ text: doneSpec(["- [ ] A", "- [ ] [AC-3] B"]) });
+  const before = readFileSync(f.specFile);
+  const out = stage(f).json();
+  assert.equal(out.token, "invalid");
+  assert.equal(out.reason, "ac-ids");
+  assert.deepEqual(out.violations, ["DONE item 2: id is not a lowercase [ac-N]"]);
+  assert.ok(readFileSync(f.specFile).equals(before));
+});
+
+test("FAFF-1623: a staged [ac-N] needs-human item captured from the tracker keeps its id and passes source preservation", () => {
+  const f = fixture({ text: spec({ body: ["## DONE", "- [ ] [ac-7] needs-human: Review colours by eye", "- [ ] returns 200"] }) });
+  const capture = captureSource(f);
+  const out = stage(f, ["--source-sha", capture.json().source_sha256]).json();
+  assert.equal(out.token, "ready-to-post");
+  assert.equal(out.ac_ids_minted, 1);
+  assert.deepEqual(out.source_preservation.human_ac_ids, ["ac-7"]);
+  assert.deepEqual(doneLines(readFileSync(f.specFile, "utf8")).slice(0, 2), ["- [ ] [ac-7] needs-human: Review colours by eye", "- [ ] [ac-8] returns 200"]);
+});
+
+test("FAFF-1623: a freshly minted id never satisfies source preservation", () => {
+  const f = fixture({ text: spec({ body: ["## DONE", "- [ ] needs-human: a different check", "- [ ] returns 200"] }) });
+  const capture = captureSource(f, "## Acceptance criteria\n- [ ] [ac-1] needs-human: Review colours by eye\n");
+  const before = readFileSync(f.specFile);
+  const out = stage(f, ["--source-sha", capture.json().source_sha256]).json();
+  assert.equal(out.token, "invalid");
+  assert.equal(out.reason, "source-human-acs-not-preserved");
+  assert.ok(readFileSync(f.specFile).equals(before));
 });

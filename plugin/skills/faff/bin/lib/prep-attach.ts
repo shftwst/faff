@@ -21,6 +21,9 @@ const { harnessIdentify } = require("./harness");
 const { admissibleVerdict, dodClassify, parseScenarios, parseDoneChecklist, parseHumanMarker } = require("./admissibility");
 
 const { parseLocalAcId } = require("./ac-id");
+const { mintAcIds }: {
+  mintAcIds(specText: string, previousText: string | null): { text: string; minted: { line: number; id: string }[]; violations: string[] };
+} = require("./ac-id-mint");
 
 type SourcePreservation = { status: "stale" } | { status: "unavailable"; reason: "not-captured" } | { status: "checked"; source_sha256: string; human_ac_ids: string[] };
 
@@ -28,7 +31,7 @@ type SourcePreservation = { status: "stale" } | { status: "unavailable"; reason:
 type PrepExtras = {
   review_state?: ReviewState; superseded_review?: { comment_id: string | null; confirmed: boolean; covers_sha256: string | null };
   warnings?: string[]; removed_spec_review_lines?: string[];
-  reason?: string; violations?: string[]; post_body?: string; body_path?: string; spec_sha256?: string; confidence?: string; build_tier?: string;
+  reason?: string; violations?: string[]; ac_ids_minted?: number; post_body?: string; body_path?: string; spec_sha256?: string; confidence?: string; build_tier?: string;
   admissibility?: Admissibility; admissibility_line?: string; source_preservation?: SourcePreservation;
 };
 // FAFF-1443: the lights-out admissibility result stage records on every ready-to-post or attached spec.
@@ -572,7 +575,11 @@ function stage(opts: StageOpts, deps: PrepDeps): PrepResult {
   if (opts.reviewed && preservation.status === "checked" && (!isRecord(existing) || existing.source_sha256 !== preservation.source_sha256)) {
     return errored(issue, "source-unavailable-or-stale");
   }
-  const missingHuman = missingSourceHumanIds(source, preservation);
+  const sourceAsRead = source;
+  const minting = opts.reviewed ? null : mintAcIds(source, retainedText(root, issue, deps));
+  if (minting !== null && minting.violations.length === 0) source = minting.text;
+  const acIdsMinted = minting?.minted.length ?? 0;
+  const missingHuman = missingSourceHumanIds(sourceAsRead, preservation);
   const preparedSha = opts.reviewed ? sha256(source) : null;
   let reviewEvidence: StageMarker["review_evidence"];
   if (opts.reviewed && missingHuman.length === 0) {
@@ -623,6 +630,7 @@ function stage(opts: StageOpts, deps: PrepDeps): PrepResult {
     : ownedExisting && (marker.review_evidence || marker.superseded_reviews) ? "superseded" : "none";
   try { deps.writeJsonAtomic(mp, marker); } catch (e) { return errored(issue, `marker-unwritable: ${prop(e, "code") || prop(e, "message")}`); }
 
+  if (minting !== null && minting.violations.length) return result(issue, "invalid", { reason: "ac-ids", violations: minting.violations });
   if (missingHuman.length) return result(issue, "invalid", { reason: "source-human-acs-not-preserved", violations: missingHuman });
 
   let cfg: { producer: string; tracker: string };
@@ -683,7 +691,7 @@ function stage(opts: StageOpts, deps: PrepDeps): PrepResult {
     if (isRecord(extraction) && Object.hasOwn(extraction, "self_review")) return errored(issue, "self_review belongs in the producer readiness block", common);
   } else if (!block) {
     try { writeBack(); } catch (e) { return errored(issue, `spec-unwritable: ${prop(e, "code") || prop(e, "message")}`, common); }
-    return result(issue, "needs-judgement", { reason: "no-readiness-block", ...common });
+    return result(issue, "needs-judgement", { reason: "no-readiness-block", ac_ids_minted: acIdsMinted, ...common });
   } else if (embedded === undefined) {
     return errored(issue, "readiness-block-unparseable", common);
   }
@@ -694,7 +702,7 @@ function stage(opts: StageOpts, deps: PrepDeps): PrepResult {
   if (confidence === "unknown") violations.push("confidence line missing or not one of high, medium, low");
   if (violations.length) {
     try { writeBack(); } catch (e) { return errored(issue, `spec-unwritable: ${prop(e, "code") || prop(e, "message")}`, common); }
-    return result(issue, "invalid", { violations, ...common });
+    return result(issue, "invalid", { violations, ac_ids_minted: acIdsMinted, ...common });
   }
 
   let decision: ReviewDecision | undefined;
@@ -723,7 +731,7 @@ function stage(opts: StageOpts, deps: PrepDeps): PrepResult {
   }
   const contentSha = contentDigest(text);
   if (!foreignOwner) marker.content_sha256 = contentSha;
-  const extras: PrepExtras = {};
+  const extras: PrepExtras = { ac_ids_minted: acIdsMinted };
   if (opts.reviewed) {
     if (reviewEvidence) marker.review_evidence = { ...reviewEvidence, covers_sha256: contentSha };
     marker.review_state = "current";

@@ -1,0 +1,545 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "`ac-id.js`, both `ac-checklist.schema.json` copies and every schema under `verification/evidence/` are byte-identical to main.",
+      "verified": "Neither ac-id.js nor any schema file is in the branch diff against main, so the ac-checklist schema copies and every schema under verification/evidence/ are unchanged.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "5e1895b4fd386d904dc4680359300c8c8d14959f720b86a68b1ef396c41f381e",
+      "ac_id": "faff-1623#done:1",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD | grep -cE 'ac-id\\.js|\\.schema\\.json'"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Every anchored `ac-checklist.json` under `.faff/anchors/` on main gives the same `readAcComplete` result before and after the change, run in a test over the committed anchors.",
+      "verified": "The test reads every committed anchored checklist and finds no problem from the text reader. A side-by-side run of main's library and the branch's over all 500 anchored checklists differed on none.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "ed8ae10a90737de67e408c4e714ada9cf9d1b8422643ab64e5bd2c0500f6cc6d",
+      "ac_id": "faff-1623#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::every committed anchored checklist reads as before: the text reader adds no problem to any of them"
+        },
+        {
+          "kind": "command",
+          "locator": "node <work>/compare-main.js <origin/main plugin tree> <branch plugin tree>"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`mintAcIds` keeps authored ids, carries over ids by text digest from the previous text, and numbers the rest above the highest authored id in both texts, in DONE order.",
+      "verified": "Authored ids are kept, ids are carried over by text digest from the previous text, and the rest are numbered above the highest id in both texts, in DONE order.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "7641f75241f7670803ab19e7a5c47df5d2bf0874059379f71f938de6a4d00c26",
+      "ac_id": "faff-1623#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::mintAcIds keeps authored ids, carries ids over by text digest, and numbers the rest above the highest id seen"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::mintAcIds does not carry an old id that an item of the new spec already holds"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`mintAcIds` refuses a near-miss id, a duplicate authored id and two items with the same normalised recorded text, with messages naming item positions and no criterion text, and returns the input text unchanged.",
+      "verified": "Each of the three refusals names item positions, quotes no criterion text and returns the input text unchanged.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "c4fad4bfa4b9c9dd462ea3982733f3c5f61ba0720352d5a1ff9edf27dbba7d9c",
+      "ac_id": "faff-1623#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::mintAcIds refuses a near-miss id, a duplicate authored id and repeated criterion text without quoting the text"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`mintAcIds` changes only the inserted `[ac-N] ` bytes, leaves items inside code fences and outside the first DONE section untouched, and is idempotent.",
+      "verified": "Only the inserted id bytes differ; fenced items and items outside the first DONE section are untouched; a second pass changes nothing.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "d6ef65aebfb5069397217805429a2f90071d3c253070e7cc10006fa1c9d9c32c",
+      "ac_id": "faff-1623#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::mintAcIds changes only the inserted bytes, skips fences and other sections, and is idempotent"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "For a minted spec, `dodClassify(...).criteria` DONE texts equal those of the unminted spec, and `extractDoneCriteria` returns the same ids and texts as `dodClassify`.",
+      "verified": "The DONE texts of the minted and unminted spec are equal, and extractDoneCriteria returns the same ids and texts as dodClassify.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "7f09b4eca577016ef33c4f5c43660c81e43010a0e967c376aaa02181096ea3f8",
+      "ac_id": "faff-1623#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::minting never changes a recorded criterion text, and both DONE readers agree on ids and texts after it"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`dodClassify` and `mintAcIds` both derive recorded criterion text through `doneCriterionText`, and `dodClassify` output is unchanged for every spec under `records/specs/` on main.",
+      "verified": "Both callers derive the recorded text through doneCriterionText. A side-by-side run of main's dodClassify and the branch's over the 1,065 committed specs differed on none.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "f1738d573144c8cef2cedfe137d8a1f1e129e6114f32bb700ac379bc51e09ed8",
+      "ac_id": "faff-1623#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::parseDoneChecklist is the text of doneChecklistLines, and dodClassify records doneCriterionText, for every committed spec"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::doneCriterionText removes an authored id and reduces a needs-human item to its reason only"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -c 'doneCriterionText' plugin/skills/faff/bin/lib/ac-id-mint.ts plugin/skills/faff/bin/lib/admissibility.js"
+        },
+        {
+          "kind": "command",
+          "locator": "node <work>/compare-main.js <origin/main plugin tree> <branch plugin tree>"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`parseDoneChecklist` output is unchanged for every spec under `records/specs/` on main.",
+      "verified": "A side-by-side run of main's parseDoneChecklist and the branch's over the 1,065 committed specs differed on none.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "7f0c332a6e4d7f407d35ba176cbb69db0f7466fd5f75624ca715247106bc313a",
+      "ac_id": "faff-1623#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::parseDoneChecklist is the text of doneChecklistLines, and dodClassify records doneCriterionText, for every committed spec"
+        },
+        {
+          "kind": "command",
+          "locator": "node <work>/compare-main.js <origin/main plugin tree> <branch plugin tree>"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff prep attach` stage writes minted ids into the spec file, reports `ac_ids_minted`, and returns `invalid` with `reason: \"ac-ids\"` and the violations on a refused spec without changing the file (scenarios 1 to 4).",
+      "verified": "The stage writes the ids into the spec file and reports ac_ids_minted; a refused spec returns invalid with reason ac-ids and its violations, and the file is unchanged.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "8c4049a95252b326900743652718a50b209f4a0ba7799492448a2a78d2ac8028",
+      "ac_id": "faff-1623#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prep-attach.test.mjs::FAFF-1623 scenario 1: unmarked DONE items are numbered above the highest authored id and the count is reported"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prep-attach.test.mjs::FAFF-1623 scenario 2: an item whose text is unchanged from the previous confirmed spec gets its old id back"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prep-attach.test.mjs::FAFF-1623 scenario 3: two DONE items with the same text are refused as ac-ids and the spec file is unchanged"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prep-attach.test.mjs::FAFF-1623 scenario 4: a near-miss id is refused as ac-ids and the spec file is unchanged"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prep-attach.test.mjs::FAFF-1623: a re-stage of an already numbered spec mints nothing and keeps the bytes"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A `--reviewed` stage and `stageOnApproval` do not mint; a spec first staged by an ordinary stage reaches the reviewed stage with an authored id on every DONE item; and a spec edited after its approved round is refused by the reviewed stage, unchanged from main.",
+      "verified": "The reviewed stage and the automatic stage on approval write no id; a spec staged by the ordinary stage arrives with an id on every DONE item; an edit after the approved round is refused.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "1256a628a99103bd6edb3998572070ea24b45532dbfaaf9a23278b3321331e10",
+      "ac_id": "faff-1623#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::FAFF-1623: ids are minted by the ordinary stage, reach the reviewed stage unchanged, and an edit after approval is refused"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::FAFF-1623: the automatic stage on approval writes no id of its own"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A staged `[ac-N] needs-human:` item captured from the tracker source keeps its id and passes source preservation.",
+      "verified": "The needs-human item keeps its id and passes source preservation.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "03d887605f56f4cc0a66c0da8c7ef0e7a3d86f83988369cd6984845fe8d4e00d",
+      "ac_id": "faff-1623#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prep-attach.test.mjs::FAFF-1623: a staged [ac-N] needs-human item captured from the tracker keeps its id and passes source preservation"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`record-criteria` writes `text_sha256` on every criterion row, including a declined-holdout scenario row returned by `runSpecVerify`, equal to the SHA-256 of the row's `ac` after whitespace normalisation, recomputed in the test.",
+      "verified": "Every row carries text_sha256, the declined-holdout scenario row included, and the test recomputes each digest from the row's ac.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "356481d8e532f0401d0f0a0011f53612fd3929fc27d1ea5ea6bee23eece1dd7d",
+      "ac_id": "faff-1623#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-commit.test.mjs::record-criteria: text_sha256 is written on every row, excepted or not, from the verified criterion text"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-commit.test.mjs::declined holdouts stay visible and require ordinary AC evidence"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A checklist row with `text_sha256` renders its first 8 characters as a code span after the id; a checklist without `text_sha256` renders byte-identically to main.",
+      "verified": "A row with a digest shows its first 8 characters as a code span after the id; a checklist without digests renders as on main.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "8f08b8c7481e733065016768799c594c48fa7be2957aa54300a083ba30076d96",
+      "ac_id": "faff-1623#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::a row with text_sha256 shows its first 8 characters after the id and a row without it renders as before"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception.test.mjs::faff evidence render ac-checklist: a checklist with neither field renders as before"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`readCriterionTextAgainstSpec` returns each result in its table, tested against a scratch git repository with a committed spec, and returns `[]` without reading git for a checklist with no `text_sha256`.",
+      "verified": "Each row of the table is produced against a scratch git repository with a committed spec; a checklist with no digest returns an empty list with a git reader that throws if called.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "b867fc727b0aec6fc24056337da31bb93ae5619def5a2f0f5ad43e44a0f43dba",
+      "ac_id": "faff-1623#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::the text reader returns each result in its table"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::the text reader refuses a missing, ambiguous or unreadable committed spec and a spec changed after grading"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::the text reader accepts every row of a checklist graded from the committed spec, declined-holdout row included"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::the text reader returns an empty list without reading git when no row carries text_sha256"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A checklist in which some rows carry `text_sha256` and the rows without it carry an `exception` is refused by the every-row rule.",
+      "verified": "A checklist whose only row without a digest is an excepted row is refused by the every-row rule.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "d8ddd75ca407d7e00bea441545c57ba815e9c1dab6df108ce38089e0c7dff16a",
+      "ac_id": "faff-1623#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::the text reader returns each result in its table"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`readAcComplete` and `readAcFloor` are not complete when the reader returns a problem, and unchanged for a checklist with no `text_sha256` (scenarios 5 and 6).",
+      "verified": "Both floor readers are not complete when the reader returns a problem and read a checklist with no digest as before; governance-check fails the floor in scenarios 5 and 6.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "d68e0ff36eb7b58e42e894f14f4581d1fc2474c6b8eacc533e56bae4d2bc7a72",
+      "ac_id": "faff-1623#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::the merge floor is complete for a graded checklist and not complete once a row is stripped or reworded"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::the merge floor reads a checklist with no text_sha256 exactly as before"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1623-criterion-identity.test.mjs::governance-check fails the merge floor when a row loses its digest or is reworded with its digest recomputed"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`evidence-documents.md` in both v0.4 trees states that `record-criteria` writes `text_sha256` on every row, that the floor compares it with the committed spec, and both known limits.",
+      "verified": "Both copies are identical and state that record-criteria writes the digest on every row, that the floor compares it with the committed spec, and the two known limits.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "d95da38f1147f9702e10080cd33c57ceda43ffbdcba3f4a8ea11c767907775c7",
+      "ac_id": "faff-1623#done:17",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "cmp verification/evidence/v0.4/evidence-documents.md plugin/skills/faff/contracts/evidence-v0.4/evidence-documents.md"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -n 'text_sha256' verification/evidence/v0.4/evidence-documents.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`ac-id-mint.ts` is in the factory region and `criterion-text-reader.ts` in the governance region, each with a committed `.js` emit, and `faff regions check` passes.",
+      "verified": "Both sources and both emits are committed with their region headers, and regions check passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "fc78e7bb2c21f8de696c2e009f8f641f45ab06c20f617152c632f7cbd9bd2df7",
+      "ac_id": "faff-1623#done:18",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions check"
+        },
+        {
+          "kind": "command",
+          "locator": "git ls-files plugin/skills/faff/bin/lib/ac-id-mint.ts plugin/skills/faff/bin/lib/ac-id-mint.js plugin/skills/faff/bin/lib/criterion-text-reader.ts plugin/skills/faff/bin/lib/criterion-text-reader.js"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -n 'region:' plugin/skills/faff/bin/lib/ac-id-mint.ts plugin/skills/faff/bin/lib/criterion-text-reader.ts"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The new tests live in `test/` and add no `--selftest` block.",
+      "verified": "The new tests are in test/faff-1623-criterion-identity.test.mjs and four existing test files; no added line under plugin/ mentions a selftest.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "0f418e7451d177c415b1a7e47b0fa475a503a374ae709532b7dfafd558a6a917",
+      "ac_id": "faff-1623#done:19",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- plugin | grep -c '^+.*selftest'"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test test/faff-1623-criterion-identity.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff-prep/SKILL.md` carries the one clause and `faff validate-adapters` passes.",
+      "verified": "The first sentence under Stage and attach carries the clause, and validate-adapters passes in the gate.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "dcfff79ec5758aca63fa9f9406dba2f280fb9a138b68ee9b76f8c0cfd4dc6cd3",
+      "ac_id": "faff-1623#done:20",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -c 'ids (an `ac-ids` `invalid` is fixed and restaged like any other)' plugin/skills/faff-prep/SKILL.md"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff validate-adapters"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`docs/guide/cli.md` describes the id writer, its refusals and `ac_ids_minted`.",
+      "verified": "The prep attach row describes the id writer, its refusals and ac_ids_minted; the command reference lint passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "a65a72018634ca2454762f1941dc94dba8aaf5a25e14750b78604c887e7e953e",
+      "ac_id": "faff-1623#done:21",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -c 'ac_ids_minted' docs/guide/cli.md"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff lint-cli-doc"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The full gate passes (`faff graft verify-build`).",
+      "verified": "Every rung passes on the branch head in the Linux box.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "ad73d12573799a490b8409fa7d5124c4cf94cf0d4a0d19df976ae3108b846ca0",
+      "ac_id": "faff-1623#done:22",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff graft verify-build --worktree . --issue FAFF-1623 --spec <captured spec> --run-dir <run>"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1623",
+  "build": {
+    "status": "complete",
+    "diff_hash": "6a0ca4316fb5969fffaf25f2a3eaf205937c0a425507906f99872b94cec75a1a",
+    "branch": "feature/FAFF-1623-every-acceptance-criterion-has-a-stable-id-from-prep-and-a-digest-of-its-text-in-every-record",
+    "pushed_at": "2027-01-02T08:02:46.692Z"
+  },
+  "updated_at": "2027-01-02T08:02:46.692Z"
+}

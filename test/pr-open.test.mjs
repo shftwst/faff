@@ -739,7 +739,7 @@ test("a pull request opens with an excepted row in the anchored checklist and it
   const r = fx.open("--append-ac-checklist");
   assert.equal(r.code, 0, r.stderr + r.stdout);
   const { body } = creates(fx)[0];
-  assert.match(body, /- \[ \] `tt-1#ac-2` Report lists every row\n/);
+  assert.match(body, /- \[ \] `tt-1#ac-2` `[0-9a-f]{8}` Report lists every row\n/);
   assert.match(body, /Exception: unmet by exception, recorded 2027-01-01T10:00:00\.000Z; see Exceptions/);
   assert.equal(body.match(/^## Exceptions$/gm).length, 1);
   assert.match(body, /1 acceptance criterion is unmet by exception\. Merging stays refused until a person ratifies it\./);

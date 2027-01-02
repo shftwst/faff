@@ -125,7 +125,7 @@ test("faff evidence render ac-checklist: an excepted row is unchecked with its E
   assert.equal(r.code, 0, r.stderr);
   const out = r.stdout;
   assert.match(out, /- \[x\] `faff-1622#ac-1` the report opens\n/);
-  assert.match(out, /- \[ \] `faff-1622#ac-2` the report lists every row\n  Verified: Unverified: cannot be met\n  Exception: unmet by exception, recorded 2027-01-01T10:00:00\.000Z; see Exceptions\n/);
+  assert.match(out, /- \[ \] `faff-1622#ac-2` `[0-9a-f]{8}` the report lists every row\n  Verified: Unverified: cannot be met\n  Exception: unmet by exception, recorded 2027-01-01T10:00:00\.000Z; see Exceptions\n/);
   assert.equal(out.match(/^## Exceptions$/gm).length, 1);
   assert.ok(out.includes(`Text digest: \`${criterionTextSha256("the report lists every row")}\``));
   assert.ok(out.includes("`````text\n## Acceptance Criteria\n````\nmore\n`````"));

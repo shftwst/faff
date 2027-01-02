@@ -307,16 +307,16 @@ function dodClassify(specText, opts) {
     for (const u of classifyAcceptanceCriteria(scenBody)) { criteria.push({ text: u.text, class: u.kind, source: "scenarios", holdout: u.holdout, human_only: false }); markerTiers.push(u.tier || null); }
   }
   const doneAdvisories = [];
-  const doneItems = assignLocalAcIds(parseDoneChecklist(specText));
+  const rawDoneItems = parseDoneChecklist(specText);
+  const doneItems = assignLocalAcIds(rawDoneItems);
   const emptyHumanMarkers = [];
-  for (const { text: item } of doneItems) {
-    let t = item;
+  for (const [position, { text: item }] of doneItems.entries()) {
     // FAFF-1476: a DONE item beginning `needs-human: <reason>` is human-only. The marker is stripped before
     // classification; an empty reason is no marker (text stays literal, advisory below).
-    const hm = parseHumanMarker(t);
+    const hm = parseHumanMarker(item);
     const humanOnly = hm.human_only;
-    if (humanOnly) t = hm.reason;
-    else if (hm.marked) emptyHumanMarkers.push(t);
+    const t = doneCriterionText(rawDoneItems[position]);
+    if (hm.marked && !humanOnly) emptyHumanMarkers.push(t);
     // FAFF-275: DONE mirrors the body 1:1 and is NEVER withheld (the closed-loop rule — a withheld
     // DONE item would silently break graft's AC checklist + the merge-gate floor). A `holdout:`-prefixed
     // DONE item is left LITERAL (no strip, holdout stays false) and draws an advisory, never a strip/removal.
@@ -624,7 +624,7 @@ function parseScenarios(specText) {
 // by NAME (a heading whose text contains "DONE"), not by number, so it works for
 // both `## 8. DONE` and `### 4. DONE`. Collect until the next heading of
 // equal-or-higher level (sub-headings under DONE are included). Pure — no I/O.
-function parseDoneChecklist(specText) {
+function doneChecklistLines(specText) {
   const lines = String(specText == null ? "" : specText).split(/\r?\n/);
   const isFence = (l) => /^\s*(?:```|~~~)/.test(l);
   let start = -1, level = 0, fence = false;
@@ -642,9 +642,20 @@ function parseDoneChecklist(specText) {
     if (lvl > 0 && lvl <= level) break;                       // next equal/higher heading ends the section
     if (fence) continue;                                      // checklist items live outside fences
     const m = lines[k].match(/^\s*[-*+]\s+\[[ xX]\]\s+(.*)$/);
-    if (m) items.push(m[1].trim());
+    if (m) items.push({ index: k, text: m[1].trim() });
   }
   return items;
+}
+
+function parseDoneChecklist(specText) {
+  return doneChecklistLines(specText).map((line) => line.text);
+}
+
+// The text a DONE item records as its criterion: the authored id removed, and a `needs-human:` item reduced to its reason.
+function doneCriterionText(item) {
+  const text = parseLocalAcId(item).text;
+  const marker = parseHumanMarker(text);
+  return marker.human_only ? marker.reason : text;
 }
 
 // R3 (advisory): does the spec carry a runnable check command? A fenced ```verify
@@ -1996,4 +2007,4 @@ function cmdSpecReviewLenses(args) {
 }
 
 
-module.exports = { ADMISSIBLE_DUP_DONE, ADMISSIBLE_GOOD, ADMISSIBLE_GOOD_NUMBERED, ADMISSIBLE_PROSE_DONE, ADMISSIBLE_SPEC, BANNED_VAGUE, DOD_CLASSIFY_SPEC, DOD_SPLIT_SPEC, DOD_SURFACE, DUP_THRESHOLD, HOLDOUT_RECORD_SPEC, HUMAN_JUDGEMENT, HOLDOUT_SURFACE, HOLDOUT_VERDICTS_SPEC, HOLDOUT_VERDICT_SPEC, INTEGRATION_TIER_MARKERS, INTERNAL_SUBJECT_MARKERS, OBSERVABLE_TOKENS, PROSE_DONE_STOPWORDS, SCENARIOS_HEADING_RE, SPEC_REVIEW_ALL_LENSES, SPEC_REVIEW_LENSES_SPEC, SPEC_REVIEW_SURFACE_FIRES, SPEC_REVIEW_SURFACE_TAGS, acceptanceSection, admissibleSelftest, admissibleVerdict, classifyAcceptanceCriteria, classifyCriterion, cmdAdmissible, codeSurfaceAdvisory, codeSurfaceSignal, cmdDod, cmdDodSplit, cmdHoldout, cmdHoldoutRecord, cmdHoldoutVerdict, cmdSpecReviewLenses, detectRunnableCheck, dodClassify, dodSelftest, dodSplit, doneScenariosLevelWarning, firstHeadingLevelMatching, hasObservableOracle, headingLevel, holdoutRemovalSpans, holdoutVerdictsSelftest, isConfidenceLine, isDoneHeading, isHoldoutFenceOpen, isIntegrationFenceOpen, matchesBannedVague, matchesHumanJudgement, opensContractFence, oracleLessAdvisory, parseDoneChecklist, parseHumanMarker, parseScenarios, prdHasComparator, proseDoneAdvisory, proseDoneContainment, proseDoneTokens, renderCodeSurfaceWarning, renderOracleLessWarning, renderProseDoneWarning, renderScenariosCodeSurfaceWarning, renderScenariosProseWarning, resolveVerificationTier, scenariosBoundaryStop, scenariosCodeSurfaceAdvisory, scenariosProseAdvisory, sectionBody, sectionBodyRange, selectLenses, specReviewLensesSelftest };
+module.exports = { ADMISSIBLE_DUP_DONE, ADMISSIBLE_GOOD, ADMISSIBLE_GOOD_NUMBERED, ADMISSIBLE_PROSE_DONE, ADMISSIBLE_SPEC, BANNED_VAGUE, DOD_CLASSIFY_SPEC, DOD_SPLIT_SPEC, DOD_SURFACE, DUP_THRESHOLD, HOLDOUT_RECORD_SPEC, HUMAN_JUDGEMENT, HOLDOUT_SURFACE, HOLDOUT_VERDICTS_SPEC, HOLDOUT_VERDICT_SPEC, INTEGRATION_TIER_MARKERS, INTERNAL_SUBJECT_MARKERS, OBSERVABLE_TOKENS, PROSE_DONE_STOPWORDS, SCENARIOS_HEADING_RE, SPEC_REVIEW_ALL_LENSES, SPEC_REVIEW_LENSES_SPEC, SPEC_REVIEW_SURFACE_FIRES, SPEC_REVIEW_SURFACE_TAGS, acceptanceSection, admissibleSelftest, admissibleVerdict, classifyAcceptanceCriteria, classifyCriterion, cmdAdmissible, codeSurfaceAdvisory, codeSurfaceSignal, cmdDod, cmdDodSplit, cmdHoldout, cmdHoldoutRecord, cmdHoldoutVerdict, cmdSpecReviewLenses, detectRunnableCheck, dodClassify, dodSelftest, doneChecklistLines, doneCriterionText, dodSplit, doneScenariosLevelWarning, firstHeadingLevelMatching, hasObservableOracle, headingLevel, holdoutRemovalSpans, holdoutVerdictsSelftest, isConfidenceLine, isDoneHeading, isHoldoutFenceOpen, isIntegrationFenceOpen, matchesBannedVague, matchesHumanJudgement, opensContractFence, oracleLessAdvisory, parseDoneChecklist, parseHumanMarker, parseScenarios, prdHasComparator, proseDoneAdvisory, proseDoneContainment, proseDoneTokens, renderCodeSurfaceWarning, renderOracleLessWarning, renderProseDoneWarning, renderScenariosCodeSurfaceWarning, renderScenariosProseWarning, resolveVerificationTier, scenariosBoundaryStop, scenariosCodeSurfaceAdvisory, scenariosProseAdvisory, sectionBody, sectionBodyRange, selectLenses, specReviewLensesSelftest };

@@ -50,7 +50,7 @@ test("plateau 13→13→13 (no blocker, no major infosec): converging:false, blo
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("convergence field equals spec-review-convergence verbatim; churn field equals spec-review-churn over the last two in-window rounds", () => {
+test("convergence field equals spec-review-convergence verbatim; churn field equals spec-review-churn over every earlier in-window round", () => {
   const dir = mkdtempSync(join(tmpdir(), "faff-judge-ev-"));
   try {
     seed(dir, [objs(14), objs(13), objs(8)]);
@@ -58,7 +58,7 @@ test("convergence field equals spec-review-convergence verbatim; churn field equ
     const conv = JSON.parse(runCli(["spec-review-convergence", "--dir", dir, "--window-start", "1"]).stdout);
     assert.deepEqual(ev.convergence, conv, "convergence passed through verbatim, never re-derived");
     const churn = JSON.parse(runCli(["spec-review-churn", "--prev", join(dir, "round-1.json"), "--prev", join(dir, "round-2.json"), "--curr", join(dir, "round-3.json")]).stdout);
-    assert.deepEqual(ev.churn, churn, "churn passed through verbatim over the last two in-window rounds");
+    assert.deepEqual(ev.churn, churn, "churn passed through verbatim over every earlier in-window round");
     assert.equal(ev.blocker_free_latest, conv.blocker_free_latest, "blocker_free_latest reused from convergence");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

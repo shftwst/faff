@@ -125,11 +125,12 @@ test("the reader keeps its other return values and its two-argument call", (t) =
   assert.equal(readReviewStanding(f.runDir, ISSUE), null);
 });
 
-test("an unsettled defect finding in a hand-written pass reads needs-human in both modes, with a line naming it", (t) => {
+test("an unsettled defect finding in a hand-written pass reads needs-human with a line naming it, and publication refuses the pass first as unrecorded", (t) => {
   const f = fixture(t);
   f.handWritten([{ finding_id: "src/a.js::missing null check", severity: "major", disposition: null }]);
   assert.equal(f.read(), "needs-human");
-  assert.equal(f.read({ forPublication: true }), "needs-human");
+  assert.equal(f.read({ forPublication: true }), "unrecorded");
+  assert.deepEqual(f.state({ forPublication: true }).lines, []);
   assert.deepEqual(f.state().lines, ["review finding src/a.js: :missing null check (major): no settled outcome"]);
 });
 

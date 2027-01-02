@@ -1077,3 +1077,13 @@ test("FAFF-1623: a staged [ac-N] needs-human item captured from the tracker keep
   assert.deepEqual(out.source_preservation.human_ac_ids, ["ac-7"]);
   assert.deepEqual(doneLines(readFileSync(f.specFile, "utf8")).slice(0, 2), ["- [ ] [ac-7] needs-human: Review colours by eye", "- [ ] [ac-8] returns 200"]);
 });
+
+test("FAFF-1623: a freshly minted id never satisfies source preservation", () => {
+  const f = fixture({ text: spec({ body: ["## DONE", "- [ ] needs-human: a different check", "- [ ] returns 200"] }) });
+  const capture = captureSource(f, "## Acceptance criteria\n- [ ] [ac-1] needs-human: Review colours by eye\n");
+  const before = readFileSync(f.specFile);
+  const out = stage(f, ["--source-sha", capture.json().source_sha256]).json();
+  assert.equal(out.token, "invalid");
+  assert.equal(out.reason, "source-human-acs-not-preserved");
+  assert.ok(readFileSync(f.specFile).equals(before));
+});

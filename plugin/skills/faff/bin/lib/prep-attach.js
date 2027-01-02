@@ -550,11 +550,12 @@ function stage(opts, deps) {
     if (opts.reviewed && preservation.status === "checked" && (!isRecord(existing) || existing.source_sha256 !== preservation.source_sha256)) {
         return errored(issue, "source-unavailable-or-stale");
     }
+    const sourceAsRead = source;
     const minting = opts.reviewed ? null : mintAcIds(source, retainedText(root, issue, deps));
     if (minting !== null && minting.violations.length === 0)
         source = minting.text;
     const acIdsMinted = minting?.minted.length ?? 0;
-    const missingHuman = missingSourceHumanIds(source, preservation);
+    const missingHuman = missingSourceHumanIds(sourceAsRead, preservation);
     const preparedSha = opts.reviewed ? sha256(source) : null;
     let reviewEvidence;
     if (opts.reviewed && missingHuman.length === 0) {

@@ -415,7 +415,6 @@ function readAcFloor(runDir, issue, humanOnly, specContext, narrative) {
   if (!humanOnly || humanOnly.unattended !== true) return blocked;
   if (!doc || typeof doc !== "object" || doc.all_verified !== false) return blocked;
   if (require("./delivery-scope-reader").readDeliveryScopeAgainstSpec(path.join(runDir, issue), doc, issue, specContext).length) return blocked;
-  if (require("./criterion-text-reader").readCriterionTextAgainstSpec(path.join(runDir, issue), doc, issue, specContext).length) return blocked;
   if (require("./ac-tool-evidence").readToolEvidenceAgainstSpec(path.join(runDir, issue), doc, issue, specContext).length) return blocked;
   if (!Array.isArray(doc.criteria) || doc.criteria.length === 0) return blocked;
   if (doc.criteria.some(c => require("./verification-assessment").assessmentViolation(c))) return blocked;

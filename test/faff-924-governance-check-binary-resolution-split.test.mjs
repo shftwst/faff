@@ -79,9 +79,13 @@ test("fetch-pinned is gated on check-binary's in-checkout output being false", (
 });
 
 test("both consumers select the bin output via the || idiom across the two mutually-exclusive branches", () => {
-  const expected = 'BIN="${{ steps.use-in-checkout.outputs.bin || steps.fetch-pinned.outputs.bin }}"';
+  const expected = "FAFF_BIN: ${{ steps.use-in-checkout.outputs.bin || steps.fetch-pinned.outputs.bin }}";
   const occurrences = source.split(expected).length - 1;
-  assert.equal(occurrences, 2, "exactly the two documented consumers (discover-anchors, governance-check) use the selection expression");
+  assert.equal(occurrences, 2, "exactly the two documented consumers (discover-anchors, governance-check) carry the selection expression in env:");
+  for (const id of ["discover-anchors", "governance-check"]) {
+    assert.ok(blocks[id].includes(expected), `${id} passes the selection expression through env:`);
+    assert.ok(blocks[id].includes('BIN="$FAFF_BIN"'), `${id} reads the binary from FAFF_BIN inside double quotes`);
+  }
 });
 
 test("the verbatim success message lives only in use-in-checkout, and contains no ::error::", () => {
@@ -96,9 +100,9 @@ test("both verbatim setup-fault ::error:: lines, the fetch notice, and the curl 
   const noPinFault =
     '::error::faff governance-check: setup fault — no in-checkout binary at $BIN and no faff-version pinned to fetch one (pin a commit sha, preferably, or a tag)';
   const fetchNotice =
-    'faff governance-check: no in-checkout binary at ${{ inputs.faff-binary }} — fetching pinned ref from $URL';
+    'faff governance-check: no in-checkout binary at $FAFF_BINARY — fetching pinned ref from $URL';
   const fetchFailFault =
-    '::error::faff governance-check: setup fault — failed to fetch the faff binary from $URL (faff-version=${{ inputs.faff-version }})';
+    '::error::faff governance-check: setup fault — failed to fetch the faff binary from $URL (faff-version=$FAFF_VERSION)';
 
   for (const msg of [noPinFault, fetchNotice, fetchFailFault]) {
     assert.ok(blocks["fetch-pinned"].includes(msg), `fetch-pinned contains: ${msg}`);
@@ -117,11 +121,12 @@ test("both verbatim setup-fault ::error:: lines, the fetch notice, and the curl 
 
 test("fetch-pinned's no-pin message still reads inputs.faff-binary for $BIN before any temp-path reassignment", () => {
   const block = blocks["fetch-pinned"];
-  const binAssign = block.indexOf('BIN="${{ inputs.faff-binary }}"');
+  assert.ok(block.includes("FAFF_BINARY: ${{ inputs.faff-binary }}"), "inputs.faff-binary reaches the step through env:");
+  const binAssign = block.indexOf('BIN="$FAFF_BINARY"');
   const noPinFault = block.indexOf("no faff-version pinned to fetch one");
   const tempReassign = block.indexOf('BIN="${RUNNER_TEMP}');
   assert.ok(binAssign !== -1 && noPinFault !== -1 && tempReassign !== -1, "all three markers present");
-  assert.ok(binAssign < noPinFault, "BIN is set to inputs.faff-binary before the no-pin message");
+  assert.ok(binAssign < noPinFault, "BIN is set from FAFF_BINARY (inputs.faff-binary) before the no-pin message");
   assert.ok(noPinFault < tempReassign, "the no-pin message is emitted before BIN is reassigned to the temp path");
 });
 

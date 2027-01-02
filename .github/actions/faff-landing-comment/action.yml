@@ -41,22 +41,25 @@ runs:
     - name: Resolve faff binary
       id: resolve-binary
       shell: bash
+      env:
+        FAFF_BINARY: ${{ inputs.faff-binary }}
+        FAFF_VERSION: ${{ inputs.faff-version }}
       run: |
         set -euo pipefail
-        BIN="${{ inputs.faff-binary }}"
+        BIN="$FAFF_BINARY"
         if [ -f "$BIN" ]; then
           echo "faff landing-comment: using in-checkout binary: $BIN"
           chmod +x "$BIN" 2>/dev/null || true
         else
-          if [ -z "${{ inputs.faff-version }}" ]; then
+          if [ -z "$FAFF_VERSION" ]; then
             echo "::error::faff landing-comment: setup fault — no in-checkout binary at $BIN and no faff-version pinned to fetch one (pin a commit sha, preferably, or a tag)"
             exit 1
           fi
           BIN="${RUNNER_TEMP}/faff-landing-comment-bin"
-          URL="https://raw.githubusercontent.com/shftwst/faff/${{ inputs.faff-version }}/plugin/skills/faff/bin/faff"
-          echo "faff landing-comment: no in-checkout binary at ${{ inputs.faff-binary }} — fetching pinned ref from $URL"
+          URL="https://raw.githubusercontent.com/shftwst/faff/${FAFF_VERSION}/plugin/skills/faff/bin/faff"
+          echo "faff landing-comment: no in-checkout binary at $FAFF_BINARY — fetching pinned ref from $URL"
           if ! curl -fsSL "$URL" -o "$BIN"; then
-            echo "::error::faff landing-comment: setup fault — failed to fetch the faff binary from $URL (faff-version=${{ inputs.faff-version }})"
+            echo "::error::faff landing-comment: setup fault — failed to fetch the faff binary from $URL (faff-version=$FAFF_VERSION)"
             exit 1
           fi
           chmod +x "$BIN"
@@ -97,9 +100,10 @@ runs:
         FILES_FILE: ${{ steps.pr.outputs.files_file }}
         ANCHORS_PATH: ${{ inputs.anchors-path }}
         PR: ${{ inputs.pr }}
+        FAFF_BIN: ${{ steps.resolve-binary.outputs.bin }}
       run: |
         set -uo pipefail
-        BIN="${{ steps.resolve-binary.outputs.bin }}"
+        BIN="$FAFF_BIN"
         BODY_FILE="${RUNNER_TEMP}/faff-landing-body.md"
         node "$BIN" landing-comment \
           --pr "$PR" \
@@ -127,9 +131,9 @@ runs:
         MARKER: "<!-- faff-landing:${{ inputs.pr }} -->"
         EXPECTED_HEAD: ${{ inputs.expected-head }}
         PR: ${{ inputs.pr }}
+        BODY_FILE: ${{ steps.render.outputs.body_file }}
       run: |
         set -euo pipefail
-        BODY_FILE="${{ steps.render.outputs.body_file }}"
         # No `|| true` on the list: a genuine API failure must ABORT (set -e), never fall
         # through to COUNT=0 → POST, which would create a duplicate comment on an API hiccup.
         IDS="$(gh api "repos/{owner}/{repo}/issues/${PR}/comments" --paginate \

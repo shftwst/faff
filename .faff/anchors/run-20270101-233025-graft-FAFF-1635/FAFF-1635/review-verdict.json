@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 2,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": ".github/actions/faff-landing-comment/action.yml::untested env entries in eight action steps",
+      "title": "Untested env entries in eight action steps",
+      "location": ".github/actions/faff-landing-comment/action.yml:134",
+      "action": "Add a structural test asserting, for each step of both actions, the env entries section 3 lists (or that every variable a run script reads is defined in the step env, assigned in the script, or set by the runner).",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Untested env entries in eight action steps",
+          "location": ".github/actions/faff-landing-comment/action.yml:134",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "test/faff-1047-governance-check-discover-guard.test.mjs::misnamed templatefill helper in the faff-1047 test",
+      "title": "Misnamed templateFill helper in the FAFF-1047 test",
+      "location": "test/faff-1047-governance-check-discover-guard.test.mjs:49",
+      "action": "Rename the helper to say it joins the script lines, or inline the join at its two call sites and drop the comment.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Misnamed templateFill helper in the FAFF-1047 test",
+          "location": "test/faff-1047-governance-check-discover-guard.test.mjs:49",
+          "severity": "observation",
+          "disposition": "open"
+        }
+      ]
+    }
+  ]
+}

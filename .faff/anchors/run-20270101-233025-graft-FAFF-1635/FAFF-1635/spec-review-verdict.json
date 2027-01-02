@@ -1,0 +1,345 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "reject-approach",
+  "final_verdict": "approve",
+  "rounds_total": 9,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The lint that \"keeps it that way\" is only as complete as `extractRunCommandsWithContext`'s notion of a \"command line\". GitHub pastes `${{ }}` values into the *entire* script text before bash parses it, so a `${{ }}` sitting in a bash comment line or in a heredoc *body* is a live injection site (a multi-line value pasted into a comment escapes the comment; an unquoted heredoc body undergoes command substitution). The spec's interface returns `{ step_name, command }` — \"every command line\" — and never establishes that this covers comment lines or heredoc bodies. The fixture pins the three `run:` key forms and the `env:` negative, but pins nothing about *where in a script* the extractor looks, so the test can pass while a `${{ }}` sits in an unpinned region. Compounding this, the extractor is a shared surface: it already serves the FAFF-1047 discover guard, whose needs (command lines for errexit analysis) can legitimately diverge from the lint's need (exhaustive pasting-site coverage); a future change to the extractor serving the guard — e.g. skipping comments — silently weakens the lint, and the specified fixture would not notice.",
+      "evidence": "Section 3, \"The repository test\" block (`INTERFACE run_script_expressions(yaml_text) -> List<{ step_name, command }>`; \"every command line from extractRunCommandsWithContext… whose text contains `${{`\") and the fixture bullet (\"A fixture YAML text with one expression in each `run:` form gives three entries, and an expression in a step's `env:` gives none, so the test cannot pass by reading nothing\"); the reference-context row calling the extractor \"already used by `test/faff-1047…`\".",
+      "predicted_consequence": "a later `${{ }}` placed in a heredoc body or comment line of a `run:` script passes CI while reintroducing exactly the injection class this spec exists to close; the \"no allowlist, no judgement\" guarantee claimed for the test is weaker than stated.",
+      "spec_anchor": "3-what",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixture extended after round 1 with an expression in a comment line and a heredoc body, pinning that the extractor keeps those lines.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The lint that \"keeps it that way\" is only as complete as `extractRunCommandsWithContext`'s notion of a \"command line\". GitHub pastes `${{ }}` values into the *entire* script text before bash parses it, so a `${{ }}` sitting in a bash comment line or in a heredoc *body* is a live injection site (a multi-line value pasted into a comment escapes the comment; an unquoted heredoc body undergoes command substitution). The spec's interface returns `{ step_name, command }` — \"every command line\" — and never establishes that this covers comment lines or heredoc bodies. The fixture pins the three `run:` key forms and the `env:` negative, but pins nothing about *where in a script* the extractor looks, so the test can pass while a `${{ }}` sits in an unpinned region. Compounding this, the extractor is a shared surface: it already serves the FAFF-1047 discover guard, whose needs (command lines for errexit analysis) can legitimately diverge from the lint's need (exhaustive pasting-site coverage); a future change to the extractor serving the guard — e.g. skipping comments — silently weakens the lint, and the specified fixture would not notice.",
+          "spec_anchor": "3-what"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The only control keeping the rule enforced is the new repository test, and its file discovery is defined as \"every .github/workflows/*.yml and .github/actions/*/action.yml\". GitHub accepts `.yaml` as a workflow/action extension. A future workflow or action named `.yaml` is silently outside the test's coverage, so the exact anti-pattern the spec names (\"the next unquoted value repeats the defect\") can be reintroduced with a green unit gate — the enforcement itself is fail-open.",
+      "evidence": "WHAT, \"The repository test\" — \"FILES checked: every .github/workflows/*.yml and .github/actions/*/action.yml in the repository\"; and the design claim \"The file list is read from the directories, so a new workflow or action is covered without editing the test.\" The spec's own anti-pattern block warns against leaving the pattern in place.",
+      "predicted_consequence": "a workflow or action added as `.yaml` may carry `${{ }}` inside `run:` and pass the unit gate; the injection the ticket exists to close reappears unflagged.",
+      "spec_anchor": "the-repository-test",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "File list widened after round 1 to *.yml and *.yaml workflows and action.yml and action.yaml at any depth.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The only control keeping the rule enforced is the new repository test, and its file discovery is defined as \"every .github/workflows/*.yml and .github/actions/*/action.yml\". GitHub accepts `.yaml` as a workflow/action extension. A future workflow or action named `.yaml` is silently outside the test's coverage, so the exact anti-pattern the spec names (\"the next unquoted value repeats the defect\") can be reintroduced with a green unit gate — the enforcement itself is fail-open.",
+          "spec_anchor": "the-repository-test"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The DONE item \"Empty `dirs` outputs still add no `--run-dir` or `--anchor-dir` argument\" is decidable, but nothing in the Scenarios section or the Tests list exercises it: both behaviour scenarios feed a non-empty crafted path, and the Tests section names no test asserting the empty-output branch. The edge case is explicitly named in HOW (\"An empty value gives one empty line, which `[ -n \"$d\" ]` skips as today\"), so a build could change the empty-output rendering (e.g. emit an extra `--anchor-dir \"\"` argument) and pass every named scenario and test.",
+      "evidence": "DONE item under \"From HOW\"; edge case bullet under \"Edge cases\"; Scenarios section (no empty-input fixture).",
+      "predicted_consequence": "a build regresses the empty-output argument handling while every named test passes; the DONE item is then decided only by an inspection the spec never assigns to anyone.",
+      "spec_anchor": "4-how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Anchor-only scenario and a behaviour test asserting no empty --run-dir added after round 1.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The DONE item \"Empty `dirs` outputs still add no `--run-dir` or `--anchor-dir` argument\" is decidable, but nothing in the Scenarios section or the Tests list exercises it: both behaviour scenarios feed a non-empty crafted path, and the Tests section names no test asserting the empty-output branch. The edge case is explicitly named in HOW (\"An empty value gives one empty line, which `[ -n \"$d\" ]` skips as today\"), so a build could change the empty-output rendering (e.g. emit an extra `--anchor-dir \"\"` argument) and pass every named scenario and test.",
+          "spec_anchor": "4-how"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The scenario that pins the repository-wide guard describes its file walk as \"every file under .github/workflows and every .github/actions/*/action.yml\", but the test's declared FILES are \"every *.yml and *.yaml … directly under .github/workflows/\" and \"every action.yml and action.yaml at any depth under .github/actions/\". A build implementing the scenario literally could check only the single-level glob and only `action.yml`, leaving nested action folders and `action.yaml` files with expressions unverified, while the DONE item claims \"both extensions, nested action folders\" are read.",
+      "evidence": "Scenario \"Given the repository after this change / When the repository test reads every file under .github/workflows and every .github/actions/*/action.yml\" versus the FILES block and the DONE item \"reads every workflow and action file named in section 3 (both extensions, nested action folders)\".",
+      "predicted_consequence": "The holdout/builder cannot decide from the scenario alone whether the nested-folder and `action.yaml` coverage is required; two builds can both pass the scenario and disagree on the DONE item.",
+      "spec_anchor": "5-scenarios",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Scenario 5 file set aligned with the FILES block after round 2.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The scenario that pins the repository-wide guard describes its file walk as \"every file under .github/workflows and every .github/actions/*/action.yml\", but the test's declared FILES are \"every *.yml and *.yaml … directly under .github/workflows/\" and \"every action.yml and action.yaml at any depth under .github/actions/\". A build implementing the scenario literally could check only the single-level glob and only `action.yml`, leaving nested action folders and `action.yaml` files with expressions unverified, while the DONE item claims \"both extensions, nested action folders\" are read.",
+          "spec_anchor": "5-scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The whole mechanism hinges on step-level `env:` values being able to reference `steps.<id>.outputs.*` inside a composite action (`FAFF_BIN`, `RUN_DIRS`, `ANCHOR_DIRS`, `ANCHORS_FOUND`, `ISSUE`, `BODY_FILE` are all `steps.`-derived). The spec flags this as an assumption to verify, but the two cited in-repo precedents (\"Check whether the PR touches anchors\" lines 194–197, \"Resolve trusted faff CLI\" lines 353–356) demonstrate `inputs`/`github` expressions in `env:`, not `steps`-context expressions in a composite step's `env:`. If the assumption check is done as written, it does not actually establish the load-bearing case.",
+      "evidence": "§7 OPEN QUESTIONS AND ASSUMPTIONS — \"Assumes: a composite action step accepts an `env:` map whose values are `${{ }}` expressions over `inputs` and `steps`. Check before starting: the action already does this in … (lines 194 to 197) and … (lines 353 to 356)\"; §3 environment table (`FAFF_BIN <- steps.use-in-checkout.outputs.bin || steps.fetch-pinned.outputs.bin`, `RUN_DIRS <- steps.discover.outputs.dirs`, etc.).",
+      "predicted_consequence": "The builder runs the named check, sees only `inputs`/`github` precedents, and either proceeds on an unverified belief or burns CI cycles discovering the answer on the first push; in the worst case the `steps.`-derived names need a different carriage (e.g. re-emit through a file or `GITHUB_ENV`), which is a design change, not a mechanical edit.",
+      "spec_anchor": "7-open-questions-and-assumptions",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "After round 3 the Assumes line cites action.yml lines 354 to 355 and 411 to 415, which already pass steps.* values through a composite step's env:. Rounds 4 to 9 reviewed that text and did not raise it again.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The whole mechanism hinges on step-level `env:` values being able to reference `steps.<id>.outputs.*` inside a composite action (`FAFF_BIN`, `RUN_DIRS`, `ANCHOR_DIRS`, `ANCHORS_FOUND`, `ISSUE`, `BODY_FILE` are all `steps.`-derived). The spec flags this as an assumption to verify, but the two cited in-repo precedents (\"Check whether the PR touches anchors\" lines 194–197, \"Resolve trusted faff CLI\" lines 353–356) demonstrate `inputs`/`github` expressions in `env:`, not `steps`-context expressions in a composite step's `env:`. If the assumption check is done as written, it does not actually establish the load-bearing case.",
+          "spec_anchor": "7-open-questions-and-assumptions"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The enforcement design (\"How the rule is kept\") delegates the entire invariant to `extractRunCommandsWithContext` returning \"every command line of every `run:` script, in all three `run:` forms\". The fixture in section 3 pins five cases (three `run:` forms, a comment line, a heredoc body) — but a fixture can only pin forms the extractor already handles today. If the extractor's notion of \"command line\" skips any line shape (e.g. a continuation line of a folded `run: >` scalar, or a line the YAML line-splitter attributes to the wrong key), the test silently passes while a `${{ }}` remains pasteable. The spec asserts the extractor's coverage (\"it does today\") but makes no DONE item that the fixture set is exhaustive over the forms the runner actually pastes, and the anti-allowlist argument (\"the test then needs no allowlist\") inherits that gap.",
+      "evidence": "Section 3, \"The repository test\" — `INTERFACE run_script_expressions(yaml_text)` defined as \"every line extractRunCommandsWithContext(yaml_text) returns whose text contains `${{`\"; the fixture paragraph pins five entries but derives them from the extractor's current behaviour, not from GitHub's pasting semantics independently.",
+      "predicted_consequence": "A future `run:` form or extractor regression reintroduces an injectable expression with the guard test green — the exact class of defect this ticket exists to close, recurring undetected.",
+      "spec_anchor": "how-the-rule-is-kept",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Recorded as refuted by the operator on 2 January 2027: the fixture covers the three run: forms, a comment line and a heredoc body, and the build's fixture also has a folded run: > script whose expression is on a continuation line.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The enforcement design (\"How the rule is kept\") delegates the entire invariant to `extractRunCommandsWithContext` returning \"every command line of every `run:` script, in all three `run:` forms\". The fixture in section 3 pins five cases (three `run:` forms, a comment line, a heredoc body) — but a fixture can only pin forms the extractor already handles today. If the extractor's notion of \"command line\" skips any line shape (e.g. a continuation line of a folded `run: >` scalar, or a line the YAML line-splitter attributes to the wrong key), the test silently passes while a `${{ }}` remains pasteable. The spec asserts the extractor's coverage (\"it does today\") but makes no DONE item that the fixture set is exhaustive over the forms the runner actually pastes, and the anti-allowlist argument (\"the test then needs no allowlist\") inherits that gap.",
+          "spec_anchor": "how-the-rule-is-kept"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "For the other 38 expressions the spec's rule is \"the value reaches the step through that step's `env:` under the name listed in section 3\". The coverage-aggregate step is the lone exception: it drops the expression entirely and relies on the runner's built-in `RUNNER_TEMP` environment variable. That is sound on GitHub-hosted runners, but it is a different mechanism (implicit runner environment, not step `env:`) that the DONE item \"Each moved value reaches its step through that step's `env:` under the name listed in section 3\" does not cover and the environment-names table quietly notes in parentheses. If `RUNNER_TEMP` semantics ever differ (self-hosted runner, container job where the variable is set but the path differs from `runner.temp`), the step's behaviour changes with no test and no `env:` entry to point at.",
+      "evidence": "Section 3 environment table, last line: \"coverage aggregate — uses the runner's own $RUNNER_TEMP in place of runner.temp\"; DONE item under From WHAT pins the `env:`-name rule for every other moved value.",
+      "predicted_consequence": "A self-hosted or containerised runner where `$RUNNER_TEMP` is unset or points elsewhere makes the coverage aggregate write to an unexpected location, and the spec's own DONE criteria cannot detect it because the value never appears in any `env:` map.",
+      "spec_anchor": "environment-names-per-step",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "After round 4, at the operator's word, section 3 says the coverage aggregate step reads $RUNNER_TEMP, which GitHub sets on every runner to the same directory as runner.temp.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "For the other 38 expressions the spec's rule is \"the value reaches the step through that step's `env:` under the name listed in section 3\". The coverage-aggregate step is the lone exception: it drops the expression entirely and relies on the runner's built-in `RUNNER_TEMP` environment variable. That is sound on GitHub-hosted runners, but it is a different mechanism (implicit runner environment, not step `env:`) that the DONE item \"Each moved value reaches its step through that step's `env:` under the name listed in section 3\" does not cover and the environment-names table quietly notes in parentheses. If `RUNNER_TEMP` semantics ever differ (self-hosted runner, container job where the variable is set but the path differs from `runner.temp`), the step's behaviour changes with no test and no `env:` entry to point at.",
+          "spec_anchor": "environment-names-per-step"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The DONE item \"No `run:` script in `.github/workflows/*.yml` contains `${{`\" is written over the `*.yml` extension only, while the test's `FILES checked` explicitly includes `*.yml` and `*.yaml`, and scenario 5 says \"every *.yml and *.yaml file directly under .github/workflows\". A build could pass the DONE criterion as written while the test file it ships covers both extensions, or vice versa; the two assertions must agree for the criterion to be graded.",
+      "evidence": "`### From WHAT` item \"No `run:` script in `.github/workflows/*.yml` contains `${{`\" vs. the `INTERFACE run_script_expressions` block (\"every *.yml and *.yaml file directly under .github/workflows/\") and the fifth scenario.",
+      "predicted_consequence": "a grader checking the DONE criterion literally could leave a `.yaml` workflow uncovered by the criterion even though the test covers it; today no `.yaml` exists on `ff65d107`, so the consequence is latent, not live.",
+      "spec_anchor": "from-what",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "After round 4, at the operator's word, the DONE item on workflows names *.yaml beside *.yml, matching the test's file list.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The DONE item \"No `run:` script in `.github/workflows/*.yml` contains `${{`\" is written over the `*.yml` extension only, while the test's `FILES checked` explicitly includes `*.yml` and `*.yaml`, and scenario 5 says \"every *.yml and *.yaml file directly under .github/workflows\". A build could pass the DONE criterion as written while the test file it ships covers both extensions, or vice versa; the two assertions must agree for the criterion to be graded.",
+          "spec_anchor": "from-what"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The entire enforcement design (\"every expression in every `run:` script, so the test needs no allowlist\") is only as sound as `extractRunCommandsWithContext` returning *every* line of a `run:` script. The spec pins comment lines and heredoc bodies with the fixture, but the extractor's contract (\"every command line\") is the spec's own vocabulary, not the function's documented contract — a line the extractor classifies as non-command (e.g. a continuation line of a multi-line quoted string, a blank-adjacent line in a folded scalar, a line inside `run: >` folding) would be silently skipped, and the test would pass while a `${{ }}` paste survives in script text. The fixture guards against the test \"passing by reading nothing\" but not against it passing by reading *almost* everything.",
+      "evidence": "WHAT, \"The repository test\" — `INTERFACE run_script_expressions(yaml_text) -> List<{ step_name, line, command }>` defined as \"every line extractRunCommandsWithContext(yaml_text) returns whose text contains `${{`\"; the fixture covers exactly three under-reading modes (comment line, heredoc body, `env:`).",
+      "predicted_consequence": "A future `run:` form or extractor refactor that drops a line class re-opens the injection channel with the guard test green — the exact failure mode the \"no allowlist\" decision was chosen to prevent.",
+      "spec_anchor": "the-repository-test",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Recorded as refuted by the operator on 2 January 2027: the same extractor point as round 4, answered by the fixture.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The entire enforcement design (\"every expression in every `run:` script, so the test needs no allowlist\") is only as sound as `extractRunCommandsWithContext` returning *every* line of a `run:` script. The spec pins comment lines and heredoc bodies with the fixture, but the extractor's contract (\"every command line\") is the spec's own vocabulary, not the function's documented contract — a line the extractor classifies as non-command (e.g. a continuation line of a multi-line quoted string, a blank-adjacent line in a folded scalar, a line inside `run: >` folding) would be silently skipped, and the test would pass while a `${{ }}` paste survives in script text. The fixture guards against the test \"passing by reading nothing\" but not against it passing by reading *almost* everything.",
+          "spec_anchor": "the-repository-test"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The design moves `matrix.shard` into `env:` and rewrites the shard lines to `--test-shard=\"$SHARD\"/8`, betting that (a) `gates-discover.js` line 324 strips a token containing quotes and `$`, and (b) `gates-select.js`'s github-context exclusion already treats a bare `$RUNNER_TEMP` like `${{ }}`. Both are cited as existing behaviour, but the coverage-aggregate step's rewrite *introduces* the `$RUNNER_TEMP` spelling where `runner.temp` stood before; if the exclusion matches only the `${{ }}`/context spellings, the coverage rung silently drops out of local gate discovery. The DONE item (\"same runnable rungs and exclusions head vs base\") would catch it but not say why, sending the builder back to the spec's own assumption rather than a build choice.",
+      "evidence": "HOW, Edge cases, \"Local gate discovery reads `validate.yml`\" — \"the coverage line still holds a runner variable (`$RUNNER_TEMP`), which the github-context exclusion already treats like `${{ }}` (`gates-select.js`, the comment at line 65)\"; DONE, \"`faff gates discover --json` run on the pull request's head lists the same runnable rungs and exclusions…\".",
+      "predicted_consequence": "The coverage rung disappears from local `faff gates discover` output; the head-vs-base DONE comparison fails with no named remedy in the spec, forcing a spec-level decision (keep `runner.temp` in an `env:` entry instead) the spec explicitly avoided.",
+      "spec_anchor": "local-gate-discovery-reads-validateyml",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Recorded as refuted by the operator on 2 January 2027: the comment at gates-select.js line 65 names $RUNNER_ with ${{ }} as a github-context exclusion, and the build's faff gates discover --json output is byte-identical on its base and head.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The design moves `matrix.shard` into `env:` and rewrites the shard lines to `--test-shard=\"$SHARD\"/8`, betting that (a) `gates-discover.js` line 324 strips a token containing quotes and `$`, and (b) `gates-select.js`'s github-context exclusion already treats a bare `$RUNNER_TEMP` like `${{ }}`. Both are cited as existing behaviour, but the coverage-aggregate step's rewrite *introduces* the `$RUNNER_TEMP` spelling where `runner.temp` stood before; if the exclusion matches only the `${{ }}`/context spellings, the coverage rung silently drops out of local gate discovery. The DONE item (\"same runnable rungs and exclusions head vs base\") would catch it but not say why, sending the builder back to the spec's own assumption rather than a build choice.",
+          "spec_anchor": "local-gate-discovery-reads-validateyml"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The chosen control against script-text injection is the repository test reusing `extractRunCommandsWithContext`. The spec guards against one vacuous-pass route — an empty file list — by asserting the directory walk found at least the two actions and `governance.yml`, but not against the second route: the extractor returning an empty or partial command list for a real file (e.g. a YAML construct the fixture lacks, or an upstream change to the extractor's parsing of composite actions). The fixture test pins the extractor's behaviour on synthetic YAML, not on the real `action.yml`; if real-file extraction degrades to `[]`, the scan test asserts an empty list is empty and passes while pasted expressions return. The check the change was made to enforce then fails open.",
+      "evidence": "\"The repository test … The test also asserts that the directory walk found at least the two actions and `governance.yml`, so an empty file list fails\" — the at-least assertion is on the *file list*, not on the extractor's per-file output; the fixture test (\"it reports five expressions\") exercises the extractor only on the fixture text. Section 3, \"How the rule is kept\".",
+      "predicted_consequence": "A future `${{ }}` pasted into a `run:` script of `action.yml` or `validate.yml` is not detected by CI, and the injection class this spec exists to close reopens silently.",
+      "spec_anchor": "the-repository-test",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "After round 5, at the operator's word, a DONE item requires the per-file scan to see at least one run: command in each of the two actions and validate.yml.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The chosen control against script-text injection is the repository test reusing `extractRunCommandsWithContext`. The spec guards against one vacuous-pass route — an empty file list — by asserting the directory walk found at least the two actions and `governance.yml`, but not against the second route: the extractor returning an empty or partial command list for a real file (e.g. a YAML construct the fixture lacks, or an upstream change to the extractor's parsing of composite actions). The fixture test pins the extractor's behaviour on synthetic YAML, not on the real `action.yml`; if real-file extraction degrades to `[]`, the scan test asserts an empty list is empty and passes while pasted expressions return. The check the change was made to enforce then fails open.",
+          "spec_anchor": "the-repository-test"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec names a concrete edge case for the derive-issue step (empty `ISSUE_INPUT` + head branch `faff-12-x` → `issue=FAFF-12`) and a DONE test item for it, but the `## Scenarios` section contains no unit exercising that step, so the behaviour is asserted only in the DONE list.",
+      "evidence": "DONE item \"With the `issue` input empty and head branch `faff-12-x`, the derive-issue step still writes `issue=FAFF-12`\"; scenarios cover only the crafted anchor path, crafted run-dir path, anchor-only diff, the fixture, and the repo-wide scan.",
+      "predicted_consequence": "a build could regress derive-issue and the graded criteria would still show the scenario set green; the gap is closed only by the test-item list, which the holdout grades indirectly.",
+      "spec_anchor": "scenarios",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "After round 6 a scenario was added for the derive-issue step, restating its DONE items.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "The spec names a concrete edge case for the derive-issue step (empty `ISSUE_INPUT` + head branch `faff-12-x` → `issue=FAFF-12`) and a DONE test item for it, but the `## Scenarios` section contains no unit exercising that step, so the behaviour is asserted only in the DONE list.",
+          "spec_anchor": "scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The repository test is the entire enforcement mechanism for the new invariant, and it delegates line extraction to `extractRunCommandsWithContext` in `plugin/skills/faff/bin/lib/gates.js`. The spec asserts that extractor \"returns every command line of every `run:` script, in all three `run:` forms\" and that it keeps comment lines and heredoc bodies \"(it does today)\". But the extractor is a faff-CLI internal built for the FAFF-1047 discover-guard, not a CI-lint primitive; nothing in the spec pins its contract for this new consumer. If a future change to `gates.js` (which is faff's own governed surface, edited by unrelated tickets) makes the extractor skip, merge, or normalise lines — for instance dropping a line it classifies as a comment — the per-file scan silently reads less, and the fixture is the only thing standing between that and a vacuous guard. The spec does pin the fixture (five entries, line numbers, none in `env:`), which is the right mitigation, but it never states the coupling as a dependency: the CI invariant of the repository now transitively depends on the internal line-extraction semantics of a library whose primary consumer is a different feature.",
+      "evidence": "WHAT, \"The repository test\" block — `INTERFACE run_script_expressions(yaml_text)` defined as \"every line extractRunCommandsWithContext(yaml_text) returns\"; Reference context table row for `gates.js`; the fixture bullet \"the fixture pins that the extractor keeps those lines (it does today)\".",
+      "predicted_consequence": "a later refactor of `extractRunCommandsWithContext` (e.g. adding comment-stripping for a different consumer) silently narrows what the guard sees; the fixture catches the five-entry count but only if the fixture itself is kept in lockstep — and nothing in the spec names the extractor's behaviour as a contract the fixture is pinning, so a builder \"simplifying\" the extractor has no spec line telling them this test is a canary for it.",
+      "spec_anchor": "the-repository-test",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "After round 7, at the operator's word, section 3 names the fixture as the check on the extractor the guard relies on, with the per-file item covering an empty read.",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "minor",
+          "claim": "The repository test is the entire enforcement mechanism for the new invariant, and it delegates line extraction to `extractRunCommandsWithContext` in `plugin/skills/faff/bin/lib/gates.js`. The spec asserts that extractor \"returns every command line of every `run:` script, in all three `run:` forms\" and that it keeps comment lines and heredoc bodies \"(it does today)\". But the extractor is a faff-CLI internal built for the FAFF-1047 discover-guard, not a CI-lint primitive; nothing in the spec pins its contract for this new consumer. If a future change to `gates.js` (which is faff's own governed surface, edited by unrelated tickets) makes the extractor skip, merge, or normalise lines — for instance dropping a line it classifies as a comment — the per-file scan silently reads less, and the fixture is the only thing standing between that and a vacuous guard. The spec does pin the fixture (five entries, line numbers, none in `env:`), which is the right mitigation, but it never states the coupling as a dependency: the CI invariant of the repository now transitively depends on the internal line-extraction semantics of a library whose primary consumer is a different feature.",
+          "spec_anchor": "the-repository-test"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The guard delegates all parsing to `extractRunCommandsWithContext`, and the spec's fixture pins the three `run:` forms, a comment line and a heredoc body — but the fixture is a synthetic YAML text, while the real files are composite `action.yml` files and workflow files whose `run:` values the extractor must find *in situ* (nested under `steps:` with `shell:`, `if:`, `env:` siblings). The spec's anti-empty-read assertion (\"at least one `run:` command in each of the two actions and `validate.yml`\") catches a total parse failure, but not a partial one: if the extractor misses a `run:` form or nesting shape that a future edit introduces (e.g. a `run:` under a step with an unusual key order), the guard silently scans nothing on that file while the per-file assertion still passes, because the per-file assertion counts commands, not expressions-it-would-have-caught.",
+      "evidence": "section 3, \"The repository test\" — \"The fixture is the check on that dependency\"; DONE item \"Its per-file scan sees at least one `run:` command in each of …\". The fixture pins the extractor's *line-level* behaviour on a flat text, not its ability to locate `run:` values inside real workflow/action structure.",
+      "predicted_consequence": "a future edit that places a `run:` in a shape the extractor does not reach (or a Renovate-style rewrite of a workflow file) reintroduces a pasted `${{ }}` with the guard green — the exact regression the test exists to prevent, undetected.",
+      "spec_anchor": "the-repository-test",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The same extractor point the operator recorded as refuted after rounds 4, 5 and 7; the fixture and the per-file item answer it, and round 9 raised no objection.",
+      "first_round": 8,
+      "last_round": 8,
+      "occurrences": [
+        {
+          "round": 8,
+          "severity": "minor",
+          "claim": "The guard delegates all parsing to `extractRunCommandsWithContext`, and the spec's fixture pins the three `run:` forms, a comment line and a heredoc body — but the fixture is a synthetic YAML text, while the real files are composite `action.yml` files and workflow files whose `run:` values the extractor must find *in situ* (nested under `steps:` with `shell:`, `if:`, `env:` siblings). The spec's anti-empty-read assertion (\"at least one `run:` command in each of the two actions and `validate.yml`\") catches a total parse failure, but not a partial one: if the extractor misses a `run:` form or nesting shape that a future edit introduces (e.g. a `run:` under a step with an unusual key order), the guard silently scans nothing on that file while the per-file assertion still passes, because the per-file assertion counts commands, not expressions-it-would-have-caught.",
+          "spec_anchor": "the-repository-test"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec asserts `faff gates discover --json` output is identical between base and head, yet the head commit edits the coverage line from `${{ runner.temp }}` to `$RUNNER_TEMP` and the shard lines from `${{ matrix.shard }}` to `\"$SHARD\"`. The spec argues both are excluded/stripped identically (gates-discover.js line 324; gates-select.js comment line 65), but it never states what the expected exclusion set *is* — so if the `$RUNNER_TEMP` form is *not* in the github-context exclusion's recognised set (the comment at line 65 is cited as evidence the exclusion \"already treats\" runner variables like `${{ }}`, which is an inference from a comment, not a demonstrated behaviour), the coverage rung silently drops out of local gate discovery and the DONE item fails with no diagnosis path in the spec.",
+      "evidence": "section 4, edge case \"Local gate discovery reads `validate.yml`\"; DONE item \"`faff gates discover --json` run on the pull request's head lists the same runnable rungs and exclusions … as the same command run on its base commit\".",
+      "predicted_consequence": "the DONE check fails on the first build run and the builder must reverse-engineer `gates-select.js` to discover whether `$RUNNER_TEMP` is excluded — a one-line spec edit (name the expected exclusion, or state the fallback if the exclusion does not recognise `$RUNNER_TEMP`) prevents this.",
+      "spec_anchor": "local-gate-discovery-reads-validateyml",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "After round 8 section 4 states the expected faff gates discover result for the coverage aggregate line, as read on the base commit: no rung and no exclusion.",
+      "first_round": 8,
+      "last_round": 8,
+      "occurrences": [
+        {
+          "round": 8,
+          "severity": "minor",
+          "claim": "The spec asserts `faff gates discover --json` output is identical between base and head, yet the head commit edits the coverage line from `${{ runner.temp }}` to `$RUNNER_TEMP` and the shard lines from `${{ matrix.shard }}` to `\"$SHARD\"`. The spec argues both are excluded/stripped identically (gates-discover.js line 324; gates-select.js comment line 65), but it never states what the expected exclusion set *is* — so if the `$RUNNER_TEMP` form is *not* in the github-context exclusion's recognised set (the comment at line 65 is cited as evidence the exclusion \"already treats\" runner variables like `${{ }}`, which is an inference from a comment, not a demonstrated behaviour), the coverage rung silently drops out of local gate discovery and the DONE item fails with no diagnosis path in the spec.",
+          "spec_anchor": "local-gate-discovery-reads-validateyml"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The DONE item \"Empty `dirs` outputs still add no `--run-dir` or `--anchor-dir` argument\" (the completely-empty diff case) has no corresponding `## Scenarios` unit; the nearest scenario covers one anchor and no run dir, and the empty-`env:`-value behaviour is described only in the HOW edge-case prose (`[ -n \"$d\" ]` skips it). A holdout cannot decide the no-anchor case from the scenarios.",
+      "evidence": "DONE item under \"From HOW\"; scenarios 1–3 all commit at least one anchor.",
+      "predicted_consequence": "a build that passes every scenario could break the both-empty path (e.g. emitting one empty `--run-dir` from a stray newline) without any scenario failing; the item would be graded by an ad-hoc test the spec never pins.",
+      "spec_anchor": "howedge_cases",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "After round 8 a scenario was added for empty dirs outputs, restating the existing DONE item.",
+      "first_round": 8,
+      "last_round": 8,
+      "occurrences": [
+        {
+          "round": 8,
+          "severity": "minor",
+          "claim": "The DONE item \"Empty `dirs` outputs still add no `--run-dir` or `--anchor-dir` argument\" (the completely-empty diff case) has no corresponding `## Scenarios` unit; the nearest scenario covers one anchor and no run dir, and the empty-`env:`-value behaviour is described only in the HOW edge-case prose (`[ -n \"$d\" ]` skips it). A holdout cannot decide the no-anchor case from the scenarios.",
+          "spec_anchor": "howedge_cases"
+        }
+      ]
+    }
+  ]
+}

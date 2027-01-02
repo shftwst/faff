@@ -1,0 +1,457 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "A head commit adding `.faff/anchors/run1/$(touch marker-anchor)/events.jsonl` runs no command when the extracted discover-anchors and \"Run governance-check\" scripts run, and the anchor directory is passed literally",
+      "verified": "With head commit .faff/anchors/run1/$(touch marker-anchor)/events.jsonl, the extracted discover-anchors and Run governance-check scripts exit 0, no marker-anchor file exists, and --anchor-dir is followed by the literal path.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "cf7de3889a5a35bb8d3312da1d1e210d27565afe7f7cb23a62e55da4b61fe6d5",
+      "ac_id": "faff-1635#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1635-governance-check-crafted-paths.test.mjs::a crafted anchor path runs no command and reaches the governance-check command as a literal directory"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A head commit adding `runs/$(touch marker-run)/run-ledger.json` with `artifacts-path: runs` runs no command when the extracted discover and \"Run governance-check\" scripts run, and the run directory is passed literally",
+      "verified": "With head commit runs/$(touch marker-run)/run-ledger.json and artifacts-path runs, the extracted discover and Run governance-check scripts exit 0, no marker-run file exists, and --run-dir is followed by the literal path.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "5c04b404a3fce037db19c34983d914c09f1834509b4a38b90178c8b64e68fe50",
+      "ac_id": "faff-1635#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1635-governance-check-crafted-paths.test.mjs::a crafted run-dir path runs no command and reaches the governance-check command as a literal directory"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No `run:` script in `.github/actions/governance-check/action.yml` contains `${{`",
+      "verified": "The guard test reports no ${{ in any run: script of .github/actions/governance-check/action.yml.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "9554c88ee52b0a6957dd71d3e662cd58f35d7ff50d9b2769498201062cbc6453",
+      "ac_id": "faff-1635#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ci-run-script-expressions.test.mjs::.github/actions/governance-check/action.yml has no ${{ }} expression inside a run: script"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ci-run-script-expressions.test.mjs::the scan sees at least one run: command in each file the guard must cover"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No `run:` script in `.github/actions/faff-landing-comment/action.yml` contains `${{`",
+      "verified": "The guard test reports no ${{ in any run: script of .github/actions/faff-landing-comment/action.yml.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "d2026e2eef0d6e76390f31f6d5926cfe0feed56a35b9fab2f85cf82d6a98f3ca",
+      "ac_id": "faff-1635#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ci-run-script-expressions.test.mjs::.github/actions/faff-landing-comment/action.yml has no ${{ }} expression inside a run: script"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ci-run-script-expressions.test.mjs::the scan sees at least one run: command in each file the guard must cover"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No `run:` script in `.github/workflows/*.yml` or `.github/workflows/*.yaml` contains `${{`",
+      "verified": "The guard test has one passing case for each of the ten files under .github/workflows (all .yml; the walk also takes .yaml) and reports no ${{ in a run: script.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "034456ef50263f075b000d02c7821a2d82c08bb03230b1729e0067e3f24b1706",
+      "ac_id": "faff-1635#done:5",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/ci-run-script-expressions.test.mjs"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ci-run-script-expressions.test.mjs::.github/workflows/validate.yml has no ${{ }} expression inside a run: script"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Each moved value reaches its step through that step's `env:` under the name listed in section 3, and the script reads it inside double quotes",
+      "verified": "Each step's env: holds the names section 3 lists (FAFF_BINARY, FAFF_VERSION, ARTIFACTS_PATH, BASE_SHA, HEAD_SHA, FAFF_BIN, ANCHORS_PATH, ISSUE_INPUT, ON_MISSING, RUN_DIRS, ANCHOR_DIRS, ANCHORS_FOUND, ISSUE, LEVEL, LEGACY_POLICY, EVIDENCE_SCHEMA, BODY_FILE, SHARD) each with the expression section 3 gives (13 per-step cases), and every read in the changed lines is inside double quotes; the coverage aggregate line reads \"$RUNNER_TEMP/v8-coverage-all\".",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "068ba9ec02dbbab53503fce8f956959cb6142639292fcc53a94fb67bfe889a00",
+      "ac_id": "faff-1635#done:6",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- .github"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1635-governance-check-crafted-paths.test.mjs::governance-check step governance-check holds its env names and its script reads them"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1635-governance-check-crafted-paths.test.mjs::faff-landing-comment step Upsert landing comment holds its env names and its script reads them"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/faff-1635-governance-check-crafted-paths.test.mjs"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1635-governance-check-crafted-paths.test.mjs::an ordinary anchor path produces the same governance-check arguments as before the change"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The step outputs of both actions (`bin`, `dirs`, `found`, `issue`, `verdict`, `evidence_result`, `files_file`, `head_ref`, `body_file`, `render_ok`) are unchanged in name and meaning",
+      "verified": "The diff of the two actions changes no line that writes to GITHUB_OUTPUT and no line of an outputs: block; the step output names read back in the behaviour test (dirs, found, issue) are as before.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "4836795ae5a0b4a12836d327aa855b338dc1bdd204120a5ce5bc0381cd46e2fb",
+      "ac_id": "faff-1635#done:7",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- .github | grep -E '^[+-].*GITHUB_OUTPUT'"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- .github | grep -E '^[+-] *(- )?(if|value|id|name|shell|default|description|required):'"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/landing-workflow.test.mjs test/faff-1047-governance-check-discover-guard.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An ordinary anchor path produces the same `faff governance-check` arguments as before the change",
+      "verified": "For .faff/anchors/run-20270101-000000-graft-FAFF-1/FAFF-1 the command receives governance-check, --anchor-dir <path>, --level L3, --legacy-policy pass, --require-evidence-schema, --anchors-root .faff/anchors, --pr-body-file and --summary-md, the list the unchanged statements produce.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "f96d6657dea7fced67934e445a513b5b7a9025838dfe207582b9e7ce9f4aae56",
+      "ac_id": "faff-1635#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1635-governance-check-crafted-paths.test.mjs::an ordinary anchor path produces the same governance-check arguments as before the change"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Empty `dirs` outputs still add no `--run-dir` or `--anchor-dir` argument",
+      "verified": "With both dirs outputs empty the command receives no --run-dir and no --anchor-dir.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "02f0e9aa69a7616d1bca22abb57fb845e4ec8b4724fbde794625526b52182edc",
+      "ac_id": "faff-1635#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1635-governance-check-crafted-paths.test.mjs::empty dirs outputs add no --run-dir or --anchor-dir argument"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1635-governance-check-crafted-paths.test.mjs::a diff with one anchor and no run dir passes exactly one --anchor-dir and no --run-dir"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "With the `issue` input empty and head branch `faff-12-x`, the derive-issue step still writes `issue=FAFF-12`",
+      "verified": "With ISSUE_INPUT empty and GITHUB_HEAD_REF=faff-12-x the derive-issue step writes issue=FAFF-12.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "7aeb1c6eb0db3ae83074912a5a2570bc5b0a8d5b5b0936740cfe450af64234b5",
+      "ac_id": "faff-1635#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1635-governance-check-crafted-paths.test.mjs::the derive-issue step reads FAFF-12 from head branch faff-12-x when the issue input is empty"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The `outputs.verdict` expression and every `if:` condition are unchanged",
+      "verified": "The diff changes no if: line and no value: line; the 1278 test still pins the verdict expression.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "54210d00f49fe9492b2fa62d79f5e37235775afc20d932579457b7407d073e04",
+      "ac_id": "faff-1635#done:11",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- .github | grep -E '^[+-] *(- )?(if|value|id|name|shell|default|description|required):'"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1278-governance-check-base-commit-leg.test.mjs::the Action verdict output is pinned to the fail-closed form and evidence-result is exposed"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff gates discover --json` run on the pull request's head lists the same runnable rungs and exclusions for `validate.yml` as the same command run on its base commit",
+      "verified": "faff gates discover --json on the head and on its base commit give byte-identical output (14 rungs).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "9a39176794f3bbfac9e849c7d48261bf8937ab11200c488f8f0cffb60ae1cd7b",
+      "ac_id": "faff-1635#done:12",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff gates discover --json (on the head and on origin/main, compared with cmp)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/ci-run-script-expressions.test.mjs` exists, reads every workflow and action file named in section 3 (both extensions, nested action folders), and passes",
+      "verified": "test/ci-run-script-expressions.test.mjs exists, walks *.yml and *.yaml under .github/workflows and action.yml and action.yaml at any depth under .github/actions, and passes 15 of 15.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "bc72cb4c0fc4dbde76f2bf918dec56e87b55b800ee6cae4ed4ea5c2291c4ba72",
+      "ac_id": "faff-1635#done:13",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/ci-run-script-expressions.test.mjs"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ci-run-script-expressions.test.mjs::the directory walk finds the two composite actions and governance.yml"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Its fixture case finds the five expressions (three `run:` forms, a comment line, a heredoc body) with line numbers and none in `env:`",
+      "verified": "The fixture gives five entries at lines 6, 11, 12, 14 and 19 (inline, literal block, comment line, heredoc body, folded continuation line) and none for the env: value.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "3b2f8d8b71507fa892a8e23483b7684694d8f4ee6637e74c61217be6a209d118",
+      "ac_id": "faff-1635#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ci-run-script-expressions.test.mjs::the expression finder reports the three run: forms, a comment line and a heredoc body, and none for env:"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Its per-file scan sees at least one `run:` command in each of `.github/actions/governance-check/action.yml`, `.github/actions/faff-landing-comment/action.yml` and `.github/workflows/validate.yml`, so the guard cannot pass on an empty read",
+      "verified": "The per-file case asserts at least one run: command from the extractor for each of the two actions and validate.yml.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "38baed30ab7fb77ccbf64dd8aa7297386a58a4a841f7154d095a26c604fbec67",
+      "ac_id": "faff-1635#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ci-run-script-expressions.test.mjs::the scan sees at least one run: command in each file the guard must cover"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test under `test/` runs the extracted scripts against the crafted anchor path, the crafted run-dir path and an anchor-only diff, and asserts no marker file, the literal arguments and no empty `--run-dir`",
+      "verified": "test/faff-1635-governance-check-crafted-paths.test.mjs runs the extracted scripts for the crafted anchor path, the crafted run-dir path and an anchor-only diff and asserts no marker file, the literal arguments and no --run-dir (20 of 20 in the file).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "956028bc8f355045832c1142894c9143edf6f9504aff7f1dd22393c57795e1a9",
+      "ac_id": "faff-1635#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1635-governance-check-crafted-paths.test.mjs::a crafted anchor path runs no command and reaches the governance-check command as a literal directory"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1635-governance-check-crafted-paths.test.mjs::a crafted run-dir path runs no command and reaches the governance-check command as a literal directory"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1635-governance-check-crafted-paths.test.mjs::a diff with one anchor and no run dir passes exactly one --anchor-dir and no --run-dir"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test under `test/` runs the extracted derive-issue script with an empty `ISSUE_INPUT` and `GITHUB_HEAD_REF=faff-12-x` and reads `issue=FAFF-12`",
+      "verified": "The same file runs the extracted derive-issue script with an empty ISSUE_INPUT and GITHUB_HEAD_REF=faff-12-x and reads issue=FAFF-12.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "054fa8f9280c8d5eb24371def4cd9a23fac52539b6c73c12e07953086f56579b",
+      "ac_id": "faff-1635#done:17",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1635-governance-check-crafted-paths.test.mjs::the derive-issue step reads FAFF-12 from head branch faff-12-x when the issue input is empty"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/faff-924-governance-check-binary-resolution-split.test.mjs`, `test/faff-1047-governance-check-discover-guard.test.mjs` and `test/landing-workflow.test.mjs` pass against the new `env:` form, with every assertion kept for its original purpose",
+      "verified": "The three files pass against the env: form; their diffs replace the substituted or pinned pasted text with the env: entry and the quoted variable and delete no assertion.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "efec6ab5a11e30b0383d0339b28bc98e876d10c69d3562c048fff33e2fc4d356",
+      "ac_id": "faff-1635#done:18",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/faff-924-governance-check-binary-resolution-split.test.mjs test/faff-1047-governance-check-discover-guard.test.mjs test/landing-workflow.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- test/faff-924-governance-check-binary-resolution-split.test.mjs test/faff-1047-governance-check-discover-guard.test.mjs test/landing-workflow.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/faff-1278-governance-check-base-commit-leg.test.mjs` and `test/ci-validation-matrix.test.mjs` pass against the new `env:` form: each changes only the one pattern that pinned a pasted expression (`if [ \"${{ inputs.evidence-schema }}\" = \"require\" ]` in 1278, `--test-shard=${{ matrix.shard }}/N` in the matrix test) to its `\"$NAME\"` form and asserts the step's `env:` entry for that name, with every assertion kept for its original purpose; `test/faff-1342-holdout-delegated-schema.test.mjs` passes unchanged",
+      "verified": "1278 and the matrix test each change one pattern and add one env: assertion (3 changed lines each) and pass in the gate's unit suite; test/faff-1342-holdout-delegated-schema.test.mjs is not in the diff. Gate attempt 3 on 89707796 passed all eight rungs, unit suite included.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "0065c53aa954fddad581ad1c55c0cf3582fe3e22be46e0875a3743fb73132c22",
+      "ac_id": "faff-1635#done:19",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --numstat origin/main...HEAD -- test/faff-1278-governance-check-base-commit-leg.test.mjs test/ci-validation-matrix.test.mjs test/faff-1342-holdout-delegated-schema.test.mjs"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1278-governance-check-base-commit-leg.test.mjs::the evidence-schema input defaults to require and the head verb gets the flag only under require"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ci-validation-matrix.test.mjs::PRs and main exercise one native macOS manifest on the two hosted architectures"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1635",
+  "build": {
+    "status": "complete",
+    "diff_hash": "7329a23b06bbd174ce7b5b8925e4b042479ae6879954ae75ed8b23da7ac88777",
+    "branch": "FAFF-1635-the-governance-check-ci-action-pastes-paths-a-pull-request-controls-into-shell-scripts",
+    "pushed_at": "2027-01-02T02:26:41.063Z"
+  },
+  "updated_at": "2027-01-02T02:26:41.063Z"
+}

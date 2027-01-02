@@ -182,11 +182,11 @@ test("the real repo tree validates clean (or has no docs/prd yet)", () => {
 // --- FAFF-254: born-verifiable strict form-check ---------------------------
 const bornVerifiable = (container, status = "Draft") =>
   `# PRD — ${container}\n\n- **Container:** ${container}\n- **Status:** ${status}\n- **Date:** 2026-06-26\n- **Mode:** authored\n\n` +
-  "## Acceptance criteria\n\n- Given a run, When the PRD is admissible, Then the run starts\n- The p99 latency MUST be < 200ms\n\n" +
+  "## Acceptance criteria\n\n- [ac-1] Given a run, When the PRD is admissible, Then the run starts\n- [ac-2] The p99 latency MUST be < 200ms\n\n" +
   "## Requirements\n\n- anything goes here, totally loose open prose\n";
 const prosePrd = (container, status = "Draft") =>
   `# PRD — ${container}\n\n- **Container:** ${container}\n- **Status:** ${status}\n- **Date:** 2026-06-26\n- **Mode:** authored\n\n` +
-  "## Acceptance criteria\n\n- the dashboard should look nice\n";
+  "## Acceptance criteria\n\n- [ac-1] the dashboard should look nice\n";
 
 test("validate --strict: a placeholder-only fresh template FAILs (exit 1)", () => {
   const root = tmpRepo();
@@ -446,8 +446,8 @@ test("acceptanceSection (b) fenced '## ' line does not truncate the body", () =>
 });
 
 // prdStrictCheck through prdValidate: placeholder-only fails; born-verifiable passes; prose fails; Requirements ignored.
-const bvCriteria = "## Acceptance criteria\n\n- Given a run, When the PRD is admissible, Then the run starts\n- The p99 latency MUST be < 200ms\n";
-const prosey = "## Acceptance criteria\n\n- the dashboard should look nice\n";
+const bvCriteria = "## Acceptance criteria\n\n- [ac-1] Given a run, When the PRD is admissible, Then the run starts\n- [ac-2] The p99 latency MUST be < 200ms\n";
+const prosey = "## Acceptance criteria\n\n- [ac-1] the dashboard should look nice\n";
 const mkPrd = (status, body) => `# PRD — Z\n\n- **Container:** Z\n- **Status:** ${status}\n- **Date:** 2026-06-26\n- **Mode:** authored\n\n${body}`;
 
 // fresh template: Draft passes lenient, FAILs --strict (placeholder-only)

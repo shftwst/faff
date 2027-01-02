@@ -102,13 +102,13 @@ test("links are rejected before writing the first anchor", t => {
 test("the real publish step skips a moved head and keeps the optional input backwards compatible", t => {
   const { cwd, env } = scratch(t);
   const step = action.split("    - name: Upsert landing comment")[1].split("      run: |\n")[1]
-    .replace(/^        /gm, "").replace('${{ steps.render.outputs.body_file }}', "body");
+    .replace(/^        /gm, "");
   writeFileSync(join(cwd, "gh"), '#!/bin/sh\ncase "$*" in\n' +
     ' *--method*) echo called >> attempts ;;\n *pulls/4*) echo "$LIVE" ;;\n *issues/4/comments*) exit 0 ;;\n *) exit 9 ;; esac\n', { mode: 0o755 });
   const sha = "a".repeat(40);
   for (const [expected, live, sent] of [[sha, "", false], [sha, "b".repeat(40), false], [sha, sha, true], ["", sha, true]]) {
     writeFileSync(join(cwd, "attempts"), "");
-    const r = spawnSync("bash", ["-c", step], { cwd, env: { ...env, EXPECTED_HEAD: expected, LIVE: live, PR: "4" }, encoding: "utf8" });
+    const r = spawnSync("bash", ["-c", step], { cwd, env: { ...env, EXPECTED_HEAD: expected, LIVE: live, PR: "4", BODY_FILE: "body" }, encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(readFileSync(join(cwd, "attempts"), "utf8"), sent ? "called\n" : "");
   }

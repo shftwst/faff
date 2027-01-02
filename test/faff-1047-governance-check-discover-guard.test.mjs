@@ -3,8 +3,8 @@
 //
 // Extracts the REAL `discover` step body out of `.github/actions/governance-check/action.yml`
 // via gates.js's `extractRunCommandsWithContext` (the same helper test/gates-ci-macos-guard.test.mjs
-// reuses for validate.yml), substitutes the step's `${{ }}` GitHub Actions expression templating
-// with concrete test values, stubs `git diff --name-only` on PATH to emit a synthetic base...head
+// reuses for validate.yml), sets the step's `env:` names (its `${{ }}` values) in the
+// environment of the bash call, stubs `git diff --name-only` on PATH to emit a synthetic base...head
 // diff, and executes that body under `bash -eo pipefail` — the step's own declared `set -euo
 // pipefail` plus the shell the step's `shell: bash` line names. Anchoring to the real extracted
 // text (not a hand-copied script) means this fixture reads whatever action.yml actually ships, so
@@ -42,20 +42,6 @@ function extractDiscoverLines(actionText) {
   const lines = records.filter((r) => r.step_name === "Discover carried run dirs").map((r) => r.command);
   assert.ok(lines.length > 0, "fixture precondition: the discover step must have a non-empty run: step body");
   return lines;
-}
-
-// Substitutes the step's `${{ inputs.artifacts-path }}` / `${{ github.event.pull_request.base.sha
-// }}` / `${{ github.event.pull_request.head.sha }}` GitHub Actions expression templating with
-// concrete test values, so the extracted text becomes plain, executable bash.
-function templateFill(lines) {
-  return lines
-    .map((l) =>
-      l
-        .replaceAll("${{ inputs.artifacts-path }}", ARTIFACTS_PATH)
-        .replaceAll("${{ github.event.pull_request.base.sha }}", BASE_SHA)
-        .replaceAll("${{ github.event.pull_request.head.sha }}", HEAD_SHA),
-    )
-    .join("\n");
 }
 
 // Splices the real (fixed) lines back to today's shipped bug — drops the trailing `|| true` off
@@ -97,6 +83,9 @@ function run(body, diffLines, { dir, binDir }) {
       cwd: dir,
       env: {
         PATH: `${binDir}:${process.env.PATH}`,
+        ARTIFACTS_PATH,
+        BASE_SHA,
+        HEAD_SHA,
         GIT_STUB_DIFF: diffLines.join("\n") + (diffLines.length ? "\n" : ""),
         GITHUB_OUTPUT: outputPath,
       },
@@ -139,8 +128,8 @@ function parseOutputs(text) {
 
 const actionText = readFileSync(actionPath, "utf8");
 const fixedLines = extractDiscoverLines(actionText);
-const fixedBody = templateFill(fixedLines);
-const preFixBody = templateFill(toPreFixLines(fixedLines));
+const fixedBody = fixedLines.join("\n");
+const preFixBody = toPreFixLines(fixedLines).join("\n");
 
 // Harness precondition (adversarial review finding): confirm the extraction actually pulled a
 // structurally-complete step body — not just a non-empty one — so a future gates.js extractor

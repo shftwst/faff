@@ -7,7 +7,7 @@
   "criteria": [
     {
       "ac": "On an L2 run, a checklist with one passed row and one excepted row whose latest entry is a matching ratification passes the merge floor in `faff merge-gate` (stub forge), `faff merge-gate --local`, the already-merged reconcile, and the `governance-check` anchor leg; the row stays `passed: false` and `all_verified` stays false in every file.",
-      "verified": "governance-check's anchor leg passes an L2 anchor with one passed row and one ratified excepted row; merge-gate --local and merge-gate on the stub forge merge it and list the row; both already-merged reconciles write ac_exceptions_ratified. The anchored and run-directory checklists keep the row passed:false with all_verified false. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "governance-check's anchor leg passes an L2 anchor with one passed row and one ratified excepted row; merge-gate --local and merge-gate on the stub forge merge it and list the row; both already-merged reconciles write ac_exceptions_ratified. The anchored and run-directory checklists keep the row passed:false with all_verified false. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -43,7 +43,7 @@
     },
     {
       "ac": "The same evidence with the anchored ledger at L3 or L4 is refused by each of those paths with the attended-run line (scenario 8 for the git-only gate), the git-only gate accepts it at L2 (scenario 6), and the already-merged reconcile at L2 writes `ac_exceptions_ratified` (scenario 9).",
-      "verified": "At L3 and L4 the anchor leg, merge-gate --local, the pull request gate and both reconciles refuse with the attended-run line in the reasons or blockers; the git-only gate merges at L2; the --local reconcile at L2 writes ac_exceptions_ratified. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "At L3 and L4 the anchor leg, merge-gate --local, the pull request gate and both reconciles refuse with the attended-run line in the reasons or blockers; the git-only gate merges at L2; the --local reconcile at L2 writes ac_exceptions_ratified. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -75,7 +75,7 @@
     },
     {
       "ac": "The `governance-check` run-directory leg refuses the same L2 evidence (scenario 12), and rewriting the live `run-ledger.json` level changes no path's result.",
-      "verified": "The run-directory leg fails the same L2 evidence with the not-ratified line. Rewriting the live run-ledger.json level changes no path's result, including an L3 anchor with the live ledger set to L2. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "The run-directory leg fails the same L2 evidence with the not-ratified line. Rewriting the live run-ledger.json level changes no path's result, including an L3 anchor with the live ledger set to L2. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -103,7 +103,7 @@
     },
     {
       "ac": "The same checklist with no ratification file is refused by each of those paths, as after `FAFF-1622`.",
-      "verified": "With no ratification file: the anchor leg, merge-gate --local, the pull request gate and both reconciles refuse with the not-ratified line, and the reconciles write no merge record. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "With no ratification file: the anchor leg, merge-gate --local, the pull request gate and both reconciles refuse with the not-ratified line, and the reconciles write no merge record. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -139,7 +139,7 @@
     },
     {
       "ac": "No CI workflow file changes.",
-      "verified": "git diff --stat origin/main...HEAD -- .github printed nothing on 91d0c3c7e.",
+      "verified": "git diff --stat origin/main...HEAD -- .github printed nothing on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -159,7 +159,7 @@
     },
     {
       "ac": "`ratify` and `reject` with standard input not a terminal exit 2 and write nothing (scenario 1).",
-      "verified": "Without a terminal, ratify and reject exit 2, name the remedy, print no criterion text, and leave no ratification file and events.jsonl unchanged. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "Without a terminal, ratify and reject exit 2, name the remedy, print no criterion text, and leave no ratification file and events.jsonl unchanged. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -179,7 +179,7 @@
     },
     {
       "ac": "Under a pseudo-terminal, `ratify` writes one entry with every field of section 3 and appends one stamp whose digest is the file's (scenario 2); `reject` writes `outcome: rejected`.",
-      "verified": "Under a real pseudo-terminal ratify writes one entry with every section 3 field and appends one stamp whose data.sha256 is the file's SHA-256; reject writes outcome rejected. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "Under a real pseudo-terminal ratify writes one entry with every section 3 field and appends one stamp whose data.sha256 is the file's SHA-256; reject writes outcome rejected. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -199,7 +199,7 @@
     },
     {
       "ac": "A second call for another row appends a second entry, and the stamp then hashes the two-entry file. With the issue lock held by the test, a second `ratify` waits; after release, both entries are in the file. A stamp append that fails leaves the old file unchanged, and the next call completes the interrupted write; with the `.tmp` removed, the next call starts from the file matching the earlier stamp and says one decision is missing.",
-      "verified": "A second row appends a second entry and the stamp hashes the two-entry file; with the issue lock held a second ratify waits and both entries are present after release; a failed stamp append exits 2 leaving the old file, and the next call completes it; with the .tmp removed the next call starts from the stamped file and says one decision is missing. The stamp-failure case skips only when run as root. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "A second row appends a second entry and the stamp hashes the two-entry file; with the issue lock held a second ratify waits and both entries are present after release; a failed stamp append exits 2 leaving the old file, and the next call completes it; with the .tmp removed the next call starts from the stamped file and says one decision is missing. The stamp-failure case skips only when run as root. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -235,7 +235,7 @@
     },
     {
       "ac": "The command refuses, writing nothing: no git identity, or a `user.name` holding a newline (2); an empty or multi-line reason (1); a reason or decision reference holding U+001B, U+202E or U+2066 (1); an unknown `ac_id` (1); a row without an exception (1); a passed row (1); a row whose `text_sha256` does not match its text (1); a checklist that changed under the lock (1); an existing file that does not match its latest stamp (2); a run directory without `events.jsonl` (2). No refusal message contains criterion text.",
-      "verified": "Each listed refusal gives its exit code (2 for identity, tampered file and missing events.jsonl; 1 for reason, characters U+001B, U+202E and U+2066 in reason and decision ref, unknown ac_id, no exception, passed row, text digest mismatch, changed checklist) and writes nothing; no message holds the criterion text. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "Each listed refusal gives its exit code (2 for identity, tampered file and missing events.jsonl; 1 for reason, characters U+001B, U+202E and U+2066 in reason and decision ref, unknown ac_id, no exception, passed row, text digest mismatch, changed checklist) and writes nothing; no message holds the criterion text. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -267,7 +267,7 @@
     },
     {
       "ac": "A known secret in `--reason` is stored as the redaction placeholder; a URL `--decision-ref` is stored without its query string.",
-      "verified": "A known secret in --reason is stored as the redaction placeholder; a URL --decision-ref is stored without its query string. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "A known secret in --reason is stored as the redaction placeholder; a URL --decision-ref is stored without its query string. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -287,7 +287,7 @@
     },
     {
       "ac": "`status --json` reports `unratified`, `ratified`, `rejected` and `stale` for four rows set up for each (scenario 7), and gives ratify and reject commands that parse back into the same arguments. With a file that does not match its latest stamp, every row is `unratified` and the text says so.",
-      "verified": "status --json reports unratified, ratified, rejected and stale in checklist order, and each ratify and reject command parses back to the same run directory, issue and ac_id; with a file that does not match its latest stamp every row is unratified and the text says so. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "status --json reports unratified, ratified, rejected and stale in checklist order, and each ratify and reject command parses back to the same run directory, issue and ac_id; with a file that does not match its latest stamp every row is unratified and the text says so. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -311,7 +311,7 @@
     },
     {
       "ac": "`faff ac-exception --help` lists the three verbs; `faff regions check` and `lint-cli-coverage` pass.",
-      "verified": "faff ac-exception --help prints the ratify, reject and status usage lines; regions check passes; test/lint-cli-coverage.test.mjs passes 12 of 12; regions check passed in the gate ladder on 91d0c3c7e.",
+      "verified": "faff ac-exception --help prints the ratify, reject and status usage lines; regions check passes; test/lint-cli-coverage.test.mjs passes 12 of 12; regions check passed in the gate ladder on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -343,7 +343,7 @@
     },
     {
       "ac": "`readRatifications` returns `null` for each fault in section 3 (non-UTF-8, wrong `schema_version`, other issue, empty list, missing field, a wrong `role`, `authentication` or `subject.kind`, a `decided_by` not of the form `Name <email>`, a multi-line `reason`, a `decided_by` or `reason` holding U+202E or a newline, no stamp, stamp for another issue, digest mismatch, a corrupt middle line in the events) and never throws.",
-      "verified": "readRatifications returns null for every fault in section 3 (non-UTF-8, schema_version, other issue, empty list, missing field, role, authentication, subject.kind, decided_by form, multi-line reason, U+202E or newline in decided_by or reason, no stamp, stamp for another issue, digest mismatch, corrupt middle line) and never throws. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "readRatifications returns null for every fault in section 3 (non-UTF-8, schema_version, other issue, empty list, missing field, role, authentication, subject.kind, decided_by form, multi-line reason, U+202E or newline in decided_by or reason, no stamp, stamp for another issue, digest mismatch, corrupt middle line) and never throws. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -363,7 +363,7 @@
     },
     {
       "ac": "For one `ac_id` with a ratified entry followed by a rejected one, the state is `rejected`; in the reverse order it is `ratified`.",
-      "verified": "Ratified then rejected gives rejected; rejected then ratified gives ratified. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "Ratified then rejected gives rejected; rejected then ratified gives ratified. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -383,7 +383,7 @@
     },
     {
       "ac": "`exceptionState` returns `stale` when the checklist digest differs, when the entry's text digest differs from the row's, and when the row's `text_sha256` differs from `criterionTextSha256(ac)`.",
-      "verified": "exceptionState returns stale for a changed checklist digest, a changed entry text digest and a row text_sha256 that differs from criterionTextSha256(ac). Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "exceptionState returns stale for a changed checklist digest, a changed entry text digest and a row text_sha256 that differs from criterionTextSha256(ac). Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -403,7 +403,7 @@
     },
     {
       "ac": "`readAcFloor` is complete for a checklist where every row is excepted and ratified at L2 (no row passed), and not complete for the same evidence at L4.",
-      "verified": "Every row excepted and ratified: complete at L2 with no row passed, not complete at L4. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "Every row excepted and ratified: complete at L2 with no row passed, not complete at L4. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -423,7 +423,7 @@
     },
     {
       "ac": "`readAcFloor` with two stub sources accepts a row that only the second accepts; with an empty list it accepts no excepted row.",
-      "verified": "Two stub sources accept a row only the second accepts; an empty source list accepts no excepted row. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "Two stub sources accept a row only the second accepts; an empty source list accepts no excepted row. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -443,7 +443,7 @@
     },
     {
       "ac": "`readAcFloor` on an unattended run with a skippable human-only row and a ratified excepted row refuses the excepted row with the attended-run line and skips the human-only row as today.",
-      "verified": "Unattended with a skippable human-only row and a ratified excepted row: the excepted row is refused with the attended-run line and the human-only row is skipped as before. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "Unattended with a skippable human-only row and a ratified excepted row: the excepted row is refused with the attended-run line and the human-only row is skipped as before. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -463,7 +463,7 @@
     },
     {
       "ac": "Refusals carry one `exception_lines` entry per excepted row that is not accepted and per source, with the wordings of the `assess` table in section 3, and the merge gates' `blockers` include them; with two stub sources that both refuse a row, both lines appear.",
-      "verified": "exception_lines holds one line per unaccepted excepted row and per source with the assess-table wordings; two refusing stub sources give both lines in order; the merge gates' blockers carry the lines. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "exception_lines holds one line per unaccepted excepted row and per source with the assess-table wordings; two refusing stub sources give both lines in order; the merge gates' blockers carry the lines. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -491,7 +491,7 @@
     },
     {
       "ac": "`faff merge-gate` reads the ratification from the anchored bytes at the head it enforces: a ratification present only in the run directory leaves the floor refused, a run-directory checklist that differs by one byte from the anchored one leaves the excepted row refused, and so does an anchor with no `ac-checklist.json` (tested on `faff merge-gate --local` too).",
-      "verified": "On merge-gate --local and the pull request gate: a ratification only in the run directory, a one-byte difference between the run-directory and anchored checklists, and (--local) an anchor with no ac-checklist.json each leave the excepted row refused. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "On merge-gate --local and the pull request gate: a ratification only in the run directory, a one-byte difference between the run-directory and anchored checklists, and (--local) an anchor with no ac-checklist.json each leave the excepted row refused. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -523,7 +523,7 @@
     },
     {
       "ac": "The `assess` order holds: at L4 an unratified row gives the \"not ratified\" line and a ratified one the attended-run line; a file that does not match its latest stamp gives the \"not trusted\" line at every merge path (scenario 10); an entry with `outcome: \"waived\"` and a matching stamp is `stale` and not accepted (scenario 11).",
-      "verified": "At L4 an unratified row gives the not-ratified line and a ratified one the attended-run line; a file that does not match its stamp gives the not-trusted line on the anchor leg, merge-gate --local, the pull request gate and both reconciles; a waived entry with a matching stamp is stale. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "At L4 an unratified row gives the not-ratified line and a ratified one the attended-run line; a file that does not match its stamp gives the not-trusted line on the anchor leg, merge-gate --local, the pull request gate and both reconciles; a waived entry with a matching stamp is stale. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -563,7 +563,7 @@
     },
     {
       "ac": "After a merge through either gate, `merge-record.json` holds `ac_exceptions_ratified` with `ac_id`, `text_sha256`, `decided_by` and `recorded_at`; a merge with no ratified exception writes no such key.",
-      "verified": "merge-record.json after a merge through merge-gate --local and the pull request gate holds ac_exceptions_ratified with ac_id, text_sha256, decided_by and recorded_at; merges with no ratified exception through either gate write no such key. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "merge-record.json after a merge through merge-gate --local and the pull request gate holds ac_exceptions_ratified with ac_id, text_sha256, decided_by and recorded_at; merges with no ratified exception through either gate write no such key. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -599,7 +599,7 @@
     },
     {
       "ac": "`governance-check` text and Markdown output name each ratified exception with the name part of `decided_by` and its time (scenario 3); scenarios 4 and 5 fail with their reasons.",
-      "verified": "governance-check text and Markdown name the ratified row with the name part of decided_by and its time (scenario 3); a regrade fails with 'no longer matches' (scenario 4) and a rejected latest entry with the rejected line (scenario 5). A crafted ac_id holding a workflow command does not pass and prints no line starting with ::. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "governance-check text and Markdown name the ratified row with the name part of decided_by and its time (scenario 3); a regrade fails with 'no longer matches' (scenario 4) and a rejected latest entry with the rejected line (scenario 5). A crafted ac_id holding a workflow command does not pass, and with GITHUB_ACTIONS unset or true no output carries it or any workflow command other than the check's own escaped annotation. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -624,14 +624,14 @@
         },
         {
           "kind": "test",
-          "locator": "test/ac-exception-merge-paths.test.mjs::governance-check: a crafted ac_id with a workflow command does not pass and prints no line starting with ::"
+          "locator": "test/ac-exception-merge-paths.test.mjs::governance-check: a crafted ac_id with a workflow command does not pass, and in or out of GitHub Actions no output carries it or any workflow command but the check's own annotation"
         }
       ],
       "human_only": false
     },
     {
       "ac": "`faff evidence render ac-checklist` prints `Ratified: by`, `Rejected: by` and `Ratification: none` lines with the reason fenced, and the \"A person ratified each one\" sentence when all are ratified; a checklist without exceptions renders byte-identically to main.",
-      "verified": "evidence render ac-checklist prints Ratified: by, Rejected: by and Ratification: none lines with the reason fenced and the all-ratified sentence; a checklist without exceptions renders as on main. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "evidence render ac-checklist prints Ratified: by, Rejected: by and Ratification: none lines with the reason fenced and the all-ratified sentence; a checklist without exceptions renders as on main. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -659,7 +659,7 @@
     },
     {
       "ac": "`faff pr open --append-ac-checklist` with a ratified exception in the anchor commit opens the pull request with the `Ratified: by` line in its body after sanitising.",
-      "verified": "faff pr open --append-ac-checklist with a ratified exception in the anchor commit puts the Ratified: by line, the fenced reason and the all-ratified sentence in the opened body after sanitising. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "faff pr open --append-ac-checklist with a ratified exception in the anchor commit puts the Ratified: by line, the fenced reason and the all-ratified sentence in the opened body after sanitising. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -679,7 +679,7 @@
     },
     {
       "ac": "`faff events anchor` copies `ac-exception-ratification.json` into the anchor; `correctiveIntegrityDirs(runDir, issue)` has one more member; bundle recovery restores the file.",
-      "verified": "events anchor copies ac-exception-ratification.json (checked in the smoke test); correctiveIntegrityDirs gains one member (13 to 14); bundle recovery restores the file byte for byte. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "events anchor copies ac-exception-ratification.json (checked in the smoke test); correctiveIntegrityDirs gains one member (13 to 14); bundle recovery restores the file byte for byte. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -707,7 +707,7 @@
     },
     {
       "ac": "`anchor-manifest.md` in both v0.4 trees says the mint copies the file.",
-      "verified": "Both v0.4 anchor-manifest.md pages are byte-identical and say the mint can place 18 of 19 files and copies ac-exception-ratification.json when the issue directory holds one; the two manifest-page tests pass. Passed on the host on 91d0c3c7e (one file at a time) and in the gate ladder's unit rung on 91d0c3c7e.",
+      "verified": "Both v0.4 anchor-manifest.md pages are byte-identical and say the mint can place 18 of 19 files and copies ac-exception-ratification.json when the issue directory holds one; the two manifest-page tests pass. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",
@@ -803,7 +803,7 @@
     },
     {
       "ac": "The full gate passes (`faff graft verify-build`).",
-      "verified": "faff graft verify-build through the approved box profile on 91d0c3c7e (gate run 5, 09:10 to 09:15Z on 2 January 2027): action verify-criteria, signal pass; validate-adapters, lint-refs, lint-cli-doc, tsc, adr validate, prdr validate, regions check and the unit suite all pass.",
+      "verified": "faff graft verify-build through the approved box profile on b5a9cb29e (gate run 6, 13:50 to 13:55Z on 2 January 2027): action verify-criteria, signal pass; validate-adapters, lint-refs, lint-cli-doc, tsc, adr validate, prdr validate, regions check and the unit suite all pass.",
       "passed": true,
       "assessment": {
         "purpose": "delivery",

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1576",
+  "build": {
+    "status": "complete",
+    "diff_hash": "ead3bcdde72a4893bca6c5d2dfd38cdf85af03b9875d490b2fd7764a859dcb44",
+    "branch": "feature/FAFF-1576-the-spec-reviews-churn-check-counts-a-lens-as-new-only-when-it-has-not-objected-earlier-in-the-window",
+    "pushed_at": "2027-01-02T02:40:36.297Z"
+  },
+  "updated_at": "2027-01-02T02:40:36.297Z"
+}

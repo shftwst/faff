@@ -331,6 +331,8 @@ The helper fetches the default (local in git-only mode), runs `faff adr finalize
 - **Interactive:** stop and show the JSON's `text` and `record_command`. Run `status` again on the operator's word.
 - **Automated:** park `needs-human` before opening a PR; the park comment quotes the JSON's `text` and tells the operator to re-run `/faff-graft <ISSUE>` interactively. That re-run reviews the change again in a new run and, if the risk is accepted again, stops as above.
 
+**Exception check.** In an interactive run whose `ac-checklist.json` has an excepted row, show the `text` and `ratify_commands` of `faff ac-exception status --run-dir "$run_dir" --issue <ISSUE> --json` and stop. Never run `ratify` or `reject` or write the file. On the operator's word run `status` again: stop on a rejected or stale row, else continue to Step 9b. Automated runs make no offer.
+
 | Signal | Meaning | Autonomous action |
 |---|---|---|
 | `pass` | Spec and ACs met, no findings outstanding. | Continue to Step 9b, then the merge-confidence gate. |

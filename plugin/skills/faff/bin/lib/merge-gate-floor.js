@@ -134,10 +134,10 @@ function anchorRefusal(runDir, issue, headSha, status) {
 // `ci_state:"not-observed-already-merged"` (NEVER fed to decideFloor). Success evidence
 // (merge-record.json) is written ONLY when the retrospective floor passes; a failing floor returns
 // refuse (exit 1) with the failing legs and writes NOTHING. It never spawns `gh pr merge`.
-function alreadyMergedReconcile(emit, runDir, issue, pr, headSha, level, integrity, humanOnly = null, landing = null, specContext) {
+function alreadyMergedReconcile(emit, runDir, issue, pr, headSha, level, integrity, humanOnly = null, landing = null, specContext, acSources = []) {
   const reasons = [];
-  const acFloor = readAcFloor(runDir, issue, humanOnly, specContext);
-  if (!acFloor.complete) reasons.push("ACs not all verified");
+  const acFloor = readAcFloor(runDir, issue, humanOnly, specContext, undefined, acSources);
+  if (!acFloor.complete) reasons.push("ACs not all verified", ...(acFloor.exception_lines || []));
   const review = readReviewState(runDir, issue);
   if (review.signal !== "pass") reasons.push(`review verdict is ${review.signal}`, ...review.lines);
   // FAFF-1040: the retrospective floor re-derives the SAME posture-based holdout leg as the live floor
@@ -149,8 +149,8 @@ function alreadyMergedReconcile(emit, runDir, issue, pr, headSha, level, integri
   if (integrity.state === "unasserted-refuse") reasons.push(`corrective-artifact integrity unasserted at ${level}`);
   reasons.push(...committedDeclarationBlockers(integrity)); // FAFF-1490: the line that follows the integrity reason
   if (reasons.length === 0) {
-    const conflict = writeMergeRecord(runDir, issue, pr, headSha, integrity.display, undefined, undefined, undefined, acFloor.called_out, landing);
-    return emit({ verdict: "merge-ok", merged: true, blockers: [], ci_state: "not-observed-already-merged", head_sha: headSha, integrity: integrity.display, ac_called_out: acFloor.called_out, note: "already merged", ...(conflict ? { warnings: [conflict] } : {}), ...committedDeclarationField(integrity) }, 0);
+    const conflict = writeMergeRecord(runDir, issue, pr, headSha, integrity.display, undefined, undefined, undefined, acFloor.called_out, landing, acFloor.ratified);
+    return emit({ verdict: "merge-ok", merged: true, blockers: [], ci_state: "not-observed-already-merged", head_sha: headSha, integrity: integrity.display, ac_called_out: acFloor.called_out, ...ratifiedField(acFloor), note: "already merged", ...(conflict ? { warnings: [conflict] } : {}), ...committedDeclarationField(integrity) }, 0);
   }
   return emit({ verdict: "refuse", merged: true, blockers: reasons, ci_state: "not-observed-already-merged", head_sha: headSha, integrity: integrity.display, ac_called_out: [], note: "already merged but merge-floor not satisfied — no success evidence written", ...committedDeclarationField(integrity) }, 1);
 }
@@ -230,7 +230,7 @@ function mergeRecordConflict(runDir, issue, pr, headSha) {
 // FAFF-1395: also stamps `faff_version` (the plugin release) beside harness/model. `faffVersion` is
 // injectable (tests only); the real call path resolves it via the single faff-version resolver, and an
 // unresolved version is written as "unknown", never omitted.
-function writeMergeRecord(runDir, issue, pr, headSha, integrity, identity, githubActor, faffVersion, acCalledOut, landing = null) {
+function writeMergeRecord(runDir, issue, pr, headSha, integrity, identity, githubActor, faffVersion, acCalledOut, landing = null, acRatified = undefined) {
   const conflict = mergeRecordConflict(runDir, issue, pr, headSha); // FAFF-1545: never replace another change's record
   if (conflict) {
     process.stderr.write(`faff merge-gate: warning: ${conflict.line}\n`);
@@ -249,6 +249,8 @@ function writeMergeRecord(runDir, issue, pr, headSha, integrity, identity, githu
     record.faff_version = faffVersion === undefined ? resolveFaffVersion().version : faffVersion;
     // FAFF-1475: the human-only criteria an unattended merge skipped; written only when there are some.
     if (Array.isArray(acCalledOut) && acCalledOut.length > 0) record.ac_called_out = acCalledOut;
+    // FAFF-1624: the excepted criteria a person ratified; written only when there are some.
+    if (Array.isArray(acRatified) && acRatified.length > 0) record.ac_exceptions_ratified = acRatified;
     // FAFF-1213: record the acting GitHub identity as a NON-authoritative convenience copy
     // — login + credential_source only, NEVER the token. Resolved internally (lazy, like the
     // harness identity above) unless injected (tests). A resolution fault omits the field.
@@ -368,6 +370,13 @@ function narrativeInput(specContext, narrative) {
     : { body: specContext?.prBody ?? null, published: specContext?.publishedPr === true };
 }
 
+function readChecklist(runDir, issue) {
+  try {
+    const bytes = fs.readFileSync(path.join(runDir, issue, "ac-checklist.json"));
+    return { bytes, doc: JSON.parse(bytes.toString("utf8")) };
+  } catch { return { bytes: null, doc: undefined }; }                    // fail-closed
+}
+
 // Read the AC-checklist artifact graft persists at <run-dir>/<ISSUE>/ac-checklist.json.
 // Missing/unreadable/malformed → false (fail-closed: an unverifiable AC leg never passes).
 // FAFF-1147: schema-2 enriches the artifact with an OPTIONAL per-criterion `criteria` array
@@ -378,9 +387,10 @@ function narrativeInput(specContext, narrative) {
 // (fail-closed): an inconsistent schema-2 file (all_verified=true but a criterion passed=false)
 // now fails, and a non-array/empty `criteria` fails too.
 function readAcComplete(runDir, issue, specContext, narrative) {
-  let j;
-  try { j = JSON.parse(fs.readFileSync(path.join(runDir, issue, "ac-checklist.json"), "utf8")); }
-  catch { return false; }                                                // fail-closed
+  return acCompleteOf(readChecklist(runDir, issue).doc, runDir, issue, specContext, narrative);
+}
+
+function acCompleteOf(j, runDir, issue, specContext, narrative) {
   if (!j || typeof j !== "object") return false;
   if (require("./delivery-scope-reader").readDeliveryScopeAgainstSpec(path.join(runDir, issue), j, issue, specContext).length) return false;
   if (require("./ac-tool-evidence").readToolEvidenceAgainstSpec(path.join(runDir, issue), j, issue, specContext).length) return false;
@@ -400,31 +410,63 @@ function readAcComplete(runDir, issue, specContext, narrative) {
 // all_verified:false with a non-empty criteria list, each pending criterion carries an ac_id the file
 // lists and only human verifications, and at least one criterion passed. The skipped ids come back so
 // every caller can list them; this never edits the checklist, so a skipped row stays passed:false.
-function readAcFloor(runDir, issue, humanOnly, specContext, narrative) {
-  if (readAcComplete(runDir, issue, specContext, narrative)) return { complete: true, called_out: [] };
+// FAFF-1624: `sources` (see acceptingSourcesFor) can accept an excepted row instead. The checklist is read once;
+// `ratified` and `exception_lines` are present only when there is something to report.
+function readAcFloor(runDir, issue, humanOnly, specContext, narrative, sources = []) {
+  const { bytes, doc } = readChecklist(runDir, issue);
+  if (acCompleteOf(doc, runDir, issue, specContext, narrative)) return { complete: true, called_out: [] };
   const blocked = { complete: false, called_out: [] };
   const input = narrativeInput(specContext, narrative);
   const narrativeProblem = require("./pr-narrative-evidence").readPrNarrativeProblem(path.join(runDir, issue), issue, input.body, input.published);
   if (narrativeProblem) return { ...blocked, reason: narrativeProblem };
-  if (!humanOnly || humanOnly.unattended !== true) return blocked;
-  let doc;
-  try { doc = JSON.parse(fs.readFileSync(path.join(runDir, issue, "ac-checklist.json"), "utf8")); }
-  catch { return blocked; }
   if (!doc || typeof doc !== "object" || doc.all_verified !== false) return blocked;
   if (require("./delivery-scope-reader").readDeliveryScopeAgainstSpec(path.join(runDir, issue), doc, issue, specContext).length) return blocked;
   if (require("./ac-tool-evidence").readToolEvidenceAgainstSpec(path.join(runDir, issue), doc, issue, specContext).length) return blocked;
   if (!Array.isArray(doc.criteria) || doc.criteria.length === 0) return blocked;
   if (doc.criteria.some(c => require("./verification-assessment").assessmentViolation(c))) return blocked;
-  const listed = new Set(humanOnly.ids.map((id) => id.toLowerCase()));
+  const listed = humanOnly && humanOnly.unattended === true ? new Set(humanOnly.ids.map((id) => id.toLowerCase())) : null;
   const pending = doc.criteria.filter((c) => !c || c.passed !== true);
   if (pending.length === 0) return blocked; // nothing to call out: an all-passed list under all_verified:false stays inconsistent
-  const skippable = (c) => c && typeof c === "object" && !("exception" in c) && require("./ac-verification-policy").criterionPolicy(c.ac || "", true).human_deferral_allowed && typeof c.ac_id === "string" && listed.has(c.ac_id.toLowerCase())
+  const skippable = (c) => listed !== null && c && typeof c === "object" && !("exception" in c) && require("./ac-verification-policy").criterionPolicy(c.ac || "", true).human_deferral_allowed && typeof c.ac_id === "string" && listed.has(c.ac_id.toLowerCase())
     && (!c.assessment || (!require("./verification-assessment").assessmentViolation(c) && require("./verification-assessment").decideAssessment(c.assessment).status === "qa-pending"))
     && Array.isArray(c.verifications) && c.verifications.length > 0
     && c.verifications.every((v) => v && v.kind === "human");
-  if (!pending.every(skippable)) return blocked;
-  if (!doc.criteria.some((c) => c && c.passed === true)) return blocked;
-  return { complete: true, called_out: pending.map((c) => c.ac_id) };
+  const digest = require("node:crypto").createHash("sha256").update(bytes).digest("hex");
+  const excepted = (c) => c && typeof c === "object" && "exception" in c;
+  const assessments = new Map(pending.filter(excepted).map((c) => [c, sources.map((source) => source.assess(c, digest))]));
+  const accepted = (c) => excepted(c) && c.exception !== null && typeof c.exception === "object" && c.passed === false && typeof c.ac_id === "string" && assessments.get(c).some((a) => a.accepted);
+  const skipped = pending.filter((c) => !accepted(c) && skippable(c));
+  const unmet = pending.filter((c) => !accepted(c) && !skippable(c));
+  const ratified = pending.filter(accepted).map((c) => assessments.get(c).find((a) => a.accepted).record);
+  const lines = unmet.filter(excepted).flatMap((c) => sources.length === 0
+    ? [`${require("./ac-exception-ratification").safeAcId(c)}: not ratified, no trusted anchored level`]
+    : assessments.get(c).flatMap((a) => (a.line ? [a.line] : [])));
+  const extra = { ...(ratified.length > 0 ? { ratified } : {}), ...(lines.length > 0 ? { exception_lines: lines } : {}) };
+  if (unmet.length > 0) return { ...blocked, ...extra };
+  if (skipped.length > 0 && !doc.criteria.some((c) => c && c.passed === true)) return { ...blocked, ...extra };
+  return { complete: true, called_out: skipped.map((c) => c.ac_id), ...extra };
+}
+
+// FAFF-1624: the one place that builds the accepting sources every merge path passes to readAcFloor.
+// `readAnchored(name)` returns the bytes of one file of the issue's anchor, or null; `level` is the anchored level, or null.
+function acceptingSourcesFor({ readAnchored, issue, level, checkChecklist }) {
+  if (level === null || level === undefined) return [];
+  return [require("./ac-exception-ratification").personRatificationSource({
+    fileBytes: readAnchored("ac-exception-ratification.json"), eventsBytes: readAnchored("events.jsonl"), stampIssue: issue,
+    level, checkChecklist, anchoredChecklistBytes: checkChecklist ? readAnchored("ac-checklist.json") : null,
+  })];
+}
+
+// The sources for a merge gate, reading the anchor committed at `headSha` (the same blobs readAnchoredHumanOnly reads).
+function anchoredAcSources(cwd, repo, runDir, issue, headSha, level) {
+  const base = `.faff/anchors/${path.basename(runDir)}/${issue}`;
+  return acceptingSourcesFor({ readAnchored: (name) => readAnchoredBytes(cwd, repo, `${base}/${name}`, headSha), issue, level, checkChecklist: true });
+}
+
+// The ids of the excepted criteria a person ratified, as a result field; nothing when none were.
+function ratifiedField(acFloor) {
+  const ids = (acFloor.complete && Array.isArray(acFloor.ratified) ? acFloor.ratified : []).map((r) => r.ac_id);
+  return ids.length > 0 ? { ac_exceptions_ratified: ids } : {};
 }
 
 // FAFF-1475: the human-only set for an anchored issue, read as exact bytes at the head the gate enforces.
@@ -742,4 +784,4 @@ function resolveHoldoutLeg(runDir, issue) {
   return { holdout, holdout_posture: posture, holdout_missing: missing, holdout_fault: fault };
 }
 
-module.exports = { gitRun, anchorHttpStatus, resolveAnchorLevel, readAnchoredBytes, anchorRefusal, alreadyMergedReconcile, observeCi, mergeRecordPath, mergeRecordConflict, writeMergeRecord, resolveIntegrity, resolveUnattended, readAcFloor, readAnchoredHumanOnly, buildMergeFloorDigestVerify, readAcComplete, readReviewVerdict, readReviewState, readReviewStanding, holdoutIsFresh, readLaneBoundaryFacts, laneBoundaryPromisesCage, laneBoundaryDispatchState, evaluateCustody, readHoldout, readCanRun, readCaged, readLedgerSutEnvStood, resolveCanRun, resolveHoldoutLeg };
+module.exports = { gitRun, anchorHttpStatus, resolveAnchorLevel, readAnchoredBytes, anchorRefusal, alreadyMergedReconcile, observeCi, mergeRecordPath, mergeRecordConflict, writeMergeRecord, resolveIntegrity, resolveUnattended, readAcFloor, acceptingSourcesFor, anchoredAcSources, ratifiedField, readAnchoredHumanOnly, buildMergeFloorDigestVerify, readAcComplete, readReviewVerdict, readReviewState, readReviewStanding, holdoutIsFresh, readLaneBoundaryFacts, laneBoundaryPromisesCage, laneBoundaryDispatchState, evaluateCustody, readHoldout, readCanRun, readCaged, readLedgerSutEnvStood, resolveCanRun, resolveHoldoutLeg };

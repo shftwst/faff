@@ -1,6 +1,6 @@
 // Journeys through the merge gate.
 
-import { arrange, arrangeKeeping, atLeast, contains, equals, exits, faff, field, fileAbsent, fileJson, git, itemsWhere, journey, prints, stderr, stdout, textThat, writeFile } from "../build.ts";
+import { arrange, arrangeKeeping, atLeast, contains, equals, exactly, exits, faff, field, fileAbsent, fileJson, git, itemsWhere, journey, prints, stderr, stdout, textThat, writeFile } from "../build.ts";
 import type { Journey, RunStep, Step } from "../journey.ts";
 
 const ISSUE = "KIT-1";
@@ -177,4 +177,74 @@ const refusesWithRemote: Journey = journey({
   ],
 });
 
-export const MERGE_GATE: readonly Journey[] = [committedDeclarationHolds, alreadyMergedShortcut, undeclaredAlreadyMerged, fastForwards, ownTestsFail, baseMoved, refusesWithRemote];
+
+// --- an excepted criterion that a person ratified ---------------------------------------------------------------------
+
+const RATIFIED_RUN = "run-20270102-090000-l2-interactive";
+const RATIFIED_FOLDER = `{folder}/${RATIFIED_RUN}`;
+const RATIFIED_ANCHOR = `{repo}/.faff/anchors/${RATIFIED_RUN}/${ISSUE}`;
+const RATIFIED_RECORD = `${RATIFIED_FOLDER}/${ISSUE}/merge-record.json`;
+const EXCEPTED_ID = "kit-1#ac-2";
+
+// The bytes of the acceptance checklist and of the ratification file a person's `faff ac-exception ratify` writes for
+// it (documented in the ratification schema), and the SHA-256 of that file, which its stamp event carries.
+const EXCEPTED_CHECKLIST = "{\"schema_version\":1,\"all_verified\":false,\"criteria\":[{\"ac\":\"the report opens\",\"verified\":\"npm test passes\",\"passed\":true,\"ac_id\":\"kit-1#ac-1\",\"human_only\":false,\"verifications\":[{\"kind\":\"command\",\"locator\":\"npm test\"}]},{\"ac\":\"the report lists every row\",\"verified\":\"Unverified: the source has no rows\",\"passed\":false,\"ac_id\":\"kit-1#ac-2\",\"human_only\":false,\"verifications\":null,\"text_sha256\":\"1aa65d6c39a8012a7f05c777e221946594aeea0d0d3e66386f8021a77ab1ff91\",\"exception\":{\"justification\":\"the source has no rows\",\"built_instead\":\"an empty report\",\"recorded_at\":\"2027-01-01T10:00:00.000Z\"}}]}";
+const RATIFICATION_FILE = "{\"schema_version\":1,\"faff_version\":\"0.0.0\",\"issue\":\"KIT-1\",\"ratifications\":[{\"ac_id\":\"kit-1#ac-2\",\"text_sha256\":\"1aa65d6c39a8012a7f05c777e221946594aeea0d0d3e66386f8021a77ab1ff91\",\"outcome\":\"ratified\",\"subject\":{\"kind\":\"ac-checklist\",\"sha256\":\"2304271f00645ecd4ddd0bdd4cd92fc606159dd438521d1d6ffcf13c96ccd10c\"},\"decided_by\":\"Ada Lovelace <ada@example.com>\",\"role\":\"operator\",\"authentication\":\"self-declared\",\"reason\":\"Ada accepts the empty report for this release\",\"decision_ref\":null,\"recorded_at\":\"2027-01-02T09:00:00.000Z\"}]}";
+const STAMP_EVENT = JSON.stringify({ type: "ac-exception-ratification-stamp", issue: ISSUE, data: { issue: ISSUE, sha256: "98723877dcae4c21b277d3fcab0d46a2dd012b7125d74a91967afef52b66fa19" } }) + "\n";
+
+const ratifiedRepository = (ratified: boolean): readonly Step[] => [
+  writeFile("the repository has a test script that passes", "{repo}/package.json", JSON.stringify({ scripts: { test: "true" } })),
+  arrange("stage the base files", "git", ["add", "--all"]),
+  arrange("commit the base files", "git", ["commit", "--quiet", "--message", "Base"]),
+  arrange("start the feature branch", "git", ["checkout", "--quiet", "-b", "feature"]),
+  writeFile("the feature branch has work on it", "{repo}/feature.txt", "feature work\n"),
+  writeFile("the feature branch commits the run's level, L2", `${RATIFIED_ANCHOR}/run-ledger.json`, JSON.stringify({ run_id: RATIFIED_RUN, level: "L2" })),
+  writeFile("the feature branch commits the checklist with one criterion unmet by exception", `${RATIFIED_ANCHOR}/ac-checklist.json`, EXCEPTED_CHECKLIST),
+  writeFile("the feature branch commits the events", `${RATIFIED_ANCHOR}/events.jsonl`, ratified ? STAMP_EVENT : ""),
+  ...(ratified ? [writeFile("the feature branch commits the person's ratification", `${RATIFIED_ANCHOR}/ac-exception-ratification.json`, RATIFICATION_FILE)] : []),
+  arrange("stage the feature work", "git", ["add", "--all"]),
+  arrange("commit the feature work", "git", ["commit", "--quiet", "--message", "Feature work and the run's evidence"]),
+  writeFile("the run folder holds the same checklist", `${RATIFIED_FOLDER}/${ISSUE}/ac-checklist.json`, EXCEPTED_CHECKLIST),
+  writeFile("the review passed", `${RATIFIED_FOLDER}/${ISSUE}/review-verdict.json`, JSON.stringify({ signal: "pass", findings: [] })),
+];
+
+const ratifiedGate = (name: string, expect: RunStep["expect"]): RunStep =>
+  faff(name, ["merge-gate", "--local", "--issue", ISSUE, "--run-dir", RATIFIED_FOLDER, "--level", "L2", "--json", "--execute"], expect);
+
+const ratifiedException: Journey = journey({
+  name: "git-only-merge-gate-accepts-an-excepted-criterion-a-person-ratified",
+  proves: "On an attended run (L2), the git-only merge gate merges when the only unmet criterion is recorded as an exception and the committed anchor holds a stamped ratification that still matches it, names the criterion in the result and the merge record, and leaves the criterion unmet in the checklist.",
+  forks: [],
+  fixture: "empty-repository",
+  steps: [
+    ...ratifiedRepository(true),
+    ratifiedGate("the gate is asked to merge the feature branch", [
+      exits("the gate merges", 0),
+      prints("the verdict is merge-ok", "verdict", equals("merge-ok")),
+      prints("the result names the ratified criterion", "ac_exceptions_ratified", equals([EXCEPTED_ID])),
+      fileJson("the merge record names the criterion", RATIFIED_RECORD, "ac_exceptions_ratified", itemsWhere([field("ac_id", equals(EXCEPTED_ID))], exactly(1))),
+      fileJson("the checklist still says the criterion is unmet", `${RATIFIED_FOLDER}/${ISSUE}/ac-checklist.json`, "all_verified", equals(false)),
+    ]),
+  ],
+});
+
+const unratifiedException: Journey = journey({
+  name: "git-only-merge-gate-refuses-an-excepted-criterion-nobody-ratified",
+  proves: "On an attended run (L2), the git-only merge gate refuses the same anchor without the ratification, names the criterion by its id only, merges nothing and writes no merge record.",
+  forks: [],
+  fixture: "empty-repository",
+  steps: [
+    ...ratifiedRepository(false),
+    arrangeKeeping("the base branch's tip is noted", "base", "git", ["rev-parse", "main"]),
+    ratifiedGate("the gate is asked to merge the feature branch", [
+      exits("the gate refuses", 1),
+      prints("the verdict is a refusal", "verdict", equals("refuse")),
+      prints("nothing was merged", "merged", equals(false)),
+      prints("the refusal names the unratified criterion", "blockers", itemsWhere([field("", textThat(contains(`${EXCEPTED_ID}: unmet by exception, not ratified`)))], exactly(1))),
+      fileAbsent("no merge record is written", RATIFIED_RECORD),
+    ]),
+    baseIs("the base branch is looked at", "{base}", "the base branch is where it was"),
+  ],
+});
+
+export const MERGE_GATE: readonly Journey[] = [committedDeclarationHolds, alreadyMergedShortcut, undeclaredAlreadyMerged, fastForwards, ownTestsFail, baseMoved, refusesWithRemote, ratifiedException, unratifiedException];

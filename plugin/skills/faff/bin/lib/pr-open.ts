@@ -67,7 +67,7 @@ interface PrBodyApi {
 }
 interface EvidenceApi {
   renderDeliveryScopeDocument(scope: unknown): string;
-  renderAcChecklistDocument(doc: unknown, issue: string): { block: string } | { refused: string[] };
+  renderAcChecklistDocument(doc: unknown, issue: string, ratification?: { checklistBytes: Buffer; fileBytes: Buffer | null; eventsBytes: Buffer | null }): { block: string } | { refused: string[] };
 }
 interface EventsApi { validateAnchorGenesis(runDir: string): { valid: boolean; code?: string | undefined } }
 interface TrustContext { transport: string; base_ref: string }
@@ -483,7 +483,13 @@ function runPrOpen(opts: PrOpenOptions, deps: PrOpenDeps): PrOpenResult {
       if (blob.status !== 0) return errored("cannot read the committed acceptance checklist");
       try {
         const evidence: EvidenceApi = require("./evidence");
-        const rendered = evidence.renderAcChecklistDocument(JSON.parse(blob.stdout), issue);
+        const anchored = (name: string): Buffer | null => {
+          const blobFile = deps.git(["show", `HEAD:${dest}${name}`]);
+          return blobFile.status === 0 ? Buffer.from(blobFile.stdout, "utf8") : null;
+        };
+        const rendered = evidence.renderAcChecklistDocument(JSON.parse(blob.stdout), issue, {
+          checklistBytes: Buffer.from(blob.stdout, "utf8"), fileBytes: anchored("ac-exception-ratification.json"), eventsBytes: anchored("events.jsonl"),
+        });
         if ("refused" in rendered) return done({ token: "refused", exit: 1, cause: "ac-checklist-invalid", blockers: rendered.refused });
         let deferred = "";
         if (referenceOptions.closing === false) {

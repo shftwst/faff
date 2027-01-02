@@ -747,6 +747,31 @@ test("a pull request opens with an excepted row in the anchored checklist and it
   assert.doesNotMatch(body, /\bTT-2\b/, "a tracker id in the justification is neutralised like any other");
 });
 
+test("FAFF-1624: a ratified exception in the anchor commit puts the Ratified line, the fenced reason and the all-ratified sentence in the body", () => {
+  const { createHash } = require("node:crypto");
+  const { appendEventRecord } = require("../plugin/skills/faff/bin/lib/events.js");
+  const fx = cliFixture();
+  const checklist = Buffer.from(JSON.stringify(exceptedChecklist()));
+  writeFileSync(join(fx.runDir, CLI_ISSUE, "ac-checklist.json"), checklist);
+  const row = exceptedChecklist().criteria[1];
+  const file = Buffer.from(JSON.stringify({ schema_version: 1, issue: CLI_ISSUE, ratifications: [{
+    ac_id: "tt-1#ac-2", text_sha256: row.text_sha256, outcome: "ratified", subject: { kind: "ac-checklist", sha256: createHash("sha256").update(checklist).digest("hex") },
+    decided_by: "Ada Lovelace <ada@example.com>", role: "operator", authentication: "self-declared", reason: "the empty report is acceptable", decision_ref: null, recorded_at: "2027-01-02T09:00:00.000Z",
+  }] }, null, 2) + "\n");
+  writeFileSync(join(fx.runDir, CLI_ISSUE, "ac-exception-ratification.json"), file);
+  appendEventRecord(fx.runDir, basename(fx.runDir), { phase: "build", type: "ac-exception-ratification-stamp", issue: CLI_ISSUE, data: { issue: CLI_ISSUE, sha256: createHash("sha256").update(file).digest("hex") } });
+  const r = fx.open("--append-ac-checklist");
+  assert.equal(r.code, 0, r.stderr + r.stdout);
+  const { body } = creates(fx)[0];
+  assert.match(body, /Ratified: by `Ada Lovelace` on 2027-01-02T09:00:00\.000Z\n/);
+  assert.match(body, /Reason:\n\n```text\nthe empty report is acceptable\n```/);
+  assert.match(body, /1 acceptance criterion is unmet by exception\. A person ratified it\./);
+  assert.doesNotMatch(body, /ada@example\.com/);
+  assert.match(body, /- \[ \] `tt-1#ac-2`/, "the row stays unchecked");
+  const anchored = git(fx.repo, "ls-tree", "-r", "--name-only", fx.originHead());
+  assert.match(anchored, /ac-exception-ratification\.json/);
+});
+
 test("a draft reporting a refused writer can open without displaying an older checklist", () => {
   const fx = cliFixture();
   writeFileSync(fx.draft, "Summary.\n\n## Acceptance Criteria\nChecklist refused: missing criterion ID.\n");

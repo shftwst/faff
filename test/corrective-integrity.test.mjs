@@ -155,29 +155,30 @@ test("correctiveIntegrityDirs(runDir): 2 base entries, all under runDir", () => 
   assert.ok(dirs.includes(path.join(runDir, "corrective")), "missing the corrective-artifact dir");
 });
 
-test("correctiveIntegrityDirs(runDir, issue): 12 entries including the review acceptance, delivery scope and spec custody", () => {
+test("correctiveIntegrityDirs(runDir, issue): 13 entries including the review acceptance, the exception ratification, delivery scope and spec custody", () => {
   const dirs = correctiveIntegrityDirs(runDir, "FAFF-1");
-  assert.equal(dirs.length, 12);
+  assert.equal(dirs.length, 13);
   assert.ok(dirs.includes(path.join(runDir, "FAFF-1", "ac-checklist.json")));
   assert.ok(dirs.includes(path.join(runDir, "FAFF-1", "review-verdict.json")));
   assert.ok(dirs.includes(path.join(runDir, "FAFF-1", "holdout.json")));
   assert.ok(dirs.includes(path.join(runDir, "FAFF-1", "human-only-acs.json")));
   assert.ok(dirs.includes(path.join(runDir, "FAFF-1", "review-acceptance.json")));
-  assert.deepEqual(dirs.slice(4, 9).map((d) => path.basename(d)), ["holdout.json", "human-only-acs.json", "review-acceptance.json", "ac-tool-evidence.json", "merge-record.json"]);
+  assert.ok(dirs.includes(path.join(runDir, "FAFF-1", "ac-exception-ratification.json")));
+  assert.deepEqual(dirs.slice(4, 10).map((d) => path.basename(d)), ["holdout.json", "human-only-acs.json", "review-acceptance.json", "ac-exception-ratification.json", "ac-tool-evidence.json", "merge-record.json"]);
   assert.ok(dirs.includes(path.join(runDir, "FAFF-1", "merge-record.json")));
   assert.ok(dirs.includes(path.join(runDir, "FAFF-1", "post-merge-verification.json")));
 });
 
 // FAFF-466: the additive opts.events extension — detection-consumer-only, never
-// changing the corrective/merge-floor 2-/12-entry shape above.
-test("correctiveIntegrityDirs(runDir, issue, {events:true}): additive events.jsonl, existing 2-/12-entry shapes stay byte-identical", () => {
+// changing the corrective/merge-floor 2-/13-entry shape above.
+test("correctiveIntegrityDirs(runDir, issue, {events:true}): additive events.jsonl, existing 2-/13-entry shapes stay byte-identical", () => {
   assert.equal(correctiveIntegrityDirs(runDir).length, 2, "no-opts base shape unchanged");
-  assert.equal(correctiveIntegrityDirs(runDir, "FAFF-1").length, 12, "no-opts with-issue shape unchanged");
+  assert.equal(correctiveIntegrityDirs(runDir, "FAFF-1").length, 13, "no-opts with-issue shape unchanged");
   const withEvents = correctiveIntegrityDirs(runDir, null, { events: true });
   assert.equal(withEvents.length, 3);
   assert.ok(withEvents.includes(path.join(runDir, "events.jsonl")));
   const withIssueAndEvents = correctiveIntegrityDirs(runDir, "FAFF-1", { events: true });
-  assert.equal(withIssueAndEvents.length, 13);
+  assert.equal(withIssueAndEvents.length, 14);
   assert.ok(withIssueAndEvents.includes(path.join(runDir, "events.jsonl")));
 });
 

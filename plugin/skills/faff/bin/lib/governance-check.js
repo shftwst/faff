@@ -35,6 +35,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { auditLedger, TERMINAL_STATES } = require("./runcheck");
 const { readAcFloor, readReviewState, resolveHoldoutLeg } = require("./merge-gate");
+const { acceptingSourcesFor } = require("./merge-gate-floor"); // FAFF-1624
 const { buildReconstruction, readEvents } = require("./audit");
 const { FLOOR_LEVELS } = require("./contract-defs");
 const { verifyAuthLeg, hasGovernanceContext, expectedRunIdForDir } = require("./commissaire");
@@ -138,19 +139,26 @@ function evaluateLivenessLeg(ledger, nowMs) {
 // leg passes one; the live-run-dir leg passes none and so blocks on a pending human criterion as before.
 // `options.prBody` is the published pull request body for the narrative reader alone; undefined means none.
 // FAFF-1500: `options.stampIssue` is the anchored issue the review acceptance's stamp event names. Only the anchor
-// leg passes it, because it hands `"."` in as the issue directory.
+// leg passes it, because it hands `"."` in as the issue directory. `options.acSources` (FAFF-1624) are the accepting
+// sources for excepted criteria; only the anchor leg passes them, so the live-run-dir leg never accepts a ratification.
+// FAFF-1624: the excepted criteria a person ratified, by the name part of `decided_by` (the anchor keeps the full value).
+function ratifiedResult(acFloor) {
+  const records = acFloor.complete && Array.isArray(acFloor.ratified) ? acFloor.ratified : [];
+  return records.length === 0 ? {} : { ac_exceptions_ratified: records.map((r) => ({ ac_id: r.ac_id, name: r.decided_by.replace(/ <[^<>]*>$/, ""), recorded_at: r.recorded_at })) };
+}
+
 function evaluateMergeFloorLeg(runDir, issue, level, humanOnly = null, options = {}) { // `level` retained for signature parity; the holdout leg is level-agnostic
   const narrative = options.prBody === undefined ? undefined : { body: options.prBody, published: true };
-  const acFloor = readAcFloor(runDir, issue, humanOnly, undefined, narrative);
+  const acFloor = readAcFloor(runDir, issue, humanOnly, undefined, narrative, options.acSources || []);
   const acComplete = acFloor.complete;
   const review = readReviewState(runDir, issue, { stampIssue: options.stampIssue });
   const reviewVerdict = review.signal;
   const reasons = [];
-  if (!acComplete) reasons.push(typeof acFloor.reason === "string" && acFloor.reason ? `ac-checklist.json incomplete: ${sanitiseDisplay(acFloor.reason)}` : "ac-checklist.json missing/incomplete");
+  if (!acComplete) reasons.push(typeof acFloor.reason === "string" && acFloor.reason ? `ac-checklist.json incomplete: ${sanitiseDisplay(acFloor.reason)}` : "ac-checklist.json missing/incomplete", ...(acFloor.exception_lines || []));
   if (reviewVerdict !== "pass") reasons.push(`review-verdict ${reviewVerdict}`, ...review.lines);
   const holdoutLeg = resolveHoldoutLeg(runDir, issue);
   if (holdoutLeg.holdout_posture === "strict" && holdoutLeg.holdout !== "meets-spec") reasons.push(`holdout ${holdoutLeg.holdout}`);
-  return { issue, pass: reasons.length === 0, ac_complete: acComplete, review_verdict: reviewVerdict, holdout: holdoutLeg.holdout, reasons, ac_called_out: acFloor.called_out };
+  return { issue, pass: reasons.length === 0, ac_complete: acComplete, review_verdict: reviewVerdict, holdout: holdoutLeg.holdout, reasons, ac_called_out: acFloor.called_out, ...ratifiedResult(acFloor) };
 }
 
 // ---------------------------------------------------------------------------
@@ -280,6 +288,13 @@ function readAnchorDirHumanOnly(dir, issue, anchorLedger) {
   } catch { return null; }
 }
 
+// FAFF-1624: the accepting sources for an anchor directory; the level is the anchor's own committed run-ledger.json level.
+function readAnchorDirAcSources(dir, issue, anchorLedger) {
+  const level = anchorLedger && typeof anchorLedger.level === "string" ? anchorLedger.level : null;
+  const readAnchored = (name) => { try { return fs.readFileSync(path.join(dir, name)); } catch { return null; } };
+  return acceptingSourcesFor({ readAnchored, issue, level, checkChecklist: false });
+}
+
 function evaluateAnchorDir(dir, legacyPolicy = "pass", level = "L3", { requireEvidenceSchema = false, prBody } = {}) {
   const integrity = evaluateIntegrityLeg(dir, legacyPolicy, { requireWitness: true });
   let label = path.basename(dir);
@@ -318,7 +333,7 @@ function evaluateAnchorDir(dir, legacyPolicy = "pass", level = "L3", { requireEv
   // per-issue evaluateMergeFloorLeg result (no `issues` array) must never be assigned directly.
   const floorResult = isNonShipped
     ? { issue, pass: true, ac_complete: null, review_verdict: null, holdout: null, reasons: [] }
-    : { ...evaluateMergeFloorLeg(dir, ".", level, readAnchorDirHumanOnly(dir, issue, anchorLedger), { prBody, stampIssue: issue }), issue };
+    : { ...evaluateMergeFloorLeg(dir, ".", level, readAnchorDirHumanOnly(dir, issue, anchorLedger), { prBody, stampIssue: issue, acSources: readAnchorDirAcSources(dir, issue, anchorLedger) }), issue };
   const merge_floor = isNonShipped
     ? { pass: true, issues: [floorResult], detail: `n/a — non-shipped run-level issue (outcome: ${JSON.stringify(outcome)})` }
     : { pass: floorResult.pass, issues: [floorResult] };
@@ -646,13 +661,20 @@ function calledOutNote(f) {
   return Array.isArray(f.ac_called_out) && f.ac_called_out.length > 0 ? ` (human-only ACs called out: ${f.ac_called_out.join(", ")})` : "";
 }
 
+// FAFF-1624: one note naming the excepted criteria a person ratified, empty otherwise.
+function ratifiedNote(f) {
+  if (!Array.isArray(f.ac_exceptions_ratified) || f.ac_exceptions_ratified.length === 0) return "";
+  const each = f.ac_exceptions_ratified.map((r) => `${r.ac_id} by ${sanitiseDisplay(r.name)} at ${r.recorded_at}`);
+  return ` (exceptions ratified: ${each.join(", ")})`;
+}
+
 function renderGovernanceCheckText(verdict) {
   for (const r of verdict.runs) {
     console.log(`run ${r.run_id}  (${r.run_dir})`);
     console.log(`  completeness: ${r.legs.completeness.pass ? "pass" : "FAIL"} — ${r.legs.completeness.detail}`);
     console.log(`  budget:       ${r.legs.budget.pass ? "pass" : "FAIL"} — ${r.legs.budget.detail}`);
     const floorDetail = r.legs.merge_floor.issues.length
-      ? r.legs.merge_floor.issues.map((f) => `${f.issue}:${f.pass ? "pass" : f.reasons.join(",")}${calledOutNote(f)}`).join("; ")
+      ? r.legs.merge_floor.issues.map((f) => `${f.issue}:${f.pass ? "pass" : f.reasons.join(",")}${calledOutNote(f)}${ratifiedNote(f)}`).join("; ")
       : "(no target issues)";
     console.log(`  merge_floor:  ${r.legs.merge_floor.pass ? "pass" : "FAIL"} — ${floorDetail}`);
     console.log(`  coherence:    ${r.legs.coherence.clean ? "clean" : "findings"} (report-only)`);
@@ -675,7 +697,7 @@ function renderGovernanceCheckSummaryMd(verdict) {
     lines.push(`| completeness | ${r.legs.completeness.pass ? "pass" : "**FAIL**"} | ${r.legs.completeness.detail} |`);
     lines.push(`| budget | ${r.legs.budget.pass ? "pass" : "**FAIL**"} | ${r.legs.budget.detail} |`);
     const floorDetail = r.legs.merge_floor.issues.length
-      ? r.legs.merge_floor.issues.map((f) => `${f.issue}: ${f.pass ? "pass" : f.reasons.join("; ").replaceAll("|", "\\|")}${calledOutNote(f).replaceAll("|", "\\|")}`).join("<br>")
+      ? r.legs.merge_floor.issues.map((f) => `${f.issue}: ${f.pass ? "pass" : f.reasons.join("; ").replaceAll("|", "\\|")}${(calledOutNote(f) + ratifiedNote(f)).replaceAll("|", "\\|")}`).join("<br>")
       : "(no target issues)";
     lines.push(`| merge_floor | ${r.legs.merge_floor.pass ? "pass" : "**FAIL**"} | ${floorDetail} |`);
     lines.push(`| coherence _(report-only)_ | ${r.legs.coherence.clean ? "clean" : "findings"} | ${r.legs.coherence.clean ? "—" : "see \`faff audit ${r.run_id}\`"} |`);

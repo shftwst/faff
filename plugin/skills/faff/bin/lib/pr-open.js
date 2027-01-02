@@ -425,7 +425,13 @@ function runPrOpen(opts, deps) {
                 return errored("cannot read the committed acceptance checklist");
             try {
                 const evidence = require("./evidence");
-                const rendered = evidence.renderAcChecklistDocument(JSON.parse(blob.stdout), issue);
+                const anchored = (name) => {
+                    const blobFile = deps.git(["show", `HEAD:${dest}${name}`]);
+                    return blobFile.status === 0 ? Buffer.from(blobFile.stdout, "utf8") : null;
+                };
+                const rendered = evidence.renderAcChecklistDocument(JSON.parse(blob.stdout), issue, {
+                    checklistBytes: Buffer.from(blob.stdout, "utf8"), fileBytes: anchored("ac-exception-ratification.json"), eventsBytes: anchored("events.jsonl"),
+                });
                 if ("refused" in rendered)
                     return done({ token: "refused", exit: 1, cause: "ac-checklist-invalid", blockers: rendered.refused });
                 let deferred = "";

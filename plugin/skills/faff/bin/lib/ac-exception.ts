@@ -50,12 +50,26 @@ export function exceptionViolations(row: unknown, index: number): string[] {
   return out;
 }
 
-export function renderExceptions(criteria: unknown): string {
+export interface RenderedDecision {
+  outcome: "ratified" | "rejected";
+  name: string;
+  recorded_at: string;
+  reason: string;
+}
+
+function decisionLines(decision: RenderedDecision | undefined): string[] {
+  if (decision === undefined) return ["Ratification: none", ""];
+  const verb = decision.outcome === "ratified" ? "Ratified" : "Rejected";
+  return [`${verb}: by ${codeSpan(decision.name)} on ${decision.recorded_at}`, "", "Reason:", "", fenced(decision.reason), ""];
+}
+
+export function renderExceptions(criteria: unknown, decisions: ReadonlyMap<string, RenderedDecision> = new Map()): string {
   const excepted = (Array.isArray(criteria) ? criteria : []).flatMap((c) => (object(c) && object(c.exception) ? [{ c, exception: c.exception }] : []));
   if (excepted.length === 0) return "";
-  const sentence = excepted.length === 1
-    ? "1 acceptance criterion is unmet by exception. Merging stays refused until a person ratifies it."
-    : `${excepted.length} acceptance criteria are unmet by exception. Merging stays refused until a person ratifies each one.`;
+  const allRatified = excepted.every(({ c }) => decisions.get(String(c.ac_id))?.outcome === "ratified");
+  const one = excepted.length === 1;
+  const sentence = `${one ? "1 acceptance criterion is" : `${excepted.length} acceptance criteria are`} unmet by exception. `
+    + (allRatified ? `A person ratified ${one ? "it" : "each one"}.` : `Merging stays refused until a person ratifies ${one ? "it" : "each one"}.`);
   const sections = excepted.map(({ c, exception }) => {
     return [
       `### ${codeSpan(String(c.ac_id))}`,
@@ -63,7 +77,7 @@ export function renderExceptions(criteria: unknown): string {
       `Criterion: ${codeSpan(String(c.ac))}`,
       `Text digest: ${codeSpan(String(c.text_sha256))}`,
       `Recorded: ${String(exception.recorded_at)}`,
-      "",
+      ...decisionLines(decisions.get(String(c.ac_id))),
       "Justification:",
       "",
       fenced(String(exception.justification)),

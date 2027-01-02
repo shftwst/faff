@@ -44,6 +44,8 @@ const TEST_FILE_COVERAGE = {
   // review-acceptance (FAFF-1500): `faff review-acceptance record|status` has no `--selftest` (new code adds none); its
   // terminal fence, refusals, stamp and the standing reader's reading of the record are exercised through the CLI here.
   "review-acceptance": "test/faff-1500-review-acceptance.test.mjs",
+  // ac-exception (FAFF-1624): `faff ac-exception ratify|reject|status` has no `--selftest`; its terminal fence, refusals, stamp and status are exercised through the CLI here.
+  "ac-exception": "test/ac-exception-ratify.test.mjs",
   park: "test/park-finalize.test.mjs",
   "prep-context": "test/prep-context.test.mjs",
   "build-queue-partition": "test/build-queue-partition.test.mjs",

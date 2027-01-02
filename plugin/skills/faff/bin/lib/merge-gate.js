@@ -43,7 +43,7 @@ const MERGE_GATE_SPEC = { flags: {
 const { FLOOR_LEVELS, decideFloor, resolveGateLevel } = require("./contract-defs");
 const { MERGE_FLAG_ALLOW, parseMergeArgs, MERGE_METHOD_FLAGS, resolveMergeFlags, fenceHumanFlags, nonGraftFloorSignature, narrowReviewUnavailableExcusable, NON_GRAFT_REMEDY_STRING, classifyHeadShaChecks, classifyCiObservation, classifyMergeFailure, classifyPostMerge, extractRequiredChecks, classifyBranchProtection, classifyGithubAuth } = require("./merge-gate-classify");
 const { readRunnerGhConfig, resolveRunnerGhEnv, runGh, githubActorMatches, resolveRunnerIdentity, recordRunnerIdentity, ghJson, ghRepoSlug, cmdBranchProtectionCheck, cmdGithubAuthCheck, githubAuthSelftest, branchProtectionSelftest } = require("./merge-gate-gh");
-const { gitRun, resolveAnchorLevel, anchorRefusal, alreadyMergedReconcile, observeCi, mergeRecordPath, mergeRecordConflict, writeMergeRecord, resolveIntegrity, buildMergeFloorDigestVerify, readAcComplete, readAcFloor, readAnchoredHumanOnly, readReviewVerdict, readReviewState, holdoutIsFresh, laneBoundaryPromisesCage, laneBoundaryDispatchState, evaluateCustody, readHoldout, readCanRun, readCaged, readLedgerSutEnvStood, resolveCanRun, resolveHoldoutLeg } = require("./merge-gate-floor");
+const { gitRun, resolveAnchorLevel, anchorRefusal, alreadyMergedReconcile, observeCi, mergeRecordPath, mergeRecordConflict, writeMergeRecord, resolveIntegrity, buildMergeFloorDigestVerify, readAcComplete, readAcFloor, anchoredAcSources, ratifiedField, readAnchoredHumanOnly, readReviewVerdict, readReviewState, holdoutIsFresh, laneBoundaryPromisesCage, laneBoundaryDispatchState, evaluateCustody, readHoldout, readCanRun, readCaged, readLedgerSutEnvStood, resolveCanRun, resolveHoldoutLeg } = require("./merge-gate-floor");
 const { validRepoSlug, mergeEffectsFor, warnUncoveredMergeObserves, observeMergeEffects, governanceRequiredSentinelPresent, repoSlugFromPrUrl, hasPullRequestRule, makeTrustContext, checkLeg, resolveCommissaireDecisionGrantDetail, resolvePrCreateGrantDetail, resolveBranchDeleteGrantDetail, resolveCommissaireDecisionGrant, resolvePrCreateGrant, resolveBranchDeleteGrant, legReport, runIsGoverned, andGrants, legCovered, mergeCoveredBySchema3Grant, prCreateCoveredBySchema3Grant } = require("./merge-gate-effects");
 const { baseCheckedOutWorktree, gitRemoteEmpty, resolveLocalBase, gatesSignalToCiState, landBaseFfOnly, cmdMergeGateLocal } = require("./merge-gate-local");
 const { withCommittedDeclaration, committedDeclarationBlockers, committedDeclarationField } = require("./merge-gate-declaration"); // FAFF-1490
@@ -223,7 +223,7 @@ function cmdMergeGate(args) {
   // — an already-merged PR whose AC/review/(at-L4)holdout/integrity cannot be re-proven refuses (exit
   // 1) and writes no merge-record.json. Never spawns `gh pr merge` either way.
   if (hv.data.state === "MERGED") {
-    return alreadyMergedReconcile(emit, runDir, issue, pr, headSha, level, integrity, humanOnly, landedCommit(hv.data, repo, pr, headSha, hv.data.baseRefName), { cwd, headSha, prBody: hv.data.body ?? null, publishedPr: true });
+    return alreadyMergedReconcile(emit, runDir, issue, pr, headSha, level, integrity, humanOnly, landedCommit(hv.data, repo, pr, headSha, hv.data.baseRefName), { cwd, headSha, prBody: hv.data.body ?? null, publishedPr: true }, anchoredAcSources(cwd, repo, runDir, issue, headSha, ledgerLevel));
   }
 
   // FAFF-1545: after the already-merged answer, before the stacked rebase's push, the repository's checks and any write.
@@ -265,7 +265,7 @@ function cmdMergeGate(args) {
   const decisionGrant = andGrants(...legChecks.map((c) => c.state));
   const grantReport = legReport(legChecks);
   // FAFF-1475: a stacked-dependency rebase can advance the head, so the skip evidence is read again at the head being merged.
-  const acFloor = readAcFloor(runDir, issue, headSha === anchorHeadSha ? humanOnly : readAnchoredHumanOnly(cwd, repo, runDir, issue, headSha, ledgerLevel), { cwd, headSha, prBody: hv.data.body ?? null, publishedPr: true });
+  const acFloor = readAcFloor(runDir, issue, headSha === anchorHeadSha ? humanOnly : readAnchoredHumanOnly(cwd, repo, runDir, issue, headSha, ledgerLevel), { cwd, headSha, prBody: hv.data.body ?? null, publishedPr: true }, undefined, anchoredAcSources(cwd, repo, runDir, issue, headSha, ledgerLevel));
   const review = readReviewState(runDir, issue); // FAFF-1500: the signal and one line per blocking finding
   const floor = {
     ac_complete: acFloor.complete,
@@ -283,8 +283,8 @@ function cmdMergeGate(args) {
     dependency_gate: interlock.gate,
   };
   const { verdict, blockers: floorBlockers } = decideFloor(floor);
-  const blockers = [...floorBlockers, ...review.lines, ...committedDeclarationBlockers(integrity), ...grantReport.blockers, ...(acFloor.reason ? [acFloor.reason] : [])];
-  const result = { verdict, blockers, merged: false, ci_state: ci.ci_state, head_sha: headSha, ci_detail: ci.detail, integrity: integrity.display, ac_called_out: acFloor.called_out, holdout_posture: holdoutLeg.holdout_posture, holdout_missing: holdoutLeg.holdout_missing, holdout_fault: holdoutLeg.holdout_fault, ...(grantReport.details.length ? { commissaire_grants: grantReport.details } : {}), ...committedDeclarationField(integrity) };
+  const blockers = [...floorBlockers, ...review.lines, ...committedDeclarationBlockers(integrity), ...grantReport.blockers, ...(acFloor.reason ? [acFloor.reason] : []), ...(acFloor.exception_lines || [])];
+  const result = { verdict, blockers, merged: false, ci_state: ci.ci_state, head_sha: headSha, ci_detail: ci.detail, integrity: integrity.display, ac_called_out: acFloor.called_out, ...ratifiedField(acFloor), holdout_posture: holdoutLeg.holdout_posture, holdout_missing: holdoutLeg.holdout_missing, holdout_fault: holdoutLeg.holdout_fault, ...(grantReport.details.length ? { commissaire_grants: grantReport.details } : {}), ...committedDeclarationField(integrity) };
   // FAFF-1077: surface the interlock's owner-park intent (never enacted here) and any transient
   // note so the owning layer can escalate a "leave pr-open" refuse to a park at the merge locus.
   if (interlock.park) { result.dependency_park = interlock.park; result.remedy = `park the dependent: ${interlock.park.cause}`; }
@@ -369,7 +369,7 @@ function cmdMergeGate(args) {
       result.merged = true;
       result.verdict = "merge-ok";
       result.warnings = [...(result.warnings || []), pm.warning];
-      const recordWarning = writeMergeRecord(runDir, issue, pr, headSha, integrity.display, undefined, undefined, undefined, acFloor.called_out, landing); // FAFF-397
+      const recordWarning = writeMergeRecord(runDir, issue, pr, headSha, integrity.display, undefined, undefined, undefined, acFloor.called_out, landing, acFloor.ratified); // FAFF-397
       if (recordWarning) result.warnings = [...result.warnings, recordWarning];
       // FAFF-383: path (b) — the post-merge step's own success is unconfirmed (that's WHY gh
       // exited non-zero here), so observe the merge only, never branch-delete.
@@ -387,7 +387,7 @@ function cmdMergeGate(args) {
   }
   result.merged = true;
   result.verdict = "merge-ok";
-  const recordWarning = writeMergeRecord(runDir, issue, pr, headSha, integrity.display, undefined, undefined, undefined, acFloor.called_out, landing); // FAFF-397
+  const recordWarning = writeMergeRecord(runDir, issue, pr, headSha, integrity.display, undefined, undefined, undefined, acFloor.called_out, landing, acFloor.ratified); // FAFF-397
   if (recordWarning) result.warnings = [...(result.warnings || []), recordWarning];
   // FAFF-383: path (a) — the clean-success tail; branch-delete observes iff this invocation's own
   // merge-args carried --delete-branch (resolved.flags, not the raw --merge-args string).

@@ -113,5 +113,6 @@ export function deathSummary(text) {
     const how = /^\d+$/.test(cause) ? "exit " + cause : cause
     deaths.push("UNIT died: " + file + " (" + how + ") last case: " + (note.startsWith(started) ? note.slice(started.length) : "none"))
   })
-  return deaths
+  // A case-start line from a test file that skips the helper may hold control characters.
+  return deaths.map(line => line.replace(/[\u0000-\u001f\u007f]/g, " "))
 }

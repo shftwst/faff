@@ -182,10 +182,17 @@ function redact(text) {
 function writeFailureLog(text) {
   progress.checkProgressDir(root, { create: true });
   progress.ensureProgressIgnored(root);
-  const ignored = spawnSync("git", ["check-ignore", "-q", "--", failureLog], { cwd: root });
-  if (ignored.status !== 0) throw new Error(failureLog + " is not ignored by git");
-  const body = Buffer.from(text).subarray(-logLimit);
-  const temp = join(root, failureLog + ".tmp-" + process.pid + "-" + randomUUID());
+  const tempName = failureLog + ".tmp-" + process.pid + "-" + randomUUID();
+  for (const name of [failureLog, tempName]) {
+    const ignored = spawnSync("git", ["check-ignore", "-q", "--", name], { cwd: root });
+    if (ignored.status !== 0) throw new Error(name + " is not ignored by git");
+  }
+  // The byte cut can land inside a multi-byte character, so start at the next whole one.
+  let body = Buffer.from(text).subarray(-logLimit);
+  let start = 0;
+  while (start < body.length && (body[start] & 0xc0) === 0x80) start++;
+  body = body.subarray(start);
+  const temp = join(root, tempName);
   try {
     writeFileSync(temp, body, { flag: "wx", mode: 0o600 });
     renameSync(temp, join(root, failureLog));

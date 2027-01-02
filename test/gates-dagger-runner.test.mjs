@@ -561,6 +561,32 @@ test("a log path git does not ignore, or a symlinked gates directory, writes no 
   assert.deepEqual(readdirSync(elsewhere), []);
 });
 
+test("a log cut inside a multi-byte character starts with a whole character", posix, t => {
+  const f = fixture(t);
+  const limit = 16 * 1024 * 1024;
+  // One byte over the limit, so the cut drops the first byte of the first two-byte character.
+  const result = failedFull(f, "é".repeat(limit / 2) + "a");
+  assert.equal(result.status, 13);
+  const log = readFileSync(join(f.dir, ".faff/gates/unit-failure.log"));
+  assert.ok(log.length <= limit);
+  assert.equal(log.toString("utf8").includes("\ufffd"), false);
+  assert.equal(log.subarray(0, 2).toString("utf8"), "é");
+});
+
+test("an ignore rule that names only the log writes no log, because its temporary file is not ignored", posix, t => {
+  const f = fixture(t);
+  const gatesDir = join(f.dir, ".faff/gates");
+  mkdirSync(gatesDir, { recursive: true });
+  writeFileSync(join(gatesDir, ".gitignore"), "unit-failure.log\nrun-progress.json\n");
+  git(f.dir, "add", "-f", ".faff/gates/.gitignore");
+  git(f.dir, "commit", "-qm", "ignore only the log");
+  const result = failedFull(f, "some failure\n");
+  assert.equal(result.status, 13);
+  assert.match(result.stderr, /UNIT failure output was not kept: .*not ignored by git/);
+  assert.deepEqual(readdirSync(gatesDir).filter(name => name.startsWith("unit-failure")), []);
+  assert.doesNotMatch(result.stdout, /UNIT failure output/);
+});
+
 test("the engine's stderr reaches the runner's stderr while the check is still running", posix, async t => {
   const f = fixture(t);
   f.options.DAGGER_ENGINE = "image://";

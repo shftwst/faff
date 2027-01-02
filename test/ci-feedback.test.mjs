@@ -145,6 +145,13 @@ test("a file killed by an exit code is summarised by that code", () => {
   assert.match(deathSummary(failureExcerpt(tap))[0], /^UNIT died: test\/killed-with-lines\.test\.mjs \(exit 137\) last case: /);
 });
 
+test("control characters in a case-start line never reach a summary line", () => {
+  const tap = report(24).replace("> second case kills its own process", "> bad\rcase\u0000with\u007fcontrols");
+  const summary = deathSummary(failureExcerpt(tap));
+  assert.ok(summary[0].endsWith("last case: bad case with controls"), summary[0]);
+  assert.ok(summary.every(line => !/[\u0000-\u001f\u007f]/.test(line)));
+});
+
 test("the excerpt keeps at most 200 lines of failure blocks, and the summary leaves out files cut by that cap", () => {
   const record = n => [
     "# faff-case-start: test/f" + n + ".test.mjs > case " + n,

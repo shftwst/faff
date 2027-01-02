@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1648",
+  "build": {
+    "status": "complete",
+    "diff_hash": "b669d875d45363344b1e427783a3c60e35ee3da399b4f14803848f5cb4a4090b",
+    "branch": "feature/FAFF-1648-the-committed-build-manifest-conflicts-on-every-merge-though-it-only-serves-faffs-own-development",
+    "pushed_at": "2027-01-02T06:53:31.796Z"
+  },
+  "updated_at": "2027-01-02T06:53:31.796Z"
+}

@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "revise",
+  "final_verdict": "approve",
+  "rounds_total": 4,
+  "objections": [
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The spec's compensating control for the manifest no longer being committed is an existence/size check: CI \"fails the job when `build-manifest.json` is absent or empty\" and the Dagger `rebuilt` step 4 is \"Fail unless build-manifest.json exists and is non-empty\". The spec's stated purpose for this check is to catch \"a build script that stops chaining the writer (and so stops running the compiler guard)\". It only detects the writer not running at all. A writer that runs but has degraded — a partial refactor, a swallowed exit code, a stub that emits a short placeholder — still produces a non-empty file, so the compiler guard, include-coverage refusal and missing-emit refusal can all silently stop being enforced on the exact lane (CI) that the spec says carries the proof. The check the spec names does not answer the threat it is installed for; a cheap content assertion (the file parses and carries the pinned top-level keys `schema`/`output_digest`, which the spec already pins as a Done criterion for the local manifest) closes it in place.",
+      "evidence": "Section 4, \"CI `source` job\" paragraph and the `rebuilt` procedure step 4; section 3 decision \"What should carry the proof…\" where the existence check is the only new enforcement named.",
+      "predicted_consequence": "A future regression in `scripts/build-manifest.js` that still writes a file but skips the refusals passes CI and the Dagger verify-emit; emits produced by a drifted compiler reach `origin/main` with every gate green.",
+      "spec_anchor": "`4-how-behaviour`",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The existence check became a content check (seven keys in order, compiler equal to the lock's typescript entry) after round 1; round 4 approved.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The spec's compensating control for the manifest no longer being committed is an existence/size check: CI \"fails the job when `build-manifest.json` is absent or empty\" and the Dagger `rebuilt` step 4 is \"Fail unless build-manifest.json exists and is non-empty\". The spec's stated purpose for this check is to catch \"a build script that stops chaining the writer (and so stops running the compiler guard)\". It only detects the writer not running at all. A writer that runs but has degraded — a partial refactor, a swallowed exit code, a stub that emits a short placeholder — still produces a non-empty file, so the compiler guard, include-coverage refusal and missing-emit refusal can all silently stop being enforced on the exact lane (CI) that the spec says carries the proof. The check the spec names does not answer the threat it is installed for; a cheap content assertion (the file parses and carries the pinned top-level keys `schema`/`output_digest`, which the spec already pins as a Done criterion for the local manifest) closes it in place.",
+          "spec_anchor": "`4-how-behaviour`"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec removes the writer's `check` mode and then requires the *same* manifest content check (exists, parses, seven keys in order, `compiler` equals the lock entry) to be implemented independently in two places — the CI `source` job as YAML and the Dagger `rebuilt` function as TypeScript. The knowledge of the manifest's shape (key list and order, the lock-entry comparison) is now maintained in three places: the writer, the workflow YAML, and the Dagger module. The writer is the natural single home for this: a `verify` mode that reads the on-disk manifest and performs exactly the described validation would be reusable from both `npm run build`-adjacent CI and Dagger, and the spec already had a mode slot it just emptied.",
+      "evidence": "Section 4, \"CI `source` job\" (\"one added check fails the job unless `build-manifest.json` exists, parses as JSON, has the seven top-level keys in the order …\"), \"Dagger module\" (\"Run the same manifest content check as the CI source job\"), and the decision to remove `check` mode (\"What happens to the writer's `check` mode?\").",
+      "predicted_consequence": "the first change to the manifest's shape (e.g. a future schema bump adding a key) silently breaks one of the two checks and requires edits in three files instead of one; the two copies can also drift (CI checks key order, Dagger checks a subset) so the two lanes disagree on what a valid manifest is.",
+      "spec_anchor": "ci-source-job",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The content check moved into one verify mode of the writer, called by both the CI source job and the Dagger rebuilt function, after round 2; round 4 approved.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The spec removes the writer's `check` mode and then requires the *same* manifest content check (exists, parses, seven keys in order, `compiler` equals the lock entry) to be implemented independently in two places — the CI `source` job as YAML and the Dagger `rebuilt` function as TypeScript. The knowledge of the manifest's shape (key list and order, the lock-entry comparison) is now maintained in three places: the writer, the workflow YAML, and the Dagger module. The writer is the natural single home for this: a `verify` mode that reads the on-disk manifest and performs exactly the described validation would be reusable from both `npm run build`-adjacent CI and Dagger, and the spec already had a mode slot it just emptied.",
+          "spec_anchor": "ci-source-job"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The ticket's deliverable is an invariant — `plugin/skills/faff/build-manifest.json` is never tracked — and after this change nothing enforces it over time. `.gitignore` is advisory; the only check is a one-time Done item on the branch head. Any later `git add -f` silently re-tracks the file. Crucially, the spec itself documents a live force-add pattern in this repository: the Dagger `snapshot` function \"force-adds every uploaded file with `git add -f .`\". If a future snapshot-like flow (or a contributor mimicking it) force-adds a manifest that *matches* the freshly built one, every gate passes silently: the rebuild diff is clean (working tree equals fresh build equals committed copy), and the Dagger `git ls-files -o --exclude-standard -- bin scripts` check cannot see it because `-o` lists only *untracked* files and the manifest at `plugin/skills/faff/` is outside the `bin scripts` paths anyway. The result is fail-open on the exact property this spec exists to establish — the conflict-generating file returns to the commit with no signal. This is not an integrity bypass of the rebuild proof (that still holds), but it is a silent skip of a check the approach is supposed to enforce, reachable through a pattern the spec text itself names.",
+      "evidence": "Section 4, \"CI `source` job\": \"drops the manifest existence check and removal\" with nothing added to police tracking state; the Dagger procedure's step 6 `git ls-files -o ... -- bin scripts` cannot catch a tracked manifest; the snapshot's `git add -f .` is named in the same section as the mechanism that \"commits ignored files\". Done items only assert the untracked state once, on the branch head.",
+      "predicted_consequence": "A future commit re-tracks `build-manifest.json` (matching the built output, so every CI and Dagger check is green), and the merge-conflict symptom that motivated FAFF-1648 silently returns across all parallel TypeScript branches — with no automated signal that the invariant regressed.",
+      "spec_anchor": "`4-how-behaviour`",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The untracked-file test runs in every unit lane on every pull request; the spec says so after round 3; round 4 approved.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The ticket's deliverable is an invariant — `plugin/skills/faff/build-manifest.json` is never tracked — and after this change nothing enforces it over time. `.gitignore` is advisory; the only check is a one-time Done item on the branch head. Any later `git add -f` silently re-tracks the file. Crucially, the spec itself documents a live force-add pattern in this repository: the Dagger `snapshot` function \"force-adds every uploaded file with `git add -f .`\". If a future snapshot-like flow (or a contributor mimicking it) force-adds a manifest that *matches* the freshly built one, every gate passes silently: the rebuild diff is clean (working tree equals fresh build equals committed copy), and the Dagger `git ls-files -o --exclude-standard -- bin scripts` check cannot see it because `-o` lists only *untracked* files and the manifest at `plugin/skills/faff/` is outside the `bin scripts` paths anyway. The result is fail-open on the exact property this spec exists to establish — the conflict-generating file returns to the commit with no signal. This is not an integrity bypass of the rebuild proof (that still holds), but it is a silent skip of a check the approach is supposed to enforce, reachable through a pattern the spec text itself names.",
+          "spec_anchor": "`4-how-behaviour`"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "major",
+      "claim": "The Done item requiring \"The Dagger verify-emit check passes on the branch head with a locally built, stale `build-manifest.json` present in the working tree\" gives a recipe that makes the check fail for a reason unrelated to the manifest, so a correct build cannot pass it and a tester cannot use it to decide anything.",
+      "evidence": "Done item under \"From HOW (build and CI)\": the stale manifest is made \"by running `npm run build`, then changing a `bin/lib` `.ts` source and running `npx tsc -p tsconfig.json` alone, so the manifest's digests no longer match the tree\". Running `tsc` alone regenerates the committed `.js` emit for the changed source, so the working tree now differs from the commit in that `.js` — `rebuilt` step 5 (`git diff --exit-code`) fails regardless of whether the manifest was excluded from the upload. The criterion therefore cannot distinguish \"manifest correctly excluded\" from \"manifest exclusion broken\": both fail, at step 5, before or independent of anything the manifest could cause.",
+      "predicted_consequence": "The acceptance test is unrunnable as a pass/fail for its stated purpose; the builder must silently rewrite the recipe (e.g. edit the `.ts` without rebuilding the `.js`, so only the manifest is stale) or the item fails on every correct implementation.",
+      "spec_anchor": "from-how-build-and-ci",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "rebuilt runs on snapshot(...), and snapshot runs git add -f . ':!node_modules' and commits the uploaded working tree (.dagger/modules/ci/src/index.ts lines 36 to 44 and 185), so git diff compares with the uploaded tree, not the branch commit, and a tsc-regenerated .js matches. The recipe was still replaced with a hand-edited manifest digest.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "major",
+          "claim": "The Done item requiring \"The Dagger verify-emit check passes on the branch head with a locally built, stale `build-manifest.json` present in the working tree\" gives a recipe that makes the check fail for a reason unrelated to the manifest, so a correct build cannot pass it and a tester cannot use it to decide anything.",
+          "spec_anchor": "from-how-build-and-ci"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,453 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "Recording the `FAFF-1617` round 1 and round 2 inputs (copied into a fixture under `test/`) through `faff graft settle-review` writes 7 findings, with both carried round 1 findings `fixed` and no round 1 finding `refuted`",
+      "verified": "settle-review over the fixture copied from the FAFF-1617 build writes 7 findings; both carried round 1 findings are fixed and no round 1 finding is refuted.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "00e79094457bf5490687586e3fe04b9474fda1b7402a32190134d6ffd536dfa7",
+      "ac_id": "faff-1649#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::scenario: the FAFF-1617 rounds give 7 findings, both carried round 1 findings fixed and linked from round 2"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No collated finding takes its disposition, refutation or rationale from an occurrence whose own id differs from the entry's id",
+      "verified": "Every entry's disposition, refutation and rationale come from an occurrence whose own id equals the entry's id.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "5987d23941e8c4128aac7d3bf0838fa39825d8e7b55e096224e7af64d9136182",
+      "ac_id": "faff-1649#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::no entry takes its outcome from an occurrence whose own id differs from the entry's"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`carried_from` is an optional string property of the finding item in `contracts/review-verdict.schema.json`, `contracts/evidence-v0.4/schema/review-verdict-anchored.schema.json` and `verification/evidence/v0.4/schema/review-verdict-anchored.schema.json`, not in `required`, and the two anchored copies stay byte-identical",
+      "verified": "carried_from is {type: string}, not required, in all three schemas; the two anchored copies are byte-identical.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "26887aae1b4fde10e9e3effd4c5ac7c8753b43c73f49b0978ecbb24c8acb4d63",
+      "ac_id": "faff-1649#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::carried_from is an optional string in all three review-verdict schemas and the anchored copies are identical"
+        },
+        {
+          "kind": "command",
+          "locator": "cmp plugin/skills/faff/contracts/evidence-v0.4/schema/review-verdict-anchored.schema.json verification/evidence/v0.4/schema/review-verdict-anchored.schema.json"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Every committed `.faff/anchors/**/review-verdict.json` still validates against the changed anchored schema (a test walks them)",
+      "verified": "All 508 tracked anchored review-verdict.json files give the same validation result with and without the new property: the 119 that validated still validate; the 389 older-format files without schema_version never validated against the v0.4 schema.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "68cba951b4822f8ab33360543f84a724810d2dc7df363bb0c65d1f31c3ae98db",
+      "ac_id": "faff-1649#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::every committed anchored review-verdict.json still validates against the changed anchored schema"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`contractReviewVerdict` copies `carried_from` when it is a string and drops it otherwise",
+      "verified": "A string carried_from is copied; a number, null, array, object or absent value is dropped.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "3db3385a0d375bdf94eecd61040e5221111bd9995f68385d10072fda0e8e11ee",
+      "ac_id": "faff-1649#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::contractReviewVerdict copies carried_from when it is a string and drops it otherwise"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A collated entry's `title` is its first occurrence's non-null title",
+      "verified": "An entry's title is its first occurrence's non-null title, else the latest non-null.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "bc6c5221a262c210c7ffec6c5750e1ac3b0c540b9f071027cf5c3e97f016ae63",
+      "ac_id": "faff-1649#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::collateReviewRounds: an entry's title is its first occurrence's, else the latest non-null"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::scenario: a reworded carry keeps the round 1 title and is linked from its own entry"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`verification/evidence/README.md` has a changelog entry naming the additive optional key and why it is not null-filled. Both copies of `evidence-documents.md` say that findings group on their own id, that an accepted carry is recorded as `carried_from`, and that each entry is settled only by its own occurrences",
+      "verified": "The README changelog entry names the optional key and why it is omitted rather than null-filled; both evidence-documents.md copies, identical, say findings group on their own id, an accepted carry is carried_from and each entry settles on its own occurrences.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "b69b3dabc1107796c9c0111bc8e1e09e3a880eb41d0ffc75c24134e2a66c6358",
+      "ac_id": "faff-1649#done:7",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- verification/evidence/README.md verification/evidence/v0.4/evidence-documents.md"
+        },
+        {
+          "kind": "command",
+          "locator": "cmp verification/evidence/v0.4/evidence-documents.md plugin/skills/faff/contracts/evidence-v0.4/evidence-documents.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`collateReviewRounds` groups by own id and sets `carried_from` per steps 4a to 4e. Unit tests in `test/evidence-collate.test.mjs` or `test/evidence-review-rounds.test.mjs` cover: a split carry, a carry whose own id matches the earlier finding (one entry, no link), a carry from a title-less finding (two entries, and `carried_from` names the earlier entry) and from a finding with a duplicate-title suffix (the link names the earlier entry's `finding_id`), a finding with no `carried_id` in a round where another finding's carry changes its duplicate suffix, so its round-record id and own id differ (no link), a carried finding whose own id collides with an unrelated earlier finding (one grouped entry, no link), a chain over three rounds, a refused carry, a gap in round numbers, and a park",
+      "verified": "Unit tests cover the split carry, a matching own id, a title-less carry, a duplicate-suffix carry, a shifted suffix with no carry, an own-id collision, a three-round chain, a refused carry, a gap and a park.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "74614fd68ab4f47ad66ca6551103be9d50b47858ba9cb245ab8c9826d2f8d25a",
+      "ac_id": "faff-1649#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::scenario: the FAFF-1617 rounds give 7 findings, both carried round 1 findings fixed and linked from round 2"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::collateReviewRounds: a carry whose own id matches the earlier finding is one entry with no link"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::collateReviewRounds: a title-less finding that carries stands alone and links the earlier entry"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::collateReviewRounds: a carry from a duplicate-title finding links the earlier entry's own id, suffix included"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::collateReviewRounds: a finding with no carry whose duplicate suffix shifts because another carries has no link"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::collateReviewRounds: a carried finding whose own id collides with an unrelated earlier finding groups with it and links nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::scenario: a chain over three rounds links each entry to the one before and settles only the last"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::collateReviewRounds: a refused carry makes no link"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::collateReviewRounds: a carry across a gap in round numbers makes no link"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::collateReviewRounds: on a park, each entry settles on its own occurrences and links are written"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Round records still store `carried_id` and round-record ids unchanged: the existing `test/evidence-review-rounds.test.mjs` and `test/finding-id.test.mjs` carry assertions pass without change to their round-record expectations",
+      "verified": "finding-id.test.mjs is unchanged and passes 22/22; the round-record expectations in evidence-review-rounds.test.mjs are unchanged (only three collation expectations moved) and the file passes in the gate.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "44dd6fb9f3397cce0f23b0edbb7aa61b46d3158e042e00acbb46602633e185ae",
+      "ac_id": "faff-1649#done:9",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/finding-id.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD --stat -- test/finding-id.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/evidence-review-rounds.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Churn, dialogue and judge case-file tests (`test/build-review-churn.test.mjs`, `test/build-review-round.test.mjs`, `test/build-judge-evidence.test.mjs`) pass unchanged",
+      "verified": "The three files are unchanged by the branch and pass: 41, 15 and 109 tests.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "6ce7ff7aa6c8603901702ea3fafb940a9efa34c001a9944285e1ad83e104e167",
+      "ac_id": "faff-1649#done:10",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/build-review-churn.test.mjs test/build-review-round.test.mjs test/build-judge-evidence.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD --stat -- test/build-review-churn.test.mjs test/build-review-round.test.mjs test/build-judge-evidence.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A judge-admitted verdict over a carried finding that the judge overturned settles that finding's entry as the judge decided, and an overturn naming an id that is not in the terminal round refuses the admission (tests in `test/`)",
+      "verified": "A judge overturn of a carried finding settles the entry holding its terminal occurrence; an overturn naming an id not in the terminal round refuses the admission.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "489218f9e7bd24bfff5c8e40e1d9673f1d250625dc1a8b15b97063f20d70ef37",
+      "ac_id": "faff-1649#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::a judge overturn of a carried finding settles the entry holding its terminal occurrence"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::a judge overturn naming an id that is not in the terminal round refuses the admission"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The `verification/evidence/README.md` changelog entry names the in-flight case: a build whose verdict was written by the old rule with an accepted carry starts a new graft run",
+      "verified": "The changelog entry says a run whose verdict was written by the old rule with an accepted carry is refused by faff pr open and starts a new graft run.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "3b3131036960db43997acb19feb55f67913eb40b8c84e4f4e72fa28d5460d75d",
+      "ac_id": "faff-1649#done:12",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- verification/evidence/README.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff pr open`'s publication read refuses a `review-verdict.json` written by the old rule for rounds with an accepted carry (test in `test/pr-open.test.mjs` or the evidence tests)",
+      "verified": "readReviewVerdict with forPublication reads missing for an old-rule verdict over an accepted carry; the landing read still reads pass.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "ba1f7cadd19138febb68ac7d273e0eb57a00d21e13be65b66b7f769662edb115",
+      "ac_id": "faff-1649#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::scenario: a verdict written by the old rule for rounds with an accepted carry is not read as a publishable pass"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The governance region's selftests (`faff regions selftest`) still pass. Any selftest case in a touched governance module that asserts the old grouping moves to `test/`",
+      "verified": "faff regions selftest: PASS (160 members, 0 failed) with no ambient run directory; no selftest asserted the old grouping, so none moved.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "0e0c0058eec5fc0fd13ec69915541b4d251f40470827c6d75c55a25863cbb4b7",
+      "ac_id": "faff-1649#done:14",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions selftest"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Two findings carrying the same previous finding: only the accepted one gets a link",
+      "verified": "Of two findings carrying the same previous finding, only the accepted one has carried_from.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "4ee27db308096115a8916210184724bdf2934d3d63f2d3038053075dc1f3a6c9",
+      "ac_id": "faff-1649#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::collateReviewRounds: two findings carrying the same previous finding link only the accepted one"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No entry's `carried_from` equals its own `finding_id`, and every `carried_from` names an entry present in the same verdict that holds an occurrence in round `first_round - 1`. `collatedReviewViolations` refuses a verdict that breaks either rule (unit test with a hand-built document)",
+      "verified": "collatedReviewViolations refuses a carried_from naming no entry, an entry with no occurrence in first_round - 1, or the entry itself, on hand-built documents.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "ef5edcf1f3faec180bb4c11ed84804a79c10caa7f606bb8d78588028b3034878",
+      "ac_id": "faff-1649#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::collatedReviewViolations refuses a carried_from that names no entry, an entry with no occurrence just before, or the entry itself"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A verdict written by the new rule for rounds with accepted carries passes the publication read's replay (`readReviewVerdict` with `forPublication: true` returns `pass` on a pass)",
+      "verified": "A new-rule verdict over accepted carries reads pass through readReviewVerdict with forPublication: true.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "3a6a926b59e360bf2d88aa84d6f8f4aad8ec017ddea6cdabc893b52645d885c6",
+      "ac_id": "faff-1649#done:17",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::scenario: the FAFF-1617 rounds give 7 findings, both carried round 1 findings fixed and linked from round 2"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The verdict's `signal` equals the terminal round's signal whatever the entries' dispositions (a pass round whose findings are all `refuted` still writes `pass`)",
+      "verified": "A pass round whose only finding is refuted writes signal pass.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "b2b07081bc1ae0b96cf0f59384ce798ec2b87ac3f331f2f85a74a608cd614dd1",
+      "ac_id": "faff-1649#done:18",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::the verdict signal is the terminal round's signal, whatever the entries' dispositions"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Given three rounds where round 2's only finding carries round 1's only finding and round 3's only finding carries round 2's, all in one file with different titles, and round 3 passes with that finding refuted When the rounds are collated Then three findings are written And the round 3 finding's carried_from names the round 2 finding and the round 2 finding's carried_from names the round 1 finding And only the round 3 finding is settled refuted",
+      "verified": "Three findings are written; round 3 links round 2 and round 2 links round 1; only the round 3 finding is refuted.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "600b9a89bc056f5dfb7db00678acf0dc4b42690033d51e14e095298a9007a055",
+      "ac_id": "faff-1649#done:22",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1649-review-own-id-grouping.test.mjs::scenario: a chain over three rounds links each entry to the one before and settles only the last"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

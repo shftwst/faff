@@ -1,0 +1,345 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "reject-approach",
+  "final_verdict": "approve",
+  "rounds_total": 5,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "Step 4c sets `carried_from := own id of prev`, but the constraint requires it to equal \"the finding_id of another entry in the same verdict\". Those are not the same thing whenever `prev`'s occurrence is itself grouped under a different own id than the one step 4a found it by — and the spec's own machinery makes that happen. `prev` is located by **chain id** (round-record id, which honours carries), but the link is written as an **own id**. Two divergences break the invariant:\n  1. **Title-less fallback ids.** The spec's own edge case says a title-less finding's own id is \"a stored id or `round-<n>#<i>`\". A stored id is the round-record id — which, for a finding that was itself carried into round r-1, is an *earlier* round's id, not an own id at all. Writing that as `carried_from` produces a value that matches no entry's `finding_id` (entries are keyed by own ids), violating the schema CONSTRAINT the spec itself writes.\n  2. **Duplicate-suffix drift.** Own ids carry the `#n` duplicate suffix computed per contiguous run. If `prev` in round r-1 is `a.js::x#2` (second same-title duplicate in that round) but the carrying occurrence's own id normalises to `a.js::x#1`'s group or a fresh entry, the written `carried_from` (`a.js::x#2`) names an entry that may hold no occurrence in round `first_round - 1`, or may not exist at all if `#2` never recurs.",
+      "evidence": "HOW step 4 (\"`prev := the occurrence in round r-1 whose chain id equals chain[r][i]`\" then \"`carried_from := own id of prev`\") vs. the RECORD constraint (\"equals the finding_id of another entry in the same verdict whose occurrences include round (first_round - 1)\"); the vocabulary entry for own id (\"or its fallbacks\", \"with the `#n` duplicate suffix\"); the edge case \"A title-less finding whose own id is a stored id or `round-<n>#<i>`: it groups as `resolvedRoundIds` groups it today, and the link rule is the same.\"",
+      "predicted_consequence": "the builder implements 4c literally, the first title-less or duplicate-title carried finding writes a `carried_from` that fails the spec's own schema CONSTRAINT and the DONE item \"every `carried_from` names an entry present in the same verdict\" — the test the spec mandates fails, and the fix (resolve the link to the *entry*, not the occurrence's own id) is a spec change, not a build-time choice.",
+      "spec_anchor": "`4-how`",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Step 4d now sets carried_from to the entry's finding_id, not prev's own id; round 5 approved.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "claim": "Step 4c sets `carried_from := own id of prev`, but the constraint requires it to equal \"the finding_id of another entry in the same verdict\". Those are not the same thing whenever `prev`'s occurrence is itself grouped under a different own id than the one step 4a found it by — and the spec's own machinery makes that happen. `prev` is located by **chain id** (round-record id, which honours carries), but the link is written as an **own id**. Two divergences break the invariant:\n  1. **Title-less fallback ids.** The spec's own edge case says a title-less finding's own id is \"a stored id or `round-<n>#<i>`\". A stored id is the round-record id — which, for a finding that was itself carried into round r-1, is an *earlier* round's id, not an own id at all. Writing that as `carried_from` produces a value that matches no entry's `finding_id` (entries are keyed by own ids), violating the schema CONSTRAINT the spec itself writes.\n  2. **Duplicate-suffix drift.** Own ids carry the `#n` duplicate suffix computed per contiguous run. If `prev` in round r-1 is `a.js::x#2` (second same-title duplicate in that round) but the carrying occurrence's own id normalises to `a.js::x#1`'s group or a fresh entry, the written `carried_from` (`a.js::x#2`) names an entry that may hold no occurrence in round `first_round - 1`, or may not exist at all if `#2` never recurs.",
+          "spec_anchor": "`4-how`"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The spec changes the collation rule but keeps `recordedPassSource` replaying it and comparing byte-for-byte with the written file. For a run in flight, the file on disk was written by the old rule; the replay now produces different entries; `faff pr open` reads `missing` — permanently. The spec's remedy is \"a fresh review for that build\". But a fresh review re-runs the reviewers, and the reviewers are instructed (unchanged prompts, per Out of Scope) to carry findings; a fresh round 2 will carry round 1's findings again, be accepted again, and produce the *new* rule's output — which is fine only if the whole verdict is rewritten. Yet the spec also says a retried `settle-review` for the terminal round \"fails with the existing fault 'review-verdict.json already exists with different evidence'\". So the remedy requires re-running *all* rounds into a fresh run folder — which the spec never says, and which collides with the out-of-scope row \"a way to correct a recorded round or verdict after the fact\": rebuilding the verdict from existing round records is exactly the after-the-fact correction the operator kept out of this ticket. The design leaves in-flight builds with no in-scope path to publication.",
+      "evidence": "\"Runs in flight\" paragraph; Out of Scope row 1 (\"A way to correct a recorded round or verdict after the fact — the operator kept it out of this ticket\"); the readers table row for `readReviewVerdict` publication read.",
+      "predicted_consequence": "every in-flight build with an accepted carry at upgrade time is stranded: `pr open` refuses, `settle-review` retry refuses, and the only escape (fresh full review or verdict rebuild) is either unstated or explicitly out of scope. The release note \"names this\" but naming a dead end is not a remedy.",
+      "spec_anchor": "`existing-records`",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The operator decided (2 January 2027, ticket comment 9ab8e70f-6d7e-4e4a-9bfd-57c7afa64d39) that such a build starts a new graft run; recorded in Runs in flight and the README changelog item; round 5 approved.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "claim": "The spec changes the collation rule but keeps `recordedPassSource` replaying it and comparing byte-for-byte with the written file. For a run in flight, the file on disk was written by the old rule; the replay now produces different entries; `faff pr open` reads `missing` — permanently. The spec's remedy is \"a fresh review for that build\". But a fresh review re-runs the reviewers, and the reviewers are instructed (unchanged prompts, per Out of Scope) to carry findings; a fresh round 2 will carry round 1's findings again, be accepted again, and produce the *new* rule's output — which is fine only if the whole verdict is rewritten. Yet the spec also says a retried `settle-review` for the terminal round \"fails with the existing fault 'review-verdict.json already exists with different evidence'\". So the remedy requires re-running *all* rounds into a fresh run folder — which the spec never says, and which collides with the out-of-scope row \"a way to correct a recorded round or verdict after the fact\": rebuilding the verdict from existing round records is exactly the after-the-fact correction the operator kept out of this ticket. The design leaves in-flight builds with no in-scope path to publication.",
+          "spec_anchor": "`existing-records`"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Step 4b suppresses the link when the carried finding's own id \"groups with an occurrence in round r-1 whose own id is also own[r][i] (the reviewer carried a finding it also repeated word for word)\". But own id is file + normalised title — \"word for word\" is not what own id tests. A round 2 finding with the same file and a differently-spelled title that *also* happens to match an unrelated round 1 finding's own id takes the 4b branch (no link) even though nothing was \"repeated word for word\" — the reviewer's claim then vanishes entirely from the anchored record, violating the design principle \"Nothing a reviewer claimed is dropped... An accepted carry stays visible in the anchored record as a link.\" The carve-out as written conflates \"grouping already joins them\" (true, the occurrences share an entry) with \"no link needed\" (false — the carry claim is still a distinct fact about reviewer intent that the entry's own grouping does not record).",
+      "evidence": "HOW step 4b; design principle \"Nothing a reviewer claimed is dropped\"; the failure-modes section treats own-id collision as \"proceed\" without noting the claim-loss consequence.",
+      "predicted_consequence": "an accepted carry between two findings that share an own id is invisible in `review-verdict.json` — the anchored record loses the claim the spec's second design principle promises to keep; a reader tracing \"why did the reviewer raise this again\" finds no link.",
+      "spec_anchor": "`4-how`",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Step 4c now writes no link only when both occurrences already share one entry; round 5 approved.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "Step 4b suppresses the link when the carried finding's own id \"groups with an occurrence in round r-1 whose own id is also own[r][i] (the reviewer carried a finding it also repeated word for word)\". But own id is file + normalised title — \"word for word\" is not what own id tests. A round 2 finding with the same file and a differently-spelled title that *also* happens to match an unrelated round 1 finding's own id takes the 4b branch (no link) even though nothing was \"repeated word for word\" — the reviewer's claim then vanishes entirely from the anchored record, violating the design principle \"Nothing a reviewer claimed is dropped... An accepted carry stays visible in the anchored record as a link.\" The carve-out as written conflates \"grouping already joins them\" (true, the occurrences share an entry) with \"no link needed\" (false — the carry claim is still a distinct fact about reviewer intent that the entry's own grouping does not record).",
+          "spec_anchor": "`4-how`"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec's failure-modes section names a concrete test — \"a test in which the carried finding's own id equals an earlier finding's id shows one grouped entry with no link\" — but neither the Scenarios section nor the DONE criteria require that test to exist or pass. A build can satisfy every DONE item while never writing the collision test, so the spec's own stated \"how you'd know\" for its first failure mode is unverifiable in practice.",
+      "evidence": "`### Failure modes`, first bullet (\"an own-id collision…\"), vs. the HOW DONE item that lists unit-test coverage (\"a split carry, a word-for-word repeat with a carry (no link), a chain over three rounds, a refused carry, a gap in round numbers, and a park\") — the collision case is absent from that list.",
+      "predicted_consequence": "The grouping rule's most surprising behaviour (a carried finding silently merging with an unrelated earlier finding because titles collide) ships with no regression guard; a later refactor of `findingId` normalisation could break it and every named test would still pass.",
+      "spec_anchor": "failure-modes",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The collision test is a DONE item under From HOW; round 5 approved.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The spec's failure-modes section names a concrete test — \"a test in which the carried finding's own id equals an earlier finding's id shows one grouped entry with no link\" — but neither the Scenarios section nor the DONE criteria require that test to exist or pass. A build can satisfy every DONE item while never writing the collision test, so the spec's own stated \"how you'd know\" for its first failure mode is unverifiable in practice.",
+          "spec_anchor": "failure-modes"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The procedure detects an accepted carry by the id-difference test \"(chain[r][i] differs from own[r][i] because of the carry)\", but the spec itself establishes that the two ids are computed over different inputs: `own` ids are derived fresh from location and title \"ignoring carried_id and any stored finding_id\" (step 2), while `chain` ids are what `resolveRoundChain` gives \"honouring accepted carries\" over round records that store `finding_id` values (which the spec explicitly says \"do not change\"). Any finding whose stored round-record id diverges from the freshly recomputed own id — a title-less finding on a fallback, a duplicate-title `#n` suffix resolved differently, a stored id written under an earlier normalisation — satisfies the difference test without any carry being present. The procedure then executes step 4a (\"prev := the occurrence in round r-1 whose chain id equals chain[r][i]\") with no defined behaviour when no such occurrence exists, and worse, can attach a `carried_from` link to an entry that never made a carry claim — directly violating the spec's own design principle \"Nothing a reviewer claimed is dropped\" in reverse: something nobody claimed gets written into anchored evidence.",
+      "evidence": "Section 4, `PROCEDURE collateReviewRounds` steps 2 and 4; Vocabulary rows for \"round-record id\" and \"own id\"; the constraint that round-record `finding_id` values are unchanged. The edge-case bullet \"A title-less finding whose own id is a stored id or `round-<n>#<i>`\" asserts grouping parity but never addresses link parity for exactly the findings where chain id and own id are most likely to diverge.",
+      "predicted_consequence": "A verdict containing a title-less or fallback-id finding with no carry gets a spurious `carried_from` (or an undefined `prev` at build time, forcing the builder to invent the guard the spec omitted). Since `carried_from` is copied into anchored evidence and validated by the CONSTRAINT \"equals the finding_id of another entry whose occurrences include round (first_round − 1)\", a spurious link either fails schema validation at write time or, if it happens to point at a plausible entry, publishes a false reviewer claim permanently.",
+      "spec_anchor": "how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Step 1 now reads carry: accepted from resolveRoundChain and never infers a carry from ids differing; round 5 approved.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "major",
+          "claim": "The procedure detects an accepted carry by the id-difference test \"(chain[r][i] differs from own[r][i] because of the carry)\", but the spec itself establishes that the two ids are computed over different inputs: `own` ids are derived fresh from location and title \"ignoring carried_id and any stored finding_id\" (step 2), while `chain` ids are what `resolveRoundChain` gives \"honouring accepted carries\" over round records that store `finding_id` values (which the spec explicitly says \"do not change\"). Any finding whose stored round-record id diverges from the freshly recomputed own id — a title-less finding on a fallback, a duplicate-title `#n` suffix resolved differently, a stored id written under an earlier normalisation — satisfies the difference test without any carry being present. The procedure then executes step 4a (\"prev := the occurrence in round r-1 whose chain id equals chain[r][i]\") with no defined behaviour when no such occurrence exists, and worse, can attach a `carried_from` link to an entry that never made a carry claim — directly violating the spec's own design principle \"Nothing a reviewer claimed is dropped\" in reverse: something nobody claimed gets written into anchored evidence.",
+          "spec_anchor": "how"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The RECORD constrains `carried_from` to \"equal the finding_id of another entry in the same verdict whose occurrences include round (first_round − 1)\". But in the FAFF-1617 reproduction — the spec's primary scenario — the round 2 carried finding's `first_round` is 2, and the entry it links to (round 1's P1) has occurrences only in round 1. That satisfies the constraint. Now take the spec's own three-round chain holdout: round 3's entry links to round 2's entry, whose occurrences include round 2 — fine. But consider the split case where the carried round 2 finding's own id collides with an unrelated round 1 finding: step 4c says both occurrences \"already share one entry\" and no link is written — consistent. The genuinely broken case is step 4e: \"(r, i) is not E_cur's first occurrence\" — E_cur began in an earlier round, so `first_round < r`, and the constraint demands the linked entry have an occurrence in round `first_round − 1`. The previous round's occurrence `prev` lives in round r−1, not first_round−1. When first_round < r−1 (i.e., the entry already spans rounds before the carry), the constraint as written cannot hold for any link the procedure would write, and step 4e's answer (leave unset) contradicts the constraint's implicit expectation that a present link always points one round back from first_round.",
+      "evidence": "RECORD CONSTRAINT in section 3 (\"whose occurrences include round (first_round − 1)\") versus step 4d/4e in section 4, where the link's target occurrence provably lives in round r−1 while the constraint is phrased against first_round−1. The two agree only when the carrying occurrence is the entry's first.",
+      "predicted_consequence": "The schema validator rejects legitimate verdicts whenever an entry that started in round 1 later receives an accepted carry from round 3 (the exact \"defect that keeps coming back\" pattern the design principles say must stay trackable), or the builder weakens the constraint to match step 4 and the published schema no longer expresses what the spec claims it expresses.",
+      "spec_anchor": "finding-entry-in-review-verdict-json-additive",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Step 4d writes a link only when the carrying occurrence is its entry's first, so the constraint holds; round 5 approved.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "major",
+          "claim": "The RECORD constrains `carried_from` to \"equal the finding_id of another entry in the same verdict whose occurrences include round (first_round − 1)\". But in the FAFF-1617 reproduction — the spec's primary scenario — the round 2 carried finding's `first_round` is 2, and the entry it links to (round 1's P1) has occurrences only in round 1. That satisfies the constraint. Now take the spec's own three-round chain holdout: round 3's entry links to round 2's entry, whose occurrences include round 2 — fine. But consider the split case where the carried round 2 finding's own id collides with an unrelated round 1 finding: step 4c says both occurrences \"already share one entry\" and no link is written — consistent. The genuinely broken case is step 4e: \"(r, i) is not E_cur's first occurrence\" — E_cur began in an earlier round, so `first_round < r`, and the constraint demands the linked entry have an occurrence in round `first_round − 1`. The previous round's occurrence `prev` lives in round r−1, not first_round−1. When first_round < r−1 (i.e., the entry already spans rounds before the carry), the constraint as written cannot hold for any link the procedure would write, and step 4e's answer (leave unset) contradicts the constraint's implicit expectation that a present link always points one round back from first_round.",
+          "spec_anchor": "finding-entry-in-review-verdict-json-additive"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec's Failure modes section names that the judge's overturn lookup (added by pull request 1699) keys on round-record ids, and that after this change \"it can miss a split entry, so a judge-admitted verdict would keep an overturned finding unsettled\" — then the prescribed response is \"in the build, adjust the lookup that pull request 1699 adds\". The spec knows the collision exists, knows the consequence (an overturned finding left unsettled in a governance verdict), and still does not specify what the adjusted lookup keys on or how correctness is decided beyond one DONE test. Since 1699 is a named hard dependency that \"rewrites the round writer\", building this change against an unfixed assumption about that lookup's shape is a seam the spec creates and then hands off.",
+      "evidence": "Failure modes, second bullet; Assumptions, first bullet (\"The build makes the lookup find the entry that holds the terminal round's occurrence of the round-record id\"); DONE item \"A judge-admitted verdict over a carried finding that the judge overturned settles that finding as the judge decided\".",
+      "predicted_consequence": "The builder implements the lookup adjustment against 1699's actual merged shape, which may differ from the spec's one-line description, and the mismatch surfaces only in the judge-admitted path — the least-exercised governance path — after this change ships.",
+      "spec_anchor": "failure-modes",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Judge admission section added with a fail-closed lookup rule and a DONE test; round 5 approved.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The spec's Failure modes section names that the judge's overturn lookup (added by pull request 1699) keys on round-record ids, and that after this change \"it can miss a split entry, so a judge-admitted verdict would keep an overturned finding unsettled\" — then the prescribed response is \"in the build, adjust the lookup that pull request 1699 adds\". The spec knows the collision exists, knows the consequence (an overturned finding left unsettled in a governance verdict), and still does not specify what the adjusted lookup keys on or how correctness is decided beyond one DONE test. Since 1699 is a named hard dependency that \"rewrites the round writer\", building this change against an unfixed assumption about that lookup's shape is a seam the spec creates and then hands off.",
+          "spec_anchor": "failure-modes"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "Step 2 of `collateReviewRounds` computes own ids \"ignoring carried_id **and any stored finding_id**\", which for a title-less finding leaves only the `round-<n>#<i>` fallback — an id unique to that round, so a title-less finding repeated across rounds can never group into one entry. But the edge-case bullet says \"A title-less finding whose own id is a stored id or `round-<n>#<i>`: it groups as `resolvedRoundIds` groups it today\", i.e. it *does* group across rounds via the stored id. These two rules cannot both hold, and the DONE test \"a carry from a title-less finding … (the link names an existing entry's `finding_id`)\" has no decidable expected result: whether the title-less round-2 carry links to a round-1 entry or stands alone depends on which rule the builder picks.",
+      "evidence": "`### Collation` step 2 vs the edge-case bullet \"A title-less finding whose own id is a stored id or `round-<n>#<i>`\"; DONE item in `from-how` covering \"a carry from a title-less finding\".",
+      "predicted_consequence": "The title-less-finding test can pass under two different groupings (split entries with a link, or one joined entry), so the DONE item does not decide the behaviour the spec names; two correct-looking builds diverge on `findings_count` for the same input.",
+      "spec_anchor": "how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Vocabulary now defines own id for title-less findings and states resolvedRoundIds already ignores stored finding_id; round 5 approved.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "Step 2 of `collateReviewRounds` computes own ids \"ignoring carried_id **and any stored finding_id**\", which for a title-less finding leaves only the `round-<n>#<i>` fallback — an id unique to that round, so a title-less finding repeated across rounds can never group into one entry. But the edge-case bullet says \"A title-less finding whose own id is a stored id or `round-<n>#<i>`: it groups as `resolvedRoundIds` groups it today\", i.e. it *does* group across rounds via the stored id. These two rules cannot both hold, and the DONE test \"a carry from a title-less finding … (the link names an existing entry's `finding_id`)\" has no decidable expected result: whether the title-less round-2 carry links to a round-1 entry or stands alone depends on which rule the builder picks.",
+          "spec_anchor": "how"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The RECORD constraint on `carried_from` — \"equals the finding_id of another entry in the same verdict whose occurrences include round (first_round - 1)\" — is derived from step 4d (\"the carrying occurrence is its entry's first occurrence, so the carrying round is first_round\"), but step 4d's own-id grouping breaks that inference. Under own-id grouping, the carrying occurrence `(r, i)` is E_cur's first occurrence only if no earlier round raised the same own id. The spec's own failure-mode section names the collision case (\"a carried round 2 finding happens to have the same file and normalised title as an unrelated round 1 finding, and so groups with it\") and routes it to step 4e (no link) — but the mirror case is not handled: the carry *target* `prev` (round r−1, index k−1) can itself belong to an entry whose first occurrence is in a round earlier than r−1 (a round-1 finding with the same own id as round r−1's finding k−1). That is still legal per the procedure — E_prev is simply \"the entry that holds prev\" — and the constraint is still met (occurrences include round r−1). So the constraint holds there. The genuinely unsatisfiable case is narrower: step 4c says when E_prev is E_cur, \"write no link… and the entry's occurrences list both rounds\" — but E_prev = E_cur can also arise when the carry target and the carrying occurrence collide on own id while the carry is *refused in identity but accepted by resolveRoundChain*… no — acceptance is read from `resolveRoundChain`, so that case is consistent. On a full trace, every branch of steps 4a–4e either writes a constraint-satisfying link or writes none; the constraint as stated is derivable from the procedure. I withdraw the unsatisfiability claim.",
+      "evidence": "`### RECORD CollatedFinding` CONSTRAINT lines; `PROCEDURE collateReviewRounds` steps 4a–4e; the \"own-id collision\" failure mode.",
+      "predicted_consequence": "not separately stated.",
+      "spec_anchor": "finding-entry-in-review-verdict-json-additive",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The lens withdrew it in its own text: 'On a full trace, every branch of steps 4a–4e either writes a constraint-satisfying link or writes none; the constraint as stated is derivable from the procedure. I withdraw the unsatisfiability claim.'",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "major",
+          "claim": "The RECORD constraint on `carried_from` — \"equals the finding_id of another entry in the same verdict whose occurrences include round (first_round - 1)\" — is derived from step 4d (\"the carrying occurrence is its entry's first occurrence, so the carrying round is first_round\"), but step 4d's own-id grouping breaks that inference. Under own-id grouping, the carrying occurrence `(r, i)` is E_cur's first occurrence only if no earlier round raised the same own id. The spec's own failure-mode section names the collision case (\"a carried round 2 finding happens to have the same file and normalised title as an unrelated round 1 finding, and so groups with it\") and routes it to step 4e (no link) — but the mirror case is not handled: the carry *target* `prev` (round r−1, index k−1) can itself belong to an entry whose first occurrence is in a round earlier than r−1 (a round-1 finding with the same own id as round r−1's finding k−1). That is still legal per the procedure — E_prev is simply \"the entry that holds prev\" — and the constraint is still met (occurrences include round r−1). So the constraint holds there. The genuinely unsatisfiable case is narrower: step 4c says when E_prev is E_cur, \"write no link… and the entry's occurrences list both rounds\" — but E_prev = E_cur can also arise when the carry target and the carrying occurrence collide on own id while the carry is *refused in identity but accepted by resolveRoundChain*… no — acceptance is read from `resolveRoundChain`, so that case is consistent. On a full trace, every branch of steps 4a–4e either writes a constraint-satisfying link or writes none; the constraint as stated is derivable from the procedure. I withdraw the unsatisfiability claim.",
+          "spec_anchor": "finding-entry-in-review-verdict-json-additive"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "Step 4c deliberately writes no `carried_from` when the carried occurrence's own id already matches the earlier finding's entry. In that case two findings the reviewer never claimed were the same are merged into one entry, and the entry is settled by the later occurrence. If the later occurrence is `refuted`, an earlier `open` finding's entry flips to `refuted` and the merge is invisible in `review-verdict.json` — a reader or auditor cannot distinguish a genuine repeat from a collision, and no `carried_from` marks it. The spec's own failure-mode list names this collision and says \"proceed\", but the mitigations it relies on (command-derived identity, fail-safe gate direction) do not cover the auditability gap: the gate direction is only fail-safe when the later occurrence is open; the refuted-later-occurrence direction silently closes a finding.",
+      "evidence": "HOW step 4c (\"IF E_prev is E_cur: write no link\"); Failure modes, first bullet (\"one grouped entry with no link … proceed\"); scenario 2 groups same-title/no-carry occurrences with \"no carried_from\".",
+      "predicted_consequence": "a collated verdict in which an open finding is settled `refuted` by an occurrence the reviewer never linked to it, with no field in the anchored record indicating the two occurrences were joined only by title identity rather than by an accepted carry.",
+      "spec_anchor": "failure-modes",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The operator decided (2 January 2027, ticket comment 34a0ed01-2df7-4b29-bdc2-0df0ff56ee61): same file and same normalised title is identity the command works out itself with no model claim, so no marker field; recorded as a ratified decision in the spec.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "Step 4c deliberately writes no `carried_from` when the carried occurrence's own id already matches the earlier finding's entry. In that case two findings the reviewer never claimed were the same are merged into one entry, and the entry is settled by the later occurrence. If the later occurrence is `refuted`, an earlier `open` finding's entry flips to `refuted` and the merge is invisible in `review-verdict.json` — a reader or auditor cannot distinguish a genuine repeat from a collision, and no `carried_from` marks it. The spec's own failure-mode list names this collision and says \"proceed\", but the mitigations it relies on (command-derived identity, fail-safe gate direction) do not cover the auditability gap: the gate direction is only fail-safe when the later occurrence is open; the refuted-later-occurrence direction silently closes a finding.",
+          "spec_anchor": "failure-modes"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The first scenario's `Given` says the round 2 pass input's **first two** findings carry P1 and P2 (implying further, uncarried round 2 findings — 7 total entries means round 2 holds four findings). The `Then` asserts that the round 2 finding titled \"Empty-slice part before the block in layout\" is \"settled refuted **with carried_from** equal to the finding_id of the 'Final part over the budget in layout' finding\". If \"Empty-slice…\" is one of the two carriers, the scenario never says which (first or second), and the other carried finding's expected outcome is unstated; if it is the third/uncarried finding, the assertion of `carried_from` contradicts the `Given`. A tester replaying the fixture cannot decide which round 2 occurrence the `carried_from` assertion applies to, or what the second carried finding's disposition and link should be.",
+      "evidence": "First `## Scenarios` unit (FAFF-1617 fixture); DONE item \"Recording the `FAFF-1617` round 1 and round 2 inputs … writes 7 findings, with both carried round 1 findings `fixed` and no round 1 finding `refuted`\" pins the round 1 side but not the round 2 side.",
+      "predicted_consequence": "The primary regression test for the bug this ticket fixes can pass or fail depending on which round 2 finding the tester binds \"Empty-slice…\" to; two correct builds could disagree on the asserted `carried_from` placement and both claim DONE.",
+      "spec_anchor": "scenarios",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Scenario 1 now names which round 2 finding carries P1 and which carries P2, and that the other two carry nothing; round 5 approved.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The first scenario's `Given` says the round 2 pass input's **first two** findings carry P1 and P2 (implying further, uncarried round 2 findings — 7 total entries means round 2 holds four findings). The `Then` asserts that the round 2 finding titled \"Empty-slice part before the block in layout\" is \"settled refuted **with carried_from** equal to the finding_id of the 'Final part over the budget in layout' finding\". If \"Empty-slice…\" is one of the two carriers, the scenario never says which (first or second), and the other carried finding's expected outcome is unstated; if it is the third/uncarried finding, the assertion of `carried_from` contradicts the `Given`. A tester replaying the fixture cannot decide which round 2 occurrence the `carried_from` assertion applies to, or what the second carried finding's disposition and link should be.",
+          "spec_anchor": "scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The RECORD constraint says `carried_from`, when present, \"equals the finding_id of another entry in the same verdict whose occurrences include round (first_round - 1)\" and that \"the carrying round is first_round and the carried finding is in first_round - 1\". But step 4d only guarantees the link is written when the carrying occurrence is its entry's first occurrence — it does not guarantee the *carried* occurrence's entry (`E_prev`) contains no occurrence *later* than round r-1, nor that `E_prev`'s entry is the one whose `first_round` is r-1. More importantly, the constraint as written is a validation rule with no named enforcer: nothing in HOW says who checks it (the writer? the schema? a test?), and the three schema copies are JSON Schema, which cannot express \"occurrences include round (first_round − 1)\" across entries. So the CONSTRAINT is prose-only, and a builder implementing steps 4a–4e faithfully can still produce a link that violates it (e.g. `E_prev`'s entry also spans rounds r-1 and r+1 via title grouping, making \"the carried finding is in first_round − 1\" ambiguous about which occurrence the link names).",
+      "evidence": "`### Finding entry in review-verdict.json (additive)` CONSTRAINT lines vs. `PROCEDURE collateReviewRounds` steps 4a–4e; the three schema files listed in DONE carry only the optional-string property.",
+      "predicted_consequence": "the anchored-schema validation test (\"every committed anchor still validates\") passes while newly written verdicts carry links that violate the documented constraint, and the first reader that tries to *follow* a `carried_from` link (the judge lookup, a future correction ticket) has to re-derive which occurrence was meant — the exact ambiguity this ticket exists to remove.",
+      "spec_anchor": "finding-entry-in-review-verdictjson-additive",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The writer check collatedReviewViolations now enforces both constraints, with a DONE test; the link names an entry; round 5 approved.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "major",
+          "claim": "The RECORD constraint says `carried_from`, when present, \"equals the finding_id of another entry in the same verdict whose occurrences include round (first_round - 1)\" and that \"the carrying round is first_round and the carried finding is in first_round - 1\". But step 4d only guarantees the link is written when the carrying occurrence is its entry's first occurrence — it does not guarantee the *carried* occurrence's entry (`E_prev`) contains no occurrence *later* than round r-1, nor that `E_prev`'s entry is the one whose `first_round` is r-1. More importantly, the constraint as written is a validation rule with no named enforcer: nothing in HOW says who checks it (the writer? the schema? a test?), and the three schema copies are JSON Schema, which cannot express \"occurrences include round (first_round − 1)\" across entries. So the CONSTRAINT is prose-only, and a builder implementing steps 4a–4e faithfully can still produce a link that violates it (e.g. `E_prev`'s entry also spans rounds r-1 and r+1 via title grouping, making \"the carried finding is in first_round − 1\" ambiguous about which occurrence the link names).",
+          "spec_anchor": "finding-entry-in-review-verdictjson-additive"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "`judge_overturn_entry` matches \"the occurrences in the terminal round whose round-record id equals ledger_finding_id\" and then applies the overturn to \"the entry that holds that occurrence\". But under the new grouping, an entry's `finding_id` is an own id, and the entry's `occurrences` are keyed by own id — the spec never states that occurrences retain their round-record id (or even their round/index) in the collated entry. If occurrences carry only own ids (as the grouping procedure implies), step 1 of the judge rule cannot be executed from the verdict alone; if they carry round-record ids, that is a second undocumented field on CollatedFinding. The design splits the id space (round-record ids for the judge ledger and round records, own ids for verdict entries) but never specifies the join between them inside `review-verdict.json`.",
+      "evidence": "`PROCEDURE judge_overturn_entry` step 1; `RECORD CollatedFinding` lists `occurrences` \"as today\" without saying what identity each occurrence carries; the readers-table row for the build judge says \"Verdict ids are own ids\" while the judge ledger keeps round-record ids.",
+      "predicted_consequence": "the DONE item \"an overturn naming an id that is not in the terminal round refuses the admission\" is unimplementable as specified without an occurrence-shape change the spec never authorises, or the builder silently keys the judge lookup on title-normalisation — reintroducing a claim-free-identity judgement in the one place the operator explicitly wanted the command's own derivation.",
+      "spec_anchor": "judge-admission",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Judge admission now says the match is made inside the collation, where round records hold round-record ids; round 5 approved.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "major",
+          "claim": "`judge_overturn_entry` matches \"the occurrences in the terminal round whose round-record id equals ledger_finding_id\" and then applies the overturn to \"the entry that holds that occurrence\". But under the new grouping, an entry's `finding_id` is an own id, and the entry's `occurrences` are keyed by own id — the spec never states that occurrences retain their round-record id (or even their round/index) in the collated entry. If occurrences carry only own ids (as the grouping procedure implies), step 1 of the judge rule cannot be executed from the verdict alone; if they carry round-record ids, that is a second undocumented field on CollatedFinding. The design splits the id space (round-record ids for the judge ledger and round records, own ids for verdict entries) but never specifies the join between them inside `review-verdict.json`.",
+          "spec_anchor": "judge-admission"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The publication read replays the collation and compares it with the file. After this change, a *new-rule* verdict is only accepted if the replay reproduces it byte-for-byte — including `carried_from` placement, which depends on step 4d's \"first occurrence\" test and on `resolveRoundChain`'s acceptance decisions being replayed identically. The spec asserts the old-rule mismatch case (`missing`) but never states that the new rule's own output is replay-stable, i.e. that `recordedPassSource`'s replay path runs the same `collateReviewRounds` with the same `carried_id`-stripping. If the replay path goes through `resolveRoundChain` before stripping (as `prepareCollatedReview`'s write path does today), the replay and the write can diverge on exactly the entries this ticket touches.",
+      "evidence": "Readers table row for `readReviewVerdict` publication read; \"Runs in flight\" paragraph; reference context lists `recordedPassSource` as \"replays the collation for publication\" with \"Code unchanged\" for `merge-gate-floor.js`.",
+      "predicted_consequence": "a freshly written, correct verdict fails its own publication replay and reads `missing`, blocking `faff pr open` for every carry-containing build until the replay path is patched — a second unplanned code change inside the \"Code unchanged\" file.",
+      "spec_anchor": "readers-what-each-sees-before-and-after",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Readers table states recordedPassSource replays through the same prepareCollatedReview; a DONE test checks a new-rule verdict passes the replay; round 5 approved.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The publication read replays the collation and compares it with the file. After this change, a *new-rule* verdict is only accepted if the replay reproduces it byte-for-byte — including `carried_from` placement, which depends on step 4d's \"first occurrence\" test and on `resolveRoundChain`'s acceptance decisions being replayed identically. The spec asserts the old-rule mismatch case (`missing`) but never states that the new rule's own output is replay-stable, i.e. that `recordedPassSource`'s replay path runs the same `collateReviewRounds` with the same `carried_id`-stripping. If the replay path goes through `resolveRoundChain` before stripping (as `prepareCollatedReview`'s write path does today), the replay and the write can diverge on exactly the entries this ticket touches.",
+          "spec_anchor": "readers-what-each-sees-before-and-after"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The spec's own-id grouping can place an unrelated earlier-round finding and a carried terminal-round finding in one entry (the \"own-id collision\" failure mode, which the spec says to \"proceed\" on). The judge-admission rule then keys on the terminal-round occurrence but applies the overturn to \"the entry that holds that occurrence\" — settling the whole entry, including the earlier occurrence that belongs to a different finding. The failure-modes section analyses the collision only for carry links and grouping, never for the judge-overturn path, so the builder ships a rule that lets one judge decision overwrite a second, unrelated finding's disposition with no link or marker distinguishing them.",
+      "evidence": "\"Judge admission\" step 2 (\"the overturn applies to the entry that holds that occurrence\") combined with the failure mode \"a carried finding whose own id collides with an unrelated earlier finding (one grouped entry, no link)\" in HOW → DONE, and the failure-modes bullet that says \"proceed\".",
+      "predicted_consequence": "In a collided verdict, a judge overturn of the terminal finding also flips the disposition of the unrelated earlier finding in the published `review-verdict.json` and the graft Step 9b findings comment — a wrong evidence record that the landing read (which only checks `signal`) will happily accept.",
+      "spec_anchor": "judge-admission",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Judge admission states an overturn settles the entry as a terminal-round disposition would, under the ratified title-grouping decision; round 5 approved.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The spec's own-id grouping can place an unrelated earlier-round finding and a carried terminal-round finding in one entry (the \"own-id collision\" failure mode, which the spec says to \"proceed\" on). The judge-admission rule then keys on the terminal-round occurrence but applies the overturn to \"the entry that holds that occurrence\" — settling the whole entry, including the earlier occurrence that belongs to a different finding. The failure-modes section analyses the collision only for carry links and grouping, never for the judge-overturn path, so the builder ships a rule that lets one judge decision overwrite a second, unrelated finding's disposition with no link or marker distinguishing them.",
+          "spec_anchor": "judge-admission"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec changes how entries are settled but never states how the verdict's `signal` is computed from the settled entries. The integration smoke test asserts `readReviewVerdict(..., { forPublication: true }) → \"pass\"` for the FAFF-1617 replay, yet scenario 1 has two `refuted` entries whose last occurrence is in the terminal (pass) round. Nothing in the prose says whether terminal-round `refuted` dispositions block the signal or not, so the smoke test's expected `\"pass\"` is not derivable from the spec — it is an oracle asserted without a rule behind it. If the signal semantics count terminal-round refutations as blocking, step 5 contradicts the spec's own scenario; if they do not, nothing in the spec says so, and a builder who implements a different (defensible) signal rule fails the smoke test without knowing which behaviour was wrong.",
+      "evidence": "Integration smoke test step 5 (`→ \"pass\"`) vs. scenario 1's two `refuted` round-2 entries; no section defines `signal` computation over the new entry set.",
+      "predicted_consequence": "The smoke test's pass/fail line cannot be independently checked against the spec's stated rules; a correct-per-spec build can fail step 5 (or a build matching step 5 can contradict scenario 1's semantics) with no way to tell which is wrong.",
+      "spec_anchor": "how",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Step 5 states signal stays the terminal round's signal, with a DONE test; round 5 approved.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The spec changes how entries are settled but never states how the verdict's `signal` is computed from the settled entries. The integration smoke test asserts `readReviewVerdict(..., { forPublication: true }) → \"pass\"` for the FAFF-1617 replay, yet scenario 1 has two `refuted` entries whose last occurrence is in the terminal (pass) round. Nothing in the prose says whether terminal-round `refuted` dispositions block the signal or not, so the smoke test's expected `\"pass\"` is not derivable from the spec — it is an oracle asserted without a rule behind it. If the signal semantics count terminal-round refutations as blocking, step 5 contradicts the spec's own scenario; if they do not, nothing in the spec says so, and a builder who implements a different (defensible) signal rule fails the smoke test without knowing which behaviour was wrong.",
+          "spec_anchor": "how"
+        }
+      ]
+    }
+  ]
+}

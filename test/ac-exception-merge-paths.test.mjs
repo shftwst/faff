@@ -419,7 +419,7 @@ test("merge-gate on a pull request: an all-passed checklist merges and the recor
   assert.ok(!("ac_exceptions_ratified" in JSON.parse(readFileSync(join(s.runDir, ISSUE, "merge-record.json"), "utf8"))));
 });
 
-test("governance-check: a crafted ac_id with a workflow command does not pass and prints no line starting with ::", () => {
+test("governance-check: a crafted ac_id with a workflow command does not pass, and in or out of GitHub Actions no output carries it or any workflow command but the check's own annotation", () => {
   const bad = `${AC2}\n::error title=x::spoofed`;
   const rows = [passedRow(AC1), { ...exceptedRow(AC2), ac_id: bad }];
   const buf = bytesOf(rows);
@@ -434,7 +434,22 @@ test("governance-check: a crafted ac_id with a workflow command does not pass an
   try { dest = mintScopeAnchor(runDir, runName, ISSUE, join(root, "anchors")); } catch { dest = null; }
   assert.notEqual(dest, null, "the anchor minted");
   assert.equal(gov.evaluateAnchorDir(dest, "pass", "L2").legs.merge_floor.pass, false);
-  const text = runCli(["governance-check", "--anchor-dir", dest], { cwd: root });
-  const md = runCli(["governance-check", "--anchor-dir", dest, "--summary-md", join(root, "s.md")], { cwd: root });
-  for (const out of [text.stdout, text.stderr, md.stdout, md.stderr, readFileSync(join(root, "s.md"), "utf8")]) assert.ok(!/^::/m.test(out), out);
+  const OWN = "::error::faff governance-check: ";
+  for (const actions of [false, true]) {
+    const env = { ...process.env };
+    delete env.GITHUB_ACTIONS;
+    if (actions) env.GITHUB_ACTIONS = "true";
+    const summary = join(root, `s-${actions}.md`);
+    const text = runCli(["governance-check", "--anchor-dir", dest], { cwd: root, env });
+    const md = runCli(["governance-check", "--anchor-dir", dest, "--summary-md", summary], { cwd: root, env });
+    const outputs = [text.stdout, text.stderr, md.stdout, md.stderr, readFileSync(summary, "utf8")];
+    for (const out of outputs) {
+      assert.ok(!out.includes("spoofed") && !out.includes("title=x"), out);
+      for (const line of out.split("\n").filter((l) => l.startsWith("::"))) {
+        assert.ok(line.startsWith(OWN) && !line.slice(OWN.length).includes("::"), line);
+      }
+    }
+    const annotations = text.stdout.split("\n").filter((l) => l.startsWith(OWN));
+    assert.equal(annotations.length > 0, actions, `annotations only in GitHub Actions: ${text.stdout}`);
+  }
 });

@@ -187,20 +187,19 @@ function decideRound(i) {
         }
     }
     // revise, or a prep-destined reject-approach: the bounded loop.
-    let prevK = null;
-    for (let k = i.n - 1; k >= i.windowStart && k >= 1; k--) {
-        if (i.records.has(k)) {
-            prevK = k;
-            break;
-        }
+    const earlier = [];
+    for (let k = Math.max(1, i.windowStart); k <= i.n - 1; k++) {
+        if (i.records.has(k))
+            earlier.push({ round: k, record: i.records.get(k) });
     }
     let churn = null;
-    if (prevK !== null) {
-        churn = churnApi.detectSpecReviewChurn(i.records.get(prevK), curr, prevK);
+    const last = earlier[earlier.length - 1];
+    if (last !== undefined) {
+        churn = churnApi.detectSpecReviewChurnInWindow(earlier, curr);
         if (field(churn, "churn") === true) {
             const lenses = field(churn, "new_lenses");
             const named = Array.isArray(lenses) ? lenses.filter((l) => typeof l === "string").join(", ") : "";
-            return wouldPark(`spec-review churn detected — new objecting lens(es) since round ${prevK}: ${named}`, { churn });
+            return wouldPark(`spec-review churn detected — new objecting lens(es) since round ${last.round}: ${named}`, { churn });
         }
     }
     if (used < i.capLimit)

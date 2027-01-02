@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 2,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "test/spec-judge-evidence.test.mjs::stale two-round wording in the edited spec-judge-evidence test",
+      "title": "Stale two-round wording in the edited spec-judge-evidence test",
+      "location": "test/spec-judge-evidence.test.mjs:53",
+      "action": "Reword the test name on line 53 and the assertion message on line 61 to say the churn field equals spec-review-churn over every in-window round.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "The operator approved one change to this existing test on 2 January 2027 (its spec-review-churn call) and said to change nothing else in the file; the title and message stay and the point is reported to the operator.",
+      "first_round": 1,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Stale two-round wording in the edited spec-judge-evidence test",
+          "location": "test/spec-judge-evidence.test.mjs:53",
+          "severity": "minor",
+          "disposition": "accepted-risk"
+        },
+        {
+          "round": 2,
+          "title": "Stale two-round wording in the edited spec-judge-evidence test",
+          "location": "test/spec-judge-evidence.test.mjs:53",
+          "severity": "minor",
+          "disposition": "accepted-risk"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/spec-review-churn.js::stale both-paths sentence in the spec-review-churn.js header",
+      "title": "Stale both-paths sentence in the spec-review-churn.js header",
+      "location": "plugin/skills/faff/bin/lib/spec-review-churn.js:17",
+      "action": "Reword the sentence to say the caller passes one path for each earlier round of the window and one for the current round.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Stale both-paths sentence in the spec-review-churn.js header",
+          "location": "plugin/skills/faff/bin/lib/spec-review-churn.js:17",
+          "severity": "minor",
+          "disposition": "fixed"
+        }
+      ]
+    }
+  ]
+}

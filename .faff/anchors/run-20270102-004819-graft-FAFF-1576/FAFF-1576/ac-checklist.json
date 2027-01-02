@@ -1,0 +1,526 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": false,
+  "all_machine_ac_verified": false,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "`faff spec-review round`, given round 1 objecting from architectural, infosec and QA and round 2 from architectural and infosec, records a round 3 revise verdict from architectural, infosec and QA at appetite high and returns action fix-and-rerun with `churn.churn` false.",
+      "verified": "Round 3 after rounds 1 (architectural, infosec, QA) and 2 (architectural, infosec) returns fix-and-rerun with churn false; the smoke test run by hand gives the same.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "d65578c1e3b18d605ee8c331ab82a7aef9f632201496be903bae99f4b785736c",
+      "ac_id": "faff-1576#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::FAFF-1559 sequence: a lens quiet for one round that objects again is not churn"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test in `test/spec-review-round.test.mjs` under `node --test` replays that `FAFF-1559` sequence and asserts fix-and-rerun for round 3.",
+      "verified": "The test replays the sequence and asserts fix-and-rerun for round 3.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "dcdc05b7d5a7138f5d3f1afd72fcbff60dd1ed8fff42a448377d52ca62eb270b",
+      "ac_id": "faff-1576#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::FAFF-1559 sequence: a lens quiet for one round that objects again is not churn"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff spec-review round`, given rounds 1 and 2 objecting from architectural only, records a round 3 verdict adding infosec and returns action park with cause `spec-review churn detected — new objecting lens(es) since round 2: infosec`.",
+      "verified": "Round 3 adding infosec parks with the exact cause 'since round 2: infosec'.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "062cb38b0d6798f18d78fb3038b0f1e8315b76392da2dd067cd7157aed923668",
+      "ac_id": "faff-1576#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::a lens objecting for the first time in the window still parks, naming the latest earlier round"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test in `test/` asserts that a lens objecting for the first time in the window still parks, and that two new lenses give the cause `spec-review churn detected — new objecting lens(es) since round 2: QA, infosec` (sorted by code point, joined by \", \", as on main).",
+      "verified": "First-time lens parks; two new lenses give 'since round 2: QA, infosec'.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "f1165b57a7d65bfcb62e028d61cf091447d6c0cf82577fb31010d78714f7331f",
+      "ac_id": "faff-1576#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::a lens objecting for the first time in the window still parks, naming the latest earlier round"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::two first-time lenses are named sorted by code point"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Every test in `test/spec-review-churn.test.mjs` passes without edits.",
+      "verified": "The branch diff of the file removes no line; 50 of 50 pass.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "719d6faa84c122ffabf2dbef8c675615c8bbb6e8cb6d7652e276d643464daacf",
+      "ac_id": "faff-1576#done:5",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- test/spec-review-churn.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/spec-review-churn.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/spec-review-round.test.mjs` passes, and `git diff` of that file against main shows changed lines inside existing tests only in the corpus replay's call of `faff spec-review-churn`, which passes every earlier round in the window as a `--prev`; every other change adds new `test(...)` blocks; its `seen` check still requires a churn case. The replay copies rounds 1 to k-1 of each corpus review into a scratch directory, re-records round k through `faff spec-review round`, and asserts that the written record equals the recorded one and that the churn and convergence objects equal the standalone commands' output; it asserts no action, and the recorded `round-<k>.json` carries no churn object, so only the churn call's arguments change and the new reason text has nothing recorded to differ from.",
+      "verified": "74 of 74 pass. The diff removes two lines, both the corpus replay's churn call, which now passes every earlier in-window round as --prev; the rest adds test blocks; the seen check is unchanged.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "4e5ab9bb59b44e8bea2da591b1a87049155169f6a7e2be6f20cc46bc6dd07c0c",
+      "ac_id": "faff-1576#done:6",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- test/spec-review-round.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/spec-review-round.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`spec-review-churn.js` exports `detectSpecReviewChurnInWindow` and `earlierLensSet`, and `detectSpecReviewChurn`, whose signature `(prev, curr, prevRoundNumber)` is unchanged from main (line 71) and whose only caller in `bin/lib` on main is `decideRound`, returns for every case in `SPEC_REVIEW_CHURN_CASES` the same `churn` and `new_lenses` as on main; none of those cases has an `unavailable` earlier record, so the outage rule does not apply to them, and the only case with no round number also has no earlier round, so it takes the `no prior round on disk` path and never reaches the changed fallback label (the case loops assert only `churn` and `new_lenses`).",
+      "verified": "Both functions are exported; detectSpecReviewChurn keeps its three parameters and the existing case loops pass unedited.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "22dcbbef6287ddb808cb6202798d41279904dd63639e0fb08ed56d05e293da2e",
+      "ac_id": "faff-1576#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::detectSpecReviewChurn is the one-earlier-round form of the window function"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/spec-review-churn.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff spec-review-churn` accepts `--prev` more than once, prints the window result, exits 0 when every `--prev` file is missing with `churn` false, and exits 2 with nothing on stdout when any `--prev` file is malformed JSON.",
+      "verified": "Repeated --prev compares with both; every --prev missing exits 0 with churn false; a malformed --prev exits 2 with empty stdout.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "e7638fbca3f672ea9528c14921064dc577414d37a95e354eb8b39e7f34f8ced3",
+      "ac_id": "faff-1576#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::CLI: two --prev files compare with both, in any order"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::CLI: every --prev missing degrades to churn false, exit 0"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::CLI: one malformed --prev among others exits 2 with nothing on stdout"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "When no earlier round has a round number, the churn reason reads `new objecting lens(es) since the previous round: <lenses>`, and with one such earlier round and no churn it reads `objecting lens-set held steady or shrank since the previous round`; a test in `test/spec-review-churn.test.mjs` covers both.",
+      "verified": "With no round number the reasons read 'since the previous round' for churn and for steady.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "b1600736cce30fdf6752d6519cab785b18790770a0bb4d20742131593e3c2cab",
+      "ac_id": "faff-1576#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::window reason: no round number gives the previous-round label for churn and for steady"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "With two or more earlier rounds and no churn, the reason reads `every objecting lens already objected in an earlier round of the window`; a test in `test/spec-review-churn.test.mjs` covers rounds objecting from B, then A, then A and B.",
+      "verified": "Rounds from B, then A, then A and B give the union wording.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "94a9e95631b9b155cf24e3dc58a5605fcec5591d9b254e4e8b43aea21770eec5",
+      "ac_id": "faff-1576#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::window reason: two earlier rounds and no churn use the union wording"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`lensSet` keeps its behaviour on main (the outage skip lives only in `earlierLensSet`), and `test/spec-review-convergence.test.mjs` passes without edits.",
+      "verified": "lensSet is not in the diff; the outage skip is only in earlierLensSet; the convergence test file is not in the branch diff and passes 65 of 65.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "23a2a9b0fd5593d652e575d9a9b6af0700a410130f00da94d1bc02bc0f9b97a1",
+      "ac_id": "faff-1576#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::earlierLensSet skips claimless entries of an unavailable record only"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD -- test/spec-review-convergence.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/spec-review-convergence.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff spec-review-churn` without `--curr` is a usage error with exit 2, and with a `--curr` file that is missing or malformed JSON it exits 2 with nothing on stdout, as on main; a test in `test/spec-review-churn.test.mjs` covers all three with two `--prev` files given.",
+      "verified": "With two --prev files: no --curr is a usage error exit 2; a missing or malformed --curr exits 2 with empty stdout.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "960a2c9e2ba49f78f97fe131b31e64d027d480a87f303834baddf1ee41d0308e",
+      "ac_id": "faff-1576#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::CLI: with two --prev files, no --curr is a usage error and a missing or malformed --curr exits 2"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test in `test/spec-review-churn.test.mjs` covers the command with two `--prev` files, one missing `--prev` among others, and one malformed `--prev` among others.",
+      "verified": "Tests cover two --prev files, one missing among others, and one malformed among others.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "a2cb2b502c8adfcd51bdd1a0644f1e85bb1f9536099e65c5b99b60ea0d73d129",
+      "ac_id": "faff-1576#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::CLI: two --prev files compare with both, in any order"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::CLI: one missing --prev among others is skipped and can make churn more likely"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::CLI: one malformed --prev among others exits 2 with nothing on stdout"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test in `test/spec-review-churn.test.mjs` runs the command with a single `--prev` that is an `unavailable` record whose QA entry has no claim and whose architectural entry has one, and a `--curr` objecting from QA: it reports `churn` true, `new_lenses` QA and `prev_lenses` architectural.",
+      "verified": "Single unavailable --prev: churn true, new_lenses QA, prev_lenses architectural.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "e0a4e7adf739389752c3c7ccfb1721607d47460a7bc9be7a728c2634dd3c1593",
+      "ac_id": "faff-1576#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::CLI: a single unavailable --prev counts only the entry with a claim"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`decideRound` compares the current round with every round record from `max(1, window_start)` to `n - 1`, and a round before `window_start` never enters the earlier set (the existing \"window bounds churn\" test passes, plus a new case where a lens from before the window parks).",
+      "verified": "decideRound reads every record from max(1, window_start) to n - 1; the existing window test passes and a lens from before the window parks.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "e686d14c96f83773dd4a0a81b9ae32c5a63ac6675f3ecb70e3ed69b0968397cd",
+      "ac_id": "faff-1576#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::window bounds churn: a round before window_start is never the churn comparand"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::a lens that objected only before window_start is new and parks"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::FAFF-1559 sequence: a lens quiet for one round that objects again is not churn"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "In an `unavailable` earlier round an entry with no claim does not count as an earlier objection; a test covers a down lens that objects for the first time in a later round and parks.",
+      "verified": "A lens that was down in an unavailable round and objects later parks as new.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "f40dd715fb9725ddfb08219a80bc31d2b0cdc5e11530a3aa76eb72ae1e6581f3",
+      "ac_id": "faff-1576#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::a down lens in an unavailable earlier round is not an earlier objection"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::earlierLensSet skips claimless entries of an unavailable record only"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`spec-review-round.js` and `build-manifest.json` are rebuilt from `spec-review-round.ts` with `npm run build` in `plugin/skills/faff`, and `faff regions check` passes.",
+      "verified": "npm run build leaves the committed files unchanged; regions check passes in the gate.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "848db4a70541f87c0c8c2b20dd17ca330bfec4c767581b73cc1e5a3e181f8af2",
+      "ac_id": "faff-1576#done:17",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "cd plugin/skills/faff && npm run build && git status --short"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions check"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff spec-judge-evidence` over in-window rounds objecting from QA, then architectural, then QA reports `churn.churn` false, equal to `faff spec-review-churn` given rounds 1 and 2 as `--prev` and round 3 as `--curr`; a test in `test/spec-judge-evidence.test.mjs` covers it, and every existing test in that file passes without edits.",
+      "verified": "Unmet as written: one existing test in test/spec-judge-evidence.test.mjs was edited (one line). The new test passes and the bundle's churn equals the command's for the same rounds.",
+      "passed": false,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "violated"
+      },
+      "text_sha256": "217853a5371eaeb1ba7e98ecdb73e9a599c58170f9415cefce31ea984aa54ba0",
+      "exception": {
+        "justification": "The item's two halves cannot both hold. The spec's reason table gives 'every objecting lens already objected in an earlier round of the window' when two or more earlier rounds show no churn. The existing test 'convergence field equals spec-review-convergence verbatim; churn field equals spec-review-churn over the last two in-window rounds' seeds three rounds and required the bundle's whole churn object to equal the command given round 2 alone, whose reason is 'objecting lens-set held steady or shrank since round 2'. Only reason differs; churn, prev_lenses, curr_lenses and new_lenses are equal. The operator approved the exception on 2 January 2027.",
+        "built_instead": "The bundle passes every in-window round as the spec says, and the new test (QA, then architectural, then QA gives churn false, equal to the command with rounds 1 and 2 as --prev) passes. One line of that existing test changed: its spec-review-churn call now passes round 1 and round 2 as --prev. Nothing else in the file's existing tests changed; 17 of 17 pass.",
+        "recorded_at": "2027-01-02T02:40:31.881Z"
+      },
+      "ac_id": "faff-1576#done:18",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-judge-evidence.test.mjs::churn compares the last in-window round with every earlier one: QA, architectural, QA is not churn"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- test/spec-judge-evidence.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The `spec-review-churn` row in `docs/guide/cli.md` shows the repeatable `--prev` and says it compares with every earlier round given.",
+      "verified": "The row shows '--prev FILE [--prev FILE ...]' and says it compares with every earlier round given; lint-cli-doc passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "8aeb8ac277b88763a89e89c2369e24f5010cb43621ed3847c3df86ae167e0b74",
+      "ac_id": "faff-1576#done:19",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -n 'spec-review-churn --prev' docs/guide/cli.md"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff lint-cli-doc"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`plugin/skills/faff-prep/SKILL.md` line 124 reads \"The round checks churn against the previous round in the window and every round before it in the window\", so the two existing tests that match \"checks churn against the previous round in the window\" (`test/spec-review-churn.test.mjs` and `test/spec-review-pin.test.mjs`) pass without edits, and `faff validate-adapters` passes.",
+      "verified": "Line 124 holds the sentence; both pinned tests pass unedited; validate-adapters passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "8e6975405bce5c89e0e1e96bb346ce6c99f086db8076f6bd1216814a12b65a80",
+      "ac_id": "faff-1576#done:20",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "sed -n 124p plugin/skills/faff-prep/SKILL.md"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::faff-prep/SKILL.md: the round call checks churn and prep parks on its action"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff validate-adapters"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The header comment of `spec-review-churn.js` states the window rule in place of \"the prior round\".",
+      "verified": "The header asks whether a lens that has not objected in any earlier round of the review window objects now.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "517b4c9c8b9f380773feaa485a5058814a4e250abbe369de4e0ffe900c9bf4dc",
+      "ac_id": "faff-1576#done:21",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "sed -n 10,12p plugin/skills/faff/bin/lib/spec-review-churn.js"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Given round 1 with a claimed architectural objection and round 2 an unavailable record whose infosec entry has no claim When faff spec-review round records a round 3 revise verdict with claimed objections from architectural and infosec Then the action is park and the churn result names infosec as the new lens",
+      "verified": "Round 1 claimed architectural, round 2 unavailable with a claimless infosec entry, round 3 claimed architectural and infosec: park, new lens infosec.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "0f2645c0fba5b5c5229cc0a3d87cb7e1446b78565a7524c7e9cea580302d1666",
+      "ac_id": "faff-1576#done:25",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::a down lens in an unavailable earlier round is not an earlier objection"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

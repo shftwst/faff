@@ -1,0 +1,408 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "revise",
+  "final_verdict": "approve",
+  "rounds_total": 10,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec specifies that a missing or unreadable `--prev` file is silently skipped, and justifies this with \"a skipped `--prev` can only make churn more likely, never less.\" That claim is false on the spec's own terms: if every `--prev` file is missing, `earlier` is empty and `detectSpecReviewChurnInWindow` returns `churn: false` (\"no prior round on disk\") — whereas had those files existed, their lenses could have made `new_lenses` non-empty and churn true. Skipping all prevs makes churn *less* likely, contradicting the invariant used to justify the rule. The DONE section then pins this behaviour (\"exits 0 when every `--prev` file is missing with `churn` false\"), so the spec ships a verification command whose whole purpose is field-by-field parity with the round, and that command reports a successful \"no churn\" verdict on a typo'd path instead of failing loudly.",
+      "evidence": "`### The standalone command`, `PROCEDURE cmdSpecReviewChurn` step 3 (\"missing or unreadable -> skip it\"); the justification sentence immediately after; DONE item \"`faff spec-review-churn` … exits 0 when every `--prev` file is missing with `churn` false\"; the corpus replay in `test/spec-review-round.test.mjs` (line 702) that compares the round's churn object with the command's output field by field.",
+      "predicted_consequence": "an operator or the judge-bundle path mis-points one `--prev` and gets exit 0 with `churn: false` / \"no prior round on disk\" rather than an error, so a broken parity check looks like a passing one; the corpus replay can silently diverge from the round it claims to verify.",
+      "spec_anchor": "the-standalone-command",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The justification now covers only the case where at least one --prev is read; the all-missing degrade to churn false is stated as unchanged from main, pinned by the existing test, and never reached by the round or the judge's bundle.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The spec specifies that a missing or unreadable `--prev` file is silently skipped, and justifies this with \"a skipped `--prev` can only make churn more likely, never less.\" That claim is false on the spec's own terms: if every `--prev` file is missing, `earlier` is empty and `detectSpecReviewChurnInWindow` returns `churn: false` (\"no prior round on disk\") — whereas had those files existed, their lenses could have made `new_lenses` non-empty and churn true. Skipping all prevs makes churn *less* likely, contradicting the invariant used to justify the rule. The DONE section then pins this behaviour (\"exits 0 when every `--prev` file is missing with `churn` false\"), so the spec ships a verification command whose whole purpose is field-by-field parity with the round, and that command reports a successful \"no churn\" verdict on a typo'd path instead of failing loudly.",
+          "spec_anchor": "the-standalone-command"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec's outage rule (\"only entries with a claim count in an `unavailable` record\") is scoped to `detectSpecReviewChurnInWindow`'s comparison, and `lensSet` is declared to \"keep their signatures and behaviour\" because `spec-review-convergence.js` imports it. But that declaration lives in normative prose only — no DONE criterion and no scenario requires the convergence module's own test to pass unedited, and no test pins `lensSet`'s behaviour on an `unavailable` record. A build can satisfy every named DONE while placing the outage skip inside `lensSet` itself (a natural implementation), which silently changes `detectSpecReviewConvergence`'s round-by-round no-churn test — the very test the spec's design rationale decides must stay unchanged and stricter than the churn park.",
+      "evidence": "WHAT DONE item \"`spec-review-churn.js` exports `detectSpecReviewChurnInWindow` and `earlierLensSet`…\" explicitly notes \"none of those cases has an `unavailable` earlier record, so the outage rule does not apply to them\" — i.e. the parity guard is deliberately blind to outage-rule placement. The convergence decision (\"Chosen: leave it unchanged\") appears only in `## 6. DESIGN DECISION RATIONALE`; the DONE section (`## 8. DONE`) has no corresponding item.",
+      "predicted_consequence": null,
+      "spec_anchor": "8-done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Added a DONE item: lensSet keeps its behaviour on main, the outage skip lives only in earlierLensSet, and test/spec-review-convergence.test.mjs passes without edits.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The spec's outage rule (\"only entries with a claim count in an `unavailable` record\") is scoped to `detectSpecReviewChurnInWindow`'s comparison, and `lensSet` is declared to \"keep their signatures and behaviour\" because `spec-review-convergence.js` imports it. But that declaration lives in normative prose only — no DONE criterion and no scenario requires the convergence module's own test to pass unedited, and no test pins `lensSet`'s behaviour on an `unavailable` record. A build can satisfy every named DONE while placing the outage skip inside `lensSet` itself (a natural implementation), which silently changes `detectSpecReviewConvergence`'s round-by-round no-churn test — the very test the spec's design rationale decides must stay unchanged and stricter than the churn park.",
+          "spec_anchor": "8-done"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The no-churn reason reuses the pairwise template \"objecting lens-set held steady or shrank since round \\<k\\>\", but the comparison is no longer against round *k* — it is against the union of all earlier rounds. The two can disagree: round 4 objects from {B}, round 5 from {A}, current round 6 from {A, B}. The union is {A, B}, so no lens is new and the result is no-churn — yet relative to round 5 alone the lens set *grew* from {A} to {A, B}. The spec's own defence (\"the statement stays true\") was argued only for the churn branch, where it does hold; for the no-churn branch it does not. The same JSON object then carries `prev_lenses` = the window union beside a reason claiming a round-5 comparison — two stories in one record, and the reason flows verbatim into park causes and `decision-<n>.json` as an audit artifact.",
+      "evidence": "The reason-text table under \"### Interfaces in `spec-review-churn.js`\" mandates the same text \"as today\" for both branches; the comparison procedure (step 6, \"### The comparison\") computes no-churn as `new_lenses` empty against the union, not against round *k*.",
+      "predicted_consequence": "Decision records and preserved park/continue causes assert \"held steady or shrank since round 5\" in runs where the lens set grew relative to round 5 — a false line in the defensible-review audit trail this system exists to produce, surfaced the first time a quiet lens returns while another was added in a middle round.\n- fix in place: reword the no-churn branch for the window form (e.g. \"no lens objected for the first time since round \\<k\\>\") or have the label name the window, not the single round.",
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "With two or more earlier rounds the no-churn reason now reads 'every objecting lens already objected in an earlier round of the window', with a DONE test for rounds B, then A, then A and B.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The no-churn reason reuses the pairwise template \"objecting lens-set held steady or shrank since round \\<k\\>\", but the comparison is no longer against round *k* — it is against the union of all earlier rounds. The two can disagree: round 4 objects from {B}, round 5 from {A}, current round 6 from {A, B}. The union is {A, B}, so no lens is new and the result is no-churn — yet relative to round 5 alone the lens set *grew* from {A} to {A, B}. The spec's own defence (\"the statement stays true\") was argued only for the churn branch, where it does hold; for the no-churn branch it does not. The same JSON object then carries `prev_lenses` = the window union beside a reason claiming a round-5 comparison — two stories in one record, and the reason flows verbatim into park causes and `decision-<n>.json` as an audit artifact.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The comparison procedure returns `prev_lenses: sorted prev`, which for the `FAFF-1559` window is `architectural, infosec, QA`. Yet the edge-case table, Scenario 1, Scenario 5 and smoke-test step 4 all state `prev_lenses` as \"QA, architectural, infosec\". The spec is internally inconsistent about the field's order, and the examples are not even consistent with today's insertion order (round 1's objections are listed architectural, infosec, QA), so neither reading reconciles them.",
+      "evidence": "`PROCEDURE detectSpecReviewChurnInWindow` step 6 (\"### The comparison\") vs. the examples in `## 5. Scenarios`, `### Edge cases` and `### Integration smoke test`.",
+      "predicted_consequence": "A builder writes the scenario tests from the prose and the sorted implementation fails them, or implements insertion order to match the prose and silently drops the procedure's sort — either way the spec as written cannot be satisfied without an undocumented deviation.\n- fix in place: make the four example lists match the sort rule (or drop the sort and say the order is `lensSet` order — but pick one).",
+      "spec_anchor": null,
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "lensSet sorts by code point, so upper-case QA sorts before lower-case names and 'QA, architectural, infosec' is the sorted order; the vocabulary now states the code-point order so the examples read as intended.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The comparison procedure returns `prev_lenses: sorted prev`, which for the `FAFF-1559` window is `architectural, infosec, QA`. Yet the edge-case table, Scenario 1, Scenario 5 and smoke-test step 4 all state `prev_lenses` as \"QA, architectural, infosec\". The spec is internally inconsistent about the field's order, and the examples are not even consistent with today's insertion order (round 1's objections are listed architectural, infosec, QA), so neither reading reconciles them.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The reason table emits `objecting lens-set held steady or shrank since round <k>` where `k` is the highest earlier round, while the comparison is against the union of all earlier rounds (`prev_lenses` is defined as the whole-window union). Those coincide for the churn branch — the spec argues exactly that (\"the statement stays true (the lens is new since that round)\") — but not for the no-churn branch, and the spec's rationale for choosing the highest round argues only the churn case.",
+      "evidence": "The spec's own edge-case table names the failing input: rounds objecting A, B, A. At the third round, curr `{A}` ⊆ union `{A, B}` so no churn fires, and the emitted reason is \"objecting lens-set held steady or shrank since round 2\" — but round 2 objected `{B}`, so relative to that round the set neither held steady nor shrank; it changed by swap. Under the spec's own definition of `prev_lenses` the sentence is false whenever a lens that went quiet in the latest earlier round returns from an older round.",
+      "predicted_consequence": "A fix-and-rerun decision's `churn.reason` misdescribes its own comparison basis in exactly the alternating case the spec lists, and no DONE item pins the no-churn reason for a multi-round window (existing tests pass \"without edits\", so both wordings pass). A tester holding the spec as oracle gets contradictory guidance; the \"Which round number does the cause name?\" rationale's truth claim needs a one-line edit (scope the truth argument, or state that the label names the latest round while the comparison basis is the window union) before build.",
+      "spec_anchor": "interfaces-in-spec-review-churn-js",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Same point as 3#0: the multi-round no-churn reason no longer names round k, and a DONE test pins the new text.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The reason table emits `objecting lens-set held steady or shrank since round <k>` where `k` is the highest earlier round, while the comparison is against the union of all earlier rounds (`prev_lenses` is defined as the whole-window union). Those coincide for the churn branch — the spec argues exactly that (\"the statement stays true (the lens is new since that round)\") — but not for the no-churn branch, and the spec's rationale for choosing the highest round argues only the churn case.",
+          "spec_anchor": "interfaces-in-spec-review-churn-js"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "\"the bundle's `churn` equals the round's for the same window\" is asserted to follow from passing \"every file but the last\" as `--prev`. That equality holds only if the bundle's `files` list contains exactly the round records the round itself reads. The scope table establishes that `round-<n>.rejected.json` (open PR 1729) files exist and that \"the round reads only `round-<n>.json`\" — it says nothing about whether `spec-judge-evidence`'s `files` excludes them. If a refused record enters the bundle's list, it can become a `--prev` or the `--curr`, and the parity the spec claims (and its stated motivation, \"the judge would read `churn: true` for a round the loop itself did not treat as churn\") breaks.",
+      "evidence": "`### The spec judge's evidence bundle` (HOW) and the out-of-scope row \"Rounds that the verdict contract refuses… `roundFilesInDir` in `spec-review-convergence.js`\".",
+      "predicted_consequence": "A build passes the DONE parity test (clean fixtures, QA/architectural/QA) yet the shipped judge bundle disagrees with the round on any review directory containing a refused record — exactly the judge-vs-round contradiction the rationale says the change exists to avoid. One assertion line (\"the bundle's file list carries only accepted round records, as the round does\") closes it.",
+      "spec_anchor": "the-spec-judges-evidence-bundle",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The spec now says the bundle's files come from roundFilesInDir, which matches only round-<n>.json filtered by --window-start, the same records the round reads.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "\"the bundle's `churn` equals the round's for the same window\" is asserted to follow from passing \"every file but the last\" as `--prev`. That equality holds only if the bundle's `files` list contains exactly the round records the round itself reads. The scope table establishes that `round-<n>.rejected.json` (open PR 1729) files exist and that \"the round reads only `round-<n>.json`\" — it says nothing about whether `spec-judge-evidence`'s `files` excludes them. If a refused record enters the bundle's list, it can become a `--prev` or the `--curr`, and the parity the spec claims (and its stated motivation, \"the judge would read `churn: true` for a round the loop itself did not treat as churn\") breaks.",
+          "spec_anchor": "the-spec-judges-evidence-bundle"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec states the new outage rule (\"an entry with no claim in an `unavailable` record does not count as an earlier objection\") in three places that do not agree on where it lives. The interface block gives `earlierLensSet` a one-line contract — \"the earlier objecting lenses; tolerant of malformed entries exactly as `lensSet` is\" — that never mentions the outage skip, so an `earlierLensSet` built to that contract is a claim-agnostic union, i.e. exactly the masking behaviour this ticket exists to remove, exported under the name that implies the opposite. The HOW procedure then inlines the skip inside `detectSpecReviewChurnInWindow`'s loop (steps 3–4) and never calls `earlierLensSet`, while the DONE item asserts \"the outage skip lives only in `earlierLensSet`\". As written these cannot all hold: either the rule is duplicated in two places (falsifying the DONE assertion), or the exported helper is dead code whose contract contradicts the module's own new rule, and the first future consumer of `earlierLensSet` reintroduces the round-1-masks-round-3 bug this ticket fixes at a new seam.",
+      "evidence": "`### Interfaces in spec-review-churn.js` (the `earlierLensSet` contract line), `### How the comparison works` step 4 (inline skip, no call to the helper), and the DONE item \"`lensSet` keeps its behaviour on main (the outage skip lives only in `earlierLensSet`)\".",
+      "predicted_consequence": "a build that satisfies the export check ships `earlierLensSet` without the outage rule (or duplicates the rule inline), the holdout scenario / down-lens park test fails, and the fix requires touching the spec's contract text anyway — or, if uncaught, the exported helper silently masks first objections for any future caller.\n- suggested fix (one clause, in place): state in the interface block that `earlierLensSet` \"leaves out outage entries\", and reduce `detectSpecReviewChurnInWindow` steps 3–4 to `prev := earlierLensSet(earlier)`.",
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The earlierLensSet contract now carries the outage skip, the comparison calls earlierLensSet, and the spec states it is the only place the skip is applied.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The spec states the new outage rule (\"an entry with no claim in an `unavailable` record does not count as an earlier objection\") in three places that do not agree on where it lives. The interface block gives `earlierLensSet` a one-line contract — \"the earlier objecting lenses; tolerant of malformed entries exactly as `lensSet` is\" — that never mentions the outage skip, so an `earlierLensSet` built to that contract is a claim-agnostic union, i.e. exactly the masking behaviour this ticket exists to remove, exported under the name that implies the opposite. The HOW procedure then inlines the skip inside `detectSpecReviewChurnInWindow`'s loop (steps 3–4) and never calls `earlierLensSet`, while the DONE item asserts \"the outage skip lives only in `earlierLensSet`\". As written these cannot all hold: either the rule is duplicated in two places (falsifying the DONE assertion), or the exported helper is dead code whose contract contradicts the module's own new rule, and the first future consumer of `earlierLensSet` reintroduces the round-1-masks-round-3 bug this ticket fixes at a new seam.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "`prev_lenses` today means \"the previous round's objecting lenses\"; after this change it means \"the deduplicated union of every earlier round in the window\". The spec acknowledges the change in the Types block but resolves the naming question only via the anti-pattern note (renaming breaks the corpus replay's field-by-field compare), never weighing the consumer side. The churn object is embedded in the spec judge's evidence bundle, where a reader can pair `prev_lenses: [QA, architectural, infosec]` with the cause \"new objecting lens(es) since round 2\" and conclude the comparison was with round 2's lens set alone — the exact misreading the old field name trained. The new ≥2-round reason string (\"every objecting lens already objected in an earlier round\") mitigates only the no-churn branch; the churn branch keeps the round-k phrasing with union-valued `prev_lenses`.",
+      "evidence": "Types block (`prev_lenses: List<String>  # now: the earlier objecting lenses of the whole window`), the reason table's churn row, and `### The spec judge's evidence bundle` (the bundle embeds this object for the judge).",
+      "predicted_consequence": "the spec judge reads the bundle's churn object as a two-round comparison when it is a window comparison; mislabelled evidence in a machine-consumed artefact, not a wrong decision (the round and the command still agree).\n- suggested fix: either note the union semantics in the reason text's churn branch too, or record the kept-name/changed-meaning trade-off explicitly in the design-decisions table alongside the round-number choice, so the rename question is settled rather than inherited.",
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The Types block now says prev_lenses holds the union of the window's earlier rounds while the cause names round k; renaming the field is ruled out because the corpus replay compares it field by field.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "`prev_lenses` today means \"the previous round's objecting lenses\"; after this change it means \"the deduplicated union of every earlier round in the window\". The spec acknowledges the change in the Types block but resolves the naming question only via the anti-pattern note (renaming breaks the corpus replay's field-by-field compare), never weighing the consumer side. The churn object is embedded in the spec judge's evidence bundle, where a reader can pair `prev_lenses: [QA, architectural, infosec]` with the cause \"new objecting lens(es) since round 2\" and conclude the comparison was with round 2's lens set alone — the exact misreading the old field name trained. The new ≥2-round reason string (\"every objecting lens already objected in an earlier round\") mitigates only the no-churn branch; the churn branch keeps the round-k phrasing with union-valued `prev_lenses`.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The WHAT done-item asserts `detectSpecReviewChurn` returns \"for every case in `SPEC_REVIEW_CHURN_CASES` the same result as on main\", and it guards exactly one behaviour delta — the outage rule (\"none of those cases has an `unavailable` earlier record\"). But the spec deliberately changes a second behaviour: on main the unknown-round fallback reads `new objecting lens(es) since round the previous round` (\"Today's code writes the word 'round' before its fallback too\"), and the new label makes it `since the previous round`. If any case in `SPEC_REVIEW_CHURN_CASES` exercises that fallback, the two DONE requirements (byte-identical case results; a new test asserting the new fallback text) are mutually unsatisfiable, and the builder has no stated way to decide which one yields. The spec states the parallel guard for the outage rule but is silent on whether the case list contains a fallback case.",
+      "evidence": "`### From WHAT` bullet \"detectSpecReviewChurn returns for every case in SPEC_REVIEW_CHURN_CASES the same result as on main; none of those cases has an unavailable earlier record…\", read against the reason-text paragraph under `### Interfaces in spec-review-churn-js` (\"or `the previous round` when none has one. Today's code writes the word 'round' before its fallback too\").",
+      "predicted_consequence": "The builder implementing both DONE items verbatim fails one of them whenever the case list contains a churn case with no round number; \"done\" for that item cannot be decided without an unstated guess about the case list's contents. A one-line guard (\"no case in the list exercises the fallback\" or \"fallback cases in the list are updated to the new label\") closes it in place.",
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Checked on main: the only case with no round number has no earlier round and takes the 'no prior round on disk' path, and the case loops assert only churn and new_lenses; the DONE item now says so.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The WHAT done-item asserts `detectSpecReviewChurn` returns \"for every case in `SPEC_REVIEW_CHURN_CASES` the same result as on main\", and it guards exactly one behaviour delta — the outage rule (\"none of those cases has an `unavailable` earlier record\"). But the spec deliberately changes a second behaviour: on main the unknown-round fallback reads `new objecting lens(es) since round the previous round` (\"Today's code writes the word 'round' before its fallback too\"), and the new label makes it `since the previous round`. If any case in `SPEC_REVIEW_CHURN_CASES` exercises that fallback, the two DONE requirements (byte-identical case results; a new test asserting the new fallback text) are mutually unsatisfiable, and the builder has no stated way to decide which one yields. The spec states the parallel guard for the outage rule but is silent on whether the case list contains a fallback case.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The command path accepts any file as an earlier round and derives only its lens set; unlike `decideRound`, it never checks that a `--prev` round lies inside the window or below the current round. A `--prev` file whose name yields a round number at or above `--curr`'s, or from before `window_start`, is unioned in anyway, and the reason label reports \"since round <k>\" using the highest such number. The round decision is bounded (the spec's own anti-pattern forbids reading rounds before `window_start`), but the command that the corpus replay holds in field-by-field parity with the round is not, so the two can be driven apart by input alone.",
+      "evidence": "\"Each `--prev` file is one earlier round; its round number comes from its file name. Order on the command line does not matter.\" and the `cmdSpecReviewChurn` procedure, which appends every readable `--prev` unconditionally; contrast the churn step of `decideRound`, which iterates `FROM max(1, i.windowStart) TO i.n - 1`.",
+      "predicted_consequence": "`faff spec-review-churn --prev round-99.json --curr round-3.json` reports `churn: false` with reason \"since round 99\" for a comparison the review loop would never make; a caller (or the judge's evidence bundle, if a file is misnamed) can obtain a churn verdict that contradicts the round's decision for the same directory, and the mismatch is silent (exit 0).",
+      "spec_anchor": "the-standalone-command",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The operator chose to state that choosing which rounds to pass is the caller's job; the spec says the command does not check window or order and that both callers pass only in-window rounds below the current one.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The command path accepts any file as an earlier round and derives only its lens set; unlike `decideRound`, it never checks that a `--prev` round lies inside the window or below the current round. A `--prev` file whose name yields a round number at or above `--curr`'s, or from before `window_start`, is unioned in anyway, and the reason label reports \"since round <k>\" using the highest such number. The round decision is bounded (the spec's own anti-pattern forbids reading rounds before `window_start`), but the command that the corpus replay holds in field-by-field parity with the round is not, so the two can be driven apart by input alone.",
+          "spec_anchor": "the-standalone-command"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "DONE item \"Integration smoke test\" step 1 says \"Copy round-1.json and round-2.json of a recorded FAFF-1559 review\" but never says where those recorded rounds live. A tester cannot name the source path, so cannot decide whether the smoke test's Given has been satisfied; if the FAFF-1559 rounds are not committed anywhere (the corpus fixtures directory is described as \"historical round records the corpus replay reads\", but the spec never says FAFF-1559's rounds 1–2 are among them), the item is unrunnable, not merely inconvenient.",
+      "evidence": "`## 8. DONE` → `### Integration smoke test`, step 1; contrast scenario 1 and the corpus-replay DONE item, which build the FAFF-1559 sequence synthetically and read committed fixtures respectively.",
+      "predicted_consequence": "the smoke-test DONE item is either skipped by the builder (an unchecked acceptance criterion) or blocked at review time on \"where do I copy these from?\", with no pass/fail line the reviewer can run.",
+      "spec_anchor": "8-done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The FAFF-1559 rounds are not in the committed corpus, so the smoke test now writes its own round files with those lens sets.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "DONE item \"Integration smoke test\" step 1 says \"Copy round-1.json and round-2.json of a recorded FAFF-1559 review\" but never says where those recorded rounds live. A tester cannot name the source path, so cannot decide whether the smoke test's Given has been satisfied; if the FAFF-1559 rounds are not committed anywhere (the corpus fixtures directory is described as \"historical round records the corpus replay reads\", but the spec never says FAFF-1559's rounds 1–2 are among them), the item is unrunnable, not merely inconvenient.",
+          "spec_anchor": "8-done"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec states that with one `--prev`, output is \"identical to today's … except the outage-entry rule when that file is an `unavailable` record\" — i.e. `detectSpecReviewChurn` delegating to the window form changes single-prev output whenever the lone earlier record is `unavailable` with a claim-less entry (a claim-less lens leaves `prev_lenses`, possibly flipping churn false→true). Every command DONE item and command scenario avoids this case: the SPEC case-loop exemption says no case has an `unavailable` earlier record, the two-`--prev` command test uses available records, and the holdout scenario exercises the outage rule only through the round path, not the command. A build that fails to apply (or over-applies) the skip on the single-prev command path satisfies every named criterion.",
+      "evidence": "`### Interfaces in spec-review-churn.js` (the \"with one `--prev` … except the outage rule\" sentence); `## 8. DONE` items for the command (`--prev` repeatable, malformed exit 2, all-missing degrade, reason texts, two-`--prev` test); `## 5. Scenarios` holdout unit (round path only).",
+      "predicted_consequence": "the one behaviour change the spec explicitly declares for the standalone command ships with zero observation; a regression in the skip rule is invisible to the whole acceptance set.",
+      "spec_anchor": "the-standalone-command",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Added a DONE test for the command with a single unavailable --prev whose down lens has no claim, asserting churn true, new_lenses QA and prev_lenses architectural.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "The spec states that with one `--prev`, output is \"identical to today's … except the outage-entry rule when that file is an `unavailable` record\" — i.e. `detectSpecReviewChurn` delegating to the window form changes single-prev output whenever the lone earlier record is `unavailable` with a claim-less entry (a claim-less lens leaves `prev_lenses`, possibly flipping churn false→true). Every command DONE item and command scenario avoids this case: the SPEC case-loop exemption says no case has an `unavailable` earlier record, the two-`--prev` command test uses available records, and the holdout scenario exercises the outage rule only through the round path, not the command. A build that fails to apply (or over-applies) the skip on the single-prev command path satisfies every named criterion.",
+          "spec_anchor": "the-standalone-command"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec changes the reason label so the word \"round\" moves into it, and defines `label` as `round <k>` or `the previous round` \"when none has one\". The DONE criteria test the fallback only for the **churn** case (`new objecting lens(es) since the previous round: <lenses>`). The **no-churn** case with one earlier round lacking a round number (`objecting lens-set held steady or shrank since the previous round`) has no test, no scenario, and no DONE assertion, even though the reason table makes it a distinct reachable output of `detectSpecReviewChurnInWindow`.",
+      "evidence": "The reason table in \"Reason text\" (row \"no churn, one earlier round\") vs. the DONE item \"When no earlier round has a round number, the churn reason reads `new objecting lens(es) since the previous round: <lenses>`; a test in `test/spec-review-churn.test.mjs` covers it\" — which pins only the churn branch.",
+      "predicted_consequence": "A build can satisfy every DONE item while emitting `objecting lens-set held steady or shrank since round the previous round` (today's doubled-word bug, which the spec itself identifies as the motivation for the label change) in the no-churn fallback case, and no named check fails.",
+      "spec_anchor": "reason-text",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Added a DONE test for the fallback label in both the churn and the one-round no-churn reason.",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "minor",
+          "claim": "The spec changes the reason label so the word \"round\" moves into it, and defines `label` as `round <k>` or `the previous round` \"when none has one\". The DONE criteria test the fallback only for the **churn** case (`new objecting lens(es) since the previous round: <lenses>`). The **no-churn** case with one earlier round lacking a round number (`objecting lens-set held steady or shrank since the previous round`) has no test, no scenario, and no DONE assertion, even though the reason table makes it a distinct reachable output of `detectSpecReviewChurnInWindow`.",
+          "spec_anchor": "reason-text"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The DONE item for `test/spec-review-round.test.mjs` requires both that the file passes and that \"its only edit to an existing test is the corpus replay's call of `faff spec-review-churn`\". \"Only edit\" is a diff-inspection property, not a test outcome; the criterion mixes a runnable check with a change-scope audit whose pass condition (what counts as \"an edit to an existing test\" versus a new test) is not stated.",
+      "evidence": "DONE item: \"`test/spec-review-round.test.mjs` passes, and its only edit to an existing test is the corpus replay's call of `faff spec-review-churn`, which passes every earlier round in the window as a `--prev`…\"",
+      "predicted_consequence": "Two testers can disagree on done for this item — one counts a touched fixture constant as \"an edit to an existing test\", the other does not — so the criterion cannot be decided uniformly as written.",
+      "spec_anchor": "from-why",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The 'only edit' condition is now a git diff check of test/spec-review-round.test.mjs against main: changed lines inside existing tests only in the replay's churn call; every other change adds new test blocks.",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "minor",
+          "claim": "The DONE item for `test/spec-review-round.test.mjs` requires both that the file passes and that \"its only edit to an existing test is the corpus replay's call of `faff spec-review-churn`\". \"Only edit\" is a diff-inspection property, not a test outcome; the criterion mixes a runnable check with a change-scope audit whose pass condition (what counts as \"an edit to an existing test\" versus a new test) is not stated.",
+          "spec_anchor": "from-why"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The spec changes the reason emitted when there is no churn and two or more earlier rounds (`every objecting lens already objected in an earlier round of the window`), while the corpus replay it pins asserts that the re-recorded round's churn object equals the recorded historical one field by field. Any corpus fixture containing a no-churn round preceded by two or more in-window rounds was recorded under the old single-round reason text; the new code writes the new text, so the replay's equality assertion fails. The spec anticipates reason-text drift for `SPEC_REVIEW_CHURN_CASES` (noting those loops assert only `churn` and `new_lenses`) but is silent on the corpus, where the stricter equality is exactly what is required.",
+      "evidence": "§4 \"no churn, two or more earlier rounds\" reason row; §8 DONE: \"the corpus replay … asserts that the written record equals the recorded one and that the churn and convergence objects equal the standalone commands' output\"; DONE also requires `test/spec-review-round.test.mjs` changes confined to the replay's `--prev` arguments.",
+      "predicted_consequence": "`node --test test/spec-review-round.test.mjs` fails at the corpus replay on the first historical review with a multi-round no-churn step, and the spec gives the builder no rule for it (regenerating fixtures would break \"equals the recorded one\"; editing the assertion contradicts the DONE constraint that only the churn call's arguments change).",
+      "spec_anchor": "`how-behaviour`",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The DONE item for test/spec-review-round.test.mjs already makes the replay's churn call pass every earlier in-window round as a --prev, so it compares with the same result the round records, and the recorded round-<k>.json carries no churn object; the item now says so.",
+      "first_round": 8,
+      "last_round": 8,
+      "occurrences": [
+        {
+          "round": 8,
+          "severity": "major",
+          "claim": "The spec changes the reason emitted when there is no churn and two or more earlier rounds (`every objecting lens already objected in an earlier round of the window`), while the corpus replay it pins asserts that the re-recorded round's churn object equals the recorded historical one field by field. Any corpus fixture containing a no-churn round preceded by two or more in-window rounds was recorded under the old single-round reason text; the new code writes the new text, so the replay's equality assertion fails. The spec anticipates reason-text drift for `SPEC_REVIEW_CHURN_CASES` (noting those loops assert only `churn` and `new_lenses`) but is silent on the corpus, where the stricter equality is exactly what is required.",
+          "spec_anchor": "`how-behaviour`"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec says `detectSpecReviewChurn` is \"kept and exported\", then defines it with a new third parameter `prevRoundNumber`. A kept exported function whose call signature changes is a breaking change to any importer the spec has not enumerated; the spec only establishes that `spec-review-convergence.js` imports `lensSet`, not that it is the sole other consumer of `detectSpecReviewChurn`.",
+      "evidence": "§3 \"Both new functions are exported beside the existing ones. `lensSet`, `readRoundRecord` and `roundNumberFromPath` keep their signatures…\" — `detectSpecReviewChurn` is conspicuously absent from the kept-signature list while being declared kept.",
+      "predicted_consequence": "a build-time break or a silent `undefined` round number in any unenumerated caller; one-line fix, but it should be settled in the spec (either state the enumerated caller list, or make the third parameter optional with the old two-arg behaviour preserved).",
+      "spec_anchor": "`interfaces-in-spec-review-churnjs`",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "detectSpecReviewChurn on main already has the signature (prev, curr, prevRoundNumber) at spec-review-churn.js line 71, and its only caller in bin/lib is decideRound; the DONE item now says the signature is unchanged.",
+      "first_round": 8,
+      "last_round": 8,
+      "occurrences": [
+        {
+          "round": 8,
+          "severity": "minor",
+          "claim": "The spec says `detectSpecReviewChurn` is \"kept and exported\", then defines it with a new third parameter `prevRoundNumber`. A kept exported function whose call signature changes is a breaking change to any importer the spec has not enumerated; the spec only establishes that `spec-review-convergence.js` imports `lensSet`, not that it is the sole other consumer of `detectSpecReviewChurn`.",
+          "spec_anchor": "`interfaces-in-spec-review-churnjs`"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec keeps `detectSpecReviewChurn(prev, curr, prevRoundNumber)` exported and asserts it \"returns for every case in `SPEC_REVIEW_CHURN_CASES` the same result as on main\", but the wrapper's reason text is not the same as on main for a two-argument call: on main the fallback label reads \"since round the previous round\"; the new label carries the word itself, giving \"since the previous round\". The spec asserts the case loops \"assert only `churn` and `new_lenses`\", so the divergence is invisible to the pinned check — yet the spec nowhere states who, if anyone, still calls the two-argument form after `decideRound` and the command both move to `detectSpecReviewChurnInWindow`. A builder cannot tell whether the wrapper must reproduce main's reason byte-for-byte (the DONE criterion as written) or the new label form (the interface section's definition), because the case data cannot decide it either way.",
+      "evidence": "\"### Interfaces in `spec-review-churn.js`\" — `detectSpecReviewChurn(prev, curr, prevRoundNumber)` \"kept and exported\"; DONE item \"`detectSpecReviewChurn` returns for every case in `SPEC_REVIEW_CHURN_CASES` the same result as on main\"; reason-text table where the label is \"the previous round when none has one\".",
+      "predicted_consequence": "A build that makes the wrapper emit either label form satisfies every named check; the DONE criterion \"same result as on main\" is undecidable for the reason field of any case reaching the fallback label, so two conforming builds can disagree and both pass.",
+      "spec_anchor": "interfaces-in-spec-review-churn-js",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The DONE item now requires the same churn and new_lenses as on main, the fields the case loops assert, instead of the same result.",
+      "first_round": 8,
+      "last_round": 8,
+      "occurrences": [
+        {
+          "round": 8,
+          "severity": "minor",
+          "claim": "The spec keeps `detectSpecReviewChurn(prev, curr, prevRoundNumber)` exported and asserts it \"returns for every case in `SPEC_REVIEW_CHURN_CASES` the same result as on main\", but the wrapper's reason text is not the same as on main for a two-argument call: on main the fallback label reads \"since round the previous round\"; the new label carries the word itself, giving \"since the previous round\". The spec asserts the case loops \"assert only `churn` and `new_lenses`\", so the divergence is invisible to the pinned check — yet the spec nowhere states who, if anyone, still calls the two-argument form after `decideRound` and the command both move to `detectSpecReviewChurnInWindow`. A builder cannot tell whether the wrapper must reproduce main's reason byte-for-byte (the DONE criterion as written) or the new label form (the interface section's definition), because the case data cannot decide it either way.",
+          "spec_anchor": "interfaces-in-spec-review-churn-js"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The command procedure says \"Read `--curr`; malformed or missing -> exit 2 (as today)\" and \"missing `--prev` or `--curr` -> usage error, exit 2 (as today)\". The DONE items cover a malformed `--prev` (exit 2, nothing on stdout) and every-`--prev`-missing (exit 0, churn false), but no DONE item or scenario pins the `--curr` side: what exactly is printed, and whether a missing `--curr` is a usage error (exit 2) or the degrade path. \"As today\" is a reference the builder must resolve from main, and the spec's own churn-behaviour changes make \"today\" ambiguous here: with `--prev` files present but `--curr` missing, does the command degrade to \"no prior round on disk\" like the all-prev-missing case, or exit 2? Both readings fit the text.",
+      "evidence": "\"### The command\" step 2; DONE item \"`faff spec-review-churn` accepts `--prev` more than once, prints the window result, exits 0 when every `--prev` file is missing … and exits 2 with nothing on stdout when any `--prev` file is malformed JSON\" — no clause for `--curr`.",
+      "predicted_consequence": "A build that degrades a missing `--curr` to `churn: false, exit 0` (mirroring the missing-prev degrade) passes every named DONE item while differing from main's behaviour the spec claims to preserve.",
+      "spec_anchor": "the-command",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Added a DONE item: no --curr is a usage error with exit 2, and a missing or malformed --curr file exits 2 with nothing on stdout, as on main (spec-review-churn.js lines 117 to 133), with a test.",
+      "first_round": 8,
+      "last_round": 8,
+      "occurrences": [
+        {
+          "round": 8,
+          "severity": "minor",
+          "claim": "The command procedure says \"Read `--curr`; malformed or missing -> exit 2 (as today)\" and \"missing `--prev` or `--curr` -> usage error, exit 2 (as today)\". The DONE items cover a malformed `--prev` (exit 2, nothing on stdout) and every-`--prev`-missing (exit 0, churn false), but no DONE item or scenario pins the `--curr` side: what exactly is printed, and whether a missing `--curr` is a usage error (exit 2) or the degrade path. \"As today\" is a reference the builder must resolve from main, and the spec's own churn-behaviour changes make \"today\" ambiguous here: with `--prev` files present but `--curr` missing, does the command degrade to \"no prior round on disk\" like the all-prev-missing case, or exit 2? Both readings fit the text.",
+          "spec_anchor": "the-command"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The park cause template is `spec-review churn detected — new objecting lens(es) since round <last round in earlier>: <new_lenses>`, and scenario 2 pins the exact string `...since round 2: infosec` for a single new lens. But for a park with **multiple** new lenses, the spec never says whether the cause carries `new_lenses` in its sorted order, and faff-prep preserves the cause verbatim — so a builder who joins the lenses in a different order produces a cause string no DONE item or scenario decides.",
+      "evidence": "`### The round decision` step 5 and the `### The standalone command`/cause text in `### Reason text`; scenario 2 only exercises the single-lens case.",
+      "predicted_consequence": "A build that emits `infosec, QA` vs `QA, infosec` in a multi-new-lens park passes every named scenario and DONE item, yet the preserved cause differs; the discrepancy surfaces only in faff-prep's verbatim-preservation path, which no test here covers.",
+      "spec_anchor": "the-round-decision",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The park cause now joins new_lenses in sorted order with ', ', and a DONE test pins 'since round 2: QA, infosec' for two new lenses.",
+      "first_round": 9,
+      "last_round": 9,
+      "occurrences": [
+        {
+          "round": 9,
+          "severity": "minor",
+          "claim": "The park cause template is `spec-review churn detected — new objecting lens(es) since round <last round in earlier>: <new_lenses>`, and scenario 2 pins the exact string `...since round 2: infosec` for a single new lens. But for a park with **multiple** new lenses, the spec never says whether the cause carries `new_lenses` in its sorted order, and faff-prep preserves the cause verbatim — so a builder who joins the lenses in a different order produces a cause string no DONE item or scenario decides.",
+          "spec_anchor": "the-round-decision"
+        }
+      ]
+    }
+  ]
+}

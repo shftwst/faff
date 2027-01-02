@@ -121,7 +121,7 @@ The command collapses newlines and scrubs secrets/directive sentences from track
   --occupant <adversarial|single-pass> [--served any|none] [--run-dir "$FAFF_RUN_DIR"] [--prepare-attachment "$spec_sha256"] --json --action-guide
 ```
 
-Pass the confirmed digest. Use stdout for `action` and `staged_attachment`. Recover `action` from `decision-<n>.json`. Copy every `warnings` line into `prep.md`. The round checks churn against the previous round in the window, counts the appetite cap from disk and applies the convergence yield. **Anti-pattern:** running `spec-review route`, `spec-review-churn` or `spec-review-convergence` beside it. A governance fault or missing `governance-<n>.json` uses `window_start := n` for convergence.
+Pass the confirmed digest. Use stdout for `action` and `staged_attachment`. Recover `action` from `decision-<n>.json`. Copy every `warnings` line into `prep.md`. The round checks churn against the previous round in the window and every round before it in the window, counts the appetite cap from disk and applies the convergence yield. **Anti-pattern:** running `spec-review route`, `spec-review-churn` or `spec-review-convergence` beside it. A governance fault or missing `governance-<n>.json` uses `window_start := n` for convergence.
 
 | `action` | Autonomous | Interactive |
 |---|---|---|

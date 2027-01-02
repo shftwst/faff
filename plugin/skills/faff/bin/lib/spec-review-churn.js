@@ -7,14 +7,15 @@
 // Under the FAFF-694 codex run this let a spec balloon v1→v5 before the cap forced a
 // decision, two rounds late.
 //
-// This resolver answers one narrow question — "did a lens that wasn't objecting in the
-// prior round start objecting now?" — from two persisted round records (each the
+// This resolver answers one narrow question — "did a lens that hasn't objected in any
+// earlier round of the review window start objecting now?" — from the persisted round
+// records of that window (each the
 // `{verdict, objections}` extraction JSON faff-prep already parses for the
 // `faff contract spec-review-verdict` pipe, written verbatim to
 // `.faff/runs/<run-id>/ISSUE-XX/spec-review/round-<n>.json`). It is PURE (no tracker/
 // network writes — parity with review-iteration-cap.js / park-history.js): faff-prep
-// reads the round records off disk and passes both paths in; this module never resolves
-// a run-id or issue itself.
+// reads the round records off disk and passes one path for each earlier round of the
+// window and one for the current round; this module never resolves a run-id or issue itself.
 //
 // Deliberately coarse: the objection shape (`spec-review-verdict.schema.json`) is exactly
 // `{lens, severity}`, no stable id — so "the architectural objection cleared" and "a
@@ -57,31 +58,56 @@ function roundNumberFromPath(p) {
   return m ? parseInt(m[1], 10) : null;
 }
 
-// detectSpecReviewChurn(prev, curr, prevRoundNumber) -> SpecReviewChurnResult
-//   prev             — the parsed prior round record ({verdict, objections}), or `null`
-//                       when no prior round exists on disk (the defensive default; faff-prep
-//                       never calls this for round 1 — there is nothing yet to compare).
-//   curr             — the parsed current round record. Required; the caller (faff-prep) only
-//                       ever calls this once the current round's own record has been written.
-//   prevRoundNumber  — the prior round's 1-indexed number (from its filename), or `null` when
-//                       `prev` is null. Cosmetic only — it never affects the `churn` verdict.
-// Pure: no I/O, no tracker/network calls. `churn` is true iff `curr`'s objecting lens-set
-// contains a lens that was NOT objecting in `prev` — i.e. the lens-set grew, never merely
-// held steady or shrank.
-function detectSpecReviewChurn(prev, curr, prevRoundNumber) {
+// earlierLensSet(earlier) -> sorted, deduped lenses that objected in any earlier round.
+//   earlier — [{ round, record }], the window's rounds below the current one.
+// An entry with no claim in an `unavailable` record is a lens that was down, not an
+// objection, so it is skipped here and nowhere else (lensSet keeps reading every entry).
+function earlierLensSet(earlier) {
+  const set = new Set();
+  for (const e of Array.isArray(earlier) ? earlier : []) {
+    const record = e && e.record;
+    const objections = record && Array.isArray(record.objections) ? record.objections : [];
+    const unavailable = !!record && record.verdict === "unavailable";
+    for (const o of objections) {
+      if (!o || typeof o !== "object" || typeof o.lens !== "string" || !o.lens) continue;
+      if (unavailable && (o.claim === undefined || o.claim === null || o.claim === "")) continue;
+      set.add(o.lens);
+    }
+  }
+  return Array.from(set).sort();
+}
+
+// detectSpecReviewChurnInWindow(earlier, curr) -> SpecReviewChurnResult
+//   earlier — [{ round, record }] for every earlier round of the window, ascending; empty
+//             when none is on disk. The caller passes only in-window rounds below `curr`.
+//   curr    — the parsed current round record ({verdict, objections}).
+// Pure. `churn` is true iff `curr` objects from a lens that objected in none of the
+// earlier rounds; `prev_lenses` is the union of those rounds' objecting lenses.
+function detectSpecReviewChurnInWindow(earlier, curr) {
   const currLenses = lensSet(curr && curr.objections);
-  if (prev === null || prev === undefined) {
+  const rounds = Array.isArray(earlier) ? earlier : [];
+  if (rounds.length === 0) {
     return { churn: false, prev_lenses: [], curr_lenses: currLenses, new_lenses: [], reason: "no prior round on disk" };
   }
-  const prevLenses = lensSet(prev.objections);
+  const prevLenses = earlierLensSet(rounds);
   const prevAsSet = new Set(prevLenses);
   const newLenses = currLenses.filter((l) => !prevAsSet.has(l));
   const churn = newLenses.length > 0;
-  const roundLabel = prevRoundNumber != null ? String(prevRoundNumber) : "the previous round";
-  const reason = churn
-    ? `new objecting lens(es) since round ${roundLabel}: ${newLenses.join(", ")}`
-    : `objecting lens-set held steady or shrank since round ${roundLabel}`;
+  const numbers = rounds.map((e) => e && e.round).filter((r) => typeof r === "number");
+  const label = numbers.length ? `round ${Math.max(...numbers)}` : "the previous round";
+  let reason;
+  if (churn) reason = `new objecting lens(es) since ${label}: ${newLenses.join(", ")}`;
+  else if (rounds.length === 1) reason = `objecting lens-set held steady or shrank since ${label}`;
+  else reason = "every objecting lens already objected in an earlier round of the window";
   return { churn, prev_lenses: prevLenses, curr_lenses: currLenses, new_lenses: newLenses, reason };
+}
+
+// detectSpecReviewChurn(prev, curr, prevRoundNumber) -> SpecReviewChurnResult
+// The one-earlier-round form of detectSpecReviewChurnInWindow; `prev` is null when no
+// prior round exists on disk, and `prevRoundNumber` only words the reason.
+function detectSpecReviewChurn(prev, curr, prevRoundNumber) {
+  const earlier = prev === null || prev === undefined ? [] : [{ round: prevRoundNumber, record: prev }];
+  return detectSpecReviewChurnInWindow(earlier, curr);
 }
 
 // readRoundRecord(p) -> { record } | { missing: true, error } | { malformed: string }
@@ -103,23 +129,22 @@ function readRoundRecord(p) {
   }
 }
 
-// `faff spec-review-churn --prev <path> --curr <path>` — reads the two round-record JSON
-// files, prints a SpecReviewChurnResult as JSON to stdout, exit 0. `--prev`/`--curr` are
-// both required flags; a missing/malformed `--curr` (the just-computed current round) is
-// always fail-loud (exit 2) — there is nothing to compare against otherwise. A missing/
-// unreadable `--prev` degrades to `churn:false` (see detectSpecReviewChurn); a malformed
-// `--prev` (present but corrupt JSON) is fail-loud (exit 2) — plumbing breakage, not a
-// legitimate degrade case.
-const SPEC_REVIEW_CHURN_SPEC = { flags: { "--prev": { arity: 1 }, "--curr": { arity: 1 } } };
-const SPEC_REVIEW_CHURN_USAGE = "usage: faff spec-review-churn --prev <path> --curr <path>";
+// `faff spec-review-churn --prev <path> [--prev <path> ...] --curr <path>` — reads the
+// round-record JSON files, prints a SpecReviewChurnResult as JSON to stdout, exit 0. Each
+// `--prev` is one earlier round of the window (its number comes from the file name); the
+// caller passes only in-window rounds below `--curr`. A missing/malformed `--curr` is
+// always fail-loud (exit 2). A missing/unreadable `--prev` is skipped, so every `--prev`
+// missing degrades to `churn:false`; a malformed `--prev` (present but corrupt JSON) is
+// fail-loud (exit 2) — plumbing breakage, not a legitimate degrade case.
+const SPEC_REVIEW_CHURN_SPEC = { flags: { "--prev": { arity: 1, repeatable: true }, "--curr": { arity: 1 } } };
+const SPEC_REVIEW_CHURN_USAGE = "usage: faff spec-review-churn --prev <path> [--prev <path> ...] --curr <path>";
 
 function cmdSpecReviewChurn(args) {
   const { values, errors } = parseArgs(args, SPEC_REVIEW_CHURN_SPEC);
   if (errors.length) return usageError(errors, SPEC_REVIEW_CHURN_USAGE);
-  if (values["--prev"] == null || values["--curr"] == null) {
+  if (values["--prev"] == null || values["--prev"].length === 0 || values["--curr"] == null) {
     return usageError([{ code: "missing-value", detail: "--prev and --curr are both required" }], SPEC_REVIEW_CHURN_USAGE);
   }
-  const prevPath = values["--prev"];
   const currPath = values["--curr"];
 
   const currRead = readRoundRecord(currPath);
@@ -132,16 +157,17 @@ function cmdSpecReviewChurn(args) {
     return 2;
   }
 
-  const prevRead = readRoundRecord(prevPath);
-  if (prevRead.malformed) {
-    process.stderr.write(`faff spec-review-churn: --prev ${prevPath} is not valid JSON (${prevRead.malformed})\n`);
-    return 2;
+  const earlier = [];
+  for (const prevPath of values["--prev"]) {
+    const prevRead = readRoundRecord(prevPath);
+    if (prevRead.malformed) {
+      process.stderr.write(`faff spec-review-churn: --prev ${prevPath} is not valid JSON (${prevRead.malformed})\n`);
+      return 2;
+    }
+    if (!prevRead.missing) earlier.push({ round: roundNumberFromPath(prevPath), record: prevRead.record });
   }
-  const prevRecord = prevRead.missing ? null : prevRead.record;
-  const prevRoundNumber = prevRead.missing ? null : roundNumberFromPath(prevPath);
 
-  const result = detectSpecReviewChurn(prevRecord, currRead.record, prevRoundNumber);
-  console.log(JSON.stringify(result));
+  console.log(JSON.stringify(detectSpecReviewChurnInWindow(earlier, currRead.record)));
   return 0;
 }
 
@@ -149,6 +175,8 @@ module.exports = {
   SPEC_REVIEW_LENSES,
   cmdSpecReviewChurn,
   detectSpecReviewChurn,
+  detectSpecReviewChurnInWindow,
+  earlierLensSet,
   lensSet,
   readRoundRecord,
   roundNumberFromPath,

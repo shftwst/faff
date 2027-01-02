@@ -12,6 +12,8 @@ import { fileURLToPath } from "node:url";
 import { runCli } from "./helpers/run-cli.mjs";
 import {
   detectSpecReviewChurn,
+  detectSpecReviewChurnInWindow,
+  earlierLensSet,
   lensSet,
   readRoundRecord,
   roundNumberFromPath,
@@ -317,4 +319,141 @@ test("faff-prep/SKILL.md: the count-cap and convergence yield run inside `spec-r
   assert.match(body, /counts the appetite cap from disk and applies the convergence yield/, "the round call owns the cap and the yield");
   assert.match(body, /spec-review loop cap reached — <verdict>/, "the cap's would-be-park cause is still named");
   assert.doesNotMatch(body, /\(cap 2/, "no bare hardcoded loop-cap integer");
+});
+
+// --- FAFF-1576: comparison with every earlier round in the window ---
+
+const obj = (lens, extra = {}) => ({ lens, severity: "minor", ...extra });
+const revise = (...lenses) => ({ verdict: "revise", objections: lenses.map((l) => obj(l)) });
+
+function writeRounds(t, files) {
+  const dir = tmpDir(t);
+  for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, name), typeof body === "string" ? body : JSON.stringify(body));
+  return dir;
+}
+
+test("window: a lens quiet in the latest earlier round but present in an older one is not new", () => {
+  const r = detectSpecReviewChurnInWindow(
+    [{ round: 1, record: revise("architectural", "infosec", "QA") }, { round: 2, record: revise("architectural", "infosec") }],
+    revise("architectural", "infosec", "QA"),
+  );
+  assert.equal(r.churn, false);
+  assert.deepEqual(r.prev_lenses, ["QA", "architectural", "infosec"]);
+  assert.deepEqual(r.new_lenses, []);
+});
+
+test("window: a lens absent from every earlier round is new and the reason names the highest round", () => {
+  const r = detectSpecReviewChurnInWindow(
+    [{ round: 1, record: revise("architectural") }, { round: 2, record: revise("architectural") }],
+    revise("architectural", "infosec"),
+  );
+  assert.equal(r.churn, true);
+  assert.deepEqual(r.new_lenses, ["infosec"]);
+  assert.equal(r.reason, "new objecting lens(es) since round 2: infosec");
+});
+
+test("window: an empty earlier list is no churn with no prior round on disk", () => {
+  const r = detectSpecReviewChurnInWindow([], revise("QA"));
+  assert.deepEqual(r, { churn: false, prev_lenses: [], curr_lenses: ["QA"], new_lenses: [], reason: "no prior round on disk" });
+});
+
+test("window reason: no round number gives the previous-round label for churn and for steady", () => {
+  const churned = detectSpecReviewChurnInWindow([{ round: null, record: revise("A") }], revise("A", "B"));
+  assert.equal(churned.reason, "new objecting lens(es) since the previous round: B");
+  const steady = detectSpecReviewChurnInWindow([{ round: null, record: revise("A") }], revise("A"));
+  assert.equal(steady.reason, "objecting lens-set held steady or shrank since the previous round");
+});
+
+test("window reason: two earlier rounds and no churn use the union wording", () => {
+  const r = detectSpecReviewChurnInWindow(
+    [{ round: 4, record: revise("B") }, { round: 5, record: revise("A") }],
+    revise("A", "B"),
+  );
+  assert.equal(r.churn, false);
+  assert.equal(r.reason, "every objecting lens already objected in an earlier round of the window");
+});
+
+test("detectSpecReviewChurn is the one-earlier-round form of the window function", () => {
+  const prev = revise("A");
+  const curr = revise("A", "B");
+  assert.deepEqual(detectSpecReviewChurn(prev, curr, 3), detectSpecReviewChurnInWindow([{ round: 3, record: prev }], curr));
+  assert.deepEqual(detectSpecReviewChurn(null, curr, null), detectSpecReviewChurnInWindow([], curr));
+});
+
+test("earlierLensSet skips claimless entries of an unavailable record only", () => {
+  const unavailable = { verdict: "unavailable", objections: [obj("QA"), obj("architectural", { claim: "c" }), obj("infosec", { claim: "" })] };
+  assert.deepEqual(earlierLensSet([{ round: 1, record: unavailable }]), ["architectural"]);
+  const revised = { verdict: "revise", objections: [obj("QA"), obj("architectural", { claim: "c" })] };
+  assert.deepEqual(earlierLensSet([{ round: 1, record: revised }]), ["QA", "architectural"]);
+  assert.deepEqual(lensSet(unavailable.objections), ["QA", "architectural", "infosec"]);
+  assert.deepEqual(earlierLensSet([{ round: 1, record: { verdict: "revise" } }, null, { round: 2, record: { objections: [null, { lens: 3 }] } }]), []);
+});
+
+test("CLI: two --prev files compare with both, in any order", (t) => {
+  const dir = writeRounds(t, {
+    "round-1.json": revise("QA", "architectural"),
+    "round-2.json": revise("architectural"),
+    "round-3.json": revise("QA"),
+  });
+  const a = runCli(["spec-review-churn", "--prev", join(dir, "round-1.json"), "--prev", join(dir, "round-2.json"), "--curr", join(dir, "round-3.json")]);
+  assert.equal(a.code, 0);
+  const out = JSON.parse(a.stdout);
+  assert.equal(out.churn, false);
+  assert.deepEqual(out.prev_lenses, ["QA", "architectural"]);
+  const b = runCli(["spec-review-churn", "--prev", join(dir, "round-2.json"), "--prev", join(dir, "round-1.json"), "--curr", join(dir, "round-3.json")]);
+  assert.deepEqual(JSON.parse(b.stdout), out);
+});
+
+test("CLI: one missing --prev among others is skipped and can make churn more likely", (t) => {
+  const dir = writeRounds(t, { "round-1.json": revise("QA"), "round-3.json": revise("QA", "infosec") });
+  const r = runCli(["spec-review-churn", "--prev", join(dir, "round-1.json"), "--prev", join(dir, "round-2.json"), "--curr", join(dir, "round-3.json")]);
+  assert.equal(r.code, 0);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.churn, true);
+  assert.deepEqual(out.new_lenses, ["infosec"]);
+  assert.equal(out.reason, "new objecting lens(es) since round 1: infosec");
+});
+
+test("CLI: every --prev missing degrades to churn false, exit 0", (t) => {
+  const dir = writeRounds(t, { "round-3.json": revise("QA") });
+  const r = runCli(["spec-review-churn", "--prev", join(dir, "round-1.json"), "--prev", join(dir, "round-2.json"), "--curr", join(dir, "round-3.json")]);
+  assert.equal(r.code, 0);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.churn, false);
+  assert.equal(out.reason, "no prior round on disk");
+});
+
+test("CLI: one malformed --prev among others exits 2 with nothing on stdout", (t) => {
+  const dir = writeRounds(t, { "round-1.json": revise("QA"), "round-2.json": "{not json", "round-3.json": revise("QA") });
+  const r = runCli(["spec-review-churn", "--prev", join(dir, "round-1.json"), "--prev", join(dir, "round-2.json"), "--curr", join(dir, "round-3.json")]);
+  assert.equal(r.code, 2);
+  assert.equal(r.stdout, "");
+  assert.match(r.stderr, /round-2\.json/);
+});
+
+test("CLI: with two --prev files, no --curr is a usage error and a missing or malformed --curr exits 2", (t) => {
+  const dir = writeRounds(t, { "round-1.json": revise("QA"), "round-2.json": revise("QA"), "bad.json": "{nope" });
+  const prevs = ["--prev", join(dir, "round-1.json"), "--prev", join(dir, "round-2.json")];
+  const none = runCli(["spec-review-churn", ...prevs]);
+  assert.equal(none.code, 2);
+  assert.equal(none.stdout, "");
+  const missing = runCli(["spec-review-churn", ...prevs, "--curr", join(dir, "round-9.json")]);
+  assert.equal(missing.code, 2);
+  assert.equal(missing.stdout, "");
+  const bad = runCli(["spec-review-churn", ...prevs, "--curr", join(dir, "bad.json")]);
+  assert.equal(bad.code, 2);
+  assert.equal(bad.stdout, "");
+});
+
+test("CLI: a single unavailable --prev counts only the entry with a claim", (t) => {
+  const dir = writeRounds(t, {
+    "round-1.json": { verdict: "unavailable", objections: [obj("QA"), obj("architectural", { claim: "c" })] },
+    "round-2.json": revise("QA"),
+  });
+  const r = runCli(["spec-review-churn", "--prev", join(dir, "round-1.json"), "--curr", join(dir, "round-2.json")]);
+  assert.equal(r.code, 0);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.churn, true);
+  assert.deepEqual(out.new_lenses, ["QA"]);
+  assert.deepEqual(out.prev_lenses, ["architectural"]);
 });

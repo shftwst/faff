@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.50.0](https://github.com/shftwst/faff/compare/faff--v0.49.0...faff--v0.50.0) (2027-01-02)
+
+
+### Features
+
+* **evidence:** add Commissaire's decision and required-decision records to the v0.4 schemas ([#1705](https://github.com/shftwst/faff/issues/1705)) ([4bdcfe5](https://github.com/shftwst/faff/commit/4bdcfe5f648252fcb5521c74938576c5ecc87888))
+* **evidence:** add the schemas for an unmet acceptance criterion's exception and its ratification ([#1728](https://github.com/shftwst/faff/issues/1728)) ([ff65d10](https://github.com/shftwst/faff/commit/ff65d1079ecf1183298f41031f974932e53a1bec))
+* **evidence:** describe a build's answers to open questions and its decisions outside the criteria ([#1730](https://github.com/shftwst/faff/issues/1730)) ([34f190d](https://github.com/shftwst/faff/commit/34f190d310fa23570d205d0704adcc50fea596bc))
+* **graft:** record an acceptance criterion a build cannot meet as an exception ([#1735](https://github.com/shftwst/faff/issues/1735)) ([0b04bfb](https://github.com/shftwst/faff/commit/0b04bfb207c799c2be979de0b3c0ee89e0fa9876))
+* **holdout:** say at the offer when no test environment can be stood up ([#1724](https://github.com/shftwst/faff/issues/1724)) ([f151d6f](https://github.com/shftwst/faff/commit/f151d6f76256094f1cb457f7443de125662ae620))
+* **prd:** require a stable [ac-N] id on every acceptance criterion in a requirements document ([#1740](https://github.com/shftwst/faff/issues/1740)) ([5e949d3](https://github.com/shftwst/faff/commit/5e949d317bdb8c514b8443eedeb26e38ab8fab47))
+* **review:** record which provider and model gave a code review's second opinion ([#1718](https://github.com/shftwst/faff/issues/1718)) ([2021701](https://github.com/shftwst/faff/commit/2021701b525c6633502f94a58d2c98618e420b32))
+* **review:** refuse a review pass with an open finding or a serious risk only the builder accepted ([#1699](https://github.com/shftwst/faff/issues/1699)) ([67e1d56](https://github.com/shftwst/faff/commit/67e1d5614559cf174928ef76f934bcc1db25fc5a))
+* **spec-review:** read a reviewer's answer when it is not in the exact format asked for ([#1729](https://github.com/shftwst/faff/issues/1729)) ([c17a56b](https://github.com/shftwst/faff/commit/c17a56b40c646dfc2801e2b69c49acd8d07968ae))
+
+
+### Bug Fixes
+
+* **build:** stop committing the TypeScript build manifest ([#1745](https://github.com/shftwst/faff/issues/1745)) ([7c54268](https://github.com/shftwst/faff/commit/7c54268fc799b75a51704c721932b7106f635e2d))
+* **evidence:** read an anchor's tool evidence under the anchored issue's name ([#1704](https://github.com/shftwst/faff/issues/1704)) ([3e54084](https://github.com/shftwst/faff/commit/3e54084b7dffeae9fd8d563be15d371b3e1da3c8))
+* **governance-check:** pass values to the CI actions' shell scripts through env, never as pasted text ([#1741](https://github.com/shftwst/faff/issues/1741)) ([0da233e](https://github.com/shftwst/faff/commit/0da233e931db266740662959c54944cee15f9e99))
+* **governance-check:** read the pull request body for criteria about the description ([#1734](https://github.com/shftwst/faff/issues/1734)) ([371162a](https://github.com/shftwst/faff/commit/371162aeeb5c3857c61f1b60f2b068f0b45ab19d))
+* **merge-gate:** check the run's records before recording an already-merged branch ([#1721](https://github.com/shftwst/faff/issues/1721)) ([f55fdd0](https://github.com/shftwst/faff/commit/f55fdd0ab17f92547bd6d3c3a021caa213bed9fe))
+* **merge-gate:** print the branch protection text line and the git-only merge flag rejection ([#1737](https://github.com/shftwst/faff/issues/1737)) ([f986151](https://github.com/shftwst/faff/commit/f986151ee91897b5a79c97fe60d9ab4a65e8ac77))
+* **merge-gate:** refuse an anchor inherited from the base branch and never replace another change's merge record ([#1725](https://github.com/shftwst/faff/issues/1725)) ([27bde80](https://github.com/shftwst/faff/commit/27bde8032efc252afd5552ca10439a6783fb394d))
+* **pr-open:** refuse a review pass that carries no record of its rounds ([#1743](https://github.com/shftwst/faff/issues/1743)) ([14b5f72](https://github.com/shftwst/faff/commit/14b5f72d73d79caec1e71f72c13a3ba7e207339c))
+* **prep:** record whether an earlier spec review still covers a restaged spec ([#1726](https://github.com/shftwst/faff/issues/1726)) ([a625c91](https://github.com/shftwst/faff/commit/a625c91917af26592fd1a26a87eeb6031c5f9dea))
+* **schema:** enforce propertyNames and uniqueItems in both validator copies ([#1723](https://github.com/shftwst/faff/issues/1723)) ([8fc8430](https://github.com/shftwst/faff/commit/8fc8430c87b0291d0a9642e3c3c0730cb491d43d))
+* **schema:** print document keys escaped in both validator copies ([#1731](https://github.com/shftwst/faff/issues/1731)) ([f9e96a4](https://github.com/shftwst/faff/commit/f9e96a42a73b104524afd43692694eb46e6a13ce))
+* **sentry:** age only the running member of a chain and skip verified returns ([#1739](https://github.com/shftwst/faff/issues/1739)) ([564164a](https://github.com/shftwst/faff/commit/564164a3774ef380c7dad3d4a9eaa0d0c5796982))
+* **spec-review:** count a lens as new only when it has not objected earlier in the review window ([#1742](https://github.com/shftwst/faff/issues/1742)) ([a035b4a](https://github.com/shftwst/faff/commit/a035b4a900a0ac7fabec109ac56dcf48196413e5))
+* **spec-review:** keep a review across a paths-only refresh only when git recorded the move ([#1732](https://github.com/shftwst/faff/issues/1732)) ([0c481cd](https://github.com/shftwst/faff/commit/0c481cdb5d603350f88cf913adf6b0b909ab2e74))
+* **spec-review:** post review evidence too long for one tracker comment in checked parts ([#1736](https://github.com/shftwst/faff/issues/1736)) ([79ae1af](https://github.com/shftwst/faff/commit/79ae1af9eb7aed36f50bea266c20e41350cce6cd))
+
 ## [0.49.0](https://github.com/shftwst/faff/compare/faff--v0.48.1...faff--v0.49.0) (2026-12-30)
 
 

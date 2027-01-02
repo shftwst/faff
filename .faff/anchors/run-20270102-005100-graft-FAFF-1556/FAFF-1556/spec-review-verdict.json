@@ -1,0 +1,225 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "revise",
+  "final_verdict": "approve",
+  "rounds_total": 5,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The design keeps the in-flight list so the run-scoped grace \"keeps its trigger\", but narrows `evidence.in_flight` to running members. When every member is returned (the exact state of a long serial merge, or of a run whose orchestrator died before merging), the grace still fires `pause` with an empty `in_flight`, `namedIssues` returns nothing, and the checkpoint answers `continue` with a `pause-unattributed` judgement. In an unattended run the detached poller never acts on `pause`, so nothing acts on it at all. Today the whole in-flight list is named and the checkpoint parks members — human-visible. After this change the same dead-run state is silent until the run-elapsed ceiling. The spec asserts \"the run surfaces it\", but a `needs_judgement` entry nobody reads in an unattended run is not supervision.",
+      "evidence": "\"Are held members removed from the in-flight list?\" — \"the checkpoint surfaces it without parking anything\"; interfaces row for `faff run checkpoint` / the poller (\"a `pause` with an empty `in_flight` reaches the orchestrator as `continue` with the `pause-unattributed` judgement\"); `sentry-poller.js` lines 193 to 196 (never acts on `pause`).",
+      "predicted_consequence": "An unattended run whose orchestrator dies with all members returned and unmerged runs silently to the run-elapsed ceiling instead of parking anything within the stall window; the regression is visible only in a post-mortem of the ceiling abort.",
+      "spec_anchor": "are-held-members-removed-from-the-in-flight-list",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The design keeps the in-flight list so the run-scoped grace \"keeps its trigger\", but narrows `evidence.in_flight` to running members. When every member is returned (the exact state of a long serial merge, or of a run whose orchestrator died before merging), the grace still fires `pause` with an empty `in_flight`, `namedIssues` returns nothing, and the checkpoint answers `continue` with a `pause-unattributed` judgement. In an unattended run the detached poller never acts on `pause`, so nothing acts on it at all. Today the whole in-flight list is named and the checkpoint parks members — human-visible. After this change the same dead-run state is silent until the run-elapsed ceiling. The spec asserts \"the run surfaces it\", but a `needs_judgement` entry nobody reads in an unattended run is not supervision.",
+          "spec_anchor": "are-held-members-removed-from-the-in-flight-list"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "Once a member is classified `returned`, no Sentry check watches it again: member verdicts only age running members, the run-scoped grace names only running members, and a returned member with no ledger outcome is invisible until the run-elapsed ceiling. The spec also removes the pre-verification parking path from the member-park procedure (park only \"if the verdict still names it\"), so in an unattended run the window between \"worker returned\" and \"merge recorded outcome\" has no actor at all except the ceiling. The spec documents this (\"A returned member that is never merged\" → \"proceed\"), but the design deletes the only mid-run signal rather than replacing it, so a dead executor after all returns are verified but before the serial merge produces no Sentry signal at any point before the ceiling.",
+      "evidence": "\"HOW → Classifying the in-flight members\" (state `returned` is aged by no check); \"Failure modes → A returned member that is never merged\" (\"No member verdict fires … the run-elapsed ceiling still bounds the run\"); \"Member-park procedure\" replacement line (park only if the verdict still names it).",
+      "predicted_consequence": "An unattended run whose executor dies after the last `verify-member --record` and before any merge shows a healthy Sentry payload (no verdicts, `continue` / `pause` with empty `in_flight` → checkpoint answers `continue`) for the remainder of the stall window repeatedly, until the run-elapsed ceiling trips; the failure is silent for hours rather than surfaced at the first checkpoint.",
+      "spec_anchor": "failure-modes",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "Once a member is classified `returned`, no Sentry check watches it again: member verdicts only age running members, the run-scoped grace names only running members, and a returned member with no ledger outcome is invisible until the run-elapsed ceiling. The spec also removes the pre-verification parking path from the member-park procedure (park only \"if the verdict still names it\"), so in an unattended run the window between \"worker returned\" and \"merge recorded outcome\" has no actor at all except the ceiling. The spec documents this (\"A returned member that is never merged\" → \"proceed\"), but the design deletes the only mid-run signal rather than replacing it, so a dead executor after all returns are verified but before the serial merge produces no Sentry signal at any point before the ceiling.",
+          "spec_anchor": "failure-modes"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "major",
+      "remediation": "revise-spec",
+      "claim": "This slice freezes a downstream ticket as a delivery act — the changes table states FAFF-1544's spec \"is paused and not approved, so it cannot be promoted or built as it stands\" — yet the work that un-freezes it (applying the edits) is carried only as a past-tense checklist comment on FAFF-1544 and a Follow-up-tickets row. No tracker item owns performing the refresh, no DONE item verifies the comment exists or that the refreshed spec stays under the tracker's 100,000-character limit once the cuts are made. Once FAFF-1556 merges and is marked Done, the tracker's only blocker edge clears while FAFF-1544's spec is still unbuildable — the workstream's actual gate becomes invisible metadata.",
+      "evidence": "Spec, \"What this changes in FAFF-1556's spec\" (final row): \"Its review resumes only with these edits applied; the list is on FAFF-1544 as a checklist comment.\" Follow-up tickets: \"FAFF-1556's spec refresh, recorded on 30 December 2026 as a comment on FAFF-1544 … so the refresh has to cut as much as it adds.\" The DONE section checks the executor-line assumption at build time but has no corresponding checkable item for the hand-off; the methodology critique's row on the refresh size was resolved as a stated constraint, not as an owned dependency.",
+      "predicted_consequence": "After FAFF-1556 is Done, FAFF-1544 shows unblocked on the tracker but cannot be built or promoted; the refresh stalls with no assignee, the two specs disagree (FAFF-1544 still says \"no data key\" while the merged schema and reader expect `data.chain`), and the stall is visible only to someone who reads a comment on a paused ticket.",
+      "spec_anchor": "what-this-changes-in-faff-1556-s-spec",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "remediation": "revise-spec",
+          "claim": "This slice freezes a downstream ticket as a delivery act — the changes table states FAFF-1544's spec \"is paused and not approved, so it cannot be promoted or built as it stands\" — yet the work that un-freezes it (applying the edits) is carried only as a past-tense checklist comment on FAFF-1544 and a Follow-up-tickets row. No tracker item owns performing the refresh, no DONE item verifies the comment exists or that the refreshed spec stays under the tracker's 100,000-character limit once the cuts are made. Once FAFF-1556 merges and is marked Done, the tracker's only blocker edge clears while FAFF-1544's spec is still unbuildable — the workstream's actual gate becomes invisible metadata.",
+          "spec_anchor": "what-this-changes-in-faff-1556-s-spec"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The classification makes \"returned\" require **both** an `evidence_persisted` ledger entry **and** a return file (step 1a). But the spec's own failure-mode section names a real class of verified returns that can never satisfy the first half: a return that \"persisted no evidence files (`evidence.js` line 1686 returns no entry)\". For that class the file is written (the spec says so explicitly: \"The file is written whether or not the return persisted evidence files. Without a ledger entry it has no effect on Sentry\") yet the member is never returned, is still aged, and is still parked by an unattended checkpoint — the exact defect this ticket exists to remove. Meanwhile the ledger half of the gate buys little: the forged-input section itself concedes the threat it guards against is already reachable (\"a process that can append a row can already tick any issue's heartbeat … and that hides another worker's hang today\"), so the custody entry excludes legitimate returns to defend against a forgery the spec declares out of scope to narrow.",
+      "evidence": "`### Classifying the in-flight members` step 1a; `### faff dispatch verify-member` (\"The file is written whether or not the return persisted evidence files\"); WHY (\"What closes at this merge: the returned state\"); failure mode \"A verified return that Sentry cannot see\"; failure mode \"A forged input hides a hung member\".",
+      "predicted_consequence": "An unattended parallel run still parks a member whose worker verifiably returned but whose return produced no evidence files; the operator sees the ticket's headline claim (\"the returned state closes at this merge\") falsified on its first occurrence of that class, and the only mitigation is the reworded member-park prose line — the same prose medium this spec elsewhere says agents skip (\"The hand step is prose that agents skip\").",
+      "spec_anchor": "classifying-the-in-flight-members",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "major",
+          "claim": "The classification makes \"returned\" require **both** an `evidence_persisted` ledger entry **and** a return file (step 1a). But the spec's own failure-mode section names a real class of verified returns that can never satisfy the first half: a return that \"persisted no evidence files (`evidence.js` line 1686 returns no entry)\". For that class the file is written (the spec says so explicitly: \"The file is written whether or not the return persisted evidence files. Without a ledger entry it has no effect on Sentry\") yet the member is never returned, is still aged, and is still parked by an unattended checkpoint — the exact defect this ticket exists to remove. Meanwhile the ledger half of the gate buys little: the forged-input section itself concedes the threat it guards against is already reachable (\"a process that can append a row can already tick any issue's heartbeat … and that hides another worker's hang today\"), so the custody entry excludes legitimate returns to defend against a forgery the spec declares out of scope to narrow.",
+          "spec_anchor": "classifying-the-in-flight-members"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The `returned` classification requires `R >= time of m.last_build_start_ts` (classification step 1c). The edge-case table asserts \"The new row is later than the file\" for a re-dispatched member, but `build-start` rows are composed at second granularity (the fixture composes rows with past times; `events.jsonl` timestamps are second-resolution ISO), so a re-dispatch row can carry the **same** timestamp as the row the return file was measured against. In that tie the condition still passes, the member stays `returned` despite an active second dispatch, and a hung second build is not aged by the member check until the run-elapsed ceiling. The spec's own tie-break for chains (\"the later row in the file supplies both\") shows the authors care about row-order ties, but the returned check does not get the same treatment.",
+      "evidence": "Classification step 1c (\"R >= time of m.last_build_start_ts\"); edge-case row \"A member dispatched again after a verified return\"; the replay guard in `cmdVerifyMember` only protects the file-exists branch.",
+      "predicted_consequence": "A member re-dispatched within the same second as its earlier row is treated as returned while its second build hangs; the member check stays silent until the run-elapsed ceiling instead of tripping at 900 s.",
+      "spec_anchor": "classifying-the-in-flight-members",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The `returned` classification requires `R >= time of m.last_build_start_ts` (classification step 1c). The edge-case table asserts \"The new row is later than the file\" for a re-dispatched member, but `build-start` rows are composed at second granularity (the fixture composes rows with past times; `events.jsonl` timestamps are second-resolution ISO), so a re-dispatch row can carry the **same** timestamp as the row the return file was measured against. In that tie the condition still passes, the member stays `returned` despite an active second dispatch, and a hung second build is not aged by the member check until the run-elapsed ceiling. The spec's own tie-break for chains (\"the later row in the file supplies both\") shows the authors care about row-order ties, but the returned check does not get the same treatment.",
+          "spec_anchor": "classifying-the-in-flight-members"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "major",
+      "remediation": "revise-spec",
+      "claim": "This slice mutates another ticket's ~98KB spec in at least four places, but the carrier for those edits (FAFF-1544's tracker description + checklist comments) sits ~2,000 characters under the tracker's 100,000-character comment limit, and the only instruction governing fit is the unenforceable \"the refresh has to cut as much as it adds.\" No size budget, no named sections to cut, and no cut target are given, so the refresh's executability is asserted rather than engineered.",
+      "evidence": "The methodology critique row \"Hand-off to FAFF-1544: size of its spec\" flagged \"A refresh that only adds cannot be attached\"; prep's disposition was only to state the constraint (\"Done in the follow-up table\"), not to solve it. The changes table (\"What this changes in FAFF-1544's spec\") requires edits to the `BuildStartRow` type, the duplicate-hand-row signs, \"Abandoned launch\", and the both-parking-paths assumption, plus the joint test that \"must not [be] remove[d]\" by the cut — additions and a preservation requirement against a fixed ceiling, with no subtractive plan.",
+      "predicted_consequence": "FAFF-1544's next prep attempts the refresh, the edited description exceeds the 100,000-character limit and cannot be attached, and FAFF-1544 stays paused with a spec that now contradicts FAFF-1556's merged behaviour — the workstream's only unblock path is dead and the exposure window (hand-written chain rows aged as today) becomes unbounded.",
+      "spec_anchor": "what-this-changes-in-faff-1544-s-spec",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "major",
+          "remediation": "revise-spec",
+          "claim": "This slice mutates another ticket's ~98KB spec in at least four places, but the carrier for those edits (FAFF-1544's tracker description + checklist comments) sits ~2,000 characters under the tracker's 100,000-character comment limit, and the only instruction governing fit is the unenforceable \"the refresh has to cut as much as it adds.\" No size budget, no named sections to cut, and no cut target are given, so the refresh's executability is asserted rather than engineered.",
+          "spec_anchor": "what-this-changes-in-faff-1544-s-spec"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "minor",
+      "remediation": "revise-spec",
+      "claim": "The slice's completion depends on three tracker prose artifacts (FAFF-1544's paused-spec paragraph, the 02:00 UTC checklist comment listing the changes rows, the 02:14 UTC joint-test comment). The spec asserts they were \"checked on the tracker on 31 December 2026\", but no DONE item re-verifies their existence or content at merge time; if any is edited or dropped between now and merge, the blocker edge stays live while the hand-off surface has silently rotted — a dependency the pipeline cannot see because it lives only in this section's prose.",
+      "evidence": "\"Checked on the tracker on 31 December 2026: FAFF-1544's description opens with the paused-spec paragraph, its checklist comment of 31 December 02:00 UTC lists the rows of this table, and its comment of 02:14 UTC adds the joint test\" — an assertion with no covering checkbox, while the DONE section verifies far smaller surfaces (a changelog entry, one skill-file line).",
+      "predicted_consequence": "not separately stated — the check exists today; the gap is only that nothing in the slice's definition of done keeps it true at merge.",
+      "spec_anchor": "done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "remediation": "revise-spec",
+          "claim": "The slice's completion depends on three tracker prose artifacts (FAFF-1544's paused-spec paragraph, the 02:00 UTC checklist comment listing the changes rows, the 02:14 UTC joint-test comment). The spec asserts they were \"checked on the tracker on 31 December 2026\", but no DONE item re-verifies their existence or content at merge time; if any is edited or dropped between now and merge, the blocker edge stays live while the hand-off surface has silently rotted — a dependency the pipeline cannot see because it lives only in this section's prose.",
+          "spec_anchor": "done"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The classification defines `finished` as \"a chain member the worker has moved past\", but the only signal is that a *later* chain member is the lead (newest tick). Nothing in the design verifies that the earlier member actually completed — no evidence, no return, no outcome is required for `finished`. The whole waiting/finished split therefore rests on an unstated assumption: that a chain's worker processes members in `data.chain` order and never abandons an earlier member while continuing to tick later ones. The spec pins its other behavioural assumption about executors (the `--record` lines) with a named test, but not this one, even though the classification's correctness depends on it more than on anything else.",
+      "evidence": "\"Classifying the in-flight members\" step 3e (\"group members earlier in the chain than lead are FINISHED\"); the note covering only the worker-*died* route out of `finished`; the assumption treatment given to `--record` under \"Is every return verified with --record?\" and the DONE item that pins it, with no counterpart for ordering.",
+      "predicted_consequence": "A worker that starts chain member B while A is still pending (blocked build, retry logic, or any out-of-order behaviour the executor prose does not forbid) makes A `finished` forever: A is never aged, never returned, and never parked — the exact silently-dropped-member class this ticket exists to close, now introduced by the fix itself in an unattended run. The spec's own failure-mode posture (\"run-elapsed ceiling still bounds the run\") would cover it, but only if the assumption were stated; as written neither the builder nor a reviewer of the executor skill knows the classification is order-sensitive.",
+      "spec_anchor": "classifying-the-in-flight-members",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The classification defines `finished` as \"a chain member the worker has moved past\", but the only signal is that a *later* chain member is the lead (newest tick). Nothing in the design verifies that the earlier member actually completed — no evidence, no return, no outcome is required for `finished`. The whole waiting/finished split therefore rests on an unstated assumption: that a chain's worker processes members in `data.chain` order and never abandons an earlier member while continuing to tick later ones. The spec pins its other behavioural assumption about executors (the `--record` lines) with a named test, but not this one, even though the classification's correctness depends on it more than on anything else.",
+          "spec_anchor": "classifying-the-in-flight-members"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The interfaces table states that when `--member-beats-json` is supplied, `faff sentry check` still reads `returned.<issue>` from the run directory, but no scenario, DONE item, or test-file row exercises that combination. Every scenario fixture reads heartbeats and returns as real files, and the existing test suites are asserted to pass with fixtures that carry no return file at all.",
+      "evidence": "Interfaces row \"`faff sentry check` | Also reads `returned.<issue>` for each in-flight member… When `--member-beats-json` is supplied, the return files are still read from the run directory.\" vs. Test files row: existing sentry tests pass \"without a weakened assertion. Their fixtures carry no `data.chain` and no return file\".",
+      "predicted_consequence": "A build that only populates `member_returns` on the file-reading path (and passes nothing through when beats are injected via the flag) satisfies every scenario and every DONE item, yet the stated interface behaviour is broken for exactly the caller pattern the flag exists for.",
+      "spec_anchor": "interfaces",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The interfaces table states that when `--member-beats-json` is supplied, `faff sentry check` still reads `returned.<issue>` from the run directory, but no scenario, DONE item, or test-file row exercises that combination. Every scenario fixture reads heartbeats and returns as real files, and the existing test suites are asserted to pass with fixtures that carry no return file at all.",
+          "spec_anchor": "interfaces"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The `--member-beats-json` DONE item and its scenario say `faff sentry check` \"reports that member as returned\", but the spec also fixes that the verdicts keep today's fields and that no state field is added to the payload. A returned member produces no verdict — but so does a running member with a fresh heartbeat. Absence of a verdict therefore cannot decide \"reported as returned\"; the only deciding observable is the exported `sentryMemberStates` output, which the scenario never names.",
+      "evidence": "DONE item \"With `--member-beats-json` supplied and a valid `returned.<issue>` in the run directory, `faff sentry check` reports that member as returned\"; scenario fixture bullet \"expects a member with a return file to be returned\"; Types section (\"The member-scoped verdict and the run-scoped verdict keep today's fields\").",
+      "predicted_consequence": "The test can be written two ways: one asserts no verdict for the member (which a fresh running member also satisfies, so it passes even if the return-file path is broken), the other calls `sentryMemberStates` and asserts `state == \"returned\"`. The spec does not say which, so done cannot be decided unambiguously for this item.",
+      "spec_anchor": "test-fixture-for-the-scenarios",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The `--member-beats-json` DONE item and its scenario say `faff sentry check` \"reports that member as returned\", but the spec also fixes that the verdicts keep today's fields and that no state field is added to the payload. A returned member produces no verdict — but so does a running member with a fresh heartbeat. Absence of a verdict therefore cannot decide \"reported as returned\"; the only deciding observable is the exported `sentryMemberStates` output, which the scenario never names.",
+          "spec_anchor": "test-fixture-for-the-scenarios"
+        }
+      ]
+    }
+  ]
+}

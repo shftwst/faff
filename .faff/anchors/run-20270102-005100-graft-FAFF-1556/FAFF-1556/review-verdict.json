@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 4,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "test/dispatch-verify-returned.test.mjs::second-dispatch replay test that cannot fail",
+      "title": "Second-dispatch replay test that cannot fail",
+      "location": "test/dispatch-verify-returned.test.mjs:93",
+      "action": "Time the second build-start row between the first return and the replay, then assert through faff sentry check that the member gets a member verdict with source build-start.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Second-dispatch replay test that cannot fail",
+          "location": "test/dispatch-verify-returned.test.mjs:93",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "test/dispatch-verify-returned.test.mjs::no test joining a real verify-member return to faff sentry check",
+      "title": "No test joining a real verify-member return to faff sentry check",
+      "location": "test/dispatch-verify-returned.test.mjs",
+      "action": "Add a case that appends a build-start row, runs verify-member --record, then runs faff sentry check past the stall window and expects no member verdict, and one verdict once returned.<issue> is removed.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "No test joining a real verify-member return to faff sentry check",
+          "location": "test/dispatch-verify-returned.test.mjs",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/dispatch-verify.ts::ledger digest comparison in cmdverifymember",
+      "title": "Unlocked ledger reads around recordEntry in cmdVerifyMember",
+      "location": "plugin/skills/faff/bin/lib/dispatch-verify.ts:188",
+      "action": "No change.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": "The defect named in rounds 2 and 3 is gone at 61dc7aede: the append decision now comes from recordEntry's own write under the ledger lock, and no ledger read outside the lock decides it. What the reviewer describes in round 4 is recordEntry's recovery read and post-lock digest check, which this diff does not change and which fail closed on a mismatch, as the reviewer says. The return file is written after the ledger step because the spec places it there; between the two writes Sentry still ages the member, since it needs both the entry and the file.",
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Ledger digest comparison in cmdVerifyMember",
+          "location": "plugin/skills/faff/bin/lib/dispatch-verify.ts:181",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        },
+        {
+          "round": 2,
+          "title": "Unlocked ledger digest reads around recordEntry in cmdVerifyMember",
+          "location": "plugin/skills/faff/bin/lib/dispatch-verify.ts:181",
+          "severity": "minor",
+          "disposition": "open"
+        },
+        {
+          "round": 3,
+          "title": "Unlocked ledger reads around recordEntry in cmdVerifyMember",
+          "location": "plugin/skills/faff/bin/lib/dispatch-verify.ts:188",
+          "severity": "minor",
+          "disposition": "open"
+        },
+        {
+          "round": 4,
+          "title": "Unlocked ledger reads around recordEntry in cmdVerifyMember",
+          "location": "plugin/skills/faff/bin/lib/dispatch-verify.ts:188",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/dispatch-verify.ts::check-then-write of the return file in recordreturn",
+      "title": "Check-then-write of the return file in recordReturn",
+      "location": "plugin/skills/faff/bin/lib/dispatch-verify.ts:165",
+      "action": "No change.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Both bundled executors call verify-member --record from the orchestrator alone, each write is atomic, and either timestamp is a valid verification time. The reviewer asked for no change.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "title": "Check-then-write of the return file in recordReturn",
+          "location": "plugin/skills/faff/bin/lib/dispatch-verify.ts:165",
+          "severity": "observation",
+          "disposition": "accepted-risk"
+        }
+      ]
+    }
+  ]
+}

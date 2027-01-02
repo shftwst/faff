@@ -12,7 +12,7 @@ import { runCli } from "./helpers/run-cli.mjs";
 const require = createRequire(import.meta.url);
 const { appendEventRecord, emitGenesisRunStart } = require("../plugin/skills/faff/bin/lib/events.js");
 const { readReviewVerdict } = require("../plugin/skills/faff/bin/lib/merge-gate.js");
-const { recordedPassSource } = require("../plugin/skills/faff/bin/lib/evidence.js");
+const { recordedPassSource, TERMINAL_ONLY_WRITER } = require("../plugin/skills/faff/bin/lib/evidence.js");
 const { collateReviewRounds } = require("../plugin/skills/faff/bin/lib/evidence-collate.js");
 const { computeReviewVerdict, contractReviewVerdict } = require("../plugin/skills/faff/bin/lib/contract-defs.js");
 const { validateAgainstSchema } = require("../plugin/skills/faff/bin/lib/contract-engine.js");
@@ -558,7 +558,7 @@ test("ambiguous, foreign and unavailable fenced returns cannot record a round", 
   assert.equal(existsSync(f.verdictPath), false);
 });
 
-const TERMINAL_WRITER = "faff evidence write review-verdict --terminal-only";
+const TERMINAL_WRITER = TERMINAL_ONLY_WRITER;
 
 function recordTerminalOnlyEvent(f, issue = ISSUE, data = { issue, writer: TERMINAL_WRITER }) {
   appendEventRecord(f.runDir, "run-20991231-000000-graft-ISSUE-1", { phase: "build", type: "evidence-terminal-only", issue, data });

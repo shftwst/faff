@@ -437,9 +437,6 @@ function readAnchoredHumanOnly(cwd, repo, runDir, issue, headSha, anchoredLevel)
   return require("./human-only-acs").readHumanOnlyAcs(file, events, issue, anchoredLevel);
 }
 
-// The events the terminal-only writer leaves, matched on type, issue, data.issue and writer.
-const TERMINAL_ONLY_WRITER = "faff evidence write review-verdict --terminal-only";
-
 // Same test as the terminal-only writer: round-*.json under review-rounds/; a missing folder is no
 // rounds, any other listing error counts as rounds present.
 function hasRoundFiles(issueDir) {
@@ -450,9 +447,11 @@ function hasRoundFiles(issueDir) {
 function hasTerminalOnlyEvent(runDir, issue) {
   let text;
   try { text = fs.readFileSync(path.join(runDir, "events.jsonl"), "utf8"); } catch { return false; }
+  // The issue is matched case-insensitively and the writer string exactly, on purpose.
+  const writer = require("./evidence").TERMINAL_ONLY_WRITER;
   const same = (value) => typeof value === "string" && value.toLowerCase() === issue.toLowerCase();
   return require("./events").parseJsonlEntries(text).some((e) =>
-    e.type === "evidence-terminal-only" && same(e.issue) && same(e.data?.issue) && e.data.writer === TERMINAL_ONLY_WRITER);
+    e.type === "evidence-terminal-only" && same(e.issue) && same(e.data?.issue) && e.data.writer === writer);
 }
 
 // Read + RE-VALIDATE the review-verdict block graft persists at <run-dir>/<ISSUE>/review-verdict.json

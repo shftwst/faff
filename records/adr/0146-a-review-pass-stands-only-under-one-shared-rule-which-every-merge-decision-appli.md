@@ -1,4 +1,4 @@
-# ADR 0143 — A review pass stands only under one shared rule, which every merge decision applies
+# ADR 0146 — A review pass stands only under one shared rule, which every merge decision applies
 
 - **Status:** Accepted
 - **Provenance:** human
@@ -36,7 +36,7 @@ The first row is the open-finding half of the rule, and the other two rows are t
 
 The threshold for a serious risk is the fixed set `{ critical, major }`, a constant and not configuration. The operator chose `major` as the lowest serious severity on 25 December 2026: 26 of the 28 serious accepted risks on record are `major`, and a threshold of `critical` alone would leave all 26 with the builder.
 
-An acceptance is valid when it names the finding and binds to the digest of the exact verdict bytes, so a later change to the verdict makes the acceptance stale. ADR-0144 decides who counts as someone other than the builder and how the record is written. FAFF-1510 (add the review acceptance file and its stamp event to the evidence schemas) ships the record's schema and stamp event type first.
+An acceptance is valid when it names the finding and binds to the digest of the exact verdict bytes, so a later change to the verdict makes the acceptance stale. ADR-0147 decides who counts as someone other than the builder and how the record is written. FAFF-1510 (add the review acceptance file and its stamp event to the evidence schemas) ships the record's schema and stamp event type first.
 
 A defect finding with no outcome counts as open: the contract defines `open` as undecided, and the kernel coerces malformed verdicts to human judgement, never to `pass`. Observations stay outside the open-finding half. The contract defines an observation as a non-defect note and as the clean-review token, so covering observations would refuse every clean adversarial pass whose `### observation: no findings` arrives without an outcome. The rule covers findings from the standard and the adversarial review pass alike.
 
@@ -76,6 +76,6 @@ Rejected:
 - The kernel's review-verdict section states when a pass stands (ADR-0001 puts contract semantics in gateway prose), and the `open` and `accepted-risk` entries in `faff contract review-verdict --describe` mention the rule (ADR-0087, still Proposed, names that output as the home for what contract values mean). The contract text that says the merge floor branches only on `signal`, and the review skill text that says outcomes never gate, change in the same pull request. A fixture-capped finding is settled `accepted-risk` with the cap evidence instead of staying `open`; it is `minor`, below the threshold, so it needs no acceptance.
 - The rule has three limits:
   - The rule trusts the severity and outcome the builder records. A builder can still settle a serious finding as `refuted` on its own word, or record it below the reviewer's rating, and the pass stands: 55 findings rated `major` or `critical` in 30 committed pass verdicts are settled `refuted`. FAFF-1514 (an independent reviewer re-judges a major or critical finding that the builder settles as refuted or records below the reviewer's rating) covers both. A rising share of serious findings settled `refuted` in new anchors would show builders using the gap.
-  - The rule reads what the records say, not who wrote them. The acceptance is self-declared (ADR-0144), and a hand-written pass with no findings meets the rule. An attended run also takes no custody stamp; FAFF-1508 (decide whether an attended automated run may merge on review and acceptance records with no custody stamp) asks whether it may merge.
+  - The rule reads what the records say, not who wrote them. The acceptance is self-declared (ADR-0147), and a hand-written pass with no findings meets the rule. An attended run also takes no custody stamp; FAFF-1508 (decide whether an attended automated run may merge on review and acceptance records with no custody stamp) asks whether it may merge.
   - FAFF-1488 (the git-only gate reads its records after running the repository's checks) edits the same lines of `merge-gate-local.js`, and the acceptance read needs the same treatment there.
 - The FAFF-1500 spec in `records/specs/` lists the other cases the change leaves open, each with its ticket.

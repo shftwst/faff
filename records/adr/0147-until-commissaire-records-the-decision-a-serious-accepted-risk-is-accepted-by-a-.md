@@ -1,4 +1,4 @@
-# ADR 0144 — Until Commissaire records the decision, a serious accepted risk is accepted by a person running a terminal command that writes a self-declared, anchored record
+# ADR 0147 — Until Commissaire records the decision, a serious accepted risk is accepted by a person running a terminal command that writes a self-declared, anchored record
 
 - **Status:** Accepted
 - **Provenance:** human
@@ -8,17 +8,17 @@
 
 ## Context
 
-ADR-0143 decides when a review pass stands. One condition is that an acceptance covers each serious accepted risk: a `critical` or `major` finding, or one with no valid severity, that the builder settled as `accepted-risk`. An acceptance is a record made by someone other than the builder, and the builder is the session that built the change. ADR-0143 leaves open who counts as someone other than the builder and how the record is written.
+ADR-0146 decides when a review pass stands. One condition is that an acceptance covers each serious accepted risk: a `critical` or `major` finding, or one with no valid severity, that the builder settled as `accepted-risk`. An acceptance is a record made by someone other than the builder, and the builder is the session that built the change. ADR-0146 leaves open who counts as someone other than the builder and how the record is written.
 
 The builder writes the review verdict and every finding's outcome, so a rationale that says a person agreed is the builder's own statement. As of 27 December 2026, 13 rationales on record say a person agreed, and nothing checks any of them. Commissaire, faff's governance subsystem, is meant to record such a decision. FAFF-1499 (Commissaire records a decision by a producer other than the runner) has not shipped. The operator decided on 24 December 2026 that decision evidence, the record of who decided what and how the decider was identified, is built in Commissaire, not in faff first.
 
-An interim answer has to work for the CI check (`faff governance-check`). The check reads only the committed anchor, a snapshot of a ticket's evidence committed with the change, and makes no network call by design. The check decides every merge on this repository, merges made with the GitHub button included (ADR-0143).
+An interim answer has to work for the CI check (`faff governance-check`). The check reads only the committed anchor, a snapshot of a ticket's evidence committed with the change, and makes no network call by design. The check decides every merge on this repository, merges made with the GitHub button included (ADR-0146).
 
 ## Decision
 
 Until Commissaire records the decision, a serious accepted risk is accepted by a person running a terminal command that writes a self-declared, anchored record. The operator chose this on 25 December 2026 from four options.
 
-Someone other than the builder, in the sense ADR-0143 uses, is a person who runs `faff review-acceptance record` at a terminal. The builder is the session, and the person is whoever sits at the terminal. Neither graft nor an automated run records an acceptance, and ADR-0143 says what each does instead.
+Someone other than the builder, in the sense ADR-0146 uses, is a person who runs `faff review-acceptance record` at a terminal. The builder is the session, and the person is whoever sits at the terminal. Neither graft nor an automated run records an acceptance, and ADR-0146 says what each does instead.
 
 The person runs `record` with each finding accepted and a reason. `record` is the only sanctioned writer of the acceptance, and it works through these steps:
 
@@ -26,7 +26,7 @@ The person runs `record` with each finding accepted and a reason. `record` is th
 |---|---|
 | Terminal | Refuses unless standard input is a terminal, as faff already requires for human-only merge-gate flags (FAFF-375, fence human-only merge-gate flags to a real terminal) |
 | Identity | Takes `decided_by` as `Name <email>` from the repository's git `user.name` and `user.email`, and refuses if either is unset; signs nothing |
-| Verdict | Reads the current `review-verdict.json` and refuses unless the verdict is a `pass`, each named finding appears in it as `accepted-risk` at or above the threshold ADR-0143 sets, and the reason is not empty |
+| Verdict | Reads the current `review-verdict.json` and refuses unless the verdict is a `pass`, each named finding appears in it as `accepted-risk` at or above the threshold ADR-0146 sets, and the reason is not empty |
 | Write | Under the issue's lock, reads the verdict again and refuses if its digest changed; writes `review-acceptance.json`, replacing any earlier one for the issue; appends a `review-acceptance-stamp` event carrying the SHA-256 of the file's exact bytes |
 
 The file names each accepted finding by id and binds to the SHA-256 of the exact verdict bytes. The file also carries `role: operator`, `authentication: self-declared`, a one-line reason and an optional pointer to where the decision is recorded (`decision_ref`). The reason and the pointer are stored with known secret values redacted, and a URL pointer is stored without its query string. FAFF-1510 (add the review acceptance file and its stamp event to the evidence schemas) shipped the schema and the stamp event type first.

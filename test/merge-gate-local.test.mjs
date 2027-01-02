@@ -1214,3 +1214,48 @@ test("FAFF-1545: land-default stops before the gate when the run's merge record 
   assert.equal(readFileSync(recordFile(runDir), "utf8"), before);
   assert.equal(tipOf(repo, "main"), mainBefore);
 });
+
+// FAFF-1492: the rejection message read a name that was not imported, so it threw. The exit code was 2
+// either way, so these tests read the stderr text as well.
+const ALLOWED_LINE = "(allowed: --squash, --merge, --rebase, --delete-branch, --auto)";
+
+function rejectMergeArgs(mergeArgs, extra = []) {
+  const repo = scaffoldRepo();
+  const runDir = mkTmp("rej-merge-args-");
+  seedRunDir(runDir, ISSUE);
+  const mainBefore = tipOf(repo, "main");
+  const r = runCli(["merge-gate", "--local", "--issue", ISSUE, "--run-dir", runDir, "--level", "L3", ...extra, "--merge-args", mergeArgs], { cwd: repo });
+  return { r, repo, mainBefore };
+}
+
+test("FAFF-1492: --check-only names a rejected --merge-args token and the allowed flags", () => {
+  const { r, repo, mainBefore } = rejectMergeArgs("--bogus", ["--check-only"]);
+  assert.equal(r.code, 2, r.stdout + r.stderr);
+  assert.ok(r.stderr.includes(`faff merge-gate: unrecognised --merge-args token(s): --bogus ${ALLOWED_LINE}`), r.stderr);
+  assert.doesNotMatch(r.stderr, /unhandled error/);
+  assert.equal(tipOf(repo, "main"), mainBefore);
+});
+
+test("FAFF-1492: a mix of allowed and rejected tokens lists only the rejected one and merges nothing", () => {
+  const { r, repo, mainBefore } = rejectMergeArgs("--squash --admin", ["--execute"]);
+  assert.equal(r.code, 2, r.stdout + r.stderr);
+  assert.ok(r.stderr.includes(`unrecognised --merge-args token(s): --admin ${ALLOWED_LINE}`), r.stderr);
+  assert.doesNotMatch(r.stderr, /unhandled error/);
+  assert.equal(tipOf(repo, "main"), mainBefore);
+});
+
+test("FAFF-1492: with --json the rejection stays on stderr and stdout is empty", () => {
+  const { r } = rejectMergeArgs("--bogus", ["--check-only", "--json"]);
+  assert.equal(r.code, 2, r.stdout + r.stderr);
+  assert.equal(r.stdout, "");
+  assert.ok(r.stderr.includes(`unrecognised --merge-args token(s): --bogus ${ALLOWED_LINE}`), r.stderr);
+  assert.doesNotMatch(r.stderr, /unhandled error/);
+});
+
+test("FAFF-1492: --execute with several rejected tokens lists them all and leaves main where it was", () => {
+  const { r, repo, mainBefore } = rejectMergeArgs("--squash --admin --force", ["--execute"]);
+  assert.equal(r.code, 2, r.stdout + r.stderr);
+  assert.ok(r.stderr.includes(`unrecognised --merge-args token(s): --admin, --force ${ALLOWED_LINE}`), r.stderr);
+  assert.doesNotMatch(r.stderr, /unhandled error/);
+  assert.equal(tipOf(repo, "main"), mainBefore);
+});

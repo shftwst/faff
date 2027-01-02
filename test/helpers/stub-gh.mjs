@@ -131,6 +131,7 @@ if (args[0] === "api") {
   }
   if (joined.includes("/rules/branches/")) {
     if (cfg.rules === "fail") done(1, "gh: rules unavailable");
+    if (Array.isArray(cfg.rules)) { out(JSON.stringify(cfg.rules)); done(0); }
     if (cfg.rules === "garbage") { out("not json"); done(0); }
     out(JSON.stringify(cfg.rules === "pr" ? [{ type: "deletion" }, { type: "pull_request" }] : [{ type: "deletion" }]));
     done(0);

@@ -120,6 +120,22 @@ function readMemberHeartbeatFile(runDir, issue) {
   }
 }
 
+// FAFF-1556: the verified-return marker, `returned.<issue>`, written by
+// `faff dispatch verify-member --record` and read by Sentry. Same silent-null
+// contract as readMemberHeartbeatFile: absent, unreadable or blank -> null.
+function memberReturnFileName(issue) {
+  return `returned.${issue}`;
+}
+
+function readMemberReturnFile(runDir, issue) {
+  try {
+    const raw = fs.readFileSync(path.join(runDir, memberReturnFileName(issue)), "utf8").trim();
+    return raw || null;
+  } catch {
+    return null;
+  }
+}
+
 // Impure write seam: atomic tmp+rename of the dedicated single-value file — the
 // SAME atomicity idiom as atomicWriteLedger below, so a concurrent reader never
 // observes a torn/partial heartbeat. Content is exactly one ISO timestamp + newline.
@@ -164,6 +180,10 @@ function writeHeartbeatFile(runDir, nowIso) {
 // the `--unit <issue>` tick, never by the run-level tick above.
 function writeMemberHeartbeatFile(runDir, issue, nowIso) {
   atomicWriteSingleValueFile(path.join(runDir, memberHeartbeatFileName(issue)), nowIso + "\n");
+}
+
+function writeMemberReturnFile(runDir, issue, nowIso) {
+  atomicWriteSingleValueFile(path.join(runDir, memberReturnFileName(issue)), nowIso + "\n");
 }
 
 // ── The run-ledger write region (FAFF-575) ─────────────────────────────────────────
@@ -733,6 +753,6 @@ function heartbeatSelftest() {
 
 module.exports = {
   redactLedgerDocument, atomicWriteLedger, atomicWriteSingleValueFile, cmdHeartbeat, effectiveHeartbeatIso, heartbeatSelftest,
-  isLedgerSchemaError, isValidIssueId, ledgerLockPath, memberHeartbeatFileName, mutateLedgerUnderLock, overlayHeartbeat, ownerEpochFenceStale, readHeartbeatFile,
-  readMemberHeartbeatFile, resolveHeartbeatRunDir, withLedgerLock, writeHeartbeatFile, writeMemberHeartbeatFile,
+  isLedgerSchemaError, isValidIssueId, ledgerLockPath, memberHeartbeatFileName, memberReturnFileName, mutateLedgerUnderLock, overlayHeartbeat, ownerEpochFenceStale, readHeartbeatFile,
+  readMemberHeartbeatFile, readMemberReturnFile, resolveHeartbeatRunDir, withLedgerLock, writeHeartbeatFile, writeMemberHeartbeatFile, writeMemberReturnFile,
 };

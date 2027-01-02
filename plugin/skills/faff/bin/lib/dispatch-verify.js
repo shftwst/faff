@@ -5,12 +5,13 @@ exports.cmdVerifyMember = cmdVerifyMember;
 const run_timing_1 = require("./run-timing");
 const node_crypto_1 = require("node:crypto");
 const node_util_1 = require("node:util");
+const node_fs_1 = require("node:fs");
 const node_path_1 = require("node:path");
 const run_custody_1 = require("./run-custody");
 const { parseArgs, usageError } = require("./argv");
 const { diffAgainstManifest } = require("./integrity-digest");
 const { guardWriterPaths, claimFromStdin, claimFromLedgerDocument, verifyReturn } = require("./evidence");
-const { mutateLedgerUnderLock, atomicWriteSingleValueFile, redactLedgerDocument } = require("./heartbeat");
+const { mutateLedgerUnderLock, atomicWriteSingleValueFile, redactLedgerDocument, memberReturnFileName, writeMemberReturnFile } = require("./heartbeat");
 const { appendEventRecord, walkPhysicalChain } = require("./events");
 const { readLeafNoFollow } = require("./leaf-read");
 const { rebaselineFold } = require("./integrity-digest");
@@ -128,6 +129,18 @@ function checkPostOpen(issueDir, issue) {
     if (phase !== "complete")
         throw new Error("post-open tracker transition is " + phase);
 }
+// Sentry reads this file with the ledger entry to tell a verified return from a running member.
+// A replay that appends nothing keeps an existing file, so its time never passes a later dispatch.
+function recordReturn(dir, issue, appended) {
+    try {
+        if (appended || !(0, node_fs_1.existsSync)((0, node_path_1.join)(dir, memberReturnFileName(issue)))) {
+            writeMemberReturnFile(dir, issue, new Date().toISOString());
+        }
+    }
+    catch (err) {
+        console.error("faff dispatch verify-member: could not write " + memberReturnFileName(issue) + ": " + (err instanceof Error ? err.message : String(err)));
+    }
+}
 function cmdVerifyMember(args) {
     const { values, errors } = parseArgs(args, spec);
     const dir = values["--run-dir"], issue = values["--issue"];
@@ -176,12 +189,14 @@ function cmdVerifyMember(args) {
             return unavailable("run", issue, "unconfirmed ledger change");
         let baseline;
         if (values["--record"] && verdict === "agree") {
+            const ledgerBefore = digest(readBytes((0, node_path_1.join)(dir, ledgerName)));
             try {
                 baseline = evidence_persisted ? recordEntry(dir, manifest, evidence_persisted) : manifest;
             }
             catch (err) {
                 return unavailable("run", issue, err);
             }
+            recordReturn(dir, issue, digest(readBytes((0, node_path_1.join)(dir, ledgerName))) !== ledgerBefore);
         }
         console.log(JSON.stringify({ scope: "member", issue, verdict, park_cause, tampered_paths, evidence_persisted, baseline }));
         return verdict === "agree" ? 0 : 1;

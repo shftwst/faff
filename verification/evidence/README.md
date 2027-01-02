@@ -74,6 +74,10 @@ Keep the enforcing check intact.
 
 ## Changelog
 
+- **v0.4, 2027-01-01 (FAFF-1556).** Adds the optional `chain` key to the `data` of a `build-start`
+  event: an array of strings naming the issues one worker builds, in order. Schema-first: the field
+  is optional and additive, no writer emits it yet, and FAFF-1544 adds the writer. Sentry reads it
+  to age only the member a worker is on. v0.3 is unchanged.
 - **v0.4, 2027-01-01 (FAFF-1627).** Adds the optional `build-decisions.json`, in which a build records
   its answers to the open questions of its committed spec and the decisions it made outside the
   acceptance criteria, as the 19th manifest entry (`versioned_by: "field"`) with its closed

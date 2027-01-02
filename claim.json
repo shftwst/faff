@@ -1,0 +1,15 @@
+{
+  "issue": "FAFF-1652",
+  "owner": {
+    "status": "running",
+    "epoch": 1,
+    "session_id": "run-20270102-073854-graft-FAFF-1652",
+    "pid": 6689,
+    "started_at": "2027-01-02T07:38:54.645Z",
+    "last_heartbeat": "2027-01-02T07:38:54.645Z"
+  },
+  "machine_id": "848a85241b3cc12189180180d81edb0045559fc12c387027403623b1a9e575ad",
+  "heartbeating": true,
+  "claim_epoch": 0,
+  "claimed_at": "2027-01-02T07:38:55.311Z"
+}

@@ -166,6 +166,7 @@ tracking:
 | `team_key` | Team for a single-team project. For multiple teams use `teams` and `default_team`. |
 | `repo` | Repository slug. See the [lights-out restrictions](unattended.md#lights-out-preview) before using this with the preview. |
 | `label_prefix` | Prefix for control labels. Defaults to `faff`. |
+| `comment_max_chars` | Most characters the tracker accepts in one comment. Unset, it is 100,000 for `linear` and unknown for other trackers. A review evidence comment over it, less a margin of 1,000, is posted in numbered parts. |
 | `control_labels.automate` | Custom name for the human-controlled opt-in label. `faff labels` lists the effective names. |
 
 **Linear with GitHub.** A workspace rule that moves linked tickets to

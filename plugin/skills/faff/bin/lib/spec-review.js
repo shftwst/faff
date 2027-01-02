@@ -70,8 +70,10 @@ function routeRejectApproach(record) {
   return { route: { destination: "prep", reason: scope.length ? "methodology-revise-spec" : "no-methodology-major", carried_design_objections: [] } };
 }
 
-const SPEC_REVIEW_SPEC = { flags: { "--file": { arity: 1 }, "--dir": { arity: 1 }, "--dispositions": { arity: 1 }, "--comment": { arity: 0 }, "--comment-id": { arity: 1 }, "--from-judge": { arity: 0 }, "--admission": { arity: 1 }, "--decision": { arity: 1 }, "--mode": { arity: 1 }, "--run-dir": { arity: 1 }, "--spec": { arity: 1 }, "--judge-dir": { arity: 1 }, "--before": { arity: 1 }, "--after": { arity: 1 }, "--root": { arity: 1 } }, positionals: { min: 0, max: 1, name: "verb selector" } };
-const SPEC_REVIEW_USAGE = "usage: faff spec-review (extract-evidence [--file <spec> | --file -] | collate-evidence --dir <scratch> [--dispositions <file> | --from-judge --spec <file> [--judge-dir <dir>]] [--comment] | record-admission --dir <scratch> --spec FILE --decision FILE --mode interactive | write-evidence --dir <scratch> --file <file|-> | prepare-comment --dir <scratch> --file <file> | confirm-comment --dir <scratch> --comment-id ID | carry-check --before <file> --after <file> [--root <dir>] | route [--file <verdict.json> | --file -] | dispatch … | prepare-requests … | record-results … | round … | hold …)";
+const SPEC_REVIEW_SPEC = { flags: { "--file": { arity: 1 }, "--dir": { arity: 1 }, "--dispositions": { arity: 1 }, "--comment": { arity: 0 }, "--comment-id": { arity: 1, repeatable: true }, "--from-judge": { arity: 0 }, "--admission": { arity: 1 }, "--decision": { arity: 1 }, "--mode": { arity: 1 }, "--run-dir": { arity: 1 }, "--spec": { arity: 1 }, "--judge-dir": { arity: 1 }, "--before": { arity: 1 }, "--after": { arity: 1 }, "--root": { arity: 1 } }, positionals: { min: 0, max: 1, name: "verb selector" } };
+const SPEC_REVIEW_USAGE = "usage: faff spec-review (extract-evidence [--file <spec> | --file -] | collate-evidence --dir <scratch> [--dispositions <file> | --from-judge --spec <file> [--judge-dir <dir>]] [--comment] | record-admission --dir <scratch> --spec FILE --decision FILE --mode interactive | write-evidence --dir <scratch> --file <file|-> | prepare-comment --dir <scratch> --file <file> | confirm-comment --dir <scratch> --comment-id ID [--comment-id ID]... | join-evidence --file <part> [--file <part>]... | carry-check --before <file> --after <file> [--root <dir>] | route [--file <verdict.json> | --file -] | dispatch … | prepare-requests … | record-results … | round … | hold …)";
+const JOIN_EVIDENCE_USAGE = "usage: faff spec-review join-evidence --file <part> [--file <part>]...";
+const JOIN_EVIDENCE_SPEC = { flags: { "--file": { arity: 1, repeatable: true } }, positionals: { min: 0, max: 0, name: "none" } };
 const CARRY_CHECK_USAGE = "usage: faff spec-review carry-check --before <file> --after <file> [--root <dir>]";
 
 // makePathExists(root) -> pathExists(token) -> boolean. The sole I/O the carry-check verb adds
@@ -247,6 +249,36 @@ function skippedReason(dir, name) {
   return `a round that ran and could not be used: ${cause}`;
 }
 
+// partsSizeLine(text) -> the stderr line saying how prepare-comment will post a comment over the tracker's
+// limit, or null when no limit is known, the comment fits, or the configuration cannot be read.
+function partsSizeLine(text) {
+  const { CommentLimitError, PART_MARGIN, splitEvidenceComment, trackerCommentLimit } = require("./evidence-parts");
+  let limit;
+  try { limit = trackerCommentLimit(require("./config-core").loadConfig(findRoot())[0]); } catch (e) {
+    return e instanceof CommentLimitError ? e.message : null;
+  }
+  if (limit === null || text.length <= limit - PART_MARGIN) return null;
+  const split = splitEvidenceComment(text, limit - PART_MARGIN);
+  const head = `the comment is ${text.length} characters; the tracker's limit is ${limit}`;
+  return split.ok ? `${head}; prepare-comment will prepare it as ${split.value.length} parts` : `${head}; prepare-comment will refuse it: ${split.error}`;
+}
+
+function cmdJoinEvidence(args) {
+  const fail = (code, message) => { process.stderr.write(`faff spec-review join-evidence: ${message}\n`); return code; };
+  const { values, errors } = parseArgs(args, JOIN_EVIDENCE_SPEC);
+  if (errors.length) return usageError(errors, JOIN_EVIDENCE_USAGE);
+  const files = values["--file"] || [];
+  if (files.length === 0) return usageError([{ code: "missing-value", detail: "join-evidence needs at least one --file" }], JOIN_EVIDENCE_USAGE);
+  const texts = [];
+  for (const file of files) {
+    try { texts.push(fs.readFileSync(file, "utf8")); } catch { return fail(2, `cannot read ${file}`); }
+  }
+  const joined = require("./evidence-parts").joinEvidenceParts(texts);
+  if (!joined.ok) return fail(1, joined.error);
+  process.stdout.write(joined.value);
+  return 0;
+}
+
 function cmdCollateEvidence(values) {
   const fail = (code, message) => { process.stderr.write(`faff spec-review collate-evidence: ${message}\n`); return code; };
   const dir = values["--dir"];
@@ -302,6 +334,8 @@ function cmdCollateEvidence(values) {
     return 0;
   }
   const text = renderSpecReviewComment(record, collated.rounds);
+  const sizeLine = partsSizeLine(text);
+  if (sizeLine) process.stderr.write(`faff spec-review collate-evidence: ${sizeLine}\n`);
   const result = writeEvidenceFrom(dir, text, secrets);
   if (result.written) process.stderr.write(`faff spec-review collate-evidence: wrote ${result.written}\n`);
   else process.stderr.write(`faff spec-review collate-evidence: warning: spec-review-verdict.json not written: ${(result.refused || [result.fault]).join("; ")}${result.stale ? ` (${result.stale})` : ""}\n`);
@@ -418,6 +452,7 @@ function cmdSpecReview(args) {
   }
   if (args[0] === "round") return require("./spec-review-round").cmdSpecReviewRound(args.slice(1));
   if (args[0] === "hold") return require("./spec-review-hold").cmdSpecReviewHold(args.slice(1));
+  if (args[0] === "join-evidence") return cmdJoinEvidence(args.slice(1));
   const { values, positionals, errors } = parseArgs(args, SPEC_REVIEW_SPEC);
   if (errors.length) return usageError(errors, SPEC_REVIEW_USAGE);
   const action = positionals[0];

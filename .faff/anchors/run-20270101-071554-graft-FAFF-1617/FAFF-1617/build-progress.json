@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1617",
+  "build": {
+    "status": "complete",
+    "diff_hash": "8b61730784a3b38b0c5e5802951badd99dbfd18185013ee1248bf32203804770",
+    "branch": "FAFF-1617-a-review-evidence-comment-for-a-long-spec-review-exceeds-the-trackers-100000-character-limit-and-cannot-be-posted",
+    "pushed_at": "2027-01-01T23:27:21.331Z"
+  },
+  "updated_at": "2027-01-01T23:27:21.331Z"
+}

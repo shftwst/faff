@@ -57,6 +57,10 @@ const DEFAULTS = {
   // human relabel — faff persists no prior value and ships no migration tooling (ADR
   // "Control-label prefix is set-at-adoption").
   "tracking.label_prefix": "faff",
+  // The most characters the tracker accepts in one comment, as a positive integer. Empty means the
+  // built-in figure for a tracker that has one (Linear), or no limit. A review evidence comment over it
+  // is posted in numbered parts.
+  "tracking.comment_max_chars": "",
   "appetite": "high",
   // FAFF-877: the bounded milestone-tick cadence a dispatched producer subagent (plot
   // decompose, a prep spec producer) MUST honour when ticking `faff heartbeat <run_dir>`

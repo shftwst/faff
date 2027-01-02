@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 2,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/evidence-parts.ts::final part over the budget in layout",
+      "title": "Empty-slice part before the block in layout",
+      "location": "plugin/skills/faff/bin/lib/evidence-parts.ts:92",
+      "action": "No change asked for: the finding ends by saying the code implements the spec's step correctly.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The finding walks through four cases and concludes for each that the split works, ending with 'The code implements it correctly'; it names no input that fails. The round 2 standard review checked 2,599 multi-part splits with no part over budget and every join byte for byte.",
+      "first_round": 1,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Final part over the budget in layout",
+          "location": "plugin/skills/faff/bin/lib/evidence-parts.ts:92",
+          "severity": "minor",
+          "disposition": "open"
+        },
+        {
+          "round": 2,
+          "title": "Empty-slice part before the block in layout",
+          "location": "plugin/skills/faff/bin/lib/evidence-parts.ts:92",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/prep-attach.ts::stale part files after a single-comment re-run of preparereviewcomment",
+      "title": "Part files written before the marker in prepareReviewComment",
+      "location": "plugin/skills/faff/bin/lib/prep-attach.ts:1044",
+      "action": "Make the failed marker write visible to the operator (the finding asks for a clearer error when the part files and the receipt disagree).",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "A failed marker write throws, so prepare-comment itself exits non-zero and the operator sees the fault there; nothing is reported as prepared. The next prepare-comment rewrites the part files and the receipt. The single-comment path already writes review-comment.md before the marker in the same order. The finding itself calls the leftover files benign.",
+      "first_round": 1,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Stale part files after a single-comment re-run of prepareReviewComment",
+          "location": "plugin/skills/faff/bin/lib/prep-attach.ts:1059",
+          "severity": "minor",
+          "disposition": "open"
+        },
+        {
+          "round": 2,
+          "title": "Part files written before the marker in prepareReviewComment",
+          "location": "plugin/skills/faff/bin/lib/prep-attach.ts:1044",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff-graft/SKILL.md::graft step 9b part trigger names part 1 instead of any part",
+      "title": "Graft Step 9b part trigger names part 1 instead of any part",
+      "location": "plugin/skills/faff-graft/SKILL.md:361",
+      "action": "Change the condition to any `part i of n` comment (save every comment with the same `of` and `sha256`, then join) and correct the matching sentence in section 4 of the spec.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Graft Step 9b part trigger names part 1 instead of any part",
+          "location": "plugin/skills/faff-graft/SKILL.md:361",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/evidence-parts.ts::part heading or part fence inside a part's preamble in parsepart",
+      "title": "Part heading or part fence inside a part's preamble in parsePart",
+      "location": "plugin/skills/faff/bin/lib/evidence-parts.ts:150",
+      "action": "Refuse a part whose preamble holds a line matching the part heading or the part fence.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Checked by running joinEvidenceParts on three altered parts: a part heading inside the preamble is refused by the final parseSpecReviewComment check, a part fence inside the preamble is refused as 'not an evidence part', and a part heading before the real one is refused as 'not an evidence part'. No case joins with text dropped, and the block digest is checked in every case.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Part heading or part fence inside a part's preamble in parsePart",
+          "location": "plugin/skills/faff/bin/lib/evidence-parts.ts:150",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/evidence-parts.ts::empty tracking.comment_max_chars read as unset in trackercommentlimit",
+      "title": "Empty tracking.comment_max_chars read as unset in trackerCommentLimit",
+      "location": "plugin/skills/faff/bin/lib/evidence-parts.ts:36",
+      "action": "No action needed, in the finding's own words.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The finding states no action is needed. The key is registered with an empty value so that it is absent by default, as the spec's configuration section says.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Empty tracking.comment_max_chars read as unset in trackerCommentLimit",
+          "location": "plugin/skills/faff/bin/lib/evidence-parts.ts:36",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    }
+  ]
+}

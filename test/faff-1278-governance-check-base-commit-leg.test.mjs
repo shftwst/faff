@@ -105,8 +105,9 @@ test("the Action verdict output is pinned to the fail-closed form and evidence-r
 test("the evidence-schema input defaults to require and the head verb gets the flag only under require", () => {
   assert.match(actionText, /\n {2}evidence-schema:\n(?: {4}.*\n)+? {4}default: "require"\n/);
   const block = blocks["governance-check"];
-  const guarded = /if \[ "\$\{\{ inputs\.evidence-schema \}\}" = "require" \]; then\n\s+ARGS\+=\(--require-evidence-schema\)\n\s+fi/;
+  const guarded = /if \[ "\$EVIDENCE_SCHEMA" = "require" \]; then\n\s+ARGS\+=\(--require-evidence-schema\)\n\s+fi/;
   assert.match(block, guarded);
+  assert.ok(block.includes("EVIDENCE_SCHEMA: ${{ inputs.evidence-schema }}"), "the step env: carries the input");
   assert.equal(block.split("--require-evidence-schema").length - 1, 1, "the flag appears only inside the require guard");
 });
 

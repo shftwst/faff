@@ -20,8 +20,9 @@ for (const [name, version] of [["unit", 20], ["source", 24]]) {
     assert.match(body, new RegExp("node-version: " + version + "$", "m"));
     assert.match(body, /fail-fast: false/);
     const shards = body.match(/shard: (\[[0-9, ]+\])/);
-    const command = body.match(/node --import \.\/test\/hermetic-env\.mjs --test --test-shard=\$\{\{ matrix\.shard \}\}\/(\d+)$/m);
+    const command = body.match(/node --import \.\/test\/hermetic-env\.mjs --test --test-shard="\$SHARD"\/(\d+)$/m);
     assert.ok(shards && command);
+    assert.ok(body.includes("SHARD: ${{ matrix.shard }}"), "the shard reaches the script through env:");
     const count = Number(command[1]);
     assert.ok(count > 1);
     assert.deepEqual(JSON.parse(shards[1]), Array.from({ length: count }, (_, i) => i + 1));

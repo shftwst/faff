@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1570",
+  "build": {
+    "status": "complete",
+    "diff_hash": "e1f6dc773e3c88255f9d74db52ecee10159f8b3fcd7012c850a2673187b93ccd",
+    "branch": "FAFF-1570-faff-pr-open-accepts-a-review-pass-that-carries-no-record-of-its-rounds",
+    "pushed_at": "2027-01-02T03:17:43.772Z"
+  },
+  "updated_at": "2027-01-02T03:17:43.772Z"
+}

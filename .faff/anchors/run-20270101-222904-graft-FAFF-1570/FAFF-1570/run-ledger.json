@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "run_id": "run-20270101-222904-graft-FAFF-1570",
+  "transcript_meter": "native-response-v1",
+  "level": "L2",
+  "admitted": [
+    "FAFF-1570"
+  ],
+  "outcomes": {},
+  "budget": {
+    "envelope": {
+      "ceilings": {},
+      "at_ceiling": "stop"
+    }
+  },
+  "base_sha": "dcba305b14e7ef5f099f3bf91360968ea7a01491",
+  "base_sha_required": true,
+  "owner": {
+    "status": "running",
+    "session_id": "run-20270101-222904-graft-FAFF-1570",
+    "pid": 74350,
+    "started_at": "2027-01-01T22:29:04.382Z",
+    "utc_offset_min": -300,
+    "last_heartbeat": "2027-01-01T22:29:04.382Z",
+    "faff_version": "0.49.0"
+  }
+}

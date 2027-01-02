@@ -1,0 +1,525 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "At publication, a `pass` whose `round_history` is absent or is any value other than `recorded` or `terminal-only` reads as `unrecorded`, and `faff pr open` refuses it with exit 1, token `refused`, cause `review-not-pass`, before any commit, push or `gh pr create`.",
+      "verified": "The publication read returns unrecorded for a pass with no round_history and for bogus, null and Recorded values; the real faff pr open exits 1, refused, review-not-pass, with origin unchanged, no anchor commit and no gh pr create.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "87cc8eb0c7c848343d50985eb8624b0cfbd3b36ca15a370e12f4a442d51ad62f",
+      "ac_id": "faff-1570#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads a pass with no round_history as unrecorded while the landing read still passes it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads a pass with an unknown round_history as unrecorded while the landing read still passes it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a hand-written pass with no round_history is refused as unrecorded"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a hand-written pass with round_history bogus is refused as unrecorded"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a pass with no round_history beside a failing round file is refused as unrecorded"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "At publication, a `terminal-only` pass reads as `pass` (subject to the unchanged contract check) only when the run's `events.jsonl` holds a terminal-only event for the issue and no round files exist; otherwise it reads as `unrecorded`.",
+      "verified": "A terminal-only pass with the writer's event and no round files reads pass; without the event, with no events.jsonl, with a round file or an unlistable review-rounds folder it reads unrecorded; a nonconformant one still reads needs-human.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "2de6d05cd87540a7143ee8b0a1eef3c948a9d0a77cbbe53482dcbee432464c9c",
+      "ac_id": "faff-1570#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads a terminal-only pass with its event and a round file as unrecorded"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads a hand-written terminal-only pass with no event as unrecorded"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads a terminal-only pass with no events.jsonl as unrecorded"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads a terminal-only pass as unrecorded when review-rounds cannot be listed"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication still reads a nonconformant terminal-only pass with its event as needs-human"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads the terminal-only writer's pass as pass and a collated recorded pass as pass"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The landing read returns the same value as on main for every input in the edge-case table.",
+      "verified": "The landing read returns pass for a pass with no round_history, a bogus one and a hand-written terminal-only one, and is asserted unchanged beside each publication case, including non-pass signals.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "ffb9daba82c64b68da5b395300d919cf66fc3d003282fd0af8ed9b0ecfaf9840",
+      "ac_id": "faff-1570#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::the landing read returns pass for a pass with no round_history, a bogus one and a hand-written terminal-only one"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads a pass with no round_history as unrecorded while the landing read still passes it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads a pass with an unknown round_history as unrecorded while the landing read still passes it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication leaves non-pass signals as they were whatever the round_history"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication checks the pass without reclassifying an archived review"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`readReviewVerdict` keeps its signature; `unrecorded` is the only new value, and only the publication read returns it.",
+      "verified": "readReviewVerdict(runDir, issue, { forPublication = false } = {}) is unchanged in the diff; unrecorded is returned from one branch guarded by forPublication; non-pass signals and the landing read never return it.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "a3c0a667302bee9093658542f2574b2d4c26838a754c47746e10b8d960684e41",
+      "ac_id": "faff-1570#done:4",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- plugin/skills/faff/bin/lib/merge-gate-floor.js"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication leaves non-pass signals as they were whatever the round_history"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::the landing read returns pass for a pass with no round_history, a bogus one and a hand-written terminal-only one"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The terminal-only event match requires `type`, `issue`, `data.issue` and `data.writer` as defined in the vocabulary table; an event for another issue or with another writer does not count.",
+      "verified": "An event for another issue, with another writer, with another data.issue or of another type does not count, and the issue is matched case-insensitively.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "d55a630c2fc115135cb5a7f2c68801d192a2cae564c6712ff371184c7154e911",
+      "ac_id": "faff-1570#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads a terminal-only pass as unrecorded when the event is for another issue or another writer"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication matches the terminal-only event issue case-insensitively"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`pr-open.ts`, `pr-open.js` and `build-manifest.json` are unchanged.",
+      "verified": "git diff --name-only origin/main...HEAD lists none of pr-open.ts, pr-open.js or build-manifest.json.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "6e9884b4701de22c238986d4f58eea795571e763d8fff357811f0a060d3d232e",
+      "ac_id": "faff-1570#done:6",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD -- plugin/skills/faff/bin/lib/pr-open.ts plugin/skills/faff/bin/lib/pr-open.js plugin/skills/faff/build-manifest.json"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The round-file test at publication matches the one `terminalReviewRefusal` applies (names matching `round-*.json`; a missing folder is no rounds; any other listing error counts as rounds present).",
+      "verified": "Files in review-rounds that do not match round-*.json are ignored, a missing folder is no rounds, and a review-rounds path that cannot be listed counts as rounds present (unrecorded).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "84ca1896f5973cd7c0ff6c4d2927fe9dedd0ac383f53a552db59668aa55ac18a",
+      "ac_id": "faff-1570#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication ignores files in review-rounds that are not round records"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads a terminal-only pass as unrecorded when review-rounds cannot be listed"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads the terminal-only writer's pass as pass and a collated recorded pass as pass"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An absent or unreadable `events.jsonl` counts as no event.",
+      "verified": "With no events.jsonl, and with events.jsonl unreadable (a directory), a terminal-only pass reads unrecorded.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "7e063bd01b3589e6abc6feb8a4db1d711caa535ff22a0972cd97551601019af3",
+      "ac_id": "faff-1570#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads a terminal-only pass with no events.jsonl as unrecorded"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads a terminal-only pass as unrecorded when events.jsonl is unreadable"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Every repro case in Appendix A ends with the result in its \"after this change\" column: the five unbacked passes are refused at the review check with no anchor commit, no push and no `gh pr create`; the hand-written \"recorded\" pass with no rounds still reads `missing`; the two passes written by faff's own writers still open a pull request.",
+      "verified": "Cases A, B, C, D and D2 are refused at the review check with origin unchanged, the last commit still 'work' and no gh pr create; case E is still refused with a blocker starting 'review verdict is missing.'; cases F and G open a pull request.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "d6dfe8cad9cfe8e85175bf518ea410468ca27a3d2921371d94be81a4442f25ee",
+      "ac_id": "faff-1570#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a hand-written pass with no round_history is refused as unrecorded"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a hand-written pass with round_history bogus is refused as unrecorded"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a pass with no round_history beside a failing round file is refused as unrecorded"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a hand-written terminal-only pass with no event is refused as unrecorded"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a hand-written terminal-only pass with no event beside a failing round file is refused as unrecorded"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a recorded pass with no round files is still refused as missing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a pass collated by settle-review opens the pull request"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a pass written by the terminal-only writer on a run dir with no rounds opens the pull request"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No skill prose (`SKILL.md` or references) changes.",
+      "verified": "The branch changes no SKILL.md and no file under a references folder.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "787d62dc4250bdb8a40a1902ac592d5291510b8fbfe67ec3c60faf9228ed5bc6",
+      "ac_id": "faff-1570#done:10",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD -- '*SKILL.md' 'plugin/skills/*/references'"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test in `test/`, run under `node --test`, asserts the publication read returns `unrecorded` for a pass with no `round_history`, and the landing read still returns `pass` for it.",
+      "verified": "The test returns unrecorded at publication and pass at landing for a pass with no round_history.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "db17fc2c53b6f7c4283a626d95061c25d9f129944c19b2dc1854a2c111600245",
+      "ac_id": "faff-1570#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads a pass with no round_history as unrecorded while the landing read still passes it"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test in `test/`, run under `node --test`, asserts the publication read returns `unrecorded` for a pass with `round_history` set to a value other than `\"recorded\"` (at least `\"bogus\"` and a hand-written `\"terminal-only\"` with no event), and for a terminal-only pass with the event but with a round file present.",
+      "verified": "Tests return unrecorded for round_history bogus, for a hand-written terminal-only pass with no event, and for a terminal-only pass with the event and a round file.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "f38cb87577b85903654a1fe54759278550d42a6b2690047ef8f32e5fa6689c6c",
+      "ac_id": "faff-1570#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads a pass with an unknown round_history as unrecorded while the landing read still passes it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads a hand-written terminal-only pass with no event as unrecorded"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads a terminal-only pass with its event and a round file as unrecorded"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A CLI-level test in `test/pr-open.test.mjs` runs the real `faff pr open` against a hand-written terminal-only pass with no event and asserts exit 1, cause `review-not-pass`, a blocker containing `unrecorded`, origin unchanged and no `gh pr create` call.",
+      "verified": "The CLI test hand-writes a terminal-only pass, removes the event, runs the real faff pr open and asserts exit 1, review-not-pass, a blocker containing unrecorded, origin unchanged and no gh pr create.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "d0e599ea08db524b38815d66fe8f8ce863374cbebe1a185eb5cd0dbf17ff8164",
+      "ac_id": "faff-1570#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a hand-written terminal-only pass with no event is refused as unrecorded"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The existing test \"publication checks the pass without reclassifying an archived review\" in `test/evidence-review-rounds.test.mjs` keeps every case and expected value it has today, with each verdict written as a terminal-only pass backed by a terminal-only event in the fixture's `events.jsonl`, so it still covers the publication contract check (pass, missing and needs-human cases) and the landing read.",
+      "verified": "The test keeps its six cases and expected values (pass, pass, missing, needs-human three times) and the landing assertion; each verdict is a terminal-only pass and the fixture's events.jsonl holds a terminal-only event.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "891917071824b5481308da1ccfd47a9d61e1dee6ff9172c0ecd28c835833bd1c",
+      "ac_id": "faff-1570#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication checks the pass without reclassifying an archived review"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- test/evidence-review-rounds.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The `cliFixture` in `test/pr-open.test.mjs` backs its passing verdict, and every CLI-level test that opened a pull request on main still opens one, while tests that expect a refusal or a park still get the same token and cause. The default fixture writes its pass through the `--terminal-only` writer, because the test \"review evidence with a rejected pass cannot reach the anchor, push or PR\" runs that writer over the fixture's verdict and the writer refuses once round files exist. The `emptyEvents` variant backs its pass with a recorded and collated round instead, because emptying `events.jsonl` removes the terminal-only event; \"an empty events.jsonl parks as anchor-genesis-invalid\" still exits 3 with that cause.",
+      "verified": "The default cliFixture writes its pass through the --terminal-only writer and the emptyEvents variant records and collates a round; all 58 tests in test/pr-open.test.mjs pass, including the empty events.jsonl park (exit 3, anchor-genesis-invalid) and the rejected-pass refusal.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "e4702a7b87a92d54a11d3f1ec3e49a217d4008b3e5390a337f00fcacbd2d961f",
+      "ac_id": "faff-1570#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: an empty events.jsonl parks as anchor-genesis-invalid and leaves the log untouched"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: review evidence with a rejected pass cannot reach the anchor, push or PR"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a pass written by the terminal-only writer on a run dir with no rounds opens the pull request"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test test/pr-open.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test asserts that a pass written by `faff evidence write review-verdict --terminal-only` on a run dir with no rounds still reads `pass` at publication, and one collated from a recorded passing round still reads `pass`.",
+      "verified": "One test reads pass at publication for a pass written by faff evidence write review-verdict --terminal-only on a run dir with no rounds, and for one collated from a recorded passing round.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "c39e10cbe6f3feae9f62fa1b975e055a8356e84af31baca3d74c5190a3b3ebec",
+      "ac_id": "faff-1570#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads the terminal-only writer's pass as pass and a collated recorded pass as pass"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`node --test test/evidence-review-rounds.test.mjs test/pr-open.test.mjs` passes, and no other test file that passed on main fails.",
+      "verified": "Both files pass inside the gate's unit rung, and the whole unit suite passed on the graded head. On the macOS host five tests in test/evidence-review-rounds.test.mjs fail on main and on the branch alike (a /private/var against /var path comparison); they pass in the Linux box.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "67cbf5873fb64c0a89a52a1962bac791289492115fb256900bffa1946623dbbe",
+      "ac_id": "faff-1570#done:17",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "the full gate ladder (faff graft verify-build) on the graded head, unit rung ./scripts/unit-dagger.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test test/evidence-review-rounds.test.mjs test/pr-open.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Given a run dir whose review-verdict.json is a pass with round_history \"Recorded\" (capital R) and a valid recorded pass round on disk When faff pr open runs for that issue Then it exits 1 with token refused and cause review-not-pass And gh pr create is not called",
+      "verified": "A recorded pass respelled Recorded beside its valid recorded round is refused: exit 1, refused, review-not-pass, blocker says unrecorded, origin unchanged, no gh pr create.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "621580bfbbf7b9bb007eaf49106cc9afe3edf73911cd3f3c1671e9bf4ac5944b",
+      "ac_id": "faff-1570#done:23",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a recorded pass spelled Recorded beside a valid recorded round is refused as unrecorded"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Given a run dir with no round files where faff evidence write review-verdict --terminal-only wrote a pass, and a round-1 file is then added under review-rounds/ When faff pr open runs for that issue Then it exits 1 with token refused and cause review-not-pass And gh pr create is not called",
+      "verified": "A pass written by the terminal-only writer is refused once a round-1 file is added: exit 1, refused, review-not-pass, no gh pr create; the read returns unrecorded.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "a0f932d8f6209c88148ed19041598095da0d634fa5bba3d6117b3c00cb5f03f8",
+      "ac_id": "faff-1570#done:24",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a terminal-only writer pass is refused as unrecorded once a round file is added"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication reads a terminal-only writer pass as unrecorded once a round file is added"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

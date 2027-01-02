@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "reject-approach",
+  "final_verdict": "approve",
+  "rounds_total": 3,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec builds on main into `readReviewVerdict`, knowing that the open draft PR 1699 rewrites that function while \"keeping the `round_history === 'recorded'` condition\" — i.e. the rewrite as written deletes the new publication gate. The spec's mitigation is a recommended \"related to\" link plus a note on FAFF-1500, and it admits the safety net is conditional: \"the new CLI tests ... catch that only if 1699 runs them after the rebase.\" A note is not enforcement; the one mechanism that makes the ordering real (a tracker `blocks` edge binding the rebase to the gate) is exactly what the spec does not ask for. Ratified scope carries the settled pattern that ordering between coupled tickets \"is carried as a tracker `blocks` edge, not as a note in a spec\"; this ticket sits squarely in that pattern's shape (a gate fix whose sibling rewrites the same function) even if the precedent's letter is about evidence-row writers.",
+      "evidence": "\"Which base to build on\" decision and the FAFF-1500 bullets under Implicit dependencies; contrast with the ratified-scope settling line `an-unattributable-evidence-row...` (\"the writer fix is ordered first and the ordering is carried as a tracker `blocks` edge, not as a note in a spec\").",
+      "predicted_consequence": "the 1699 rebase resolves the `readReviewVerdict`/`readReviewState` conflict by taking 1699's version, the publication gate vanishes with green tests on 1699's branch, and hand-written `terminal-only` passes open pull requests again — case D regresses with no failing signal on main.\n- fix: one-line spec edit — promote the recommended link/note to a required `blocks` edge (FAFF-1570 → FAFF-1500) created as part of this change, so the rebase cannot land without confronting the gate.",
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The operator added a blocking link from this ticket to the ticket behind draft pull request 1699 on 1 January 2027, and the out-of-scope entry for that ticket now says the order is carried by the tracker's blocking link.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The spec builds on main into `readReviewVerdict`, knowing that the open draft PR 1699 rewrites that function while \"keeping the `round_history === 'recorded'` condition\" — i.e. the rewrite as written deletes the new publication gate. The spec's mitigation is a recommended \"related to\" link plus a note on FAFF-1500, and it admits the safety net is conditional: \"the new CLI tests ... catch that only if 1699 runs them after the rebase.\" A note is not enforcement; the one mechanism that makes the ordering real (a tracker `blocks` edge binding the rebase to the gate) is exactly what the spec does not ask for. Ratified scope carries the settled pattern that ordering between coupled tickets \"is carried as a tracker `blocks` edge, not as a note in a spec\"; this ticket sits squarely in that pattern's shape (a gate fix whose sibling rewrites the same function) even if the precedent's letter is about evidence-row writers.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The new trust root for a terminal-only pass is a line in `events.jsonl`, read without chain verification. The spec's out-of-scope rationale argues \"a person who can append a correctly chained event can also run the terminal-only writer\", so forgery adds nothing. That equivalence is false: `writeTerminalReviewVerdict` refuses to run when any round file exists under `review-rounds/`, but the publication read's event check has no such guard on the *forge* path. An agent or person with write access to the run dir — precisely the actor this ticket exists to stop — can hand-write a `terminal-only` pass, hand-append a correctly chained `evidence-terminal-only` event, and publish, even with a round file recording an unresolved failing finding on disk. The writer route cannot produce that outcome; the forged-event route can. The control the spec adds is therefore bypassable in a way the writer it defers to is not, and the later anchor step does not close it because the forged event is correctly chained and the anchor verifies the chain, not the writer's round-file precondition.",
+      "evidence": "Out of scope, \"Checking the hash chain of `events.jsonl` in this read\" — the equivalence claim; Design decisions, \"How a terminal-only pass is treated at publication\" — the risk note \"trusts an event line that a determined person could forge\" is dismissed on the flawed equivalence; \"How\", `hasTerminalOnlyEvent` — no chain verification, no ordering or writer-side precondition check; the writer's guard is stated in \"The terminal-only writer already leaves a trace\" (\"refuses when any round file exists\").",
+      "predicted_consequence": "A run dir holding a failing recorded round can be published via `faff pr open` with a hand-written terminal-only pass plus a forged event — reproducing defect case D2 through the new gate, with a valid hash chain that the anchor step accepts.",
+      "spec_anchor": "checking-the-hash-chain-of-eventsjsonl-in-this-read",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Checked against the spec's procedure and edge-case table: when round files exist the publication read returns unrecorded before the event is read, so a forged event cannot publish over a failing round. What remains is a forged event with no round files, a state a person able to write the run directory can produce by running the writer. The operator ratified the terminal-only decision again on 1 January 2027, and the out-of-scope line now states this residual.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "major",
+          "claim": "The new trust root for a terminal-only pass is a line in `events.jsonl`, read without chain verification. The spec's out-of-scope rationale argues \"a person who can append a correctly chained event can also run the terminal-only writer\", so forgery adds nothing. That equivalence is false: `writeTerminalReviewVerdict` refuses to run when any round file exists under `review-rounds/`, but the publication read's event check has no such guard on the *forge* path. An agent or person with write access to the run dir — precisely the actor this ticket exists to stop — can hand-write a `terminal-only` pass, hand-append a correctly chained `evidence-terminal-only` event, and publish, even with a round file recording an unresolved failing finding on disk. The writer route cannot produce that outcome; the forged-event route can. The control the spec adds is therefore bypassable in a way the writer it defers to is not, and the later anchor step does not close it because the forged event is correctly chained and the anchor verifies the chain, not the writer's round-file precondition.",
+          "spec_anchor": "checking-the-hash-chain-of-eventsjsonl-in-this-read"
+        }
+      ]
+    }
+  ]
+}

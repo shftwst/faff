@@ -437,6 +437,23 @@ function readAnchoredHumanOnly(cwd, repo, runDir, issue, headSha, anchoredLevel)
   return require("./human-only-acs").readHumanOnlyAcs(file, events, issue, anchoredLevel);
 }
 
+// Same test as the terminal-only writer: round-*.json under review-rounds/; a missing folder is no
+// rounds, any other listing error counts as rounds present.
+function hasRoundFiles(issueDir) {
+  try { return fs.readdirSync(path.join(issueDir, "review-rounds")).some((f) => /^round-.*\.json$/.test(f)); }
+  catch (e) { return !(e && e.code === "ENOENT"); }
+}
+
+function hasTerminalOnlyEvent(runDir, issue) {
+  let text;
+  try { text = fs.readFileSync(path.join(runDir, "events.jsonl"), "utf8"); } catch { return false; }
+  // The issue is matched case-insensitively and the writer string exactly, on purpose.
+  const writer = require("./evidence").TERMINAL_ONLY_WRITER;
+  const same = (value) => typeof value === "string" && value.toLowerCase() === issue.toLowerCase();
+  return require("./events").parseJsonlEntries(text).some((e) =>
+    e.type === "evidence-terminal-only" && same(e.issue) && same(e.data?.issue) && e.data.writer === writer);
+}
+
 // Read + RE-VALIDATE the review-verdict block graft persists at <run-dir>/<ISSUE>/review-verdict.json
 // through the SAME computeReviewVerdict rule (never a forked check). Missing/unreadable/fail-loud →
 // "missing" (fail-closed). A conformant block yields its own signal (pass|fail|needs-human|unavailable —
@@ -447,13 +464,17 @@ function readReviewVerdict(runDir, issue, { forPublication = false } = {}) {
   catch { return "missing"; }
   // History can contain resolved findings from earlier rounds. For publication
   // validate the actual source of a pass, keeping historical landing reads intact.
-  if (forPublication && block?.signal === "pass" && block.round_history === "recorded") {
-    try {
-      const source = require("./evidence").recordedPassSource(path.join(runDir, issue), block);
-      if (!source) return "missing";
-      if (source.judgeAdmitted) return "pass";
-      block = source.terminal;
-    } catch { return "missing"; }
+  if (forPublication && block?.signal === "pass") {
+    if (block.round_history === "recorded") {
+      try {
+        const source = require("./evidence").recordedPassSource(path.join(runDir, issue), block);
+        if (!source) return "missing";
+        if (source.judgeAdmitted) return "pass";
+        block = source.terminal;
+      } catch { return "missing"; }
+    } else if (block.round_history !== "terminal-only" || hasRoundFiles(path.join(runDir, issue)) || !hasTerminalOnlyEvent(runDir, issue)) {
+      return "unrecorded";
+    }
   }
   const { contractData, failLoud } = forPublication ? contractReviewVerdict(block) : computeReviewVerdict(block);
   if (failLoud || !contractData) return "missing";

@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join, basename, delimiter } from "node:path";
 import { createRequire } from "node:module";
 import { runCli } from "./helpers/run-cli.mjs";
-import { floorAcChecklist, floorReviewVerdict } from "./helpers/evidence-anchor-fixtures.mjs";
+import { floorAcChecklist } from "./helpers/evidence-anchor-fixtures.mjs";
 
 const require = createRequire(import.meta.url);
 const { runPrOpen, defaultDeps } = require("../plugin/skills/faff/bin/lib/pr-open.js");
@@ -588,7 +588,13 @@ function cliFixture({ review = "pass", remote = true, emptyEvents = false } = {}
   const issueDir = join(runDir, CLI_ISSUE);
   mkdirSync(issueDir, { recursive: true });
   writeFileSync(join(issueDir, "ac-checklist.json"), floorAcChecklist());
-  writeFileSync(join(issueDir, "review-verdict.json"), JSON.stringify({ ...JSON.parse(floorReviewVerdict()), signal: review }));
+  const scope = ["--run-dir", runDir, "--issue", CLI_ISSUE];
+  const settled = emptyEvents
+    // Emptying events.jsonl removes the terminal-only event, so this variant's pass comes from a recorded round.
+    ? [runCli(["evidence", "record-review-round", ...scope], { cwd: repo, env: cleanEnv(), input: JSON.stringify({ signal: review, findings: [] }) }),
+      runCli(["evidence", "write", "review-verdict", ...scope], { cwd: repo, env: cleanEnv() })]
+    : [runCli(["evidence", "write", "review-verdict", "--terminal-only", ...scope], { cwd: repo, env: cleanEnv(), input: JSON.stringify({ signal: review, findings: [] }) })];
+  for (const w of settled) assert.equal(w.code, 0, w.stderr);
   if (emptyEvents) writeFileSync(join(runDir, "events.jsonl"), "");
   const draft = join(root, "draft.md");
   writeFileSync(draft, "Summary of the change.\n\nRelated to TT-2. Implements TT-1.\n");
@@ -604,7 +610,7 @@ function cliFixture({ review = "pass", remote = true, emptyEvents = false } = {}
   const calls = () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
   const originHead = () => (remote ? git(root, "--git-dir", bare, "rev-parse", "refs/heads/b") : null);
   const open = (...args) => runCli(["pr", "open", ...args, "--run-dir", runDir, "--issue", CLI_ISSUE, "--base", "main", "--title", "T", "--body-file", draft, "--json"], { cwd: repo, env });
-  return { root, repo, bare, runDir, draft, env, calls, originHead, open, setPrList };
+  return { root, issueDir, repo, bare, runDir, draft, env, calls, originHead, open, setPrList };
 }
 const creates = (fx) => fx.calls().filter((c) => c.args[0] === "pr" && c.args[1] === "create");
 
@@ -784,6 +790,124 @@ test("CLI-level: a fail review verdict refuses before anything outward", () => {
   assert.equal(fx.originHead(), before);
   assert.equal(git(fx.repo, "log", "-1", "--format=%s"), "work");
   assert.equal(creates(fx).length, 0);
+});
+
+const failingRound = { schema_version: 1, round: 1, signal: "fail", adversarial_outcome: null, findings: [{
+  finding_id: "P1", carried_id: null, title: "Leaks a handle", location: "work.txt:1", action: "close it", location_present: true, action_present: true,
+  severity: "major", source: "standard", model: null, disposition: null, refutation: null, disposition_rationale: null }] };
+
+function addRoundFile(fx, doc = failingRound) {
+  mkdirSync(join(fx.issueDir, "review-rounds"), { recursive: true });
+  writeFileSync(join(fx.issueDir, "review-rounds", "round-1.json"), JSON.stringify(doc));
+}
+
+function handWritePass(fx, extra = {}) {
+  writeFileSync(join(fx.issueDir, "review-verdict.json"), JSON.stringify({ schema_version: 1, signal: "pass", rounds_total: 1, findings: [], ...extra }));
+}
+
+function withoutTerminalOnlyEvent(fx) {
+  const file = join(fx.runDir, "events.jsonl");
+  const kept = readFileSync(file, "utf8").split("\n").filter((l) => l && !l.includes("evidence-terminal-only"));
+  writeFileSync(file, kept.join("\n") + "\n");
+}
+
+function assertRefusedBeforeAnything(fx, blocker) {
+  const before = fx.originHead();
+  const r = fx.open();
+  const out = JSON.parse(r.stdout);
+  assert.equal(r.code, 1, r.stderr + r.stdout);
+  assert.equal(out.token, "refused");
+  assert.equal(out.cause, "review-not-pass");
+  if (blocker) assert.match(out.blockers.join(" "), blocker);
+  assert.equal(fx.originHead(), before);
+  assert.equal(git(fx.repo, "log", "-1", "--format=%s"), "work");
+  assert.equal(creates(fx).length, 0);
+}
+
+test("CLI-level: a hand-written pass with no round_history is refused as unrecorded", () => {
+  const fx = cliFixture();
+  handWritePass(fx);
+  assertRefusedBeforeAnything(fx, /^review verdict is unrecorded\. A pass must satisfy the final review contract and match the recorded rounds or judge admission\./);
+});
+
+test("CLI-level: a hand-written pass with round_history bogus is refused as unrecorded", () => {
+  const fx = cliFixture();
+  handWritePass(fx, { round_history: "bogus" });
+  assertRefusedBeforeAnything(fx, /unrecorded/);
+});
+
+test("CLI-level: a pass with no round_history beside a failing round file is refused as unrecorded", () => {
+  const fx = cliFixture();
+  handWritePass(fx);
+  addRoundFile(fx);
+  assertRefusedBeforeAnything(fx, /unrecorded/);
+});
+
+test("CLI-level: a hand-written terminal-only pass with no event is refused as unrecorded", () => {
+  const fx = cliFixture();
+  handWritePass(fx, { round_history: "terminal-only" });
+  withoutTerminalOnlyEvent(fx);
+  assertRefusedBeforeAnything(fx, /unrecorded/);
+});
+
+test("CLI-level: a hand-written terminal-only pass with no event beside a failing round file is refused as unrecorded", () => {
+  const fx = cliFixture();
+  handWritePass(fx, { round_history: "terminal-only" });
+  withoutTerminalOnlyEvent(fx);
+  addRoundFile(fx);
+  assertRefusedBeforeAnything(fx, /unrecorded/);
+});
+
+test("CLI-level: a recorded pass spelled Recorded beside a valid recorded round is refused as unrecorded", () => {
+  const fx = cliFixture({ emptyEvents: true });
+  const verdictPath = join(fx.issueDir, "review-verdict.json");
+  const doc = JSON.parse(readFileSync(verdictPath, "utf8"));
+  assert.equal(doc.round_history, "recorded");
+  writeFileSync(verdictPath, JSON.stringify({ ...doc, round_history: "Recorded" }));
+  const before = fx.originHead();
+  const r = fx.open();
+  const out = JSON.parse(r.stdout);
+  assert.equal(r.code, 1, r.stderr + r.stdout);
+  assert.equal(out.token, "refused");
+  assert.equal(out.cause, "review-not-pass");
+  assert.match(out.blockers.join(" "), /unrecorded/);
+  assert.equal(fx.originHead(), before);
+  assert.equal(git(fx.repo, "log", "-1", "--format=%s"), "work");
+  assert.equal(creates(fx).length, 0);
+});
+
+test("CLI-level: a terminal-only writer pass is refused as unrecorded once a round file is added", () => {
+  const fx = cliFixture();
+  assert.equal(JSON.parse(readFileSync(join(fx.issueDir, "review-verdict.json"), "utf8")).round_history, "terminal-only");
+  addRoundFile(fx);
+  assertRefusedBeforeAnything(fx, /unrecorded/);
+});
+
+test("CLI-level: a recorded pass with no round files is still refused as missing", () => {
+  const fx = cliFixture();
+  handWritePass(fx, { round_history: "recorded" });
+  assertRefusedBeforeAnything(fx, /^review verdict is missing\./);
+});
+
+test("CLI-level: a pass collated by settle-review opens the pull request", () => {
+  const fx = cliFixture();
+  rmSync(join(fx.issueDir, "review-verdict.json"));
+  rmSync(join(fx.issueDir, "review-rounds"), { recursive: true, force: true });
+  const settled = runCli(["graft", "settle-review", "--run-dir", fx.runDir, "--issue", CLI_ISSUE, "--round", "1"], { cwd: fx.repo, env: cleanEnv(), input: JSON.stringify({ signal: "pass", findings: [] }) });
+  assert.equal(settled.code, 0, settled.stderr + settled.stdout);
+  const r = fx.open();
+  assert.equal(r.code, 0, r.stderr + r.stdout);
+  assert.equal(JSON.parse(r.stdout).token, "opened");
+  assert.equal(creates(fx).length, 1);
+});
+
+test("CLI-level: a pass written by the terminal-only writer on a run dir with no rounds opens the pull request", () => {
+  const fx = cliFixture();
+  assert.equal(existsSync(join(fx.issueDir, "review-rounds")), false);
+  const r = fx.open();
+  assert.equal(r.code, 0, r.stderr + r.stdout);
+  assert.equal(JSON.parse(r.stdout).token, "opened");
+  assert.equal(creates(fx).length, 1);
 });
 
 test("CLI-level: an empty events.jsonl parks as anchor-genesis-invalid and leaves the log untouched", () => {

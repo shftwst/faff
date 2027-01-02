@@ -1,0 +1,209 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 3,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-floor.js::writer string duplicated outside evidence.js",
+      "title": "Writer string duplicated outside evidence.js",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:441",
+      "action": "Export TERMINAL_ONLY_WRITER from evidence.js and read it in merge-gate-floor.js and the tests.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Writer string duplicated outside evidence.js",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:441",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-floor.js::separate reads of verdict, round files and events in readreviewverdict",
+      "title": "Separate reads of verdict, round files and events in readReviewVerdict",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:462",
+      "action": "No change asked for; recorded for the record only.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The finding itself calls the gap bounded and asks for nothing: the terminal-only writer refuses once round files exist, the anchor step verifies the run afterwards, and the spec's section 2 says this read aims to stop a hand-written file, not a racing forger.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Separate reads of verdict, round files and events in readReviewVerdict",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:462",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-floor.js::exact writer match beside case-insensitive issue match in hasterminalonlyevent",
+      "title": "Exact writer match beside case-insensitive issue match in hasTerminalOnlyEvent",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:450",
+      "action": "Add a one-line comment that the writer string is matched exactly on purpose.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Exact writer match beside case-insensitive issue match in hasTerminalOnlyEvent",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:450",
+          "severity": "observation",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "e2e/domain/journey/journeys/pull-request.ts::stale faff-1570 marker on the terminalonlypass journey",
+      "title": "Stale FAFF-1570 marker on the terminalOnlyPass journey",
+      "location": "e2e/domain/journey/journeys/pull-request.ts:102",
+      "action": "Rewrite the journey to a case this change refuses (a hand-written terminal-only pass with no event, or the writer's pass with a round file added) and drop waitingOn, or point the marker at a follow-up ticket.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "Stale FAFF-1570 marker on the terminalOnlyPass journey",
+          "location": "e2e/domain/journey/journeys/pull-request.ts:102",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-floor.js::unguarded parse of events.jsonl in hasterminalonlyevent",
+      "title": "Unguarded parse of events.jsonl in hasTerminalOnlyEvent",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:447",
+      "action": "Guard the parse or add a test with a corrupt line in events.jsonl.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "parseJsonlEntries in events.js parses each line in its own try and drops lines that do not parse, so it cannot throw on a corrupt line. Checked by running readReviewVerdict at publication on the reviewed head with a log of corrupt and non-object lines only (unrecorded), the same lines followed by the writer's event (pass), and an event line whose data is null (unrecorded); none threw. The branch has no test for a corrupt line; that part of the finding stands as a coverage note.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Unguarded parse of events.jsonl in hasTerminalOnlyEvent",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:447",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-floor.js::separate reads of verdict, round files and events before the anchor commit in readreviewverdict",
+      "title": "Separate reads of verdict, round files and events before the anchor commit in readReviewVerdict",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:462",
+      "action": "No change asked for; noted for the rebase of pull request 1699.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The finding says the gap is consistent with the ratified scope and asks for no change: the spec's section 2 says this read aims to stop a hand-written file, and the terminal-only writer refuses once round files exist.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Separate reads of verdict, round files and events before the anchor commit in readReviewVerdict",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:462",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/merge-gate-floor.js::round-file test in hasroundfiles repeats terminalreviewrefusal",
+      "title": "Round-file test in hasRoundFiles repeats terminalReviewRefusal",
+      "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:442",
+      "action": "No change asked for; share one helper if the writer's test ever changes.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The finding says this is within scope: the spec's section 4 says sharing one helper between the writer and the reader is fine but not required, and changing the writer is out of scope. A test pins the agreement (a writer pass reads unrecorded once a round file is added).",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Round-file test in hasRoundFiles repeats terminalReviewRefusal",
+          "location": "plugin/skills/faff/bin/lib/merge-gate-floor.js:442",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    },
+    {
+      "finding_id": "e2e/domain/journey/journeys/pull-request.ts::prior finding on the terminalonlypass journey resolved",
+      "title": "Prior finding on the terminalOnlyPass journey resolved",
+      "location": "e2e/domain/journey/journeys/pull-request.ts:102",
+      "action": "No action; the journey has no mark and matches the behaviour.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "observation",
+      "source": "adversarial",
+      "model": "openai/z-ai/glm-5.3-flash",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Not a defect: the second opinion confirms the round 2 finding is fixed and carries nothing.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "Prior finding on the terminalOnlyPass journey resolved",
+          "location": "e2e/domain/journey/journeys/pull-request.ts:102",
+          "severity": "observation",
+          "disposition": "refuted"
+        }
+      ]
+    }
+  ]
+}

@@ -90,17 +90,36 @@ test("a replay that appends nothing still writes the file when none exists", (t)
   assert.equal(existsSync(f.file), true);
 });
 
-test("after a second dispatch, an identical replay leaves Sentry reading the member as running", (t) => {
+const RUN_ID = "run-20991231-000000-graft-ISSUE-1";
+const wait = (ms) => { const until = Date.now() + ms; while (Date.now() < until) { /* move the clock */ } };
+function appendRow(f, ts) {
+  const r = runCli(["events", "append", "--run", RUN_ID, "--root", f.root, "--ts", ts], { cwd: f.root, input: JSON.stringify({ phase: "build", type: "build-start", issue: ISSUE }) });
+  assert.equal(r.code, 0, r.stderr);
+}
+function memberVerdicts(f, nowMs) {
+  const r = runCli(["sentry", "check", "--run-dir", f.runDir, "--json", "--now-ms", String(nowMs)], { cwd: f.root });
+  return JSON.parse(r.stdout).verdicts.filter((v) => v.scope === "member").map((v) => [v.member, v.evidence.source]);
+}
+
+test("after a second dispatch, an identical replay leaves faff sentry check ageing the member from its new row", (t) => {
   const f = fixture(t);
   assert.equal(f.record().code, 0);
-  const returnedAt = Date.parse(readFileSync(f.file, "utf8").trim());
-  const secondRow = new Date(returnedAt + 5000).toISOString();
-  const until = Date.now() + 1100;
-  while (Date.now() < until) { /* move the clock */ }
+  wait(1100);
+  const rowMs = Math.floor(Date.now() / 1000) * 1000; // later than the return, earlier than the replay
+  appendRow(f, new Date(rowMs).toISOString());
+  wait(1100);
   assert.equal(f.record().code, 0);
-  const { sentryMemberStates } = require("../plugin/skills/faff/bin/lib/sentry.js");
-  const ledger = JSON.parse(readFileSync(join(f.runDir, "run-ledger.json"), "utf8"));
-  const returnIso = readFileSync(f.file, "utf8").trim();
-  const states = sentryMemberStates([{ issue: ISSUE, last_build_start_ts: secondRow, chain: null }], ledger, {}, { [ISSUE]: returnIso }, Date.parse(secondRow) + 1_000_000);
-  assert.equal(states[0].state, "running");
+  // A replay that rewrote the file would date the return after the row and hide the member.
+  assert.deepEqual(memberVerdicts(f, rowMs + 1_000_000), [[ISSUE, "build-start"]]);
+});
+
+test("a return verified by the real command is what faff sentry check reads as returned", (t) => {
+  const f = fixture(t);
+  appendRow(f, new Date(Date.now() - 7_200_000).toISOString());
+  const held = JSON.parse(runCli(["integrity-digest", "snapshot", "--run-dir", f.runDir, "--events"], { cwd: f.root }).stdout);
+  assert.equal(f.record(goodClaim(), held).code, 0);
+  const nowMs = Date.now() + 2000;
+  assert.deepEqual(memberVerdicts(f, nowMs), []);
+  rmSync(f.file);
+  assert.deepEqual(memberVerdicts(f, nowMs), [[ISSUE, "build-start"]]);
 });

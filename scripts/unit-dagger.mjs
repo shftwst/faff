@@ -3,18 +3,23 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
-import { selected, totals } from "../.dagger/modules/ci/src/feedback.mjs";
+import { deathSummary, lastWholeChars, selected, totals } from "../.dagger/modules/ci/src/feedback.mjs";
 import { baseline, changedFiles, plan } from "./affected-tests.mjs";
 import gates from "../plugin/skills/faff/bin/lib/gates.js";
+import progress from "../plugin/skills/faff/bin/lib/gates-progress.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const runner = "./scripts/unit-dagger.mjs";
 const suite = "node --import ./test/hermetic-env.mjs --test";
+const failureLog = ".faff/gates/unit-failure.log";
+const logLimit = 16 * 1024 * 1024;
+const diedLimit = 3;
+const diedWidth = 120;
 const unselected = "No Dagger engine is selected. A full run uses the host suite as one unit, which is slower and can pass a gate's call budget. " +
   "The operator selects an engine: see CONTRIBUTING.md, Optional Linux checks.";
 
@@ -156,6 +161,66 @@ function summary(output, files) {
   return output.trimEnd();
 }
 
+// Keeps the Dagger CLI's stderr for the failure log, and forwards every chunk as it arrives.
+function collectStderr(stream) {
+  let chunks = [], size = 0;
+  stream.on("data", chunk => {
+    process.stderr.write(chunk);
+    chunks.push(chunk);
+    size += chunk.length;
+    // Far more than the log keeps, so dropping old chunks never splits text that would be kept.
+    while (size > 4 * logLimit) size -= chunks.shift().length;
+  });
+  return () => Buffer.concat(chunks).toString("utf8");
+}
+
+// The leading newline stops redactDetail from dropping the first word of a long text.
+// From 500 characters redactDetail removes that newline itself, so strip it only below that.
+const redactTailChars = 500;
+function redact(text) {
+  const padded = "\n" + text;
+  const redacted = progress.redactDetail(padded, progress.knownSecrets(root));
+  return padded.length >= redactTailChars ? redacted : redacted.replace(/^\n/, "");
+}
+
+function writeFailureLog(text) {
+  progress.checkProgressDir(root, { create: true });
+  progress.ensureProgressIgnored(root);
+  const tempName = failureLog + ".tmp-" + process.pid + "-" + randomUUID();
+  for (const name of [failureLog, tempName]) {
+    const ignored = spawnSync("git", ["check-ignore", "-q", "--", name], { cwd: root });
+    if (ignored.status !== 0) throw new Error(name + " is not ignored by git");
+  }
+  const body = lastWholeChars(text, logLimit);
+  const temp = join(root, tempName);
+  try {
+    writeFileSync(temp, body, { flag: "wx", mode: 0o600 });
+    renameSync(temp, join(root, failureLog));
+  } finally {
+    rmSync(temp, { force: true });
+  }
+}
+
+// A failed full check keeps the engine's error output, then names each test file that died.
+function recordFailure(stderr) {
+  let text;
+  try {
+    text = redact(stderr);
+  } catch (e) {
+    console.error("UNIT failure output was not kept: " + e.message);
+    return;
+  }
+  const died = deathSummary(text).map(line => line.slice(0, diedWidth));
+  for (const line of died.slice(0, diedLimit)) console.log(line);
+  if (died.length > diedLimit) console.log("UNIT died: and " + (died.length - diedLimit) + " more");
+  try {
+    writeFailureLog(text);
+    console.log("UNIT failure output: " + failureLog);
+  } catch (e) {
+    console.error("UNIT failure output was not kept: " + e.message);
+  }
+}
+
 async function runDagger(engine, files, fresh) {
   const dir = reserve();
   // Let the CLI close before releasing the input path for another invocation.
@@ -182,7 +247,10 @@ async function runDagger(engine, files, fresh) {
     if (files.length) args.push("feedback", "--paths=" + files.join(","));
     else args.push("check");
     if (fresh) args.push("--fresh=" + randomUUID());
-    child = spawn("dagger", args, { cwd, env, stdio: ["ignore", "pipe", "inherit"] });
+    // A terminal keeps Dagger's own progress display. Otherwise keep the output for a failure log.
+    const keep = !files.length && !process.stderr.isTTY;
+    child = spawn("dagger", args, { cwd, env, stdio: ["ignore", "pipe", keep ? "pipe" : "inherit"] });
+    const stderr = keep ? collectStderr(child.stderr) : null;
     await once(child, "spawn");
     // Start the independent integration tests only after snapshotting. Wait for
     // both processes before removing the input tree, even if one check fails.
@@ -191,7 +259,10 @@ async function runDagger(engine, files, fresh) {
     ]);
     if (exit.status === "rejected") throw exit.reason;
     const [code] = exit.value;
-    if (code !== 0) return code ?? 1;
+    if (code !== 0) {
+      if (stderr && !interrupted) recordFailure(stderr());
+      return code ?? 1;
+    }
     if (stdout.status === "rejected") throw stdout.reason;
     output = summary(stdout.value, files);
     if (host.status === "rejected") throw host.reason;

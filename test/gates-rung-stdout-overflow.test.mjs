@@ -12,9 +12,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { registerCaseStart } from "./helpers/case-start.mjs";
 
 const require = createRequire(import.meta.url);
-const { runRung, MAX_RUNG_STDOUT_BYTES } = require("../plugin/skills/faff/bin/lib/gates.js");
+const { runRung, runSingleSpawnSync, classifyRungResult, MAX_RUNG_STDOUT_BYTES } = require("../plugin/skills/faff/bin/lib/gates.js");
+
+registerCaseStart(import.meta.url);
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "faff-gates-overflow-"));
 after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
@@ -45,20 +48,51 @@ test("a command-not-found rung (exit 127) still classifies errored, unaffected b
   assert.equal(r.reason, undefined);
 });
 
-test("a rung whose stdout exceeds the 64 MiB ceiling is killed (ENOBUFS) and classifies errored with a distinct overflow reason + detail", async () => {
-  // Write ~70 MiB in one burst — past MAX_RUNG_STDOUT_BYTES, so Node kills the child before it can
-  // exit (res.status becomes null) and sets res.error.code === "ENOBUFS". This is the one case that
-  // must generate real bytes past the production ceiling, so it is deliberately isolated to this
-  // dedicated file rather than run on every `faff gates --selftest` pass.
+test("a rung whose stdout exceeds its ceiling is killed (ENOBUFS) and classifies errored with a distinct overflow reason + detail", () => {
+  // About 2 MiB through a 1 MiB test ceiling: Node kills the child before it can exit (res.status
+  // becomes null, res.error.code === "ENOBUFS"), the same branch a 64 MiB overflow takes, with a few
+  // megabytes of memory instead of hundreds.
   // Uses the `yes`/`head` coreutils (Unix-only) rather than a portable node -e writer — the same
   // convention this classifier's own FAFF-984 timeout case already relies on ("sleep 5" below, and
   // in gatesSelftest), and faff's CI matrix (validate + validate-macos) never runs Windows.
-  const bytes = 70 * 1024 * 1024;
-  const cmd = `yes | head -c ${bytes}`;
-  const r = await runRung({ kind: "UNIT", name: "over-ceiling", command: cmd }, tmpRoot);
+  const cmd = `yes | head -c ${2 * 1024 * 1024}`;
+  const r = runSingleSpawnSync({ kind: "UNIT", name: "over-ceiling", command: cmd }, tmpRoot, 30000, 1024 * 1024);
+  assert.equal(r.status, "errored");
+  assert.equal(r.reason, "stdout-overflow");
+  assert.match(r.detail, /exceeded the 1 MiB per-stream ceiling/);
+});
+
+test("an overflow with no ceiling argument names the 64 MiB production ceiling", () => {
+  const rung = { kind: "UNIT", name: "synthetic", command: "unused" };
+  const r = classifyRungResult(rung, { error: { code: "ENOBUFS" }, status: null }, 5, 1000, tmpRoot);
   assert.equal(r.status, "errored");
   assert.equal(r.reason, "stdout-overflow");
   assert.match(r.detail, /exceeded the 64 MiB per-stream ceiling/);
+});
+
+test("a fractional ceiling is named without trailing zeros", () => {
+  const rung = { kind: "UNIT", name: "synthetic", command: "unused" };
+  const r = classifyRungResult(rung, { error: { code: "ENOBUFS" }, status: null }, 5, 1000, tmpRoot, undefined, 1.5 * 1024 * 1024);
+  assert.match(r.detail, /exceeded the 1\.5 MiB per-stream ceiling/);
+});
+
+test("the production rung path gives spawnSync a maxBuffer of MAX_RUNG_STDOUT_BYTES", async (t) => {
+  const calls = [];
+  t.mock.method(require("node:child_process"), "spawnSync", (command, options) => {
+    calls.push({ command, options });
+    return { status: 0, stdout: "", stderr: "" };
+  });
+  // gates-exec takes spawnSync when it loads, so load a copy that sees the spy.
+  const modulePath = require.resolve("../plugin/skills/faff/bin/lib/gates-exec.js");
+  delete require.cache[modulePath];
+  try {
+    const r = await require(modulePath).runRung({ kind: "LINT", name: "spied", command: "true" }, tmpRoot);
+    assert.equal(r.status, "pass");
+  } finally {
+    delete require.cache[modulePath];
+  }
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].options.maxBuffer, MAX_RUNG_STDOUT_BYTES);
 });
 
 test("a genuine spawn timeout (ETIMEDOUT) is unaffected — stays errored with reason timed-out, never stdout-overflow", async () => {

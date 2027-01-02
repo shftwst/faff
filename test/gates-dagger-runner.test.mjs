@@ -4,14 +4,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { deathSummary, failureExcerpt } from "../.dagger/modules/ci/src/feedback.mjs";
 import { CLI, env, gates, git, repo } from "./helpers/gates-budget.mjs";
 
 const script = "scripts/unit-dagger.mjs";
 const library = "plugin/skills/faff/bin/lib/gates.js";
+const progressLibrary = "plugin/skills/faff/bin/lib/gates-progress.js";
 const selection = ".dagger/modules/ci/src/feedback.mjs";
 const here = new URL("../", import.meta.url);
 const suite = "node --import ./test/hermetic-env.mjs --test";
@@ -28,6 +30,7 @@ function fixture(t) {
     "scripts/check-no-boundary-cast.mjs": readFileSync(new URL("scripts/check-no-boundary-cast.mjs", here)),
     [selection]: readFileSync(new URL(selection, here)),
     [library]: "module.exports = require(" + JSON.stringify(fileURLToPath(new URL(library, here))) + ");",
+    [progressLibrary]: "module.exports = require(" + JSON.stringify(fileURLToPath(new URL(progressLibrary, here))) + ");",
     ".github/workflows/ci.yml": "on: pull_request\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n" +
       "      - run: " + suite + " --test-shard=${{ matrix.shard }}/8\n" +
       "      - run: " + suite + " test/host.test.mjs\n",
@@ -59,7 +62,9 @@ const bytes = fs.readFileSync("test/local.test.mjs", "utf8");
 const stamp = fs.statSync("test/local.test.mjs").mtimeMs;
 const privateFile = [".env", "test/secret.pem"].some(p => fs.existsSync(p));
 const credentials = !!(process.env.DAGGER_SESSION_TOKEN || process.env.GH_TOKEN);
-fs.appendFileSync(control("calls"), JSON.stringify({args, bytes, stamp, privateFile, credentials}) + "\n");
+const stderrTty = require("node:tty").isatty(2);
+fs.appendFileSync(control("calls"), JSON.stringify({args, bytes, stamp, privateFile, credentials, stderrTty}) + "\n");
+if (fs.existsSync(control("stderr"))) process.stderr.write(fs.readFileSync(control("stderr")));
 if (action === "fail") process.exit(13);
 if (action === "hold") {
   console.error("engine ready");
@@ -86,6 +91,8 @@ if (args.includes("feedback")) {
   writeFileSync(action, "pass");
   return {
     dir, host, log, action, options,
+    stderr: text => writeFileSync(file("stderr"), text),
+    failureLog: () => readFileSync(join(dir, ".faff/gates/unit-failure.log"), "utf8"),
     calls: () => readFileSync(log, "utf8").trim().split("\n").map(s => JSON.parse(s)),
     run: (...args) => spawnSync(process.execPath, [script, ...args], { cwd: dir, env: options, encoding: "utf8" }),
     gate: () => gates(dir, ["--resume", "--json"], options),
@@ -379,4 +386,230 @@ test("affected preview covers the branch, index, dirty files and untracked tests
   git(f.dir, "mv", "test/input.txt", "test/renamed.txt");
   assert.match(preview().stdout, /full:/);
   assert.equal(existsSync(f.log), false);
+});
+
+// What the full suite prints when test files die: the Dagger module's own excerpt of a TAP report.
+function deaths(files, { title = n => "case " + n } = {}) {
+  const lines = ["TAP version 13"];
+  files.forEach((file, i) => lines.push("# faff-case-start: " + file + " > " + title(i + 1)));
+  files.forEach((file, i) => lines.push(
+    "# Subtest: " + file, "not ok " + (i + 1) + " - " + file, "  ---", "  duration_ms: 1", "  type: 'test'",
+    "  location: '/repo/" + file + ":1:1'", "  failureType: 'testCodeFailure'", "  exitCode: ~",
+    "  signal: 'SIGKILL'", "  error: 'test failed'", "  code: 'ERR_TEST_FAILURE'", "  ...",
+  ));
+  lines.push("1.." + files.length, "# tests " + files.length, "# fail " + files.length);
+  return failureExcerpt(lines.join("\n") + "\n") + "\n";
+}
+
+const failedFull = (f, stderr) => {
+  f.options.DAGGER_ENGINE = "image://";
+  writeFileSync(f.action, "fail");
+  f.stderr(stderr);
+  return f.run();
+};
+
+test("a failed full check keeps the engine output in a private log and names it last on stdout", posix, t => {
+  const f = fixture(t);
+  const output = deaths(["test/a.test.mjs"], { title: () => "the second case" });
+  const result = failedFull(f, output);
+  assert.equal(result.status, 13);
+  assert.ok(result.stderr.includes(output), "the engine output is still forwarded");
+  const lines = result.stdout.trimEnd().split("\n");
+  assert.equal(lines.at(-1), "UNIT failure output: .faff/gates/unit-failure.log");
+  assert.equal(lines.at(-2), "UNIT died: test/a.test.mjs (SIGKILL) last case: the second case");
+  assert.equal(f.failureLog(), output);
+  assert.equal(statSync(join(f.dir, ".faff/gates/unit-failure.log")).mode & 0o777, 0o600);
+  assert.equal(spawnSync("git", ["check-ignore", "-q", ".faff/gates/unit-failure.log"], { cwd: f.dir }).status, 0);
+});
+
+test("a failed full check with no died file prints no UNIT died line", posix, t => {
+  const f = fixture(t);
+  const result = failedFull(f, "Error: a case failed\n");
+  assert.equal(result.status, 13);
+  assert.doesNotMatch(result.stdout, /UNIT died/);
+  assert.equal(result.stdout.trimEnd().split("\n").at(-1), "UNIT failure output: .faff/gates/unit-failure.log");
+  assert.equal(f.failureLog(), "Error: a case failed\n");
+});
+
+test("a configured secret in the engine output is in neither the log nor a UNIT died line", posix, t => {
+  const f = fixture(t);
+  const secret = "sk-test-0123456789abcdef";
+  writeFileSync(join(f.dir, ".faff/config.yaml"),
+    "gates:\n  local_test_files: test/*.test.mjs\n  serial_tests:\n    - test/host.test.mjs\nbackends:\n  a:\n    api_key_env: UNIT_TEST_KEY\n");
+  f.options.UNIT_TEST_KEY = secret;
+  const result = failedFull(f, "token " + secret + " leaked\n" + deaths(["test/a.test.mjs"], { title: () => "uses " + secret }));
+  assert.equal(result.status, 13);
+  assert.ok(!f.failureLog().includes(secret));
+  assert.ok(!result.stdout.includes(secret));
+  assert.match(f.failureLog(), /^token \[REDACTED\] leaked\n/);
+  assert.match(result.stdout, /UNIT died: test\/a\.test\.mjs \(SIGKILL\) last case: uses \[REDACTED\]\n/);
+});
+
+test("four died files print three UNIT died lines of at most 120 characters, then the count of the rest", posix, t => {
+  const f = fixture(t);
+  const files = ["a", "b", "c", "d"].map(name => "test/" + name + "-" + "x".repeat(40) + ".test.mjs");
+  const result = failedFull(f, deaths(files, { title: () => "a long case title ".repeat(10) }));
+  const lines = result.stdout.trimEnd().split("\n");
+  const died = lines.filter(line => line.startsWith("UNIT died:"));
+  assert.equal(died.length, 4);
+  assert.ok(died.slice(0, 3).every(line => line.length <= 120 && line.startsWith("UNIT died: test/")));
+  assert.equal(died[3], "UNIT died: and 1 more");
+  assert.deepEqual(lines.slice(-5, -1), died);
+});
+
+test("a died file the excerpt cut at its 200-line cap is not counted", posix, t => {
+  const f = fixture(t);
+  const files = Array.from({ length: 20 }, (_, i) => "test/file-" + i + ".test.mjs");
+  const output = deaths(files);
+  const kept = deathSummary(output).length;
+  assert.ok(kept > 3 && kept < files.length, "the fixture must overflow the cap");
+  assert.ok(!output.includes("> case 20"), "the last file is in the closing lines without its case-start note");
+  const result = failedFull(f, output);
+  assert.match(result.stdout, new RegExp("UNIT died: and " + (kept - 3) + " more\\n"));
+});
+
+test("a runner whose stderr is a terminal hands it to the engine and writes no log", posix, t => {
+  const python = spawnSync("python3", ["--version"]);
+  if (python.status !== 0) return t.skip("no python3 to allocate a terminal");
+  const f = fixture(t);
+  f.options.DAGGER_ENGINE = "image://";
+  writeFileSync(f.action, "fail");
+  f.stderr("engine says no\n");
+  const terminal = [
+    "import os, pty, sys",
+    "pid, fd = pty.fork()",
+    "if pid == 0: os.execv(sys.argv[1], sys.argv[1:])",
+    "out = b''",
+    "while True:",
+    "    try: chunk = os.read(fd, 4096)",
+    "    except OSError: break",
+    "    if not chunk: break",
+    "    out += chunk",
+    "_, status = os.waitpid(pid, 0)",
+    "sys.stdout.buffer.write(out)",
+    "sys.exit(os.waitstatus_to_exitcode(status))",
+  ].join("\n");
+  const result = spawnSync("python3", ["-c", terminal, process.execPath, join(f.dir, script)], { cwd: f.dir, env: f.options, encoding: "utf8", timeout: 60000 });
+  assert.equal(result.status, 13, result.stdout + result.stderr);
+  assert.equal(f.calls()[0].stderrTty, true);
+  assert.equal(existsSync(join(f.dir, ".faff/gates/unit-failure.log")), false);
+  assert.doesNotMatch(result.stdout, /UNIT failure output/);
+});
+
+test("two failed checks in a row leave a log holding only the second", posix, t => {
+  const f = fixture(t);
+  failedFull(f, "first failure\n");
+  f.stderr("second failure\n");
+  assert.equal(f.run().status, 13);
+  assert.equal(f.failureLog(), "second failure\n");
+});
+
+test("a passing check and a focused run leave an earlier log alone", posix, t => {
+  const f = fixture(t);
+  failedFull(f, "kept failure\n");
+  f.stderr("newer failure\n");
+  writeFileSync(f.action, "pass");
+  const passed = f.run();
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.doesNotMatch(passed.stdout, /UNIT failure output/);
+  writeFileSync(f.action, "fail");
+  const focused = f.run("test/local.test.mjs");
+  assert.equal(focused.status, 13);
+  assert.doesNotMatch(focused.stdout, /UNIT failure output/);
+  assert.equal(f.failureLog(), "kept failure\n");
+});
+
+test("a log that cannot be written is reported on stderr and the check still fails", posix, t => {
+  if (process.getuid() === 0) return t.skip("root ignores directory permissions");
+  const f = fixture(t);
+  const gatesDir = join(f.dir, ".faff/gates");
+  mkdirSync(gatesDir, { recursive: true });
+  writeFileSync(join(gatesDir, ".gitignore"), "*\n");
+  chmodSync(gatesDir, 0o500);
+  let result;
+  try {
+    result = failedFull(f, "some failure\n");
+  } finally {
+    chmodSync(gatesDir, 0o700);
+  }
+  assert.equal(result.status, 13);
+  assert.match(result.stderr, /UNIT failure output was not kept: /);
+  assert.doesNotMatch(result.stdout, /UNIT failure output/);
+});
+
+test("a log path git does not ignore, or a symlinked gates directory, writes no log and the check still fails", posix, t => {
+  const f = fixture(t);
+  const gatesDir = join(f.dir, ".faff/gates");
+  mkdirSync(gatesDir, { recursive: true });
+  writeFileSync(join(gatesDir, ".gitignore"), "run-progress.json\n");
+  git(f.dir, "add", "-f", ".faff/gates/.gitignore");
+  git(f.dir, "commit", "-qm", "track a narrow ignore");
+  const unignored = failedFull(f, "some failure\n");
+  assert.equal(unignored.status, 13);
+  assert.match(unignored.stderr, /UNIT failure output was not kept: .*not ignored by git/);
+  assert.equal(existsSync(join(gatesDir, "unit-failure.log")), false);
+  assert.doesNotMatch(unignored.stdout, /UNIT failure output/);
+
+  const g = fixture(t);
+  const elsewhere = join(g.dir, ".git", "elsewhere");
+  mkdirSync(elsewhere);
+  symlinkSync(elsewhere, join(g.dir, ".faff/gates"));
+  appendFileSync(join(g.dir, ".git/info/exclude"), ".faff/gates\n");
+  const linked = failedFull(g, "some failure\n");
+  assert.equal(linked.status, 13);
+  assert.match(linked.stderr, /UNIT failure output was not kept: /);
+  assert.deepEqual(readdirSync(elsewhere), []);
+});
+
+test("a long failure text that starts with a newline keeps it in the log", posix, t => {
+  const f = fixture(t);
+  const text = "\n" + "word ".repeat(200);
+  assert.equal(failedFull(f, text).status, 13);
+  assert.equal(f.failureLog(), text);
+});
+
+test("a short failure text that starts with a newline keeps it in the log", posix, t => {
+  const f = fixture(t);
+  assert.equal(failedFull(f, "\nfirst second\n").status, 13);
+  assert.equal(f.failureLog(), "\nfirst second\n");
+});
+
+test("long and short failure texts that start with a word keep that word in the log", posix, t => {
+  for (const text of ["first " + "word ".repeat(200), "first second\n"]) {
+    const f = fixture(t);
+    assert.equal(failedFull(f, text).status, 13);
+    assert.equal(f.failureLog(), text);
+  }
+});
+
+test("an ignore rule that names only the log writes no log, because its temporary file is not ignored", posix, t => {
+  const f = fixture(t);
+  const gatesDir = join(f.dir, ".faff/gates");
+  mkdirSync(gatesDir, { recursive: true });
+  writeFileSync(join(gatesDir, ".gitignore"), "unit-failure.log\nrun-progress.json\n");
+  git(f.dir, "add", "-f", ".faff/gates/.gitignore");
+  git(f.dir, "commit", "-qm", "ignore only the log");
+  const result = failedFull(f, "some failure\n");
+  assert.equal(result.status, 13);
+  assert.match(result.stderr, /UNIT failure output was not kept: .*not ignored by git/);
+  assert.deepEqual(readdirSync(gatesDir).filter(name => name.startsWith("unit-failure")), []);
+  assert.doesNotMatch(result.stdout, /UNIT failure output/);
+});
+
+test("the engine's stderr reaches the runner's stderr while the check is still running", posix, async t => {
+  const f = fixture(t);
+  f.options.DAGGER_ENGINE = "image://";
+  writeFileSync(f.action, "hold");
+  const child = spawn(process.execPath, [script], { cwd: f.dir, env: f.options });
+  const done = once(child, "close");
+  let live = false;
+  for await (const line of createInterface({ input: child.stderr })) {
+    if (line !== "engine ready") continue;
+    live = child.exitCode === null;
+    break;
+  }
+  assert.equal(live, true);
+  const [status] = await done;
+  assert.equal(status, 14);
+  assert.match(f.failureLog(), /engine ready/);
 });

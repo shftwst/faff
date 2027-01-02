@@ -1,0 +1,458 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": false,
+  "all_machine_ac_verified": false,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "Budget-ceiling load independence, by a fixed control: delay the CLI process's start by 3 seconds (for example with `NODE_OPTIONS=--import` of a module that waits 3 seconds before returning). The unchanged case 1 fails under that delay; the changed case 1 passes under it in 32 of 32 runs; each run must finish and report case 1, and a run that does not counts as a failure. Supporting check: 32 copies of `test/gates-budget-ceiling.test.mjs` alone, run 48 at a time, show 0 failures of case 1, a copy that does not report case 1 counting as a failure (failures of cases 2 or 3 are recorded as the follow-up failure mode, not as a failure of this item). Commands, counts and results are recorded in the build's acceptance evidence for this item (the `verified` text `faff graft record-criteria` stores).",
+      "verified": "Main check met: with the faff CLI's start delayed 3 seconds, the unchanged case 1 failed 3 of 3 runs ('the call stopped at the ceiling, not when the unit finished') and the changed case 1 passed 32 of 32 runs, each of which finished and reported case 1 (8 at a time). Supporting check NOT met: 32 copies of the changed file alone at --test-concurrency=48 gave 1 pass and 31 failures of case 1. At 24 at a time, 8 passed and 24 failed; at 16 at a time, 32 of 32 passed case 1, with 15 failures of cases 2 and 3 (the follow-up failure mode). Host: macOS, 8 cores, Node v26.0.0, busy with other builds (load average above 70).",
+      "passed": false,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "violated"
+      },
+      "text_sha256": "d073672d5e08fe07107a3447edff9a5a4345f7d30ae11191ed143e6ba0954e6d",
+      "exception": {
+        "justification": "The supporting check cannot be met without changing a part of case 1 the spec keeps unchanged. All 31 failures are at line 35 of the file, the unchanged assertion on the second call: under a 1 second budget (2 second ceiling) the UNIT rung 'npm run test' is recorded errored where pass is expected, because npm does not start and finish inside the ceiling when 32 copies run at once. No copy failed a marker assertion. The old wall-clock check failed first and hid this second load dependence. The spec says the rest of the case is unchanged and names a wider bound as an anti-pattern. The operator chose on 2 January 2027 to record this as an exception and track the second dependence in a follow-up ticket.",
+        "built_instead": "Case 1's wall-clock check is replaced by the marker order check, which passes the delayed-start control 32 of 32 and passes 32 of 32 at 16 at a time, the concurrency the full suite uses. The rest of case 1 is unchanged, so case 1 still fails at 24 or more copies at once on this host.",
+        "recorded_at": "2027-01-02T03:41:37.419Z"
+      },
+      "ac_id": "faff-1616#done:1",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "NODE_OPTIONS='--import <delay module that waits 3 s in the faff CLI process only>' node --import ./test/hermetic-env.mjs --test --test-reporter=tap --test-name-pattern='a unit that cannot finish by the ceiling' test/gates-budget-ceiling.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test --test-reporter=tap --test-concurrency=48 <32 copies of test/gates-budget-ceiling.test.mjs>"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Overflow memory: the overflow file's peak resident memory, run alone on the same host, is below 100 MB (about 300 MB before the change on the 8-core macOS host). The measurement and command are recorded in the build's acceptance evidence for this item (the `verified` text `faff graft record-criteria` stores). This item, not a load run, carries the overflow file's fix, because the process death does not reproduce on macOS; the box smoke test below is the check in the setting where it did.",
+      "verified": "Host (macOS, 8 cores, Node v26.0.0), overflow file run alone. Before the change, maximum resident set size 300,777,472, 300,482,560 and 300,498,944 bytes (3 runs). After, 97,894,400, 97,796,096 and 86,736,896 bytes (3 runs, 9 cases pass), each below 100 MB. The machine was busy with other builds during the runs.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "bbfd95132a210be9e47f0abb67484b7c40f1c57215db17166e80e3631be2b652",
+      "ac_id": "faff-1616#done:2",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "/usr/bin/time -l node --import ./test/hermetic-env.mjs --test test/gates-rung-stdout-overflow.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Apart from two named changes, no assertion in either file is removed or weakened (diff review). The two changes: budget-ceiling case 1's `Date.now() - t0 < 4000` check is replaced by the marker assertion, and overflow case 5's output size and detail assertion follow the 1 MiB test ceiling, with the 64 MiB detail moved to the new synthetic case.",
+      "verified": "Diff of the two files against main: budget-ceiling case 1 loses only the Date.now() check, replaced by two marker assertions; overflow case 5 changes its output size, its entry (runSingleSpawnSync with a 1 MiB ceiling) and its detail pattern, and the 64 MiB detail is asserted by the new synthetic case. Every other assertion in both files is unchanged.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "c9090ef6c504ec592949bf43b4382e3caf35de28173cb9527e1645b2a6e67c21",
+      "ac_id": "faff-1616#done:3",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- test/gates-budget-ceiling.test.mjs test/gates-rung-stdout-overflow.test.mjs"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-budget-ceiling.test.mjs::a unit that cannot finish by the ceiling is recorded errored, the run ends needs-human, and a higher ceiling retries it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-rung-stdout-overflow.test.mjs::a rung whose stdout exceeds its ceiling is killed (ENOBUFS) and classifies errored with a distinct overflow reason + detail"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-rung-stdout-overflow.test.mjs::an overflow with no ceiling argument names the 64 MiB production ceiling"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`runSingleSpawnSync` and `classifyRungResult` accept an optional per-stream ceiling; `runRung` and every other existing caller pass none, and the production overflow detail is byte-identical.",
+      "verified": "Both functions take a trailing max_stream_bytes that defaults to MAX_RUNG_STDOUT_BYTES; the diff changes no call site other than runSingleSpawnSync's own call to classifyRungResult; with no argument the detail still reads 'exceeded the 64 MiB per-stream ceiling'.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "ffafff4286658bba6b8bb967f1cbeadf698d79b79458c9a0f2f8d92ff546299f",
+      "ac_id": "faff-1616#done:4",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- plugin/skills/faff/bin/lib/gates-exec.js"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-rung-stdout-overflow.test.mjs::an overflow with no ceiling argument names the 64 MiB production ceiling"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-rung-stdout-overflow.test.mjs::the production rung path gives spawnSync a maxBuffer of MAX_RUNG_STDOUT_BYTES"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test in `test/gates-rung-stdout-overflow.test.mjs` pins that the production rung path uses the default ceiling: a rung run through `runRung` (or whatever entry the CLI uses) reaches `spawnSync` with `maxBuffer` equal to `MAX_RUNG_STDOUT_BYTES`, checked by a spy on the spawn call or an equivalent observation, without generating 64 MiB.",
+      "verified": "A spy on child_process.spawnSync sees one call from runRung with maxBuffer equal to MAX_RUNG_STDOUT_BYTES; no output is generated.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "3327bda9365092bdbebd086bd474dc39f4a1c79b0443f074be096eb6c626a7e6",
+      "ac_id": "faff-1616#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/gates-rung-stdout-overflow.test.mjs::the production rung path gives spawnSync a maxBuffer of MAX_RUNG_STDOUT_BYTES"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Unless the fixture capture below shows no `# faff-case-start:` lines: a test helper under `test/helpers/` writes `faff-case-start: <file> > <case title>` to stderr as each case starts, and both files use it. In that fallback, the third scenario is replaced by a test that the excerpt holds the file-level record with its `signal:` line.",
+      "verified": "The Node 20 and Node 24 captures both show # faff-case-start: lines, so the helper ships: test/helpers/case-start.mjs writes 'faff-case-start: <file> > <case title>' to stderr before each case, and both files register it. In a Dagger focused run on Node 20 the line appeared ahead of a killed file's record.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "e4cc8bc7fb382db0f53c1757bdeadd2308681ccef63955e9470ad1d77b63945b",
+      "ac_id": "faff-1616#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/case-start-helper.test.mjs::a registered file writes its line to stderr before each case body runs"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -n registerCaseStart test/gates-budget-ceiling.test.mjs test/gates-rung-stdout-overflow.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`feedback.mjs` exports the failure excerpt function, and `runSuite` in `index.ts` prints its result on failure in place of today's `grep` and `tail` lines.",
+      "verified": "feedback.mjs exports failureExcerpt; runSuite in index.ts prints its result for /tmp/report.tap on failure where the grep and tail lines were. Box gate run 1 shows its output in the failure log, including '# no case-start line for test/review-acceptance-schema.test.mjs'.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "202797b71bd1ba2c5bde9e32dfe6e877d606feb463de21875d88f6d3fda0cd7e",
+      "ac_id": "faff-1616#done:7",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- .dagger/modules/ci/src/index.ts .dagger/modules/ci/src/feedback.mjs"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ci-feedback.test.mjs::Node 20: a killed file shows its record, its signal and the last case it started"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`feedback.mjs` exports `deathSummary`; `scripts/unit-dagger.mjs` prints its lines (at most 3, each at most 120 characters, then an \"and <n> more\" line) just before the announcement on a failed full check.",
+      "verified": "feedback.mjs exports deathSummary; the runner prints at most 3 lines of at most 120 characters, then 'UNIT died: and <n> more', just before the announcement. Box smoke test, two full gate runs on commit c74128fb (2 January 2027). Run 1 (00:47Z): the UNIT rung failed only on test/review-acceptance-schema.test.mjs, a file outside this ticket; the gate record ends with 'UNIT died: test/review-acceptance-schema.test.mjs (SIGKILL) last case: none' and 'UNIT failure output: .faff/gates/unit-failure.log'; the log (.faff/gates/unit-failure.log in the build worktree, 2,422 bytes, mode 0600) holds one failing file, the file-level record 'not ok 456 - /repo/test/review-acceptance-schema.test.mjs' with signal SIGKILL, and Dagger's line 'out of memory: the kernel's OOM killer killed a process'. Run 2 (02:40Z): all eight rungs passed, no summary lines, and the earlier log was left in place. Three later full gate runs on the review-fix commits: 8a15eb29 (02:55Z) passed all eight rungs; 04e4f52d (03:30Z) failed the UNIT rung only on a case of test/impure/spec-review-reask.test.mjs, another file outside this ticket, named by the record's location field in the failure log, with no UNIT died line (no process died) and the gate record ending 'UNIT failure output: .faff/gates/unit-failure.log'; 04e4f52d again (03:36Z) passed all eight rungs. Neither file of this ticket failed in any of the five runs.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "70b9a5dc00af87ff441341e91937e12348220b62bded274ecd288a67a506a8fa",
+      "ac_id": "faff-1616#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/gates-dagger-runner.test.mjs::a failed full check keeps the engine output in a private log and names it last on stdout"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-dagger-runner.test.mjs::four died files print three UNIT died lines of at most 120 characters, then the count of the rest"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ci-feedback.test.mjs::Node 24: the summary names each killed file, its signal and its last case"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`scripts/unit-dagger.mjs`, with its stderr not a terminal, writes `.faff/gates/unit-failure.log` (mode 0600, redacted, in a checked and git-ignored directory) on a failed full check and prints `UNIT failure output: .faff/gates/unit-failure.log` as its last stdout line.",
+      "verified": "With stderr not a terminal, a failed full check writes .faff/gates/unit-failure.log (mode 0600, redacted, directory checked, path confirmed git-ignored) and prints the announcement as its last stdout line. Box smoke test, two full gate runs on commit c74128fb (2 January 2027). Run 1 (00:47Z): the UNIT rung failed only on test/review-acceptance-schema.test.mjs, a file outside this ticket; the gate record ends with 'UNIT died: test/review-acceptance-schema.test.mjs (SIGKILL) last case: none' and 'UNIT failure output: .faff/gates/unit-failure.log'; the log (.faff/gates/unit-failure.log in the build worktree, 2,422 bytes, mode 0600) holds one failing file, the file-level record 'not ok 456 - /repo/test/review-acceptance-schema.test.mjs' with signal SIGKILL, and Dagger's line 'out of memory: the kernel's OOM killer killed a process'. Run 2 (02:40Z): all eight rungs passed, no summary lines, and the earlier log was left in place. Three later full gate runs on the review-fix commits: 8a15eb29 (02:55Z) passed all eight rungs; 04e4f52d (03:30Z) failed the UNIT rung only on a case of test/impure/spec-review-reask.test.mjs, another file outside this ticket, named by the record's location field in the failure log, with no UNIT died line (no process died) and the gate record ending 'UNIT failure output: .faff/gates/unit-failure.log'; 04e4f52d again (03:36Z) passed all eight rungs. Neither file of this ticket failed in any of the five runs.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "aea9e567f4423e5cf9090ef3d230a094bbaac67e8f24fb9ad05df764037d85aa",
+      "ac_id": "faff-1616#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/gates-dagger-runner.test.mjs::a failed full check keeps the engine output in a private log and names it last on stdout"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-dagger-runner.test.mjs::a configured secret in the engine output is in neither the log nor a UNIT died line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-dagger-runner.test.mjs::a log path git does not ignore, or a symlinked gates directory, writes no log and the check still fails"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Budget-ceiling case 1 asserts the marker is absent after the first call and again 4 seconds after the call returned, keeps its other assertions, and has no wall-clock assertion.",
+      "verified": "Case 1 asserts the marker is absent when the first call returns and again after a 4 second wait, keeps its status, units_done, reason and ceiling_secs assertions and the rest of the case, and has no Date.now() check.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "2665d0cd9f7fde2083ce929a583bf78d76a9c97ace6d77b2c0823612b4e331cf",
+      "ac_id": "faff-1616#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/gates-budget-ceiling.test.mjs::a unit that cannot finish by the ceiling is recorded errored, the run ends needs-human, and a higher ceiling retries it"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -c 'Date.now' test/gates-budget-ceiling.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Overflow case 5 drives 2 MiB through a 1 MiB test ceiling and asserts `stdout-overflow` and the 1 MiB detail; a new case asserts the 64 MiB detail from a synthetic ENOBUFS result; cases 1 to 4 and 6 are unchanged.",
+      "verified": "Case 5 writes 2 MiB through a 1 MiB ceiling and asserts errored, stdout-overflow and the 1 MiB detail; the new synthetic ENOBUFS case asserts the 64 MiB detail; cases 1 to 4 and 6 are unchanged in the diff.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "acb287a49547ee7f91b7f8bd173f7b7eb720ad3b36cd072100761b0ef1ad5783",
+      "ac_id": "faff-1616#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/gates-rung-stdout-overflow.test.mjs::a rung whose stdout exceeds its ceiling is killed (ENOBUFS) and classifies errored with a distinct overflow reason + detail"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-rung-stdout-overflow.test.mjs::an overflow with no ceiling argument names the 64 MiB production ceiling"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- test/gates-rung-stdout-overflow.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The Node 20 and Node 24 fixtures in `test/ci-feedback.test.mjs` are captured from real runs of the assumption's three-case fixture, and each fixture file starts with a comment naming the Node version and the command that captured it. If the captures show no `# faff-case-start:` lines, the case-start helper and step 1b of the excerpt are left out, the gap is recorded as discovered scope, and the failure log and the signal line still ship.",
+      "verified": "test/fixtures/ci-feedback/report-node20.tap and report-node24.tap are the reports captured on Node v20.20.2 and v24.24.0 from a fixture whose second case kills its own process; each starts with a comment naming the Node version and the docker command. Both captures show # faff-case-start: lines, so nothing was left out.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "045e2617ec172fb780a70c4d817a6fe4b91431d373095534d02c5acc9559e354",
+      "ac_id": "faff-1616#done:12",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "head -1 test/fixtures/ci-feedback/report-node20.tap test/fixtures/ci-feedback/report-node24.tap"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -c '^# faff-case-start:' test/fixtures/ci-feedback/report-node20.tap test/fixtures/ci-feedback/report-node24.tap"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/ci-feedback.test.mjs` covers the excerpt function with those fixtures: a killed file with case-start lines, a killed file without them, and an ordinary case failure, which keeps today's block.",
+      "verified": "For each Node version: a killed file with case-start lines, a killed file without them, and an ordinary case failure that keeps today's block.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "1f01a504b3d0a0e559e4edd836e088e6ab0a1e18c2ffc059d59bf464142e7a9f",
+      "ac_id": "faff-1616#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ci-feedback.test.mjs::Node 20: a killed file shows its record, its signal and the last case it started"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ci-feedback.test.mjs::Node 20: a killed file with no case-start lines says so and keeps its signal"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ci-feedback.test.mjs::Node 20: an ordinary case failure keeps today's block and gets no case-start line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ci-feedback.test.mjs::Node 24: a killed file shows its record, its signal and the last case it started"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ci-feedback.test.mjs::Node 24: a killed file with no case-start lines says so and keeps its signal"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ci-feedback.test.mjs::Node 24: an ordinary case failure keeps today's block and gets no case-start line"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test covers the helper: a title containing CR or LF produces one case-start line with spaces in their place, and the path comes from the passed `import.meta.url`.",
+      "verified": "A title with CR or LF gives one line with spaces in their place, and the path comes from the import.meta.url passed in.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "c1bd440218ae497e3027213c497e401961d0a5eb246cc7ed3196b1e0d3f95cde",
+      "ac_id": "faff-1616#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/case-start-helper.test.mjs::a title with CR or LF becomes one line with spaces in their place"
+        },
+        {
+          "kind": "test",
+          "locator": "test/case-start-helper.test.mjs::the case-start line names the repository-relative file taken from the url it is given"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/gates-dagger-runner.test.mjs` covers the runner with its fake client: a failed full check writes the log and prints the announcement last, preceded by one `UNIT died:` line for a killed file in the fake output and by nothing when no file died; a configured secret value in the fake client's stderr appears neither in the log nor in a `UNIT died:` line; four killed files give 3 `UNIT died:` lines, each at most 120 characters, then `UNIT died: and 1 more`, and a record cut by the excerpt's 200-line cap is not counted; a runner whose stderr is a terminal inherits the Dagger CLI's stderr and writes no log; two failed checks in a row leave a log holding only the second check's output; a passing check, a focused run, a failed log write and an unignored log path behave as the edge-case table says.",
+      "verified": "One test for each clause, 31 of 31 runner tests pass on the host; on c74128fb the then 27 passed on Node 20 and Node 24 in a Dagger focused run in the box with 0 skipped.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "bfa549f46d9ce1a01e9530d315caa7efa022cee807f51e070734b594e3dd86e3",
+      "ac_id": "faff-1616#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/gates-dagger-runner.test.mjs::a failed full check keeps the engine output in a private log and names it last on stdout"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-dagger-runner.test.mjs::a failed full check with no died file prints no UNIT died line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-dagger-runner.test.mjs::a configured secret in the engine output is in neither the log nor a UNIT died line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-dagger-runner.test.mjs::four died files print three UNIT died lines of at most 120 characters, then the count of the rest"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-dagger-runner.test.mjs::a died file the excerpt cut at its 200-line cap is not counted"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-dagger-runner.test.mjs::a runner whose stderr is a terminal hands it to the engine and writes no log"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-dagger-runner.test.mjs::two failed checks in a row leave a log holding only the second"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-dagger-runner.test.mjs::a passing check and a focused run leave an earlier log alone"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-dagger-runner.test.mjs::a log that cannot be written is reported on stderr and the check still fails"
+        },
+        {
+          "kind": "test",
+          "locator": "test/gates-dagger-runner.test.mjs::a log path git does not ignore, or a symlinked gates directory, writes no log and the check still fails"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/gates-budget-ceiling.test.mjs`, `test/gates-rung-stdout-overflow.test.mjs`, `test/ci-feedback.test.mjs`, `test/gates-dagger-runner.test.mjs` and `test/gates-local-shard.test.mjs` pass on the host.",
+      "verified": "The five files and the helper's test pass on the host (Node v26.0.0) in one run: 77 tests, 77 pass, 0 fail, 0 skipped.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "4a7c550f07d4fc3c2bb015d781f707c7798786993f528667a2a90c56a5903942",
+      "ac_id": "faff-1616#done:16",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/gates-budget-ceiling.test.mjs test/gates-rung-stdout-overflow.test.mjs test/ci-feedback.test.mjs test/gates-dagger-runner.test.mjs test/gates-local-shard.test.mjs"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

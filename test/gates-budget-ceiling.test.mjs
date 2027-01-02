@@ -1,17 +1,28 @@
-import { test } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { registerCaseStart } from "./helpers/case-start.mjs";
 import { repo, pkg, gates, ownedRun, progressFile, readProgress } from "./helpers/gates-budget.mjs";
 
 const require = createRequire(import.meta.url);
+registerCaseStart(import.meta.url);
 
-test("a unit that cannot finish by the ceiling is recorded errored, the run ends needs-human, and a higher ceiling retries it", () => {
-  const dir = repo(pkg({ lint: "sleep 4", test: "true" }));
+const markerDir = mkdtempSync(join(tmpdir(), "faff-ceiling-marker-"));
+after(() => rmSync(markerDir, { recursive: true, force: true }));
+
+test("a unit that cannot finish by the ceiling is recorded errored, the run ends needs-human, and a higher ceiling retries it", async () => {
+  // The unit writes the marker only if it runs to the end, so the marker is an order, not a clock.
+  const marker = join(markerDir, "finished");
+  const dir = repo(pkg({ lint: `sleep 4 && touch '${marker}'`, test: "true" }));
   const run = ownedRun(dir);
-  const t0 = Date.now();
   const first = gates(dir, ["--json", "--resume", "--budget-secs", "1", "--run-dir", run, "--unit", "ABC-1"], { FAFF_RUN_HEARTBEAT_STALE_SECS: "1" });   // ceiling 2 s
-  assert.ok(Date.now() - t0 < 4000, "the call stopped at the ceiling, not when the unit finished");
+  assert.equal(existsSync(marker), false, "the call stopped at the ceiling, not when the unit finished");
+  await sleep(4000);
+  assert.equal(existsSync(marker), false, "the ceiling cut stopped the unit");
   assert.equal(first.status, 3);
   assert.equal(first.json.units_done, 1);
   const rec = readProgress(dir).done[0];

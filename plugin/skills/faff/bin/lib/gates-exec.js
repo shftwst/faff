@@ -38,7 +38,7 @@ const MAX_RUNG_STDOUT_BYTES = 64 * 1024 * 1024; // 64 MiB per stream
 // overflow, then tool-missing/127/exit-status. Factored out so the non-sharded path (run_single)
 // and each individual shard (runShardedRung) classify identically — one rule set, never a forked
 // copy that could drift.
-function classifyRungResult(rung, res, duration_ms, rung_timeout_ms, root, diagnostic) {
+function classifyRungResult(rung, res, duration_ms, rung_timeout_ms, root, diagnostic, max_stream_bytes = MAX_RUNG_STDOUT_BYTES) {
   const tail = ((res.stderr || "") + (res.stdout || "")).slice(-500);
   const timedOut = (res.error && res.error.code === "ETIMEDOUT") || (res.signal && !res.error);
   if (timedOut) {
@@ -55,7 +55,7 @@ function classifyRungResult(rung, res, duration_ms, rung_timeout_ms, root, diagn
   if (overflow) {
     return {
       kind: rung.kind, name: rung.name, command: rung.command, status: "errored", reason: "stdout-overflow",
-      duration_ms, detail: `rung output (stdout or stderr) exceeded the ${MAX_RUNG_STDOUT_BYTES / (1024 * 1024)} MiB per-stream ceiling; cannot classify on exit status\n${tail}`,
+      duration_ms, detail: `rung output (stdout or stderr) exceeded the ${max_stream_bytes / (1024 * 1024)} MiB per-stream ceiling; cannot classify on exit status\n${tail}`,
     };
   }
   let status;
@@ -86,16 +86,17 @@ function rungCwd(rung, root) {
 
 // Today's exact single-process path (byte-identical to the pre-FAFF-1002 runRung) — the fallback
 // for a non-shard-capable command and for local_shards<=1 hosts.
-function runSingleSpawnSync(rung, root, rung_timeout_ms) {
+// A caller may pass a smaller per-stream ceiling (tests do); runRung never does.
+function runSingleSpawnSync(rung, root, rung_timeout_ms, max_stream_bytes = MAX_RUNG_STDOUT_BYTES) {
   const started = Date.now();
   let res;
   try {
-    res = spawnSync(rung.command, { cwd: rungCwd(rung, root), shell: true, encoding: "utf8", timeout: rung_timeout_ms, maxBuffer: MAX_RUNG_STDOUT_BYTES });
+    res = spawnSync(rung.command, { cwd: rungCwd(rung, root), shell: true, encoding: "utf8", timeout: rung_timeout_ms, maxBuffer: max_stream_bytes });
   } catch (e) {
     return { kind: rung.kind, name: rung.name, command: rung.command, status: "errored", duration_ms: Date.now() - started, detail: String(e && e.message || e).slice(-500) };
   }
   const duration_ms = Date.now() - started;
-  return classifyRungResult(rung, res, duration_ms, rung_timeout_ms, root);
+  return classifyRungResult(rung, res, duration_ms, rung_timeout_ms, root, undefined, max_stream_bytes);
 }
 
 // FAFF-1002: a Node test invocation (`node … --test`) carrying NO existing `--test-shard` token and no explicit test path —

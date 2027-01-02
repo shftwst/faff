@@ -222,6 +222,29 @@ test("a verified independent issue gets no verdict; a second row after the verif
   } finally { rmSync(g.dir, { recursive: true, force: true }); }
 });
 
+test("the member verdict and the graced run verdict carry the fields they carried before", () => {
+  const f = setup({ rows: chainRows(7200), admitted: CHAIN, beats: { "FAFF-A": 7200, "FAFF-B": 1000 }, runAgo: 1000 });
+  try {
+    const out = check(f.rd, f.dir);
+    const [mv] = memberVerdicts(out);
+    assert.deepEqual(Object.keys(mv).sort(), ["evidence", "member", "scope", "severity", "signal"]);
+    assert.deepEqual(Object.keys(mv.evidence).sort(), ["heartbeat_age_secs", "source"]);
+    const rs = out.verdicts.find((v) => v.signal === "wall-clock-runaway" && v.scope === undefined);
+    assert.deepEqual(Object.keys(rs).sort(), ["evidence", "severity", "signal"]);
+    assert.ok(Array.isArray(rs.evidence.in_flight) && rs.evidence.in_flight.every((i) => typeof i === "string"));
+  } finally { rmSync(f.dir, { recursive: true, force: true }); }
+});
+
+test("a chain lead dispatched again after a verified return is aged from its new row", () => {
+  const ledgerExtra = { evidence_persisted: [entry("FAFF-A")] };
+  const rows = [...chainRows(7200), row("FAFF-A", 1000, { chain: CHAIN })];
+  const f = setup({ rows, admitted: CHAIN, returns: { "FAFF-A": 1800 }, ledgerExtra });
+  try {
+    const vs = memberVerdicts(check(f.rd, f.dir));
+    assert.deepEqual(vs.map((v) => [v.member, v.evidence.source]), [["FAFF-A", "build-start"]]);
+  } finally { rmSync(f.dir, { recursive: true, force: true }); }
+});
+
 test("the run-scoped grace names running members only", () => {
   const ledgerExtra = { evidence_persisted: [entry("FAFF-X")] };
   const rows = [...chainRows(7200), row("FAFF-X", 7200)];

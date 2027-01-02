@@ -44,12 +44,6 @@ function extractDiscoverLines(actionText) {
   return lines;
 }
 
-// The step's `env:` map carries ARTIFACTS_PATH, BASE_SHA and HEAD_SHA; run() sets them in the
-// environment of its bash call, as GitHub does, so the extracted lines are already executable bash.
-function templateFill(lines) {
-  return lines.join("\n");
-}
-
 // Splices the real (fixed) lines back to today's shipped bug — drops the trailing `|| true` off
 // the line-150 capture — for the "remove the guard, it reddens" regression-lock demonstration.
 // Matches on the line's own text (the `DIRS="$(` prefix), not a line number, so this fixture
@@ -134,8 +128,8 @@ function parseOutputs(text) {
 
 const actionText = readFileSync(actionPath, "utf8");
 const fixedLines = extractDiscoverLines(actionText);
-const fixedBody = templateFill(fixedLines);
-const preFixBody = templateFill(toPreFixLines(fixedLines));
+const fixedBody = fixedLines.join("\n");
+const preFixBody = toPreFixLines(fixedLines).join("\n");
 
 // Harness precondition (adversarial review finding): confirm the extraction actually pulled a
 // structurally-complete step body — not just a non-empty one — so a future gates.js extractor

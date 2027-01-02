@@ -240,3 +240,70 @@ test("the derive-issue step keeps an explicit issue input", () => {
     assert.equal(result.outputs.issue, "EX-7");
   } finally { cleanup(repo); }
 });
+
+// Every step the spec lists, by id: the env names it must hold, each with its exact expression.
+const bin = "${{ steps.use-in-checkout.outputs.bin || steps.fetch-pinned.outputs.bin }}";
+const sha = { BASE_SHA: "${{ github.event.pull_request.base.sha }}", HEAD_SHA: "${{ github.event.pull_request.head.sha }}" };
+const expectedEnv = [
+  ["governance-check", "check-binary", { FAFF_BINARY: "${{ inputs.faff-binary }}" }],
+  ["governance-check", "use-in-checkout", { FAFF_BINARY: "${{ inputs.faff-binary }}" }],
+  ["governance-check", "fetch-pinned", { FAFF_BINARY: "${{ inputs.faff-binary }}", FAFF_VERSION: "${{ inputs.faff-version }}" }],
+  ["governance-check", "discover", { ARTIFACTS_PATH: "${{ inputs.artifacts-path }}", ...sha }],
+  ["governance-check", "anchors-touched", { ANCHORS_PATH: "${{ inputs.anchors-path }}", ...sha }],
+  ["governance-check", "discover-anchors", { FAFF_BIN: bin, ANCHORS_PATH: "${{ inputs.anchors-path }}", ...sha }],
+  ["governance-check", "derive-issue", { ISSUE_INPUT: "${{ inputs.issue }}" }],
+  ["governance-check", "anchor-missing", { ARTIFACTS_PATH: "${{ inputs.artifacts-path }}", ANCHORS_PATH: "${{ inputs.anchors-path }}", ON_MISSING: "${{ inputs.on-missing }}" }],
+  ["governance-check", "on-missing", { ARTIFACTS_PATH: "${{ inputs.artifacts-path }}", ON_MISSING: "${{ inputs.on-missing }}" }],
+  ["governance-check", "governance-check", {
+    FAFF_BIN: bin,
+    RUN_DIRS: "${{ steps.discover.outputs.dirs }}",
+    ANCHOR_DIRS: "${{ steps.discover-anchors.outputs.dirs }}",
+    ANCHORS_FOUND: "${{ steps.discover-anchors.outputs.found }}",
+    ISSUE: "${{ steps.derive-issue.outputs.issue }}",
+    LEVEL: "${{ inputs.level }}",
+    LEGACY_POLICY: "${{ inputs.legacy-policy }}",
+    EVIDENCE_SCHEMA: "${{ inputs.evidence-schema }}",
+    ANCHORS_PATH: "${{ inputs.anchors-path }}",
+  }],
+  ["faff-landing-comment", "resolve-binary", { FAFF_BINARY: "${{ inputs.faff-binary }}", FAFF_VERSION: "${{ inputs.faff-version }}" }],
+  ["faff-landing-comment", "render", { FAFF_BIN: "${{ steps.resolve-binary.outputs.bin }}" }],
+  ["faff-landing-comment", "Upsert landing comment", { BODY_FILE: "${{ steps.render.outputs.body_file }}" }],
+];
+
+// Reads a step by its `id:` (or its name, for the one step without an id) from an action file: its `env:` map and the text of its `run:` script.
+function stepById(action, id) {
+  const text = readFileSync(join(repoRoot, ".github", "actions", action, "action.yml"), "utf8");
+  const lines = text.split("\n");
+  const idLine = lines.findIndex((line) => line === `      id: ${id}` || line === `    - name: ${id}`);
+  assert.notEqual(idLine, -1, `${action}: no step with id ${id}`);
+  let start = idLine;
+  while (!/^ {4}- /.test(lines[start])) start -= 1;
+  let end = lines.findIndex((line, i) => i > idLine && /^ {4}- /.test(line));
+  if (end === -1) end = lines.length;
+  const env = {};
+  const script = [];
+  let section = null;
+  for (const line of lines.slice(start, end)) {
+    if (/^ {6}env:\s*$/.test(line)) { section = "env"; continue; }
+    if (/^ {6}run:/.test(line)) { section = "run"; continue; }
+    if (/^ {6}\S/.test(line)) { section = null; continue; }
+    if (section === "env") {
+      const entry = /^ {8}([A-Z_]+): (.*)$/.exec(line);
+      if (entry) env[entry[1]] = entry[2];
+    } else if (section === "run") {
+      script.push(line);
+    }
+  }
+  return { env, script: script.join("\n") };
+}
+
+for (const [action, id, names] of expectedEnv) {
+  test(`${action} step ${id} holds its env names and its script reads them`, () => {
+    const step = stepById(action, id);
+    assert.ok(step.script.length > 0, `${action}/${id} has no run: script`);
+    for (const [name, expression] of Object.entries(names)) {
+      assert.equal(step.env[name], expression, `${action}/${id}: env ${name}`);
+      assert.ok(new RegExp(`\\$(\\{${name}\\b|${name}\\b)`).test(step.script), `${action}/${id}: script does not read ${name}`);
+    }
+  });
+}

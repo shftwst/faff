@@ -101,7 +101,9 @@ function stampDigests(eventsText, issue) {
             continue;
         const data = event["data"];
         const same = (value) => typeof value === "string" && value.toLowerCase() === issue.toLowerCase();
-        digests.push(same(event["issue"]) && isRecord(data) && same(data["issue"]) && typeof data["sha256"] === "string" ? data["sha256"] : "");
+        if (!same(event["issue"]))
+            continue;
+        digests.push(isRecord(data) && same(data["issue"]) && typeof data["sha256"] === "string" ? data["sha256"] : "");
     }
     return digests;
 }

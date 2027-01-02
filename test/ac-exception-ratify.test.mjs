@@ -52,6 +52,7 @@ function fixture({ identity = true, list = [passedRow(AC1), exceptedRow(AC2, WOR
     events: () => readFileSync(eventsPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)),
     stamps: () => f.events().filter((e) => e.type === STAMP_TYPE),
     status: (...extra) => f.cli(["ac-exception", "status", ...base, ...extra]),
+    stampFor: (issue, file) => appendEventRecord(runDir, basename(runDir), { phase: "build", type: STAMP_TYPE, issue, data: { issue, sha256: sha256(file) } }),
     stamp: (file) => appendEventRecord(runDir, basename(runDir), { phase: "build", type: STAMP_TYPE, issue: ISSUE, data: { issue: ISSUE, sha256: sha256(file) } }),
     nothingWritten: () => !existsSync(filePath) && !existsSync(`${filePath}.tmp`) && f.stamps().length === 0,
   };
@@ -175,6 +176,26 @@ test("a call interrupted after its stamp is completed by the next call, and with
   assert.match(missing.output, /one recorded decision is missing/);
   assert.deepEqual(g.doc().ratifications.map((e) => e.reason), ["checked it", "next"], "only the interrupted decision is lost");
   assert.equal(g.stamps().at(-1).data.sha256, sha256(readFileSync(g.filePath)));
+});
+
+test("another issue's stamp after an interrupted call does not stop the next call, and alone it gives no missing-decision note", NEEDS_TERMINAL, () => {
+  const f = fixture();
+  assert.equal(f.ratify(AC2).code, 0);
+  const entry = entryFor(f.list[2], Buffer.from(JSON.stringify(checklist(f.list), null, 2) + "\n"), { reason: "from the interrupted call" });
+  const two = ratificationBytes([...f.doc().ratifications, entry]);
+  writeFileSync(`${f.filePath}.tmp`, two);
+  f.stamp(two);
+  f.stampFor("FAFF-9999", Buffer.from("another issue"));
+  const completed = f.ratify(AC2, "after");
+  assert.equal(completed.code, 0, completed.output);
+  assert.match(completed.output, /did not finish placing the file; it is now in place/);
+  assert.ok(!existsSync(`${f.filePath}.tmp`));
+
+  const g = fixture();
+  g.stampFor("FAFF-9999", Buffer.from("another issue"));
+  const first = g.ratify(AC2);
+  assert.equal(first.code, 0, first.output);
+  assert.doesNotMatch(first.output, /recorded decision is missing/);
 });
 
 test("the command refuses and writes nothing for each problem with its input", NEEDS_TERMINAL, () => {

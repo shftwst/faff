@@ -126,6 +126,13 @@ function checkPostOpen(issueDir: string, issue: string): void {
 
 // Sentry reads this file with the ledger entry to tell a verified return from a running member.
 // A replay that appends nothing keeps an existing file, so its time never passes a later dispatch.
+// Counts evidence_persisted entries, which only this command appends, so another writer's
+// change to the ledger between the two reads is not taken for an append.
+function persistedEntries(dir: string): number {
+  const ledger: unknown = JSON.parse(readBytes(join(dir, ledgerName)).toString("utf8"));
+  return object(ledger) && Array.isArray(ledger.evidence_persisted) ? ledger.evidence_persisted.length : 0;
+}
+
 function recordReturn(dir: string, issue: string, appended: boolean): void {
   try {
     if (appended || !existsSync(join(dir, memberReturnFileName(issue)))) {
@@ -178,11 +185,11 @@ export function cmdVerifyMember(args: string[]): number {
     if (retry && (verdict !== "agree" || !evidence_persisted)) return unavailable("run", issue, "unconfirmed ledger change");
     let baseline;
     if (values["--record"] && verdict === "agree") {
-      const ledgerBefore = digest(readBytes(join(dir, ledgerName)));
+      const entriesBefore = persistedEntries(dir);
       try {
         baseline = evidence_persisted ? recordEntry(dir, manifest, evidence_persisted) : manifest;
       } catch (err) { return unavailable("run", issue, err); }
-      recordReturn(dir, issue, digest(readBytes(join(dir, ledgerName))) !== ledgerBefore);
+      recordReturn(dir, issue, persistedEntries(dir) !== entriesBefore);
     }
     console.log(JSON.stringify({ scope: "member", issue, verdict, park_cause, tampered_paths, evidence_persisted, baseline }));
     return verdict === "agree" ? 0 : 1;

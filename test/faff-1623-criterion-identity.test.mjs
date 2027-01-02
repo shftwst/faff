@@ -124,15 +124,22 @@ function* anchoredChecklists(dir) {
   }
 }
 
-test("a committed anchored checklist that carries no text_sha256 gets nothing from the text reader", () => {
+test("every committed anchored checklist reads as before: the text reader adds no problem to any of them", (t) => {
   const root = join(REPO, ".faff", "anchors");
   if (!existsSync(root)) return;
+  const gitUsable = spawnSync("git", ["-C", REPO, "rev-parse", "--verify", "HEAD"], { encoding: "utf8" }).status === 0;
   let checked = 0;
   for (const file of anchoredChecklists(root)) {
     const checklist = JSON.parse(readFileSync(file, "utf8"));
     const rows = Array.isArray(checklist.criteria) ? checklist.criteria : [];
-    if (rows.some((row) => row && row.text_sha256 !== undefined)) continue;
-    assert.deepEqual(readCriterionTextAgainstSpec(dirname(file), checklist, ".", { cwd: "/nonexistent", headSha: "not-a-head" }), [], file);
+    if (!rows.some((row) => row && row.text_sha256 !== undefined)) {
+      assert.deepEqual(readCriterionTextAgainstSpec(dirname(file), checklist, ".", { cwd: "/nonexistent", headSha: "not-a-head" }), [], file);
+    } else if (gitUsable) {
+      assert.deepEqual(readCriterionTextAgainstSpec(dirname(file), checklist, "."), [], file);
+    } else {
+      t.diagnostic(`skipped ${file}: no usable git HEAD in the repository`);
+      continue;
+    }
     checked++;
   }
   assert.ok(checked > 0);

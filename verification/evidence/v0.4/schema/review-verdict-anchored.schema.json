@@ -169,6 +169,9 @@
           "last_round": {
             "type": "integer"
           },
+          "carried_from": {
+            "type": "string"
+          },
           "occurrences": {
             "type": "array",
             "items": {

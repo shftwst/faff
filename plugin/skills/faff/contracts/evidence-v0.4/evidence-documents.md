@@ -156,10 +156,16 @@ for a finding in the same file, so a carried id is never trusted on the reviewer
 Graft records every code-review pass as `review-rounds/round-<n>.json` (`faff evidence
 record-review-round`), and `faff evidence write review-verdict` collates them into
 `review-verdict.json` with `round_history: "recorded"` and `rounds_total` set to the number of
-round records. Findings merge on the id `resolveRoundChain` decides, re-resolved from the stored
-`carried_id`, title and location on every collation and restarted at a gap in round numbers. A
-merged finding is settled `fixed` only when the review loop ended in `pass`; a finding the
-reviewer refuted or accepted keeps that disposition, and on a park every other finding is `open`.
+round records. Findings group on their own id: the same file and normalised title, worked out
+from title and location on every collation without reading `carried_id`. An accepted carry (one
+`resolveRoundChain` honours) does not join two findings. It is recorded as `carried_from` on the
+later entry, the optional `finding_id` of the earlier entry, and the later entry's first title is
+the one shown. Each entry is settled only by its own occurrences. An entry is settled `fixed` when
+its last occurrence is before the final round, the loop ended in `pass` and the reviewer settled it
+no other way, so `fixed` means the finding was not raised again in its own words: a true carry that
+was later refuted leaves the earlier entry `fixed` and the later one `refuted`, and
+`carried_from` links them. A finding the reviewer refuted or accepted keeps that disposition, and
+on a park every other finding is `open`.
 The park writes (`--park needs-human` and `--park unavailable`) collate the rounds that did run
 and add no round of their own, so `signal: "unavailable"` appears only on the outage park. A
 judge admit (`--judge-admitted`) writes `signal: "pass"` with `admitted_by: "build-judge"`, after

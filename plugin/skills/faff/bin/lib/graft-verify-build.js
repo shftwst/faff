@@ -7,6 +7,7 @@ exports.cmdRecordCriteria = cmdRecordCriteria;
 const path = require("node:path");
 const argv = require("./argv");
 const { cmdGates } = require("./gates-cli");
+const { criterionTextSha256, holdsForbiddenCharacter } = require("./ac-exception");
 const { defaultDeps, ISSUE_RE, runSpecVerify } = require("./spec-commit");
 exports.VERIFY_BUILD_USAGE = "usage: faff graft verify-build --worktree DIR --issue ID --spec FILE [--run-dir DIR] [--delivery ID]";
 const SPEC = { flags: {
@@ -51,8 +52,29 @@ async function cmdGraftVerifyBuild(args) {
         return emit("verify-criteria", 0, { spec });
     });
 }
-exports.RECORD_CRITERIA_USAGE = "usage: faff graft record-criteria --worktree DIR --issue ID --spec FILE --run-dir DIR --builder-sha SHA256 [--pr-body FILE] [--delivery ID] [--require-verified] < JSON array of {ac_id, verified: string (observation), passed: boolean, verifications: [method, ...]}";
+exports.RECORD_CRITERIA_USAGE = "usage: faff graft record-criteria --worktree DIR --issue ID --spec FILE --run-dir DIR --builder-sha SHA256 [--pr-body FILE] [--delivery ID] [--require-verified] < JSON array of {ac_id, verified: string (observation), passed: boolean, verifications: [method, ...], exception?: {justification, built_instead}}";
 const RECORD_SPEC = { ...SPEC, flags: { ...SPEC.flags, "--builder-sha": { arity: 1 }, "--pr-body": { arity: 1 }, "--require-verified": { arity: 0 } } };
+function isPlainRecord(value) {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function exceptionInputRefusal(row) {
+    if (!Object.hasOwn(row, "exception"))
+        return null;
+    const exception = row.exception;
+    if (!isPlainRecord(exception))
+        return EXCEPTION_SHAPE_REFUSAL;
+    const keys = Object.keys(exception);
+    const { justification, built_instead: builtInstead } = exception;
+    if (keys.length !== 2 || typeof justification !== "string" || !/\S/.test(justification) ||
+        typeof builtInstead !== "string" || !/\S/.test(builtInstead))
+        return EXCEPTION_SHAPE_REFUSAL;
+    if (holdsForbiddenCharacter(justification) || holdsForbiddenCharacter(builtInstead))
+        return "exception text holds a control or bidirectional character";
+    if (row.passed || row.outcome === "passed")
+        return "an excepted criterion stays unmet; record passed false";
+    return null;
+}
+const EXCEPTION_SHAPE_REFUSAL = "an exception needs justification and built_instead, each with visible text";
 function cmdRecordCriteria(args) {
     const { values, errors } = argv.parseArgs(args, RECORD_SPEC);
     if (errors.length)
@@ -65,7 +87,8 @@ function cmdRecordCriteria(args) {
     }
     const fs = require("node:fs");
     const { runWriter, writeAcChecklist, writeEvidenceFile } = require("./evidence");
-    let allVerified = false;
+    let allMet = false;
+    let excepted = 0;
     const status = runWriter("faff graft record-criteria", values, (secrets) => {
         const issueDir = path.join(values["--run-dir"], issue);
         try {
@@ -136,6 +159,9 @@ function cmdRecordCriteria(args) {
                 typeof row.verified !== "string" || !Array.isArray(row.verifications) || (!row.verifications.length && (row.passed || row.outcome !== "unverified" && !derivedUnverified))) {
                 return { refused: ["each grade needs a unique ac_id, verified as a string describing the observed result, passed as a boolean, and verification methods (or outcome unverified with an empty array)"] };
             }
+            const exceptionRefusal = exceptionInputRefusal(row);
+            if (exceptionRefusal)
+                return { refused: [exceptionRefusal] };
             grades.set(row.ac_id, row);
         }
         const criteria = [];
@@ -147,6 +173,8 @@ function cmdRecordCriteria(args) {
             if (!row)
                 return { refused: ["missing or mismatched criterion ID"] };
             grades.delete(ac_id);
+            if (redactKnownSecrets(text, secrets) !== text)
+                return { refused: ["a criterion's text contains a secret value; its digest cannot be recorded"] };
             const policy = require("./ac-verification-policy").criterionPolicy(text, human_only);
             if (policy.authoring_problem)
                 return { refused: [policy.authoring_problem] };
@@ -213,10 +241,12 @@ function cmdRecordCriteria(args) {
                 : !methods.some(method => method?.kind === "tool") && (methods.length !== 1 || methods[0]?.kind !== "human"))) {
                 return { refused: ["a human-verifiable criterion needs anchored tool evidence to pass, or an unchecked human verification"] };
             }
-            criteria.push({ ac_id, human_only, ac: text, ...(assessment ? { assessment } : {}), verified: (row.outcome === "unverified" || (assessment && assessmentApi.decideAssessment(assessment).status === "unverified")) ? "Unverified: " + row.verified : row.verified, passed: row.passed, verifications: methods.length ? methods : null });
+            criteria.push({ ac_id, human_only, ac: text, text_sha256: criterionTextSha256(text), ...(assessment ? { assessment } : {}),
+                ...(row.exception ? { exception: { justification: row.exception.justification, built_instead: row.exception.built_instead, recorded_at: new Date().toISOString() } } : {}), verified: (row.outcome === "unverified" || (assessment && assessmentApi.decideAssessment(assessment).status === "unverified")) ? "Unverified: " + row.verified : row.verified, passed: row.passed, verifications: methods.length ? methods : null });
         }
         const input = criteria.length ? { all_verified: criteria.every(row => row.passed), criteria } : { all_verified: true };
-        allVerified = input.all_verified;
+        excepted = criteria.filter(row => "exception" in row).length;
+        allMet = criteria.every(row => row.passed || "exception" in row);
         if (verified.delivery_id)
             Object.assign(input, { delivery_id: verified.delivery_id, delivery_scope_sha256: verified.delivery_scope_sha256 });
         if (toolEntries.length) {
@@ -235,9 +265,12 @@ function cmdRecordCriteria(args) {
     });
     // Preserve the writer's path and refusal codes. Only a successful save can
     // report a valid but incomplete checklist to a short-circuiting caller.
-    if (status === 0 && values["--require-verified"] && !allVerified) {
+    if (status === 0 && values["--require-verified"] && !allMet) {
         process.stderr.write("faff graft record-criteria: checklist recorded with outstanding criteria\n");
         return 4;
+    }
+    if (status === 0 && excepted) {
+        process.stderr.write(`faff graft record-criteria: ${excepted === 1 ? "1 criterion" : excepted + " criteria"} recorded unmet by exception\n`);
     }
     return status;
 }

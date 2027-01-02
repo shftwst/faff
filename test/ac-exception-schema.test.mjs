@@ -257,7 +257,7 @@ test("ac-exception: the checklist schema uses only keywords both validators enfo
   assert.deepEqual([...found].filter((key) => !allowed.has(key)), []);
 });
 
-test("ac-exception: faff evidence write ac-checklist drops text_sha256 and exception from a row", () => withScratch((root) => {
+test("ac-exception: faff evidence write ac-checklist keeps text_sha256 and exception on a row", () => withScratch((root) => {
   const issue = "FAFF-1620";
   const runDir = join(root, ".faff", "runs", "run-20991231-000000-graft-FAFF-1620");
   mkdirSync(runDir, { recursive: true });
@@ -266,8 +266,8 @@ test("ac-exception: faff evidence write ac-checklist drops text_sha256 and excep
   assert.equal(written.code, 0, written.stdout + written.stderr);
   const stored = readJson(join(runDir, issue, "ac-checklist.json"));
   assert.equal(stored.criteria.length, 1);
-  assert.ok(!("text_sha256" in stored.criteria[0]), "text_sha256 is dropped");
-  assert.ok(!("exception" in stored.criteria[0]), "exception is dropped");
+  assert.equal(stored.criteria[0].text_sha256, EXCEPTED_ROW.text_sha256, "text_sha256 is kept");
+  assert.deepEqual(stored.criteria[0].exception, EXCEPTED_ROW.exception, "exception is kept");
   assert.equal(stored.criteria[0].ac_id, "faff-1620#ac-1");
 }));
 

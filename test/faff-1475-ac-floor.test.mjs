@@ -137,6 +137,24 @@ describe("readAcFloor", () => {
     for (const row of [test_, mixed, empty, absent]) assert.equal(run(checklist([passedRow(AC1), row]), humanOnly()).complete, false);
   });
 
+  test("an excepted criterion is never skipped, attended or unattended, even when human-only and listed", () => {
+    const exception = { justification: "no source for it", built_instead: "a stub", recorded_at: "2027-01-01T10:00:00.000Z" };
+    const criterion = humanRow(AC2);
+    const excepted = { ...criterion, text_sha256: createHash("sha256").update(criterion.ac).digest("hex"), exception };
+    const doc = checklist([passedRow(AC1), excepted]);
+    assert.deepEqual(run(checklist([passedRow(AC1), humanRow(AC2)]), humanOnly()), { complete: true, called_out: [AC2] }, "the same row without an exception is still skipped");
+    assert.deepEqual(run(doc, humanOnly()), { complete: false, called_out: [] });
+    assert.deepEqual(run(doc, humanOnly({ unattended: false })), { complete: false, called_out: [] });
+    assert.deepEqual(run(doc, null), { complete: false, called_out: [] });
+    const twoPending = checklist([passedRow(AC1), humanRow(AC3), excepted]);
+    assert.equal(run(twoPending, humanOnly({ ids: [AC2, AC3] })).complete, false, "one skippable row does not carry an excepted one");
+  });
+
+  test("a non-object criterion row is not skippable and does not throw", () => {
+    const doc = { ...checklist([passedRow(AC1), "x"]), all_verified: false };
+    assert.equal(run(doc, humanOnly()).complete, false);
+  });
+
   test("an all_verified:false checklist whose every row passed has nothing to call out and stays blocked", () => {
     const doc = { ...checklist([passedRow(AC1), passedRow(AC2)]), all_verified: false };
     assert.deepEqual(run(doc, humanOnly()), { complete: false, called_out: [] });

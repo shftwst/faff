@@ -1,0 +1,12 @@
+{
+  "issue": "FAFF-1622",
+  "path": "records/specs/2027-01-01-FAFF-1622-a-build-records-an-acceptance-criterion-it-cannot-meet-as-an-exception-pushes-and-the-pull-request-shows-the-criterion-unmet-design.md",
+  "commit": "12464edaad86cb72953e3a02b1a4e7b99c21135f",
+  "committed_sha256": "e0308bf9d4bfddc8ec4723c7e594e24216e97870b52045e50dec1ef89b55714f",
+  "source_sha256": "e0308bf9d4bfddc8ec4723c7e594e24216e97870b52045e50dec1ef89b55714f",
+  "holdouts_withheld": 0,
+  "source_check": "match",
+  "faff_version": "0.49.0",
+  "warnings": [],
+  "commit_subject_scheme": "conventional"
+}

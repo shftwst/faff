@@ -902,7 +902,7 @@ test("record-criteria joins observations by ID against the exact graded builder 
   assert.deepEqual([summary.all_verified, summary.all_machine_ac_verified, summary.all_human_ac_verified], [false, true, false]);
   assert.equal(record([second, first], "--require-verified").status, 4);
   assert.equal(readFileSync(destination, "utf8"), before);
-  const full = [first, second].map((r, i) => ({ ...r, ac: criteria[i].text, human_only: criteria[i].human_only }));
+  const full = [first, second].map((r, i) => ({ ...r, ac: criteria[i].text, text_sha256: sha(criteria[i].text), human_only: criteria[i].human_only }));
   const legacy = spawnSync("node", [CLI, "evidence", "write", "ac-checklist", "--issue", "EX-3", "--run-dir", f.rd],
     {cwd:f.main, encoding:"utf8", input:JSON.stringify({all_verified:false, criteria:full})});
   assert.equal(legacy.status, 0, legacy.stderr);
@@ -931,6 +931,137 @@ test("record-criteria preserves the zero-DONE writer format", () => {
   const doc = JSON.parse(readFileSync(join(f.rd, "EX-3", "ac-checklist.json")));
   assert.equal(doc.all_verified, true);
   assert.ok(!Object.hasOwn(doc, "criteria"));
+});
+
+// --- FAFF-1622: a criterion the build cannot meet is recorded as an exception and stays unmet ---
+
+const EXCEPTION = { justification: "the source system has no such field", built_instead: "a placeholder column" };
+const textDigest = (text) => sha(text.replace(/^\s+|\s+$/g, "").replace(/\s+/g, " "));
+
+function exceptionFixture(spec = SPEC, config) {
+  const f = fixture({ spec, ...(config ? { config } : {}) });
+  f.rd = join(f.main, ".faff", "runs", "exception");
+  assert.equal(commit(f).status, 0);
+  gateRunner(f);
+  const { criteria, builder_sha256: digest } = verifyBuild(f).json().spec;
+  const pass = (i) => ({ ac_id: criteria[i].ac_id, passed: true, verified: "exit 0", verifications: [{ kind: "command", locator: "npm test" }] });
+  const unmet = (i, exception = EXCEPTION, extra = {}) => ({ ac_id: criteria[i].ac_id, passed: false, verified: "cannot be met", outcome: "unverified", verifications: [], exception, ...extra });
+  const record = (rows, ...options) => spawnSync(process.execPath, [CLI, "graft", "record-criteria", ...options, "--worktree", f.wt, "--spec", f.specFile,
+    "--issue", "EX-3", "--run-dir", f.rd, "--builder-sha", digest], { cwd: f.main, encoding: "utf8", input: JSON.stringify(rows) });
+  const destination = join(f.rd, "EX-3", "ac-checklist.json");
+  return { f, criteria, pass, unmet, record, destination, stored: () => JSON.parse(readFileSync(destination, "utf8")) };
+}
+
+test("record-criteria: an excepted criterion keeps the checklist unmet, exits 0 under --require-verified and stamps the digest and time", () => {
+  const spec = SPEC.replace("second item must hold", "second  item must hold ");
+  const x = exceptionFixture(spec);
+  const r = x.record([x.pass(0), x.unmet(1)], "--require-verified");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /faff graft record-criteria: 1 criterion recorded unmet by exception\n/);
+  const doc = x.stored();
+  assert.equal(doc.all_verified, false);
+  const [, row] = doc.criteria;
+  assert.equal(row.passed, false);
+  assert.match(row.exception.recorded_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/);
+  assert.equal(row.exception.justification, EXCEPTION.justification);
+  assert.equal(row.exception.built_instead, EXCEPTION.built_instead);
+  assert.equal(row.text_sha256, textDigest("second item must hold"));
+  assert.equal(row.text_sha256, textDigest(x.criteria[1].text));
+});
+
+test("record-criteria smoke: the chained push runs, the render shows one Exceptions section, the anchor validates and the merge floor stays blocked", () => {
+  const x = exceptionFixture();
+  const chained = spawnSync("sh", ["-c", `"$0" "$@" && echo pushed`, process.execPath, CLI, "graft", "record-criteria", "--require-verified", "--worktree", x.f.wt, "--spec", x.f.specFile,
+    "--issue", "EX-3", "--run-dir", x.f.rd, "--builder-sha", verifyBuild(x.f).json().spec.builder_sha256], { cwd: x.f.main, encoding: "utf8", input: JSON.stringify([x.pass(0), x.unmet(1)]) });
+  assert.equal(chained.stdout.trim().split("\n").pop(), "pushed", chained.stdout + chained.stderr);
+  assert.match(chained.stderr, /1 criterion recorded unmet by exception/);
+  const rendered = spawnSync(process.execPath, [CLI, "evidence", "render", "ac-checklist", "--run-dir", x.f.rd, "--issue", "EX-3"], { cwd: x.f.main, encoding: "utf8" });
+  assert.equal(rendered.status, 0, rendered.stderr);
+  assert.match(rendered.stdout, /- \[ \].*second item must hold\n/);
+  assert.equal(rendered.stdout.match(/^## Exceptions$/gm).length, 1);
+  const anchor = join(x.f.main, "anchor-dir");
+  mkdirSync(anchor);
+  writeFileSync(join(anchor, "ac-checklist.json"), readFileSync(x.destination));
+  const validated = spawnSync(process.execPath, [CLI, "evidence", "validate", anchor], { cwd: x.f.main, encoding: "utf8" });
+  assert.equal(validated.status, 0, validated.stdout + validated.stderr);
+  const { readAcFloor } = require("../plugin/skills/faff/bin/lib/merge-gate-floor.js");
+  assert.equal(readAcFloor(x.f.rd, "EX-3", null).complete, false);
+  assert.equal(readAcFloor(x.f.rd, "EX-3", { unattended: true, ids: x.criteria.map((c) => c.ac_id) }).complete, false);
+});
+
+test("record-criteria: text_sha256 is written on every row, excepted or not, from the verified criterion text", () => {
+  const x = exceptionFixture(SPEC.replace("first item must hold", "first  item   must hold "));
+  assert.equal(x.record([x.pass(0), x.pass(1)]).status, 0);
+  const doc = x.stored();
+  assert.deepEqual(doc.criteria.map((c) => c.text_sha256), [textDigest("first item must hold"), textDigest("second item must hold")]);
+  assert.ok(doc.criteria.every((c) => !("exception" in c)));
+});
+
+test("record-criteria: --require-verified exits 0 when every row is excepted and names the count in the plural form", () => {
+  const x = exceptionFixture();
+  const r = x.record([x.unmet(0), x.unmet(1)], "--require-verified");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /2 criteria recorded unmet by exception\n/);
+  assert.equal(x.stored().all_verified, false);
+});
+
+test("record-criteria: a note is printed without --require-verified too, and a row neither passed nor excepted still exits 4", () => {
+  const x = exceptionFixture();
+  const plain = x.record([x.pass(0), x.unmet(1)]);
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.match(plain.stderr, /1 criterion recorded unmet by exception/);
+  const bare = { ac_id: x.criteria[1].ac_id, passed: false, verified: "cannot be met", outcome: "unverified", verifications: [] };
+  const held = x.record([x.pass(0), bare], "--require-verified");
+  assert.equal(held.status, 4, held.stderr);
+  assert.match(held.stderr, /checklist recorded with outstanding criteria/);
+  const mixed = x.record([x.unmet(0), bare], "--require-verified");
+  assert.equal(mixed.status, 4, mixed.stderr);
+});
+
+test("record-criteria: refuses each malformed exception with exit 1 and writes nothing", () => {
+  const x = exceptionFixture();
+  const cases = {
+    "passed true": [x.unmet(1, EXCEPTION, { passed: true, outcome: undefined, verifications: [{ kind: "command", locator: "npm test" }] }), /an excepted criterion stays unmet; record passed false/],
+    "outcome passed": [x.unmet(1, EXCEPTION, { outcome: "passed", verifications: [{ kind: "command", locator: "npm test" }] }), /an excepted criterion stays unmet; record passed false/],
+    "missing built_instead": [x.unmet(1, { justification: "why" }), /an exception needs justification and built_instead, each with visible text/],
+    "blank justification": [x.unmet(1, { justification: "  \n\t ", built_instead: "x" }), /each with visible text/],
+    "extra key": [x.unmet(1, { ...EXCEPTION, note: "x" }), /each with visible text/],
+    "supplied recorded_at": [x.unmet(1, { ...EXCEPTION, recorded_at: "2027-01-01T00:00:00Z" }), /each with visible text/],
+    "supplied text_sha256": [x.unmet(1, { ...EXCEPTION, text_sha256: "0".repeat(64) }), /each with visible text/],
+    "not an object": [x.unmet(1, "because"), /each with visible text/],
+    "escape character": [x.unmet(1, { ...EXCEPTION, justification: "red \u001b[31m" }), /control or bidirectional character/],
+    "carriage return": [x.unmet(1, { ...EXCEPTION, built_instead: "a\rb" }), /control or bidirectional character/],
+    "right-to-left override": [x.unmet(1, { ...EXCEPTION, justification: "a \u202e b" }), /control or bidirectional character/],
+  };
+  for (const [label, [row, message]] of Object.entries(cases)) {
+    const r = x.record([x.pass(0), row], "--require-verified");
+    assert.equal(r.status, 1, `${label}: ${r.stderr}`);
+    assert.match(r.stderr, message, label);
+    assert.equal(existsSync(x.destination), false, `${label}: nothing written`);
+  }
+});
+
+test("record-criteria: a multi-line justification is stored unchanged and a known secret becomes the placeholder", () => {
+  const secret = "supersecretvalue-0123456789";
+  const x = exceptionFixture(SPEC, `tracking:\n  tracker: none\nandon:\n  token: ${secret}\n`);
+  const multi = "first line\n\tindented second line\n\nfourth";
+  const r = x.record([x.pass(0), x.unmet(1, { justification: multi, built_instead: `token ${secret} was used` })]);
+  assert.equal(r.status, 0, r.stderr);
+  const { exception } = x.stored().criteria[1];
+  assert.equal(exception.justification, multi);
+  assert.equal(exception.built_instead, "token [REDACTED] was used");
+  assert.ok(!readFileSync(x.destination, "utf8").includes(secret));
+});
+
+test("record-criteria: a criterion whose text holds a known secret is refused before anything is written", () => {
+  const secret = "supersecretvalue-0123456789";
+  const spec = SPEC.replace("second item must hold", `second item must hold ${secret}`);
+  const x = exceptionFixture(spec, `tracking:\n  tracker: none\nandon:\n  token: ${secret}\n`);
+  const r = x.record([x.pass(0), x.unmet(1)]);
+  assert.equal(r.status, 1, r.stderr);
+  assert.ok(r.stderr.includes("a criterion's text contains a secret value; its digest cannot be recorded"), r.stderr);
+  assert.ok(!r.stderr.includes(secret));
+  assert.equal(existsSync(x.destination), false);
 });
 
 function interactiveFixture(spec = SPEC) {

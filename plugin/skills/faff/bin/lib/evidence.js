@@ -34,6 +34,7 @@ const { redactKnownSecrets, resolveKnownSecretValues } = require("./redact");
 const { isDeepStrictEqual } = require("node:util");
 const { assignFindingIds, normaliseFindingPath, normaliseFindingTitle } = require("./finding-id");
 const { parseAcId } = require("./ac-id");
+const { codeSpan, exceptionViolations, renderExceptions } = require("./ac-exception");
 const { resolveFaffVersion, stampFaffVersion } = require("./faff-version");
 const { readLeafNoFollow } = require("./leaf-read");
 const crypto = require("node:crypto");
@@ -913,7 +914,7 @@ function anchoredAcChecklist(input) {
   for (const key of ["delivery_id", "delivery_scope_sha256"]) if (Object.hasOwn(input, key)) doc[key] = input[key];
   if ("criteria" in input) {
     doc.criteria = Array.isArray(input.criteria)
-      ? input.criteria.map((c) => (isObject(c) ? { ...pick(c, ["ac", "verified", "passed", "assessment"]), ac_id: orNull(c.ac_id), verifications: orNull(c.verifications), human_only: c.human_only === undefined ? false : c.human_only } : c))
+      ? input.criteria.map((c) => (isObject(c) ? { ...pick(c, ["ac", "verified", "passed", "assessment", "text_sha256", "exception"]), ac_id: orNull(c.ac_id), verifications: orNull(c.verifications), human_only: c.human_only === undefined ? false : c.human_only } : c))
       : input.criteria;
   }
   const rows = Array.isArray(doc.criteria) ? doc.criteria : [];
@@ -966,6 +967,7 @@ function acChecklistWriterViolations(doc, issue) {
   doc.criteria.forEach((c, i) => {
     if (!isObject(c)) return;
     if ((typeof c.ac === "string" && !isOneLine(c.ac)) || (typeof c.verified === "string" && !isOneLine(c.verified))) out.push(`criteria[${i}]: ac and verified must be one line`);
+    out.push(...exceptionViolations(c, i));
     const assessmentFault = require("./verification-assessment").assessmentViolation(c);
     if (assessmentFault) out.push(`criteria[${i}]: ${assessmentFault}`);
     if (!Array.isArray(c.verifications)) return;
@@ -1001,17 +1003,10 @@ function writeAcChecklist(runDir, issue, text, secrets, specContext) {
   return { written: writeEvidenceFile(issueDir, "ac-checklist.json", doc) };
 }
 
-// codeSpan(text) -> text in a Markdown code span whose fence outruns any backtick run inside it.
-function codeSpan(text) {
-  const longest = Math.max(0, ...(text.match(/`+/g) || []).map((run) => run.length));
-  const fence = "`".repeat(longest + 1);
-  const pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
-  return `${fence}${pad}${text}${pad}${fence}`;
-}
-
 function renderCriterion(c) {
   const id = typeof c.ac_id === "string" ? ` ${codeSpan(c.ac_id)}` : "";
   const lines = [`- [${c.passed ? "x" : " "}]${id} ${c.ac}`, `  Verified: ${c.verified}`];
+  if (c.exception) lines.push(`  Exception: unmet by exception, recorded ${c.exception.recorded_at}; see Exceptions`);
   if (c.assessment) lines.push(`  Result: ${require("./verification-assessment").decideAssessment(c.assessment).status}`);
   for (const m of c.verifications || []) lines.push(m.kind === "human" ? "  Method: human" : `  Method: ${m.kind} ${codeSpan(m.locator)}`);
   return lines;
@@ -1046,7 +1041,8 @@ function renderAcChecklistDocument(doc, issue) {
   if (violations.length === 0) violations.push(...acChecklistWriterViolations(doc, issue));
   if (violations.length > 0) return { refused: violations };
   const body = doc.criteria ? doc.criteria.flatMap(renderCriterion) : ["No acceptance criteria."];
-  return { block: ["## Acceptance Criteria", ...body].join("\n") + "\n" };
+  const exceptions = renderExceptions(doc.criteria);
+  return { block: ["## Acceptance Criteria", ...body].join("\n") + "\n" + (exceptions ? "\n" + exceptions : "") };
 }
 
 const TERMINAL_ONLY_WRITER = "faff evidence write review-verdict --terminal-only";

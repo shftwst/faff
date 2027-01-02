@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCli } from "./helpers/run-cli.mjs";
@@ -86,6 +87,35 @@ test("ac-checklist: exits 1 and writes nothing for each refused input", (t) => {
     assert.ok(!w.stderr.includes(SECRET), label);
     assert.ok(!existsSync(f.out("ac-checklist.json")), label);
   }
+});
+
+test("ac-checklist: keeps an exception and refuses each exception rule it breaks, naming the row and never the criterion text", (t) => {
+  const f = fixture(t);
+  const sha = (text) => createHash("sha256").update(text).digest("hex");
+  const exception = { justification: "no source for it", built_instead: "a stub", recorded_at: "2027-01-01T10:00:00.000Z" };
+  const row = { ac: "wording nobody should see", verified: "Unverified: cannot be met", passed: false, ac_id: "issue-1#ac-1", text_sha256: sha("wording nobody should see"), exception };
+  const write = (over) => f.ac({ all_verified: false, criteria: [{ ...row, ...over }] });
+  const kept = write({});
+  assert.equal(kept.code, 0, kept.stderr);
+  assert.deepEqual(f.read("ac-checklist.json").criteria[0].exception, exception);
+  assert.equal(f.read("ac-checklist.json").criteria[0].text_sha256, row.text_sha256);
+  const cases = {
+    "an excepted criterion needs its ac_id": { ac_id: null },
+    "exception recorded_at is malformed": { exception: { ...exception, recorded_at: "2027-01-01T10:00:00+01:00" } },
+    "an excepted criterion needs text_sha256": { text_sha256: undefined },
+    "text_sha256 does not match the criterion text": { text_sha256: "0".repeat(64) },
+    "exception text holds a control or bidirectional character": { exception: { ...exception, justification: "a\u202eb" } },
+  };
+  for (const [message, over] of Object.entries(cases)) {
+    const w = write(over);
+    assert.equal(w.code, 1, message);
+    assert.ok(w.stderr.includes(`criteria[0]: ${message}`), `${message}: ${w.stderr}`);
+    assert.ok(!w.stderr.includes("wording nobody should see"), message);
+  }
+  const passing = f.ac({ all_verified: false, criteria: [{ ...row, ac_id: "issue-1#ac-0", passed: false, exception: undefined }, { ...row, passed: true }] });
+  assert.equal(passing.code, 1);
+  assert.ok(passing.stderr.includes("criteria[1]: an excepted criterion stays unmet"), passing.stderr);
+  assert.ok(!passing.stderr.includes("wording nobody should see"));
 });
 
 test("review-verdict --terminal-only: null-fills every finding key and records one round", (t) => {

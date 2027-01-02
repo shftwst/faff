@@ -1,0 +1,598 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "A build whose only unmet criterion carries an exception gets exit 0 from `record-criteria --require-verified`, so the chained checkpoint push runs (scenario 1).",
+      "verified": "Exit 0 under --require-verified with one excepted row; the chained command after it runs.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-commit.test.mjs::record-criteria: an excepted criterion keeps the checklist unmet, exits 0 under --require-verified and stamps the digest and time"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-commit.test.mjs::record-criteria smoke: the chained push runs, the render shows one Exceptions section, the anchor validates and the merge floor stays blocked"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An excepted row is stored with `passed: false` and the checklist with `all_verified: false`.",
+      "verified": "The excepted row is stored passed false and the checklist all_verified false.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-commit.test.mjs::record-criteria: an excepted criterion keeps the checklist unmet, exits 0 under --require-verified and stamps the digest and time"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`readAcFloor` returns not complete for a checklist whose only pending row is excepted, attended and unattended, including when that row is human-only, listed in `human-only-acs.json` and has only human methods.",
+      "verified": "readAcFloor is not complete for an excepted pending row, attended and unattended, also when human-only, listed and with only human methods.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1475-ac-floor.test.mjs::an excepted criterion is never skipped, attended or unattended, even when human-only and listed"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-commit.test.mjs::record-criteria smoke: the chained push runs, the render shows one Exceptions section, the anchor validates and the merge floor stays blocked"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The pull request body for this ticket states that one merge check got stricter: the unattended human-only skip no longer passes an excepted row.",
+      "verified": "The Solution section says one merge check got stricter and names the unattended human-only skip.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:4",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -c 'One merge check got stricter: the unattended human-only skip no longer passes an excepted row' <prepared narrative>"
+        },
+        {
+          "kind": "tool",
+          "locator": "ac-tool-evidence.json#b12aaa6bbca8c9741c34235c8738f85139941c05f7acd90e5bc9dbf0cc9f2c29"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No file under `plugin/skills/faff/bin/lib/` that commits or verifies a spec (`spec-commit.ts`, `spec-commit.js`) changes.",
+      "verified": "Neither file is in the branch diff.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:5",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD -- plugin/skills/faff/bin/lib/spec-commit.ts plugin/skills/faff/bin/lib/spec-commit.js"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`record-criteria` accepts an `exception` with `justification` and `built_instead` and stores `exception.recorded_at` as an ISO 8601 UTC time ending in Z.",
+      "verified": "The exception is accepted and recorded_at is an ISO 8601 UTC time ending in Z.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-commit.test.mjs::record-criteria: an excepted criterion keeps the checklist unmet, exits 0 under --require-verified and stamps the digest and time"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`record-criteria` stores `text_sha256` equal to the SHA-256 of the verified criterion's whitespace-normalised text, recomputed in the test from the spec text, including a criterion with a double space and a trailing space.",
+      "verified": "The digest is recomputed in the test from the spec text, with a double space and a trailing space. It is written on every row, not only excepted rows, by the operator's decision of 1 January 2027 (ticket comment 8422e244-88a7-4d68-8672-0cc533cce80b).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-commit.test.mjs::record-criteria: an excepted criterion keeps the checklist unmet, exits 0 under --require-verified and stamps the digest and time"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-commit.test.mjs::record-criteria: text_sha256 is written on every row, excepted or not, from the verified criterion text"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`record-criteria` refuses, exit 1, nothing written: an exception with `passed: true`; with `outcome: \"passed\"`; missing `built_instead`; a whitespace-only `justification`; a `justification` holding an escape character (U+001B), a carriage return or U+202E; an extra key; and an exception input that supplies `recorded_at` or `text_sha256`.",
+      "verified": "Each listed input exits 1 and leaves no checklist.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-commit.test.mjs::record-criteria: refuses each malformed exception with exit 1 and writes nothing"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A `justification` spanning several lines is stored unchanged apart from secret redaction.",
+      "verified": "A justification of several lines is stored unchanged.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-commit.test.mjs::record-criteria: a multi-line justification is stored unchanged and a known secret becomes the placeholder"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`--require-verified` exits 0 when every row passed or is excepted, and 4 when any row is neither; standard error names the excepted count in both the one and many forms.",
+      "verified": "Exit 0 with all rows passed or excepted, exit 4 otherwise; standard error has the one and the many form.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-commit.test.mjs::record-criteria: an excepted criterion keeps the checklist unmet, exits 0 under --require-verified and stamps the digest and time"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-commit.test.mjs::record-criteria: --require-verified exits 0 when every row is excepted and names the count in the plural form"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-commit.test.mjs::record-criteria: a note is printed without --require-verified too, and a row neither passed nor excepted still exits 4"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A known secret value in `justification` or `built_instead` is stored as the redaction placeholder.",
+      "verified": "A known secret in the exception text is stored as the placeholder.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-commit.test.mjs::record-criteria: a multi-line justification is stored unchanged and a known secret becomes the placeholder"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`ac-exception.ts` exists with a committed `.js` emit, is governance-region, and exports `criterionTextSha256`, `exceptionViolations` and `renderExceptions`; `faff regions check` passes.",
+      "verified": "The module and its emit are committed with the governance region header and the three exports; regions check passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:12",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions check"
+        },
+        {
+          "kind": "command",
+          "locator": "git ls-files plugin/skills/faff/bin/lib/ac-exception.ts plugin/skills/faff/bin/lib/ac-exception.js"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception.test.mjs::exceptionViolations: each condition is refused with its message, naming the row index"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff evidence write ac-checklist` keeps `text_sha256` and `exception` on a row, and refuses each condition in the `exceptionViolations` table with its message naming the row index and no criterion text; `faff evidence render ac-checklist` refuses a stored excepted row whose `ac_id` holds a newline or whose `recorded_at` is not the UTC form, and prints nothing.",
+      "verified": "The writer keeps both fields and refuses each table condition by row index without criterion text; the renderer refuses a newline in ac_id and a malformed recorded_at and prints nothing.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception.test.mjs::faff evidence write ac-checklist: keeps text_sha256 and exception and refuses a mismatched digest"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-write.test.mjs::ac-checklist: keeps an exception and refuses each exception rule it breaks, naming the row and never the criterion text"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception.test.mjs::exceptionViolations: each condition is refused with its message, naming the row index"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception.test.mjs::faff evidence render ac-checklist: an ac_id with a newline or a malformed recorded_at refuses and prints nothing"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A checklist without `exception` or `text_sha256` renders byte-identically to main.",
+      "verified": "The same checklist rendered by main's CLI and the branch's CLI gives identical bytes (203); the pinned output test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception.test.mjs::faff evidence render ac-checklist: a checklist with neither field renders as before"
+        },
+        {
+          "kind": "command",
+          "locator": "cmp <(node <main checkout>/plugin/skills/faff/bin/faff evidence render ac-checklist --run-dir <run> --issue FAFF-1622) <(node plugin/skills/faff/bin/faff evidence render ac-checklist --run-dir <run> --issue FAFF-1622)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff evidence render ac-checklist` on a checklist with an excepted row prints the unchecked row with its Exception line and the `## Exceptions` section in the layout of section 3 (scenario 4), before any `## Deferred acceptance criteria` section.",
+      "verified": "The excepted row is unchecked with its Exception line, one Exceptions section follows in the spec's layout, and it comes before the Deferred section.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception.test.mjs::faff evidence render ac-checklist: an excepted row is unchecked with its Exception line, and one Exceptions section follows"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception.test.mjs::renderExceptions: one excepted row uses the singular sentence and the layout of the pull request section"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::in a scoped delivery the Exceptions section comes before the Deferred acceptance criteria section"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The Exceptions sentence uses the singular form for one excepted row and the plural form for two.",
+      "verified": "One excepted row gives the singular sentence, two give the plural.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception.test.mjs::renderExceptions: one excepted row uses the singular sentence and the layout of the pull request section"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception.test.mjs::renderExceptions: two excepted rows use the plural sentence and follow checklist order"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A justification containing a run of four backticks is fenced with at least five; a justification containing a `## Acceptance Criteria` line does not add a second such heading outside a fence.",
+      "verified": "Four backticks in the text give a fence of five; the heading line stays inside the fence.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:17",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception.test.mjs::renderExceptions: a justification fence outruns any backtick run and holds heading lines inertly"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception.test.mjs::faff evidence render ac-checklist: an excepted row is unchecked with its Exception line, and one Exceptions section follows"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff pr open --append-ac-checklist` with a draft containing a `## Exceptions` heading returns `refused`, cause `body-unsafe`.",
+      "verified": "The draft with its own Exceptions heading returns refused, cause body-unsafe.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:18",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::a draft that carries its own Exceptions heading is refused before publication under --append-ac-checklist"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A `faff pr open` test with an excepted row in the anchored checklist opens the pull request and its body holds the Exceptions section after sanitising.",
+      "verified": "The pull request opens and its sanitised body holds the Exceptions section.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:19",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::a pull request opens with an excepted row in the anchored checklist and its body holds the sanitised Exceptions section"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff-graft/SKILL.md` Step 8 tells the builder to record a criterion it cannot meet as an exception on its grade row, with the spec neither revised nor recommitted, and no longer routes `spec-conflict` to spec repair.",
+      "verified": "Step 8 tells the builder to record the exception with the spec neither revised nor recommitted; the spec-repair sentence is gone.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:20",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -c 'spec neither revised nor recommitted' plugin/skills/faff-graft/SKILL.md"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -c 'to spec repair before regrading' plugin/skills/faff-graft/SKILL.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff-graft/SKILL.md` Step 8b allows the push when every grade passed or carries an exception, and Step 9 names excepted criteria in the review input.",
+      "verified": "Step 8b says every grade passed or carries an exception; Step 9 names each excepted criterion in the review input.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:21",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -c 'every grade passed or carries an exception' plugin/skills/faff-graft/SKILL.md"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -c 'naming each excepted criterion' plugin/skills/faff-graft/SKILL.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`kernel.md` \"Acceptance assessment\" separates prep (spec repair) from build (exception).",
+      "verified": "The kernel line says spec repair at prep and an exception at build.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:22",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -c 'at prep a conflict requires spec repair; at build a criterion the build cannot meet is recorded as an exception' plugin/skills/faff/references/kernel.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`docs/guide/cli.md` describes the `exception` input and the exit rule for `graft record-criteria`.",
+      "verified": "The record-criteria row describes the exception input, the recorder-set fields and the exit rule.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:23",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -c 'exception: {justification, built_instead}' docs/guide/cli.md"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff lint-cli-doc"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff validate-adapters` passes.",
+      "verified": "validate-adapters passes in the gate.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:24",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff validate-adapters"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/ac-exception.test.mjs` passes, and the cases added to `test/spec-commit.test.mjs`, `test/evidence-write.test.mjs`, `test/pr-open.test.mjs` and `test/faff-1475-ac-floor.test.mjs` pass.",
+      "verified": "The new file and the four changed files pass: 204 tests, 0 fail.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:25",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --test test/ac-exception.test.mjs test/spec-commit.test.mjs test/evidence-write.test.mjs test/pr-open.test.mjs test/faff-1475-ac-floor.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No `--selftest` block gains a case.",
+      "verified": "No added line in the branch diff under plugin/ mentions a selftest.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:26",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- plugin | grep -c '^+.*selftest'"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The full gate passes (`faff graft verify-build`).",
+      "verified": "Every rung passes on the branch head in the Linux box.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1622#done:27",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff graft verify-build --worktree . --issue FAFF-1622 --spec <captured spec> --run-dir <run>"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

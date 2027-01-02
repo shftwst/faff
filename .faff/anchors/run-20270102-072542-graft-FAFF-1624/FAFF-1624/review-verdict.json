@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "signal": "pass",
+  "rounds_total": 3,
+  "round_history": "recorded",
+  "findings": [
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/governance-check.js::unsanitised ac_id in the governance-check ratified note",
+      "title": "Unsanitised ac_id in the governance-check ratified note",
+      "location": "plugin/skills/faff/bin/lib/governance-check.js:667",
+      "action": "Reject an entry whose ac_id fails the ratification schema's ac_id pattern in entryOf (ac-exception-ratification.ts), and pass r.ac_id through sanitiseDisplay in ratifiedNote.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "major",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "Unsanitised ac_id in the governance-check ratified note",
+          "location": "plugin/skills/faff/bin/lib/governance-check.js:667",
+          "severity": "major",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "docs/guide/governance-check.md::governance-check guide lacks the run-directory leg sentence",
+      "title": "governance-check guide lacks the run-directory leg sentence",
+      "location": "docs/guide/governance-check.md:161",
+      "action": "Add that the run-directory leg never accepts a ratification and reports an excepted row as not ratified, no trusted anchored level, as section 4 requires.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "title": "governance-check guide lacks the run-directory leg sentence",
+          "location": "docs/guide/governance-check.md:161",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/ac-exception-ratify.ts::stampdigests takes another issue's stamp as the latest",
+      "title": "stampDigests takes another issue's stamp as the latest",
+      "location": "plugin/skills/faff/bin/lib/ac-exception-ratify.ts:116",
+      "action": "Skip ac-exception-ratification-stamp events that name another issue instead of pushing an empty digest, and add a test with another issue's stamp after an interrupted call.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "standard",
+      "model": "faffter-noon-review",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": null,
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "title": "stampDigests takes another issue's stamp as the latest",
+          "location": "plugin/skills/faff/bin/lib/ac-exception-ratify.ts:116",
+          "severity": "minor",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "finding_id": "plugin/skills/faff/bin/lib/ac-exception-ratify.ts::stampdigests treats a malformed stamp for this issue as the latest digest",
+      "title": "stampDigests treats a malformed stamp for this issue as the latest digest",
+      "location": "plugin/skills/faff/bin/lib/ac-exception-ratify.ts:116",
+      "action": "Treat a malformed latest stamp for the issue as an untrusted stamp history and refuse.",
+      "location_present": true,
+      "action_present": true,
+      "severity": "minor",
+      "source": "adversarial",
+      "model": "openai/deepseek/deepseek-v4-flash-0731",
+      "disposition": "refuted",
+      "refutation": "Checked against the code and spec section 3, Prior file row: with no .tmp, a file matching this issue's stamp before the latest is taken as the prior file and the command says one recorded decision is missing; the row does not depend on the latest stamp's form, and lastStampSha gives the same empty digest for a malformed same-issue stamp, so writer and reader agree on which stamp is latest. The claimed harm does not occur: the write appends a new valid stamp for the new file, which becomes the latest, so the reader trusts the new file and the merge paths see it; the note is printed, so nothing is silent.",
+      "disposition_rationale": null,
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "title": "stampDigests treats a malformed stamp for this issue as the latest digest",
+          "location": "plugin/skills/faff/bin/lib/ac-exception-ratify.ts:116",
+          "severity": "minor",
+          "disposition": "refuted"
+        }
+      ]
+    }
+  ]
+}

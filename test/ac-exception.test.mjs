@@ -80,7 +80,8 @@ test("renderExceptions: one excepted row uses the singular sentence and the layo
     "### `faff-1622#ac-2`", "",
     "Criterion: `the report lists every row`",
     `Text digest: \`${criterionTextSha256("the report lists every row")}\``,
-    "Recorded: 2027-01-01T10:00:00.000Z", "",
+    "Recorded: 2027-01-01T10:00:00.000Z",
+    "Ratification: none", "",
     "Justification:", "", "```text", "the source has no rows", "```", "",
     "Built instead:", "", "```text", "an empty report", "```", "",
   ].join("\n"));

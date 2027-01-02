@@ -9,7 +9,7 @@ const { decideFloor, resolveGateLevel } = require("./contract-defs");
 const { runLadder } = require("./gates");
 const { parseWorktreeEntries } = require("./worktree-prune");
 const { MERGE_FLAG_ALLOW, parseMergeArgs, fenceHumanFlags, nonGraftFloorSignature, narrowReviewUnavailableExcusable, NON_GRAFT_REMEDY_STRING } = require("./merge-gate-classify");
-const { gitRun, resolveAnchorLevel, anchorRefusal, alreadyMergedReconcile, writeMergeRecord, mergeRecordConflict, resolveIntegrity, buildMergeFloorDigestVerify, readAcFloor, readAnchoredHumanOnly, readReviewState, evaluateCustody, resolveHoldoutLeg } = require("./merge-gate-floor");
+const { gitRun, resolveAnchorLevel, anchorRefusal, alreadyMergedReconcile, writeMergeRecord, mergeRecordConflict, resolveIntegrity, buildMergeFloorDigestVerify, readAcFloor, anchoredAcSources, ratifiedField, readAnchoredHumanOnly, readReviewState, evaluateCustody, resolveHoldoutLeg } = require("./merge-gate-floor");
 const { makeTrustContext, resolveCommissaireDecisionGrantDetail, legReport } = require("./merge-gate-effects");
 const { withCommittedDeclaration, committedDeclarationBlockers, committedDeclarationField } = require("./merge-gate-declaration"); // FAFF-1490
 const { readInheritedAnchor, inheritedAnchorBlocker } = require("./merge-gate-inherited-anchor"); // FAFF-1545
@@ -234,7 +234,7 @@ async function cmdMergeGateLocal({ issue, runDir, branchFlag, baseFlag, flagLeve
   // reconcile the pull-request path calls. A refusal reports merged:true and writes nothing.
   if (gitRun(cwd, ["merge-base", "--is-ancestor", branch, base]).ok) {
     const humanOnly = readAnchoredHumanOnly(cwd, null, runDir, issue, headShaBefore, ledgerLevel);
-    return alreadyMergedReconcile(emit, runDir, issue, null, headShaBefore, level, integrity, humanOnly, null, { cwd, headSha: headShaBefore });
+    return alreadyMergedReconcile(emit, runDir, issue, null, headShaBefore, level, integrity, humanOnly, null, { cwd, headSha: headShaBefore }, anchoredAcSources(cwd, null, runDir, issue, headShaBefore, ledgerLevel));
   }
 
   // FAFF-1545: after the already-merged answer (a merged head is its own merge base), before the repository's checks and any write.
@@ -257,7 +257,7 @@ async function cmdMergeGateLocal({ issue, runDir, branchFlag, baseFlag, flagLeve
   // FAFF-1212: the git-only path has no remote, so the trust file is read from the local base ref (never evidence).
   const mergeLeg = resolveCommissaireDecisionGrantDetail(runDir, issue, base, makeTrustContext({ transport: "local", repo_dir: cwd, base_ref: base }));
   const grantReport = legReport([mergeLeg]);
-  const acFloor = readAcFloor(runDir, issue, readAnchoredHumanOnly(cwd, null, runDir, issue, headShaBefore, ledgerLevel), { cwd, headSha: headShaBefore }); // FAFF-1475: head-pinned, null means no skip
+  const acFloor = readAcFloor(runDir, issue, readAnchoredHumanOnly(cwd, null, runDir, issue, headShaBefore, ledgerLevel), { cwd, headSha: headShaBefore }, undefined, anchoredAcSources(cwd, null, runDir, issue, headShaBefore, ledgerLevel)); // FAFF-1475: head-pinned, null means no skip
   const review = readReviewState(runDir, issue); // FAFF-1500: the signal and one line per blocking finding
   const floor = {
     ac_complete: acFloor.complete,
@@ -274,8 +274,8 @@ async function cmdMergeGateLocal({ issue, runDir, branchFlag, baseFlag, flagLeve
     decision_grant: mergeLeg.state,
   };
   const { verdict, blockers: floorBlockers } = decideFloor(floor); // UNCHANGED pure core
-  const blockers = [...floorBlockers, ...review.lines, ...committedDeclarationBlockers(integrity), ...grantReport.blockers];
-  const result = { verdict, blockers, merged: false, ci_state, head_sha: headShaBefore, integrity: integrity.display, ac_called_out: acFloor.called_out, warnings: [], holdout_posture: holdoutLeg.holdout_posture, holdout_missing: holdoutLeg.holdout_missing, holdout_fault: holdoutLeg.holdout_fault, ...(grantReport.details.length ? { commissaire_grants: grantReport.details } : {}), ...committedDeclarationField(integrity) };
+  const blockers = [...floorBlockers, ...review.lines, ...committedDeclarationBlockers(integrity), ...grantReport.blockers, ...(acFloor.exception_lines || [])];
+  const result = { verdict, blockers, merged: false, ci_state, head_sha: headShaBefore, integrity: integrity.display, ac_called_out: acFloor.called_out, ...ratifiedField(acFloor), warnings: [], holdout_posture: holdoutLeg.holdout_posture, holdout_missing: holdoutLeg.holdout_missing, holdout_fault: holdoutLeg.holdout_fault, ...(grantReport.details.length ? { commissaire_grants: grantReport.details } : {}), ...committedDeclarationField(integrity) };
 
   if (verdict === "refuse") {
     if (interactive && acceptReviewUnavailable) {
@@ -342,7 +342,7 @@ async function cmdMergeGateLocal({ issue, runDir, branchFlag, baseFlag, flagLeve
   }
   result.merged = true;
   result.verdict = "merge-ok";
-  const recordWarning = writeMergeRecord(runDir, issue, null, headShaNow, integrity.display, undefined, undefined, undefined, acFloor.called_out); // FAFF-397: pr:0 (null coerced by Number())
+  const recordWarning = writeMergeRecord(runDir, issue, null, headShaNow, integrity.display, undefined, undefined, undefined, acFloor.called_out, null, acFloor.ratified); // FAFF-397: pr:0 (null coerced by Number())
   if (recordWarning) result.warnings = [...result.warnings, recordWarning];
   return emit(result, 0);
 }

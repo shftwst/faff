@@ -655,6 +655,9 @@ const REGION_MAP = {
   // FAFF-1500: review-acceptance records a person's acceptance of a serious accepted risk and reports whether a
   // review pass stands. It requires the merge reader (factory) and the standing rule (governance) → factory.
   "review-acceptance": "factory",
+  // FAFF-1624: ac-exception records a person's ratification or rejection of an acceptance criterion exception and reports each
+  // exception's state. It requires the reader (governance) and the evidence writers (governance) → factory.
+  "ac-exception": "factory",
   // FAFF-1314: resume-store stashes and restores a held build's per-issue state and reads
   // the build-review round counter through spec-review-window (factory→factory, ADR-0042).
   "resume-store": "factory",
@@ -862,6 +865,7 @@ const REGION_SELFTEST_ARGV = {
   "build-judge-evidence": null,
   "review-prior": null,
   "review-acceptance": null, // FAFF-1500: no selftest by design; covered by test/faff-1500-review-acceptance.test.mjs (TEST_FILE_COVERAGE)
+  "ac-exception": null, // FAFF-1624: no selftest by design; covered by test/ac-exception-ratify.test.mjs (TEST_FILE_COVERAGE)
   "resume-store": null,
   "tier": null,
   "dispatch": ["dispatch", "--selftest"],

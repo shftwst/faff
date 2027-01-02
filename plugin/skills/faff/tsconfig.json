@@ -126,6 +126,8 @@
     "bin/lib/merge-gate-inherited-anchor.ts",
     "bin/lib/answer-reading.ts",
     "bin/lib/review-standing.ts",
-    "bin/lib/review-acceptance.ts"
+    "bin/lib/review-acceptance.ts",
+    "bin/lib/ac-exception-ratification.ts",
+    "bin/lib/ac-exception-ratify.ts"
   ]
 }

@@ -1019,11 +1019,12 @@ function renderCriterion(c) {
 // applies the writer's own checks, so the PR-body list always matches a well-formed anchor.
 function renderAcChecklist(runDir, issue) {
   const file = path.join(guardWriterPaths(runDir, issue), "ac-checklist.json");
-  let doc;
-  try { doc = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) {
+  let doc, bytes;
+  try { bytes = fs.readFileSync(file); doc = JSON.parse(bytes.toString("utf8")); } catch (e) {
     return { refused: [e && e.code === "ENOENT" ? "ac-checklist.json is missing" : "ac-checklist.json is unreadable"] };
   }
-  const rendered = renderAcChecklistDocument(doc, issue);
+  const readOrNull = (f) => { try { return fs.readFileSync(f); } catch { return null; } };
+  const rendered = renderAcChecklistDocument(doc, issue, { checklistBytes: bytes, fileBytes: readOrNull(path.join(path.dirname(file), "ac-exception-ratification.json")), eventsBytes: readOrNull(path.join(path.dirname(path.dirname(file)), "events.jsonl")) });
   if (rendered.refused || !doc.delivery_id) return rendered;
   const problems = require("./delivery-scope-reader").readDeliveryScopeAgainstSpec(path.dirname(file), doc, issue, {cwd:process.cwd()});
   if (problems.length) return {refused:problems};
@@ -1039,12 +1040,32 @@ function renderDeliveryScopeDocument(scope) {
   return block;
 }
 
-function renderAcChecklistDocument(doc, issue) {
+// FAFF-1624: the decisions a person recorded for the excepted criteria, read through the reader the merge paths use.
+// `ratification` is the exact bytes of the checklist, of ac-exception-ratification.json and of events.jsonl (any may be null).
+function ratificationDecisions(doc, issue, ratification) {
+  const decisions = new Map();
+  if (!ratification || !ratification.checklistBytes || !Array.isArray(doc.criteria)) return decisions;
+  const { readRatifications, exceptionState } = require("./ac-exception-ratification");
+  const entries = readRatifications(ratification.fileBytes ?? null, ratification.eventsBytes ?? null, issue);
+  if (entries === null) return decisions;
+  const digest = crypto.createHash("sha256").update(ratification.checklistBytes).digest("hex");
+  for (const row of doc.criteria) {
+    if (!isObject(row) || !isObject(row.exception) || typeof row.ac_id !== "string") continue;
+    const entry = entries.get(row.ac_id);
+    const state = exceptionState(row, entry, digest);
+    if (entry && (state === "ratified" || state === "rejected")) {
+      decisions.set(row.ac_id, { outcome: state, name: entry.decided_by.replace(/ <[^<>]*>$/, ""), recorded_at: entry.recorded_at, reason: entry.reason });
+    }
+  }
+  return decisions;
+}
+
+function renderAcChecklistDocument(doc, issue, ratification) {
   const violations = [...validateAgainstSchema(doc, schemaFor("ac-checklist.json")).map(tidy)];
   if (violations.length === 0) violations.push(...acChecklistWriterViolations(doc, issue));
   if (violations.length > 0) return { refused: violations };
   const body = doc.criteria ? doc.criteria.flatMap(renderCriterion) : ["No acceptance criteria."];
-  const exceptions = renderExceptions(doc.criteria);
+  const exceptions = renderExceptions(doc.criteria, ratificationDecisions(doc, issue, ratification));
   return { block: ["## Acceptance Criteria", ...body].join("\n") + "\n" + (exceptions ? "\n" + exceptions : "") };
 }
 

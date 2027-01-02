@@ -1,0 +1,825 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "On an L2 run, a checklist with one passed row and one excepted row whose latest entry is a matching ratification passes the merge floor in `faff merge-gate` (stub forge), `faff merge-gate --local`, the already-merged reconcile, and the `governance-check` anchor leg; the row stays `passed: false` and `all_verified` stays false in every file.",
+      "verified": "governance-check's anchor leg passes an L2 anchor with one passed row and one ratified excepted row; merge-gate --local and merge-gate on the stub forge merge it and list the row; both already-merged reconciles write ac_exceptions_ratified. The anchored and run-directory checklists keep the row passed:false with all_verified false. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "dafafc4230eb5f0449fb7ae31bb4a93919703a3267022183c055b3583a0e820d",
+      "ac_id": "faff-1624#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::governance-check anchor leg: an L2 anchor with a matching ratification passes, names the row and keeps it unmet in the anchor"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate --local: an L2 anchor with a matching ratification passes the AC floor, lists the row and writes it to the merge record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate on a pull request: an L2 anchor with a matching ratification merges and records the row; L3 is refused with the attended-run line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate on an already merged pull request: the anchor at the merged head at L2 writes ac_exceptions_ratified into merge-record.json"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate --local: an already merged branch at L2 records ac_exceptions_ratified through the reconcile, and at L3 writes nothing"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The same evidence with the anchored ledger at L3 or L4 is refused by each of those paths with the attended-run line (scenario 8 for the git-only gate), the git-only gate accepts it at L2 (scenario 6), and the already-merged reconcile at L2 writes `ac_exceptions_ratified` (scenario 9).",
+      "verified": "At L3 and L4 the anchor leg, merge-gate --local, the pull request gate and both reconciles refuse with the attended-run line in the reasons or blockers; the git-only gate merges at L2; the --local reconcile at L2 writes ac_exceptions_ratified. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "8262260260e3efa2a889b80653431bd98940e9124d9e5ec62dfa0b93e953d6b7",
+      "ac_id": "faff-1624#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::governance-check anchor leg: an L3 or L4 anchor with the same evidence fails with the attended-run line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate --local: the same evidence anchored at L3 or L4 is refused with the attended-run line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate on a pull request: an L2 anchor with a matching ratification merges and records the row; L3 is refused with the attended-run line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate --local: an already merged branch at L2 records ac_exceptions_ratified through the reconcile, and at L3 writes nothing"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The `governance-check` run-directory leg refuses the same L2 evidence (scenario 12), and rewriting the live `run-ledger.json` level changes no path's result.",
+      "verified": "The run-directory leg fails the same L2 evidence with the not-ratified line. Rewriting the live run-ledger.json level changes no path's result, including an L3 anchor with the live ledger set to L2. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "dcefb7d5a6553ddcc506baf502a9894eaa9b386b6e4c6b46b0b46f1373ffe51a",
+      "ac_id": "faff-1624#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::governance-check run-directory leg never accepts a ratification and reports the row as not ratified"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::rewriting the live run-ledger.json level changes no path"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate --local: rewriting the live run-ledger.json level does not let an L3 anchor through"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The same checklist with no ratification file is refused by each of those paths, as after `FAFF-1622`.",
+      "verified": "With no ratification file: the anchor leg, merge-gate --local, the pull request gate and both reconciles refuse with the not-ratified line, and the reconciles write no merge record. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "8f417f42e6af42460537a1ae47be63ba659d490d20ffa55d5cd9445f5b35d7a5",
+      "ac_id": "faff-1624#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::governance-check anchor leg: no file is not ratified, a changed byte is not trusted, and an entry with outcome waived is stale"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate --local: no ratification file is refused as after the exception, and a rejected or tampered one names its line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate on a pull request: no ratification, a run-directory-only file and a one-byte checklist difference all leave the row refused"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate --local already merged: no ratification file is refused and writes no merge record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate on an already merged pull request: no ratification file is refused and writes no merge record"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No CI workflow file changes.",
+      "verified": "git diff --stat origin/main...HEAD -- .github printed nothing on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "2017c4c9da286be84ca87e133c3449b1194783626fe7511128333192622b7dbd",
+      "ac_id": "faff-1624#done:5",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --stat origin/main...HEAD -- .github"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`ratify` and `reject` with standard input not a terminal exit 2 and write nothing (scenario 1).",
+      "verified": "Without a terminal, ratify and reject exit 2, name the remedy, print no criterion text, and leave no ratification file and events.jsonl unchanged. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "cf1a2b574cdf905f4a92d0cd19a2b2814ed2690a6542a9dd0e61b4234903b444",
+      "ac_id": "faff-1624#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratify.test.mjs::ratify and reject without a terminal exit 2, name the remedy, hold no criterion text and write nothing"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Under a pseudo-terminal, `ratify` writes one entry with every field of section 3 and appends one stamp whose digest is the file's (scenario 2); `reject` writes `outcome: rejected`.",
+      "verified": "Under a real pseudo-terminal ratify writes one entry with every section 3 field and appends one stamp whose data.sha256 is the file's SHA-256; reject writes outcome rejected. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "51b49a1afc071843539eeeb24688af20dda3439895952301d3a8fa0d557593ed",
+      "ac_id": "faff-1624#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratify.test.mjs::ratify under a terminal writes one entry with every field and a stamp for the file; reject writes outcome rejected"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A second call for another row appends a second entry, and the stamp then hashes the two-entry file. With the issue lock held by the test, a second `ratify` waits; after release, both entries are in the file. A stamp append that fails leaves the old file unchanged, and the next call completes the interrupted write; with the `.tmp` removed, the next call starts from the file matching the earlier stamp and says one decision is missing.",
+      "verified": "A second row appends a second entry and the stamp hashes the two-entry file; with the issue lock held a second ratify waits and both entries are present after release; a failed stamp append exits 2 leaving the old file, and the next call completes it; with the .tmp removed the next call starts from the stamped file and says one decision is missing. The stamp-failure case skips only when run as root. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "1edd278488b2d10521c4c12aebe6d42c1b32a06a2e245e88f9f9369b097fc5fa",
+      "ac_id": "faff-1624#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratify.test.mjs::a second call for another row appends a second entry and the stamp hashes the two-entry file"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratify.test.mjs::with the issue lock held a second ratify waits, and after release both entries are in the file"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratify.test.mjs::a failed stamp append exits 2, leaves the old file unchanged, and the next call completes the write"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratify.test.mjs::a call interrupted after its stamp is completed by the next call, and with the .tmp gone the next call says one decision is missing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratify.test.mjs::another issue's stamp after an interrupted call does not stop the next call, and alone it gives no missing-decision note"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The command refuses, writing nothing: no git identity, or a `user.name` holding a newline (2); an empty or multi-line reason (1); a reason or decision reference holding U+001B, U+202E or U+2066 (1); an unknown `ac_id` (1); a row without an exception (1); a passed row (1); a row whose `text_sha256` does not match its text (1); a checklist that changed under the lock (1); an existing file that does not match its latest stamp (2); a run directory without `events.jsonl` (2). No refusal message contains criterion text.",
+      "verified": "Each listed refusal gives its exit code (2 for identity, tampered file and missing events.jsonl; 1 for reason, characters U+001B, U+202E and U+2066 in reason and decision ref, unknown ac_id, no exception, passed row, text digest mismatch, changed checklist) and writes nothing; no message holds the criterion text. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "0f1e94290975d4694bd27923f9fae68191ad180e8a506edbdf23bb89966dac52",
+      "ac_id": "faff-1624#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratify.test.mjs::the command refuses and writes nothing for each problem with its input"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratify.test.mjs::no git identity, a git name holding a newline or a bidirectional character, or a run directory without events.jsonl exits 2 and writes nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratify.test.mjs::an existing file that does not match its latest stamp exits 2 and nothing is written"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratify.test.mjs::a checklist that changes while the command waits for the lock is refused with exit 1"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A known secret in `--reason` is stored as the redaction placeholder; a URL `--decision-ref` is stored without its query string.",
+      "verified": "A known secret in --reason is stored as the redaction placeholder; a URL --decision-ref is stored without its query string. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "ae57f74902a5928b570b271a27107074bb21afe11f1830342f27e2302fc865b6",
+      "ac_id": "faff-1624#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratify.test.mjs::a known secret in the reason is stored as the redaction placeholder, and a URL decision reference loses its query string"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`status --json` reports `unratified`, `ratified`, `rejected` and `stale` for four rows set up for each (scenario 7), and gives ratify and reject commands that parse back into the same arguments. With a file that does not match its latest stamp, every row is `unratified` and the text says so.",
+      "verified": "status --json reports unratified, ratified, rejected and stale in checklist order, and each ratify and reject command parses back to the same run directory, issue and ac_id; with a file that does not match its latest stamp every row is unratified and the text says so. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "73cb6b2ea9f3b71164db8bf0407427ee863a4249f3d0c48200695b3876b4e05e",
+      "ac_id": "faff-1624#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratify.test.mjs::status --json reports unratified, ratified, rejected and stale in checklist order, with commands that parse back"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratify.test.mjs::status with a file that does not match its latest stamp reports every row unratified and says so"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff ac-exception --help` lists the three verbs; `faff regions check` and `lint-cli-coverage` pass.",
+      "verified": "faff ac-exception --help prints the ratify, reject and status usage lines; regions check passes; test/lint-cli-coverage.test.mjs passes 12 of 12; regions check passed in the gate ladder on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "d3235195652357e511e392fe425482dc9c00f146d44be2a9a263c566e6ce9ae0",
+      "ac_id": "faff-1624#done:12",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff ac-exception --help"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions check"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratify.test.mjs::ac-exception --help lists the three verbs, and an unknown verb exits 2"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test test/lint-cli-coverage.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`readRatifications` returns `null` for each fault in section 3 (non-UTF-8, wrong `schema_version`, other issue, empty list, missing field, a wrong `role`, `authentication` or `subject.kind`, a `decided_by` not of the form `Name <email>`, a multi-line `reason`, a `decided_by` or `reason` holding U+202E or a newline, no stamp, stamp for another issue, digest mismatch, a corrupt middle line in the events) and never throws.",
+      "verified": "readRatifications returns null for every fault in section 3 (non-UTF-8, schema_version, other issue, empty list, missing field, role, authentication, subject.kind, decided_by form, multi-line reason, U+202E or newline in decided_by or reason, no stamp, stamp for another issue, digest mismatch, corrupt middle line) and never throws. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "91b67e335e245a9fdba0d9ccde36ed6d441ed46ae3f7137ab4cbd6444c29fa3f",
+      "ac_id": "faff-1624#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratification.test.mjs::readRatifications returns null, and never throws, for each fault"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "For one `ac_id` with a ratified entry followed by a rejected one, the state is `rejected`; in the reverse order it is `ratified`.",
+      "verified": "Ratified then rejected gives rejected; rejected then ratified gives ratified. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "7f66ae4e95f7e093a40352c28d423c379cd329fba0082a45b36653dc23fdcd69",
+      "ac_id": "faff-1624#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratification.test.mjs::for one criterion the last entry counts: ratified then rejected is rejected, and the reverse is ratified"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`exceptionState` returns `stale` when the checklist digest differs, when the entry's text digest differs from the row's, and when the row's `text_sha256` differs from `criterionTextSha256(ac)`.",
+      "verified": "exceptionState returns stale for a changed checklist digest, a changed entry text digest and a row text_sha256 that differs from criterionTextSha256(ac). Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "95dad7452a14cc3a8d65cfa4eabeb927bac963572f30ff59acebb26f89bbb914",
+      "ac_id": "faff-1624#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratification.test.mjs::exceptionState: stale when the checklist digest differs, the entry"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`readAcFloor` is complete for a checklist where every row is excepted and ratified at L2 (no row passed), and not complete for the same evidence at L4.",
+      "verified": "Every row excepted and ratified: complete at L2 with no row passed, not complete at L4. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "6cac9d392f907403704f42d9818c35cd0372f1c2ee13a6e1205c052c8c3218b9",
+      "ac_id": "faff-1624#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratification.test.mjs::readAcFloor: every row excepted and ratified is complete at L2 with no row passed, and not complete at L4"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`readAcFloor` with two stub sources accepts a row that only the second accepts; with an empty list it accepts no excepted row.",
+      "verified": "Two stub sources accept a row only the second accepts; an empty source list accepts no excepted row. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "97a45c81af08abf95b8c9e96cf8a02db25ec273e7aa790f872ccdbeebce0d0ef",
+      "ac_id": "faff-1624#done:17",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratification.test.mjs::readAcFloor: two stub sources accept a row that only the second accepts; an empty list accepts nothing"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`readAcFloor` on an unattended run with a skippable human-only row and a ratified excepted row refuses the excepted row with the attended-run line and skips the human-only row as today.",
+      "verified": "Unattended with a skippable human-only row and a ratified excepted row: the excepted row is refused with the attended-run line and the human-only row is skipped as before. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "b17be65689c6e6783f40ff5290058e81863c3ec331789c6b982488c2e45f8da6",
+      "ac_id": "faff-1624#done:18",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratification.test.mjs::readAcFloor: an unattended human-only row is still skipped, and an excepted row beside it is refused with the attended-run line"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Refusals carry one `exception_lines` entry per excepted row that is not accepted and per source, with the wordings of the `assess` table in section 3, and the merge gates' `blockers` include them; with two stub sources that both refuse a row, both lines appear.",
+      "verified": "exception_lines holds one line per unaccepted excepted row and per source with the assess-table wordings; two refusing stub sources give both lines in order; the merge gates' blockers carry the lines. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "62e4ef4f8bca518fd532e2eee0cc72bb8c639e65df4db7172eafb5562ace3937",
+      "ac_id": "faff-1624#done:19",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratification.test.mjs::readAcFloor: two stub sources accept a row that only the second accepts; an empty list accepts nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratification.test.mjs::readAcFloor: the assess order holds: not ratified, rejected, stale, then the checklist check, then the attended-run line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate --local: no ratification file is refused as after the exception, and a rejected or tampered one names its line"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff merge-gate` reads the ratification from the anchored bytes at the head it enforces: a ratification present only in the run directory leaves the floor refused, a run-directory checklist that differs by one byte from the anchored one leaves the excepted row refused, and so does an anchor with no `ac-checklist.json` (tested on `faff merge-gate --local` too).",
+      "verified": "On merge-gate --local and the pull request gate: a ratification only in the run directory, a one-byte difference between the run-directory and anchored checklists, and (--local) an anchor with no ac-checklist.json each leave the excepted row refused. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "1ccd06a787b42dcb070519804c028030c0d51a2fea80657950bba8714368d0c7",
+      "ac_id": "faff-1624#done:20",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate --local: a ratification present only in the run directory leaves the floor refused"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate --local: a run-directory checklist that differs by one byte from the anchored one leaves the excepted row refused"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate --local: an anchor with no ac-checklist.json leaves the excepted row refused"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate on a pull request: no ratification, a run-directory-only file and a one-byte checklist difference all leave the row refused"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The `assess` order holds: at L4 an unratified row gives the \"not ratified\" line and a ratified one the attended-run line; a file that does not match its latest stamp gives the \"not trusted\" line at every merge path (scenario 10); an entry with `outcome: \"waived\"` and a matching stamp is `stale` and not accepted (scenario 11).",
+      "verified": "At L4 an unratified row gives the not-ratified line and a ratified one the attended-run line; a file that does not match its stamp gives the not-trusted line on the anchor leg, merge-gate --local, the pull request gate and both reconciles; a waived entry with a matching stamp is stale. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "c7189e9d1a4a508639c76661ffb4c72606e8aee9216eb05415546622288cc9bc",
+      "ac_id": "faff-1624#done:21",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratification.test.mjs::readAcFloor: the assess order holds: not ratified, rejected, stale, then the checklist check, then the attended-run line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratification.test.mjs::readAcFloor: an entry with outcome waived and a matching stamp is stale and accepts nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::governance-check anchor leg: no file is not ratified, a changed byte is not trusted, and an entry with outcome waived is stale"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate --local: no ratification file is refused as after the exception, and a rejected or tampered one names its line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate on a pull request: a ratification file that does not match its stamp gives the not-trusted line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::already merged reconciles with a tampered ratification file give the not-trusted line and write no merge record"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "After a merge through either gate, `merge-record.json` holds `ac_exceptions_ratified` with `ac_id`, `text_sha256`, `decided_by` and `recorded_at`; a merge with no ratified exception writes no such key.",
+      "verified": "merge-record.json after a merge through merge-gate --local and the pull request gate holds ac_exceptions_ratified with ac_id, text_sha256, decided_by and recorded_at; merges with no ratified exception through either gate write no such key. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "a517c5c88b045b484f95efb9fc776482bf5a07bdbe0592618790f8965586b0ff",
+      "ac_id": "faff-1624#done:22",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate --local: an L2 anchor with a matching ratification passes the AC floor, lists the row and writes it to the merge record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate --local: a merge with no ratified exception writes no ac_exceptions_ratified key"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate on a pull request: an L2 anchor with a matching ratification merges and records the row; L3 is refused with the attended-run line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate on a pull request: an all-passed checklist merges and the record has no ac_exceptions_ratified key"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::merge-gate on an already merged pull request: the anchor at the merged head at L2 writes ac_exceptions_ratified into merge-record.json"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`governance-check` text and Markdown output name each ratified exception with the name part of `decided_by` and its time (scenario 3); scenarios 4 and 5 fail with their reasons.",
+      "verified": "governance-check text and Markdown name the ratified row with the name part of decided_by and its time (scenario 3); a regrade fails with 'no longer matches' (scenario 4) and a rejected latest entry with the rejected line (scenario 5). A crafted ac_id holding a workflow command does not pass, and with GITHUB_ACTIONS unset or true no output carries it or any workflow command other than the check's own escaped annotation. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "d762ad1b5ab4c641c2c5340db10421e2ae8601c66898b1c8fdda79e2398ebb65",
+      "ac_id": "faff-1624#done:23",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::governance-check anchor leg: an L2 anchor with a matching ratification passes, names the row and keeps it unmet in the anchor"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::governance-check anchor leg: a regrade of the passed row changes the checklist bytes and the ratification no longer matches"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::governance-check anchor leg: a rejected latest entry fails with the rejected line, and a later ratified entry passes"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-merge-paths.test.mjs::governance-check: a crafted ac_id with a workflow command does not pass, and in or out of GitHub Actions no output carries it or any workflow command but the check's own annotation"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff evidence render ac-checklist` prints `Ratified: by`, `Rejected: by` and `Ratification: none` lines with the reason fenced, and the \"A person ratified each one\" sentence when all are ratified; a checklist without exceptions renders byte-identically to main.",
+      "verified": "evidence render ac-checklist prints Ratified: by, Rejected: by and Ratification: none lines with the reason fenced and the all-ratified sentence; a checklist without exceptions renders as on main. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "d91aac1e60f6cfa429b8f1199490f1c5648c8c1a8520d551f12048920f3253d1",
+      "ac_id": "faff-1624#done:24",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratification.test.mjs::renderAcChecklistDocument: each excepted row shows its decision, and a checklist without exceptions is unchanged"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratification.test.mjs::faff evidence render ac-checklist prints the decisions from the run directory, and Ratification: none without a trusted file"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception.test.mjs::faff evidence render ac-checklist: a checklist with neither field renders as before"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff pr open --append-ac-checklist` with a ratified exception in the anchor commit opens the pull request with the `Ratified: by` line in its body after sanitising.",
+      "verified": "faff pr open --append-ac-checklist with a ratified exception in the anchor commit puts the Ratified: by line, the fenced reason and the all-ratified sentence in the opened body after sanitising. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "280a3b0666cdb1b01abcf3bed45150fdcc3238261c0546f00fd6a763f0fe0187",
+      "ac_id": "faff-1624#done:25",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::FAFF-1624: a ratified exception in the anchor commit puts the Ratified line, the fenced reason and the all-ratified sentence in the body"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff events anchor` copies `ac-exception-ratification.json` into the anchor; `correctiveIntegrityDirs(runDir, issue)` has one more member; bundle recovery restores the file.",
+      "verified": "events anchor copies ac-exception-ratification.json (checked in the smoke test); correctiveIntegrityDirs gains one member (13 to 14); bundle recovery restores the file byte for byte. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "0cb744c81d6e0595bc2a90c98821859b92a45e7d778504070ec65bf37a8600b6",
+      "ac_id": "faff-1624#done:26",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-ratification.test.mjs::the ratification file is on the custody roster and the recovery copy list, and recovery restores it byte for byte"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-commit.test.mjs::FAFF-1624 integration smoke: ratify from a terminal, anchor, governance-check passes and names the exception; a regrade and re-anchor fails it"
+        },
+        {
+          "kind": "command",
+          "locator": "node --test test/corrective-integrity.test.mjs test/integrity-boundary.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`anchor-manifest.md` in both v0.4 trees says the mint copies the file.",
+      "verified": "Both v0.4 anchor-manifest.md pages are byte-identical and say the mint can place 18 of 19 files and copies ac-exception-ratification.json when the issue directory holds one; the two manifest-page tests pass. Passed on the host on b5a9cb29e (one file at a time) and in the gate ladder's unit rung on b5a9cb29e.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "70f65255b00e3bd0850570c5dc09a1c8a87bbc12f762e29a683fee4e840fcedf",
+      "ac_id": "faff-1624#done:27",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "cmp verification/evidence/v0.4/anchor-manifest.md plugin/skills/faff/contracts/evidence-v0.4/anchor-manifest.md"
+        },
+        {
+          "kind": "test",
+          "locator": "test/ac-exception-schema.test.mjs::ac-exception-ratification: the manifest page names every entry and states the manifest's count, 18 of them copied by the mint"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff-graft/SKILL.md` Step 9 offers ratification in interactive builds with exceptions, never runs `ratify` or `reject` itself, stops on a rejected or stale row, and makes no offer in automated runs; `faff validate-adapters` passes.",
+      "verified": "faff-graft/SKILL.md line 334, after the Standing check block: in an interactive run with an excepted row, show status's text and ratify_commands and stop; never run ratify or reject or write the file; stop on a rejected or stale row; automated runs make no offer. validate-adapters: RESULT: PASS, here and in the gate ladder.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "990286b06a953d9bc7b946cd599f9b484398543a01714d92d7c7dc0fc9d48b27",
+      "ac_id": "faff-1624#done:28",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -n 'Exception check' plugin/skills/faff-graft/SKILL.md"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff validate-adapters"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`docs/guide/cli.md` and `docs/guide/governance-check.md` carry the rows and the sentence of section 4.",
+      "verified": "docs/guide/cli.md gains the ratify, reject and status rows; docs/guide/governance-check.md gains the unmet-by-exception row saying a person ratifies at a terminal on an attended run; lint-cli-doc passes (161 subcommands).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "18d53e6a86a8cc326fe99c912dde2197b38896385a659de20ab5d5b66a1dd874",
+      "ac_id": "faff-1624#done:29",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- docs/guide/cli.md docs/guide/governance-check.md"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff lint-cli-doc"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The new tests live in `test/` and no selftest block gains a case.",
+      "verified": "The new tests are test/ac-exception-ratification.test.mjs, test/ac-exception-ratify.test.mjs, test/ac-exception-merge-paths.test.mjs and cases in existing test/ files; the diff adds no --selftest block and no selftest case (ac-exception is registered REGION_SELFTEST_ARGV null with a TEST_FILE_COVERAGE entry).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "72872b278a3d5c03853a7b476442815b2e63c03caf19021bc6c40a5d321da301",
+      "ac_id": "faff-1624#done:30",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- plugin/skills/faff/bin/lib | grep -n '^+.*selftest'"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The full gate passes (`faff graft verify-build`).",
+      "verified": "faff graft verify-build through the approved box profile on b5a9cb29e (gate run 6, 13:50 to 13:55Z on 2 January 2027): action verify-criteria, signal pass; validate-adapters, lint-refs, lint-cli-doc, tsc, adr validate, prdr validate, regions check and the unit suite all pass.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "ad73d12573799a490b8409fa7d5124c4cf94cf0d4a0d19df976ae3108b846ca0",
+      "ac_id": "faff-1624#done:31",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "faff graft verify-build --worktree <wt> --issue FAFF-1624 --spec <captured spec> --run-dir <run dir>"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

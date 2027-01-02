@@ -1,0 +1,693 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "reject-approach",
+  "final_verdict": "reject-approach",
+  "admission": {
+    "decision": "accepted",
+    "source": "human",
+    "decided_by": "Alec Hill",
+    "rationale": "all as recommended: the review parked on churn at round 7 with two minors and no majors; both were fixed after the round, and no round has seen the final text. Accepted limit: the forgeable ratification and run level, closed by FAFF-1499.",
+    "decision_ref": "linear-comment:77a5ebdf-cc72-4c78-9170-ca6839801898",
+    "issue": "FAFF-1624",
+    "spec_sha256": "2b4618703cb62db13607a6742b960c563c4520754889a14cc6bf56a4f7d1db7a",
+    "review_sha256": "912589682378b705eda661d59608ff4003aca32aa9292ba27cb122b25b58f271",
+    "round": 7,
+    "recorded_at": "2027-01-01T22:35:53.119Z"
+  },
+  "rounds_total": 7,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The caller table pins the ratification file and its stamp to the anchored bytes at the enforced head, but the checklist digest the ratification is validated against comes from \"The run directory's, as today\" — the live, build-lane-writable `ac-checklist.json`. The whole FAFF-690 anchor mechanism exists because a live run-dir artifact cannot be trusted at merge time (the committed anchor is \"byte-copied + committed + pushed at graft Step 9b\" precisely so a live rewrite \"cannot move the level\"). This spec reintroduces exactly that hole one level down: a builder can rewrite the run-directory checklist after Step 9b to a version whose excepted row's `text_sha256` and bytes match the ratification it also wrote, while the anchored checklist at the head — the evidence the pull request actually carries and the governance-check leg judges — is a different document. The floor then passes on a checklist the PR does not carry, the exact anti-pattern the spec itself names (\"a run-directory-only file would let a merge pass on evidence the pull request does not carry\") for the ratification file but not for the file the ratification binds to.",
+      "evidence": "`### Where each caller gets its inputs` — merge-gate rows read \"Anchored bytes at the head being merged\" for the ratification/events but \"The run directory's, as today\" for the checklist; `### The floor rule` step 3 validates `exceptionState(row, entries?.get(row.ac_id), checklist digest)` where the digest is of the checklist `readAcFloor` evaluates (the run-dir one). Contrast `merge-gate-floor.js` `resolveAnchorLevel`/`readAnchoredBytes`, which exist precisely to stop live-ledger trust.",
+      "predicted_consequence": "a merge (and the already-merged reconcile, and the git-only gate) can be passed by rewriting the run-dir checklist post-anchor; the governance-check CI leg, which reads the anchor's own checklist, can then disagree with the gate that landed the merge — the two legs of the same floor render different verdicts on the same head.",
+      "spec_anchor": "where-each-caller-gets-its-inputs",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The checklist digest comes from the anchored checklist; the run-directory copy must be byte-identical.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "claim": "The caller table pins the ratification file and its stamp to the anchored bytes at the enforced head, but the checklist digest the ratification is validated against comes from \"The run directory's, as today\" — the live, build-lane-writable `ac-checklist.json`. The whole FAFF-690 anchor mechanism exists because a live run-dir artifact cannot be trusted at merge time (the committed anchor is \"byte-copied + committed + pushed at graft Step 9b\" precisely so a live rewrite \"cannot move the level\"). This spec reintroduces exactly that hole one level down: a builder can rewrite the run-directory checklist after Step 9b to a version whose excepted row's `text_sha256` and bytes match the ratification it also wrote, while the anchored checklist at the head — the evidence the pull request actually carries and the governance-check leg judges — is a different document. The floor then passes on a checklist the PR does not carry, the exact anti-pattern the spec itself names (\"a run-directory-only file would let a merge pass on evidence the pull request does not carry\") for the ratification file but not for the file the ratification binds to.",
+          "spec_anchor": "where-each-caller-gets-its-inputs"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The spec's stated extensibility mechanism — \"The accepting sources are a list; today it has one entry\" — is not actually a list anywhere in the design: step 3 of the floor procedure hard-codes a single `exceptionState(...)` call, `readAcFloor`'s new signature takes no source list, and `FAFF-1625`'s Commissaire `waive` decision \"for the same criterion and digests\" has no defined input channel (it is not a stamped file in `ratifications`, so `readRatifications` cannot return it, and the `ratification` argument carries only one file's bytes). The first extension forces a signature change on the shared floor function across all four call sites again — the exact churn the \"list of accepting sources\" framing was chosen to avoid.",
+      "evidence": "`### The floor rule` (\"The accepting sources are a list; today it has one entry: exceptionState(...)\"), `### Where do the merge gates read the ratification from` / `### How does the floor allow a second kind of ratifier later` (\"'accepted' is one test over a list of accepting sources\"), and the FAFF-1625 forward reference in the same section.",
+      "predicted_consequence": "FAFF-1625 must widen `readAcFloor`'s signature and re-touch merge-gate.js, merge-gate-local.js, governance-check.js (both legs) and every test fixture, or fork the acceptance rule — the fork the spec's own anti-pattern (\"a second rule that decides acceptance inside governance-check\") forbids.",
+      "spec_anchor": "the-floor-rule-readacfloor",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "readAcFloor takes a real list of AcceptingSource values.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "claim": "The spec's stated extensibility mechanism — \"The accepting sources are a list; today it has one entry\" — is not actually a list anywhere in the design: step 3 of the floor procedure hard-codes a single `exceptionState(...)` call, `readAcFloor`'s new signature takes no source list, and `FAFF-1625`'s Commissaire `waive` decision \"for the same criterion and digests\" has no defined input channel (it is not a stamped file in `ratifications`, so `readRatifications` cannot return it, and the `ratification` argument carries only one file's bytes). The first extension forces a signature change on the shared floor function across all four call sites again — the exact churn the \"list of accepting sources\" framing was chosen to avoid.",
+          "spec_anchor": "the-floor-rule-readacfloor"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The procedure has the existing `readAcComplete`/narrative/delivery-scope checks read and parse `ac-checklist.json`, then says \"It reads the checklist once as bytes\" for the digest — two independent reads of a live file with no stated requirement that they be the same bytes. The ratification's `subject.sha256` can then be checked against bytes that were never schema- or writer-checked, and on a concurrent regrade the floor can validate one document and digest another.",
+      "evidence": "`### The floor rule` step 1 vs the preamble \"It reads the checklist once as bytes\"; the checklist is a live run-dir file that `record-criteria` rewrites on regrade (the spec's own regrade edge case).",
+      "predicted_consequence": "a regrade landing between the two reads yields a floor verdict computed across two different checklists; at best a spurious pass/refuse, at worst a digest match against an unvalidated document.",
+      "spec_anchor": "the-floor-rule-readacfloor",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The checklist is read once and every check uses those bytes.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The procedure has the existing `readAcComplete`/narrative/delivery-scope checks read and parse `ac-checklist.json`, then says \"It reads the checklist once as bytes\" for the digest — two independent reads of a live file with no stated requirement that they be the same bytes. The ratification's `subject.sha256` can then be checked against bytes that were never schema- or writer-checked, and on a concurrent regrade the floor can validate one document and digest another.",
+          "spec_anchor": "the-floor-rule-readacfloor"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "This ticket's core change is to make every merge path *trust* `ac-exception-ratification.json` as a person's decision. The only writer-side control distinguishing a person from the builder lane is `process.stdin.isTTY === true` — which the spec itself admits a pseudo-terminal defeats — and the spec further admits that any process can produce a valid file and matching stamp without the command at all, via `faff events append`. The reader's trust anchor is only \"the bytes hash to the last stamp's `data.sha256`\", and stamps are appendable by the same actor the floor polices. No merge-time control anywhere in the spec distinguishes a person's entry from a builder-manufactured one: `decided_by` is a free self-declared string, `authentication` can only be `self-declared`, and ratification \"applies at every level\", including unattended runs where no human exists. The consequence is amplified by the accepted rule that a checklist where *every* row is excepted and ratified is complete: a fully unverified build can merge. The FAFF-1618 operator decision cited (\"an anchored self-declared file now\") was made while no merge path read the file; this is the ticket that flips it live, and its only mitigation for the merge path is the check it concedes is bypassable, with the fix deferred to `FAFF-1499`.",
+      "evidence": "section 3 Edge cases: \"A pseudo-terminal passes the terminal check. A process can also write the file and a matching stamp itself through `faff events append`. The record is self-declared\"; section 3 floor rule: \"Ratification applies at every level\"; \"A checklist where every row is excepted and ratified is complete (accepted recommendation of 1 January 2027)\"; reader trust rule: the stamp-digest match is the only authenticity check.",
+      "predicted_consequence": "an automated build records an exception for a criterion it cannot meet, writes a matching ratification file and stamp itself, and the pull-request gate, the git-only gate, the already-merged reconcile and both `governance-check` legs all pass — an unmet criterion (or, with all rows excepted, an entirely unverified build) ships with no human decision ever made, while `merge-record.json` records it as a person's ratification.",
+      "spec_anchor": "edge-cases",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Operator decision (1 January 2027, \"as recommended\"): a self-declared ratification counts on attended runs (L1, L2) only.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "claim": "This ticket's core change is to make every merge path *trust* `ac-exception-ratification.json` as a person's decision. The only writer-side control distinguishing a person from the builder lane is `process.stdin.isTTY === true` — which the spec itself admits a pseudo-terminal defeats — and the spec further admits that any process can produce a valid file and matching stamp without the command at all, via `faff events append`. The reader's trust anchor is only \"the bytes hash to the last stamp's `data.sha256`\", and stamps are appendable by the same actor the floor polices. No merge-time control anywhere in the spec distinguishes a person's entry from a builder-manufactured one: `decided_by` is a free self-declared string, `authentication` can only be `self-declared`, and ratification \"applies at every level\", including unattended runs where no human exists. The consequence is amplified by the accepted rule that a checklist where *every* row is excepted and ratified is complete: a fully unverified build can merge. The FAFF-1618 operator decision cited (\"an anchored self-declared file now\") was made while no merge path read the file; this is the ticket that flips it live, and its only mitigation for the merge path is the check it concedes is bypassable, with the fix deferred to `FAFF-1499`.",
+          "spec_anchor": "edge-cases"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "`readRatifications` validates only presence and type of `ac_id`, `text_sha256`, `outcome`, `decided_by`, `recorded_at`, `subject` — not the schema patterns the `FAFF-1620` shape declares (`decided_by` = `Name <email>`, one-line `reason` with a visible character). Since a stamp-matched file can be hand-written (see the major), `decided_by` and `reason` reach three renderers (governance-check text, the Markdown job summary, the pull request Exceptions section) and the merge record carrying whatever characters the writer chose. Separately, the `ratify`/`reject` refusal list checks \"empty or multi-line reason\" and \"no control character\", but the DONE cases never exercise bidirectional overrides/isolates (U+202A–202E, U+2066–2069) — exactly the class `FAFF-1622` explicitly refuses for exception text that lands in the same rendered surfaces.",
+      "evidence": "section 3 Reader bullet list (\"objects with string `ac_id`, `text_sha256`, `outcome`, `decided_by`, `recorded_at` and an object `subject`\"); command table Reason row (\"trimmed, non-empty, one line, no control character\"); DONE: \"an empty or multi-line reason (1)\"; contrast `FAFF-1622`'s `ExceptionInput` constraint which names U+202A–202E and U+2066–2069 explicitly.",
+      "predicted_consequence": "a ratification whose `decided_by` or `reason` carries U+202E renders visually reordered/spoofed text in the required CI check's console output and job summary and in the merge record; the check output line `exceptions ratified: <ac_id> by <name> at <recorded_at>` is assembled from fields the reader never pattern-checks.",
+      "spec_anchor": "reader-ac-exception-ratification-ts-new-governance-region",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The reader checks every schema field and pattern.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "`readRatifications` validates only presence and type of `ac_id`, `text_sha256`, `outcome`, `decided_by`, `recorded_at`, `subject` — not the schema patterns the `FAFF-1620` shape declares (`decided_by` = `Name <email>`, one-line `reason` with a visible character). Since a stamp-matched file can be hand-written (see the major), `decided_by` and `reason` reach three renderers (governance-check text, the Markdown job summary, the pull request Exceptions section) and the merge record carrying whatever characters the writer chose. Separately, the `ratify`/`reject` refusal list checks \"empty or multi-line reason\" and \"no control character\", but the DONE cases never exercise bidirectional overrides/isolates (U+202A–202E, U+2066–2069) — exactly the class `FAFF-1622` explicitly refuses for exception text that lands in the same rendered surfaces.",
+          "spec_anchor": "reader-ac-exception-ratification-ts-new-governance-region"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "`readAcFloor` evaluates the run-directory `ac-checklist.json` (parse, `readAcComplete` checks, delivery-scope, tool-evidence, narrative, assessment), while the ratification's `anchoredChecklistBytes` guard only ensures the *ratification* binds to the anchored checklist. The spec's own anti-pattern says \"reading … the checklist digest it binds to, from the run directory alone in the merge gates\" is wrong — yet the design does exactly that for every non-ratification leg of the floor: the passed rows, the `all_verified` aggregate, the delivery-scope/tool-evidence/narrative checks all run against the live-writable run-directory copy, and the anchored copy is never compared to it except through the ratification's digest. A run-directory checklist rewritten after the anchor was committed (the spec's own edge case \"the run-directory checklist regraded after the anchor was committed\") is refused only for *excepted* rows; a regrade that flips a failed row to passed in the run directory — with no exception, so no ratification digest to catch it — passes the floor on evidence the anchored head does not carry, while `governance-check` judges the anchor and the two disagree.",
+      "evidence": "\"### The floor rule (`readAcFloor`)\" — \"`readAcFloor` reads `ac-checklist.json` once as bytes. The parse, `readAcComplete`'s checks … and `checklistDigest` all come from those same bytes\"; caller table: \"The anchored `ac-checklist.json` at the same head, so the run-directory checklist `readAcFloor` evaluates must be byte-identical to it\" — stated as a property the design relies on, but the only mechanism enforcing it is the ratification digest, which is absent when there are no excepted rows; anti-pattern \"reading the ratification, or the checklist digest it binds to, from the run directory alone in the merge gates.\"",
+      "predicted_consequence": "the merge gate and `governance-check` render different verdicts for the same head whenever the run-directory checklist drifts from the anchor on a checklist with no exceptions — the exact gate/check divergence the spec's anti-pattern paragraph says the design exists to prevent, reintroduced one leg over.",
+      "spec_anchor": "the-floor-rule-readacfloor",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Operator decision (1 January 2027, \"rest as recommended\"): rows that are not excepted are judged from the run directory as on main; known limit, follow-up FAFF-1638.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "major",
+          "claim": "`readAcFloor` evaluates the run-directory `ac-checklist.json` (parse, `readAcComplete` checks, delivery-scope, tool-evidence, narrative, assessment), while the ratification's `anchoredChecklistBytes` guard only ensures the *ratification* binds to the anchored checklist. The spec's own anti-pattern says \"reading … the checklist digest it binds to, from the run directory alone in the merge gates\" is wrong — yet the design does exactly that for every non-ratification leg of the floor: the passed rows, the `all_verified` aggregate, the delivery-scope/tool-evidence/narrative checks all run against the live-writable run-directory copy, and the anchored copy is never compared to it except through the ratification's digest. A run-directory checklist rewritten after the anchor was committed (the spec's own edge case \"the run-directory checklist regraded after the anchor was committed\") is refused only for *excepted* rows; a regrade that flips a failed row to passed in the run directory — with no exception, so no ratification digest to catch it — passes the floor on evidence the anchored head does not carry, while `governance-check` judges the anchor and the two disagree.",
+          "spec_anchor": "the-floor-rule-readacfloor"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The spec claims `FAFF-1625` adds a verified Commissaire `waive` decision \"as a second `AcceptingSource` in the same list, without changing `readAcFloor` or its callers' argument shape.\" But the interface is `assess(row, checklistDigest)` with everything else injected at construction — and the construction inputs for the person source (`fileBytes`, `eventsBytes`, `stampIssue`, `level`, `anchoredChecklistBytes`) are assembled differently at each of the four call sites (anchored bytes at the enforced head for the gates; anchor-dir files for the CI anchor leg; run-dir files for the CI run-dir leg). A judge source verifying a signed `waive` decision needs its own substrate (the Commissaire record, its verification key material, its own binding digests) resolved at the same per-caller sites — so every caller's construction code changes, and the \"one rule every merge path shares\" is preserved only for the row-acceptance predicate, not for the evidence plumbing, which is where the anchored-vs-run-directory subtlety (the hard part, per the spec's own review rounds) lives. The extension point abstracts the cheap half and leaves the expensive half unabstracted.",
+      "evidence": "\"INTERFACE AcceptingSource: assess(row, checklistDigest)\"; \"personRatificationSource({ fileBytes, eventsBytes, stampIssue, level, anchoredChecklistBytes })\"; the caller table whose five rows show three distinct input-resolution strategies; \"`FAFF-1625` adds a verified Commissaire `waive` decision for the same criterion and digests as a second `AcceptingSource` in the same list, without changing `readAcFloor` or its callers' argument shape.\"",
+      "predicted_consequence": "`FAFF-1625` must duplicate the per-caller anchored-bytes plumbing for a second source at every call site, or widen `assess`/the construction shape — either way the \"no signature change\" claim fails at the first extension and the plumbing the spec calls the load-bearing part (anchored reads, re-read after stacked rebase) is written twice.",
+      "spec_anchor": "the-floor-rule-readacfloor",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "One shared helper, acceptingSourcesFor, builds the sources for every accepting caller.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "major",
+          "claim": "The spec claims `FAFF-1625` adds a verified Commissaire `waive` decision \"as a second `AcceptingSource` in the same list, without changing `readAcFloor` or its callers' argument shape.\" But the interface is `assess(row, checklistDigest)` with everything else injected at construction — and the construction inputs for the person source (`fileBytes`, `eventsBytes`, `stampIssue`, `level`, `anchoredChecklistBytes`) are assembled differently at each of the four call sites (anchored bytes at the enforced head for the gates; anchor-dir files for the CI anchor leg; run-dir files for the CI run-dir leg). A judge source verifying a signed `waive` decision needs its own substrate (the Commissaire record, its verification key material, its own binding digests) resolved at the same per-caller sites — so every caller's construction code changes, and the \"one rule every merge path shares\" is preserved only for the row-acceptance predicate, not for the evidence plumbing, which is where the anchored-vs-run-directory subtlety (the hard part, per the spec's own review rounds) lives. The extension point abstracts the cheap half and leaves the expensive half unabstracted.",
+          "spec_anchor": "the-floor-rule-readacfloor"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Today the human-only rule requires \"at least one criterion passed\" for a skip to apply (`readAcFloor` in context: `if (!doc.criteria.some((c) => c && c.passed === true)) return blocked;`). The spec's step 3 carries that rule forward (\"if any row was skipped, at least one row passed\") but then adds \"A checklist where every row is excepted and ratified is complete\" — which is a checklist where *no* row passed and none was skipped. That is a genuine widening of the floor (a build whose every criterion failed but was excepted and ratified now merges), delivered as a parenthetical citing an accepted recommendation rather than as a stated rule with its own blocker wording; the DONE list never asserts it, and a builder following the existing \"at least one passed\" guard verbatim would implement the opposite.",
+      "evidence": "step 3 of the `readAcFloor` procedure; context `readAcFloor`: `if (!doc.criteria.some((c) => c && c.passed === true)) return blocked;` — the existing guard contradicts the new all-excepted case unless the guard is scoped to the skipped path only.",
+      "predicted_consequence": "the merge floor's most surprising acceptance (everything unmet, all ratified, merge passes) is implemented inconsistently across the four call sites or dropped entirely, and the DONE list cannot catch it because no DONE item covers the all-excepted-complete case at the gate level (only \"readAcFloor is complete for a checklist where every row is excepted and ratified at L2\", which a builder can satisfy while the merge gates still refuse).",
+      "spec_anchor": "the-floor-rule-readacfloor",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "The fully excepted widening was accepted on 1 January 2027 (comment 723c2705); each accepted row carries a bound ratification.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "Today the human-only rule requires \"at least one criterion passed\" for a skip to apply (`readAcFloor` in context: `if (!doc.criteria.some((c) => c && c.passed === true)) return blocked;`). The spec's step 3 carries that rule forward (\"if any row was skipped, at least one row passed\") but then adds \"A checklist where every row is excepted and ratified is complete\" — which is a checklist where *no* row passed and none was skipped. That is a genuine widening of the floor (a build whose every criterion failed but was excepted and ratified now merges), delivered as a parenthetical citing an accepted recommendation rather than as a stated rule with its own blocker wording; the DONE list never asserts it, and a builder following the existing \"at least one passed\" guard verbatim would implement the opposite.",
+          "spec_anchor": "the-floor-rule-readacfloor"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The floor's entire control against a forged ratification is \"attended runs only (L1/L2)\" plus a terminal check. Neither binds the actual threat actor. On an attended run the builder agent holds the same shell the operator does: it can record the exception (FAFF-1622), write `ac-exception-ratification.json` naming itself as `decided_by`, append a matching `ac-exception-ratification-stamp` via `faff events append` (the spec's own edge case), and the merge floor then accepts an unmet criterion and merges. The spec states the bypass (\"a pseudo-terminal passes the terminal check. A process can also write the file and a matching stamp itself\") but the stated containment — \"attended runs, where the operator drives the build\" — is not a containment, because the builder runs on attended runs too. Worse, the level that decides \"attended\" is itself builder-declared: the anchored `run-ledger.json` level is committed by the builder (graft Step 9b), so a builder that wants the automated-run refusal lifted can anchor `L2`. The design grants a new merge-floor acceptance on the strength of an input writable by the party the floor exists to gate, and the spec's control does not establish an independent writer.",
+      "evidence": "section 3, reader/`personRatificationSource` assess table (\"`level` is not `L1` or `L2`\"); section 6, \"At which run levels may the floor trust a self-declared ratification?\" (`**Chosen:** attended levels only`, tagged ratified: human — the level choice is settled, but the choice's stated rationale \"where the operator drives the build\" does not hold against the builder agent); section 3 edge cases (\"A pseudo-terminal passes the terminal check. A process can also write the file and a matching stamp itself through `faff events append`\").",
+      "predicted_consequence": "an attended (or level-rewritten) run merges with criteria that were never met and never seen by a person; the merge record then carries `ac_exceptions_ratified` naming a `decided_by` the builder chose, presenting the merge as person-approved in every downstream readout (merge record, governance-check output, PR body).",
+      "spec_anchor": "where-each-caller-gets-its-inputs",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Operator decision (1 January 2027, \"rest as recommended\"): the builder can self-ratify on an attended run; known limit closed by FAFF-1499.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "major",
+          "claim": "The floor's entire control against a forged ratification is \"attended runs only (L1/L2)\" plus a terminal check. Neither binds the actual threat actor. On an attended run the builder agent holds the same shell the operator does: it can record the exception (FAFF-1622), write `ac-exception-ratification.json` naming itself as `decided_by`, append a matching `ac-exception-ratification-stamp` via `faff events append` (the spec's own edge case), and the merge floor then accepts an unmet criterion and merges. The spec states the bypass (\"a pseudo-terminal passes the terminal check. A process can also write the file and a matching stamp itself\") but the stated containment — \"attended runs, where the operator drives the build\" — is not a containment, because the builder runs on attended runs too. Worse, the level that decides \"attended\" is itself builder-declared: the anchored `run-ledger.json` level is committed by the builder (graft Step 9b), so a builder that wants the automated-run refusal lifted can anchor `L2`. The design grants a new merge-floor acceptance on the strength of an input writable by the party the floor exists to gate, and the spec's control does not establish an independent writer.",
+          "spec_anchor": "where-each-caller-gets-its-inputs"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The caller table gives the governance-check run-dir leg \"The run's `run-ledger.json` `level`\", and the command table checks \"`<run-dir>/run-ledger.json` `level` is `L1` or `L2`\". The live run ledger is the artifact FAFF-690 (F1) was written to stop trusting for exactly this decision: it is live-writable by the build lane, which is why `resolveAnchorLevel` reads the committed, content-addressed anchor and \"NEVER falls back to the live ledger for level\". This spec reintroduces the live ledger as the trust input for the attended-only gate on one of the four enforcement paths. On an automated run, rewriting `level` to `\"L2\"` in the live ledger flips the run-dir leg's ratification acceptance (and defeats the command's own refusal) without touching the anchor. The merge gates correctly use the anchored level; the run-dir leg does not, so the four paths disagree and one of them fails open on a writable input.",
+      "evidence": "section 3, caller table row \"`governance-check.js` run-dir leg (`evaluateRunDir`) … `level`: The run's `run-ledger.json` `level`\"; command table step \"Level\"; contrast with the merge-gate rows (\"The anchored ledger level the gate already resolves (`ledgerLevel`)\") and with `merge-gate-floor.js` `resolveAnchorLevel` (\"it NEVER falls back to the live ledger for level\").",
+      "predicted_consequence": "a build-lane rewrite of one JSON field turns the governance-check run-dir leg's attended-only gate off, so a self-ratified exception on an automated run passes the required check on that path while the anchored paths refuse — an inconsistent floor where the weakest reader decides.",
+      "spec_anchor": "where-each-caller-gets-its-inputs",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "No path reads the live ledger level; the run-directory leg passes no sources.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "major",
+          "claim": "The caller table gives the governance-check run-dir leg \"The run's `run-ledger.json` `level`\", and the command table checks \"`<run-dir>/run-ledger.json` `level` is `L1` or `L2`\". The live run ledger is the artifact FAFF-690 (F1) was written to stop trusting for exactly this decision: it is live-writable by the build lane, which is why `resolveAnchorLevel` reads the committed, content-addressed anchor and \"NEVER falls back to the live ledger for level\". This spec reintroduces the live ledger as the trust input for the attended-only gate on one of the four enforcement paths. On an automated run, rewriting `level` to `\"L2\"` in the live ledger flips the run-dir leg's ratification acceptance (and defeats the command's own refusal) without touching the anchor. The merge gates correctly use the anchored level; the run-dir leg does not, so the four paths disagree and one of them fails open on a writable input.",
+          "spec_anchor": "where-each-caller-gets-its-inputs"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The first DONE item (From WHY) asserts that the same evidence with the anchored ledger at L3 or L4 is refused by *each* of the four paths with the attended-run line, and that the already-merged reconcile accepts a ratified exception — but the Scenarios section exercises only the anchor leg of `governance-check` (scenarios 3–5). No Given/When/Then covers a merge-gate refusal naming the attended-run line, or a reconcile that writes success evidence with `ac_exceptions_ratified`.",
+      "evidence": "DONE items in section 8 (\"From WHY\", first bullet) vs. section 5 (all five scenarios use `faff governance-check` or `faff ac-exception ratify`; none invoke `faff merge-gate`, `faff merge-gate --local`, or the reconcile).",
+      "predicted_consequence": "A builder who satisfies every scenario can still ship a build where the merge gates and the already-merged reconcile mishandle the level check (e.g. reading the live ledger level instead of the anchored one) with no named scenario to catch it; the WHY assertion \"refused by each of those paths with the attended-run line\" is decided only indirectly, if at all.",
+      "spec_anchor": "5-scenarios",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Scenarios for the L3 refusal and the reconcile record added.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The first DONE item (From WHY) asserts that the same evidence with the anchored ledger at L3 or L4 is refused by *each* of the four paths with the attended-run line, and that the already-merged reconcile accepts a ratified exception — but the Scenarios section exercises only the anchor leg of `governance-check` (scenarios 3–5). No Given/When/Then covers a merge-gate refusal naming the attended-run line, or a reconcile that writes success evidence with `ac_exceptions_ratified`.",
+          "spec_anchor": "5-scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "`personRatificationSource`'s `assess` table conditions the checklist-digest check on \"`anchoredChecklistBytes` is given and its SHA-256 is not `checklistDigest`\" — so when the caller passes `null` (the anchored `ac-checklist.json` is absent or unreadable at the enforced head), the check is skipped and the ratification is accepted against the run-directory digest alone. That is precisely the anti-pattern the spec itself forbids (\"reading the checklist digest it binds to, from the run directory alone in the merge gates\"). The anchor carrying a resolvable `run-ledger.json` (so `resolveAnchorLevel` succeeds and `level` is non-null) does not guarantee it carries the checklist bytes; `readAnchoredBytes` returns `null` for any read failure. On the git-only path (`merge-gate-local`, no CI to backstop) a partially-copied or stripped anchor would let a merge pass on a ratification bound to a checklist the pull request does not carry.",
+      "evidence": "section 3, the `assess` condition table (`anchoredChecklistBytes is given and its SHA-256 is not checklistDigest → false`), versus the \"Anti-pattern\" bullet in the same section; `readAnchoredBytes` in `merge-gate-floor.js` returns `null` on any failure, and the caller table passes `checkChecklist: true` for both merge gates precisely so the anchored bytes gate the acceptance.",
+      "predicted_consequence": "`faff merge-gate --local` accepts an excepted row whose ratification binds to a run-directory checklist that the anchored head does not contain — the exact evidence-vs-PR divergence the spec's anchored-bytes decision was made to close; the DONE item \"a run-directory checklist that differs by one byte from the anchored one leaves the excepted row refused\" is satisfiable while the stronger case (anchored checklist absent) fails open.",
+      "spec_anchor": "where-each-caller-gets-its-inputs",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A missing anchored checklist now refuses.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "major",
+          "claim": "`personRatificationSource`'s `assess` table conditions the checklist-digest check on \"`anchoredChecklistBytes` is given and its SHA-256 is not `checklistDigest`\" — so when the caller passes `null` (the anchored `ac-checklist.json` is absent or unreadable at the enforced head), the check is skipped and the ratification is accepted against the run-directory digest alone. That is precisely the anti-pattern the spec itself forbids (\"reading the checklist digest it binds to, from the run directory alone in the merge gates\"). The anchor carrying a resolvable `run-ledger.json` (so `resolveAnchorLevel` succeeds and `level` is non-null) does not guarantee it carries the checklist bytes; `readAnchoredBytes` returns `null` for any read failure. On the git-only path (`merge-gate-local`, no CI to backstop) a partially-copied or stripped anchor would let a merge pass on a ratification bound to a checklist the pull request does not carry.",
+          "spec_anchor": "where-each-caller-gets-its-inputs"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "the first row of the `assess` table (`level` is not L1 or L2 → false with the attended-run line) precedes the state rows, so on an automated run with a simply unratified exception — no ratification file at all — the blocker reads \"a self-declared ratification counts only on an attended run (L1 or L2)\" rather than \"unmet by exception, not ratified\". The DONE item \"refusals carry one `exception_lines` entry per excepted row that is not accepted, with the wordings of the `assess` table\" then bakes the misleading line into every gate's `blockers`, and the operator parked at a merge block is told the problem is the run's level when the problem is that nobody decided.",
+      "evidence": "section 3, the `assess` table's row ordering; section 4 merge-block flow (\"the merge block parks it\").",
+      "predicted_consequence": "every automated-run refusal for an unratified exception names the attended-run rule, sending the operator to check the level instead of running `faff ac-exception status`; the spec's own edge case (\"every merge path refuses, naming the attended-run line\") shows the line is intended for the *ratified-but-L3* case, not the unratified one.",
+      "spec_anchor": "the-floor-rule-readacfloor",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The assess rows are ordered so the attended-run line never masks an unratified row.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "the first row of the `assess` table (`level` is not L1 or L2 → false with the attended-run line) precedes the state rows, so on an automated run with a simply unratified exception — no ratification file at all — the blocker reads \"a self-declared ratification counts only on an attended run (L1 or L2)\" rather than \"unmet by exception, not ratified\". The DONE item \"refusals carry one `exception_lines` entry per excepted row that is not accepted, with the wordings of the `assess` table\" then bakes the misleading line into every gate's `blockers`, and the operator parked at a merge block is told the problem is the run's level when the problem is that nobody decided.",
+          "spec_anchor": "the-floor-rule-readacfloor"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The step table places the \"Prior file\" read (and therefore the append-to-existing-entries construction) *before* the `withFileLock` step, and the lock step only re-reads the checklist. Two concurrent `ratify` calls for different `ac_id`s both observe no prior file outside the lock, both write a single-entry document, and the second write replaces the first; the first person's ratification is silently lost while the last stamp still hashes the surviving file, so every reader sees a self-consistent one-entry file.",
+      "evidence": "Command step table, rows \"Lock\" (\"Under `withFileLock(<run-dir>/ac-exception-<issue>.lock)`: read the checklist again and refuse if its digest changed\") and \"Prior file\" (listed before Lock); \"Entry: Append …\" — append semantics over an existing document, with only the checklist re-read inside the lock.",
+      "predicted_consequence": "A recorded ratification vanishes without any refusal or warning; the floor then refuses the row as unratified (fail-safe, not fail-open), but the operator's decision is gone and nothing in the command output says why.",
+      "spec_anchor": "command-faff-ac-exception",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The lock covers the whole read-modify-write.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The step table places the \"Prior file\" read (and therefore the append-to-existing-entries construction) *before* the `withFileLock` step, and the lock step only re-reads the checklist. Two concurrent `ratify` calls for different `ac_id`s both observe no prior file outside the lock, both write a single-entry document, and the second write replaces the first; the first person's ratification is silently lost while the last stamp still hashes the surviving file, so every reader sees a self-consistent one-entry file.",
+          "spec_anchor": "command-faff-ac-exception"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "`readRatifications` returns `null` (\"nothing trusted\") for every fault, including the digest-mismatch case — the file no longer being the bytes its latest stamp hashes, which is precisely the post-stamp-rewrite tamper signal the reader exists to catch. `exceptionState(row, undefined)` then yields `unratified`, so the floor's `exception_lines` say `<ac_id>: unmet by exception, not ratified` for a file that was tampered with, and the merge gate's blockers carry that wording. The refusal still happens (no fail-open), but the system's own tamper-evidence signal is flattened into an ordinary \"nobody decided yet\" message on the one surface (gate blockers) an operator sees during a refused merge.",
+      "evidence": "Reader section — \"`readRatifications` … returns `null` when … the SHA-256 of `fileBytes` is not the `data.sha256` of the last … stamp event\"; `assess` table — \"`exceptionState` is `unratified` → false, `<ac_id>: unmet by exception, not ratified`\"; contrast `status`, which does surface \"the ratification file does not match its latest stamp\".",
+      "predicted_consequence": "An operator investigating a refused merge sees \"not ratified\" and re-runs `ratify` (which then refuses with the stamp-mismatch message only at the *writer*, exit 2), rather than learning at the gate that the anchored ratification file was rewritten after stamping.",
+      "spec_anchor": "reader-ac-exception-ratificationts-new-governance-region",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "A tampered file gets a distinct not-trusted line.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "`readRatifications` returns `null` (\"nothing trusted\") for every fault, including the digest-mismatch case — the file no longer being the bytes its latest stamp hashes, which is precisely the post-stamp-rewrite tamper signal the reader exists to catch. `exceptionState(row, undefined)` then yields `unratified`, so the floor's `exception_lines` say `<ac_id>: unmet by exception, not ratified` for a file that was tampered with, and the merge gate's blockers carry that wording. The refusal still happens (no fail-open), but the system's own tamper-evidence signal is flattened into an ordinary \"nobody decided yet\" message on the one surface (gate blockers) an operator sees during a refused merge.",
+          "spec_anchor": "reader-ac-exception-ratificationts-new-governance-region"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "Scenarios 3, 4 and 5 assert a specific `merge_floor` outcome and a specific reason string (\"names the excepted row as ratified\", \"reasons say the ratification no longer matches\", \"reasons say the exception was rejected\"), but the outcome of the anchor leg depends on the anchor's own `run-ledger.json` level (L1/L2 accept; L3/L4 produce the attended-run line instead). None of scenarios 1–5 states the fixture run's level; only scenarios 6 (L3) and 7 (L2) do. The level appears only in the DONE section (\"On an L2 run, …\"), not in the executable scenarios, so a tester building the fixture from the scenarios alone gets an ambiguous oracle: at L4, scenario 4's \"no longer matches\" reason would be displaced by the attended-run line.",
+      "evidence": "`## 5. SCENARIOS`, scenarios 1–5 (the chained run-directory/anchor fixtures), vs. the level-dependence stated in `### The floor rule (`readAcFloor`)` and the caller table in `### Where each caller gets its inputs`.",
+      "predicted_consequence": "scenario 3–5 cannot be decided from the scenarios as written; a builder who sets up the scratch run at any level other than L1/L2 (which the command itself permits — \"Nothing in the command reads or checks … the run level\") sees the floor fail with the attended-run reason and cannot tell whether the build is correct or the fixture is wrong.",
+      "spec_anchor": "5-scenarios",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Scenarios pin level L2.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "Scenarios 3, 4 and 5 assert a specific `merge_floor` outcome and a specific reason string (\"names the excepted row as ratified\", \"reasons say the ratification no longer matches\", \"reasons say the exception was rejected\"), but the outcome of the anchor leg depends on the anchor's own `run-ledger.json` level (L1/L2 accept; L3/L4 produce the attended-run line instead). None of scenarios 1–5 states the fixture run's level; only scenarios 6 (L3) and 7 (L2) do. The level appears only in the DONE section (\"On an L2 run, …\"), not in the executable scenarios, so a tester building the fixture from the scenarios alone gets an ambiguous oracle: at L4, scenario 4's \"no longer matches\" reason would be displaced by the attended-run line.",
+          "spec_anchor": "5-scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "`readAcFloor`'s `exception_lines` are specified as \"the line of the first source\" for each excepted row not accepted. Every non-accepted `assess` outcome produces a line, and the person source is always first in the list `acceptingSourcesFor` builds. So once `FAFF-1625` appends its Commissaire source, a row both sources reject will always report the person source's line (\"unmet by exception, not ratified\" / \"not trusted\"), and the judge source's distinct reason (e.g. a stale or mismatched `waive` decision) never reaches `blockers`, the merge-gate output, or the `governance-check` reasons. The extension point the spec names as its own future consumer is built so that extension's diagnostics are structurally unreachable.",
+      "evidence": "section 3, `PROCEDURE readAcFloor` step 4 (\"the line of the first source, or … when sources is empty\"); the `assess` table where every non-accepted arm carries a line; section 6 (\"`FAFF-1625` adds its source there\").",
+      "predicted_consequence": "when `FAFF-1625` lands, an operator whose exception is refused because the judge's decision is stale sees \"unmet by exception, not ratified\" — a wrong remedy — in every blocker surface; fixing it requires editing `readAcFloor`'s line-selection rule, i.e. a spec change, not just a new source entry.",
+      "spec_anchor": "the-floor-rule-readacfloor",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Every source line reaches exception_lines and the blockers.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "`readAcFloor`'s `exception_lines` are specified as \"the line of the first source\" for each excepted row not accepted. Every non-accepted `assess` outcome produces a line, and the person source is always first in the list `acceptingSourcesFor` builds. So once `FAFF-1625` appends its Commissaire source, a row both sources reject will always report the person source's line (\"unmet by exception, not ratified\" / \"not trusted\"), and the judge source's distinct reason (e.g. a stale or mismatched `waive` decision) never reaches `blockers`, the merge-gate output, or the `governance-check` reasons. The extension point the spec names as its own future consumer is built so that extension's diagnostics are structurally unreachable.",
+          "spec_anchor": "the-floor-rule-readacfloor"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec's headline behaviour — \"every merge path then accepts it\" — is only ever shown *accepting* on two of the four paths: the governance-check anchor leg (scenario 3) and the already-merged reconcile (scenario 7). No scenario shows `faff merge-gate` (pull-request path, stub forge) or `faff merge-gate --local` **accepting** an excepted, ratified row at an attended level — scenario 6 shows only `--local` *refusing* at L3. No scenario runs `faff ac-exception status` in any state, even though its four-state output and its `ratify_commands`/`reject_commands` round-trip are intricate contract surface. A build that passes every listed scenario could still refuse ratified rows on the two main merge paths or print a wrong status state, and only the DONE checklist (not a scenario) would catch it.",
+      "evidence": "`## 5. SCENARIOS` (seven scenarios: non-terminal refusal; pty ratify; governance-check anchor pass; regrade stale; rejected outcome; `merge-gate --local` refusal at L3; already-merged reconcile write) against the DONE items \"On an L2 run, a checklist … passes the merge floor in `faff merge-gate` (stub forge), `faff merge-gate --local` …\" and \"`status --json` reports `unratified`, `ratified`, `rejected` and `stale` for four rows set up for each, and gives ratify and reject commands that parse back into the same arguments\".",
+      "predicted_consequence": "A regression on the pull-request gate's acceptance path or a malformed `status` JSON contract ships green: all seven scenarios pass while the ticket's title behaviour is broken on its primary path, discovered only at DONE audit (or later, by an adopter).\n- Note: this stays **minor**, not major, under the ratified born-verifiable precedent — each affected DONE item is decidable on its own; only the 1:1 scenarios are missing.",
+      "spec_anchor": "`5-scenarios`",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Scenarios for the git-only gate accepting and for status added.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "The spec's headline behaviour — \"every merge path then accepts it\" — is only ever shown *accepting* on two of the four paths: the governance-check anchor leg (scenario 3) and the already-merged reconcile (scenario 7). No scenario shows `faff merge-gate` (pull-request path, stub forge) or `faff merge-gate --local` **accepting** an excepted, ratified row at an attended level — scenario 6 shows only `--local` *refusing* at L3. No scenario runs `faff ac-exception status` in any state, even though its four-state output and its `ratify_commands`/`reject_commands` round-trip are intricate contract surface. A build that passes every listed scenario could still refuse ratified rows on the two main merge paths or print a wrong status state, and only the DONE checklist (not a scenario) would catch it.",
+          "spec_anchor": "`5-scenarios`"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "the command's write ordering — file written, then stamp appended — combined with the \"Prior file\" refusal rule means a single failed `appendEventRecord` leaves an unstamped `ac-exception-ratification.json` on disk that no later `ratify`/`reject` can ever accept: `readRatifications` returns `null` when no stamp hashes the file, so every subsequent call exits 2 at the Prior-file step. The spec's refusal message (\"the ratification file does not match its latest stamp; nothing written\") names no remedy, and the spec states no recovery command; the only escape is manual file deletion or a hand-rolled `faff events append`, neither of which the spec offers to the operator at the point of failure.",
+      "evidence": "section 3, command step table — \"Validate and write\" precedes \"Stamp\", and the Prior-file step requires the existing file to \"be the file the latest stamp for the issue hashes (the reader below)\"; the reader's null conditions include \"no stamp\".",
+      "predicted_consequence": "one transient stamp-append failure permanently blocks ratification for that issue until someone manually deletes a file the error message told them was \"not written\" (the message is even misleading — the entry file *was* written).",
+      "spec_anchor": "command-faff-ac-exception",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Write .tmp, stamp, then rename; the next call completes an interrupted write.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "the command's write ordering — file written, then stamp appended — combined with the \"Prior file\" refusal rule means a single failed `appendEventRecord` leaves an unstamped `ac-exception-ratification.json` on disk that no later `ratify`/`reject` can ever accept: `readRatifications` returns `null` when no stamp hashes the file, so every subsequent call exits 2 at the Prior-file step. The spec's refusal message (\"the ratification file does not match its latest stamp; nothing written\") names no remedy, and the spec states no recovery command; the only escape is manual file deletion or a hand-rolled `faff events append`, neither of which the spec offers to the operator at the point of failure.",
+          "spec_anchor": "command-faff-ac-exception"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "`readRatifications` is the gate that decides whether a ratification file is trusted, but its required-field list omits `role`, `authentication` and `decision_ref`, and it pattern-checks only `decided_by`, `reason` and `recorded_at`. A stamped file the `ac-exception-ratification.schema.json` would reject (missing `authentication`, malformed `subject.kind` is caught only indirectly via `exceptionState`) is trusted at the floor. The reader and the schema are two copies of the same document contract, and the spec lets them disagree — the exact forked-rule shape the surrounding system works to avoid (the merge floor \"re-validates through the SAME rule, never a forked check\" is the stated invariant everywhere else).",
+      "evidence": "section 3, \"Reader `ac-exception-ratification.ts`\" null-condition list versus the `FAFF-1620` record shape in the same section.",
+      "predicted_consequence": "the first schema revision to the ratification document (e.g. the `expires_at` extension `FAFF-1620` anticipates) silently diverges from what the floor trusts, and the divergence is only discovered when a document that validates fails to merge or vice versa.",
+      "spec_anchor": "reader-ac-exception-ratificationts-new-governance-region",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The reader checks role, authentication, decision_ref and subject.kind.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "`readRatifications` is the gate that decides whether a ratification file is trusted, but its required-field list omits `role`, `authentication` and `decision_ref`, and it pattern-checks only `decided_by`, `reason` and `recorded_at`. A stamped file the `ac-exception-ratification.schema.json` would reject (missing `authentication`, malformed `subject.kind` is caught only indirectly via `exceptionState`) is trusted at the floor. The reader and the schema are two copies of the same document contract, and the spec lets them disagree — the exact forked-rule shape the surrounding system works to avoid (the merge floor \"re-validates through the SAME rule, never a forked check\" is the stated invariant everywhere else).",
+          "spec_anchor": "reader-ac-exception-ratificationts-new-governance-region"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "blocker",
+      "claim": "The entire trust boundary of this ticket is \"a self-declared ratification counts only when the anchored run level is L1 or L2, read from the anchor and never from the live run ledger.\" But the anchored `run-ledger.json` is a **byte copy of the live run ledger made at graft Step 9b by the build lane itself** — the same lane the spec elsewhere (and FAFF-690's own commentary in `merge-gate-floor.js`) identifies as able to rewrite the live ledger. Nothing in the spec establishes who can write the *source* of the anchored level, or cross-checks it against an independent record. An automated run (true level L3/L4) can set `level: \"L2\"` in the live ledger before Step 9b, mint the anchor, self-write `ac-exception-ratification.json` plus a matching `ac-exception-ratification-stamp` (the spec itself notes `faff events append` can do this), and every merge path — PR gate, git-only gate, already-merged reconcile, and the `governance-check` anchor leg, whose integrity leg verifies only internal chain consistency (a fully recomputed self-consistent chain passes; `chain-head.json` is builder-authored too) — then accepts the excepted, unverified criterion. The spec's own spec-review round 1 infosec finding was exactly \"a process on an automated run could write the file and a matching stamp itself,\" and the chosen control was \"attended levels only\"; that control is enforced by an input the adversarial process authors. This is a fail-open path in the new gate, not a careless-build risk: the spec mandates the level source and mandates no provenance check.",
+      "evidence": "\"Trusted on attended runs only… Trust is never decided from the live run ledger\" and \"**Chosen:** attended levels only… The level is read only from the anchor\" (section 6); the caller table giving `level` = `resolveAnchorLevel`'s level / the anchor's own `run-ledger.json` level (section 3, \"Where each caller gets its inputs\"); contrast `merge-gate-floor.js` FAFF-690 comment: \"the live-writable run-ledger.json the build lane it polices can rewrite\" — the anchor is copied *from* that writable file; `evaluateIntegrityLeg` verifies chain self-consistency only, with no external witness.",
+      "predicted_consequence": "an automated (L3/L4) build merges a criterion it explicitly recorded as unmet, with a forged attended-level anchor and a self-authored ratification; the merge record then carries `ac_exceptions_ratified` attributing the decision to an arbitrary `decided_by` name. The exact outcome the attended-run rule exists to prevent.",
+      "spec_anchor": "where-each-caller-gets-its-inputs",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "Operator decision (1 January 2027, \"yes\"): the build copies the anchored level; part of the forgeable-ratification limit, closed by FAFF-1499.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "blocker",
+          "claim": "The entire trust boundary of this ticket is \"a self-declared ratification counts only when the anchored run level is L1 or L2, read from the anchor and never from the live run ledger.\" But the anchored `run-ledger.json` is a **byte copy of the live run ledger made at graft Step 9b by the build lane itself** — the same lane the spec elsewhere (and FAFF-690's own commentary in `merge-gate-floor.js`) identifies as able to rewrite the live ledger. Nothing in the spec establishes who can write the *source* of the anchored level, or cross-checks it against an independent record. An automated run (true level L3/L4) can set `level: \"L2\"` in the live ledger before Step 9b, mint the anchor, self-write `ac-exception-ratification.json` plus a matching `ac-exception-ratification-stamp` (the spec itself notes `faff events append` can do this), and every merge path — PR gate, git-only gate, already-merged reconcile, and the `governance-check` anchor leg, whose integrity leg verifies only internal chain consistency (a fully recomputed self-consistent chain passes; `chain-head.json` is builder-authored too) — then accepts the excepted, unverified criterion. The spec's own spec-review round 1 infosec finding was exactly \"a process on an automated run could write the file and a matching stamp itself,\" and the chosen control was \"attended levels only\"; that control is enforced by an input the adversarial process authors. This is a fail-open path in the new gate, not a careless-build risk: the spec mandates the level source and mandates no provenance check.",
+          "spec_anchor": "where-each-caller-gets-its-inputs"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "major",
+      "claim": "The DONE item \"`readAcFloor` reads `ac-checklist.json` once per call (a test counts the reads through an injected reader or a file-system spy)\" cannot be decided by any black-box test or observation a tester can run against the built artifact. The spec itself admits the only way to verify it is through an injected reader or a file-system spy — both of which require reading the implementation and instrumenting it, which is code inspection, not a test of observable behaviour. A tester cannot tell from any CLI output, file state, or exit code whether the file was read once or twice.",
+      "evidence": "DONE item under \"From WHAT (reader and floor)\": \"`readAcFloor` reads `ac-checklist.json` once per call (a test counts the reads through an injected reader or a file-system spy), and the digest it passes to the sources is the SHA-256 of those bytes.\"",
+      "predicted_consequence": "The builder cannot demonstrate this DONE item is satisfied by any runnable test; the only way to check it is to read the source and confirm the implementation, which the holdout evaluator cannot do. The DONE item is undecidable as written.",
+      "spec_anchor": "from-what-reader-and-floor",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Code-structure item moved from DONE to section 3.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "major",
+          "claim": "The DONE item \"`readAcFloor` reads `ac-checklist.json` once per call (a test counts the reads through an injected reader or a file-system spy)\" cannot be decided by any black-box test or observation a tester can run against the built artifact. The spec itself admits the only way to verify it is through an injected reader or a file-system spy — both of which require reading the implementation and instrumenting it, which is code inspection, not a test of observable behaviour. A tester cannot tell from any CLI output, file state, or exit code whether the file was read once or twice.",
+          "spec_anchor": "from-what-reader-and-floor"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "major",
+      "claim": "The DONE item \"The `assess` order holds: at L4 an unratified row gives the 'not ratified' line and a ratified one the attended-run line; a file that does not match its latest stamp gives the 'not trusted' line at every merge path; an entry with `outcome: \"waived\"` and a matching stamp is `stale` and not accepted\" asserts four separate behaviours, but the scenarios section covers only two of them (scenario 8 covers the L4 attended-run line; scenario 4 covers the stale-digest case). There is no scenario for the \"not trusted\" line when the file exists but does not match its stamp, and no scenario for the `outcome: \"waived\"` → `stale` case. A tester cannot decide those two sub-claims from any observable scenario.",
+      "evidence": "DONE item under \"From WHAT (reader and floor)\"; scenarios 4 and 8 in `## Scenarios`.",
+      "predicted_consequence": "The builder cannot demonstrate the \"not trusted\" and \"waived → stale\" behaviours are correct through any scenario; the DONE item is only partially decidable, and the two uncovered branches may ship wrong without any test failing.",
+      "spec_anchor": "from-what-reader-and-floor",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Scenarios 10 and 11 cover the not-trusted file and the waived outcome.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "major",
+          "claim": "The DONE item \"The `assess` order holds: at L4 an unratified row gives the 'not ratified' line and a ratified one the attended-run line; a file that does not match its latest stamp gives the 'not trusted' line at every merge path; an entry with `outcome: \"waived\"` and a matching stamp is `stale` and not accepted\" asserts four separate behaviours, but the scenarios section covers only two of them (scenario 8 covers the L4 attended-run line; scenario 4 covers the stale-digest case). There is no scenario for the \"not trusted\" line when the file exists but does not match its stamp, and no scenario for the `outcome: \"waived\"` → `stale` case. A tester cannot decide those two sub-claims from any observable scenario.",
+          "spec_anchor": "from-what-reader-and-floor"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "major",
+      "claim": "The DONE item \"Two calls for different rows started together (the second waits on the lock) leave both entries in the file\" cannot be decided by any test a tester can run without writing a bespoke concurrency harness. The spec names no scenario for it, and the expected result (\"both entries in the file\") is only observable if the tester can reliably interleave two processes — which is timing-dependent and flaky. There is no deterministic way to assert the lock was actually exercised rather than the two calls merely happening to serialize.",
+      "evidence": "DONE item under \"From WHAT (command)\": \"A second call for another row appends a second entry, and the stamp then hashes the two-entry file. Two calls for different rows started together (the second waits on the lock) leave both entries in the file.\"",
+      "predicted_consequence": "The builder cannot demonstrate the lock behaviour is correct through any named scenario; the DONE item is undecidable as written, and a build that omits the lock entirely (but happens to serialize through filesystem contention) would still pass every observable check.",
+      "spec_anchor": "from-what-command",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The concurrency item is now a held-lock test.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "major",
+          "claim": "The DONE item \"Two calls for different rows started together (the second waits on the lock) leave both entries in the file\" cannot be decided by any test a tester can run without writing a bespoke concurrency harness. The spec names no scenario for it, and the expected result (\"both entries in the file\") is only observable if the tester can reliably interleave two processes — which is timing-dependent and flaky. There is no deterministic way to assert the lock was actually exercised rather than the two calls merely happening to serialize.",
+          "spec_anchor": "from-what-command"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The DONE item \"No refusal message contains criterion text\" cannot be decided by any test a tester can run, because the spec names no scenario that exercises a refusal and then asserts the absence of criterion text. The refusal scenarios (scenario 1, and the refusal table in section 3) assert exit codes and \"nothing written\" but never assert the content of the refusal message. A tester cannot tell from any named scenario whether the message contains criterion text.",
+      "evidence": "DONE item under \"From WHAT (command)\": \"No refusal message contains criterion text.\"; scenarios 1 and 2 in `## Scenarios`.",
+      "predicted_consequence": "The builder cannot demonstrate this DONE item is satisfied through any named scenario; the behaviour may ship with criterion text in a refusal message and every scenario still passes.",
+      "spec_anchor": "from-what-command",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Scenario 1 checks the refusal text.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The DONE item \"No refusal message contains criterion text\" cannot be decided by any test a tester can run, because the spec names no scenario that exercises a refusal and then asserts the absence of criterion text. The refusal scenarios (scenario 1, and the refusal table in section 3) assert exit codes and \"nothing written\" but never assert the content of the refusal message. A tester cannot tell from any named scenario whether the message contains criterion text.",
+          "spec_anchor": "from-what-command"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The DONE item \"`status --json` reports `unratified`, `ratified`, `rejected` and `stale` for four rows set up for each (scenario 7), and gives ratify and reject commands that parse back into the same arguments\" is only half-covered by scenario 7. Scenario 7 asserts the four states and that \"each ratify command it gives parses back into the same run directory, issue and criterion id\" — but the DONE item also claims the reject commands parse back, which scenario 7 never asserts. A tester cannot decide the reject-command round-trip from any named scenario.",
+      "evidence": "DONE item under \"From WHAT (command)\"; scenario 7 in `## Scenarios`.",
+      "predicted_consequence": "The builder cannot demonstrate the reject-command round-trip is correct through any scenario; the behaviour may ship broken and every scenario still passes.",
+      "spec_anchor": "from-what-command",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Scenario 7 checks the reject commands parse back.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The DONE item \"`status --json` reports `unratified`, `ratified`, `rejected` and `stale` for four rows set up for each (scenario 7), and gives ratify and reject commands that parse back into the same arguments\" is only half-covered by scenario 7. Scenario 7 asserts the four states and that \"each ratify command it gives parses back into the same run directory, issue and criterion id\" — but the DONE item also claims the reject commands parse back, which scenario 7 never asserts. A tester cannot decide the reject-command round-trip from any named scenario.",
+          "spec_anchor": "from-what-command"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The DONE item \"The `governance-check` run-directory leg refuses the same L2 evidence, and a test shows that rewriting the live `run-ledger.json` level changes no path's result\" has no corresponding scenario. The scenarios cover the anchor leg (scenarios 3, 4, 5) and the git-only gate (scenarios 6, 8), but no scenario exercises the run-directory leg of `governance-check` with L2 evidence. A tester cannot decide this DONE item from any named scenario.",
+      "evidence": "DONE item under \"From WHY\"; scenarios 3–8 in `## Scenarios`.",
+      "predicted_consequence": "The builder cannot demonstrate the run-directory leg refuses L2 evidence through any scenario; the behaviour may ship wrong and every scenario still passes.",
+      "spec_anchor": "from-why",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Scenario 12 covers the run-directory leg.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The DONE item \"The `governance-check` run-directory leg refuses the same L2 evidence, and a test shows that rewriting the live `run-ledger.json` level changes no path's result\" has no corresponding scenario. The scenarios cover the anchor leg (scenarios 3, 4, 5) and the git-only gate (scenarios 6, 8), but no scenario exercises the run-directory leg of `governance-check` with L2 evidence. A tester cannot decide this DONE item from any named scenario.",
+          "spec_anchor": "from-why"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The DONE item \"Every accepting caller builds its sources through `acceptingSourcesFor`; a test with a stub `readAnchored` shows it returns `[]` for a null level and one person source otherwise\" cannot be decided by any black-box test. The first half (\"every accepting caller builds its sources through\") is a code-inspection claim — a tester cannot observe it from any CLI output. The second half (the stub test) is only decidable through code instrumentation, which the holdout evaluator cannot run. There is no scenario that exercises this behaviour.",
+      "evidence": "DONE item under \"From WHY\".",
+      "predicted_consequence": "The builder cannot demonstrate this DONE item is satisfied through any runnable test; the claim is undecidable as written.",
+      "spec_anchor": "from-why",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Code-structure item moved from DONE to section 3.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The DONE item \"Every accepting caller builds its sources through `acceptingSourcesFor`; a test with a stub `readAnchored` shows it returns `[]` for a null level and one person source otherwise\" cannot be decided by any black-box test. The first half (\"every accepting caller builds its sources through\") is a code-inspection claim — a tester cannot observe it from any CLI output. The second half (the stub test) is only decidable through code instrumentation, which the holdout evaluator cannot run. There is no scenario that exercises this behaviour.",
+          "spec_anchor": "from-why"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The command appends the stamp event **before** renaming the `.tmp` file into place. The stamp lives in `events.jsonl`, which is hash-chained and anchored — append-only and immutable once committed. If the rename fails (or the process dies between the two steps) **on a subsequent write** — i.e. when an older `ac-exception-ratification.json` is already in place — and the `.tmp` is also lost, the latest stamp hashes bytes that exist nowhere on disk. Every future `ratify`/`reject` for that issue then hits the prior-file check (\"must validate and be the file the latest stamp hashes\"), the existing file matches only an *earlier* stamp, the `.tmp` recovery rule fires only \"when the .tmp digest is the latest stamp's\", so the command exits 2 forever. Nothing in the spec's protocol recovers this; the only escape is an operator manually deleting the file, which silently drops all prior entries (the new file appends the new entry to \"the entries read here\" — which no longer exist), voiding earlier ratifications while their orphaned stamps remain in the anchored chain.",
+      "evidence": "Section 3 command step table, \"Lock / Prior file / Stamp\" rows; the reader's trust rule (\"the SHA-256 of `fileBytes` is not the `data.sha256` of the last … stamp event\"); edge case \"The ratification file restored to earlier bytes: the latest stamp no longer hashes it, so nothing is ratified.\"",
+      "predicted_consequence": "an interrupted `ratify` followed by `.tmp` loss makes every subsequent ratify/reject for that issue exit 2 permanently, and the floor reports the file \"not trusted\" at every merge path; the manual recovery path silently discards prior ratification entries.",
+      "spec_anchor": "command-faff-ac-exception",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Operator decision (1 January 2027, \"a\"): with no .tmp, the next call starts from the file matching the earlier stamp and says one decision is missing.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "The command appends the stamp event **before** renaming the `.tmp` file into place. The stamp lives in `events.jsonl`, which is hash-chained and anchored — append-only and immutable once committed. If the rename fails (or the process dies between the two steps) **on a subsequent write** — i.e. when an older `ac-exception-ratification.json` is already in place — and the `.tmp` is also lost, the latest stamp hashes bytes that exist nowhere on disk. Every future `ratify`/`reject` for that issue then hits the prior-file check (\"must validate and be the file the latest stamp hashes\"), the existing file matches only an *earlier* stamp, the `.tmp` recovery rule fires only \"when the .tmp digest is the latest stamp's\", so the command exits 2 forever. Nothing in the spec's protocol recovers this; the only escape is an operator manually deleting the file, which silently drops all prior entries (the new file appends the new entry to \"the entries read here\" — which no longer exist), voiding earlier ratifications while their orphaned stamps remain in the anchored chain.",
+          "spec_anchor": "command-faff-ac-exception"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The ratification entry's `decided_by` (taken verbatim from the repository's `git user.name`/`user.email`) is rendered outside a fence in three places — the `Ratified: by <name> on <recorded_at>` line of the PR Exceptions section, the `governance-check` text line, and the Markdown summary cell — and is stored in `merge-record.json`. The spec pins injection defences for every other rendered value (code span for the name, `|` escaping in Markdown, `sanitiseDisplay`), but pins nothing about the *shape* of `decided_by` itself: the reader's refusal list covers \"a `decided_by` not of the form `Name <email>`\" and bidirectional overrides, but never states that the value is single-line and free of control characters. A `git user.name` containing a newline or an escape character would break the one-line render contract (a \"Ratified:\" line spanning lines in the PR body, a multi-line row in the check output) and depends on `sanitiseDisplay`'s unspecified control-char behaviour to be inert. The command side is equally unpinned: the identity step only checks that name and email are *set*, not well-formed.",
+      "evidence": "\"Identity | `decided_by` is `Name <email>` from the repository's git `user.name` and `user.email` | exit 2 if either is unset\"; the reader refusal list (\"a `decided_by` not of the form `Name <email>`\", \"any `decided_by` or `reason` holds a bidirectional override or isolate\" — control characters other than bidi are named only for `reason`/`decision_ref` in the command's Reason step); \"the name in a code span built as `FAFF-1622` builds the criterion's, so a backtick cannot end it\" (backticks covered, newlines not).",
+      "predicted_consequence": "A multi-line or control-bearing git identity produces a malformed `Ratified:` line in the pull request body and a broken row in the `governance-check` output; whether it is neutralised rests on `sanitiseDisplay`'s behaviour, which the spec never states for this field.",
+      "spec_anchor": "command-faff-ac-exception",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The character rule applies to user.name and user.email (exit 2) and in the reader.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "The ratification entry's `decided_by` (taken verbatim from the repository's `git user.name`/`user.email`) is rendered outside a fence in three places — the `Ratified: by <name> on <recorded_at>` line of the PR Exceptions section, the `governance-check` text line, and the Markdown summary cell — and is stored in `merge-record.json`. The spec pins injection defences for every other rendered value (code span for the name, `|` escaping in Markdown, `sanitiseDisplay`), but pins nothing about the *shape* of `decided_by` itself: the reader's refusal list covers \"a `decided_by` not of the form `Name <email>`\" and bidirectional overrides, but never states that the value is single-line and free of control characters. A `git user.name` containing a newline or an escape character would break the one-line render contract (a \"Ratified:\" line spanning lines in the PR body, a multi-line row in the check output) and depends on `sanitiseDisplay`'s unspecified control-char behaviour to be inert. The command side is equally unpinned: the identity step only checks that name and email are *set*, not well-formed.",
+          "spec_anchor": "command-faff-ac-exception"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The procedure the spec itself specifies handles `rejected` but not `stale`, so a ratification voided by a regrade between Step 8 and the Step 9 re-check is anchored as-is, guaranteeing a merge-block park that the operator standing at the terminal could have avoided with one re-ratify.",
+      "evidence": "Section 4, \"Interactive flow\", step 5: \"any row rejected -> stop and show it; do not open the pull request / otherwise -> continue to Step 9b (rows left unratified keep the merge refused)\". A `stale` row (the exact case the spec's own edge list names: \"A regrade: … every entry goes stale\") is neither rejected nor \"unratified\" in `status`'s four-state vocabulary, so the branch sends it to Step 9b. The ratify command can fix it in place — a new entry binds to the current checklist digest — but no step tells the operator to run it.",
+      "predicted_consequence": "An interactive build where the review failed once (regrade → new checklist → stale entries) re-reviews, passes, anchors stale ratifications, opens the pull request, and then parks at the merge block — one full park-and-resume cycle that a one-clause edit (\"any row rejected **or stale** -> stop and show it\") avoids.",
+      "spec_anchor": "how-0",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixed after round 7, not reviewed: graft stops on a stale row as well as a rejected one. Admitted by the operator.",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "minor",
+          "claim": "The procedure the spec itself specifies handles `rejected` but not `stale`, so a ratification voided by a regrade between Step 8 and the Step 9 re-check is anchored as-is, guaranteeing a merge-block park that the operator standing at the terminal could have avoided with one re-ratify.",
+          "spec_anchor": "how-0"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "Section 3 makes a first-class behaviour of `status` — when the ratification file exists but is not the file its latest stamp hashes, **every** row reports `unratified` and status prints \"the ratification file does not match its latest stamp\". No scenario exercises this, and no DONE item requires it. The parallel gate-side behaviour has both (scenario 10 and a DONE reader item); the status-side twin has neither, so a build whose `status` crashes on, hangs on, or silently reports `ratified`/`stale` for a tampered file passes the full gate.",
+      "evidence": "the `status` state table and its \"does not match its latest stamp\" rule under the `### Command `faff ac-exception`` heading, versus scenarios 1–12 (scenario 7 covers only the four well-formed states) and the DONE list (the status DONE item covers only scenario 7's states and command round-trip).",
+      "predicted_consequence": "the tampered-file `status` branch ships unverified; a regression there is invisible to every DONE check, and the one read-only surface a person consults before ratifying can lie about decision state on exactly the evidence-integrity failure the spec cares most about.",
+      "spec_anchor": "command-faff-ac-exception",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Fixed after round 7, not reviewed: the status untrusted-file branch is a DONE item. Admitted by the operator.",
+      "first_round": 7,
+      "last_round": 7,
+      "occurrences": [
+        {
+          "round": 7,
+          "severity": "minor",
+          "claim": "Section 3 makes a first-class behaviour of `status` — when the ratification file exists but is not the file its latest stamp hashes, **every** row reports `unratified` and status prints \"the ratification file does not match its latest stamp\". No scenario exercises this, and no DONE item requires it. The parallel gate-side behaviour has both (scenario 10 and a DONE reader item); the status-side twin has neither, so a build whose `status` crashes on, hangs on, or silently reports `ratified`/`stale` for a tampered file passes the full gate.",
+          "spec_anchor": "command-faff-ac-exception"
+        }
+      ]
+    }
+  ]
+}

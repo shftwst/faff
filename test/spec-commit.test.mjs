@@ -11,6 +11,8 @@ import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
+import { ptyAvailable, runInTerminal } from "./helpers/pty-run.mjs";
+import { exampleObject } from "./helpers/evidence-anchor-fixtures.mjs";
 
 const require = createRequire(import.meta.url);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -987,6 +989,40 @@ test("record-criteria smoke: the chained push runs, the render shows one Excepti
   const { readAcFloor } = require("../plugin/skills/faff/bin/lib/merge-gate-floor.js");
   assert.equal(readAcFloor(x.f.rd, "EX-3", null).complete, false);
   assert.equal(readAcFloor(x.f.rd, "EX-3", { unattended: true, ids: x.criteria.map((c) => c.ac_id) }).complete, false);
+});
+
+// --- FAFF-1624: the integration smoke test: grade with an exception, ratify at a terminal, anchor, check the anchor ---
+
+test("FAFF-1624 integration smoke: ratify from a terminal, anchor, governance-check passes and names the exception; a regrade and re-anchor fails it", { skip: ptyAvailable() ? false : "no pseudo-terminal: Python's pty module is not available" }, () => {
+  const { emitGenesisRunStart } = require("../plugin/skills/faff/bin/lib/events.js");
+  const x = exceptionFixture();
+  const rd = x.f.rd;
+  const graded = x.record([x.pass(0), x.unmet(1)]);
+  assert.equal(graded.status, 0, graded.stderr);
+  emitGenesisRunStart(rd);
+  writeFileSync(join(rd, "run-ledger.json"), JSON.stringify({ ...exampleObject("run-ledger"), run_id: "exception", level: "L2", admitted: ["EX-3"], outcomes: {} }));
+  writeFileSync(join(rd, "EX-3", "review-verdict.json"), JSON.stringify({ schema_version: 1, signal: "pass", rounds_total: 1, round_history: "terminal-only", findings: [] }));
+  const secondId = x.criteria[1].ac_id;
+  const ratified = runInTerminal([process.execPath, CLI, "ac-exception", "ratify", "--run-dir", rd, "--issue", "EX-3", "--ac-id", secondId, "--reason", "checked"], { cwd: x.f.main });
+  assert.equal(ratified.code, 0, ratified.output);
+  const anchor = join(x.f.main, "anchors", "exception", "EX-3");
+  const minted = cli(["events", "anchor", "--run-dir", rd, "--issue", "EX-3", "--dest", anchor]);
+  assert.equal(minted.status, 0, minted.stderr + minted.stdout);
+  assert.ok(existsSync(join(anchor, "ac-exception-ratification.json")));
+  const passing = spawnSync(process.execPath, [CLI, "governance-check", "--anchor-dir", anchor, "--json"], { cwd: x.f.main, encoding: "utf8" });
+  const floor = JSON.parse(passing.stdout).runs[0].legs.merge_floor;
+  assert.equal(floor.pass, true, passing.stdout + passing.stderr);
+  assert.deepEqual(floor.issues[0].ac_exceptions_ratified.map((r) => r.ac_id), [secondId]);
+
+  const regradedDoc = x.stored();
+  regradedDoc.criteria[0].verified = "exit 0 on a second run";
+  writeFileSync(x.destination, JSON.stringify(regradedDoc, null, 2) + "\n");
+  const regraded = join(x.f.main, "anchors", "exception-regraded", "EX-3");
+  assert.equal(cli(["events", "anchor", "--run-dir", rd, "--issue", "EX-3", "--dest", regraded]).status, 0);
+  const failing = spawnSync(process.execPath, [CLI, "governance-check", "--anchor-dir", regraded, "--json"], { cwd: x.f.main, encoding: "utf8" });
+  const regradedFloor = JSON.parse(failing.stdout).runs[0].legs.merge_floor;
+  assert.equal(regradedFloor.pass, false);
+  assert.ok(regradedFloor.issues[0].reasons.includes(`${secondId}: ratification no longer matches the checklist or the criterion text`), JSON.stringify(regradedFloor.issues[0].reasons));
 });
 
 test("record-criteria: text_sha256 is written on every row, excepted or not, from the verified criterion text", () => {

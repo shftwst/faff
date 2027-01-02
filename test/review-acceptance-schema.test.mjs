@@ -87,13 +87,13 @@ test("review-acceptance: the manifest example equals the manifest and its invali
   }
 });
 
-test("review-acceptance: the v0.4 manifest page names every entry and states the manifest's count, 17 of them copied by the mint", () => {
+test("review-acceptance: the v0.4 manifest page names every entry and states the manifest's count, 18 of them copied by the mint", () => {
   const page = readFileSync(join(SRC, "anchor-manifest.md"), "utf8");
   const manifest = readJson(join(SRC, "anchor-manifest.json"));
   const rows = page.split("\n").filter((line) => /^\| `[^`]+` \| `schema\//.test(line));
   assert.deepEqual(rows.map((line) => line.split("|")[1].trim().replace(/`/g, "")).sort(), Object.keys(manifest.files).sort());
   const text = page.replace(/\s+/g, " ");
-  assert.ok(text.includes(`The manifest names ${Object.keys(manifest.files).length} files, and the per-PR mint can place 17 of them`));
+  assert.ok(text.includes(`The manifest names ${Object.keys(manifest.files).length} files, and the per-PR mint can place 18 of them`));
   assert.match(text, /It copies `review-acceptance\.json` when the issue directory holds one/);
 });
 

@@ -192,12 +192,12 @@ function foldMergeFloorAuthority(mountGate, digestVerify) {
 // PURE — derives paths only.
 // FAFF-466: an additive, opt-in third `opts.events` param appends events.jsonl to
 // the forge surface for the `detection` consumer only — the `corrective`/`merge-floor`
-// 2-/12-entry shapes those callers (`merge-gate.js`'s `resolveIntegrity`, `corrective.js`)
+// 2-/13-entry shapes those callers (`merge-gate.js`'s `resolveIntegrity`, `corrective.js`)
 // depend on stay byte-identical (opts omitted ⇒ unchanged return).
 // Member-count contract: correctiveIntegrityDirs(runDir) -> 2;
-// correctiveIntegrityDirs(runDir, issue) -> 12;
+// correctiveIntegrityDirs(runDir, issue) -> 13;
 // correctiveIntegrityDirs(runDir, null, {events:true}) -> 3;
-// correctiveIntegrityDirs(runDir, issue, {events:true}) -> 13.
+// correctiveIntegrityDirs(runDir, issue, {events:true}) -> 14.
 // The two merge-tail members are byte-exact (default snapshotMember branch), NOT
 // prefix-preserving; only events.jsonl keeps the append-tolerant carve-out (Decision 5).
 function correctiveIntegrityDirs(runDir, issue, opts) {
@@ -212,6 +212,7 @@ function correctiveIntegrityDirs(runDir, issue, opts) {
       path.join(runDir, issue, "holdout.json"),
       path.join(runDir, issue, "human-only-acs.json"),
       path.join(runDir, issue, "review-acceptance.json"),
+      path.join(runDir, issue, "ac-exception-ratification.json"),
       path.join(runDir, issue, "ac-tool-evidence.json"),
       path.join(runDir, issue, "merge-record.json"),
       path.join(runDir, issue, "post-merge-verification.json"),

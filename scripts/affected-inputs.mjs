@@ -8,7 +8,6 @@ export function eligible(file) {
     /^plugin\/skills\/faff\/bin\/lib\/(?!lint-cli-coverage\.|regions\.|shared-infra\.)[\w-]+\.(js|ts)$/.test(file) ||
     /^plugin\/skills\/[^/]+\/(?:SKILL|references\/[^/]+)\.md$/.test(file) ||
     /^eval\/control-parity\//.test(file) ||
-    file === "plugin/skills/faff/build-manifest.json" ||
     file === "docs/guide/cli.md" || file === "scripts/coverage-aggregate.mjs";
 }
 
@@ -64,7 +63,6 @@ export function addFileInputs(files, edge) {
   suite("library scans", "build-manifest", "commissaire-standalone", "commissaire-status-skill-sites",
     "config-two-file", "emit-coverage", "faff-1395-faff-version", "holdout-delegation", "ledger-concurrency",
     "no-live-process-exit", "run-ledger-writer-inventory", "source-control-bytes", "ts-conversion-exports", "ts-first");
-  suite("plugin/skills/faff/build-manifest.json", "build-manifest");
   suite("scripts/coverage-aggregate.mjs", "lint-cli-coverage");
   edge("docs/guide/cli.md", command("lint-cli-doc"));
   edge("docs/guide/cli.md", command("lint-refs"));

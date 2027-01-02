@@ -1,5 +1,5 @@
-// FAFF-1180 — the build manifest: the committed file matches the tree, the writer is deterministic, and
-// every refusal path (stale emit, missing emit, uncovered source, drifted or absent compiler) fails loud.
+// FAFF-1180, FAFF-1648 — the build manifest: an untracked build output, the writer is deterministic, verify checks what the
+// build wrote, and every refusal path (missing emit, uncovered source, drifted or absent compiler) fails loud.
 // Pure fs and child processes: it never loads `typescript`, so it runs in every lane.
 
 import { after, test } from "node:test";
@@ -15,12 +15,15 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG = path.resolve(HERE, "..", "plugin", "skills", "faff");
 const { computeManifest, serialiseManifest, installedCompilerVersion } = createRequire(import.meta.url)(path.join(PKG, "scripts", "build-manifest.js"));
 
-const PACKAGE_FILES = ["tsconfig.json", "package.json", "package-lock.json", "build-manifest.json"];
+const PACKAGE_FILES = ["tsconfig.json", "package.json", "package-lock.json"];
+const MANIFEST = "build-manifest.json";
+const USAGE = /usage: node scripts\/build-manifest\.js <write\|verify>/;
 
 const tempDirs = [];
 after(() => { for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true }); });
 
 // Only the TypeScript sources and their emit matter to the manifest, so skip the rest of bin/lib.
+// The copy is a built package: the manifest is computed here, because the repository no longer carries one.
 const isSourceOrEmit = (src) => statSync(src).isDirectory() || src.endsWith(".ts") || existsSync(src.replace(/\.js$/, ".ts"));
 
 function copyPackage() {
@@ -29,6 +32,7 @@ function copyPackage() {
   for (const file of PACKAGE_FILES) cpSync(path.join(PKG, file), path.join(dir, file));
   cpSync(path.join(PKG, "bin", "lib"), path.join(dir, "bin", "lib"), { recursive: true, filter: isSourceOrEmit });
   cpSync(path.join(PKG, "scripts"), path.join(dir, "scripts"), { recursive: true });
+  writeFileSync(path.join(dir, MANIFEST), serialiseManifest(computeManifest(dir)));
   return dir;
 }
 
@@ -43,13 +47,8 @@ function plantInstalledTypescript(dir, { version, integrity }) {
   writeFileSync(path.join(dir, "node_modules", ".package-lock.json"), JSON.stringify({ packages: { "node_modules/typescript": { version: version ?? lockedVersion, integrity } } }));
 }
 
-test("the committed manifest equals the one computed from the tree, byte for byte", () => {
-  const committed = readFileSync(path.join(PKG, "build-manifest.json"), "utf8");
-  assert.equal(committed, serialiseManifest(computeManifest(PKG)));
-});
-
 test("the manifest is deterministic: sorted keys, LF, one trailing newline, no timestamps or absolute paths", () => {
-  const text = readFileSync(path.join(PKG, "build-manifest.json"), "utf8");
+  const text = serialiseManifest(computeManifest(PKG));
   assert.ok(text.endsWith("}\n") && !text.endsWith("\n\n"));
   assert.ok(!text.includes("\r"));
   assert.ok(!text.includes(PKG) && !/\/Users\/|\/home\/|[A-Za-z]:\\\\/.test(text));
@@ -64,7 +63,7 @@ test("the manifest is deterministic: sorted keys, LF, one trailing newline, no t
 
 test("the manifest compiler matches package-lock.json and the build script chains the writer", () => {
   const lock = JSON.parse(readFileSync(path.join(PKG, "package-lock.json"), "utf8")).packages["node_modules/typescript"];
-  const manifest = JSON.parse(readFileSync(path.join(PKG, "build-manifest.json"), "utf8"));
+  const manifest = computeManifest(PKG);
   assert.deepEqual(manifest.compiler, { name: "typescript", version: lock.version, integrity: lock.integrity });
   const pkg = JSON.parse(readFileSync(path.join(PKG, "package.json"), "utf8"));
   assert.equal(pkg.scripts.build, "tsc -p tsconfig.json && node scripts/build-manifest.js write");
@@ -78,18 +77,14 @@ test("inputs are the tsconfig include entries and outputs are their .js siblings
   assert.deepEqual(Object.keys(manifest.outputs), include.map((f) => f.replace(/\.ts$/, ".js")).sort());
 });
 
-test("one changed byte in a committed .js makes outputs and output_digest differ, and check exits 1 naming them", () => {
+test("one changed byte in a .js makes outputs and output_digest differ while inputs stay the same", () => {
   const dir = copyPackage();
-  assert.equal(run(dir, "check").status, 0);
+  const before = computeManifest(dir);
   writeFileSync(path.join(dir, "bin", "lib", "result.js"), `${readFileSync(path.join(dir, "bin", "lib", "result.js"), "utf8")} `);
-  const committed = JSON.parse(readFileSync(path.join(dir, "build-manifest.json"), "utf8"));
-  const computed = computeManifest(dir);
-  assert.notDeepEqual(computed.outputs, committed.outputs);
-  assert.notEqual(computed.output_digest, committed.output_digest);
-  assert.deepEqual(computed.inputs, committed.inputs);
-  const r = run(dir, "check");
-  assert.equal(r.status, 1);
-  assert.match(r.stderr, /output_digest, outputs/);
+  const after = computeManifest(dir);
+  assert.notDeepEqual(after.outputs, before.outputs);
+  assert.notEqual(after.output_digest, before.output_digest);
+  assert.deepEqual(after.inputs, before.inputs);
 });
 
 test("a missing emit makes computeManifest throw naming the file", () => {
@@ -148,17 +143,83 @@ test("write exits 1 and writes nothing when the installed integrity differs from
   assert.equal(existsSync(path.join(dir, "build-manifest.json")), false);
 });
 
-test("write succeeds when the installed compiler matches the lockfile, and reproduces the committed manifest", () => {
+test("write succeeds when the installed compiler matches the lockfile, and a second write gives identical bytes", () => {
   const dir = copyPackage();
-  const committed = readFileSync(path.join(dir, "build-manifest.json"), "utf8");
-  rmSync(path.join(dir, "build-manifest.json"));
+  rmSync(path.join(dir, MANIFEST));
   plantInstalledTypescript(dir, { integrity: computeManifest(dir).compiler.integrity });
   assert.equal(run(dir, "write").status, 0);
-  assert.equal(readFileSync(path.join(dir, "build-manifest.json"), "utf8"), committed);
+  const written = readFileSync(path.join(dir, MANIFEST), "utf8");
+  assert.equal(written, serialiseManifest(computeManifest(dir)));
+  assert.equal(run(dir, "write").status, 0);
+  assert.equal(readFileSync(path.join(dir, MANIFEST), "utf8"), written);
 });
 
-test("an unknown mode exits 2 with a usage line", () => {
-  const r = run(copyPackage(), "bogus");
-  assert.equal(r.status, 2);
-  assert.match(r.stderr, /usage:/);
+test("an unknown mode, the former check mode and no mode each exit 2 with the usage line", () => {
+  for (const mode of ["bogus", "check", undefined]) {
+    const r = run(copyPackage(), mode);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, USAGE);
+  }
+});
+
+function writtenPackage() {
+  const dir = copyPackage();
+  plantInstalledTypescript(dir, { integrity: computeManifest(dir).compiler.integrity });
+  assert.equal(run(dir, "write").status, 0);
+  return dir;
+}
+
+function editManifest(dir, edit) {
+  const file = path.join(dir, MANIFEST);
+  writeFileSync(file, JSON.stringify(edit(JSON.parse(readFileSync(file, "utf8")))));
+}
+
+test("verify exits 0 on a freshly written manifest", () => {
+  const r = run(writtenPackage(), "verify");
+  assert.equal(r.status, 0);
+  assert.equal(r.stderr, "");
+});
+
+test("verify exits 1 when the manifest file is missing", () => {
+  const dir = writtenPackage();
+  rmSync(path.join(dir, MANIFEST));
+  const r = run(dir, "verify");
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /build-manifest\.json is missing/);
+});
+
+test("verify exits 1 when the manifest is not valid JSON", () => {
+  const dir = writtenPackage();
+  writeFileSync(path.join(dir, MANIFEST), "{ not json");
+  const r = run(dir, "verify");
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /not valid JSON/);
+});
+
+test("verify exits 1 when a top-level key is missing or the keys are reordered", () => {
+  const missing = writtenPackage();
+  editManifest(missing, ({ output_digest, ...rest }) => rest);
+  assert.equal(run(missing, "verify").status, 1);
+  assert.match(run(missing, "verify").stderr, /top-level keys/);
+  const reordered = writtenPackage();
+  editManifest(reordered, ({ schema, compiler, ...rest }) => ({ compiler, schema, ...rest }));
+  assert.equal(run(reordered, "verify").status, 1);
+  assert.match(run(reordered, "verify").stderr, /top-level keys/);
+});
+
+test("verify exits 1 when the compiler version or integrity differs from the lockfile", () => {
+  for (const field of ["version", "integrity"]) {
+    const dir = writtenPackage();
+    editManifest(dir, (manifest) => ({ ...manifest, compiler: { ...manifest.compiler, [field]: "0.0.1" } }));
+    const r = run(dir, "verify");
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /compiler does not match the typescript entry of package-lock\.json/);
+  }
+});
+
+test("the build manifest is not tracked by git and plugin/skills/faff/.gitignore lists it", () => {
+  const tracked = spawnSync("git", ["ls-files", "--", "plugin/skills/faff/build-manifest.json"], { cwd: path.join(HERE, ".."), encoding: "utf8" });
+  assert.equal(tracked.stdout, "");
+  const ignore = readFileSync(path.join(PKG, ".gitignore"), "utf8").split("\n");
+  assert.ok(ignore.includes(MANIFEST));
 });

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Deterministic build manifest for the TypeScript closure: binds the compiler identity, the
-// configuration and the source digests to the digests of the committed .js emit.
+// configuration and the source digests to the digests of the .js emit. The manifest is a git-ignored
+// build output; the committed emit is proven by the CI rebuild, not by this file.
 //   write  - refuse unless the installed typescript matches package-lock.json, then write the manifest
-//   check  - exit 1 naming each manifest key that differs from the committed file
+//   verify - exit 1 naming the first way the written manifest is missing, malformed or names another compiler
 // The working directory is the package directory (npm sets it for `npm run build`).
 
 const crypto = require("node:crypto");
@@ -130,39 +131,41 @@ function writeMode(pkgDir) {
   return 0;
 }
 
-function differingKeys(committed, computed) {
-  const keys = new Set([...Object.keys(committed), ...Object.keys(computed)]);
-  return [...keys].filter((key) => JSON.stringify(committed[key]) !== JSON.stringify(computed[key])).sort();
+const MANIFEST_KEYS = ["schema", "compiler", "config", "lock", "inputs", "outputs", "output_digest"];
+
+function manifestProblem(pkgDir) {
+  let manifest;
+  try {
+    manifest = JSON.parse(fs.readFileSync(path.join(pkgDir, MANIFEST_FILE), "utf8"));
+  } catch (error) {
+    return error.code === "ENOENT" ? `${MANIFEST_FILE} is missing; run npm run build` : `${MANIFEST_FILE} is not valid JSON`;
+  }
+  const keys = manifest !== null && typeof manifest === "object" ? Object.keys(manifest) : [];
+  if (JSON.stringify(keys) !== JSON.stringify(MANIFEST_KEYS)) {
+    return `${MANIFEST_FILE} top-level keys are [${keys.join(", ")}], expected [${MANIFEST_KEYS.join(", ")}]`;
+  }
+  let locked;
+  try {
+    locked = lockedCompiler(pkgDir);
+  } catch (error) {
+    return error.message;
+  }
+  if (JSON.stringify(manifest.compiler) !== JSON.stringify(locked)) {
+    return `${MANIFEST_FILE} compiler does not match the typescript entry of package-lock.json`;
+  }
+  return null;
 }
 
-function checkMode(pkgDir) {
-  let computed;
-  try {
-    computed = computeManifest(pkgDir);
-  } catch (error) {
-    return fail(error.message);
-  }
-  let committedText;
-  try {
-    committedText = fs.readFileSync(path.join(pkgDir, MANIFEST_FILE), "utf8");
-  } catch {
-    return fail(`no committed ${MANIFEST_FILE}; run npm run build and commit it`);
-  }
-  if (committedText === serialiseManifest(computed)) return 0;
-  let keys;
-  try {
-    keys = differingKeys(JSON.parse(committedText), computed);
-  } catch {
-    keys = ["(unparseable)"];
-  }
-  return fail(`${MANIFEST_FILE} is stale; differing keys: ${keys.join(", ") || "(formatting only)"}`);
+function verifyMode(pkgDir) {
+  const problem = manifestProblem(pkgDir);
+  return problem === null ? 0 : fail(problem);
 }
 
 function main(argv) {
   const mode = argv[0];
   if (mode === "write") return writeMode(process.cwd());
-  if (mode === "check") return checkMode(process.cwd());
-  process.stderr.write("usage: node scripts/build-manifest.js <write|check>\n");
+  if (mode === "verify") return verifyMode(process.cwd());
+  process.stderr.write("usage: node scripts/build-manifest.js <write|verify>\n");
   return 2;
 }
 

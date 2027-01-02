@@ -8,6 +8,7 @@ const exclude = [
   "**/.git", "**/node_modules", "**/.env*", "**/.npmrc", "**/*.pem", "**/*.key",
   "**/.ssh", "**/.aws", "**/.gnupg", "**/.netrc", "**/.docker", "**/.kube",
   "**/id_rsa*", "**/id_ed25519*", "**/credentials*", "**/*.local.yaml", "**/coverage", "**/dist",
+  "**/build-manifest.json",
   "docs/rfc/ideas", "docs/whitepapers/ideas", "eval/report", "eval/review-bench/results",
 ]
 const images = {
@@ -65,7 +66,7 @@ export class Ci {
       exclude,
     })
     this.packages = ws.directory(plugin, {include: ["package.json", "package-lock.json"]})
-    this.compiler = ws.directory(plugin, {include: ["bin", "scripts", "tsconfig.json", "build-manifest.json"], exclude})
+    this.compiler = ws.directory(plugin, {include: ["bin", "scripts", "tsconfig.json"], exclude})
   }
 
   private workspace(version: 20 | 24) {
@@ -192,9 +193,9 @@ export class Ci {
         const files = require("./tsconfig.json").include
         if (!files.length || files.some(f => !/^bin\\/lib\\/[a-zA-Z0-9_/-]+[.]ts$/.test(f))) throw Error("Expected literal bin/lib TypeScript entries")
         for (const f of files) fs.unlinkSync(f.slice(0,-3)+".js")
-        fs.unlinkSync("build-manifest.json")
       '
       npm run build
+      node scripts/build-manifest.js verify
       git diff --exit-code
       test -z "$(git ls-files -o --exclude-standard -- bin scripts)"
     `)

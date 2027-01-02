@@ -4,3 +4,6 @@
 # pillar governs the shipped artifact, and this keeps it off developer discipline alone
 # (FAFF-1170 build requirement).
 node_modules/
+
+# Written by npm run build; the CI rebuild, not this file, proves the committed emit.
+build-manifest.json

@@ -32,7 +32,7 @@ Use `--unlink` with the same scope to remove the links.
 | Change | What to include |
 |---|---|
 | CLI behaviour | Tests under `test/` and the corresponding [CLI entry](docs/guide/cli.md). Register new commands in the region and test coverage maps. |
-| TypeScript | The source, regenerated JavaScript beside it and `build-manifest.json`. New library modules use TypeScript. |
+| TypeScript | The source, regenerated JavaScript beside it. New library modules use TypeScript. |
 | Skills | Read the [skill standard](docs/reference/skill-authoring.md) first. Keep shared instructions in the gateway. |
 | Documentation | Pick a [Diátaxis type](docs/concept/positioning-and-language.md#documentation-types), link the page in the [index](docs/guide/intro.md) and add it to [the sidebar](website/sidebars.js). |
 

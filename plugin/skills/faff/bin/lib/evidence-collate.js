@@ -1,6 +1,6 @@
 // ===========================================================================
 // === region:governance — evidence-collate — FAFF-1267: collate every spec-review round into one digest-checked comment ===
-// FAFF-1268: collateReviewRounds merges recorded code-review rounds on the id resolveRoundChain decides.
+// FAFF-1268: collateReviewRounds merges recorded code-review rounds on each finding's own id; FAFF-1649: an accepted carry is a link, never a join.
 //
 // Pure cores behind `faff spec-review collate-evidence` and `faff evidence write spec-review-verdict`.
 // The collator requires readable, conformant recorded rounds and retains every objection separately,
@@ -232,16 +232,19 @@ function contiguousRuns(rounds) {
   return runs;
 }
 
+function chainedRounds(rounds) {
+  return contiguousRuns(rounds).flatMap((run) => resolveRoundChain(run.map((r) => ({
+    round: r.round,
+    findings: r.findings.map(({ finding_id: _ignored, ...rest }) => rest),
+  }))));
+}
+
 // resolvedRoundIds(rounds) -> per round (ascending by round number), the finding ids resolveRoundChain
 // decides over that round's contiguous run, with every stored finding_id removed first so a stored id
 // never overrides a refusal. Two findings of one round never share an id: a repeat takes its
 // round-scoped id.
 function resolvedRoundIds(rounds) {
-  const chained = contiguousRuns(rounds).flatMap((run) => resolveRoundChain(run.map((r) => ({
-    round: r.round,
-    findings: r.findings.map(({ finding_id: _ignored, ...rest }) => rest),
-  }))));
-  return chained.map((entries, ri) => {
+  return chainedRounds(rounds).map((entries, ri) => {
     const seen = new Set();
     return entries.map((e, i) => {
       const id = seen.has(e.id) ? `round-${rounds[ri].round}#${i}` : e.id;
@@ -250,6 +253,8 @@ function resolvedRoundIds(rounds) {
     });
   });
 }
+
+const withoutCarries = (rounds) => rounds.map((r) => ({ ...r, findings: r.findings.map(({ carried_id: _dropped, ...rest }) => rest) }));
 
 function latestNonNull(occ, field) {
   for (let i = occ.length - 1; i >= 0; i--) if (occ[i].finding[field] !== null && occ[i].finding[field] !== undefined) return occ[i].finding[field];
@@ -272,11 +277,12 @@ function mergedFinding(id, occ, terminalRound, terminalSignal, park) {
   let rep = occ[0];
   for (const o of occ) if (rankOf(o.finding.severity) >= rankOf(rep.finding.severity)) rep = o;
   const pickField = (field) => (rep.finding[field] !== null && rep.finding[field] !== undefined ? rep.finding[field] : latestNonNull(occ, field));
+  const first = occ[0].finding.title;
   const last = occ[occ.length - 1];
   const latest = last.finding;
   return {
     finding_id: id,
-    title: pickField("title"),
+    title: first !== null && first !== undefined ? first : latestNonNull(occ, "title"),
     location: latest.location,
     action: pickField("action"),
     location_present: latest.location_present,
@@ -291,24 +297,49 @@ function mergedFinding(id, occ, terminalRound, terminalSignal, park) {
   };
 }
 
+const CARRY_HANDLE = /^P([1-9]\d*)$/;
+
+// collateReviewRoundsDetailed(rounds, terminalSignal, park) -> { findings, terminalOccurrences }.
+// Occurrences group on their own id (every carried_id removed), so a reviewer's claim never changes
+// which entry an occurrence settles. An accepted carry becomes `carried_from` on the entry that
+// holds the carrying occurrence, when that occurrence is its entry's first and the carried finding
+// sits in another entry. terminalOccurrences pairs each terminal-round finding's round-record id
+// (carries honoured) with the id of the entry holding it, for the judge admission.
+function collateReviewRoundsDetailed(rounds, terminalSignal, park) {
+  const list = Array.isArray(rounds) ? rounds : [];
+  if (list.length === 0) return { findings: [], terminalOccurrences: [] };
+  const own = resolvedRoundIds(withoutCarries(list));
+  const recordIds = resolvedRoundIds(list);
+  const accepted = chainedRounds(list);
+  const byId = new Map();
+  list.forEach((r, ri) => r.findings.forEach((finding, fi) => {
+    const id = own[ri][fi];
+    if (!byId.has(id)) byId.set(id, []);
+    byId.get(id).push({ round: r.round, finding, ri, fi });
+  }));
+  const terminalRound = list[list.length - 1].round;
+  const findings = Array.from(byId, ([id, occ]) => mergedFinding(id, occ, terminalRound, terminalSignal, park));
+  const entryOf = new Map(findings.map((f) => [f.finding_id, f]));
+  list.forEach((r, ri) => r.findings.forEach((finding, fi) => {
+    if (accepted[ri][fi].carry !== "accepted" || ri === 0) return;
+    const handle = CARRY_HANDLE.exec(String(finding.carried_id).trim());
+    if (!handle) return;
+    const current = entryOf.get(own[ri][fi]);
+    const previous = entryOf.get(own[ri - 1][Number(handle[1]) - 1]);
+    if (previous === undefined || previous === current) return;
+    if (byId.get(current.finding_id)[0].ri === ri) current.carried_from = previous.finding_id;
+  }));
+  const last = list.length - 1;
+  const terminalOccurrences = list[last].findings.map((_, fi) => ({ recordId: recordIds[last][fi], entryId: own[last][fi] }));
+  return { findings, terminalOccurrences };
+}
+
 // collateReviewRounds(rounds, terminalSignal, park) -> merged findings in first-appearance order.
 // rounds: recorded round records ascending by round number. Pure. A finding is settled `fixed` only
 // when the loop ended in pass; on a park no recorded round is the review's terminal verdict.
-function collateReviewRounds(rounds, terminalSignal, park) {
-  const list = Array.isArray(rounds) ? rounds : [];
-  if (list.length === 0) return [];
-  const ids = resolvedRoundIds(list);
-  const byId = new Map();
-  list.forEach((r, ri) => r.findings.forEach((finding, fi) => {
-    const id = ids[ri][fi];
-    if (!byId.has(id)) byId.set(id, []);
-    byId.get(id).push({ round: r.round, finding });
-  }));
-  const terminalRound = list[list.length - 1].round;
-  return Array.from(byId, ([id, occ]) => mergedFinding(id, occ, terminalRound, terminalSignal, park));
-}
+const collateReviewRounds = (rounds, terminalSignal, park) => collateReviewRoundsDetailed(rounds, terminalSignal, park).findings;
 
 module.exports = {
-  EvidenceRefusal, evidenceSection, applyDispositions, collateReviewRounds, collateSpecReviewRounds, resolvedRoundIds, conformantRound, extractSpecReviewEvidence,
+  EvidenceRefusal, evidenceSection, applyDispositions, collateReviewRounds, collateReviewRoundsDetailed, collateSpecReviewRounds, resolvedRoundIds, conformantRound, extractSpecReviewEvidence,
   parseSpecReviewComment, renderSpecReviewComment,
 };

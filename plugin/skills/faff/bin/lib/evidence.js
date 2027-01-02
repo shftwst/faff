@@ -29,7 +29,7 @@ const { declaredEffectViolations } = require("./effects");
 const { HERE, findRoot, mainWorktreeRoot } = require("./shared-infra");
 const { DELIVERY_PROFILE, activeProfile } = require("./governance-profile");
 const { REVIEW_DISPOSITIONS, REVIEW_FINDING_SOURCES, REVIEW_SEVERITIES, SPEC_REVIEW_LENSES, SPEC_REVIEW_SEVERITIES, reviewVerdictInput } = require("./review-vocab");
-const { EvidenceRefusal, collateReviewRounds, parseSpecReviewComment, resolvedRoundIds } = require("./evidence-collate");
+const { EvidenceRefusal, collateReviewRounds, collateReviewRoundsDetailed, parseSpecReviewComment, resolvedRoundIds } = require("./evidence-collate");
 const { redactKnownSecrets, resolveKnownSecretValues } = require("./redact");
 const { isDeepStrictEqual } = require("node:util");
 const { assignFindingIds, normaliseFindingPath, normaliseFindingTitle } = require("./finding-id");
@@ -1470,6 +1470,12 @@ function collatedReviewViolations(doc, highestRound) {
     f.occurrences.forEach((o, j) => {
       if (!(o.round >= f.first_round && o.round <= f.last_round)) out.push(`${at}.occurrences[${j}].round: outside first_round..last_round`);
     });
+    if (f.carried_from !== undefined) {
+      const source = doc.findings.find((g) => g.finding_id === f.carried_from);
+      if (f.carried_from === f.finding_id) out.push(`${at}.carried_from: equals the entry's own finding_id`);
+      else if (source === undefined) out.push(`${at}.carried_from: names no other entry`);
+      else if (!source.occurrences.some((o) => o.round === f.first_round - 1)) out.push(`${at}.carried_from: names an entry with no occurrence in round ${f.first_round - 1}`);
+    }
   });
   return out;
 }
@@ -1540,12 +1546,19 @@ function prepareCollatedReview(issueDir, secrets, mode, local = mode.recordedRou
   if (mode.judgeAdmitted) doc.admitted_by = "build-judge";
   doc.rounds_total = rounds.length;
   doc.round_history = "recorded";
-  doc.findings = collateReviewRounds(rounds, signal, park);
+  const collated = collateReviewRoundsDetailed(rounds, signal, park);
+  doc.findings = collated.findings;
   if (mode.judgeAdmitted) {
     const judged = judgeOverturns(issueDir, secrets);
     if (judged.refused) return { refused: judged.refused };
+    const entryIds = new Map();
+    for (const [ledgerId, hit] of judged.overturned) {
+      const matches = collated.terminalOccurrences.filter((o) => o.recordId === ledgerId);
+      if (matches.length !== 1) return { refused: [`judge ledger finding ${JSON.stringify(stripControl(ledgerId))} matches ${matches.length === 0 ? "no finding" : "more than one finding"} in the terminal review round, so the overturn cannot be applied`] };
+      entryIds.set(matches[0].entryId, hit);
+    }
     doc.findings = doc.findings.map((f) => {
-      const hit = judged.overturned.get(f.finding_id);
+      const hit = entryIds.get(f.finding_id);
       return hit === undefined ? f : { ...f, disposition: "refuted", refutation: hit.rationale, disposition_rationale: `build judge OVERTURN, case ${hit.caseId}` };
     });
   }
@@ -1929,7 +1942,7 @@ function cmdEvidence(args) {
 }
 
 module.exports = {
-  evidenceReturn, claimFromStdin, claimFromLedgerDocument, verifyReturn, CAPABILITIES, EVIDENCE_SPEC, SCHEMA_UNAVAILABLE_MARKER, SchemaUnavailable, WriterFault, acChecklistWriterViolations, announceSchemaUnavailable, anchoredAcChecklist,
+  evidenceReturn, collatedReviewViolations, claimFromStdin, claimFromLedgerDocument, verifyReturn, CAPABILITIES, EVIDENCE_SPEC, SCHEMA_UNAVAILABLE_MARKER, SchemaUnavailable, WriterFault, acChecklistWriterViolations, announceSchemaUnavailable, anchoredAcChecklist,
   anchoredTerminalReview, checkAnchorDir, classifySchemaChange, cmdEvidence, eventDataKeys, evaluateRunDirEventsSchema, evidenceSelftest, exitCodeFor,
   recordReviewRound, checkReviewRound, recordedPassSource, writeCollatedReviewVerdict,
   runWriter, guardWriterPaths, introducedViolations, logRecordChecker, evidenceDocumentFiles, manifestFileNames, noteSchemaUnavailable, preloadEvidenceSchemas,

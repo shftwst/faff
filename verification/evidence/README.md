@@ -74,6 +74,16 @@ Keep the enforcing check intact.
 
 ## Changelog
 
+- **v0.4, 2027-01-02 (FAFF-1649).** Adds the optional `carried_from` string to a finding of
+  `review-verdict.json`: the `finding_id` of the entry holding the previous round's finding that this
+  entry's first occurrence carried, written only when `resolveRoundChain` accepted the carry. The key
+  is omitted, not null-filled, when there is no link, which departs from the anchored writer's
+  habit of filling every documented key; that keeps the change additive, so every committed anchor
+  that validated still validates. The collation now groups findings on their own id (same file and
+  normalised title) and no longer joins them on a reviewer's carry, so each entry is settled only by
+  its own occurrences. A run in flight whose `review-verdict.json` was written by the old rule, for
+  rounds holding an accepted carry, is refused by `faff pr open` after the upgrade: such a build
+  starts a new graft run. Anchored verdicts on main are not recollated. v0.3 is unchanged.
 - **v0.4, 2027-01-01 (FAFF-1556).** Adds the optional `chain` key to the `data` of a `build-start`
   event: an array of strings naming the issues one worker builds, in order. Schema-first: the field
   is optional and additive, no writer emits it yet, and FAFF-1544 adds the writer. Sentry reads it

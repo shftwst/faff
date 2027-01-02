@@ -130,8 +130,8 @@ function computeReviewVerdict(extraction) {
     if (typeof obj.refutation === "string") out.refutation = obj.refutation;
     if (typeof obj.disposition_rationale === "string") out.disposition_rationale = obj.disposition_rationale;
     if (typeof obj.model === "string") out.model = obj.model;
-    // FAFF-1268: the collated evidence fields pass through typed; carried_id never does.
-    for (const field of ["finding_id", "title", "location", "action"]) if (typeof obj[field] === "string") out[field] = obj[field];
+    // FAFF-1268: the collated evidence fields pass through typed; carried_id never does. FAFF-1649: carried_from does.
+    for (const field of ["finding_id", "title", "location", "action", "carried_from"]) if (typeof obj[field] === "string") out[field] = obj[field];
     for (const field of ["first_round", "last_round"]) if (Number.isInteger(obj[field])) out[field] = obj[field];
     if (Array.isArray(obj.occurrences) && obj.occurrences.every((o) => o !== null && typeof o === "object" && !Array.isArray(o))) out.occurrences = obj.occurrences;
     return out;

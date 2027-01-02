@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1649",
+  "build": {
+    "status": "complete",
+    "diff_hash": "eef84c734bca59703c9547a17cca0eff46b689c2c3594ef314c6b80143efd601",
+    "branch": "feature/FAFF-1649-settle-review-checks-carried-findings",
+    "pushed_at": "2027-01-02T08:53:01.453Z"
+  },
+  "updated_at": "2027-01-02T08:53:01.453Z"
+}

@@ -89,7 +89,7 @@ test("scenario: fail, fail with a refutation and a new finding, then pass", (t) 
   assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass");
 });
 
-test("scenario: a carried, reworded finding keeps the round-1 id across rounds", (t) => {
+test("scenario: a carried, reworded finding is its own entry linked to the round-1 entry", (t) => {
   const f = fixture(t);
   recordAll(f, [
     { signal: "fail", findings: [finding("pagecount truncates partial last page with math.floor", "lib/page.js:12")] },
@@ -98,11 +98,14 @@ test("scenario: a carried, reworded finding keeps the round-1 id across rounds",
   ]);
   assert.equal(f.write().code, 0);
   const doc = f.verdict();
-  assert.equal(doc.findings.length, 1);
-  assert.equal(doc.findings[0].finding_id, "lib/page.js::pagecount truncates partial last page with math.floor");
-  assert.equal(doc.findings[0].occurrences.length, 2);
-  assert.equal(doc.findings[0].last_round, 2);
-  assert.equal(doc.findings[0].disposition, "fixed");
+  assert.equal(doc.findings.length, 2);
+  const [earlier, later] = doc.findings;
+  assert.equal(earlier.finding_id, "lib/page.js::pagecount truncates partial last page with math.floor");
+  assert.equal(earlier.carried_from, undefined);
+  assert.deepEqual([earlier.occurrences.length, earlier.last_round, earlier.disposition], [1, 1, "fixed"]);
+  assert.equal(later.finding_id, "lib/page.js::pagecount rounds down a partial last page");
+  assert.equal(later.carried_from, earlier.finding_id);
+  assert.deepEqual([later.first_round, later.last_round, later.disposition], [2, 2, "fixed"]);
 });
 
 test("scenario: a dialogue-loop handle is translated through --prior-dir", (t) => {
@@ -443,6 +446,25 @@ test("collateReviewRounds: a carry across a missing round is refused, giving two
   assert.deepEqual(out.map((x) => x.finding_id), ["a.js::old wording", "a.js::new wording"]);
 });
 
+test("collateReviewRounds: an accepted carry is recorded as carried_from and never joins the entries (FAFF-1649)", () => {
+  const out = collateReviewRounds([
+    rec(1, [{ title: "pagecount truncates", location: "lib/page.js:12" }]),
+    rec(2, [{ title: "pagecount rounds down", location: "lib/page.js:15", carried_id: "P1" }], "pass"),
+  ], "pass", false);
+  assert.deepEqual(out.map((x) => [x.finding_id, x.occurrences.map((o) => o.round), x.carried_from]), [
+    ["lib/page.js::pagecount truncates", [1], undefined],
+    ["lib/page.js::pagecount rounds down", [2], "lib/page.js::pagecount truncates"],
+  ]);
+});
+
+test("collateReviewRounds: a carry refused for an untitled finding links nothing while an accepted one links its entry (FAFF-1649)", () => {
+  const out = collateReviewRounds([
+    rec(1, [{ title: "leaks fd", location: "a.js:1" }, { location: "b.js:1" }]),
+    rec(2, [{ location: "b.js:2", carried_id: "P2" }, { title: "x", location: "a.js:9", carried_id: "P1" }], "pass"),
+  ], "pass", false);
+  assert.deepEqual(out.map((x) => [x.finding_id, x.carried_from]), [["a.js::leaks fd", undefined], ["round-1#1", undefined], ["round-2#0", undefined], ["a.js::x", "a.js::leaks fd"]]);
+});
+
 test("collateReviewRounds: an edited stored finding_id changes nothing, even for an untitled refused carry", () => {
   const rounds = [
     rec(1, [{ title: "leaks fd", location: "a.js:1" }, { location: "b.js:1", finding_id: "b-1" }]),
@@ -453,7 +475,7 @@ test("collateReviewRounds: an edited stored finding_id changes nothing, even for
   edited[0].findings[0].finding_id = "anything";
   const ids = (rs) => collateReviewRounds(rs, "pass", false).map((x) => [x.finding_id, x.occurrences.map((o) => o.round)]);
   assert.deepEqual(ids(edited), ids(rounds));
-  assert.deepEqual(ids(rounds), [["a.js::leaks fd", [1, 2]], ["round-1#1", [1]], ["round-2#0", [2]]]);
+  assert.deepEqual(ids(rounds), [["a.js::leaks fd", [1]], ["round-1#1", [1]], ["round-2#0", [2]], ["a.js::x", [2]]]);
 });
 
 // --- the normaliser -----------------------------------------------------------------
@@ -502,7 +524,8 @@ test("smoke: recorded rounds collate into an anchor that validates and a floor t
   assert.equal(rr({ signal: "pass", findings: [] }).code, 0);
   assert.equal(cli(["evidence", "write", "review-verdict", "--run-dir", runDir, "--issue", "ISSUE-1"], "").code, 0);
   const doc = JSON.parse(readFileSync(join(runDir, "ISSUE-1", "review-verdict.json"), "utf8"));
-  assert.deepEqual([doc.findings.length, doc.findings[0].occurrences.length, doc.findings[0].disposition], [1, 2, "fixed"]);
+  assert.deepEqual([doc.findings.length, doc.findings[0].occurrences.length, doc.findings[0].disposition], [2, 1, "fixed"]);
+  assert.equal(doc.findings[1].carried_from, doc.findings[0].finding_id);
   assert.equal(cli(["evidence", "write", "ac-checklist", "--run-dir", runDir, "--issue", "ISSUE-1"], JSON.stringify({ all_verified: true, criteria: [{ ac: "a", verified: "Verified: t", passed: true, ac_id: "issue-1#ac-1" }] })).code, 0);
   assert.equal(cli(["build-progress", "write", runDir, "ISSUE-1", "--build-complete", "--diff-hash", "a".repeat(64), "--branch", "b"]).code, 0);
   const dest = join(".faff", "anchors", "smoke", "ISSUE-1");

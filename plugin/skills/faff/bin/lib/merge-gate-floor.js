@@ -383,6 +383,7 @@ function readAcComplete(runDir, issue, specContext, narrative) {
   catch { return false; }                                                // fail-closed
   if (!j || typeof j !== "object") return false;
   if (require("./delivery-scope-reader").readDeliveryScopeAgainstSpec(path.join(runDir, issue), j, issue, specContext).length) return false;
+  if (require("./criterion-text-reader").readCriterionTextAgainstSpec(path.join(runDir, issue), j, issue, specContext).length) return false;
   if (require("./ac-tool-evidence").readToolEvidenceAgainstSpec(path.join(runDir, issue), j, issue, specContext).length) return false;
   const input = narrativeInput(specContext, narrative);
   if (require("./pr-narrative-evidence").readPrNarrativeProblem(path.join(runDir, issue), issue, input.body, input.published)) return false;
@@ -412,6 +413,7 @@ function readAcFloor(runDir, issue, humanOnly, specContext, narrative) {
   catch { return blocked; }
   if (!doc || typeof doc !== "object" || doc.all_verified !== false) return blocked;
   if (require("./delivery-scope-reader").readDeliveryScopeAgainstSpec(path.join(runDir, issue), doc, issue, specContext).length) return blocked;
+  if (require("./criterion-text-reader").readCriterionTextAgainstSpec(path.join(runDir, issue), doc, issue, specContext).length) return blocked;
   if (require("./ac-tool-evidence").readToolEvidenceAgainstSpec(path.join(runDir, issue), doc, issue, specContext).length) return blocked;
   if (!Array.isArray(doc.criteria) || doc.criteria.length === 0) return blocked;
   if (doc.criteria.some(c => require("./verification-assessment").assessmentViolation(c))) return blocked;

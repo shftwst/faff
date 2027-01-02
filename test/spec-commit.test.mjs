@@ -1157,7 +1157,12 @@ test("declined holdouts stay visible and require ordinary AC evidence", () => {
   assert.equal(omitted.status, 1, omitted.stderr);
   const recorded = spawnSync(process.execPath, args, { input: JSON.stringify(rows), encoding: "utf8", cwd: f.main });
   assert.equal(recorded.status, 0, recorded.stderr);
-  assert.equal(JSON.parse(readFileSync(join(f.rd, "EX-3", "ac-checklist.json"))).criteria.length, 3);
+  const stored = JSON.parse(readFileSync(join(f.rd, "EX-3", "ac-checklist.json"))).criteria;
+  assert.equal(stored.length, 3);
+  // FAFF-1623: every row, the declined-holdout scenario row included, carries the digest of its own ac text.
+  assert.deepEqual(stored.map((row) => row.text_sha256), stored.map((row) => textDigest(row.ac)));
+  assert.equal(stored[2].ac_id, "ex-3#done:4");
+  assert.equal(stored[2].text_sha256, textDigest("Given a withheld scenario When it runs Then it passes"));
 });
 
 for (const change of [{ source_sha256: "0".repeat(64) }, { issue: "EX-4" }, { attended: false }]) test("stale or invalid declined offer refuses " + JSON.stringify(change), () => {
@@ -1193,13 +1198,14 @@ test("AI tool evidence can verify a human-verifiable AC without claiming human s
   assert.equal(doc.criteria[1].verifications[0].kind, "tool");
   assert.equal(Buffer.from(tool.entries[0].artifact.base64, "base64").toString(), report);
   const { readAcComplete } = require("../plugin/skills/faff/bin/lib/merge-gate-floor.js");
-  assert.equal(readAcComplete(f.rd, "EX-3"), true);
+  const graded = { cwd: f.wt, headSha: git(f.wt, "rev-parse", "HEAD").trim() };
+  assert.equal(readAcComplete(f.rd, "EX-3", graded), true);
   const revisionPath = join(issueDir, "spec-commit.json");
   const revision = readFileSync(revisionPath);
   const changed = JSON.parse(revision);
   changed.committed_sha256 = "b".repeat(64);
   writeFileSync(revisionPath, JSON.stringify(changed));
-  assert.equal(readAcComplete(f.rd, "EX-3"), false, "proof from another builder revision cannot pass");
+  assert.equal(readAcComplete(f.rd, "EX-3", graded), false, "proof from another builder revision cannot pass");
   writeFileSync(revisionPath, revision);
   const { readAcFloor } = require("../plugin/skills/faff/bin/lib/merge-gate-floor.js");
   const context = { cwd: f.wt, headSha: git(f.wt, "rev-parse", "HEAD").trim() };

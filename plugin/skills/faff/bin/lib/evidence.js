@@ -1008,7 +1008,8 @@ function writeAcChecklist(runDir, issue, text, secrets, specContext) {
 
 function renderCriterion(c) {
   const id = typeof c.ac_id === "string" ? ` ${codeSpan(c.ac_id)}` : "";
-  const lines = [`- [${c.passed ? "x" : " "}]${id} ${c.ac}`, `  Verified: ${c.verified}`];
+  const digest = typeof c.text_sha256 === "string" ? ` ${codeSpan(c.text_sha256.slice(0, 8))}` : "";
+  const lines = [`- [${c.passed ? "x" : " "}]${id}${digest} ${c.ac}`, `  Verified: ${c.verified}`];
   if (c.exception) lines.push(`  Exception: unmet by exception, recorded ${c.exception.recorded_at}; see Exceptions`);
   if (c.assessment) lines.push(`  Result: ${require("./verification-assessment").decideAssessment(c.assessment).status}`);
   for (const m of c.verifications || []) lines.push(m.kind === "human" ? "  Method: human" : `  Method: ${m.kind} ${codeSpan(m.locator)}`);

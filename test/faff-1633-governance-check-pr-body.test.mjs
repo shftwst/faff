@@ -51,6 +51,7 @@ function buildFixture({ toolEvidence = false } = {}) {
   const run = (args) => spawnSync("node", [CLI, ...args], { cwd: main, encoding: "utf8" });
   const committed = run(["spec", "commit", "--issue", ISSUE, "--title", "Add a thing", "--spec", specFile, "--worktree", wt, "--run-dir", runDir, "--json"]);
   assert.equal(committed.status, 0, committed.stderr);
+  git(main, "merge", "-q", "--ff-only", "feat");
   const checked = JSON.parse(run(["spec", "verify", "--issue", ISSUE, "--spec", specFile, "--worktree", wt, "--run-dir", runDir, "--criteria", "--json"]).stdout);
   const proof = toolEvidence
     ? { verified: "Browser observed the submit button visible and clickable on mobile", verifications: [{ kind: "tool", tool: "browser", artifact: "browser-check.json", media_type: "application/json" }] }

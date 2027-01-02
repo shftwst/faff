@@ -28,6 +28,7 @@ const { resolveFaffVersion } = require("./faff-version");
 const { harnessIdentify } = require("./harness");
 const { admissibleVerdict, dodClassify, parseScenarios, parseDoneChecklist, parseHumanMarker } = require("./admissibility");
 const { parseLocalAcId } = require("./ac-id");
+const { mintAcIds } = require("./ac-id-mint");
 function prepWindow(value) {
     return isRecord(value) && typeof value.id === "string" && /^[a-f0-9-]{36}$/.test(value.id)
         && typeof value.since === "string" && Number.isFinite(Date.parse(value.since))
@@ -549,6 +550,10 @@ function stage(opts, deps) {
     if (opts.reviewed && preservation.status === "checked" && (!isRecord(existing) || existing.source_sha256 !== preservation.source_sha256)) {
         return errored(issue, "source-unavailable-or-stale");
     }
+    const minting = opts.reviewed ? null : mintAcIds(source, retainedText(root, issue, deps));
+    if (minting !== null && minting.violations.length === 0)
+        source = minting.text;
+    const acIdsMinted = minting?.minted.length ?? 0;
     const missingHuman = missingSourceHumanIds(source, preservation);
     const preparedSha = opts.reviewed ? sha256(source) : null;
     let reviewEvidence;
@@ -617,6 +622,8 @@ function stage(opts, deps) {
     catch (e) {
         return errored(issue, `marker-unwritable: ${prop(e, "code") || prop(e, "message")}`);
     }
+    if (minting !== null && minting.violations.length)
+        return result(issue, "invalid", { reason: "ac-ids", violations: minting.violations });
     if (missingHuman.length)
         return result(issue, "invalid", { reason: "source-human-acs-not-preserved", violations: missingHuman });
     let cfg;
@@ -701,7 +708,7 @@ function stage(opts, deps) {
         catch (e) {
             return errored(issue, `spec-unwritable: ${prop(e, "code") || prop(e, "message")}`, common);
         }
-        return result(issue, "needs-judgement", { reason: "no-readiness-block", ...common });
+        return result(issue, "needs-judgement", { reason: "no-readiness-block", ac_ids_minted: acIdsMinted, ...common });
     }
     else if (embedded === undefined) {
         return errored(issue, "readiness-block-unparseable", common);
@@ -721,7 +728,7 @@ function stage(opts, deps) {
         catch (e) {
             return errored(issue, `spec-unwritable: ${prop(e, "code") || prop(e, "message")}`, common);
         }
-        return result(issue, "invalid", { violations, ...common });
+        return result(issue, "invalid", { violations, ac_ids_minted: acIdsMinted, ...common });
     }
     let decision;
     let removedLines = [];
@@ -759,7 +766,7 @@ function stage(opts, deps) {
     const contentSha = contentDigest(text);
     if (!foreignOwner)
         marker.content_sha256 = contentSha;
-    const extras = {};
+    const extras = { ac_ids_minted: acIdsMinted };
     if (opts.reviewed) {
         if (reviewEvidence)
             marker.review_evidence = { ...reviewEvidence, covers_sha256: contentSha };

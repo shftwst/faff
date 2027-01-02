@@ -101,14 +101,15 @@ FAFF-1302) exist too; all still validate.
 
 ### Unmet criteria and their text digest
 
-A criterion row may carry two more optional keys (FAFF-1620). No command writes either yet; the
-row writer (FAFF-1622) and the text digest (FAFF-1623) follow. Anchors without them validate as before.
+A criterion row may carry two more optional keys (FAFF-1620), written by `faff graft record-criteria`
+(FAFF-1622 and FAFF-1623). Anchors without them validate as before.
 
 - `text_sha256` is the text digest of the row's `ac`: the lowercase hex SHA-256 of the UTF-8 bytes
   of `ac` after removing leading and trailing whitespace and replacing every run of whitespace
   (the characters JavaScript `\s` matches) with one space. There is no Unicode normalisation and no
   case folding, so any visible change to the words changes the digest. It is a string, never `null`;
-  absent means not recorded.
+  absent means not recorded. `faff graft record-criteria` writes it on every row, computed from
+  the verified spec text that becomes `ac`, including a scenario row added when a holdout is declined.
 - `exception` says the criterion is unmet by exception. It holds `justification` (why), `built_instead`
   (what was built in place of the criterion) and `recorded_at` (an ISO 8601 date-time ending in `Z`
   or a numeric offset). All three are required, and the object takes no other key. The two text
@@ -120,6 +121,16 @@ false. A later merge check (FAFF-1624) may accept a ratified exception beside th
 The writer, not the schema, enforces that a row with an exception has `passed: false`, a non-null
 `ac_id`, and a `text_sha256` equal to the text digest of its `ac`. A row with an exception and
 `passed: true` validates against the schema, and the writer refuses it.
+
+The merge floor compares the digests with the spec committed at the head being merged. When any row
+carries `text_sha256`, every row must, each digest must match its `ac`, each `ac_id` must be a DONE
+criterion of that spec with the same text digest (or a scenario row whose text occurs in the spec), and
+a checklist that is not a split delivery needs a row for every DONE criterion. A checklist with no
+`text_sha256` on any row is read as before and is not compared with the spec.
+
+Two forms stay unchecked. A checklist with `text_sha256` removed from every row reads as an older
+record. A scenario row added on a declined holdout is checked only to quote the committed spec, so
+a row built from other prose in that spec passes. Both need a deliberate edit of an anchored file.
 
 New AC checklists carry three derived completion flags:
 

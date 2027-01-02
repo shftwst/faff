@@ -1571,3 +1571,33 @@ test("a git-only reviewed restage reads current and holds no tracker receipt", t
   assert.match(marker.content_sha256, /^[a-f0-9]{64}$/);
   assert.equal(marker.review_round_floor, 0);
 });
+
+const doneLines = text => text.split("\n").filter(l => /^- \[[ x]\] /.test(l));
+
+test("FAFF-1623: ids are minted by the ordinary stage, reach the reviewed stage unchanged, and an edit after approval is refused", t => {
+  const f = fixture(t, { body: spec + "\n## DONE\n\n- [ ] first item\n- [ ] second item\n" });
+  const numbered = ["- [ ] [ac-1] first item", "- [ ] [ac-2] second item"];
+  assert.deepEqual(doneLines(readFileSync(f.file, "utf8")), numbered);
+  const d = f.round(approve, f.flag);
+  const prepared = d.attachment.spec_path;
+  assert.deepEqual(doneLines(readFileSync(prepared, "utf8")), numbered);
+  const reviewed = f.stage(prepared, "--reviewed");
+  assert.equal(reviewed.token, "ready-to-post");
+  assert.deepEqual(doneLines(readFileSync(prepared, "utf8")), numbered);
+  const edited = readFileSync(prepared, "utf8") + "- [ ] third item\n";
+  writeFileSync(prepared, edited);
+  const refused = f.cli(["prep", "attach", "--issue", issue, "--spec", prepared, "--mode", "autonomous", "--reviewed", "--json"]);
+  assert.notEqual(refused.status, 0);
+  assert.match(JSON.parse(refused.stdout).reason, /stale-reviewed-attachment/);
+  assert.equal(readFileSync(prepared, "utf8"), edited, "a reviewed stage never writes an id into edited bytes");
+});
+
+test("FAFF-1623: the automatic stage on approval writes no id of its own", t => {
+  const f = fixture(t, { body: spec + "\n## DONE\n\n- [ ] first item\n- [ ] second item\n", stageFlags: ["--stage-on-approval", "--include-body"] });
+  const numbered = ["- [ ] [ac-1] first item", "- [ ] [ac-2] second item"];
+  const d = f.round(approve, f.flag);
+  assert.equal(d.staged_attachment.token, "ready-to-post");
+  assert.deepEqual(doneLines(d.staged_attachment.post_body), numbered);
+  assert.deepEqual(doneLines(readFileSync(d.attachment.spec_path, "utf8")), numbered);
+  assert.equal(d.staged_attachment.ac_ids_minted, 0);
+});

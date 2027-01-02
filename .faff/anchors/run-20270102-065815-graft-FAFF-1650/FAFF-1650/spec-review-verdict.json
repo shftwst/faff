@@ -1,0 +1,242 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "revise",
+  "final_verdict": "approve",
+  "rounds_total": 7,
+  "objections": [
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "Before this change, any new lens parked, so the severity string in a round record was inert. The spec makes that same string the *sole* determinant of whether a person (or the L3/L4 judge) ever sees the review again: `parkingLenses` reads `o.severity` from the current round's record, and the record is written by the very agent the churn gate exists to police. The spec establishes no writer constraint on that field and no path by which a major recorded as `minor` (honestly or under pressure in an autonomous run) is ever re-graded — the judge bundle shells `faff spec-review-churn` and carries only churn fields, so at a later cap park the judge sees `churn.*`, not the objections. The accepted-limit paragraph covers a *genuine* minor needing a decision; it does not cover a mislabeled major, which is a fail-open on the human-review boundary with exactly the shape the calibration rule flags: authority granted on the strength of an input whose writer the spec does not establish.",
+      "evidence": "`PROCEDURE parkingLenses` (\"IF … o.severity is not the string 'minor'\"); \"The spec judge's evidence bundle\" — the bundle gets `churn`/`parking_lenses` only; \"The accepted limit\" (FAFF-1639 round 5) treats minor-only continuation as benign.",
+      "predicted_consequence": "in an automated L3/L4 run, a new lens's major objection labelled `minor` runs the loop to the cap with no human or judge eyes on the objection text; at the cap the judge receives a churn bundle that does not include the objection, so the mislabel is never corrected.",
+      "spec_anchor": "the-spec-judge-s-evidence-bundle",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Added 'Who sets the severity the rule reads': dispatch records the reviewer's verdict, the contract checks it, and the judge bundle carries the latest round's objections in full (standing_objections, spec-judge-evidence.js line 263).",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "Before this change, any new lens parked, so the severity string in a round record was inert. The spec makes that same string the *sole* determinant of whether a person (or the L3/L4 judge) ever sees the review again: `parkingLenses` reads `o.severity` from the current round's record, and the record is written by the very agent the churn gate exists to police. The spec establishes no writer constraint on that field and no path by which a major recorded as `minor` (honestly or under pressure in an autonomous run) is ever re-graded — the judge bundle shells `faff spec-review-churn` and carries only churn fields, so at a later cap park the judge sees `churn.*`, not the objections. The accepted-limit paragraph covers a *genuine* minor needing a decision; it does not cover a mislabeled major, which is a fail-open on the human-review boundary with exactly the shape the calibration rule flags: authority granted on the strength of an input whose writer the spec does not establish.",
+          "spec_anchor": "the-spec-judge-s-evidence-bundle"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The edge table says a \"plot-destined reject-approach\" returns *before* the churn step, while scenario 2 records \"a round 2 reject-approach verdict\" and expects the churn park cause. The scenario never says whether that verdict is plot-destined. A builder following the spec cannot decide whether the scenario exercises the churn step at all, and a tester cannot adjudicate a failed run (was the wrong branch taken, or is the scenario's premise under-specified?).",
+      "evidence": "Scenario 2 (`Then the action is park with cause \"spec-review churn detected — new objecting lens(es) since round 1: infosec\"`) vs. the edge-case row \"Current round approve, needs-human, unavailable or plot-destined reject-approach | Returns before the churn step\".",
+      "predicted_consequence": "The scenario is not decidable as written: two builds that both satisfy the rule could disagree on this input (one parks via churn, one returns early with a different cause), and the spec gives no way to tell which is correct.",
+      "spec_anchor": "scenarios",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Scenario 2 now uses a revise verdict, so it cannot route to plot.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The edge table says a \"plot-destined reject-approach\" returns *before* the churn step, while scenario 2 records \"a round 2 reject-approach verdict\" and expects the churn park cause. The scenario never says whether that verdict is plot-destined. A builder following the spec cannot decide whether the scenario exercises the churn step at all, and a tester cannot adjudicate a failed run (was the wrong branch taken, or is the scenario's premise under-specified?).",
+          "spec_anchor": "scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The smoke test wraps `test/fixtures/spec-review-churn-parks/FAFF-1622/round-2.json` in a `faff-contract:spec-review-verdict` block and expects `faff spec-review round` to accept it. But the fixture DONE item pins the stored rounds as \"reduced to `verdict` and each objection's `lens` and `severity`\" — the spec never states that `faff contract spec-review-verdict` accepts a verdict block whose objections carry only lens and severity (no claim text, no objection body). If the contract requires more fields, the smoke test fails on a correct build, and the builder cannot tell whether the failure is a build defect or a fixture-shape defect.",
+      "evidence": "Integration smoke test step 2 (\"Wrap that directory's round-2.json in a faff-contract:spec-review-verdict block\") vs the replay DONE item's reduced-record shape.",
+      "predicted_consequence": "the smoke test is undecidable as written — a pass/fail that depends on an unstated contract requirement, so a correct build can be reported broken (or a broken one waved through after the builder \"fixes\" the fixture by adding fields the spec forbids).",
+      "spec_anchor": "integration-smoke-test",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Stated that spec-review-verdict.schema.json makes every objection field other than lens and severity optional, so the reduced fixture is a valid verdict.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The smoke test wraps `test/fixtures/spec-review-churn-parks/FAFF-1622/round-2.json` in a `faff-contract:spec-review-verdict` block and expects `faff spec-review round` to accept it. But the fixture DONE item pins the stored rounds as \"reduced to `verdict` and each objection's `lens` and `severity`\" — the spec never states that `faff contract spec-review-verdict` accepts a verdict block whose objections carry only lens and severity (no claim text, no objection body). If the contract requires more fields, the smoke test fails on a correct build, and the builder cannot tell whether the failure is a build defect or a fixture-shape defect.",
+          "spec_anchor": "integration-smoke-test"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "Appendix B says \"the automated L3 action is `judge` where this column says park, and the same as the interactive action otherwise\". Two rows say `park (cap)`. The edge-case table only states the L3/L4 mapping for churn parks (\"would-park (park, or judge at automated L3 and L4, as today)\"); it never states that a cap park also becomes `judge` at L3. A tester replaying `FAFF-1559` round 8 or `FAFF-1608` round 5 cannot decide whether to assert `judge` or `park (cap)` for the L3 action.",
+      "evidence": "Appendix B rows `FAFF-1559` round 8 and `FAFF-1608` round 5; the replay DONE item asserts \"the automated L3 action ... in Appendix B\".",
+      "predicted_consequence": "two of the 30 replay assertions have no determinable expected value; the merge-gate test can be written either way and both readings \"pass\" their own reading.",
+      "spec_anchor": "appendix-b-pinned-outcomes",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Appendix B now says the automated L3 action is judge on every park row, churn or cap, since both go through wouldPark.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "Appendix B says \"the automated L3 action is `judge` where this column says park, and the same as the interactive action otherwise\". Two rows say `park (cap)`. The edge-case table only states the L3/L4 mapping for churn parks (\"would-park (park, or judge at automated L3 and L4, as today)\"); it never states that a cap park also becomes `judge` at L3. A tester replaying `FAFF-1559` round 8 or `FAFF-1608` round 5 cannot decide whether to assert `judge` or `park (cap)` for the L3 action.",
+          "spec_anchor": "appendix-b-pinned-outcomes"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Step 1 copies only `round-1.json` into the empty directory; step 2 then wraps \"that directory's round-2.json\", which step 1 did not copy. As written the smoke test cannot run past step 2.",
+      "evidence": "\"Integration smoke test\" steps 1–2; Appendix A lists `FAFF-1622` rounds 1 to 2, so round-2.json exists in the fixture but is never copied by the test's own steps.",
+      "predicted_consequence": "the smoke test fails at step 2 (file not found), or a builder silently \"fixes\" it by deviating from the spec's stated steps, making the smoke test non-reproducible as documented.",
+      "spec_anchor": "integration-smoke-test",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The smoke test now copies round-1.json and round-2.json and moves round-2.json out before wrapping it.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "Step 1 copies only `round-1.json` into the empty directory; step 2 then wraps \"that directory's round-2.json\", which step 1 did not copy. As written the smoke test cannot run past step 2.",
+          "spec_anchor": "integration-smoke-test"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "minor",
+      "remediation": "revise-spec",
+      "claim": "the slice is otherwise well-shaped, but its tracker placement is left as an operator \"may\" rather than a settled dependency, so the delivery pipeline cannot route it beside its blocker.",
+      "evidence": "the critique states \"The ticket has no project; the operator may place it beside `FAFF-1576`\", and the spec's dependency section names `FAFF-1576` as a hard blocker changing the same comparator and churn step.",
+      "predicted_consequence": "the ticket can be picked up or merged in isolation from `FAFF-1576`'s project lane, and the sequencing the critique relies on (\"blocked by `FAFF-1576`\") is carried only by the tracker link, not by any placement the pipeline can see.",
+      "spec_anchor": "7-open-questions-and-assumptions",
+      "disposition": "refuted",
+      "refutation": "The ticket is in project P-FAFF-106 'Agentic delivery is defensible under a strict quality system' (checked on the tracker); the critique now names it.",
+      "disposition_rationale": "Refuted on a fact; operator approved recording it as refuted on 2 January 2027.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "remediation": "revise-spec",
+          "claim": "the slice is otherwise well-shaped, but its tracker placement is left as an operator \"may\" rather than a settled dependency, so the delivery pipeline cannot route it beside its blocker.",
+          "spec_anchor": "7-open-questions-and-assumptions"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The merge-gate replay test must \"write `window.json` and `cap-reset.json` for the row's window start\", and Appendix B says \"Window start and cap start are taken from each round's recorded `decision-<n>.json`\" — but Appendix B tabulates only the window start per row, the reduced fixtures deliberately carry only verdict/lens/severity, and the existence assumption checks only that `round-<k>.json` files are present, never the `decision-<n>.json` files the cap start is to be read from. If any row's cap start differs from its window start, the spec gives the builder no value to write, and the cap-park rows (`FAFF-1559` round 8, `FAFF-1608` round 5) could not be reproduced deterministically.",
+      "evidence": "DONE item \"A test in `test/spec-review-round.test.mjs` replays each row: it copies the rounds … writes `window.json` and `cap-reset.json` for the row's window start …\"; Appendix B header; Assumptions bullet 2.",
+      "predicted_consequence": "the builder either guesses cap start = window start (silently changing a cap-park row's expected action if the recorded cap start was later) or stalls because the assumed input (`decision-<n>.json`) was never verified to exist; the merge gate the operator ratified is then not buildable as specified.",
+      "spec_anchor": "from-how-replay-test-the-merge-gate",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Appendix B now states that the recorded cap.from_round equals the window start in all 30 rows (checked by script against each decision-<n>.json).",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The merge-gate replay test must \"write `window.json` and `cap-reset.json` for the row's window start\", and Appendix B says \"Window start and cap start are taken from each round's recorded `decision-<n>.json`\" — but Appendix B tabulates only the window start per row, the reduced fixtures deliberately carry only verdict/lens/severity, and the existence assumption checks only that `round-<k>.json` files are present, never the `decision-<n>.json` files the cap start is to be read from. If any row's cap start differs from its window start, the spec gives the builder no value to write, and the cap-park rows (`FAFF-1559` round 8, `FAFF-1608` round 5) could not be reproduced deterministically.",
+          "spec_anchor": "from-how-replay-test-the-merge-gate"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "`churn` in `SpecReviewChurnResult` flips from \"a new lens exists in the window\" to \"a new lens raised a major or blocker\". This is the right change internally, but `faff spec-review-churn` is a standalone CLI whose output is documented in `docs/guide/cli.md` (the spec edits that row); the field's meaning is now different for any consumer outside the two internal readers the spec names, and the spec's documentation change covers the rule but not the field's changed meaning.",
+      "evidence": "`### Design principles` — \"`churn` means 'this stops the review'\"; `### Documentation` — the `cli.md` row edit; the rationale in `### How does the result say a new lens was let through?` counts only the two internal readers.",
+      "predicted_consequence": "an adopter script or harness reading `churn: true` as \"a new lens appeared\" silently stops seeing minor-only new lenses, with no version bump or changelog note to signal it.",
+      "spec_anchor": "the-standalone-command",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The cli.md DONE item now also states the changed meaning of churn, new_lenses and parking_lenses.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "`churn` in `SpecReviewChurnResult` flips from \"a new lens exists in the window\" to \"a new lens raised a major or blocker\". This is the right change internally, but `faff spec-review-churn` is a standalone CLI whose output is documented in `docs/guide/cli.md` (the spec edits that row); the field's meaning is now different for any consumer outside the two internal readers the spec names, and the spec's documentation change covers the rule but not the field's changed meaning.",
+          "spec_anchor": "the-standalone-command"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "the DONE item pins `FAFF-1014` round 2 as a churn park naming `architectural` under the new rule, but the spec never states that round's architectural objection severity. Under the new rule that round is a churn park only if the architectural lens raised a major or blocker; if it raised only minors, the pinned expectation is wrong and the merge-gate DONE item as written cannot be satisfied without editing the spec's own pin.",
+      "evidence": "`### From HOW (replay test, the merge gate)` — \"pins `FAFF-1014` round 2 as a churn park naming architectural\"; Appendix B contains no `FAFF-1014` row, so no severity evidence for it appears anywhere in the spec.",
+      "predicted_consequence": "the builder discovers at build time that the pin is wrong (or right) and must either rewrite the DONE item or, worse, quietly adjust the fixture to make it pass.",
+      "spec_anchor": "from-how-replay-test-the-merge-gate",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The DONE item now states that FAFF-1014 round 2 holds one major architectural objection after a round 1 of one minor QA objection (checked in the corpus fixture).",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "minor",
+          "claim": "the DONE item pins `FAFF-1014` round 2 as a churn park naming `architectural` under the new rule, but the spec never states that round's architectural objection severity. Under the new rule that round is a churn park only if the architectural lens raised a major or blocker; if it raised only minors, the pinned expectation is wrong and the merge-gate DONE item as written cannot be satisfied without editing the spec's own pin.",
+          "spec_anchor": "from-how-replay-test-the-merge-gate"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "Appendix B's note argues that leaving `FAFF-1630` round 9 (ratified) out of the fixture \"changes no row's outcome (cap 2 or 3 of 5…)\" — but cap counting is only one of the two things an in-window round feeds. The other is `FAFF-1576`'s window lens union: `earlierLensSet` over the copied rounds. If round 9's record carries objections with a lens that round 10 also raises (and that rounds 1–8 do not), then the recorded run's `churn.new_lenses` for round 10 excludes that lens while the replay — built from rounds 1–8 only — reports it as new. The spec pins round 10's `new_lenses` as `infosec` without stating whether round 9 raised any lens repeated in round 10, and whether a ratified round's objections enter the union at all is nowhere stated (`FAFF-1576` skips only outage entries, per the spec's own vocabulary table). The omission is invisible to the merge gate as specified: the replay asserts Appendix B, so a divergent pin still passes.",
+      "evidence": "`## Appendix B. Pinned outcomes`, the note \"``FAFF-1630`` round 9 was ratified; leaving it out of the fixture changes no row's outcome (cap 2 or 3 of 5, below the cap either way)\"; replay DONE item \"A test in `test/spec-review-round.test.mjs` replays each row…\"; Appendix A \"Rounds to copy: 1 to 10\" for `FAFF-1630`.\n- fix: one sentence before build — either state round 9's lens set (or that a ratified round contributes no lenses to the union), or copy round 9 into the fixture. As written, the merge gate can certify a replay of that row that never happened.",
+      "predicted_consequence": null,
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Appendix B now says FAFF-1630 round 9 is copied and raised architectural only, so it adds no lens that round 10 (infosec) repeats; the 'leaving it out' clause is gone.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "Appendix B's note argues that leaving `FAFF-1630` round 9 (ratified) out of the fixture \"changes no row's outcome (cap 2 or 3 of 5…)\" — but cap counting is only one of the two things an in-window round feeds. The other is `FAFF-1576`'s window lens union: `earlierLensSet` over the copied rounds. If round 9's record carries objections with a lens that round 10 also raises (and that rounds 1–8 do not), then the recorded run's `churn.new_lenses` for round 10 excludes that lens while the replay — built from rounds 1–8 only — reports it as new. The spec pins round 10's `new_lenses` as `infosec` without stating whether round 9 raised any lens repeated in round 10, and whether a ratified round's objections enter the union at all is nowhere stated (`FAFF-1576` skips only outage entries, per the spec's own vocabulary table). The omission is invisible to the merge gate as specified: the replay asserts Appendix B, so a divergent pin still passes.",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The replay test — the operator-ratified merge gate and the spec's only pre-merge check of the rule (\"the rule is checked on the cases that motivated it before merge\") — asserts Appendix B outcomes against fixtures reduced from machine-local files under `/Users/shftwst/workspace/scratch/faff-session-f6540ebf/scratchpad/`. Nothing in the repository can verify that a committed `round-<k>.json` fixture actually corresponds to its source record. The spec's assumption check (`appendix-a` / assumptions) verifies only that the source directories *exist*, not that the reduction is faithful. If the builder drops an objection, miscopies a severity (major→minor), or mislabels a lens during reduction, a \"park (churn)\" row can silently become a \"none parking / fix-and-rerun\" row, the replay suite stays green, and the gate certifies the rule on data that no longer matches the recorded parks. Appendix B's pinned outcomes cannot catch this because for the 15 flipped-to-`fix-and-rerun` rows the expected outcome is the *new* behaviour, derivable from the (possibly corrupted) fixture itself — the check is tautological w.r.t. reduction fidelity.",
+      "evidence": "DONE item \"`test/fixtures/spec-review-churn-parks/` holds one directory per source in Appendix A … and a `cases.json` with the 30 rows\"; the replay-test DONE item; Appendix A's absolute scratchpad paths; assumption 2's existence-only check.",
+      "predicted_consequence": "The merge gate passes while one or more fixtures do not represent the recorded parks; the spec's central de-risking claim (\"so the rule is checked on the cases that motivated it before merge\") is false with no failing test and no in-repo artifact to detect it. A fix belongs in the spec before build: commit the reducer script that reads the scratchpad and writes the fixtures (making the reduction reproducible), or have `cases.json` carry the per-row reduced objection list so the replay asserts fixture-internal consistency.",
+      "spec_anchor": "from-how-replay-test-the-merge-gate",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Added a DONE item: each fixture directory holds the faff-written summary from the source decision-<k>.json, cases.json records source sha256s, and a test checks each reduced round against its summary (all 92 source rounds matched when checked).",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "The replay test — the operator-ratified merge gate and the spec's only pre-merge check of the rule (\"the rule is checked on the cases that motivated it before merge\") — asserts Appendix B outcomes against fixtures reduced from machine-local files under `/Users/shftwst/workspace/scratch/faff-session-f6540ebf/scratchpad/`. Nothing in the repository can verify that a committed `round-<k>.json` fixture actually corresponds to its source record. The spec's assumption check (`appendix-a` / assumptions) verifies only that the source directories *exist*, not that the reduction is faithful. If the builder drops an objection, miscopies a severity (major→minor), or mislabels a lens during reduction, a \"park (churn)\" row can silently become a \"none parking / fix-and-rerun\" row, the replay suite stays green, and the gate certifies the rule on data that no longer matches the recorded parks. Appendix B's pinned outcomes cannot catch this because for the 15 flipped-to-`fix-and-rerun` rows the expected outcome is the *new* behaviour, derivable from the (possibly corrupted) fixture itself — the check is tautological w.r.t. reduction fidelity.",
+          "spec_anchor": "from-how-replay-test-the-merge-gate"
+        }
+      ]
+    }
+  ]
+}

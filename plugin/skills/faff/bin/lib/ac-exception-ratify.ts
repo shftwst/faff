@@ -214,7 +214,7 @@ function decide(outcome: "ratified" | "rejected", args: string[]): number {
 
       const redacted = redactKnownSecrets({ reason, decision_ref: ref === "" ? null : withoutQuery(ref) }, secrets);
       const entry: RatificationEntry = {
-        ac_id: acId, text_sha256: row["text_sha256"] as string, outcome, subject: { kind: "ac-checklist", sha256: checklistDigest },
+        ac_id: acId, text_sha256: text(row["text_sha256"]) ?? "", outcome, subject: { kind: "ac-checklist", sha256: checklistDigest },
         decided_by: by, role: "operator", authentication: "self-declared", reason: redacted.reason, decision_ref: redacted.decision_ref, recorded_at: new Date().toISOString(),
       };
       const doc = stampFaffVersion({ schema_version: 1, issue, ratifications: [...prior.entries, entry] }, resolveFaffVersion().version);
@@ -262,8 +262,8 @@ function status(args: string[]): number {
   const untrusted = fileBytes !== null && entries === null;
   const digest = sha256(checklistBytes);
   const exceptions = rows.map((row) => {
-    const exception = row["exception"] as Json;
-    const id = row["ac_id"] as string;
+    const exception: Json = isRecord(row["exception"]) ? row["exception"] : {};
+    const id = text(row["ac_id"]) ?? "";
     return {
       ac_id: id, criterion: text(row["ac"]) ?? "", justification: text(exception["justification"]) ?? "", built_instead: text(exception["built_instead"]) ?? "",
       state: exceptionState(row, entries?.get(id), digest),

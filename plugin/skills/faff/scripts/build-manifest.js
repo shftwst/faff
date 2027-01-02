@@ -134,11 +134,17 @@ function writeMode(pkgDir) {
 const MANIFEST_KEYS = ["schema", "compiler", "config", "lock", "inputs", "outputs", "output_digest"];
 
 function manifestProblem(pkgDir) {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(pkgDir, MANIFEST_FILE), "utf8");
+  } catch (error) {
+    return error.code === "ENOENT" ? `${MANIFEST_FILE} is missing; run npm run build` : `${MANIFEST_FILE} cannot be read (${error.code})`;
+  }
   let manifest;
   try {
-    manifest = JSON.parse(fs.readFileSync(path.join(pkgDir, MANIFEST_FILE), "utf8"));
-  } catch (error) {
-    return error.code === "ENOENT" ? `${MANIFEST_FILE} is missing; run npm run build` : `${MANIFEST_FILE} is not valid JSON`;
+    manifest = JSON.parse(text);
+  } catch {
+    return `${MANIFEST_FILE} is not valid JSON`;
   }
   const keys = manifest !== null && typeof manifest === "object" ? Object.keys(manifest) : [];
   if (JSON.stringify(keys) !== JSON.stringify(MANIFEST_KEYS)) {

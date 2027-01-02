@@ -196,6 +196,15 @@ test("verify exits 1 when the manifest is not valid JSON", () => {
   assert.match(r.stderr, /not valid JSON/);
 });
 
+test("verify exits 1 and names the error code when the manifest cannot be read", () => {
+  const dir = writtenPackage();
+  rmSync(path.join(dir, MANIFEST));
+  mkdirSync(path.join(dir, MANIFEST));
+  const r = run(dir, "verify");
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /build-manifest\.json cannot be read \(EISDIR\)/);
+});
+
 test("verify exits 1 when a top-level key is missing or the keys are reordered", () => {
   const missing = writtenPackage();
   editManifest(missing, ({ output_digest, ...rest }) => rest);
@@ -219,6 +228,8 @@ test("verify exits 1 when the compiler version or integrity differs from the loc
 
 test("the build manifest is not tracked by git and plugin/skills/faff/.gitignore lists it", () => {
   const tracked = spawnSync("git", ["ls-files", "--", "plugin/skills/faff/build-manifest.json"], { cwd: path.join(HERE, ".."), encoding: "utf8" });
+  assert.equal(tracked.error, undefined);
+  assert.equal(tracked.status, 0, tracked.stderr);
   assert.equal(tracked.stdout, "");
   const ignore = readFileSync(path.join(PKG, ".gitignore"), "utf8").split("\n");
   assert.ok(ignore.includes(MANIFEST));

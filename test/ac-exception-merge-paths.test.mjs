@@ -366,3 +366,55 @@ test("readAcFloor with the sources a gate builds reads the anchored level only: 
   const result = floor.readAcFloor(s.runDir, ISSUE, null, undefined, undefined, [source]);
   assert.equal(result.complete, true);
 });
+
+// --- the reconcile and pull-request paths with no file, a tampered file, and no ratified exception -------------------
+
+test("merge-gate --local already merged: no ratification file is refused and writes no merge record", () => {
+  const s = gateFixture({ ratification: null });
+  git(s.repo, "update-ref", "refs/heads/main", s.head);
+  const r = merge(s, "L2", ["--execute"]);
+  assert.equal(r.code, 1, r.stdout + r.stderr);
+  assert.ok(blockers(r).includes(UNRATIFIED), JSON.stringify(blockers(r)));
+  assert.ok(!existsSync(join(s.runDir, ISSUE, "merge-record.json")));
+});
+
+test("merge-gate on an already merged pull request: no ratification file is refused and writes no merge record", () => {
+  const s = gateFixture({ ratification: null });
+  const r = prRun(s, { level: "L2", state: "MERGED" });
+  assert.equal(r.code, 1, r.stdout + r.stderr);
+  assert.ok(blockers(r).includes(UNRATIFIED), JSON.stringify(blockers(r)));
+  assert.ok(!existsSync(join(s.runDir, ISSUE, "merge-record.json")));
+});
+
+test("merge-gate on a pull request: a ratification file that does not match its stamp gives the not-trusted line", () => {
+  const rows = ROWS();
+  const s = gateFixture({ ratification: decision(rows, bytesOf(rows), { tamper: true }) });
+  const r = prRun(s, { level: "L2" });
+  assert.equal(r.code, 1, r.stdout + r.stderr);
+  assert.ok(blockers(r).includes(NOT_TRUSTED), JSON.stringify(blockers(r)));
+  assert.ok(!existsSync(r.sentinel), "nothing was merged");
+});
+
+test("already merged reconciles with a tampered ratification file give the not-trusted line and write no merge record", () => {
+  const rows = ROWS();
+  const local = gateFixture({ ratification: decision(rows, bytesOf(rows), { tamper: true }) });
+  git(local.repo, "update-ref", "refs/heads/main", local.head);
+  const a = merge(local, "L2", ["--execute"]);
+  assert.equal(a.code, 1, a.stdout + a.stderr);
+  assert.ok(blockers(a).includes(NOT_TRUSTED), JSON.stringify(blockers(a)));
+  assert.ok(!existsSync(join(local.runDir, ISSUE, "merge-record.json")));
+  const pr = gateFixture({ ratification: decision(rows, bytesOf(rows), { tamper: true }) });
+  const b = prRun(pr, { level: "L2", state: "MERGED" });
+  assert.equal(b.code, 1, b.stdout + b.stderr);
+  assert.ok(blockers(b).includes(NOT_TRUSTED), JSON.stringify(blockers(b)));
+  assert.ok(!existsSync(join(pr.runDir, ISSUE, "merge-record.json")));
+});
+
+test("merge-gate on a pull request: an all-passed checklist merges and the record has no ac_exceptions_ratified key", () => {
+  const s = gateFixture({ rows: [passedRow(AC1)], ratification: null });
+  const r = prRun(s, { level: "L2", extra: ["--execute", "--merge-args", "--squash"] });
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.ok(existsSync(r.sentinel), "the merge command ran");
+  assert.ok(!("ac_exceptions_ratified" in JSON.parse(r.stdout)));
+  assert.ok(!("ac_exceptions_ratified" in JSON.parse(readFileSync(join(s.runDir, ISSUE, "merge-record.json"), "utf8"))));
+});

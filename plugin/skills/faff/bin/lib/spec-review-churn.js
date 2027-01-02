@@ -14,8 +14,8 @@
 // `faff contract spec-review-verdict` pipe, written verbatim to
 // `.faff/runs/<run-id>/ISSUE-XX/spec-review/round-<n>.json`). It is PURE (no tracker/
 // network writes — parity with review-iteration-cap.js / park-history.js): faff-prep
-// reads the round records off disk and passes both paths in; this module never resolves
-// a run-id or issue itself.
+// reads the round records off disk and passes one path for each earlier round of the
+// window and one for the current round; this module never resolves a run-id or issue itself.
 //
 // Deliberately coarse: the objection shape (`spec-review-verdict.schema.json`) is exactly
 // `{lens, severity}`, no stable id — so "the architectural objection cleared" and "a

@@ -561,16 +561,25 @@ test("a log path git does not ignore, or a symlinked gates directory, writes no 
   assert.deepEqual(readdirSync(elsewhere), []);
 });
 
-test("a log cut inside a multi-byte character starts with a whole character", posix, t => {
+test("a long failure text that starts with a newline keeps it in the log", posix, t => {
   const f = fixture(t);
-  const limit = 16 * 1024 * 1024;
-  // One byte over the limit, so the cut drops the first byte of the first two-byte character.
-  const result = failedFull(f, "é".repeat(limit / 2) + "a");
-  assert.equal(result.status, 13);
-  const log = readFileSync(join(f.dir, ".faff/gates/unit-failure.log"));
-  assert.ok(log.length <= limit);
-  assert.equal(log.toString("utf8").includes("\ufffd"), false);
-  assert.equal(log.subarray(0, 2).toString("utf8"), "é");
+  const text = "\n" + "word ".repeat(200);
+  assert.equal(failedFull(f, text).status, 13);
+  assert.equal(f.failureLog(), text);
+});
+
+test("a short failure text that starts with a newline keeps it in the log", posix, t => {
+  const f = fixture(t);
+  assert.equal(failedFull(f, "\nfirst second\n").status, 13);
+  assert.equal(f.failureLog(), "\nfirst second\n");
+});
+
+test("long and short failure texts that start with a word keep that word in the log", posix, t => {
+  for (const text of ["first " + "word ".repeat(200), "first second\n"]) {
+    const f = fixture(t);
+    assert.equal(failedFull(f, text).status, 13);
+    assert.equal(f.failureLog(), text);
+  }
 });
 
 test("an ignore rule that names only the log writes no log, because its temporary file is not ignored", posix, t => {

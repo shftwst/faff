@@ -8,7 +8,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
-import { deathSummary, selected, totals } from "../.dagger/modules/ci/src/feedback.mjs";
+import { deathSummary, lastWholeChars, selected, totals } from "../.dagger/modules/ci/src/feedback.mjs";
 import { baseline, changedFiles, plan } from "./affected-tests.mjs";
 import gates from "../plugin/skills/faff/bin/lib/gates.js";
 import progress from "../plugin/skills/faff/bin/lib/gates-progress.js";
@@ -175,8 +175,12 @@ function collectStderr(stream) {
 }
 
 // The leading newline stops redactDetail from dropping the first word of a long text.
+// From 500 characters redactDetail removes that newline itself, so strip it only below that.
+const redactTailChars = 500;
 function redact(text) {
-  return progress.redactDetail("\n" + text, progress.knownSecrets(root)).replace(/^\n/, "");
+  const padded = "\n" + text;
+  const redacted = progress.redactDetail(padded, progress.knownSecrets(root));
+  return padded.length >= redactTailChars ? redacted : redacted.replace(/^\n/, "");
 }
 
 function writeFailureLog(text) {
@@ -187,11 +191,7 @@ function writeFailureLog(text) {
     const ignored = spawnSync("git", ["check-ignore", "-q", "--", name], { cwd: root });
     if (ignored.status !== 0) throw new Error(name + " is not ignored by git");
   }
-  // The byte cut can land inside a multi-byte character, so start at the next whole one.
-  let body = Buffer.from(text).subarray(-logLimit);
-  let start = 0;
-  while (start < body.length && (body[start] & 0xc0) === 0x80) start++;
-  body = body.subarray(start);
+  const body = lastWholeChars(text, logLimit);
   const temp = join(root, tempName);
   try {
     writeFileSync(temp, body, { flag: "wx", mode: 0o600 });

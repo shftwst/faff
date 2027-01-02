@@ -116,3 +116,11 @@ export function deathSummary(text) {
   // A case-start line from a test file that skips the helper may hold control characters.
   return deaths.map(line => line.replace(/[\u0000-\u001f\u007f]/g, " "))
 }
+
+// The last limitBytes bytes of the text as UTF-8, moved forward to the next whole character.
+export function lastWholeChars(text, limitBytes) {
+  const body = Buffer.from(text).subarray(-limitBytes)
+  let start = 0
+  while (start < body.length && (body[start] & 0xc0) === 0x80) start++
+  return body.subarray(start)
+}

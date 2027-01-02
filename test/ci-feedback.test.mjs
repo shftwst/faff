@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { deathSummary, failureExcerpt, focusedFiles, focusedResult, linuxPlatform, selected, serialSuite, totals } from "../.dagger/modules/ci/src/feedback.mjs";
+import { deathSummary, failureExcerpt, focusedFiles, focusedResult, lastWholeChars, linuxPlatform, selected, serialSuite, totals } from "../.dagger/modules/ci/src/feedback.mjs";
 
 // Real reports from a three-file fixture on each Node version; the first line of each names the command.
 const reports = { 20: "report-node20.tap", 24: "report-node24.tap" };
@@ -164,4 +164,24 @@ test("the excerpt keeps at most 200 lines of failure blocks, and the summary lea
   const counted = deathSummary(excerpt.join("\n"));
   assert.ok(counted.length > 0 && counted.length < 40);
   assert.ok(counted.every(line => !line.includes("test/f40.test.mjs")));
+});
+
+test("a cut inside a multi-byte character starts at the next whole character", () => {
+  for (const char of ["é", "€", "😀"]) {
+    const size = Buffer.byteLength(char);
+    // Drop the first byte of the first character: the limit is one byte short of "char + a".
+    const kept = lastWholeChars(char + "a", size);
+    assert.equal(kept.toString("utf8"), "a");
+    assert.equal(kept.toString("utf8").includes("\ufffd"), false);
+  }
+});
+
+test("a cut on a character boundary keeps exactly the limit", () => {
+  assert.equal(lastWholeChars("ééé", 4).toString("utf8"), "éé");
+  assert.equal(lastWholeChars("abc", 2).toString("utf8"), "bc");
+});
+
+test("a text shorter than the limit comes back whole", () => {
+  assert.equal(lastWholeChars("é€😀", 100).toString("utf8"), "é€😀");
+  assert.equal(lastWholeChars("", 10).length, 0);
 });

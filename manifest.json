@@ -1,0 +1,41 @@
+{
+  "version": "b2",
+  "identity": {
+    "run_id": "run-20270102-005100-graft-FAFF-1556",
+    "run_segment_id": 0,
+    "boundary_kind": "issue-merge-floor",
+    "boundary_key": "FAFF-1556",
+    "boundary_seq": 0
+  },
+  "members": {
+    "ledger_snapshot": {
+      "sha256": "0245d0568f772f495981d46c967c0524d1f86a8c20ae4557efcf7c4a1fa48b4f",
+      "bytes_len": 643
+    },
+    "admitted_outcomes": {
+      "sha256": "a407b53d340db753c9dba6227a2ef68d47189c2451c1cca48444e2bd34340aab",
+      "bytes_len": 40
+    },
+    "anchors": {
+      "sha256": "65483b3baa01bc8275543fa946772a6d91de4ecc3218eed3be9236a905701a12",
+      "bytes_len": 99770
+    },
+    "artifact_manifest": {
+      "sha256": "06aa5915b30c4b74ea0665ef34a126d8e31357eb11342f85f0ca2ec6c0cb90f4",
+      "bytes_len": 1077
+    },
+    "last_safe_boundary": {
+      "sha256": "8e480ca7d14e3a8c71c2c05c444e790c858f1c9fbcb24ea727084174813711e1",
+      "bytes_len": 207
+    },
+    "redaction": {
+      "sha256": "adde27ac9c4b617b482fcdb06d8c59f802048fd1d3dc54497cab2613582b3de0",
+      "bytes_len": 57
+    },
+    "contract_fingerprint": {
+      "sha256": "63414766baea2d7acf37e9d1057f27a03c5621279b6006944a32dad84b9caf32",
+      "bytes_len": 2530
+    }
+  },
+  "bundle_manifest_digest": "071d05472ccd232fae82e02771047abd6ccfbaae4fcdb744fad37b711fd18394"
+}

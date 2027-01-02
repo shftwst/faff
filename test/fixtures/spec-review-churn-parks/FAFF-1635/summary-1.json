@@ -1,0 +1,13 @@
+{
+  "max_severity": "minor",
+  "counts": {
+    "blocker": 0,
+    "major": 0,
+    "minor": 3
+  },
+  "lenses": [
+    "QA",
+    "architectural",
+    "infosec"
+  ]
+}

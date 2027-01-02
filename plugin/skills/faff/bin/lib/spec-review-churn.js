@@ -8,7 +8,7 @@
 // decision, two rounds late.
 //
 // This resolver answers one narrow question — "did a lens that hasn't objected in any
-// earlier round of the review window start objecting now?" — from the persisted round
+// earlier round of the review window start objecting now with a major or a blocker?" — from the persisted round
 // records of that window (each the
 // `{verdict, objections}` extraction JSON faff-prep already parses for the
 // `faff contract spec-review-verdict` pipe, written verbatim to
@@ -21,7 +21,11 @@
 // `{lens, severity}`, no stable id — so "the architectural objection cleared" and "a
 // different architectural objection just replaced it" are indistinguishable at this
 // granularity. The check tracks the LENS-SET only (did a new lens start objecting),
-// never individual objections. See FAFF-707's spec, Design Decision Rationale, for the
+// never individual objections.
+//
+// The rule (FAFF-1650): `churn` is true only when a new lens raised an objection whose
+// severity is anything other than "minor" (a parking lens). `new_lenses` still lists every
+// new lens, so a minor-only new lens stays visible without stopping the review. See FAFF-707's spec, Design Decision Rationale, for the
 // accepted narrow gap this leaves (a same-lens swap can read as convergence).
 // ===========================================================================
 
@@ -45,6 +49,20 @@ function lensSet(objections) {
   const set = new Set();
   for (const o of arr) {
     if (o && typeof o === "object" && typeof o.lens === "string" && o.lens) set.add(o.lens);
+  }
+  return Array.from(set).sort();
+}
+
+// parkingLenses(newLenses, curr) -> sorted array of the new lenses with at least one
+// current-round objection whose severity is not the string "minor". Tolerant of a missing or
+// malformed `objections` field exactly as lensSet is.
+function parkingLenses(newLenses, curr) {
+  const wanted = new Set(newLenses);
+  const objections = curr && Array.isArray(curr.objections) ? curr.objections : [];
+  const set = new Set();
+  for (const o of objections) {
+    if (!o || typeof o !== "object" || typeof o.lens !== "string" || !o.lens) continue;
+    if (wanted.has(o.lens) && o.severity !== "minor") set.add(o.lens);
   }
   return Array.from(set).sort();
 }
@@ -81,25 +99,28 @@ function earlierLensSet(earlier) {
 //   earlier — [{ round, record }] for every earlier round of the window, ascending; empty
 //             when none is on disk. The caller passes only in-window rounds below `curr`.
 //   curr    — the parsed current round record ({verdict, objections}).
-// Pure. `churn` is true iff `curr` objects from a lens that objected in none of the
-// earlier rounds; `prev_lenses` is the union of those rounds' objecting lenses.
+// Pure. `churn` is true iff a lens that objected in none of the earlier rounds raised a
+// major or a blocker now (`parking_lenses` is non-empty); `new_lenses` lists every such new
+// lens; `prev_lenses` is the union of the earlier rounds' objecting lenses.
 function detectSpecReviewChurnInWindow(earlier, curr) {
   const currLenses = lensSet(curr && curr.objections);
   const rounds = Array.isArray(earlier) ? earlier : [];
   if (rounds.length === 0) {
-    return { churn: false, prev_lenses: [], curr_lenses: currLenses, new_lenses: [], reason: "no prior round on disk" };
+    return { churn: false, prev_lenses: [], curr_lenses: currLenses, new_lenses: [], parking_lenses: [], reason: "no prior round on disk" };
   }
   const prevLenses = earlierLensSet(rounds);
   const prevAsSet = new Set(prevLenses);
   const newLenses = currLenses.filter((l) => !prevAsSet.has(l));
-  const churn = newLenses.length > 0;
+  const parking = parkingLenses(newLenses, curr);
+  const churn = parking.length > 0;
   const numbers = rounds.map((e) => e && e.round).filter((r) => typeof r === "number");
   const label = numbers.length ? `round ${Math.max(...numbers)}` : "the previous round";
   let reason;
-  if (churn) reason = `new objecting lens(es) since ${label}: ${newLenses.join(", ")}`;
+  if (churn) reason = `new objecting lens(es) since ${label}: ${parking.join(", ")}`;
+  else if (newLenses.length > 0) reason = `new objecting lens(es) since ${label} raised minor objections only: ${newLenses.join(", ")}`;
   else if (rounds.length === 1) reason = `objecting lens-set held steady or shrank since ${label}`;
   else reason = "every objecting lens already objected in an earlier round of the window";
-  return { churn, prev_lenses: prevLenses, curr_lenses: currLenses, new_lenses: newLenses, reason };
+  return { churn, prev_lenses: prevLenses, curr_lenses: currLenses, new_lenses: newLenses, parking_lenses: parking, reason };
 }
 
 // detectSpecReviewChurn(prev, curr, prevRoundNumber) -> SpecReviewChurnResult
@@ -178,6 +199,7 @@ module.exports = {
   detectSpecReviewChurnInWindow,
   earlierLensSet,
   lensSet,
+  parkingLenses,
   readRoundRecord,
   roundNumberFromPath,
 };

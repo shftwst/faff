@@ -168,10 +168,20 @@ test("a rejected round is not counted by the cap, churn or convergence", (t) => 
   assert.equal(roundFilesInDir(withRejected.dir).map((f) => f.n).join(), "1,3");
 });
 
-test("churn compares a round with the last usable round, skipping a rejected one", (t) => {
+test("churn compares a round with the last usable round, skipping a rejected one (minors only continue)", (t) => {
   const fx = scratch(t, { "round-1.json": rec("revise", [o("architectural", "minor")]) });
   round(fx, block(BAD_REMEDIATION));
   const { res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("QA", "minor")])));
+  assert.equal(res.round, 3);
+  assert.equal(res.action, "fix-and-rerun");
+  assert.deepEqual(res.churn.new_lenses, ["QA"]);
+  assert.deepEqual(res.churn.parking_lenses, []);
+});
+
+test("churn compares a round with the last usable round, skipping a rejected one (a major parks)", (t) => {
+  const fx = scratch(t, { "round-1.json": rec("revise", [o("architectural", "minor")]) });
+  round(fx, block(BAD_REMEDIATION));
+  const { res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("QA", "major")])));
   assert.equal(res.round, 3);
   assert.equal(res.cause, "spec-review churn detected — new objecting lens(es) since round 1: QA");
 });

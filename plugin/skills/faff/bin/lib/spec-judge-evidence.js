@@ -297,7 +297,7 @@ function cmdSpecJudgeEvidence(args) {
       return 2;
     }
   } else {
-    churn = { churn: false, prev_lenses: [], curr_lenses: [], new_lenses: [], reason: "fewer than two in-window rounds" };
+    churn = { churn: false, prev_lenses: [], curr_lenses: [], new_lenses: [], parking_lenses: [], reason: "fewer than two in-window rounds" };
   }
 
   const bundle = {

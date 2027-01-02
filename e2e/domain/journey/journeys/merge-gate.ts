@@ -177,4 +177,75 @@ const refusesWithRemote: Journey = journey({
   ],
 });
 
-export const MERGE_GATE: readonly Journey[] = [committedDeclarationHolds, alreadyMergedShortcut, undeclaredAlreadyMerged, fastForwards, ownTestsFail, baseMoved, refusesWithRemote];
+const SPEC = `{repo}/records/specs/2027-01-01-${ISSUE}-a-timer-design.md`;
+const CHECKLIST = `${RUN_FOLDER}/${ISSUE}/ac-checklist.json`;
+const STOPS = { text: "The timer stops at zero", sha256: "487d888064c4592711824957ed5ac4734ec5f37a2e47e38f396142f8625b9614" };
+const PAUSES = { text: "The timer can be paused", sha256: "1cb5566c4afa182ae55ad4cab271776cddc966f52dd946359e1114e5c43e0a01" };
+const PAUSES_AND_RESUMES = { text: "The timer can be paused and resumed", sha256: "98e72fa840ba28f0c23fb836d18662c8cabf6f97fa7c0620f600588ec3faafdd" };
+
+type Criterion = { readonly text: string; readonly sha256: string };
+
+/** A checklist as grading writes it: every row passed, with the digest of its own text beside its id. */
+const gradedChecklist = (second: Criterion): string =>
+  JSON.stringify({
+    all_verified: true,
+    criteria: [STOPS, second].map((criterion, index) => ({
+      ac_id: `${ISSUE.toLowerCase()}#ac-${index + 1}`,
+      human_only: false,
+      ac: criterion.text,
+      text_sha256: criterion.sha256,
+      verified: "the test passed",
+      passed: true,
+      verifications: [{ kind: "command", locator: "npm test" }],
+    })),
+  });
+
+/**
+ * The undeclared repository, with the ticket's spec committed on the feature branch (two DONE
+ * criteria, each with its id) and a checklist graded from that spec in the run folder.
+ */
+const gradedRepository: readonly Step[] = undeclaredRepository.flatMap((step) => {
+  if (step.name === "the feature branch has work on it") {
+    return [step, writeFile("the feature branch commits the ticket's spec", SPEC, `# ${ISSUE}: a timer\n\n## 8. DONE\n\n- [ ] [ac-1] ${STOPS.text}\n- [ ] [ac-2] ${PAUSES.text}\n`)];
+  }
+  if (step.name === "every acceptance criterion is verified") return [writeFile("every acceptance criterion is graded with the digest of its text", CHECKLIST, gradedChecklist(PAUSES))];
+  return [step];
+});
+
+const textMatchesTheSpec: Journey = journey({
+  name: "git-only-merge-gate-merges-a-checklist-whose-criterion-text-matches-the-committed-spec",
+  proves: "A checklist whose rows carry the digest of their text is accepted when every row's text is the criterion of the same id in the spec committed on the feature branch: the gate merges and writes the merge record.",
+  forks: [],
+  fixture: "empty-repository",
+  steps: [
+    ...gradedRepository,
+    gate("the gate is asked to merge the feature branch", [
+      exits("the gate merges", 0),
+      prints("the verdict is merge-ok", "verdict", equals("merge-ok")),
+      prints("the branch was merged", "merged", equals(true)),
+      fileJson("the merge record names the tip", MERGE_RECORD, "head_sha", equals("{tip}")),
+    ]),
+    baseIs("the base branch is looked at", "{tip}", "the base branch is at the feature branch's tip"),
+  ],
+});
+
+const textAlteredAfterGrading: Journey = journey({
+  name: "git-only-merge-gate-refuses-a-checklist-whose-criterion-text-was-altered-after-grading",
+  proves: "A checklist row reworded after grading, with its digest recomputed to match the new words, is refused: the row no longer says what the spec committed on the feature branch says, so the gate does not merge and writes no merge record.",
+  forks: [],
+  fixture: "empty-repository",
+  steps: [
+    ...gradedRepository,
+    writeFile("the second row is reworded and its digest recomputed", CHECKLIST, gradedChecklist(PAUSES_AND_RESUMES)),
+    gate("the gate is asked to merge the feature branch", [
+      exits("the gate refuses", 1),
+      prints("the verdict is a refusal", "verdict", equals("refuse")),
+      prints("nothing was merged", "merged", equals(false)),
+      prints("the gate's own run of the tests was green, so the refusal is not about them", "ci_state", equals("ci-green")),
+      fileAbsent("no merge record is written", MERGE_RECORD),
+    ]),
+    baseIs("the base branch is looked at", "{base}", "the base branch is where it was"),
+  ],
+});
+
+export const MERGE_GATE: readonly Journey[] = [committedDeclarationHolds, alreadyMergedShortcut, undeclaredAlreadyMerged, fastForwards, ownTestsFail, baseMoved, refusesWithRemote, textMatchesTheSpec, textAlteredAfterGrading];

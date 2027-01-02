@@ -1,0 +1,1389 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.48.1",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "A `pass` with an unsettled defect finding is refused by `faff merge-gate`, `faff merge-gate --local`, `faff governance-check` and `faff pr open`",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (4), test/pr-open.test.mjs (1): every cited test passes; 1 graft check passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::an anchored pass with a major finding whose outcome is null fails the merge floor, naming the finding as having no settled outcome"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::merge-gate --local names an unsettled finding in a hand-written pass"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::an unsettled defect finding in a hand-written pass reads needs-human in both modes, with a line naming it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a pass with an open major finding refuses with a blocker line naming it, and a major accepted risk with no acceptance does the same"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft check, not committed): \"done:1 and done:5 an unsettled defect finding is refused by every reader the four commands use, hand-written or not\""
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::merge-gate --pr names an unsettled finding in a hand-written pass"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A `pass` with an accepted risk rated `major` or `critical`, or with no valid severity, and no valid acceptance is refused by the same four commands",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (4), test/pr-open.test.mjs (1), test/faff-1500-review-standing.test.mjs (1): every cited test passes; 1 graft check passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::an anchored pass whose only finding is a major accepted risk with no acceptance fails, naming the missing acceptance"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::merge-gate --local refuses a pass that does not stand and names each blocking finding, then merges once an acceptance covers it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::the reader returns pass only for a pass that stands, in both modes, and needs-human otherwise"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a pass with an open major finding refuses with a blocker line naming it, and a major accepted risk with no acceptance does the same"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-standing.test.mjs::an accepted risk at critical or major, or with no valid severity, needs a covering acceptance"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft check, not committed): \"done:2 and done:5 a major, critical or no-severity accepted risk with no acceptance is refused by the same readers, hand-written or not\""
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::merge-gate --pr refuses a pass that does not stand and names each blocking finding, then clears the review blockers once an acceptance covers it"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The same verdict is accepted by the same four commands once a valid acceptance covers every such finding",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (5): every cited test passes; 1 graft check passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::merge-gate --local refuses a pass that does not stand and names each blocking finding, then merges once an acceptance covers it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::the reader returns pass only for a pass that stands, in both modes, and needs-human otherwise"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::integration smoke test: record from a terminal, anchor, grade the anchor; an edited copy of the acceptance fails"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::the anchor leg resolves the anchored issue for the stamp match, and the mint copies the acceptance"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft check, not committed): \"done:3 the same verdict reads pass in every view once a recorded acceptance covers every serious accepted risk\""
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::merge-gate --pr refuses a pass that does not stand and names each blocking finding, then clears the review blockers once an acceptance covers it"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An accepted risk rated `minor` or `observation` does not block any of them",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (2), test/faff-1500-review-standing.test.mjs (1): every cited test passes; 1 graft check passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::an anchored pass whose only finding is a minor accepted risk passes the merge floor"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::an acceptance for one finding does not cover another, and a minor accepted risk needs none"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-standing.test.mjs::an accepted risk at minor or observation never needs an acceptance, and a refuted or fixed critical needs none"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft check, not committed): \"done:4 a minor or observation accepted risk blocks none of them, and an open observation never blocks\""
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A hand-written `review-verdict.json` that breaks either rule is refused by the same four commands",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (4), test/pr-open.test.mjs (1): every cited test passes; 2 graft checks pass.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::an anchored pass with a major finding whose outcome is null fails the merge floor, naming the finding as having no settled outcome"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::merge-gate --local names an unsettled finding in a hand-written pass"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a pass with an open major finding refuses with a blocker line naming it, and a major accepted risk with no acceptance does the same"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::a finding that breaks the rule shows up as one sanitised line each, with no control character and no workflow command"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft check, not committed): \"done:1 and done:5 an unsettled defect finding is refused by every reader the four commands use, hand-written or not\""
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft check, not committed): \"done:2 and done:5 a major, critical or no-severity accepted risk with no acceptance is refused by the same readers, hand-written or not\""
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::merge-gate --pr names an unsettled finding in a hand-written pass"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "No anchor committed before the change is edited or removed",
+      "verified": "On 062419f7: test/evidence-validate.test.mjs (2): every cited test passes; 1 command exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:6",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-status cf692e645 HEAD -- .faff/anchors"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-validate.test.mjs::evidence validate: every git-tracked anchor passes, or is legacy or a listed mixed anchor from before the cutoff"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-validate.test.mjs::evidence validate: MIXED_ANCHORS is frozen at MIXED_CUTOFF"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "approval: the operator runs the full eval sweep against the baseline (`eval/README.md`) on the final branch, after the eval case for the builder's choice of outcome is registered, and accepts the result before the change merges",
+      "verified": "The operator (Alec Hill) reduced the full eval sweep to a narrow check on 2026-12-30: the two finding-outcome cases, five repetitions each, on Opus 5.5, Sonnet 5.5 and Haiku 5.5. This departs from the item's wording, which asks for a full sweep. The first run, on 6a5c8080, found that builders settled the valid finding left in place (case 001) as fixed: Opus 5 of 5 right, Sonnet 17 of 50 (33 fixed), Haiku 0 of 5 (5 fixed); case 002 was 5 of 5 on all three. Fix commit 34ad3209 (062419f7 after the rebase) states in the adversarial review skill's settlement rules that fixed means the change removed the problem and that a valid finding left in place is accepted-risk, never fixed or refuted. After the fix, on 34ad3209: Opus, Sonnet and Haiku each 5 of 5 on case 001 and 5 of 5 on case 002. The operator accepted this result as this item's evidence when choosing this route. No full sweep was run and the finding-outcome kind has no baseline row (narrow-eval-done7.json).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "approval",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:7",
+      "verifications": [
+        {
+          "kind": "tool",
+          "locator": "ac-tool-evidence.json#f376ffe22c6c89e3cfff9ca56667b66e8cc956bd88457dac09cba033ba077c90"
+        }
+      ],
+      "human_only": true
+    },
+    {
+      "ac": "The standing rule is one pure TypeScript module in the governance region, and its exported threshold constant is `{ critical, major }`",
+      "verified": "On 062419f7: test/faff-1500-review-standing.test.mjs (2): every cited test passes; 1 graft check passes; 1 command exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-standing.test.mjs::the threshold is the fixed, frozen set critical and major"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-standing.test.mjs::the rule is total: garbage in never throws and never stands"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft check, not committed): \"done:8 the standing rule is one governance module that requires only governance and shared modules, with a frozen threshold\""
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions check"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "This ticket's pull request adds no evidence schema, manifest entry or event type, and the `review-acceptance.json` and stamp event it writes validate against what FAFF-1510 merged",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (1), test/review-acceptance-schema.test.mjs (1): every cited test passes; 1 graft check passes; 2 commands exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:9",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-status cf692e645 HEAD -- plugin/skills/faff/contracts verification/evidence plugin/skills/faff/bin/lib/governance-profile.js scripts/evidence-v0.3-compose.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "diff -r plugin/skills/faff/contracts/evidence-v0.4 verification/evidence/v0.4"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::the anchor leg resolves the anchored issue for the stamp match, and the mint copies the acceptance"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft check, not committed): \"done:9 the acceptance record and the stamp event the command writes validate against the merged vocabulary\""
+        },
+        {
+          "kind": "test",
+          "locator": "test/review-acceptance-schema.test.mjs::review-acceptance: the v0.4 manifest page names every entry and states 17 entries, all copied by the mint"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff review-acceptance record` and `status` exist with the flags and exit codes in section 3, registered in the factory region with no selftest, and `lint-cli-coverage` names their test file",
+      "verified": "On 062419f7: test/faff-1500-review-acceptance.test.mjs (8): every cited test passes; 3 commands exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::record without a terminal exits 2, names the remedy and writes nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::record refuses with exit 1 and writes nothing for each problem with its input"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::record refuses a verdict that is missing or is not a pass"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::record exits 2 when the path guard refuses, the issue id is invalid or the git identity is unset"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::a failed stamp append exits 2 and leaves the acceptance absent"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::record exits 2 and writes nothing when the run has no events.jsonl to stamp"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::status exits 0 for a standing pass and for a verdict that is not a pass, and 2 when the verdict cannot be read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::usage: an unknown subcommand, an unknown flag and a missing flag exit 2"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff review-acceptance --help"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions selftest --region factory"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff lint-cli-coverage"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff review-acceptance record` writes `authentication: \"self-declared\"` in every record",
+      "verified": "On 062419f7: test/faff-1500-review-acceptance.test.mjs (1), test/faff-1500-merge-floor.test.mjs (1): every cited test passes; 1 graft check passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::record writes a self-declared acceptance bound to the verdict bytes and one stamp, and the pass then stands"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::integration smoke test: record from a terminal, anchor, grade the anchor; an edited copy of the acceptance fails"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft check, not committed): \"done:9 the acceptance record and the stamp event the command writes validate against the merged vocabulary\""
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff review-acceptance status` without `--json` prints each blocking finding's id, severity, title and rationale through `sanitiseDisplay`, and `status --json` keeps the exact ids",
+      "verified": "On 062419f7: test/faff-1500-review-acceptance.test.mjs (7), test/faff-1500-review-standing.test.mjs (1): every cited test passes; 1 graft check passes; 1 command exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::status prints each blocking finding's own rationale: two with no id and one with an id, sanitised"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::status shows (none recorded) for a blank or missing rationale and never borrows a settled finding's rationale"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::status without --json prints each blocking finding's id, severity, title and rationale, sanitised"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::status reports a major accepted risk with no acceptance, with the exact finding id, the record command and the plain output in the JSON"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::text equals the plain output byte for byte for a standing pass, a blocked pass and a verdict that is not a pass"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::record_command quotes an id holding an apostrophe as '\\'' and keeps an id holding :: exact, while the plain output shows the display form"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft check, not committed): \"done:12 and done:30 status --json gives the plain output as text and a record command that, run through a shell on a terminal with a reason written in, accepts every committed finding id holding a quote\""
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::status shows a finding with no id and no severity the way the blocker lines do"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-standing.test.mjs::blockingRecords gives each blocking entry the verdict's own record, findings with no id and settled twins included"
+        },
+        {
+          "kind": "command",
+          "locator": "bash legacy-rationale.sh (graft probe kept with the run's work files, not committed: a pass whose blocking findings are a legacy one with no id and one with an id, each with a recorded rationale, read by faff review-acceptance status)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`readReviewVerdict` keeps its return values, its two-argument calls and its `forPublication` option, and returns `needs-human` for a non-standing pass in both modes, including a verified judge admission in the publication mode",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (3), test/faff-1500-unsettled-writers.test.mjs (1), test/evidence-review-rounds.test.mjs (1): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::the reader keeps its other return values and its two-argument call"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::the reader returns pass only for a pass that stands, in both modes, and needs-human otherwise"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::an unsettled defect finding in a hand-written pass reads needs-human in both modes, with a line naming it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::publication still applies the standing rule to a verified judge admission"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication preserves a verified judge admission and refuses a missing decision"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Each blocking finding appears as its own blocker line in the output of both merge gates, the already-merged re-check, the CI check and `faff pr open`, in the form section 3 gives, including `(no id)` and `no severity`, and every one of them sanitises those lines before it prints them",
+      "verified": "On 062419f7: test/faff-1500-review-standing.test.mjs (1), test/faff-1500-merge-floor.test.mjs (7), test/pr-open.test.mjs (2): every cited test passes; 2 graft checks pass.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-standing.test.mjs::blockerLine names the id, or no id and the title, the severity or no severity, and the reason in words"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::a finding that breaks the rule shows up as one sanitised line each, with no control character and no workflow command"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::merge-gate --local refuses a pass that does not stand and names each blocking finding, then merges once an acceptance covers it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::the already-merged re-check refuses a pass that does not stand, names each finding and writes no merge record"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::an anchored pass with a major finding whose outcome is null fails the merge floor, naming the finding as having no settled outcome"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::the job summary escapes table pipes in a finding line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: a pass with an open major finding refuses with a blocker line naming it, and a major accepted risk with no acceptance does the same"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::review-not-pass adds one blocker line for each finding that keeps the pass from standing"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft check, not committed): \"done:14 the readers' blocker lines, which every caller prints, are one sanitised line per finding, with (no id) and no severity\""
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft check, not committed): \"done:14 the CI check on an anchor prints the same sanitised lines, no severity included\""
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::merge-gate --pr refuses a pass that does not stand and names each blocking finding, then clears the review blockers once an acceptance covers it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::merge-gate --pr names an unsettled finding in a hand-written pass"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`review-acceptance.json` is in `correctiveIntegrityDirs`, the anchor's floor-file copy list and the recovery copy list in `bundle-recover.js`",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (2), test/corrective-integrity.test.mjs (1), test/integrity-boundary.test.mjs (1): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::the acceptance is on the custody roster and the recovery copy list, and recovery restores it byte for byte"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::the anchor leg resolves the anchored issue for the stamp match, and the mint copies the acceptance"
+        },
+        {
+          "kind": "test",
+          "locator": "test/corrective-integrity.test.mjs::correctiveIntegrityDirs(runDir, issue): 12 entries including the review acceptance, delivery scope and spec custody"
+        },
+        {
+          "kind": "test",
+          "locator": "test/integrity-boundary.test.mjs::--run-dir --issue --events prints v1: + the exact correctiveIntegrityDirs join (13 paths)"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff graft settle-review` and `faff evidence record-review-round` refuse a `pass` with an unsettled defect finding before writing a round, judged on the findings as they would be collated, with one refusal per finding whose message starts `unsettled finding`",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (4): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::settle-review refuses a pass that leaves a minor finding open, records nothing, and takes the settled verdict with the same round number"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::settle-review names every unsettled finding, one refusal each, and treats a malformed input as before"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::a finding raised as major and re-rated observation while still open in the pass round is refused by both round writers"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::a pass finding with no severity and no outcome is refused and named as having no severity"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A finding raised as `major` in one round and re-rated `observation` while still `open` in the final `pass` round is refused by those writers",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (1): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:17",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::a finding raised as major and re-rated observation while still open in the pass round is refused by both round writers"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff graft settle-review --help` says that after an unsettled-finding refusal the settled verdict is sent with the same round number, and that exits 2 and 3 are retried unchanged",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (1): every cited test passes; 1 command exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:18",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff graft settle-review --help"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::settle-review --help says to settle and resend the same round after a refusal, and to retry exits 2 and 3 unchanged"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff build-review-round record` refuses a `pass` return with an unsettled defect finding before it writes its dialogue round file",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (3): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:19",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::a pass with an open major finding is refused by the dialogue recorder, the terminal-only writer and the collating writer, and none of them writes anything"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::a refused dialogue pass leaves no round behind, so the settled resend with the same round number takes it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::the dialogue recorder takes a settled pass, and the round it writes is the one the evidence recorder pins"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff evidence write review-verdict` refuses an unsettled `pass` in its default and `--terminal-only` modes",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (2): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:20",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::a pass with an open major finding is refused by the dialogue recorder, the terminal-only writer and the collating writer, and none of them writes anything"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::the terminal-only writer and the collating writer take a settled pass, and an open observation never blocks"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`--judge-admitted` collates each finding of a resolved `OVERTURN` case as `refuted` with the case reference, and keeps the recorded outcome of an unmatched finding",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (4): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:21",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::--judge-admitted collates the finding of a resolved OVERTURN case as refuted, with the ruling and the case reference"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::an OVERTURN with no rationale stores a null refutation, and a finding no resolved case matches keeps its recorded outcome and blocks the pass"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::a resolved judge case that has no ruling at all overturns nothing, so --judge-admitted keeps the finding open and refuses the pass"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::a resolved judge case that has a ruling with no string outcome overturns nothing, so --judge-admitted keeps the finding open and refuses the pass"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A judge-admitted pass that stands, written by the new collation, reads as `pass` at `faff pr open`, because `recordedPassSource` reproduces it",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (1): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:22",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::the replay faff pr open checks a recorded pass against reproduces a judge-admitted pass that stands"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The build judge stores each ruling redacted against the configured secret values, in its ledger and in `ruling-<case_id>.json`, and a judge-admitted pass whose ruling held such a value still reads as `pass` at `faff pr open`, while one whose stored ruling still holds such a value reads as `missing` there and its `review-verdict.json` does not hold the value",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (2): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:23",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::the build judge redacts each ruling before it stores it, so the writer and the replay copy the same bytes"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::a ruling stored with a configured secret value still in it leaves the replay unable to reproduce the pass, and the verdict never holds the value"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The new refusals print no `--json` summary, and `resolved_count` still counts `fixed`, `refuted` and `accepted-risk`",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (3), test/evidence-review-rounds.test.mjs (1): every cited test passes; 1 graft check passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:24",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::settle-review refuses a pass that leaves a minor finding open, records nothing, and takes the settled verdict with the same round number"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::--park still writes a verdict that carries open findings, and the refusals print no --json summary"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::resolved_count counts fixed, refuted and accepted-risk findings"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft check, not committed): \"done:24 the new refusals print no --json summary on standard output\""
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::scenario: a judge admit writes pass with admitted_by, collates the overturned finding as refuted, and refuses without the judge's admit"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`record` refuses without a TTY, without a git identity, for a finding that is absent, not `accepted-risk` or below the threshold, and for an empty reason",
+      "verified": "On 062419f7: test/faff-1500-review-acceptance.test.mjs (3): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:25",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::record without a terminal exits 2, names the remedy and writes nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::record exits 2 when the path guard refuses, the issue id is invalid or the git identity is unset"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::record refuses with exit 1 and writes nothing for each problem with its input"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`record` redacts known secrets from `reason` and `decision_ref`, and stores a URL `decision_ref` without its query string",
+      "verified": "On 062419f7: test/faff-1500-review-acceptance.test.mjs (2): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:26",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::record redacts a known secret from the reason and the decision reference"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::record writes a self-declared acceptance bound to the verdict bytes and one stamp, and the pass then stands"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An acceptance whose subject digest differs from the current verdict reports `stale-acceptance`",
+      "verified": "On 062419f7: test/faff-1500-review-acceptance.test.mjs (1), test/faff-1500-review-standing.test.mjs (1), test/faff-1500-merge-floor.test.mjs (1): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:27",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::an acceptance goes stale when a later round collates the verdict again"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-standing.test.mjs::an acceptance for another version of the verdict reads as stale, not absent"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::an acceptance for another version of the verdict, or one the latest stamp does not hash, does not count"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An acceptance not hashed by the latest stamp event for the issue counts as absent",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (1), test/faff-1500-review-acceptance.test.mjs (1), test/faff-1500-review-standing.test.mjs (1): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:28",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::an acceptance for another version of the verdict, or one the latest stamp does not hash, does not count"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::a second record replaces the first, and restoring the first file's bytes leaves the acceptance absent"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-standing.test.mjs::every other untrusted acceptance reads as absent"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The CI check's anchor leg resolves the anchored issue for the stamp match",
+      "verified": "On 062419f7: test/faff-1500-merge-floor.test.mjs (2): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:29",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::the anchor leg resolves the anchored issue for the stamp match, and the mint copies the acceptance"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::integration smoke test: record from a terminal, anchor, grade the anchor; an edited copy of the acceptance fails"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Graft Step 9 settles unsettled findings once after a refusal, stops for the operator in interactive mode, showing each blocking finding as `status` prints it without `--json` and a record command with the exact ids, each single-quoted for the shell, and parks `needs-human` before any pull request in automated mode",
+      "verified": "On 062419f7: test/faff-1500-prose.test.mjs (4), test/faff-1500-review-acceptance.test.mjs (5): every cited test passes; 1 graft check passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:30",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-prose.test.mjs::graft Step 9 sends one settled resend after an unsettled-finding refusal, and parks on a second refusal"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-prose.test.mjs::graft Step 9 asks status whether the recorded pass stands, and never records an acceptance itself"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-prose.test.mjs::graft Step 9 stops for the operator in an interactive run with the JSON's text and record command"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-prose.test.mjs::graft Step 9 parks an automated build before any pull request, after the status run, and says how the operator finishes it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::the record command, run through a shell with a reason written in, records an id holding an apostrophe, a double quote and a dollar sign, and the pass then stands"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::an id that starts with -- is given as --finding='...' so the parser does not read it as a flag, and the command run through a shell records it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::with an earlier acceptance covering one of two serious findings, the record command names both, and running it covers both"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::record_command names every accepted risk at the threshold, in verdict order, and leaves out the ones below it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::record_command is null while any finding is unsettled, even when other accepted risks wait for a person"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test direct-checks.test.mjs (graft check, not committed): \"done:12 and done:30 status --json gives the plain output as text and a record command that, run through a shell on a terminal with a reason written in, accepts every committed finding id holding a quote\""
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An automated build blocked only by a missing or stale acceptance parks `needs-human` before any pull request, and its park comment names each finding as `status`, run before any park write, prints it without `--json` and tells the operator to re-run graft interactively",
+      "verified": "On 062419f7: test/faff-1500-prose.test.mjs (3), test/faff-1500-review-acceptance.test.mjs (1): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:31",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-prose.test.mjs::graft Step 9 parks an automated build before any pull request, after the status run, and says how the operator finishes it"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-prose.test.mjs::graft Step 9 asks status whether the recorded pass stands, and never records an acceptance itself"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::text equals the plain output byte for byte for a standing pass, a blocked pass and a verdict that is not a pass"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-prose.test.mjs::the dialogue and judge routes send their recorded pass through the Step 9 standing check before Step 9b"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Graft's Step 9 text says that the interactive re-run reviews the change again in a new run and stops for the operator when the risk is accepted again",
+      "verified": "On 062419f7: test/faff-1500-prose.test.mjs (1): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:32",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-prose.test.mjs::graft Step 9 parks an automated build before any pull request, after the status run, and says how the operator finishes it"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The kernel's review-verdict section states when a pass stands",
+      "verified": "On 062419f7: test/faff-1500-prose.test.mjs (1): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:33",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-prose.test.mjs::the kernel states when a pass stands, and the review skills no longer say outcomes never gate"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff contract review-verdict --describe` no longer says the merge floor branches only on `signal`, and its `open` and `accepted-risk` meanings mention the standing rule",
+      "verified": "On 062419f7: test/faff-1500-prose.test.mjs (1): every cited test passes; 1 command exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:34",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff contract review-verdict --describe"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-prose.test.mjs::faff contract review-verdict --describe no longer says the merge floor branches only on signal, and the open and accepted-risk meanings name the standing rule"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The adversarial review skill, the default `review` slot since [pull request 1585](https://github.com/shftwst/faff/pull/1585) (use factory skills for unconfigured delivery slots), settles fixture-capped findings as `accepted-risk`, and neither it nor `faffter-noon-review` says that outcomes never gate or that a pass may carry open outcomes",
+      "verified": "On 062419f7: test/faff-1500-prose.test.mjs (1): every cited test passes; 1 command exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:35",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-prose.test.mjs::the kernel states when a pass stands, and the review skills no longer say outcomes never gate"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -n -i -E \"never gate|not a gate|does not .*gate|only the signal|signal governs|may remain open|remain open|usually .open|advisory|audit data|stay .?open|carry open|open outcomes\" plugin/skills/faffter-dark-adversarial-review/SKILL.md plugin/skills/faffter-noon-review/SKILL.md"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A grader kind for the builder's choice of outcome is registered with at least one eval case and its seam-registry row, on the adversarial review skill's `judgement_seam`",
+      "verified": "On 062419f7: test/faff-1500-finding-outcome-eval.test.mjs (3), test/seam-registry.test.mjs (2): every cited test passes; 1 command exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:36",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-finding-outcome-eval.test.mjs::the kind is a closed-set kind, registered against the adversarial review skill and declared in its frontmatter"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-finding-outcome-eval.test.mjs::two cases ship: a real defect left in place that settles accepted-risk, and a finding the code disproves that settles refuted"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-finding-outcome-eval.test.mjs::relabelling the real defect refuted fails the case that exists for it, and settling the disproved finding accepted-risk fails its twin"
+        },
+        {
+          "kind": "test",
+          "locator": "test/seam-registry.test.mjs::real tree passes seam reconciliation (no judgement-seam FAIL, exit 0)"
+        },
+        {
+          "kind": "test",
+          "locator": "test/seam-registry.test.mjs::registry keys are EXACTLY the 39 grader KINDS (total equality)"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff validate-adapters"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`docs/guide/cli.md` documents `faff review-acceptance` and says its record is self-declared, and the remedy table in `docs/guide/governance-check.md` (line 133) gains a row for a pass that does not stand",
+      "verified": "On 062419f7: test/faff-1500-prose.test.mjs (1): every cited test passes; 1 command exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:37",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-prose.test.mjs::the CLI guide documents both subcommands and says the record is self-declared; the governance guide has a row for a pass that does not stand"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff lint-cli-doc"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A legacy verdict whose findings carry no `finding_id` blocks on an accepted risk at or above the threshold",
+      "verified": "On 062419f7: test/faff-1500-review-standing.test.mjs (1), test/faff-1500-review-acceptance.test.mjs (1): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:38",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-standing.test.mjs::a legacy finding with no id cannot be covered by any acceptance"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::status shows a finding with no id and no severity the way the blocker lines do"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A second `record` replaces the first, and restoring the first file's bytes leaves the acceptance absent",
+      "verified": "On 062419f7: test/faff-1500-review-acceptance.test.mjs (1): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:39",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::a second record replaces the first, and restoring the first file's bytes leaves the acceptance absent"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A failed stamp append after the file write exits 2 and leaves the acceptance absent",
+      "verified": "On 062419f7: test/faff-1500-review-acceptance.test.mjs (1): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:40",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::a failed stamp append exits 2 and leaves the acceptance absent"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A judge-admitted pass written before the change stands once `faff evidence write review-verdict --judge-admitted` runs again with the judge's `admit-result.json` and ledger in place, and that run refuses without them",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (2): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:41",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::a judge-admitted pass written before the change does not stand, reads missing at publication, and is rewritten by running the writer again"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::--judge-admitted refuses without the judge's ledger when a case was resolved, and writes the pass when none was"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/` covers every scenario in section 5 that the CLI can run, under `node --test`",
+      "verified": "On 062419f7: test/faff-1500-unsettled-writers.test.mjs (4), test/faff-1500-merge-floor.test.mjs (4), test/faff-1500-review-acceptance.test.mjs (1), test/faff-1500-prose.test.mjs (1): every cited test passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:42",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::settle-review refuses a pass that leaves a minor finding open, records nothing, and takes the settled verdict with the same round number"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::a pass with an open major finding is refused by the dialogue recorder, the terminal-only writer and the collating writer, and none of them writes anything"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::a finding raised as major and re-rated observation while still open in the pass round is refused by both round writers"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::an anchored pass with a major finding whose outcome is null fails the merge floor, naming the finding as having no settled outcome"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::an anchored pass whose only finding is a major accepted risk with no acceptance fails, naming the missing acceptance"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::integration smoke test: record from a terminal, anchor, grade the anchor; an edited copy of the acceptance fails"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-merge-floor.test.mjs::an anchored pass whose only finding is a minor accepted risk passes the merge floor"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-review-acceptance.test.mjs::an acceptance goes stale when a later round collates the verdict again"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-unsettled-writers.test.mjs::--judge-admitted collates the finding of a resolved OVERTURN case as refuted, with the ruling and the case reference"
+        },
+        {
+          "kind": "test",
+          "locator": "test/faff-1500-prose.test.mjs::graft Step 9 parks an automated build before any pull request, after the status run, and says how the operator finishes it"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/evidence-review-rounds.test.mjs` lines 152 to 178 give the overturned finding a resolved judge case and assert that it is `refuted`, that the `--json` summary counts it as resolved and that the reader returns `pass`",
+      "verified": "On 062419f7: test/evidence-review-rounds.test.mjs (1): every cited test passes; 1 command exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:43",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::scenario: a judge admit writes pass with admitted_by, collates the overturned finding as refuted, and refuses without the judge's admit"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff cf692e645 HEAD -- test/evidence-review-rounds.test.mjs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Existing tests that write a `pass` with an unsettled defect finding, or that expect the reader to return `pass` for a verdict with an unsettled defect finding or with an accepted risk at or above the threshold and no acceptance, settle the finding, record an acceptance or lower the severity, with a note of why. On `main` these include tests that pull requests 1605 and 1613 added (`test/evidence-review-rounds.test.mjs`, lines 561 to 579, 637 to 675 and 718 to 760)",
+      "verified": "On 062419f7: test/evidence-review-rounds.test.mjs (5), test/evidence-write.test.mjs (1), test/pr-open.test.mjs (1): every cited test passes; 2 commands exit 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "ac_id": "faff-1500#done:44",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication checks the pass without reclassifying an archived review"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::review-verdict --json counts resolved findings once and leaves open observations unresolved on pass"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::review-verdict --json leaves open or missing dispositions out of the resolved count"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication checks the terminal reviewer, independent of the status of earlier fixes"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-review-rounds.test.mjs::publication preserves a verified judge admission and refuses a missing decision"
+        },
+        {
+          "kind": "test",
+          "locator": "test/evidence-write.test.mjs::review-verdict --terminal-only: null-fills every finding key and records one round"
+        },
+        {
+          "kind": "test",
+          "locator": "test/pr-open.test.mjs::CLI-level: review evidence with a rejected pass cannot reach the anchor, push or PR"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff cf692e645 HEAD -- test/evidence-review-rounds.test.mjs test/evidence-write.test.mjs test/pr-open.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

@@ -87,19 +87,19 @@ test("review-acceptance: the manifest example equals the manifest and its invali
   }
 });
 
-test("review-acceptance: the v0.4 manifest page names every entry and states the manifest's count, 16 of them copied by the mint", () => {
+test("review-acceptance: the v0.4 manifest page names every entry and states the manifest's count, 17 of them copied by the mint", () => {
   const page = readFileSync(join(SRC, "anchor-manifest.md"), "utf8");
   const manifest = readJson(join(SRC, "anchor-manifest.json"));
   const rows = page.split("\n").filter((line) => /^\| `[^`]+` \| `schema\//.test(line));
   assert.deepEqual(rows.map((line) => line.split("|")[1].trim().replace(/`/g, "")).sort(), Object.keys(manifest.files).sort());
   const text = page.replace(/\s+/g, " ");
-  assert.ok(text.includes(`The manifest names ${Object.keys(manifest.files).length} files, and the per-PR mint can place 16 of them`));
-  assert.match(text, /does not copy `review-acceptance\.json` until FAFF-1500/);
+  assert.ok(text.includes(`The manifest names ${Object.keys(manifest.files).length} files, and the per-PR mint can place 17 of them`));
+  assert.match(text, /It copies `review-acceptance\.json` when the issue directory holds one/);
 });
 
 test("review-acceptance: the v0.4 pages and the evidence README describe the record, the stamp and the generator", () => {
   const documents = readFileSync(join(SRC, "evidence-documents.md"), "utf8");
-  assert.match(documents, /^\| `review-acceptance\.json` \| `review-acceptance` \| .*FAFF-1500 \| FAFF-1500 \|$/m);
+  assert.match(documents, /^\| `review-acceptance\.json` \| `review-acceptance` \| `faff review-acceptance record` \| FAFF-1500 \|$/m);
   const section = documents.slice(documents.indexOf("## `review-acceptance.json`"), documents.indexOf("## AI tool verification"));
   assert.ok(section.length > 0, "the section sits before the AI tool verification section");
   for (const field of ["issue", "decision", "subject.sha256", "accepted", "threshold", "decided_by", "role", "authentication", "reason", "decision_ref", "recorded_at", "faff_version"]) {

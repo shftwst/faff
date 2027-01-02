@@ -38,9 +38,9 @@
       "chain_gap_resolved_elsewhere_tolerance": "FAFF-692 (chain-gap and resolved-elsewhere grade binary via set-equality yet sit outside CLOSED_SET_KINDS and get the 0.03 free-text tolerance — reconcile the incoherent fractional tolerance on a binary grade)",
       "fixture_widening": "FAFF-693 (widen the single- and two-case fixtures for grouping, resolved-elsewhere and holdout-exercise; also removes holdout-exercise from policy.warn_kinds once the row is wide enough and retires TARGET_KINDS after FAFF-614 re-baselines)",
       "rebaseline_faff_1243": "FAFF-937 (operator-owned Human-task: scoped `--kind refutation-spec` Opus re-baseline after FAFF-1243 edited 12 refutation-spec fixtures in place and moved refutation-spec-006 to closed_set [QA]; blocked by FAFF-1243 and FAFF-1236)",
-      "remaining_kinds": "FAFF-614 (park-reconsider-classification and prd-readiness frontier baseline plus oracle triage deferred to the operator re-baseline sweep)"
+      "remaining_kinds": "FAFF-614 (park-reconsider-classification, prd-readiness and finding-outcome frontier baseline plus oracle triage deferred to the operator re-baseline sweep)"
     },
-    "remaining_kinds": ["park-reconsider-classification", "prd-readiness"],
+    "remaining_kinds": ["park-reconsider-classification", "prd-readiness", "finding-outcome"],
     "paid_model_reps": 0,
     "extensions": [
       {

@@ -111,7 +111,7 @@ applicable pull request rule. The command only reports settings.
 | Check | What to look for |
 |---|---|
 | `integrity` | Event and effect logs match their recorded hashes and chain heads. Where signed decisions are present, the validator also checks their signatures. |
-| `merge_floor` | Check for a complete acceptance checklist, a `pass` review and, when a strict holdout applies, a `meets-spec` evaluation. The check skips a run-level snapshot if the ledger explicitly records that the issue did not ship. |
+| `merge_floor` | Check for a complete acceptance checklist, a `pass` review that stands and, when a strict holdout applies, a `meets-spec` evaluation. The check skips a run-level snapshot if the ledger explicitly records that the issue did not ship. |
 | `evidence_schema` | The [evidence files](https://github.com/shftwst/faff/blob/main/verification/evidence/v0.3/anchor-manifest.md) conform to their schemas. |
 | Evidence schema (base commit) | A second check uses the validator from the base commit to find and check anchors. It accepts only compatible additions from proposed schemas. |
 
@@ -157,6 +157,7 @@ faff governance-check --anchor-dir .faff/anchors/RUN/ISSUE --pr-body-file body.m
 |---|---|
 | `PR narrative differs from the evidence for <criterion>` | Restore the description text that was graded, or have the factory verify the criterion again against the new text. |
 | Missing or failed `review-verdict` | Have the factory review the change and produce a fresh anchor. Keep the failed evidence for diagnosis. |
+| `review-verdict needs-human` with `review finding` lines | The pass does not stand. A finding with no settled outcome needs a new review that settles it. A `major` or `critical` accepted risk needs an acceptance: a person runs `faff review-acceptance record` at a terminal (the record is self-declared), then the factory mints a fresh anchor. `faff review-acceptance status` names each blocking finding. |
 | `anchor-discovery-failed` | Check that both commits and their common ancestor are available and the validator runs. |
 | `evidence-validator-unavailable` | Restore the full CLI on the base branch before submitting evidence. |
 | `anchor-path-unvalidated` | Check for misplaced files or symlinks. The only run-level file exception is `<run-id>/summary.md`. |

@@ -150,6 +150,7 @@ const { cmdSpecJudgeEvidence, cmdSpecJudgeAcceptBar } = lazy(() => require("./li
 const { cmdBuildReviewChurn } = lazy(() => require("./lib/build-review-churn"), ["cmdBuildReviewChurn"]);
 const { cmdBuildReviewRound } = lazy(() => require("./lib/build-review-round"), ["cmdBuildReviewRound"]);
 const { cmdReviewPrior } = lazy(() => require("./lib/review-prior"), ["cmdReviewPrior"]);
+const { cmdReviewAcceptance } = lazy(() => require("./lib/review-acceptance"), ["cmdReviewAcceptance"]);
 const { cmdResumeStore } = lazy(() => require("./lib/resume-store"), ["cmdResumeStore"]);
 const { cmdBuildReviewConvergence } = lazy(() => require("./lib/build-review-convergence"), ["cmdBuildReviewConvergence"]);
 const { cmdBuildJudgeEvidence } = lazy(() => require("./lib/build-judge-evidence"), ["cmdBuildJudgeEvidence"]);
@@ -335,6 +336,7 @@ const COMMANDS = {
   "build-review-churn": cmdBuildReviewChurn,
   "build-review-round": cmdBuildReviewRound,
   "review-prior": cmdReviewPrior,
+  "review-acceptance": cmdReviewAcceptance,
   "build-review-convergence": cmdBuildReviewConvergence,
   "build-judge-evidence": cmdBuildJudgeEvidence,
   "prep-context": cmdPrepContext,

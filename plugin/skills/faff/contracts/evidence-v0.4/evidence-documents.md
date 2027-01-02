@@ -15,7 +15,7 @@ FAFF-1259; `human-only-acs.json` from FAFF-1476.
 | `spec-review-verdict.json` | `spec-review-verdict-anchored` | `faff evidence write spec-review-verdict`, called by graft Step 9b | FAFF-1267 |
 | `holdout.json` | `holdout-anchored` | `holdout_step` | FAFF-1259 |
 | `human-only-acs.json` | `human-only-acs` | `faff evidence write human-only-acs`, called by `faff pr open` | FAFF-1476 |
-| `review-acceptance.json` | `review-acceptance` | none yet; `faff review-acceptance record` from FAFF-1500 | FAFF-1500 |
+| `review-acceptance.json` | `review-acceptance` | `faff review-acceptance record` | FAFF-1500 |
 | `ac-exception-ratification.json` | `ac-exception-ratification` | none yet; the writer comes with FAFF-1624 | FAFF-1620 |
 | `build-decisions.json` | `build-decisions` | none yet; FAFF-1621 | FAFF-1621 |
 
@@ -231,11 +231,11 @@ stamp catches a careless or injected edit of the file alone; it is not a lane-pr
 ## `review-acceptance.json`
 
 `review-acceptance.json` records one person's acceptance of named accepted-risk findings in one
-exact `review-verdict.json`. No command writes it yet. `faff review-acceptance record` (FAFF-1500,
-which stops a code review from passing with an open finding or a serious risk that only the builder
-accepted) will write it with a terminal on standard input, then append one `review-acceptance-stamp`
-event to `events.jsonl`. The stamp carries the SHA-256 of the exact bytes written, and the latest
-stamp for an issue is the one that counts. An anchor without the file validates as before.
+exact `review-verdict.json`. `faff review-acceptance record` (FAFF-1500, which stops a code review
+from passing with an open finding or a serious risk that only the builder accepted) writes it with a
+terminal on standard input, then appends one `review-acceptance-stamp` event to `events.jsonl`. The
+stamp carries the SHA-256 of the exact bytes written, and the latest stamp for an issue is the one
+that counts. An anchor without the file validates as before.
 
 | Field | Meaning |
 |---|---|

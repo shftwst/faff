@@ -9,7 +9,7 @@ const { decideFloor, resolveGateLevel } = require("./contract-defs");
 const { runLadder } = require("./gates");
 const { parseWorktreeEntries } = require("./worktree-prune");
 const { MERGE_FLAG_ALLOW, parseMergeArgs, fenceHumanFlags, nonGraftFloorSignature, narrowReviewUnavailableExcusable, NON_GRAFT_REMEDY_STRING } = require("./merge-gate-classify");
-const { gitRun, resolveAnchorLevel, anchorRefusal, alreadyMergedReconcile, writeMergeRecord, mergeRecordConflict, resolveIntegrity, buildMergeFloorDigestVerify, readAcFloor, readAnchoredHumanOnly, readReviewVerdict, evaluateCustody, resolveHoldoutLeg } = require("./merge-gate-floor");
+const { gitRun, resolveAnchorLevel, anchorRefusal, alreadyMergedReconcile, writeMergeRecord, mergeRecordConflict, resolveIntegrity, buildMergeFloorDigestVerify, readAcFloor, readAnchoredHumanOnly, readReviewState, evaluateCustody, resolveHoldoutLeg } = require("./merge-gate-floor");
 const { makeTrustContext, resolveCommissaireDecisionGrantDetail, legReport } = require("./merge-gate-effects");
 const { withCommittedDeclaration, committedDeclarationBlockers, committedDeclarationField } = require("./merge-gate-declaration"); // FAFF-1490
 const { readInheritedAnchor, inheritedAnchorBlocker } = require("./merge-gate-inherited-anchor"); // FAFF-1545
@@ -258,9 +258,10 @@ async function cmdMergeGateLocal({ issue, runDir, branchFlag, baseFlag, flagLeve
   const mergeLeg = resolveCommissaireDecisionGrantDetail(runDir, issue, base, makeTrustContext({ transport: "local", repo_dir: cwd, base_ref: base }));
   const grantReport = legReport([mergeLeg]);
   const acFloor = readAcFloor(runDir, issue, readAnchoredHumanOnly(cwd, null, runDir, issue, headShaBefore, ledgerLevel), { cwd, headSha: headShaBefore }); // FAFF-1475: head-pinned, null means no skip
+  const review = readReviewState(runDir, issue); // FAFF-1500: the signal and one line per blocking finding
   const floor = {
     ac_complete: acFloor.complete,
-    review_verdict: readReviewVerdict(runDir, issue),
+    review_verdict: review.signal,
     ci_state,
     head_sha_matches: true, // the gates just ran against this EXACT branch tip — no drift leg to model
     level,
@@ -273,7 +274,7 @@ async function cmdMergeGateLocal({ issue, runDir, branchFlag, baseFlag, flagLeve
     decision_grant: mergeLeg.state,
   };
   const { verdict, blockers: floorBlockers } = decideFloor(floor); // UNCHANGED pure core
-  const blockers = [...floorBlockers, ...committedDeclarationBlockers(integrity), ...grantReport.blockers];
+  const blockers = [...floorBlockers, ...review.lines, ...committedDeclarationBlockers(integrity), ...grantReport.blockers];
   const result = { verdict, blockers, merged: false, ci_state, head_sha: headShaBefore, integrity: integrity.display, ac_called_out: acFloor.called_out, warnings: [], holdout_posture: holdoutLeg.holdout_posture, holdout_missing: holdoutLeg.holdout_missing, holdout_fault: holdoutLeg.holdout_fault, ...(grantReport.details.length ? { commissaire_grants: grantReport.details } : {}), ...committedDeclarationField(integrity) };
 
   if (verdict === "refuse") {

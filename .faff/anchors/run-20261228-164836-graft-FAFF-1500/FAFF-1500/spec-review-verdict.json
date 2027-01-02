@@ -1,0 +1,319 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.48.1",
+  "verdict": "revise",
+  "final_verdict": "revise",
+  "admission": {
+    "decision": "accepted",
+    "source": "human",
+    "decided_by": "alec@shftwst.dev",
+    "rationale": "Agreed plan if the last review round did not approve. That round left two minor objections and no major one, and both fail closed.",
+    "decision_ref": "https://linear.app/shftwst/issue/FAFF-1500/a-code-review-cannot-pass-with-an-open-finding-or-a-serious-risk-that#comment-bb01348f",
+    "issue": "FAFF-1500",
+    "spec_sha256": "b28d4c65d0db8453ce95fe8123c0b4f884d8bb282252803d2aa9621b585b088b",
+    "review_sha256": "e563cf7b7406abd26d04692a525b9831fd7f49c77a5893388129d5c2e7ca04fa",
+    "round": 3,
+    "recorded_at": "2026-12-28T02:18:14.682Z"
+  },
+  "rounds_total": 3,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Graft's Step 9 remedy for the new writer refusal is \"settle them and resend the same round once\" — but the resend is by definition *not* the same input (the dispositions have been filled in), and the command being piped to instructs exactly the opposite: its usage/help text says \"Retry the same round unchanged.\" The spec changes the behaviour of `faff graft settle-review` without listing its usage line among the prose that must change, so the shipped instruction tells the builder to resend the identical refused verdict.",
+      "evidence": "Spec §4, \"Graft Step 9\" step 2a (\"settle them and resend the same round once\") and step 2b (\"A second refusal … the existing needs-human park\"), against `graft-settle-review.ts` `SETTLE_REVIEW_USAGE`: \"Retry the same round unchanged.\" The DONE item \"Graft's Step 9 text says that the interactive re-run…\" covers graft's prose but not the settle-review usage string; the rule-inventory row \"Exit 1 → log malformed input and write --park needs-human\" is marked changed but the usage text is not.",
+      "predicted_consequence": "A builder following the command's own help text resends the unchanged refused input, is refused again, and the build parks `needs-human` — the remedy the spec designed (settle once, resend) silently never fires, producing exactly the unnecessary parks the spec's failure-modes section worries about.",
+      "spec_anchor": "graft-step-9",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Section 4 now has graft send the settled verdict with the same round number after an unsettled-finding refusal (graft Step 9, step 2a), and says the help text of faff graft settle-review, which today says \"Retry the same round unchanged.\", says so too and keeps the unchanged retry for exits 2 and 3 (writing a verdict). Section 8 has a completion item for the help text.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "Graft's Step 9 remedy for the new writer refusal is \"settle them and resend the same round once\" — but the resend is by definition *not* the same input (the dispositions have been filled in), and the command being piped to instructs exactly the opposite: its usage/help text says \"Retry the same round unchanged.\" The spec changes the behaviour of `faff graft settle-review` without listing its usage line among the prose that must change, so the shipped instruction tells the builder to resend the identical refused verdict.",
+          "spec_anchor": "graft-step-9"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": "The standing rule blocks only `accepted-risk` findings at or above the threshold. A builder who wants a serious finding gone writes `\"disposition\":\"refuted\"` instead, and the pass stands with no acceptance, no second party and no check — the exact harm the ticket's WHY names (\"serious accepted risks were accepted by someone other than the builder\"). Unlike the forging paths the spec carves out as \"not one set on forging\", this needs no forgery at all: writing dispositions is the builder's normal, sanctioned command interaction, and `refuted` is a contract-legal value with equal gate effect to a fixed finding. The spec's own data makes the threat concrete — 55 major/critical findings in committed pass verdicts are already settled `refuted` on the builder's word, and the failure-modes section *predicts* builders will migrate to this path (\"builders move serious risks from `accepted-risk` to `refuted`\"). The only control offered is an eval case that detects the shift after merges have happened; detection does not close the fail-open path. The closing change (re-judging threshold refutations, as the rebuttal re-evaluation entry point does for automated criticals) is named as follow-up work, so as shipped the new rule protects nothing against the actor it exists to constrain beyond what `accepted-risk`-labelling discipline already did.",
+      "evidence": "Standing procedure step 4c blocks only `f.disposition == \"accepted-risk\"`; `evidence-collate.js` `settle` treats `refuted` as settled; section 2 \"Builder refutations at or above the threshold\" defers it; failure modes name the migration and offer only detection (\"the eval case for the builder's choice of outcome ... fails\").",
+      "predicted_consequence": "A critical or major defect the builder wants to ship is closed as `refuted` by the builder alone and merges through all six callers — the merge-floor leg the ticket adds passes with no independent acceptance, defeating the ticket's stated purpose for that finding.",
+      "spec_anchor": "the-standing-rule",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "On 27 December 2026 the operator chose to keep this ticket to accepted risks and file a follow-up for builder refutations, answering \"as recommended\", and confirmed that answer after round 2. The follow-up is FAFF-1514 (an independent reviewer re-judges a major or critical finding that the builder settles as refuted or records below the reviewer's rating); until it is built, a builder can still close a serious finding as refuted on its own word and the pass stands (sections 2 and 6).",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "major",
+          "claim": "The standing rule blocks only `accepted-risk` findings at or above the threshold. A builder who wants a serious finding gone writes `\"disposition\":\"refuted\"` instead, and the pass stands with no acceptance, no second party and no check — the exact harm the ticket's WHY names (\"serious accepted risks were accepted by someone other than the builder\"). Unlike the forging paths the spec carves out as \"not one set on forging\", this needs no forgery at all: writing dispositions is the builder's normal, sanctioned command interaction, and `refuted` is a contract-legal value with equal gate effect to a fixed finding. The spec's own data makes the threat concrete — 55 major/critical findings in committed pass verdicts are already settled `refuted` on the builder's word, and the failure-modes section *predicts* builders will migrate to this path (\"builders move serious risks from `accepted-risk` to `refuted`\"). The only control offered is an eval case that detects the shift after merges have happened; detection does not close the fail-open path. The closing change (re-judging threshold refutations, as the rebuttal re-evaluation entry point does for automated criticals) is named as follow-up work, so as shipped the new rule protects nothing against the actor it exists to constrain beyond what `accepted-risk`-labelling discipline already did.",
+          "spec_anchor": "the-standing-rule"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The blocker-text mandate requires all printing callers to emit `review finding <id> (<severity>): <reason in words>`, where `<id>` and `<severity>` come from `review-verdict.json` — a file the pull request carries, i.e. builder-authored. Only the CI check is required to pass the line through `sanitiseDisplay` and escape table pipes. The two merge gates, the already-merged re-check and `faff pr open` print the same builder-controlled id/severity to a terminal with no sanitisation requirement stated, so a crafted `finding_id` carrying terminal escape sequences (OSC, cursor movement) renders inside the human's merge-decision output.",
+      "evidence": "Section 4, \"The blocker text\": the format is mandated for \"both merge gates, the already-merged re-check, the CI check and `faff pr open`\", but the sanitise clause names only the CI check (\"the CI check passes each line through `sanitiseDisplay` ... as it already does for other anchor text\").",
+      "predicted_consequence": "A merge gate or `pr open` run against a crafted verdict prints attacker-chosen terminal escape sequences in the blocker output the operator reads when deciding the merge.",
+      "spec_anchor": "the-blocker-text",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Section 3, the blocker text, now has every caller that prints blocker lines (both merge gates, the already-merged re-check, the CI check and faff pr open) pass each line through sanitiseDisplay, which turns control characters into spaces, and the blocker-line completion item in section 8 requires each of them to do so.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The blocker-text mandate requires all printing callers to emit `review finding <id> (<severity>): <reason in words>`, where `<id>` and `<severity>` come from `review-verdict.json` — a file the pull request carries, i.e. builder-authored. Only the CI check is required to pass the line through `sanitiseDisplay` and escape table pipes. The two merge gates, the already-merged re-check and `faff pr open` print the same builder-controlled id/severity to a terminal with no sanitisation requirement stated, so a crafted `finding_id` carrying terminal escape sequences (OSC, cursor movement) renders inside the human's merge-decision output.",
+          "spec_anchor": "the-blocker-text"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The record persists `reason` \"secrets redacted\" but says nothing about `decision_ref`, a free-form \"optional pointer, such as a tracker comment link\". Tracker links routinely carry credentials (`?token=…`, PAT-in-URL patterns). The record is anchored, copied into the commit via the floor-file list and pushed — so a credential pasted into the pointer is frozen into repository history, where the anchor-immutability rule this spec itself relies on makes removal a visible, flagged event.",
+      "evidence": "Section 3 record: `reason: string # non-empty, one line, secrets redacted` versus `decision_ref: string | null # optional pointer, such as a tracker comment link`; the record joins the anchor's floor-file copy list and the recovery copy list.",
+      "predicted_consequence": "A credential embedded in a tracker link is committed in `review-acceptance.json` inside the PR and the anchor, and cannot be removed without editing a committed anchor, which the governance check fails.",
+      "spec_anchor": "3-what-vocabulary-types-and-interfaces",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Section 3, the acceptance record, and step 7b of section 4, recording an acceptance, now redact known secrets from decision_ref as well as from reason and keep a URL decision_ref without its query string, and section 8 has a completion item for both.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The record persists `reason` \"secrets redacted\" but says nothing about `decision_ref`, a free-form \"optional pointer, such as a tracker comment link\". Tracker links routinely carry credentials (`?token=…`, PAT-in-URL patterns). The record is anchored, copied into the commit via the floor-file list and pushed — so a credential pasted into the pointer is frozen into repository history, where the anchor-immutability rule this spec itself relies on makes removal a visible, flagged event.",
+          "spec_anchor": "3-what-vocabulary-types-and-interfaces"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "minor",
+      "remediation": "revise-spec",
+      "claim": "The slice's own risk mitigation — the eval case grading the builder's choice of outcome — is stated to \"belong before the sweep\", but the DONE items list the grader registration and the operator's sweep approval as parallel checkboxes with no ordering edge between them, so the pipeline can schedule the sweep before the de-risking case exists.",
+      "evidence": "Methodology critique, \"Risk-aware sequencing\": \"The eval case in section 8 is the de-risking step and belongs before the sweep.\" Spec section 8 lists \"A grader kind … registered with at least one eval case\" and \"the operator runs the full eval sweep … before the change merges\" as separate items with no stated order.",
+      "predicted_consequence": "The sweep runs against a baseline that does not exercise the new grader, so the exact failure mode the critique names (builders relabelling serious risks as refuted) passes the sweep undetected and the mitigation arrives only after merge.",
+      "spec_anchor": "definition-of-done",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Section 4, delivery constraints, now says the eval case for the builder's choice of outcome is registered before the sweep runs, so the sweep exercises it, and the sweep approval item in section 8 has the operator run the sweep after that case is registered.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "remediation": "revise-spec",
+          "claim": "The slice's own risk mitigation — the eval case grading the builder's choice of outcome — is stated to \"belong before the sweep\", but the DONE items list the grader registration and the operator's sweep approval as parallel checkboxes with no ordering edge between them, so the pipeline can schedule the sweep before the de-risking case exists.",
+          "spec_anchor": "definition-of-done"
+        }
+      ]
+    },
+    {
+      "lens": "methodology",
+      "severity": "minor",
+      "remediation": "revise-spec",
+      "claim": "The slice builds on `main` while three open pull requests (1605, 1613, 1490) edit the same reader and writers, and the only handling is a prose note that \"whichever lands second reconciles\" — no tracker edge or build-time check pins the reconciliation, so the collision is surfaced as narrative rather than as a dependency the pipeline can see.",
+      "evidence": "Methodology critique, \"Surface dependencies\": PRs 1605, 1613 and 1490 \"touch the same reader and writers and are still open; whichever lands second reconciles.\" Spec section 7 Assumes: \"the build works from `main` as it stands, per the design decision in section 3.\"",
+      "predicted_consequence": "If 1605 or 1613 merges during the build, the collated-outcome semantics the standing rule reads change under it and the reconciliation happens as an unplanned mid-build edit rather than a planned rebase, with no check that catches the drift.",
+      "spec_anchor": "open-questions-and-assumptions",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The three pull requests the objection names merged on 25 and 27 December 2026, and section 7, assumptions, now says the spec's line numbers include all three. Section 4, delivery constraints, has the builder check before it starts, and again before it opens its pull request, that the reader's publication mode is as described and that no later change has moved the cited code.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "remediation": "revise-spec",
+          "claim": "The slice builds on `main` while three open pull requests (1605, 1613, 1490) edit the same reader and writers, and the only handling is a prose note that \"whichever lands second reconciles\" — no tracker edge or build-time check pins the reconciliation, so the collision is surfaced as narrative rather than as a dependency the pipeline can see.",
+          "spec_anchor": "open-questions-and-assumptions"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The spec moves the OVERTURN→`refuted` collation into the shared `prepareCollatedReview`, and makes the publication reader (`recordedPassSource`) refuse any recorded pass its replay does not reproduce (`merge-gate-floor.js`, line 414). A judge-admitted verdict written **before** this change has `admitted_by: \"build-judge\"` with its overturned findings recorded as `open`; replaying it through the new collation produces a document with `refuted` dispositions and `build judge OVERTURN, case <id>` rationales the stored bytes lack, so every such in-flight pull request reads `missing` at `faff pr open`. The spec's no-grandfathering accounting (section 6) counts only unsettled and accepted-risk verdicts (8 + 28) and never names this third breakage class, whose remedy is not \"settle or accept\" but re-running `--judge-admitted` — which requires `build-review/judge/admit-result.json` to still be present and unedited, a precondition the spec never states.",
+      "evidence": "`### Writing a verdict` (`--judge-admitted` bullet); section 6 \"How are verdicts already on main treated?\" counts only the two other classes; the reader's mismatch→`missing` path at `merge-gate-floor.js` line 414 is cited by the spec itself.",
+      "predicted_consequence": "an in-flight judge-admitted PR fails `faff pr open` with cause `review-not-pass` / `missing` after the upgrade, and neither the edge-case list nor the delivery constraints tell the builder or operator that the fix is a judge re-admission (with the judge ledger present) rather than an acceptance.",
+      "spec_anchor": "writing-a-verdict",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Section 4, edge cases, now covers a judge-admitted pass written before this change: it reads as missing at faff pr open, and the remedy is to run faff evidence write review-verdict --judge-admitted again in the same run while the judge's admit-result.json and ledger are still in the issue directory, without which the writer refuses and the build parks needs-human. Section 6 lists writing a judge-admitted verdict again among the visible effects of the change, and a completion item in section 8 checks that the rewritten pass stands and that the writer refuses without the judge's files.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The spec moves the OVERTURN→`refuted` collation into the shared `prepareCollatedReview`, and makes the publication reader (`recordedPassSource`) refuse any recorded pass its replay does not reproduce (`merge-gate-floor.js`, line 414). A judge-admitted verdict written **before** this change has `admitted_by: \"build-judge\"` with its overturned findings recorded as `open`; replaying it through the new collation produces a document with `refuted` dispositions and `build judge OVERTURN, case <id>` rationales the stored bytes lack, so every such in-flight pull request reads `missing` at `faff pr open`. The spec's no-grandfathering accounting (section 6) counts only unsettled and accepted-risk verdicts (8 + 28) and never names this third breakage class, whose remedy is not \"settle or accept\" but re-running `--judge-admitted` — which requires `build-review/judge/admit-result.json` to still be present and unedited, a precondition the spec never states.",
+          "spec_anchor": "writing-a-verdict"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The spec requires that copied judge-ruling text be redacted against known secrets \"in a way the replay reproduces\", but it also states as fact that the replay (`recordedPassSource`) passes no secret values. Those two constraints cannot both hold unless the replay is also changed to resolve secrets — which the spec never says. A builder reconciling them has two paths: change `recordedPassSource` to resolve known secrets (the secure path, unspecified), or drop the redaction of ruling text so the bytes match (the path of least resistance). The second path persists a known secret from a judge ruling into `review-verdict.json`, which is committed and anchored.",
+      "evidence": "Section \"Writing a verdict\", `--judge-admitted` bullet: \"The replay passes no secret values (evidence.js, line 1431) and ruling files are not redacted against them (build-judge-evidence.js, line 601), so redact the copied ruling text against known secrets … in a way the replay reproduces; otherwise a ruling that holds a known secret value makes the writer's bytes and the replay's differ.\" The spec names the hazard and the conflicting facts but not the mechanism that resolves them.",
+      "predicted_consequence": "A judge ruling containing a configured secret value (the ruling files are not redacted at write time, per the spec's own citation) is copied verbatim into the committed, anchored verdict document.",
+      "spec_anchor": "writing-a-verdict",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Section 4, writing a verdict, now names the mechanism: the build judge redacts each ruling against the configured secret values before it stores it, in its ledger and in ruling-<case_id>.json, so the writer and the replay copy the same bytes and the replay needs no secret values. A ruling that still holds such a value makes faff pr open read missing instead of publishing it, and section 8 checks that review-verdict.json does not hold the value.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The spec requires that copied judge-ruling text be redacted against known secrets \"in a way the replay reproduces\", but it also states as fact that the replay (`recordedPassSource`) passes no secret values. Those two constraints cannot both hold unless the replay is also changed to resolve secrets — which the spec never says. A builder reconciling them has two paths: change `recordedPassSource` to resolve known secrets (the secure path, unspecified), or drop the redaction of ruling text so the bytes match (the path of least resistance). The second path persists a known secret from a judge ruling into `review-verdict.json`, which is committed and anchored.",
+          "spec_anchor": "writing-a-verdict"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The blocker-text rule requires `sanitiseDisplay` on every merge-blocker line \"from a file the builder or the pull request supplies\", but the automated path's park comment — which \"names each finding\" (id, severity, title) from the same builder-controlled verdict — is not covered by that rule. Finding titles and ids reach a rendered comment unvalidated.",
+      "evidence": "Section \"Graft Step 9\", step 3c: \"the park comment names each finding and tells the operator to re-run graft interactively\"; the sanitisation mandate in \"The blocker text\" enumerates only \"both merge gates, the already-merged re-check, the CI check and `faff pr open`\".",
+      "predicted_consequence": "A finding title carrying control characters or comment-structure syntax is rendered into the park comment as-is, letting the builder shape the text the operator is told to act on.",
+      "spec_anchor": "graft-step-9",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Section 4, graft Step 9, step 3c, now has the automated park comment name each finding as faff review-acceptance status, run before any park write, prints it without --json, and section 3 has that output pass each id, severity, title and rationale through sanitiseDisplay, which turns control characters into spaces.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The blocker-text rule requires `sanitiseDisplay` on every merge-blocker line \"from a file the builder or the pull request supplies\", but the automated path's park comment — which \"names each finding\" (id, severity, title) from the same builder-controlled verdict — is not covered by that rule. Finding titles and ids reach a rendered comment unvalidated.",
+          "spec_anchor": "graft-step-9"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The spec requires three separate writers to refuse an unsettled `pass` (`faff evidence write review-verdict` in default and `--terminal-only` modes, and `faff build-review-round record` before its dialogue-round write), but the only scenario exercising an unsettled-finding refusal is scenario 1, which pipes to `faff graft settle-review`. The collated-view severity rule (a `major` re-rated `observation` while still `open`) has a DONE item and no scenario either.",
+      "evidence": "DONE items \"``faff evidence write review-verdict`` refuses an unsettled ``pass`` in its default and ``--terminal-only`` modes\" and \"``faff build-review-round record`` refuses a ``pass`` return with an unsettled defect finding before it writes its dialogue round file\"; the re-rated-finding DONE item.",
+      "predicted_consequence": "A builder can satisfy every scenario while leaving one writer's refusal unimplemented or implemented on the round input rather than the collated view; the re-rated-`observation` hole the self-review already called a real bug is never exercised by a scenario.",
+      "spec_anchor": "writing-a-verdict",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Section 5 now has a scenario in which faff build-review-round record and faff evidence write review-verdict, with and without --terminal-only, each refuse a pass with an open major finding and write nothing, and another in which faff evidence record-review-round refuses a pass round that re-rates a major finding as observation while it is still open.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The spec requires three separate writers to refuse an unsettled `pass` (`faff evidence write review-verdict` in default and `--terminal-only` modes, and `faff build-review-round record` before its dialogue-round write), but the only scenario exercising an unsettled-finding refusal is scenario 1, which pipes to `faff graft settle-review`. The collated-view severity rule (a `major` re-rated `observation` while still `open`) has a DONE item and no scenario either.",
+          "spec_anchor": "writing-a-verdict"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The blocker text is specified as `review finding <id> (<severity>): <reason in words>`, and the `Blocking` record allows `finding_id: string | null` \"null only for a legacy verdict whose findings carry no id\" — but the spec never says what `<id>` prints when the id is null, and no scenario or edge case shows the line.",
+      "evidence": "\"The blocker text\" paragraph; the `Blocking` record in section 3; edge case \"A verdict with no finding ids\" (which says such a verdict blocks, not what the blocker says).",
+      "predicted_consequence": "Five callers can each invent a different rendering of the null-id line (empty, `null`, `(unknown)`), and the DONE item \"each blocking finding appears as its own blocker line\" cannot be decided identically across callers.",
+      "spec_anchor": "the-blocker-text",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Section 3, the blocker text, now says a finding with no id shows \"(no id)\" followed by its title in place of the id and one with no severity shows \"no severity\", and the blocker-line completion item in section 8 requires both forms. The lack of a scenario that shows the line was raised again as the round 3 QA objection, which the operator accepted on 28 December 2026.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "The blocker text is specified as `review finding <id> (<severity>): <reason in words>`, and the `Blocking` record allows `finding_id: string | null` \"null only for a legacy verdict whose findings carry no id\" — but the spec never says what `<id>` prints when the id is null, and no scenario or edge case shows the line.",
+          "spec_anchor": "the-blocker-text"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "Scenario 6 sets up \"an acceptance checklist with every criterion verified\", but no artifact by that name exists in the spec — the candidates are `ac-checklist.json` (the AC checklist) and `review-acceptance.json` (the acceptance record). The merge floor leg needs the former; the standing rule needs the latter's absence. A builder cannot tell which file the Given clause supplies.",
+      "evidence": "Scenario \"Given a recorded pass whose only finding is a minor finding settled as accepted-risk / And an acceptance checklist with every criterion verified\".",
+      "predicted_consequence": "The scenario's fixture is ambiguous, so the test built from it may omit the AC checklist (floor leg fails for the wrong reason) or conflate the two files.",
+      "spec_anchor": "scenarios",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Section 5 now names the file: the scenario in which a minor accepted risk passes the merge floor leg reads \"And an AC checklist (ac-checklist.json) with every criterion verified\", as do two earlier anchor scenarios.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "Scenario 6 sets up \"an acceptance checklist with every criterion verified\", but no artifact by that name exists in the spec — the candidates are `ac-checklist.json` (the AC checklist) and `review-acceptance.json` (the acceptance record). The merge floor leg needs the former; the standing rule needs the latter's absence. A builder cannot tell which file the Given clause supplies.",
+          "spec_anchor": "scenarios"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The spec defines `status` exit 2 (\"the verdict cannot be read\") but the graft procedure's step 3 maps only standing (3a), needs-acceptance/stale-acceptance blocks (3b/3c) and unsettled findings (3d). An exit 2 — corrupt verdict, unreadable run dir — falls outside every branch, so whether the build continues toward a pull request or parks is left to whatever the graft agent does with an unmapped exit. In a trust-enforcement procedure, an unmapped failure path should fail toward the park.",
+      "evidence": "Spec §3 command table (`status` \"exits 2 when the verdict cannot be read\") vs §4 \"Graft Step 9\" procedure, which enumerates only 3a–3d.",
+      "predicted_consequence": "A build whose verdict file is unreadable at step 3 proceeds past the standing check and reaches `faff pr open` / the merge gate with no standing decision recorded in the graft log; the reader still refuses downstream, but the park-and-explain behaviour the step exists for is skipped.",
+      "spec_anchor": "graft-step-9",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "The operator admitted the spec as it stands on 28 December 2026 and kept this objection on record, for the reason \"Agreed plan if the last review round did not approve. That round left two minor objections and no major one, and both fail closed.\" Graft Step 9 in section 4 still gives no branch for faff review-acceptance status exiting 2, and the admission comment notes that faff pr open refuses an unreadable verdict and graft parks.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The spec defines `status` exit 2 (\"the verdict cannot be read\") but the graft procedure's step 3 maps only standing (3a), needs-acceptance/stale-acceptance blocks (3b/3c) and unsettled findings (3d). An exit 2 — corrupt verdict, unreadable run dir — falls outside every branch, so whether the build continues toward a pull request or parks is left to whatever the graft agent does with an unmapped exit. In a trust-enforcement procedure, an unmapped failure path should fail toward the park.",
+          "spec_anchor": "graft-step-9"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "Section 3 specifies an exact blocker-line format (`review finding <id> (<severity>): <reason in words>`, with `(no id)` and `no severity` fallbacks) that six callers must print, and a DONE item requires it \"including `(no id)` and `no severity`\", but no scenario in section 5 exercises any caller's printed blocker output — the anchor scenarios only assert that the governance-check \"merge floor leg fails\" and that \"the reason names the finding\", which a build could satisfy with any wording, and nothing at all asserts the two fallback renderings.",
+      "evidence": "DONE item \"Each blocking finding appears as its own blocker line in the output of both merge gates, the already-merged re-check, the CI check and `faff pr open`, in the form section 3 gives, including `(no id)` and `no severity`\" vs. the twelve scenarios in `## 5. Scenarios`, none of which observes printed blocker text or the no-id/no-severity variants.",
+      "predicted_consequence": "done cannot be decided for the `(no id)` and `no severity` fallbacks from the scenarios alone; a build passing every listed scenario could emit a differently formatted line and still satisfy section 5.",
+      "spec_anchor": "h4-how-behaviour (the blocker text lives under `### Where the rule is enforced`'s sibling prose in section 3/4; nearest heading slug: `4-how-behaviour`)",
+      "disposition": "accepted-risk",
+      "refutation": null,
+      "disposition_rationale": "The operator admitted the spec as it stands on 28 December 2026 and kept this objection on record, for the reason \"Agreed plan if the last review round did not approve. That round left two minor objections and no major one, and both fail closed.\" No scenario in section 5 checks the exact blocker-line form or its two fallbacks, and the admission comment notes that the completion item in section 8 still requires that form.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "Section 3 specifies an exact blocker-line format (`review finding <id> (<severity>): <reason in words>`, with `(no id)` and `no severity` fallbacks) that six callers must print, and a DONE item requires it \"including `(no id)` and `no severity`\", but no scenario in section 5 exercises any caller's printed blocker output — the anchor scenarios only assert that the governance-check \"merge floor leg fails\" and that \"the reason names the finding\", which a build could satisfy with any wording, and nothing at all asserts the two fallback renderings.",
+          "spec_anchor": "h4-how-behaviour (the blocker text lives under `### Where the rule is enforced`'s sibling prose in section 3/4; nearest heading slug: `4-how-behaviour`)"
+        }
+      ]
+    }
+  ]
+}

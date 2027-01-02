@@ -55,6 +55,7 @@ interface ArgvApi {
 interface GhApi { runGh(args: string[], opts: { timeout?: number }): SpawnSyncResult }
 interface FloorApi {
   readReviewVerdict(runDir: string, issue: string, options: { forPublication: true }): string;
+  readReviewState(runDir: string, issue: string, options: { forPublication: true }): { lines: string[] };
   resolveUnattended(level: string, cfg: unknown): boolean;
 }
 interface SharedInfraApi { mainWorktreeRoot(root: string): string | null }
@@ -131,6 +132,8 @@ export type PrOpenDeps = {
   gh: (args: string[]) => Spawned;
   faff: (args: string[], input: string | null, timeoutMs: number) => Spawned;
   readReviewVerdict: (runDir: string, issue: string) => string;
+  // One line per blocking review finding, for the refusal when the verdict is not a standing pass.
+  reviewBlockers?: (runDir: string, issue: string) => string[];
   sanitize: (draft: string, issue: string, options?: PrReferenceOptions) => string;
   check: (body: string, issue: string, options?: PrReferenceOptions) => { ok: boolean; violations: unknown[] };
   validateAnchorGenesis: (runDir: string) => { valid: boolean; code?: string | undefined };
@@ -336,7 +339,12 @@ function runPrOpen(opts: PrOpenOptions, deps: PrOpenDeps): PrOpenResult {
 
   // 4. Review precondition.
   const review = deps.readReviewVerdict(runDir, issue);
-  if (review !== "pass") return done({ token: "refused", exit: 1, cause: "review-not-pass", blockers: [`review verdict is ${review}. A pass must satisfy the final review contract and match the recorded rounds or judge admission.`] });
+  if (review !== "pass") {
+    return done({ token: "refused", exit: 1, cause: "review-not-pass", blockers: [
+      `review verdict is ${review}. A pass must satisfy the final review contract and match the recorded rounds or judge admission.`,
+      ...(deps.reviewBlockers?.(runDir, issue) ?? []),
+    ] });
+  }
 
   try {
     const pending = deps.adrReadiness?.(base, issue);
@@ -629,6 +637,7 @@ function defaultDeps(cwd: string): PrOpenDeps {
     gh: (args) => spawned(ghApi.runGh(args, { timeout: 60000 })),
     faff: (args, input, timeoutMs) => spawned(childProcess.spawnSync(process.execPath, [FAFF_BIN, ...args], input === null ? { cwd, encoding: "utf8", timeout: timeoutMs } : { cwd, encoding: "utf8", timeout: timeoutMs, input })),
     readReviewVerdict: (runDir, issue) => floorApi.readReviewVerdict(runDir, issue, { forPublication: true }),
+    reviewBlockers: (runDir, issue) => floorApi.readReviewState(runDir, issue, { forPublication: true }).lines,
     sanitize: (draft, issue, options) => prBodyApi.sanitizePrBody(draft, issue, options),
     check: (body, issue, options) => prBodyApi.checkPrBody(body, issue, options),
     validateAnchorGenesis: (runDir) => eventsApi.validateAnchorGenesis(runDir),

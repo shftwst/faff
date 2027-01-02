@@ -69,6 +69,7 @@ function fakeDeps(o = {}) {
     gh: (args) => answer(args[0] === "pr" && args[1] === "list" ? "pr-list" : `gh-${args[1]}`, args),
     faff: (args, input) => answer(faffName(args), args, input),
     readReviewVerdict: () => { calls.push("review"); return o.review ?? "pass"; },
+    reviewBlockers: () => o.reviewBlockers ?? [],
     sanitize: (draft, issue) => { calls.push("sanitize"); if (o.sanitize) return o.sanitize(draft, issue); return `${draft}\nCloses ${issue}\n`; },
     check: (body) => { calls.push("check"); if (o.check) return o.check(body); return { ok: true, violations: [] }; },
     validateAnchorGenesis: () => { calls.push("validate-genesis"); return o.genesis ?? { valid: false, code: "no-events" }; },
@@ -152,6 +153,14 @@ test("review-not-pass", () => {
     assert.equal(r.cause, "review-not-pass");
     assert.deepEqual(noneOf(calls, ["status", "pr-list", ...outwardCalls]), [], signal);
   }
+});
+
+test("review-not-pass adds one blocker line for each finding that keeps the pass from standing", () => {
+  const lines = ["review finding a.js: :leaks fd (major): no settled outcome", "review finding (no id) Old thing (no severity): accepted risk with no acceptance by someone other than the builder"];
+  const { r } = run({ review: "needs-human", reviewBlockers: lines });
+  assert.equal(r.cause, "review-not-pass");
+  assert.match(r.blockers[0], /^review verdict is needs-human\. /);
+  assert.deepEqual(r.blockers.slice(1), lines);
 });
 
 test("implementation ADR finalisation is required before publishing a reviewed PR", () => {
@@ -758,7 +767,8 @@ test("an invalid committed checklist cannot reach push or PR creation", () => {
 test("CLI-level: review evidence with a rejected pass cannot reach the anchor, push or PR", () => {
   const fx = cliFixture();
   const before = fx.originHead();
-  const finding = { title: "Missing check", location: "work.txt:1", location_present: true, action_present: false };
+  // Settled, so the writer records the pass; the contract still rejects it because the finding names no action.
+  const finding = { title: "Missing check", location: "work.txt:1", location_present: true, action_present: false, disposition: "fixed" };
   const save = runCli(["evidence", "write", "review-verdict", "--terminal-only", "--run-dir", fx.runDir, "--issue", CLI_ISSUE], {
     cwd: fx.repo, env: fx.env, input: JSON.stringify({ signal: "pass", findings: [finding] }),
   });
@@ -777,6 +787,27 @@ test("CLI-level: review evidence with a rejected pass cannot reach the anchor, p
   assert.equal(fx.originHead(), before);
   assert.equal(git(fx.repo, "log", "-1", "--format=%s"), "work");
   assert.equal(creates(fx).length, 0);
+});
+
+test("CLI-level: a pass with an open major finding refuses with a blocker line naming it, and a major accepted risk with no acceptance does the same", () => {
+  for (const [disposition, reason] of [[null, "no settled outcome"], ["accepted-risk", "accepted risk with no acceptance by someone other than the builder"]]) {
+    const fx = cliFixture();
+    const before = fx.originHead();
+    const verdict = { schema_version: 1, signal: "pass", rounds_total: 1, round_history: "terminal-only", findings: [{
+      finding_id: "work.txt::risky line", title: "Risky line", location: "work.txt:1", action: "Rewrite it", location_present: true, action_present: true,
+      severity: "major", source: "standard", model: null, disposition, refutation: null, disposition_rationale: disposition === null ? null : "known", first_round: 1, last_round: 1,
+      occurrences: [{ round: 1, title: "Risky line", location: "work.txt:1", severity: "major", disposition }],
+    }] };
+    writeFileSync(join(fx.runDir, CLI_ISSUE, "review-verdict.json"), JSON.stringify(verdict));
+    const r = fx.open();
+    const out = JSON.parse(r.stdout);
+    assert.equal(r.code, 1);
+    assert.equal(out.cause, "review-not-pass");
+    assert.match(out.blockers[0], /^review verdict is needs-human/);
+    assert.equal(out.blockers[1], `review finding work.txt: :risky line (major): ${reason}`);
+    assert.equal(fx.originHead(), before);
+    assert.equal(creates(fx).length, 0);
+  }
 });
 
 test("CLI-level: a fail review verdict refuses before anything outward", () => {

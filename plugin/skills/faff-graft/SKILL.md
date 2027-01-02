@@ -324,7 +324,12 @@ The helper fetches the default (local in git-only mode), runs `faff adr finalize
 
 - **Both modes.** Use the reviewer's single complete `faff-contract:review-verdict` fence or JSON. Only when absent, extract `signal:` and `## Findings` into that JSON. Keep the Phase-2 exit from `review-call.mjs` verbatim. Never switch `needs-human` and `chain-outage-skipped`.
 - **Outside dialogue**, pipe it directly to `faff graft settle-review --run-dir "$run_dir" --issue <ISSUE> --round N`. Use the next recorded round, starting at 1. This one command validates, records and writes final `pass` or `needs-human` evidence. Skip separate validation. Read `signal` even on exit 0. An outage adds no round.
-- Exit 1 → log malformed input and write `--park needs-human`. Exit 2 (writer fault) or 3 (round saved, collation failed) → retry once with identical input and round, then park with cause "review-round record failed: <stderr line>". Never open on error.
+- Exit 1 with `unsettled finding` lines → settle each named finding and send the settled verdict once, with the same round number. A second refusal, or any other exit 1 (malformed input) → log it and write `--park needs-human`. Exit 2 (writer fault) or 3 (round saved, collation failed) → retry once with identical input and round, then park with cause "review-round record failed: <stderr line>". Never open on error.
+
+**Standing check.** After a recorded terminal `pass`, run `faff review-acceptance status --json --run-dir "$run_dir" --issue <ISSUE>`. A standing pass continues to Step 9b; an `unsettled` blocker takes the `needs-human` park. Otherwise a person must accept: graft never runs `faff review-acceptance record` or writes `review-acceptance.json`.
+
+- **Interactive:** stop and show the JSON's `text` and `record_command`. Run `status` again on the operator's word.
+- **Automated:** park `needs-human` before opening a PR; the park comment quotes the JSON's `text` and tells the operator to re-run `/faff-graft <ISSUE>` interactively. That re-run reviews the change again in a new run and, if the risk is accepted again, stops as above.
 
 | Signal | Meaning | Autonomous action |
 |---|---|---|

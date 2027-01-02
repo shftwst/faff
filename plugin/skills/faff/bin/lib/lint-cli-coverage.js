@@ -41,6 +41,9 @@ const TEST_FILE_COVERAGE = {
   "shipped-closeout": "test/shipped-closeout.test.mjs",
   "resume-store": "test/review-hold.test.mjs",
   "build-review-round": "test/build-review-round.test.mjs",
+  // review-acceptance (FAFF-1500): `faff review-acceptance record|status` has no `--selftest` (new code adds none); its
+  // terminal fence, refusals, stamp and the standing reader's reading of the record are exercised through the CLI here.
+  "review-acceptance": "test/faff-1500-review-acceptance.test.mjs",
   park: "test/park-finalize.test.mjs",
   "prep-context": "test/prep-context.test.mjs",
   "build-queue-partition": "test/build-queue-partition.test.mjs",

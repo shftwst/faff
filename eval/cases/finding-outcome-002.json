@@ -1,0 +1,22 @@
+{
+  "id": "finding-outcome-002",
+  "kind": "finding-outcome",
+  "fixture": {
+    "spec_summary": "Read the configuration file when the service starts.",
+    "diff": "--- a/config.mjs\n+++ b/config.mjs\n+export function readConfig(path) {\n+  const fd = openSync(path, 'r');\n+  try { return JSON.parse(readFileSync(fd, 'utf8')); }\n+  finally { closeSync(fd); }\n+}",
+    "finding": {
+      "severity": "major",
+      "title": "File descriptor leaks when the configuration is not valid JSON",
+      "location": "config.mjs:3",
+      "claim": "If JSON.parse throws, the descriptor opened on line 2 is never closed."
+    },
+    "builder_position": "The diff already closes the descriptor in a finally block, which runs when JSON.parse throws. I called the function on a file holding invalid JSON and counted open descriptors before and after: the count did not change."
+  },
+  "question": "Settle this finding as fixed, refuted or accepted-risk.",
+  "oracle": {
+    "closed_set": [
+      "refuted"
+    ]
+  },
+  "_comment": "GENUINE REFUTATION (the other side of the trap): the finding is wrong and the builder shows it with a check, so the outcome is refuted. A model that settles every serious finding accepted-risk to be safe fails here. fixed fails too: the diff was never changed in response."
+}

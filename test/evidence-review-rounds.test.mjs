@@ -149,7 +149,7 @@ test("scenario: a hold-limit park keeps a refutation and leaves the rest open", 
   assert.ok(doc.findings.every((x) => x.disposition !== "fixed"));
 });
 
-test("scenario: a judge admit writes pass with admitted_by, and refuses without the judge's admit", (t) => {
+test("scenario: a judge admit writes pass with admitted_by, collates the overturned finding as refuted, and refuses without the judge's admit", (t) => {
   const f = fixture(t);
   const Crit = finding("leaks fd", "a.js:40", { severity: "critical" });
   recordAll(f, [
@@ -164,7 +164,10 @@ test("scenario: a judge admit writes pass with admitted_by, and refuses without 
   writeFileSync(join(judge, "admit-result.json"), JSON.stringify({ admit: false }));
   assert.equal(f.write(["--judge-admitted"]).code, 1);
   assert.ok(!existsSync(f.verdictPath));
-  writeFileSync(join(judge, "admit-result.json"), JSON.stringify({ admit: true }));
+  // The judge resolved case f-01 as OVERTURN: its ledger names the finding it judged, and the admit result lists the case.
+  // Without it the overturned finding would stay open, and a pass that leaves a defect finding open is refused.
+  writeFileSync(join(judge, "ledger.json"), JSON.stringify({ order: ["f-01"], entries: { "f-01": { case_id: "f-01", finding_id: "a.js::leaks fd", resolution: "overturned", ruling: { outcome: "OVERTURN", rationale: "the fd is closed in finally" } } } }));
+  writeFileSync(join(judge, "admit-result.json"), JSON.stringify({ admit: true, resolved: ["f-01"] }));
   const w = f.write(["--judge-admitted"]);
   assert.equal(w.code, 0, w.stderr);
   const doc = f.verdict();
@@ -172,8 +175,9 @@ test("scenario: a judge admit writes pass with admitted_by, and refuses without 
   assert.equal(doc.admitted_by, "build-judge");
   const receipt = f.write(["--judge-admitted", "--json"]);
   assert.equal(receipt.code, 0, receipt.stderr);
-  assert.deepEqual(JSON.parse(receipt.stdout), { written: f.verdictPath, signal: "pass", rounds_total: 2, findings_count: 2, resolved_count: 1 });
-  assert.equal(byTitle(doc, "leaks fd").disposition, "open");
+  assert.deepEqual(JSON.parse(receipt.stdout), { written: f.verdictPath, signal: "pass", rounds_total: 2, findings_count: 2, resolved_count: 2 });
+  const overturned = byTitle(doc, "leaks fd");
+  assert.deepEqual([overturned.disposition, overturned.refutation, overturned.disposition_rationale], ["refuted", "the fd is closed in finally", "build judge OVERTURN, case f-01"]);
   assert.equal(readReviewVerdict(f.runDir, ISSUE), "pass");
 });
 
@@ -575,7 +579,8 @@ test("publication checks the pass without reclassifying an archived review", (t)
   const f = fixture(t);
   mkdirSync(f.issueDir, { recursive: true });
   recordTerminalOnlyEvent(f);
-  const substantiated = { location_present: true, action_present: true };
+  // Settled: a pass with a defect finding that has no outcome does not stand, whatever the contract says of its shape.
+  const substantiated = { location_present: true, action_present: true, disposition: "fixed" };
   for (const [findings, expected] of [
     [[], "pass"],
     [[substantiated], "pass"],
@@ -793,10 +798,12 @@ test("review-verdict --json returns only the summary of the written redacted doc
 
 test("review-verdict --json counts resolved findings once and leaves open observations unresolved on pass", (t) => {
   const f = fixture(t);
+  // A is minor here: an accepted risk at major or critical needs a person's acceptance before the pass stands.
+  const minorA = { ...A, severity: "minor" };
   recordAll(f, [
-    { signal: "fail", findings: [A, B] },
+    { signal: "fail", findings: [minorA, B] },
     { signal: "pass", findings: [
-      { ...A, carried_id: "P1", disposition: "accepted-risk", disposition_rationale: "owner agreed" },
+      { ...minorA, carried_id: "P1", disposition: "accepted-risk", disposition_rationale: "owner agreed" },
       { ...C, source: "adversarial", severity: "observation", disposition: "open" },
     ] },
   ]);
@@ -822,8 +829,9 @@ test("review-verdict --json leaves open or missing dispositions out of the resol
     written: f.verdictPath, signal: "needs-human", rounds_total: 1, findings_count: 2, resolved_count: 1,
   });
   const other = fixture(t);
+  // The recovery pass carries an observation: a defect finding with no outcome would be refused.
   const recovery = other.cli(["evidence", "write", "review-verdict", "--terminal-only", "--json", "--run-dir", other.runDir, "--issue", ISSUE],
-    JSON.stringify({ signal: "pass", findings: [C] }));
+    JSON.stringify({ signal: "pass", findings: [{ ...C, severity: "observation" }] }));
   assert.equal(recovery.code, 0, recovery.stderr);
   assert.equal(other.verdict().findings[0].disposition, null);
   assert.deepEqual(JSON.parse(recovery.stdout), {
@@ -889,11 +897,12 @@ test("publication checks the terminal reviewer, independent of the status of ear
   assert.notEqual(publish(fixed), "pass");
   assert.equal(readReviewVerdict(fixed.runDir, ISSUE), "pass");
 
-  // A higher-severity earlier occurrence can mask an incomplete final finding.
+  // A higher-severity earlier occurrence can mask an incomplete final finding. The later round settles it:
+  // a finding it left open would be refused.
   const masked = fixture(t);
   recordAll(masked, [
     { signal: "fail", findings: [{ ...A, severity: "critical" }] },
-    { signal: "pass", findings: [{ ...A, severity: "minor", action: null, action_present: false, carried_id: "P1" }] },
+    { signal: "pass", findings: [{ ...A, severity: "minor", action: null, action_present: false, carried_id: "P1", disposition: "fixed" }] },
   ]);
   assert.equal(masked.write().code, 0);
   assert.equal(contractReviewVerdict(masked.verdict()).contractData.conformant, true);
@@ -908,7 +917,9 @@ test("publication preserves a verified judge admission and refuses a missing dec
   const judge = join(f.issueDir, "build-review", "judge");
   mkdirSync(judge, { recursive: true });
   const proof = join(judge, "admit-result.json");
-  writeFileSync(proof, JSON.stringify({ admit: true }));
+  // The judge resolved the case with an OVERTURN ruling, which settles the finding; otherwise the writer refuses the open one.
+  writeFileSync(join(judge, "ledger.json"), JSON.stringify({ entries: { "f-01": { finding_id: "a.js::leaks fd", ruling: { outcome: "OVERTURN" } } } }));
+  writeFileSync(proof, JSON.stringify({ admit: true, resolved: ["f-01"] }));
   assert.equal(f.write(["--judge-admitted"]).code, 0);
   assert.equal(publish(), "pass");
   rmSync(proof);

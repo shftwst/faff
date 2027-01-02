@@ -1,6 +1,6 @@
 # Review dialogue, judge and holds
 
-Step 9 supplies the remote-backed diff and the common terminal claim and label cleanup.
+Step 9 supplies the remote-backed diff and the common terminal claim and label cleanup. A dialogue `pass` or judge admission takes Step 9's standing check before 9b.
 
 **Build-review dialogue (autonomous Phase-2 criticals only).** Enter on `escalated_criticals[]` with `graft.build_review_judge` enabled (default). Use the private `$run_dir/<ISSUE>/build-review` history. Start at round 1, or use the saved `next_round` on resume. Before invoking the independent reviewer, keep that ordinal for its return.
 

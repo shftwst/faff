@@ -153,6 +153,10 @@
     "build-adjudication": {
       "surface": "faffter-dark-adversarial-review",
       "status": "designed"
+    },
+    "finding-outcome": {
+      "surface": "faffter-dark-adversarial-review",
+      "status": "covered"
     }
   }
 }

@@ -79,7 +79,7 @@ After the prose findings, append one final `faff-contract:review-verdict` block 
 
 - **Finding fields:** use the finding heading's title alone as a short noun phrase naming defect and symbol; no line numbers, severity words or category. Use the repository file path with optional line for `location`; omit it if no file is named. `action` is the one-sentence fix; omit if none. Set each presence boolean to match its field. The consumer (finding-id.js) derives the ID from title and location; never emit an id.
 - **Prior findings:** independently check each one. `carried_id` is the handle of the prior finding when this finding is the same defect in the same file. Re-raise it with that handle (e.g. `"carried_id":"P1"`) unless fixed; never re-raise a finding because it is listed.
-- Use `source: "standard"` and the supplied reviewer handle for `model`. Optional `severity` is critical, major, minor or observation. Optional `disposition` is fixed, refuted, accepted-risk or open. Give `disposition_rationale` when possible, especially for refuted or accepted-risk. Omit `refutation` and `provenance_present`. Invalid enrichment enums are a soft quality violation (exit 1). Only the signal governs the merge floor.
+- Use `source: "standard"` and the supplied reviewer handle for `model`. Optional `severity` is critical, major, minor or observation. Optional `disposition` is fixed, refuted, accepted-risk or open. Give `disposition_rationale` when possible, especially for refuted or accepted-risk. Omit `refutation` and `provenance_present`. Invalid enrichment enums are a soft quality violation (exit 1).
 
 ## Appetite integration
 

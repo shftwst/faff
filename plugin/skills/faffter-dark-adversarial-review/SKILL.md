@@ -2,7 +2,7 @@
 name: faffter-dark-adversarial-review
 description: "Use when the configured review slot requires a structural review plus an independent adversarial second opinion, or when invoked for an ADR drift or PRDR YAGNI challenge."
 user-invocable: false
-judgement_seam: refutation-code, adr-drift, prdr-yagni, build-adjudication
+judgement_seam: refutation-code, adr-drift, prdr-yagni, build-adjudication, finding-outcome
 ---
 
 # faffter-dark-adversarial-review
@@ -54,7 +54,7 @@ Phase 2 emits findings. The helper owns the attribution header; copy its provide
 
 - The helper validates findings shape and normalises the spec-refuter lenses' supported clean forms. Those lenses keep their own byte-exact affirmation sentences; do not paraphrase them.
 - Auto-refuted syntax/parse claims arrive as `observation` with `[auto-refuted]` and `node --check` evidence. Retain the finding and evidence; its disposition is `refuted`.
-- Fixture-only criticals arrive as `minor` with `[fixture-data]` and evidence only when the helper proves the cap applies. Retain them with disposition `open`; a cap is not a refutation. Any uncertainty leaves the critical intact.
+- Fixture-only criticals arrive as `minor` with `[fixture-data]` and evidence only when the helper proves the cap applies. Retain them and settle each `accepted-risk` with the cap evidence as its rationale; a cap is not a refutation. Any uncertainty leaves the critical intact.
 - Consume the severity actually emitted by the helper after these deterministic transformations. Keep primary-reviewer skip notes and provenance visible.
 
 ## How findings are handled
@@ -63,11 +63,11 @@ Verify every finding against code/spec/tests. Record evidence disproving it, the
 
 Record dispositions in the graft log, the single terminal comment located by gateway **Review-findings comment identity**, and the terminal anchored `review-verdict.json` findings. Never post per-finding comments.
 
-Interactive findings are advisory; unattended criticals follow **Autonomous-run escalation** despite implementor dismissal. Vague dismissal is not evidence.
+Settle each defect finding before a `pass`, in both modes; only an `observation` may stay `open`. An `accepted-risk` rated `major`, `critical` or with no valid severity also needs a person's acceptance. `fixed` means the change removed the problem the finding describes; a valid finding left in place is `accepted-risk`, never `fixed` or `refuted`. Unattended criticals also follow **Autonomous-run escalation** despite implementor dismissal. Vague dismissal is not evidence.
 
 ## Folding both passes into one `findings` array
 
-Fold both passes into the final array. Optional contract enrichment does not independently gate the verdict; `signal` does.
+Fold both passes into the final array.
 
 | Field | Standard finding | Adversarial finding |
 |---|---|---|
@@ -75,10 +75,10 @@ Fold both passes into the final array. Optional contract enrichment does not ind
 | `severity` | Primary severity, if assigned | Severity emitted by the helper |
 | `model` | Primary reviewer handle | Provider/model from the helper's attribution header |
 | `refutation` | Omit if absent | Auto-refutation evidence or reviewer counter-argument, when present |
-| `disposition` | Best-known at emit, usually `open` | `refuted` for auto-refutation; otherwise best-known, usually `open` |
+| `disposition` | `fixed`, `refuted` or `accepted-risk` for a defect; `open` only for an `observation` | `refuted` for auto-refutation; otherwise as for a standard finding |
 | `disposition_rationale` | Include reasoning for non-open dispositions | Include evidence or accepted-risk rationale for non-open dispositions |
 
-Resolutions may remain open at emit. Invalid enrichment enums are soft data-quality violations (exit 1), never signal overrides or merge blocks.
+Invalid enrichment enums are data-quality violations (exit 1).
 
 ## LLM provider integration
 
@@ -130,7 +130,7 @@ Give all explanations first. Finish with one JSON block covering both passes. Op
 | `adversarial_outcome` | Only `chain-outage-skipped` for autonomous advisory outage, or `mandatory-chain-outage` for exit 9; omit otherwise |
 | `escalated_criticals` | Only at autonomous escalation, one entry per escalating critical as below |
 
-Preserve annotations in graft's raw persisted block; validator forwarding is not guaranteed. Enrichment is audit data, not a gate. Omit spec-only `provenance_present`. Malformed blocks fail downstream; missing blocks fall back to prose, so always emit valid JSON.
+Preserve annotations in graft's raw persisted block; validator forwarding is not guaranteed. Omit spec-only `provenance_present`. Malformed blocks fail downstream; missing blocks fall back to prose, so always emit valid JSON.
 
 ## Autonomous-run escalation
 

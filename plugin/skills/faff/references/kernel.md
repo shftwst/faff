@@ -263,6 +263,8 @@ Swap producers to change the work. Spec, review and ship add `faff-contract:<nam
 ### Review verdict (fixed)
 Graft routes proceed / iterate / park on one validated state. Canonical semantics: `faff contract review-verdict --describe`. The revert test distinguishes a fixable defect from an effect persisting past revert. Coerce malformed verdicts to human judgement, never silently to `pass`. If the mandatory review chain produces no verdict because providers are unavailable, use graft's separate **`unavailable` disposition**. Neither case may pass. Emit the contract block alongside `signal:` and `## Findings`.
 
+A `pass` stands only when every defect finding (any severity but `observation`) is `fixed`, `refuted` or `accepted-risk`, and each `accepted-risk` rated `major`, `critical` or with no valid severity has an acceptance a person recorded for this exact verdict (`faff review-acceptance record`, which a build never runs). Readers treat any other pass as `needs-human`; `faff review-acceptance status` names the blockers.
+
 ### Spec-review verdict (fixed)
 Use fixed verdict, lens and severity enums for approach critique (`faff contract spec-review-verdict --describe`). Approval needs zero objections. Every other verdict needs at least one. Missing or malformed extraction requires human judgement, never approval.
 ### Delivery outcome (fixed)

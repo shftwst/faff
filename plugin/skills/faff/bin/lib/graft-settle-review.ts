@@ -23,7 +23,9 @@ function outsideDialogue(input: unknown, secrets: string[]): input is Record<str
 
 export function cmdGraftSettleReview(args: string[]): number {
   if (args.length === 1 && args[0] === "--help") {
-    console.log(SETTLE_REVIEW_USAGE + "\nOutside dialogue, supply one review-verdict fence or JSON. Start at round 1. Retry the same round unchanged.");
+    console.log(SETTLE_REVIEW_USAGE + "\nOutside dialogue, supply one review-verdict fence or JSON. Start at round 1."
+      + "\nA pass with an unsettled finding exits 1 and records nothing: settle each named finding and send the settled verdict with the same round number."
+      + "\nRetry exits 2 and 3 unchanged, with the same input and round.");
     return 0;
   }
   const { values, errors } = parseArgs(args, { flags: {

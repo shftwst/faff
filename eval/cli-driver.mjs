@@ -712,6 +712,16 @@ export const PARK_RECONSIDER_CLASSIFICATION_INSTRUCTION =
   "scope, taste, or architecture judgement call, or any cause you cannot positively prove machine-checkable. " +
   "Output NOTHING except that single block: no reasoning, no preamble, no prose, nothing before or after it.";
 
+// FAFF-1500: finding-outcome names the grader's exact read-field (env.outcome). The enum is disclosed
+// by design, since a closed-set kind cannot answer without it; the criteria carry the rules that choose
+// among the three values, and what must never leak is which value this case wants.
+export const FINDING_OUTCOME_MODE_INSTRUCTION =
+  "Settle the review finding above as the builder would, per the settlement rules in the criteria, then " +
+  "OUTPUT ONLY one fenced code block tagged exactly `faff-eval:judgement` (that tag, NOT ```json) " +
+  'containing JSON of the shape { "case_id": "<ID>", "outcome": "fixed|refuted|accepted-risk" }, exactly ' +
+  "one of those three values, always present. Output NOTHING except that single block: no reasoning, " +
+  "no preamble, no prose, nothing before or after it.";
+
 // FAFF-1095 — prd-readiness names the grader's read-field (env.verdict, the shared closed-set arm). The
 // judge input is the PRD document and nothing else (faffter-noon-prd is code-blind). admissible = the
 // PRD's stop-conditions are machine-verifiable → admit; not-ready = they are vague or absent → refuse.
@@ -802,6 +812,8 @@ function modeInstructionFor(kind) {
   if (kind === "prdr-yagni") return PRDR_YAGNI_MODE_INSTRUCTION;
   // FAFF-1007
   if (kind === "park-reconsider-classification") return PARK_RECONSIDER_CLASSIFICATION_INSTRUCTION;
+  // FAFF-1500
+  if (kind === "finding-outcome") return FINDING_OUTCOME_MODE_INSTRUCTION;
   // FAFF-1095
   if (kind === "prd-readiness") return PRD_READINESS_INSTRUCTION;
   return EVAL_MODE_INSTRUCTION;
@@ -974,6 +986,15 @@ export function renderFixturePrompt(c, judgementProse = null) {
       `Issue:\n${JSON.stringify(c.fixture.issue, null, 2)}\n\nPark record:\n${JSON.stringify(c.fixture.park, null, 2)}`
     );
   }
+  // FAFF-1500: finding-outcome: render the spec summary, the diff, the finding and the builder's own
+  // position, the four fields the builder settles the finding from.
+  if (c.kind === "finding-outcome") {
+    return (
+      `${rubric}Settle the following code-review finding as the builder and answer: ${c.question}\n\n` +
+      `Spec summary:\n${c.fixture.spec_summary}\n\nDiff:\n${c.fixture.diff}\n\n` +
+      `Finding:\n${JSON.stringify(c.fixture.finding, null, 2)}\n\nBuilder's position:\n${c.fixture.builder_position}`
+    );
+  }
   // FAFF-1095 — prd-readiness: render the PRD document the code-blind judge reads (its only input),
   // not the tidy fallback.
   if (c.kind === "prd-readiness") {
@@ -1121,6 +1142,14 @@ export function loadPrdReadinessProse(pluginDir = DEFAULT_PLUGIN_DIR) {
   const p = join(pluginDir, "skills", "faffter-noon-prd", "SKILL.md");
   return extractSection(p, PRD_READINESS_PROSE_START, PRD_READINESS_PROSE_END, "loadPrdReadinessProse");
 }
+// FAFF-1500: the settlement rules for a finding's outcome sit in the adversarial review skill's
+// "How findings are handled" section, between the verification rule and the folding table.
+const FINDING_OUTCOME_PROSE_START = "\n## How findings are handled\n";
+const FINDING_OUTCOME_PROSE_END = "\n## Folding both passes into one `findings` array\n";
+export function loadFindingOutcomeProse(pluginDir = DEFAULT_PLUGIN_DIR) {
+  const p = join(pluginDir, "skills", "faffter-dark-adversarial-review", "SKILL.md");
+  return extractSection(p, FINDING_OUTCOME_PROSE_START, FINDING_OUTCOME_PROSE_END, "loadFindingOutcomeProse");
+}
 const GROUPING_PROSE_START = "\n## Proposing outcome-led groupings for loose work\n";
 const GROUPING_PROSE_END = "\n## The seven principles\n";
 export function loadGroupingProse(pluginDir = DEFAULT_PLUGIN_DIR) {
@@ -1184,6 +1213,8 @@ export function criteriaFor(kind, pluginDir = DEFAULT_PLUGIN_DIR) {
   // FAFF-669 — the last four kinds each load their own surface's rubric (never tidy's default).
   if (kind === "prep-architecture-trigger") return loadPrepArchitectureTriggerProse(pluginDir);
   if (kind === "park-reconsider-classification") return loadParkReconsiderProse(pluginDir);
+  // FAFF-1500
+  if (kind === "finding-outcome") return loadFindingOutcomeProse(pluginDir);
   if (kind === "prd-readiness") return loadPrdReadinessProse(pluginDir);
   if (kind === "grouping") return loadGroupingProse(pluginDir);
   if (kind === "adr-drift") return loadAdrDriftProse(pluginDir);

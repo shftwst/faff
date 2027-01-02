@@ -1,0 +1,12 @@
+{
+  "issue": "FAFF-1500",
+  "path": "records/specs/2026-12-28-FAFF-1500-a-code-review-cannot-pass-with-an-open-finding-or-a-serious-risk-that-only-the-builder-accepted-design.md",
+  "commit": "703a81755428f399a51fc85340d8c1476fa9d554",
+  "committed_sha256": "7781efa090cda4af580eadf3ca027bab71de9b608258eea7035e8f3698987ec9",
+  "source_sha256": "b28d4c65d0db8453ce95fe8123c0b4f884d8bb282252803d2aa9621b585b088b",
+  "holdouts_withheld": 2,
+  "source_check": "match",
+  "faff_version": "0.48.1",
+  "warnings": [],
+  "commit_subject_scheme": "conventional"
+}

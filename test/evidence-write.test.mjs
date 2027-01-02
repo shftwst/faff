@@ -120,7 +120,8 @@ test("ac-checklist: keeps an exception and refuses each exception rule it breaks
 
 test("review-verdict --terminal-only: null-fills every finding key and records one round", (t) => {
   const f = fixture(t);
-  const w = f.review({ signal: "pass", findings: [FINDING, { title: "Second", severity: "observation", extra: 1 }, {}], unknown: true });
+  // The bare third finding carries a disposition only because a pass with a defect finding that has no outcome is refused.
+  const w = f.review({ signal: "pass", findings: [FINDING, { title: "Second", severity: "observation", extra: 1 }, { disposition: "fixed" }], unknown: true });
   assert.equal(w.code, 0, w.stderr);
   const doc = f.read("review-verdict.json");
   assert.deepEqual(Object.keys(doc), ["schema_version", "faff_version", "signal", "rounds_total", "round_history", "findings"]);

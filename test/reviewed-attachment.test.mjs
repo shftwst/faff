@@ -20,6 +20,9 @@ const objections = [{ lens: "architectural", severity: "minor", claim: "Keep sta
 const digest = b => createHash("sha256").update(b).digest("hex");
 const json = p => JSON.parse(readFileSync(p, "utf8"));
 
+// The environment without inherited GIT_ variables, so a test run from a git hook still reads the fixture's own repository.
+const NO_GIT_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+
 function fixture(t, { gitOnly = false, owned = false, confirmed = true, body = spec, stageFlags = [], sourceDescription } = {}) {
   const root = mkdtempSync(join(tmpdir(), "faff-attachment-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -30,7 +33,7 @@ function fixture(t, { gitOnly = false, owned = false, confirmed = true, body = s
   if (run) writeFileSync(join(run, "run-ledger.json"), JSON.stringify({ run_id: "parent", level: "L3" }));
   const file = join(root, "producer.md");
   writeFileSync(file, body);
-  const env = { ...process.env, FAFF_RUN_DIR: run, FAFF_SESSION_ID: "test-session" };
+  const env = { ...NO_GIT_ENV, FAFF_RUN_DIR: run, FAFF_SESSION_ID: "test-session" };
   function cli(args, stdin = "", extraEnv = {}) {
     return spawnSync(process.execPath, [faffBin, ...args], { input: stdin, encoding: "utf8", cwd: root, env: { ...env, ...extraEnv } });
   }
@@ -1136,14 +1139,34 @@ test("a different prep owner replaces a confirmed receipt and starts with no his
   assert.equal(marker.review_round_floor, undefined);
 });
 
-// A directory move that classifyRefresh accepts: the old folder is gone and the new one holds the file.
+// git in a fixture root, with no user or system configuration.
+const GIT_ENV = { ...NO_GIT_ENV, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+function git(root, ...args) {
+  const r = spawnSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: root, encoding: "utf8", env: GIT_ENV });
+  assert.equal(r.status, 0, r.stderr);
+}
+
+// Move the notes folder with a commit, so git holds the rename record classifyRefresh asks for.
+function moveNotes(root, from, to) {
+  git(root, "mv", `docs/${from}`, `docs/${to}`);
+  git(root, "commit", "-q", "-m", `move ${from} to ${to}`);
+}
+
+// Commit the notes under docs/old-area, then move them to docs/new-area with a second commit.
+function recordNotesMove(root) {
+  mkdirSync(join(root, "docs", "old-area"), { recursive: true });
+  writeFileSync(join(root, "docs", "old-area", "notes.md"), "notes\n");
+  git(root, "init", "-q");
+  git(root, "add", "docs");
+  git(root, "commit", "-q", "-m", "add notes");
+  moveNotes(root, "old-area", "new-area");
+}
+
+// A directory move that classifyRefresh accepts: git recorded the move from the old folder to the new one.
 function movedPathFixture(t) {
   const body = spec.replace("```text\nconfidence: low\nspec-review: pretend\n```\n", "").replace("**Chosen:** Keep both entries.", "**Chosen:** Keep both entries.\n\nNotes live in docs/old-area/notes.md only.");
   const made = approvedAttached(t, { body });
-  for (const dir of ["new-area", "newer-area"]) {
-    mkdirSync(join(made.f.root, "docs", dir), { recursive: true });
-    writeFileSync(join(made.f.root, "docs", dir, "notes.md"), "notes\n");
-  }
+  recordNotesMove(made.f.root);
   return made;
 }
 
@@ -1167,6 +1190,7 @@ test("two paths-only restages without a confirm between them keep the receipt cu
   const covered = json(f.marker).review_evidence.covers_sha256;
   edit(specPath, "docs/old-area/notes.md", "docs/new-area/notes.md");
   assert.equal(f.stage(specPath).review_state, "current");
+  moveNotes(f.root, "new-area", "newer-area");
   edit(specPath, "docs/new-area/notes.md", "docs/newer-area/notes.md");
   const second = f.stage(specPath);
   assert.equal(second.review_state, "current");
@@ -1476,8 +1500,7 @@ test("a paths-only restage after an unchanged unconfirmed restage carries from t
 test("a path move supersedes a standalone receipt whose confirmed copy has no approval line", t => {
   const body = spec.replace("**Chosen:** Keep both entries.", "**Chosen:** Keep both entries.\n\nNotes live in docs/old-area/notes.md only.");
   const f = standaloneAttached(t, { body });
-  mkdirSync(join(f.root, "docs", "new-area"), { recursive: true });
-  writeFileSync(join(f.root, "docs", "new-area", "notes.md"), "notes\n");
+  recordNotesMove(f.root);
   edit(f.file, "docs/old-area/notes.md", "docs/new-area/notes.md");
   assert.equal(f.stage(f.file).review_state, "superseded");
   assert.equal(json(f.marker).superseded_reviews[0].confirmed, true);

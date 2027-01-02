@@ -6,7 +6,7 @@
 // graft's materialise step uses when no tracker comment carries the evidence, the sibling of
 // `faff adr extract-intent`. Section-locate + fence-extract only: it does not validate the
 // block (the caller pipes the output to `faff contract spec-review-verdict`). Pure: fs/stdin
-// read only, no tracker, no network, no git.
+// read only, no tracker, no network, no git. (`carry-check` below is the one verb that runs git.)
 //
 // `faff spec-review collate-evidence --dir <scratch>` (FAFF-1267) is the deterministic collator prep
 // runs at its terminal review seam: every objection from every valid `round-<n>.json` as its own
@@ -20,14 +20,16 @@
 // gate that lets a stale-refresh whose diff is only a verified directory move, a line reference,
 // the provenance stamp, the `build-tier:` line, or the fixed refresh-note line keep its prior
 // review instead of re-running the whole Spec-review gate. The classifier is the pure
-// `spec-refresh-carry.js` module; this verb is the thin I/O shell (two file reads + the on-disk
-// existence checks `classifyRefresh`'s injected `pathExists` needs) over it.
+// `spec-refresh-carry.js` module; this verb is the thin I/O shell over it: two file reads, the
+// on-disk existence checks and the git rename lookups (FAFF-1615) that make up the injected
+// `moveCheck`.
 // ===========================================================================
 
 "use strict";
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
 const { parseArgs, usageError } = require("./argv");
 const { SPEC_REVIEW_LENSES, SPEC_REVIEW_REMEDIATIONS, SPEC_REVIEW_SEVERITIES } = require("./review-vocab");
@@ -77,7 +79,7 @@ const CARRY_CHECK_USAGE = "usage: faff spec-review carry-check --before <file> -
 // real path (following symlinks), and returns true only when it exists AND that real path lies
 // inside root's own real path. An absolute token, a ".." escape, or a symlink pointing outside
 // root all resolve the same way here (the relative-path containment check catches every one
-// uniformly) — none of them count as existing. No git.
+// uniformly), none of them count as existing. No git here; makeMoveCheck adds the git lookups.
 function makePathExists(root) {
   let realRoot;
   try { realRoot = fs.realpathSync(root); } catch { return () => false; }
@@ -89,6 +91,126 @@ function makePathExists(root) {
     const rel = path.relative(realRoot, real);
     return rel !== "" && rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
   };
+}
+
+const GIT_TIMEOUT_MS = 15000;
+const GIT_MAX_BUFFER = 64 * 1024 * 1024;
+const GIT_GLOBAL_OPTIONS = ["--no-optional-locks", "--no-replace-objects", "--literal-pathspecs"];
+
+function runGit(root, args) {
+  const r = spawnSync("git", [...GIT_GLOBAL_OPTIONS, ...args], { cwd: root, encoding: "utf8", timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER });
+  return r.error || r.status !== 0 ? null : r.stdout;
+}
+
+// Parses `git log -z -M --name-status --format=%x01%H%x09%ct` into commits, newest first, each with
+// its records: { status, old, new }. `new` is null for records that name one path.
+function parseNameStatusLog(out) {
+  const tokens = out.split("\0");
+  const commits = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i].replace(/^\n/, "");
+    if (token === "") continue;
+    if (token.startsWith("\x01")) {
+      const [id, ct] = token.slice(1).split("\t");
+      commits.push({ id, day: Math.floor(Number(ct) / 86400), records: [] });
+      continue;
+    }
+    const current = commits[commits.length - 1];
+    if (!current) continue;
+    const twoPaths = token[0] === "R" || token[0] === "C";
+    current.records.push({ status: token, old: tokens[i + 1], new: twoPaths ? tokens[i + 2] : null });
+    i += twoPaths ? 2 : 1;
+  }
+  return commits;
+}
+
+// --no-show-signature: a user's log.showSignature would print verification text before each commit.
+const LOG_ARGS = ["log", "--no-show-signature", "-z", "-M", "--name-status", "--format=%x01%H%x09%ct"];
+const isRename = (record) => record.status[0] === "R" && record.new !== null;
+const similarityOf = (record) => Number(record.status.slice(1));
+
+// makeMoveCheck(root) -> { pathExists, renameEvidence }. The I/O behind classifyRefresh's move
+// check (FAFF-1615). renameEvidence looks for a git rename record from `before` to `after` in the
+// history reachable from HEAD, made on or after the UTC day of `since`. Any gap in the evidence
+// (shallow clone, no git, a failed call) reports a reason and never a carry.
+function makeMoveCheck(root) {
+  const pathExists = makePathExists(root);
+  let topLevel;
+  let shallow;
+  const missing = (why) => ({ found: false, commit: null, similarity: null, missing: why });
+  const found = (commit, similarity) => ({ found: true, commit, similarity, missing: null });
+
+  function isWorkTreeTopLevel() {
+    if (topLevel === undefined) {
+      const out = runGit(root, ["rev-parse", "--is-inside-work-tree", "--show-prefix"]);
+      const [inside, prefix = ""] = out === null ? [] : out.split("\n");
+      topLevel = inside === "true" && prefix === "";
+    }
+    return topLevel;
+  }
+
+  function isShallow() {
+    if (shallow === undefined) shallow = runGit(root, ["rev-parse", "--is-shallow-repository"]);
+    return shallow === null ? null : shallow.trim() === "true";
+  }
+
+  function directoryMove(b, a, sinceDay) {
+    // git log prints no file records for a merge commit, so what a merge did to either directory
+    // cannot be read from this log. A merge commit on or after the bound date that changes either
+    // directory against any parent sends the move back to review.
+    const merges = runGit(root, [...LOG_ARGS, "--full-history", "--merges", "--", b, a]);
+    if (merges === null || parseNameStatusLog(merges).some((c) => c.day >= sinceDay)) return missing("history-unavailable");
+    const out = runGit(root, [...LOG_ARGS, "--", b, a]);
+    if (out === null) return missing("history-unavailable");
+    const commits = parseNameStatusLog(out);
+    const prefix = `${b}/`;
+    const landsInNew = (record) => isRename(record) && record.new === `${a}/${record.old.slice(prefix.length)}`;
+    const leavesOldDirectory = (record) => (record.status[0] === "R" || record.status[0] === "D") && record.old.startsWith(prefix);
+    const removalsOf = (commit) => commit.records.filter(leavesOldDirectory);
+    const recent = commits.filter((c) => c.day >= sinceDay);
+    const removals = recent.flatMap((c) => removalsOf(c).map((record) => ({ commit: c, record })));
+    if (removals.length === 0) {
+      const older = commits.some((c) => c.day < sinceDay && removalsOf(c).some(landsInNew));
+      return older ? missing("rename-before-spec") : null;
+    }
+    if (!removals.every(({ record }) => landsInNew(record))) return missing("files-removed");
+    const last = removals[0].commit;
+    const tree = runGit(root, ["ls-tree", "-r", "-z", "--name-only", last.id, "--", a]);
+    if (tree === null) return missing("history-unavailable");
+    const arrived = new Set(removals.map(({ record }) => record.new));
+    if (tree.split("\0").some((p) => p !== "" && !arrived.has(p))) return missing("files-added");
+    return found(last.id, Math.min(...removals.map(({ record }) => similarityOf(record))));
+  }
+
+  function fileMove(b, a, sinceDay) {
+    const out = runGit(root, [...LOG_ARGS, "--follow", "--", a]);
+    if (out === null) return missing("history-unavailable");
+    let current = a;
+    for (const commit of parseNameStatusLog(out)) {
+      for (const record of commit.records) {
+        if (!isRename(record) || record.new !== current) continue;
+        if (record.old === b) return commit.day >= sinceDay ? found(commit.id, similarityOf(record)) : missing("rename-before-spec");
+        current = record.old;
+      }
+    }
+    return null;
+  }
+
+  function renameEvidence(before, after, since) {
+    const b = before.replace(/\/$/, "");
+    const a = after.replace(/\/$/, "");
+    if (!isWorkTreeTopLevel()) return missing("history-unavailable");
+    const sinceDay = Math.floor(since.getTime() / 86400000);
+    let isDirectory = false;
+    try { isDirectory = fs.statSync(path.join(root, a)).isDirectory(); } catch { /* checked by pathExists */ }
+    const result = isDirectory ? directoryMove(b, a, sinceDay) : fileMove(b, a, sinceDay);
+    if (result !== null) return result;
+    const shallowClone = isShallow();
+    if (shallowClone === null) return missing("history-unavailable");
+    return missing(shallowClone ? "history-shallow" : "no-rename-record");
+  }
+
+  return { pathExists, renameEvidence };
 }
 
 function cmdCarryCheck(values) {
@@ -106,8 +228,7 @@ function cmdCarryCheck(values) {
   finally { for (const fd of inputs) fs.closeSync(fd); }
   let root;
   try { root = values["--root"] || findRoot(); } catch (e) { return fail(2, `cannot resolve --root: ${e.message}`); }
-  const pathExists = makePathExists(root);
-  const result = classifyRefresh(beforeText, afterText, pathExists);
+  const result = classifyRefresh(beforeText, afterText, makeMoveCheck(root));
   process.stdout.write(JSON.stringify(result) + "\n");
   return result.carry ? 0 : 1;
 }
@@ -355,4 +476,4 @@ function cmdSpecReview(args) {
   return 0;
 }
 
-module.exports = { writeEvidenceFrom, routeRejectApproach, extractSpecReviewEvidence, cmdSpecReview, makePathExists };
+module.exports = { writeEvidenceFrom, routeRejectApproach, extractSpecReviewEvidence, cmdSpecReview, makePathExists, makeMoveCheck };

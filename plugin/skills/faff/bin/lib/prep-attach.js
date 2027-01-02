@@ -503,8 +503,8 @@ function decideReview(a) {
         const seen = contentDigest(seenText);
         if (seen === covered || seen === r.carried_from_sha256) {
             const { classifyRefresh } = require("./spec-refresh-carry");
-            const { makePathExists } = require("./spec-review");
-            if (classifyRefresh(seenText, text, makePathExists(a.root)).carry === true) {
+            const { makeMoveCheck } = require("./spec-review");
+            if (classifyRefresh(seenText, text, makeMoveCheck(a.root)).carry === true) {
                 return { state: "current", floor: priorFloor, keptReviewedAttachment: false,
                     receipt: { ...r, covers_sha256: contentSha, carried_from_sha256: r.carried_from_sha256 ?? seen } };
             }

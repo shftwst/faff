@@ -9,9 +9,9 @@
 // which case the gate must re-run. The decision is the CLI exit code (see `faff spec-review
 // carry-check` in spec-review.js); no model judgement is involved.
 //
-// PURE. `classifyRefresh` and `normaliseSpec` do no I/O — `classifyRefresh` takes `pathExists` as
-// an injected function so the CLI shell (the only I/O: two file reads + filesystem existence
-// checks) stays the sole impure caller.
+// PURE. `classifyRefresh` and `normaliseSpec` do no I/O. `classifyRefresh` takes a `moveCheck`
+// (`pathExists` plus `renameEvidence`, FAFF-1615) so the CLI shell in spec-review.js, which reads
+// the two files, checks the filesystem and asks git for rename records, stays the only impure caller.
 // ===========================================================================
 
 "use strict";
@@ -208,8 +208,42 @@ function lastMatchingLine(lines, re) {
   return result;
 }
 
-// classifyRefresh(beforeText, afterText, pathExists) -> CarryResult — pure given pathExists.
-function classifyRefresh(beforeText, afterText, pathExists) {
+const STAMP_DATE_RE = /\b(\d{4})-(\d{2})-(\d{2})\b/;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// The bound for rename evidence: the first date on the before text's stamp line, minus one day
+// (slack for a stamp written in a time zone ahead of UTC). null when there is no dated stamp line.
+function renameBoundDate(beforeText) {
+  const stamp = splitLines(beforeText).find((l) => isStampLine(l.trim()));
+  const m = stamp && stamp.match(STAMP_DATE_RE);
+  if (!m) return null;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return new Date(date.getTime() - DAY_MS);
+}
+
+// One path move: existence first, then rename evidence, and git is asked only when both existence
+// checks pass and the bound date is known.
+function verifyMove(mv, moveCheck, since) {
+  const unverified = (why) => ({ before: mv.before, after: mv.after, verified: false, rename_commit: null, unverified_because: why });
+  if (moveCheck.pathExists(mv.before)) return unverified("old-path-exists");
+  if (!moveCheck.pathExists(mv.after)) return unverified("new-path-missing");
+  if (since === null) return unverified("no-spec-date");
+  const ev = moveCheck.renameEvidence(mv.before, mv.after, since);
+  if (ev && ev.found === true && typeof ev.commit === "string") {
+    return { before: mv.before, after: mv.after, verified: true, rename_commit: ev.commit, unverified_because: null };
+  }
+  return unverified((ev && ev.missing) || "history-unavailable");
+}
+
+// classifyRefresh(beforeText, afterText, moveCheck) -> CarryResult, pure given moveCheck.
+// moveCheck is { pathExists(token), renameEvidence(before, after, since) }; anything else throws.
+function classifyRefresh(beforeText, afterText, moveCheck) {
+  if (moveCheck === null || typeof moveCheck !== "object"
+    || typeof moveCheck.pathExists !== "function" || typeof moveCheck.renameEvidence !== "function") {
+    throw new TypeError("classifyRefresh: third argument must be an object with pathExists and renameEvidence functions");
+  }
   const beforeLines = splitLines(beforeText);
   const afterLines = splitLines(afterText);
 
@@ -301,11 +335,8 @@ function classifyRefresh(beforeText, afterText, pathExists) {
 
   const changes = { paths, line_refs: lineRefs, status_notes: statusNotes };
 
-  const path_moves = pathMoves.map((mv) => ({
-    before: mv.before,
-    after: mv.after,
-    verified: !pathExists(mv.before) && pathExists(mv.after),
-  }));
+  const since = pathMoves.length > 0 ? renameBoundDate(beforeText) : null;
+  const path_moves = pathMoves.map((mv) => verifyMove(mv, moveCheck, since));
 
   const anyUnverified = path_moves.some((mv) => !mv.verified);
   if (anyUnverified) {

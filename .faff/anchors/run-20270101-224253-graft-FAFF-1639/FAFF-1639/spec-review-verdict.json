@@ -1,0 +1,345 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "verdict": "unavailable",
+  "final_verdict": "approve",
+  "rounds_total": 7,
+  "objections": [
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Rule 5's reread refuses only when \"the criterion count differs or any violation remains\". But the design's correctness depends on `classifyAcceptanceCriteria` forming the *same unit with the same kind* on the raw text (with the inserted `[ac-N] ` prefix) as it did before. The spec's own self-review records that in a fence \"only a line starting Given splits\" — inserting `[ac-1] ` before `Given` means the line no longer starts with `Given`, so a fenced bare scenario can flip from `kind: \"scenario\"` to `kind: \"prose\"` (or change unit boundaries) after minting, with the count unchanged and no violation fired. The reread as specified cannot see this.",
+      "evidence": "§3 Minting rule 5 (\"If the criterion count differs or any violation remains, minting refuses\"); §6 self-review line \"only a line starting Given splits in a fence\"; §4 edge-case row \"A bare Given/When/Then block (no bullet) after a blank line | Minted on its `Given` line; read back as one unit\" — which promises success the mechanism as specified may not deliver, or delivers with a changed kind.",
+      "predicted_consequence": "a minted PRD passes `faff prd validate` while its fenced scenario is classified prose; the strict form check and the `kind` field that `faff prd criteria --json` publishes (and that FAFF-1535/1623 consumers downstream read) disagree with the author's intent, silently.",
+      "spec_anchor": "minting",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The reread compares text and kind per criterion, added after round 1; round 7 approved.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "Rule 5's reread refuses only when \"the criterion count differs or any violation remains\". But the design's correctness depends on `classifyAcceptanceCriteria` forming the *same unit with the same kind* on the raw text (with the inserted `[ac-N] ` prefix) as it did before. The spec's own self-review records that in a fence \"only a line starting Given splits\" — inserting `[ac-1] ` before `Given` means the line no longer starts with `Given`, so a fenced bare scenario can flip from `kind: \"scenario\"` to `kind: \"prose\"` (or change unit boundaries) after minting, with the count unchanged and no violation fired. The reread as specified cannot see this.",
+          "spec_anchor": "minting"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The verbs table says for exit 1 \"the list is still printed, with `violations`\" — but the JSON structure in that case is undefined. Is it the same array with a `violations` key appended (not valid JSON as an array), an object `{ criteria: [...], violations: [...] }`, or a wrapper object always? The exit-0 shape is `[{ k, id, citation, kind, text }]`, so an object-with-`violations` on exit 1 would change the shape consumers must parse, and the DONE item \"`faff prd criteria --json` prints `k`, `id`, `citation`, `kind` and `text` per criterion\" cannot decide which shape is correct.",
+      "evidence": "The verbs table row for `faff prd criteria`; DONE item \"From WHAT (validator, scaffold, verbs)\" bullet on `criteria --json`.",
+      "predicted_consequence": "The builder picks one of at least two incompatible shapes; the acceptance test cannot decide whether the build is correct, and the exit-1 path ships with a JSON shape no consumer can be told to expect.",
+      "spec_anchor": "the-verbs",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "criteria --json prints one object on exit 0 and 1, nothing on exit 2; added after round 1; round 7 approved.",
+      "first_round": 1,
+      "last_round": 1,
+      "occurrences": [
+        {
+          "round": 1,
+          "severity": "minor",
+          "claim": "The verbs table says for exit 1 \"the list is still printed, with `violations`\" — but the JSON structure in that case is undefined. Is it the same array with a `violations` key appended (not valid JSON as an array), an object `{ criteria: [...], violations: [...] }`, or a wrapper object always? The exit-0 shape is `[{ k, id, citation, kind, text }]`, so an object-with-`violations` on exit 1 would change the shape consumers must parse, and the DONE item \"`faff prd criteria --json` prints `k`, `id`, `citation`, `kind` and `text` per criterion\" cannot decide which shape is correct.",
+          "spec_anchor": "the-verbs"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Rule 4 inserts `[ac-N] ` on \"the criterion's first line\", where that line is found by matching \"the unit's first line\" from `classifyAcceptanceCriteria`. The spec never establishes whether a fenced scenario's unit text includes the fence delimiters. If it does, the unit's first line is the ` ``` ` opener, the insertion lands before the fence marker and corrupts the block; the reread then refuses — contradicting the edge-case table, which asserts \"the first block in a fence … minting succeeds\" and \"Minted on its `Given` line\". The mechanism is pinned (\"uses only `sectionBodyRange` and the units; no second criterion parser is written\"), so the builder cannot quietly fix this without deviating from the spec's stated approach, and the DONE item \"each edge case in section 4's table has a test\" would fail for exactly the case the table claims works.",
+      "evidence": "§3 Minting rules 4–5 and the walk description; §4 edge-case rows \"A bare Given/When/Then block … or the first block in a fence\"; §8 DONE \"Each edge case in section 4's table has a test\".",
+      "predicted_consequence": "mint-ids refuses on fenced single-block criteria that the spec promises to mint; the author must hand-edit, and the promised test cannot be written to pass as specified.",
+      "spec_anchor": "the-verbs",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "classifyAcceptanceCriteria drops fence markers (admissibility.js line 216), so a fence marker is never a unit's first line; cited in section 3.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "Rule 4 inserts `[ac-N] ` on \"the criterion's first line\", where that line is found by matching \"the unit's first line\" from `classifyAcceptanceCriteria`. The spec never establishes whether a fenced scenario's unit text includes the fence delimiters. If it does, the unit's first line is the ` ``` ` opener, the insertion lands before the fence marker and corrupts the block; the reread then refuses — contradicting the edge-case table, which asserts \"the first block in a fence … minting succeeds\" and \"Minted on its `Given` line\". The mechanism is pinned (\"uses only `sectionBodyRange` and the units; no second criterion parser is written\"), so the builder cannot quietly fix this without deviating from the spec's stated approach, and the DONE item \"each edge case in section 4's table has a test\" would fail for exactly the case the table claims works.",
+          "spec_anchor": "the-verbs"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Rule 5's safety recheck can fail for at least three distinct causes — a different criterion count, a changed kind, or changed text — but the spec gives all of them the single message `criterion <k>: put a blank line before it`. A changed kind or text (e.g. the inserted prefix causing `classifyAcceptanceCriteria` to reclassify, or an insertion before a fence opener) is not a blank-line problem, so the diagnostic the verb prints would point the author at the wrong fix. The message set is otherwise carefully enumerated (four exact reader messages); the mint-side refusal deserves the same treatment or an explicit catch-all wording.",
+      "evidence": "§3 Minting rule 5; contrast with the reader's four-message table in §3.",
+      "predicted_consequence": "authors whose mint is refused for a non-blank-line cause follow the printed advice, add blank lines, and the mint still refuses.",
+      "spec_anchor": "minting",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Two refusal messages, one per cause, added after round 2; round 7 approved.",
+      "first_round": 2,
+      "last_round": 2,
+      "occurrences": [
+        {
+          "round": 2,
+          "severity": "minor",
+          "claim": "Rule 5's safety recheck can fail for at least three distinct causes — a different criterion count, a changed kind, or changed text — but the spec gives all of them the single message `criterion <k>: put a blank line before it`. A changed kind or text (e.g. the inserted prefix causing `classifyAcceptanceCriteria` to reclassify, or an insertion before a fence opener) is not a blank-line problem, so the diagnostic the verb prints would point the author at the wrong fix. The message set is otherwise carefully enumerated (four exact reader messages); the mint-side refusal deserves the same treatment or an explicit catch-all wording.",
+          "spec_anchor": "minting"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The design reads ids from units that `classifyAcceptanceCriteria` forms, but the spec itself asserts that inside a fence \"only a line starting Given splits\" (self-review round 2; §Minting rule 5 rationale). Inserting `[ac-N] ` before a `Given` line — exactly what minting rule 4 does — makes that line no longer start with `Given`, so on the safety reread the fence no longer splits at that point: the units merge, the count changes, and minting refuses. This is not confined to the \"two Given blocks in one fence\" case the spec already refuses: two *separately fenced* scenarios with blank lines between them hit the same deadlock when minting the second one, and the refusal message (\"put a blank line before it\") is advice that cannot help. Worse, hand-adding the id (the escape the spec offers for the changed-text cause) re-enters the same trap, so a criterion living in any fence after the first is permanently un-idable and therefore uncitable — the ticket's stated purpose fails for a form the validator otherwise accepts.",
+      "evidence": "§Minting rules 4–5; §Edge cases rows \"A bare Given/When/Then block … or the first block in a fence\" and \"Two Given blocks in one fence\"; the `faff-contract:spec-readiness` self-review entry asserting \"only a line starting Given splits in a fence\"; §The criteria reader (units come from `classifyAcceptanceCriteria(acceptanceSection(text))`).",
+      "predicted_consequence": "A PRD whose acceptance section uses two fenced Given/When/Then blocks — a form `prd validate` accepts today — can never be brought to all-ids-valid by `mint-ids` or by hand, so `faff prd validate` refuses it forever and no `prd:<slug>#ac-N` citation exists for its later criteria; `FAFF-1535` inherits criteria that cannot be cited.",
+      "spec_anchor": "minting",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Checked in node at ff65d107: separate fences with a blank line keep ids; one fence or adjacent fences merge. New message and layout table after round 3; round 7 approved.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "major",
+          "claim": "The design reads ids from units that `classifyAcceptanceCriteria` forms, but the spec itself asserts that inside a fence \"only a line starting Given splits\" (self-review round 2; §Minting rule 5 rationale). Inserting `[ac-N] ` before a `Given` line — exactly what minting rule 4 does — makes that line no longer start with `Given`, so on the safety reread the fence no longer splits at that point: the units merge, the count changes, and minting refuses. This is not confined to the \"two Given blocks in one fence\" case the spec already refuses: two *separately fenced* scenarios with blank lines between them hit the same deadlock when minting the second one, and the refusal message (\"put a blank line before it\") is advice that cannot help. Worse, hand-adding the id (the escape the spec offers for the changed-text cause) re-enters the same trap, so a criterion living in any fence after the first is permanently un-idable and therefore uncitable — the ticket's stated purpose fails for a form the validator otherwise accepts.",
+          "spec_anchor": "minting"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The validator change says the strict form check classifies criterion text \"without the id\", but classification is not a per-criterion operation in the design — units are formed by `classifyAcceptanceCriteria` over the whole section text *with* ids present. To classify \"without the id\" the builder must strip ids and re-run the section classifier, and the spec never establishes that id presence/absence does not change unit boundaries or kinds (the same id-before-`Given` sensitivity as the fence case, outside fences too, wherever classification keys on the line's leading text). The spec asserts the behaviour but not the mechanism that makes it hold.",
+      "evidence": "§The validator: \"The strict form check is unchanged except that it classifies the criterion text without the id, so a prose message does not start with `[ac-N]`.\"",
+      "predicted_consequence": "The builder either re-classifies stripped text (possibly getting different units than the reader saw, so the quoted prose message names a criterion the reader numbered differently) or classifies id-bearing text (producing the very `[ac-N]`-prefixed prose message the spec forbids). Either way the DONE item \"the strict form check's prose message classifies and quotes the criterion text without its id\" is not decidable against the stated mechanism.",
+      "spec_anchor": "the-validator",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "The strict check iterates readPrdCriteria criteria, added after round 3; round 7 approved.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The validator change says the strict form check classifies criterion text \"without the id\", but classification is not a per-criterion operation in the design — units are formed by `classifyAcceptanceCriteria` over the whole section text *with* ids present. To classify \"without the id\" the builder must strip ids and re-run the section classifier, and the spec never establishes that id presence/absence does not change unit boundaries or kinds (the same id-before-`Given` sensitivity as the fence case, outside fences too, wherever classification keys on the line's leading text). The spec asserts the behaviour but not the mechanism that makes it hold.",
+          "spec_anchor": "the-validator"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The edge-case row for a fenced scenario (\"the first block in a fence\") says \"Minted on its `Given` line; the reread finds one unit with the same text and kind, so minting succeeds\", but the spec's own self-review records that \"only a line starting Given splits in a fence\" (`admissibility.js`). Minting inserts `[ac-1] ` before `Given`, so the line becomes `[ac-1] Given …`, which no longer starts with `Given`. The reread may therefore find a different count or kind — which is exactly the refusal branch, not the success the row claims.",
+      "evidence": "`### The criteria reader` / minting rules 4–5 and the `### Edge cases` table row \"A bare Given/When/Then block (no bullet) after a blank line, or the first block in a fence\"; the DONE item \"Minting refuses, unchanged, when the reread finds a different criterion count, or a criterion whose text or kind changed\" makes the refusal behaviour the specified one, so the edge-case row and the DONE item point in opposite directions for this input.",
+      "predicted_consequence": "The builder implements minting per rules 4–5 and the reread; the fence edge case test then either fails the edge-case row's claimed outcome or the builder special-cases the fence splitter to force the row's outcome, silently changing `admissibility.js` behaviour (which the spec forbids). The tester cannot tell which outcome is correct — the row and the reread contract disagree — so the \"Each edge case in section 4's table has a test\" DONE item cannot be satisfied without an unresolved contradiction.",
+      "spec_anchor": "edge-cases",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Checked in node at ff65d107: a fence opened after a blank line starts its own unit with [ac-N] before Given; the edge row states the condition.",
+      "first_round": 3,
+      "last_round": 3,
+      "occurrences": [
+        {
+          "round": 3,
+          "severity": "minor",
+          "claim": "The edge-case row for a fenced scenario (\"the first block in a fence\") says \"Minted on its `Given` line; the reread finds one unit with the same text and kind, so minting succeeds\", but the spec's own self-review records that \"only a line starting Given splits in a fence\" (`admissibility.js`). Minting inserts `[ac-1] ` before `Given`, so the line becomes `[ac-1] Given …`, which no longer starts with `Given`. The reread may therefore find a different count or kind — which is exactly the refusal branch, not the success the row claims.",
+          "spec_anchor": "edge-cases"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The spec claims \"The validator and minting refuse them with the message above\" for two Given blocks in one fence and two fences with no blank line between. But the only detection mechanism the reader defines for a merged unit is \"A second `[ac-N]` at the start of any later line of the same unit\" — i.e. the violation fires only when the author has *already* hand-typed ids on both blocks. In the exact case the ticket targets — a PRD with no ids at all — a merged fence is indistinguishable from one legitimate multi-line criterion: `classifyAcceptanceCriteria` yields one unit, the reader reports one criterion with no id, minting inserts one `[ac-N]` on its first line, and the safety reread finds one unit with the same text and kind, so minting *succeeds*. The result is a \"valid\" PRD in which two behaviours share one stable id — precisely the citation target the ticket exists to create — and nothing in the validator, the mint output, or the `criteria --json` flags it.",
+      "evidence": "Section 3, \"The criteria reader\" violation table row 4; \"Minting\" rules 1 and 5; the unit-boundary table's last two rows and the paragraph \"The validator and minting refuse them with the message above\"; the edge-case row \"Two Given blocks in one fence … Minting refuses with the merge message\".",
+      "predicted_consequence": "A Frozen PRD whose acceptance section is one fence containing two Given/When/Then blocks passes `faff prd validate` after a single `mint-ids` run, `faff prd criteria` emits one citation covering both behaviours, and a spec criterion cites `prd:<slug>#ac-1` for a criterion that is actually two — the ambiguity the ticket was raised to remove, now laundered through the minting command and invisible to every downstream consumer including `FAFF-1535`.",
+      "spec_anchor": "the-criteria-reader",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Ran classifyAcceptanceCriteria(acceptanceSection(text)) in node at ff65d107 on three sections without ids: each gave two units, so minting assigns two ids and the reread refuses. Stated in section 3.",
+      "first_round": 4,
+      "last_round": 4,
+      "occurrences": [
+        {
+          "round": 4,
+          "severity": "major",
+          "claim": "The spec claims \"The validator and minting refuse them with the message above\" for two Given blocks in one fence and two fences with no blank line between. But the only detection mechanism the reader defines for a merged unit is \"A second `[ac-N]` at the start of any later line of the same unit\" — i.e. the violation fires only when the author has *already* hand-typed ids on both blocks. In the exact case the ticket targets — a PRD with no ids at all — a merged fence is indistinguishable from one legitimate multi-line criterion: `classifyAcceptanceCriteria` yields one unit, the reader reports one criterion with no id, minting inserts one `[ac-N]` on its first line, and the safety reread finds one unit with the same text and kind, so minting *succeeds*. The result is a \"valid\" PRD in which two behaviours share one stable id — precisely the citation target the ticket exists to create — and nothing in the validator, the mint output, or the `criteria --json` flags it.",
+          "spec_anchor": "the-criteria-reader"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "major",
+      "claim": "The spec asserts \"A merged layout therefore never ends up with one id covering two blocks, whether or not ids were typed first.\" That holds only for minting. For validation it is false in the case the author types exactly one id: `readPrdCriteria` then sees a single criterion carrying a valid id, so none of the four violations fire — the merged-unit violation requires \"a second `[ac-N]` at the start of any later line of the same unit\", and there is no second id. The validator reports nothing, and `mint-ids` hits rule 6 (idempotent: every criterion the reader sees already has an id) and exits 0 with nothing to do. The second Given block is permanently invisible to both commands.",
+      "evidence": "Section 3, the merged-unit violation row of the violations table; rule 6 of Minting; the claim sentence under the unit-boundary table; DONE item \"`faff prd validate` reports reader violations for every authored PRD\".",
+      "predicted_consequence": "A Frozen PRD with two Given blocks in one fence, the first tagged `[ac-1]`, passes `faff prd validate --strict` with exit 0 while carrying an unidentified criterion — exactly the state the ticket exists to refuse — and no faff command can ever id the second block without a hand edit the spec's tooling never prompts.",
+      "spec_anchor": "the-criteria-reader",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Same node call on one fence with [ac-1] on the first block only: two units, the second without an id, so validate reports it and minting refuses. Stated in section 3.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "major",
+          "claim": "The spec asserts \"A merged layout therefore never ends up with one id covering two blocks, whether or not ids were typed first.\" That holds only for minting. For validation it is false in the case the author types exactly one id: `readPrdCriteria` then sees a single criterion carrying a valid id, so none of the four violations fire — the merged-unit violation requires \"a second `[ac-N]` at the start of any later line of the same unit\", and there is no second id. The validator reports nothing, and `mint-ids` hits rule 6 (idempotent: every criterion the reader sees already has an id) and exits 0 with nothing to do. The second Given block is permanently invisible to both commands.",
+          "spec_anchor": "the-criteria-reader"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "Minting inserts `[ac-N] ` before the unit's first line, so a bare (non-bullet, non-fence) scenario block's first line changes from `Given …` to `[ac-1] Given …`. The reread requires the same `kind` before and after, but the spec only verifies unit *counts* against `classifyAcceptanceCriteria` with ids in place (the layout table); it never establishes that the classifier still assigns kind `scenario` — rather than `prose` — to a block whose first line no longer starts with `Given`. If scenario detection outside fences keys on the leading `Given`, every bare-block mint fails the reread and the command refuses on the most common layout.",
+      "evidence": "Section 3, Minting rule 5 and the layout table (\"Bare blocks separated by a blank line | One unit per block\"); the edge-case row \"A bare Given/When/Then block (no bullet)… minting succeeds\".",
+      "predicted_consequence": "`mint-ids` exits 1 with \"minting would change its text or kind\" on plain bulleted/bare scenarios — the feature's headline one-command fix does not work; or, if the builder silently relaxes the reread to make it pass, the safety net the spec touts is gone.",
+      "spec_anchor": "minting",
+      "disposition": "refuted",
+      "refutation": null,
+      "disposition_rationale": "Same node call on a bare [ac-1] Given/When/Then block gives kind scenario. Stated in section 3.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "Minting inserts `[ac-N] ` before the unit's first line, so a bare (non-bullet, non-fence) scenario block's first line changes from `Given …` to `[ac-1] Given …`. The reread requires the same `kind` before and after, but the spec only verifies unit *counts* against `classifyAcceptanceCriteria` with ids in place (the layout table); it never establishes that the classifier still assigns kind `scenario` — rather than `prose` — to a block whose first line no longer starts with `Given`. If scenario detection outside fences keys on the leading `Given`, every bare-block mint fails the reread and the command refuses on the most common layout.",
+          "spec_anchor": "minting"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "minor",
+      "claim": "The enforcement this spec adds (`readPrdCriteria` violations on every authored PRD, plus the strict form check over the reader's units) sees only what `classifyAcceptanceCriteria` classifies. Whole-line italic criterion text is skipped by that classifier by design — the spec relies on exactly this so the scaffold's own examples (\"stay whole-line italics … and a fresh Draft stays valid\") don't trip the new refusal. The same styling is an escape hatch for real criteria: an author (or a generated PRD) can wrap every criterion in underscores and the PRD validates clean in every mode with zero criteria and zero ids, silently. The \"forced\" mandate therefore has a pre-built, documented bypass that the spec's own scaffold demonstrates, and the builder cannot close it without touching classification, which the spec forbids (`admissibility.js` does not change).",
+      "evidence": "\"The examples stay whole-line italics, so `classifyAcceptanceCriteria` still skips them and a fresh Draft stays valid.\" (### The scaffold); \"A PRD with no `## Acceptance criteria` section, or a placeholder-only one, has no criteria and no violations from this reader. The strict form check still reports those cases as today.\" (### The criteria reader). \"Today\" for styled-out criteria is: not reported at all — the strict check iterates the same classifier's units.\n- A concrete in-place edit exists without touching `admissibility.js`: the new `prd-criteria.ts` module can scan the raw section for criterion-shaped lines (Given/When/Then blocks, MUST/comparator assertions) that the classifier skipped due to styling and emit a count-only reader violation (\"N criterion-shaped lines are styled out of the acceptance section\"), making the bypass visible instead of silent — or the spec must explicitly scope the mandate to classified criteria and accept the styling hole.\n- consequence: PRDs whose criteria carry no ids and fail no form check reach specs and pull requests cited by text or list position — the exact defect FAFF-1639 exists to kill — while `faff prd validate` reports `OK` in strict mode on a Frozen PRD.",
+      "predicted_consequence": null,
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "By operator decision of 1 January 2027, outside Draft prd-criteria.ts refuses any whole-line italic line and an empty acceptance section; round 7 approved.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The enforcement this spec adds (`readPrdCriteria` violations on every authored PRD, plus the strict form check over the reader's units) sees only what `classifyAcceptanceCriteria` classifies. Whole-line italic criterion text is skipped by that classifier by design — the spec relies on exactly this so the scaffold's own examples (\"stay whole-line italics … and a fresh Draft stays valid\") don't trip the new refusal. The same styling is an escape hatch for real criteria: an author (or a generated PRD) can wrap every criterion in underscores and the PRD validates clean in every mode with zero criteria and zero ids, silently. The \"forced\" mandate therefore has a pre-built, documented bypass that the spec's own scaffold demonstrates, and the builder cannot close it without touching classification, which the spec forbids (`admissibility.js` does not change).",
+          "spec_anchor": null
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The `PrdCriterion.text` field is defined as \"the unit text with the checkbox and the id removed\", but the spec does not say whether the *malformed* id is removed (a near miss like `[AC-2]` has `id: null`, so does the text keep `[AC-2] `?), nor whether the `holdout:` prefix is stripped from `text` (section 3's vocabulary says it is not; the edge-case table says \"the `holdout:` prefix is removed by `classifyAcceptanceCriteria` before the id is read\" for `- holdout: [ac-4] Given …` but leaves the `text` value of that case unspecified, and for `- [ac-4] holdout: Given …` it says text is `holdout: Given …`, i.e. the prefix is kept). The `kind` for a text starting `holdout:` is also unspecified.",
+      "evidence": "The DONE items \"`faff prd criteria --json` prints one object … each criterion carrying `k`, `id`, `citation`, `kind` and `text`\" and \"its prose message quotes the criterion text without its id\"; the edge-case rows in section 4.",
+      "predicted_consequence": "A test for the `- holdout: [ac-4]` case cannot be written with an expected `text` (or `kind`) without guessing, and the strict-form-check prose message for a near-miss criterion may or may not be expected to quote the malformed `[AC-2] ` prefix; the builder and the tester can disagree on the oracle and both be \"correct\".",
+      "spec_anchor": "the-verbs",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Criterion text rules for holdout: and near-miss ids defined, checked in node at ff65d107; round 7 approved.",
+      "first_round": 5,
+      "last_round": 5,
+      "occurrences": [
+        {
+          "round": 5,
+          "severity": "minor",
+          "claim": "The `PrdCriterion.text` field is defined as \"the unit text with the checkbox and the id removed\", but the spec does not say whether the *malformed* id is removed (a near miss like `[AC-2]` has `id: null`, so does the text keep `[AC-2] `?), nor whether the `holdout:` prefix is stripped from `text` (section 3's vocabulary says it is not; the edge-case table says \"the `holdout:` prefix is removed by `classifyAcceptanceCriteria` before the id is read\" for `- holdout: [ac-4] Given …` but leaves the `text` value of that case unspecified, and for `- [ac-4] holdout: Given …` it says text is `holdout: Given …`, i.e. the prefix is kept). The `kind` for a text starting `holdout:` is also unspecified.",
+          "spec_anchor": "the-verbs"
+        }
+      ]
+    },
+    {
+      "lens": "architectural",
+      "severity": "minor",
+      "claim": "The `acceptance section has no criteria` refusal is keyed on `opts.status` being \"given and not starting `Draft`\", and `prdValidate` passes \"the Status field it already reads\". The spec never says what happens when the Status field is absent — and its own edge-case table asserts that the scaffold-p2/p4 PRDs (\"no Status\", no acceptance section) are \"unchanged\", which holds only if an absent status is passed as not-given (or as Draft). If the builder passes the absent field as an empty string or any non-Draft string, those PRDs — and any authored PRD missing a Status header — are newly refused by validate, contradicting the table.",
+      "evidence": "Section 3 reader violations (\"`opts.status` given and not starting `Draft`\"); section 4 edge-case rows \"A bare Given/When/Then block…\" and the \"Requirements documents in the repository today\" table row for the scaffold PRDs (\"No criteria, so no id problem; unchanged\").",
+      "predicted_consequence": "`faff prd validate` refuses Status-less PRDs the spec's own table promises it will not touch; the discrepancy surfaces only as a failing test or a surprised author.",
+      "spec_anchor": "the-verbs",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "An absent Status field means no status, so no refusal; round 7 approved.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "The `acceptance section has no criteria` refusal is keyed on `opts.status` being \"given and not starting `Draft`\", and `prdValidate` passes \"the Status field it already reads\". The spec never says what happens when the Status field is absent — and its own edge-case table asserts that the scaffold-p2/p4 PRDs (\"no Status\", no acceptance section) are \"unchanged\", which holds only if an absent status is passed as not-given (or as Draft). If the builder passes the absent field as an empty string or any non-Draft string, those PRDs — and any authored PRD missing a Status header — are newly refused by validate, contradicting the table.",
+          "spec_anchor": "the-verbs"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "The verbs table lists `faff prd criteria <container> [--root DIR] --json` with `--json` unbracketed while `--root` is bracketed, and the same section says both verbs are added to `PRD_SURFACE.subcommands` \"with no required flags\". The two statements contradict; nothing states what the verb does when `--json` is omitted (usage exit 2? plain-text output? the `--json`-only object printed without the flag?). `mint-ids` brackets its `--json`; `criteria` does not.",
+      "evidence": "The verbs table in \"### The verbs\" and the `PRD_SURFACE.subcommands` sentence; DONE item \"`faff prd criteria --json` prints one object…\" only covers the flagged case.",
+      "predicted_consequence": "A tester cannot decide whether `faff prd criteria demo` without `--json` should exit 2 or print the same JSON object, and the exit-2 acceptance criterion is ambiguous for that input.",
+      "spec_anchor": "the-verbs",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "--json is required for criteria, exit 2 without; round 7 approved.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "The verbs table lists `faff prd criteria <container> [--root DIR] --json` with `--json` unbracketed while `--root` is bracketed, and the same section says both verbs are added to `PRD_SURFACE.subcommands` \"with no required flags\". The two statements contradict; nothing states what the verb does when `--json` is omitted (usage exit 2? plain-text output? the `--json`-only object printed without the flag?). `mint-ids` brackets its `--json`; `criteria` does not.",
+          "spec_anchor": "the-verbs"
+        }
+      ]
+    },
+    {
+      "lens": "QA",
+      "severity": "minor",
+      "claim": "`readPrdCriteria`'s refusal fires when `opts.status` is given and \"not starting `Draft`\". The spec never states what `prdValidate` passes when an authored PRD has no `Status` field at all (the section-7 table shows real PRDs with \"no Status\"). If the absent status is passed as `undefined`, \"not starting Draft\" is arguably true and a status-less PRD with an italic-only or empty section is refused; if it takes the no-status path, it is not. The \"Assumes\" section checks `parseLocalAcId` only, not this.",
+      "evidence": "The reader violations table (\"`opts.status` given and not starting `Draft`\") and the \"no Status\" row in the \"Requirements documents in the repository today\" table.",
+      "predicted_consequence": "A build may legitimately refuse or accept a status-less PRD with an empty acceptance section and still pass every DONE item; the DONE item \"any other status gives `acceptance section has no criteria`\" cannot be decided for that input.",
+      "spec_anchor": "the-criteria-reader",
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "An absent Status field means no status, so no refusal; round 7 approved.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "minor",
+          "claim": "`readPrdCriteria`'s refusal fires when `opts.status` is given and \"not starting `Draft`\". The spec never states what `prdValidate` passes when an authored PRD has no `Status` field at all (the section-7 table shows real PRDs with \"no Status\"). If the absent status is passed as `undefined`, \"not starting Draft\" is arguably true and a status-less PRD with an italic-only or empty section is refused; if it takes the no-status path, it is not. The \"Assumes\" section checks `parseLocalAcId` only, not this.",
+          "spec_anchor": "the-criteria-reader"
+        }
+      ]
+    },
+    {
+      "lens": "infosec",
+      "severity": "major",
+      "claim": null,
+      "evidence": null,
+      "predicted_consequence": null,
+      "spec_anchor": null,
+      "disposition": "fixed",
+      "refutation": null,
+      "disposition_rationale": "Mixed italic line in a non-Draft section: by operator decision of 1 January 2027 any whole-line italic line outside Draft is refused; round 7 approved.",
+      "first_round": 6,
+      "last_round": 6,
+      "occurrences": [
+        {
+          "round": 6,
+          "severity": "major",
+          "claim": null,
+          "spec_anchor": null
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,593 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "On a Frozen PRD with two criteria and no ids, `faff prd validate --strict` exits 1 and names both criteria (the reproduced case now refused)",
+      "verified": "A Frozen PRD with two criteria and no ids: validate --strict exits 1 and prints a 'no [ac-N] id' line for criterion 1 and criterion 2.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "0f8a54b40e0f0df7b39c028c75f46c119ae384abe31ffdd916ae0afe8de32351",
+      "ac_id": "faff-1639#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::done: a Frozen PRD with two criteria and no ids is refused under --strict and names both"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`ac-id.js` and `admissibility.js` are unchanged in the diff",
+      "verified": "Neither file appears in the branch diff against origin/main.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "cf907efe8be4b2b5ff4c92247429c4b7bb5281c47e0a710f0cc0cfafdd9ceac3",
+      "ac_id": "faff-1639#done:2",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD -- plugin/skills/faff/bin/lib/ac-id.js plugin/skills/faff/bin/lib/admissibility.js"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`readPrdCriteria` returns each criterion's position, id, text and kind, reading ids with `parseLocalAcId` after an optional task checkbox",
+      "verified": "Each criterion comes back with k, id, text and kind; a task list item's id is read after its checkbox.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "85a137a0b00e3634d2ccdcb4c7bed9c68179ae1b2fa171021985f4dc75b96f40",
+      "ac_id": "faff-1639#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::reader: returns position, id, text and kind for each criterion"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: a task list item reads its id after the checkbox and drops the checkbox from the text"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`readPrdCriteria` reports a missing id, a near-miss id, a duplicate id and a merged unit with the four messages in section 3, none quoting criterion text",
+      "verified": "The four messages are asserted in full and none holds criterion text.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "ebd9348e954ec08700cf43daeec7e9dd1e24c189275d2bd84cb86adae0770522",
+      "ac_id": "faff-1639#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::reader: a missing id is reported without quoting the criterion text"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: a near-miss id is reported, kept in the text and gives a null id"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::reader: a zero-padded id is a near miss"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::reader: a repeated id is reported once for each repeat"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::reader: a second id at the start of a later line reports a merged unit"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Outside Draft, each whole-line italic line outside a fence gives `line <n>: italic text is not read as a criterion` and a section with no criteria gives `acceptance section has no criteria`; a Draft, a PRD with no Status field, or a read with no status gives neither",
+      "verified": "An Active PRD's italic line is refused at its file line and an empty or missing section gives 'acceptance section has no criteria'; a Draft, a PRD with no Status field and a read with no status give neither; an italic line inside a fence is not refused.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "5571c37ea30f29ea7632ee00d31d18ff34c7e483f7d472ce1fd50dd3eea94ade",
+      "ac_id": "faff-1639#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: a non-Draft PRD with a whole-line italic line is refused at the file line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: the same section is valid in a Draft, with no Status field and with no status given"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::reader: an italic line inside a fence is not refused"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::reader: outside Draft a missing, empty or italic-free section gives 'acceptance section has no criteria'"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::reader: outside Draft an italic-only section gives the italic line and not the empty-section line"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Criterion `text` keeps a near-miss id and a `holdout:` written after an id, and drops a valid id, a task checkbox and a leading `holdout:`, as the section 4 edge cases state",
+      "verified": "Text keeps '[AC-2] ' and a 'holdout:' written after an id; it drops a valid id, a task checkbox and a leading 'holdout:'.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "8b013fe433cf97b4fac7d9b4aa07feb05308ceb4d76b3abee6917263ca4e5087",
+      "ac_id": "faff-1639#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: a near-miss id is reported, kept in the text and gives a null id"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: a holdout: prefix after the id stays in the text and sets no holdout flag"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: a holdout: prefix before the id is stripped by the classifier and the id is read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: a task list item reads its id after the checkbox and drops the checkbox from the text"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`mintPrdCriterionIds` keeps existing ids, numbers new ones from the highest existing `N` in order, and changes no byte other than the inserted `[ac-N] ` prefixes",
+      "verified": "Existing ids stay, new ones count up from the highest with no gap filled, and the output differs from the input only by the inserted prefixes (also with CRLF endings, numbered items and indented bullets).",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "9907174bde64bd62a0dafbb97c20cd06561c34134e0231bc4065e772f73c9bda",
+      "ac_id": "faff-1639#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::mint: writes ids on criteria without one and changes no other byte"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::mint: keeps existing ids and numbers new ones from the highest, filling no gap"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::mint: CRLF line endings are kept"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::mint: numbered items and indented bullets keep their marker and indentation"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::mint: a holdout: or integration: prefix stays in front of the inserted id"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Minting a text with a near miss, a duplicate or a merged unit returns it unchanged with violations",
+      "verified": "Each of the three inputs comes back unchanged with its violation.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "959215786027a8f838ef2f89d23089fa3d4886991b40bd5d8e1b99bc7cd1a5a1",
+      "ac_id": "faff-1639#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::mint: a near miss, a duplicate or a merged unit returns the text unchanged with violations"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Minting refuses, unchanged, when the reread finds a different criterion count, or a criterion whose text or kind changed, with the message for that cause",
+      "verified": "A reread with a different count gives the merge message and a reread with the same count and a changed text gives the change message; the text is returned unchanged in both.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "d8c809400618f940b998bd69e4dd63940dd142e5998b0cf25621f0371979c216",
+      "ac_id": "faff-1639#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: two Given blocks in one fence are refused with the merge message and nothing is written"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: two fences with no blank line between are refused with the merge message"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::mint: a count that differs with an earlier criterion's text also changed gives the merge message for the first criterion that differs"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::mint: a continuation line that repeats the next criterion's words is refused with the change message"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Minting an already fully identified text returns it unchanged with nothing minted",
+      "verified": "A fully identified text comes back unchanged with minted empty, and a second run changes nothing.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "2ae67e830a3c90a544413ecd4dd183a9db2cc3fbf52dc03fcd249d4da1e07661",
+      "ac_id": "faff-1639#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::mint: an already fully identified text is returned unchanged with nothing minted"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::mint: running it twice changes nothing the second time"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff prd validate` reports reader violations for every authored PRD in every mode and status, and skips linked-mode PRDs",
+      "verified": "Draft, Active, Frozen and Stale PRDs are refused with and without --strict; a linked-mode PRD is skipped.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "6a905bb435c5e59684d636d676b4c89e51e2930f5b2b914d7bd32d1eb15ed2e4",
+      "ac_id": "faff-1639#done:11",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::validate reports id problems in a Draft, Active, Frozen and Stale PRD, with and without --strict"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::validate refuses an italic line in an Active PRD and accepts it in a Draft"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::validate refuses a non-Draft PRD whose acceptance section has no criteria"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::validate skips a linked-mode PRD"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The strict form check reads the criteria from `readPrdCriteria`, and its prose message quotes the criterion text without its id",
+      "verified": "prdStrictCheck takes its criteria from readPrdCriteria, and the loose-prose message quotes the text with no id and no checkbox.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "05cd154bfbf82e3b16184951229f2d7729a630e327a151a3a3525b223fa45666",
+      "ac_id": "faff-1639#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::the strict form check quotes a prose criterion without its id"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::the strict form check numbers and reads criteria as the reader does, leaving a checkbox and id out of the quote"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- plugin/skills/faff/bin/lib/prd.js"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A PRD created by `faff prd new` passes `faff prd validate`, and its acceptance examples show `[ac-1]` and `[ac-2]`",
+      "verified": "A fresh PRD passes validate without --strict and its two italic examples start with [ac-1] and [ac-2].",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "5bb26d8b2f8f6ba0f17f61468a652ce4499343c5ab9ef6fcda919e5c27fd8f07",
+      "ac_id": "faff-1639#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::a PRD freshly created by prd new passes validate without --strict and shows [ac-1] and [ac-2]"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::prdTemplate keeps the examples as whole-line italics so a Draft stays valid"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff prd mint-ids` exits 0, 1 or 2 per the verbs table and writes the file only when at least one id was minted",
+      "verified": "Exit 0 with a write, exit 0 with no write on a read-only file that needs none, exit 1 with the file untouched, exit 2 for a missing container, an unknown PRD and a linked-mode PRD.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "62feac92600e60f9d5cb466a4464dac94692d5bdf284cd0f208b1fe10ca69a70",
+      "ac_id": "faff-1639#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::scenario: mint-ids writes [ac-1] and [ac-2], changes no other line, and validate then passes"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::mint-ids does not write a file that already has an id on every criterion"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::mint-ids --json on a refusal exits 1 with the violations and writes nothing"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::mint-ids exits 2 for a missing container, an unknown PRD and a linked-mode PRD"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::mint-ids --json prints file, minted and violations"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff prd criteria` exits 2 without `--json`; with it, prints one object with `file`, `criteria` and `violations` on exit 0 and exit 1, each criterion carrying `k`, `id`, `citation`, `kind` and `text`, with `citation` `prd:<slug>#ac-N`",
+      "verified": "Exit 2 with empty stdout when --json is absent; with it, one object with file, criteria and violations on exit 0 and exit 1, each criterion with k, id, citation, kind and text, citation prd:link-shortener#ac-3 for the third.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "19c48febb926c47f8f62d2d600b3868b215fd1171506064c6ee68976c877e683",
+      "ac_id": "faff-1639#done:15",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::criteria exits 2 without --json, with nothing on stdout"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::scenario: criteria --json lists the third criterion of link-shortener with its citation"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::criteria exits 1 with every criterion listed when a violation exists"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::criteria exits 2 for an unknown PRD, with nothing on stdout"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`PRD_SURFACE.subcommands` lists `mint-ids` and `criteria`, and `docs/guide/cli.md`'s `prd list` row names both verbs",
+      "verified": "Both verbs are in PRD_SURFACE.subcommands and in the prd list row of docs/guide/cli.md.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "5acbe7ccd3f63cd77a6d37e025e4dca4d8d2fbd6fbb7c571779a6dadcb5e8a46",
+      "ac_id": "faff-1639#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::PRD_SURFACE lists mint-ids and criteria, with --json required for criteria only"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::the prd list row of the CLI guide names both new verbs"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`prd-criteria.ts` exists with its committed `.js` emit and both `build-manifest.json` entries, and `faff regions check` passes",
+      "verified": "prd-criteria.ts and prd-criteria.js are added on the branch, build-manifest.json holds an entry for each, a rebuild leaves the tree clean, and regions check exits 0.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "260199ef593d2968a5e94197985dbccedb0c89f0b7bf8dcb6fbd4bbc131e138e",
+      "ac_id": "faff-1639#done:17",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "git diff --name-status origin/main...HEAD -- plugin/skills/faff/bin/lib/prd-criteria.ts plugin/skills/faff/bin/lib/prd-criteria.js"
+        },
+        {
+          "kind": "command",
+          "locator": "grep -c 'bin/lib/prd-criteria' plugin/skills/faff/build-manifest.json"
+        },
+        {
+          "kind": "command",
+          "locator": "cd plugin/skills/faff && npm run build && git status --porcelain"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions check"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Tests for the reader, minting and both verbs are under `test/` and pass under `node --test`; no `--selftest` block is added",
+      "verified": "62 tests in two new files under test/ pass under node --test; the branch adds no selftest line outside the committed spec.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "6c7d9e01a7ec8c030f03d0467db0a859ab14605aa607ff3299407baf103b79a3",
+      "ac_id": "faff-1639#done:18",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/prd-criteria.test.mjs test/prd-criterion-ids.test.mjs"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff origin/main...HEAD -- . ':!records' | grep -c '^+.*selftest'"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Each edge case in section 4's table has a test",
+      "verified": "Each of the nine rows of the edge case table has a test.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "85737dd97ac30148b6954c6b73cb55336bd9834362be95f00c8260562172c39e",
+      "ac_id": "faff-1639#done:19",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: a task list item reads its id after the checkbox and drops the checkbox from the text"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: a holdout: prefix before the id is stripped by the classifier and the id is read"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: a holdout: prefix after the id stays in the text and sets no holdout flag"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: a near-miss id is reported, kept in the text and gives a null id"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: a non-Draft PRD with a whole-line italic line is refused at the file line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: the same section is valid in a Draft, with no Status field and with no status given"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: a bare Given block after a blank line or the heading is minted on its Given line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: a fenced block whose fence follows a blank line or the heading is minted on its Given line"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: two Given blocks in one fence are refused with the merge message and nothing is written"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: two fences with no blank line between are refused with the merge message"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: a bare Given line directly after another unit is refused with the merge message"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criteria.test.mjs::edge: after the highest id is removed minting reuses its number"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::validate skips a linked-mode PRD"
+        },
+        {
+          "kind": "test",
+          "locator": "test/prd-criterion-ids.test.mjs::mint-ids exits 2 for a missing container, an unknown PRD and a linked-mode PRD"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

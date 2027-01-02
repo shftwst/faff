@@ -287,3 +287,12 @@ test("faff evidence render ac-checklist prints the decisions from the run direct
   writeFileSync(join(runDir, ISSUE, "ac-exception-ratification.json"), Buffer.concat([file, Buffer.from(" ")]));
   assert.equal((render().stdout.match(/Ratification: none/g) ?? []).length, 2, "a file that is not the stamped one shows no decision");
 });
+
+test("readRatifications returns null for an entry whose ac_id fails the schema pattern", () => {
+  const row = exceptedRow(AC2);
+  const buf = Buffer.from(JSON.stringify(checklist([passedRow(AC1), row])));
+  for (const bad of [`${AC2}\n::error title=x::spoofed`, "FAFF-1624#ac-2", `${AC2} `, "faff-1624#ac-0"]) {
+    const file = ratificationBytes([entryFor({ ...row, ac_id: bad }, buf)]);
+    assert.equal(readRatifications(file, Buffer.from(stampLine(sha256(file))), ISSUE), null, JSON.stringify(bad));
+  }
+});

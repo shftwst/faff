@@ -418,3 +418,23 @@ test("merge-gate on a pull request: an all-passed checklist merges and the recor
   assert.ok(!("ac_exceptions_ratified" in JSON.parse(r.stdout)));
   assert.ok(!("ac_exceptions_ratified" in JSON.parse(readFileSync(join(s.runDir, ISSUE, "merge-record.json"), "utf8"))));
 });
+
+test("governance-check: a crafted ac_id with a workflow command does not pass and prints no line starting with ::", () => {
+  const bad = `${AC2}\n::error title=x::spoofed`;
+  const rows = [passedRow(AC1), { ...exceptedRow(AC2), ac_id: bad }];
+  const buf = bytesOf(rows);
+  const file = ratificationBytes([entryFor({ ...rows[1], ac_id: bad }, buf)]);
+  const root = mkTmp("faff-1624-craft-");
+  const { runDir, runName } = mkScopeRun(root, { admitted: [ISSUE], bindLedger: false });
+  writeFileSync(join(runDir, "run-ledger.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(runDir, "run-ledger.json"), "utf8")), level: "L2" }));
+  writeFileSync(join(runDir, ISSUE, "ac-checklist.json"), buf);
+  writeFileSync(join(runDir, ISSUE, "ac-exception-ratification.json"), file);
+  appendEventRecord(runDir, runName, { phase: "build", type: STAMP_TYPE, issue: ISSUE, data: { issue: ISSUE, sha256: sha256(file) } });
+  let dest;
+  try { dest = mintScopeAnchor(runDir, runName, ISSUE, join(root, "anchors")); } catch { dest = null; }
+  assert.notEqual(dest, null, "the anchor minted");
+  assert.equal(gov.evaluateAnchorDir(dest, "pass", "L2").legs.merge_floor.pass, false);
+  const text = runCli(["governance-check", "--anchor-dir", dest], { cwd: root });
+  const md = runCli(["governance-check", "--anchor-dir", dest, "--summary-md", join(root, "s.md")], { cwd: root });
+  for (const out of [text.stdout, text.stderr, md.stdout, md.stderr, readFileSync(join(root, "s.md"), "utf8")]) assert.ok(!/^::/m.test(out), out);
+});

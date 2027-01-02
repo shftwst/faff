@@ -21,7 +21,7 @@ const DECIDED_BY = /^(?=[^\r\n<>]*[^\s<>])[^\r\n<>]* <[^\s<>]+>$/;
 const ONE_LINE = /^(?=[^\r\n]*\S)[^\r\n]*$/;
 const RECORDED_AT = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$/;
 const UNSAFE_TEXT = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
-const SAFE_ID = /^[A-Za-z0-9._#:-]{1,80}$/;
+const SAFE_ID = /^[a-z][a-z0-9]{1,15}-[1-9][0-9]*#(ac-[1-9][0-9]*|done:[1-9][0-9]*)$/;
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const sha256 = (bytes) => (0, node_crypto_1.createHash)("sha256").update(bytes).digest("hex");
 const decode = (bytes) => new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -43,7 +43,7 @@ function entryOf(raw) {
     const by = str(raw["decided_by"]);
     const reason = str(raw["reason"]);
     const at = str(raw["recorded_at"]);
-    if (acId === null || textSha === null || outcome === null || by === null || reason === null || at === null)
+    if (acId === null || !SAFE_ID.test(acId) || textSha === null || outcome === null || by === null || reason === null || at === null)
         return null;
     if (raw["role"] !== "operator" || raw["authentication"] !== "self-declared")
         return null;
@@ -96,9 +96,10 @@ function exceptionState(row, entry, checklistDigest) {
         return "stale";
     return entry.outcome === "ratified" || entry.outcome === "rejected" ? entry.outcome : "stale";
 }
+const UNUSABLE_ID = "(criterion without a usable id)";
 function safeAcId(row) {
     const id = isRecord(row) ? row["ac_id"] : undefined;
-    return typeof id === "string" && SAFE_ID.test(id) ? id : "(criterion without a usable id)";
+    return typeof id === "string" && SAFE_ID.test(id) ? id : UNUSABLE_ID;
 }
 const refuse = (line) => ({ accepted: false, line, record: null });
 function personRatificationSource(input) {
@@ -111,6 +112,8 @@ function personRatificationSource(input) {
                 return refuse(`${id}: the ratification file is not trusted (malformed, or not the file its latest stamp hashes)`);
             const acId = isRecord(row) ? row["ac_id"] : undefined;
             const entry = typeof acId === "string" ? entries?.get(acId) : undefined;
+            if (id === UNUSABLE_ID)
+                return refuse(`${id}: ratification no longer matches the checklist or the criterion text`);
             const state = exceptionState(row, entry, checklistDigest);
             if (state === "unratified")
                 return refuse(`${id}: unmet by exception, not ratified`);

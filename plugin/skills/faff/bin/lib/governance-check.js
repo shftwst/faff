@@ -664,7 +664,7 @@ function calledOutNote(f) {
 // FAFF-1624: one note naming the excepted criteria a person ratified, empty otherwise.
 function ratifiedNote(f) {
   if (!Array.isArray(f.ac_exceptions_ratified) || f.ac_exceptions_ratified.length === 0) return "";
-  const each = f.ac_exceptions_ratified.map((r) => `${r.ac_id} by ${sanitiseDisplay(r.name)} at ${r.recorded_at}`);
+  const each = f.ac_exceptions_ratified.map((r) => `${sanitiseDisplay(r.ac_id)} by ${sanitiseDisplay(r.name)} at ${sanitiseDisplay(r.recorded_at)}`);
   return ` (exceptions ratified: ${each.join(", ")})`;
 }
 

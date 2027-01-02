@@ -1369,6 +1369,14 @@ test("an earlier approving round does not stop the next approval from preparing 
   assert.equal(f.round(approve, f.flag).attachment.status, "prepared");
   assert.equal(f.round(approve, f.flag).attachment.status, "prepared");
   assert.equal(f.round(receipt("revise", objections), f.flag).attachment, undefined);
+  assert.equal(f.round(approve, f.flag).attachment.status, "prepared", "a minor-only first-time lens continues, so the later approval is prepared");
+});
+
+test("an earlier approving round does not stop the next approval from preparing automatically, but a major from a new lens parks and the later approval is manual", t => {
+  const f = fixture(t);
+  assert.equal(f.round(approve, f.flag).attachment.status, "prepared");
+  assert.equal(f.round(approve, f.flag).attachment.status, "prepared");
+  assert.equal(f.round(receipt("revise", [{ ...objections[0], severity: "major" }]), f.flag).attachment, undefined);
   assert.equal(f.round(approve, f.flag).attachment.status, "manual", "an earlier objecting round that no later reviewer cleared still needs dispositions");
 });
 

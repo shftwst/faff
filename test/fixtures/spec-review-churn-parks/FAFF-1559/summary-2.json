@@ -1,0 +1,12 @@
+{
+  "max_severity": "major",
+  "counts": {
+    "blocker": 0,
+    "major": 2,
+    "minor": 1
+  },
+  "lenses": [
+    "architectural",
+    "infosec"
+  ]
+}

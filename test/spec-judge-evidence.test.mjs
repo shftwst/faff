@@ -301,3 +301,42 @@ test("churn compares the last in-window round with every earlier one: QA, archit
     assert.deepEqual(ev.churn, churn);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("FAFF-1650: a minor-only new lens in round 2 gives a churn equal to spec-review-churn's, parking_lenses included", () => {
+  const dir = mkdtempSync(join(tmpdir(), "faff-judge-ev-"));
+  try {
+    const rec = (...lenses) => ({ verdict: "revise", objections: lenses.map((lens) => ({ lens, severity: "minor" })) });
+    [rec("QA"), rec("QA", "infosec")].forEach((r, i) => writeFileSync(join(dir, `round-${i + 1}.json`), JSON.stringify(r)));
+    const ev = JSON.parse(runCli(["spec-judge-evidence", "--dir", dir, ...BASE]).stdout);
+    const churn = JSON.parse(runCli(["spec-review-churn", "--prev", join(dir, "round-1.json"), "--curr", join(dir, "round-2.json")]).stdout);
+    assert.equal(ev.churn.churn, false);
+    assert.deepEqual(ev.churn.new_lenses, ["infosec"]);
+    assert.deepEqual(ev.churn.parking_lenses, []);
+    assert.deepEqual(ev.churn, churn);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("FAFF-1650: a new lens with a major in the latest round reports it as a parking lens", () => {
+  const dir = mkdtempSync(join(tmpdir(), "faff-judge-ev-"));
+  try {
+    const rounds = [
+      { verdict: "revise", objections: [{ lens: "QA", severity: "minor" }] },
+      { verdict: "revise", objections: [{ lens: "QA", severity: "minor" }, { lens: "infosec", severity: "major" }] },
+    ];
+    rounds.forEach((r, i) => writeFileSync(join(dir, `round-${i + 1}.json`), JSON.stringify(r)));
+    const ev = JSON.parse(runCli(["spec-judge-evidence", "--dir", dir, ...BASE]).stdout);
+    const churn = JSON.parse(runCli(["spec-review-churn", "--prev", join(dir, "round-1.json"), "--curr", join(dir, "round-2.json")]).stdout);
+    assert.equal(ev.churn.churn, true);
+    assert.deepEqual(ev.churn.parking_lenses, ["infosec"]);
+    assert.deepEqual(ev.churn, churn);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("FAFF-1650: the degraded churn form for fewer than two in-window rounds carries parking_lenses: []", () => {
+  const dir = mkdtempSync(join(tmpdir(), "faff-judge-ev-"));
+  try {
+    seed(dir, [objs(3)]);
+    const ev = JSON.parse(runCli(["spec-judge-evidence", "--dir", dir, ...BASE]).stdout);
+    assert.deepEqual(ev.churn, { churn: false, prev_lenses: [], curr_lenses: [], new_lenses: [], parking_lenses: [], reason: "fewer than two in-window rounds" });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

@@ -1,0 +1,485 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "all_verified": true,
+  "all_machine_ac_verified": true,
+  "all_human_ac_verified": true,
+  "criteria": [
+    {
+      "ac": "A lens new to the window with minor objections only no longer parks the review: the first scenario gives `fix-and-rerun` with `churn` false, `new_lenses` QA and `parking_lenses` empty.",
+      "verified": "The first scenario gives fix-and-rerun with churn false, new_lenses QA and parking_lenses empty; the smoke test run by hand on the FAFF-1622 fixture gives the same.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "ca5184bad0d28e4812aa8d34df58a81b5471925e35304e50d0443775cf514e39",
+      "ac_id": "faff-1650#done:1",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::scenario: a minor QA new lens beside a repeated minor architectural objection is fix-and-rerun in interactive mode"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A lens new to the window with a major or blocker still parks (interactive, automated L1 and L2) or goes to the judge (automated L3 and L4): the second and fourth scenarios, and a test in `test/spec-review-round.test.mjs` that runs the fourth scenario's input at level L4 as well.",
+      "verified": "A major from a new lens parks in interactive mode; a blocker from a new lens goes to the judge at L3 and at L4.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "884d056de88477d94f4356ea7bcc83db26f9450e41593215104c38e44f570d5b",
+      "ac_id": "faff-1650#done:2",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::scenario: a major infosec new lens parks with a cause that names only infosec, though QA and architectural are also there"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::scenario: a blocker QA new lens at L3 goes to the judge and the cause names QA"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::a new lens with a blocker goes to the judge at L4, naming the lens"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The two recorded disputes of a ratified decision (`FAFF-1570` round 2, `FAFF-1620` round 3) still park in the replay test.",
+      "verified": "Both replay rows park (judge at L3) with parking lens infosec.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "4769b4aadf69cc2fe0a394e61a99190370e8b3d7e2caf6d52547cfda0540cdda",
+      "ac_id": "faff-1650#done:3",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::replay FAFF-1570 round 2: interactive park, L3 judge, new architectural,infosec, parking infosec"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::replay FAFF-1620 round 3: interactive park, L3 judge, new architectural,infosec, parking infosec"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`detectSpecReviewChurnInWindow` returns `parking_lenses` with `churn` equal to \"`parking_lenses` is non-empty\", and `parking_lenses` is a subset of `new_lenses`; `parkingLenses` is exported.",
+      "verified": "The result carries parking_lenses, churn is true only when it is non-empty, it is a subset of new_lenses, and parkingLenses is exported.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "f3138796f93b166bad081e5b5a639961685d42a035e4f369cc535096f1dc75c3",
+      "ac_id": "faff-1650#done:4",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::parkingLenses: names the new lenses with a non-minor objection, sorted, and tolerates bad input"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::window: a new lens with a major and a minor parks, and parking_lenses is a subset of new_lenses"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::window: a new lens with minors only does not churn; it stays in new_lenses with no parking lens"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The reason reads `new objecting lens(es) since <label>: <parking lenses>` when a lens parks and `new objecting lens(es) since <label> raised minor objections only: <new lenses>` when none does; the empty and no-new-lens texts are `FAFF-1576`'s.",
+      "verified": "Both new reason texts are asserted; the empty and no-new-lens texts are unchanged.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "61bfedb07a698bbadaadda72dac2d20fe44439855486c879677781af670b63cc",
+      "ac_id": "faff-1650#done:5",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::window: a new lens with a major parks and the reason names the highest round"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::window: two new lenses, one with a major and one with minors only, name only the major one in the reason"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::CLI scenario: a minor-only new lens prints churn false, new_lenses, empty parking_lenses and the minor-only reason"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::window reason: no new lens keeps the steady and union wordings"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "An objection from a new lens with a severity other than `blocker`, `major` or `minor` makes that lens a parking lens in the comparator's result; a test in `test/spec-review-churn.test.mjs` covers it.",
+      "verified": "A new lens with an unknown severity is reported as a parking lens.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "9b64c8b8b88445e8899e517e1d6504b34ac84ea9f218d8e565caac98f5ee9958",
+      "ac_id": "faff-1650#done:6",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::window: a new lens with a severity other than blocker, major or minor is a parking lens"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff spec-review-churn` prints `parking_lenses` in its output; the last scenario passes.",
+      "verified": "The command prints parking_lenses; the last scenario passes with the minor-only reason.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "f88cb0db9c6184cc039a8f71a0e995430edf87a58fc3accba8781cba2dc5fa31",
+      "ac_id": "faff-1650#done:7",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::CLI scenario: a minor-only new lens prints churn false, new_lenses, empty parking_lenses and the minor-only reason"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`decideRound`'s churn park cause names `parking_lenses` only; a round with one parking lens and one minor-only new lens names only the parking lens; a test in `test/spec-review-round.test.mjs` covers it.",
+      "verified": "The cause names only the parking lens when a minor-only new lens objects in the same round.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "2326031514218ed07e7ab8eb2e8afd3ea6fd4b70bec658c785893a3b2e1c243c",
+      "ac_id": "faff-1650#done:8",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::a round with one parking lens and one minor-only new lens names only the parking lens"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A minor-only new lens at the cap parks with `spec-review loop cap reached — <verdict>` (the holdout scenario), and `spec-review-convergence.js` is unchanged.",
+      "verified": "At appetite low the round parks with the cap cause and churn false; spec-review-convergence.js is not in the branch diff.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "2bef42da54b36d2e1256f03d6a7e3f33ec017aa6002ab4127eab5a87c5fcdacb",
+      "ac_id": "faff-1650#done:9",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::holdout scenario: a minor-only new lens at the cap parks on the cap, not on churn"
+        },
+        {
+          "kind": "command",
+          "locator": "git diff --name-only origin/main...HEAD -- plugin/skills/faff/bin/lib/spec-review-convergence.js"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`faff spec-judge-evidence` over in-window rounds where round 2 adds a minor-only new lens reports `churn` equal to the round's, `parking_lenses` included; its degraded form carries `parking_lenses: []`; a test in `test/spec-judge-evidence.test.mjs` covers both.",
+      "verified": "The bundle's churn equals the command's for the same rounds, parking_lenses included; the degraded form carries parking_lenses: [].",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "a3b0149b8e93402483c397c7d762f25bb1fd341bfbdcf53dcd6947d2ecddbb00",
+      "ac_id": "faff-1650#done:10",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-judge-evidence.test.mjs::FAFF-1650: a minor-only new lens in round 2 gives a churn equal to spec-review-churn's, parking_lenses included"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-judge-evidence.test.mjs::FAFF-1650: the degraded churn form for fewer than two in-window rounds carries parking_lenses: []"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`spec-review-round.js` and `build-manifest.json` are rebuilt from the TypeScript with `npm run build` in `plugin/skills/faff`, and `faff regions check` passes.",
+      "verified": "npm run build leaves the committed files unchanged; regions check passes in the gate.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "99cfe0bce5c6040923fcafc72a56a21f7d7e3840479dc2f7ef250d0da0066993",
+      "ac_id": "faff-1650#done:11",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "cd plugin/skills/faff && npm run build && git status --short"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff regions check"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Every existing test whose expectation changes under the rule (a new lens with minors only that used to park) keeps a twin in the same file where the same lens raises a major and parks, so no coverage is lost.",
+      "verified": "Each changed expectation has a twin in the same file where the lens raises a major and parks: six in spec-review-round.test.mjs, three in spec-review-churn.test.mjs, one in spec-review-rejected-round.test.mjs and one in reviewed-attachment.test.mjs.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "3a46dac372b781f61de3fd4a494ead4e4c3865890bf4b361b6cd87db4778f380",
+      "ac_id": "faff-1650#done:12",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::scenario 1 twin: churn at round 3 from a new lens with a major parks with the exact cause and keeps round-3.json"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::a lens objecting for the first time in the window with a major still parks, naming the latest earlier round"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::two first-time lenses with majors are named sorted by code point"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::a lens that objected only before window_start is new and, with a major, parks"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::a down lens in an unavailable earlier round is not an earlier objection (a major parks)"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::window: a new lens with a major parks and the reason names the highest round"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::CLI: one missing --prev among others, a new lens with a major parks"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-churn.test.mjs::CLI: a single unavailable --prev counts only the entry with a claim, a new lens with a major parks"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-rejected-round.test.mjs::churn compares a round with the last usable round, skipping a rejected one (a major parks)"
+        },
+        {
+          "kind": "test",
+          "locator": "test/reviewed-attachment.test.mjs::an earlier approving round does not stop the next approval from preparing automatically, but a major from a new lens parks and the later approval is manual"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "`test/fixtures/spec-review-churn-parks/` holds one directory per source in Appendix A, with each `round-<k>.json` reduced to `verdict` and each objection's `lens` and `severity`, and a `cases.json` with the 30 rows of Appendix B. None of the copied rounds is an `unavailable` record, so no outage entry's claim is needed.",
+      "verified": "15 directories, 92 reduced rounds holding only verdict, lens and severity, none unavailable, and 30 cases equal to Appendix B; checked against the sources by a separate script as well.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "49f93b0af41fd869988d80a4d74e7833c293ae682090937867cc2ecfeefc261e",
+      "ac_id": "faff-1650#done:13",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::replay fixture: the parks directory holds one directory per source and 30 cases"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Each fixture directory also holds, as `summary-<k>.json`, the `summary` object copied unchanged from the source `decision-<k>.json` (written by faff at the time, not by the reduction), and `cases.json` records the sha256 of every source `round-<k>.json` it was reduced from. A test asserts that each reduced `round-<k>.json` gives the same `max_severity`, `counts` and `lenses` as its `summary-<k>.json`, so a dropped objection, a changed severity or a wrong lens fails in the repository.",
+      "verified": "Every summary-<k>.json equals the source decision's summary, cases.json holds the sha256 of each of the 92 source rounds, and the test compares each reduced round with its summary.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "c2f72ca0f40725aff129f658f9e7a4231d9ef1ce1fbc0e1c95201e7a5f9d922a",
+      "ac_id": "faff-1650#done:14",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::replay fixture: every reduced round matches the summary faff wrote at the time"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::replay fixture: the parks directory holds one directory per source and 30 cases"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "A test in `test/spec-review-round.test.mjs` replays each row: it copies the rounds before the row's round, writes `window.json` and `cap-reset.json` for the row's window start in the shapes `--open-window` writes, runs `faff spec-review round` on the row's round at appetite high, and asserts the interactive action, the automated L3 action, `churn.new_lenses` and `churn.parking_lenses` in Appendix B.",
+      "verified": "30 replay tests pass, one per row, each asserting the interactive action, the L3 action, new_lenses and parking_lenses.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "2762092a5c6b1339802d67f976ff6905927bc937aba2143123ff89107a9bf244",
+      "ac_id": "faff-1650#done:15",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "node --import ./test/hermetic-env.mjs --test test/spec-review-round.test.mjs"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::replay FAFF-1608 round 5: interactive park, L3 judge, new infosec, parking none"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The existing corpus replay test passes, still sees a churn park, and pins `FAFF-1014` round 2 as a churn park naming architectural (its round 2 holds one major architectural objection after a round 1 of one minor QA objection) and `FAFF-1058` round 2 and `FAFF-1112` round 3 as no churn with a minor-only new lens.",
+      "verified": "The corpus replay passes, requires a churn park, and pins the three named rounds.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "53a17d33c5daab07573d2b98eb6d2bdb687fb85440cfd01b8bf97dc0f391de8a",
+      "ac_id": "faff-1650#done:16",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::corpus replay: every historical round re-records identically and churn and convergence match the standalone CLIs"
+        },
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::FAFF-1014 round 2 parks on churn naming architectural"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The `spec-review-churn` row in `docs/guide/cli.md` says a new lens stops the review only with a major or blocker, and that `churn` is true only then while `new_lenses` lists every new lens and `parking_lenses` the ones that stop it.",
+      "verified": "The row states the rule and the three fields; lint-cli-doc passes.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "ff8c8d86b37eb1e2cf0396130c5fe3f5574557b0a5f382c923437e7ddcf6392d",
+      "ac_id": "faff-1650#done:17",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "grep -n 'spec-review-churn --prev' docs/guide/cli.md"
+        },
+        {
+          "kind": "command",
+          "locator": "node plugin/skills/faff/bin/faff lint-cli-doc"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "The header comment of `spec-review-churn.js` states the rule.",
+      "verified": "The header comment states that churn is true only when a new lens raised an objection that is not minor.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "cab240b836b7548ee40dae3a87beccc70a0600da1a84aca9923fd97132445cbf",
+      "ac_id": "faff-1650#done:18",
+      "verifications": [
+        {
+          "kind": "command",
+          "locator": "sed -n 10,30p plugin/skills/faff/bin/lib/spec-review-churn.js"
+        }
+      ],
+      "human_only": false
+    },
+    {
+      "ac": "Given a spec review directory whose round 1 holds one minor architectural objection When faff spec-review round records a round 2 revise verdict with one minor architectural objection and one minor methodology objection at appetite low Then the action is park with cause \"spec-review loop cap reached — revise\" and the churn result reports churn false with new_lenses methodology",
+      "verified": "At appetite low the action is park with cause 'spec-review loop cap reached — revise', churn false and new_lenses methodology.",
+      "passed": true,
+      "assessment": {
+        "purpose": "delivery",
+        "kind": "machine",
+        "alignment": "consistent",
+        "evidence": "satisfied"
+      },
+      "text_sha256": "d223596fadedddcc15fefe3708a767294a9122e37a5985c0ed82bd93aac911b3",
+      "ac_id": "faff-1650#done:23",
+      "verifications": [
+        {
+          "kind": "test",
+          "locator": "test/spec-review-round.test.mjs::holdout scenario: a minor-only new lens at the cap parks on the cap, not on churn"
+        }
+      ],
+      "human_only": false
+    }
+  ]
+}

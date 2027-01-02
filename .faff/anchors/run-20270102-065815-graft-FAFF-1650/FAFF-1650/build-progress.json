@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "faff_version": "0.49.0",
+  "issue": "FAFF-1650",
+  "build": {
+    "status": "complete",
+    "diff_hash": "63b8bfb427fb4e571664107765887d3825deb3dd442e36b03a781eb7b8918a15",
+    "branch": "feature/FAFF-1650-a-spec-review-parks-when-a-lens-objects-for-the-first-time-with-minors-only-though-nothing-in-the-round-needs-a-person",
+    "pushed_at": "2027-01-02T08:03:58.162Z"
+  },
+  "updated_at": "2027-01-02T08:03:58.162Z"
+}

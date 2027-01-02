@@ -1,0 +1,476 @@
+{
+  "sources": {
+    "FAFF-1545": {
+      "round-1.json": "fa3a28b25b7fc1aa3f74579e0d079a57c046dc7f90515136a6fd11c9b5184af8",
+      "round-2.json": "dfa7fc8c283dc5d5ccbc640f768e14288d499af584680424bc8b20a46b445e7d",
+      "round-3.json": "fd130626e5fd67627a93ddc8440b12b560c05329919e3d80a3b234fe5e20d3f8",
+      "round-4.json": "8517d6f128cd81cf6e03e3bd44aed4f644ccb6ff63907648eb9891e239614ffc",
+      "round-5.json": "42df670feb8d66598311961e33319fed5a019f90723fcb24f49e32440a4f644a",
+      "round-6.json": "f2c6d3a5fddf0b5c7b7ceb6002aed045532b2581b22f4e02a33ed71033653de9",
+      "round-7.json": "027ab830f915519bd8024c4d415d608fbef4f82f5a25c893a70912f47d4bd04f",
+      "round-8.json": "bfbff94d2fb6ac3f93038d5d3be6493f6068efdd33367ccd74ebc0e80a4bb1d7"
+    },
+    "FAFF-1559": {
+      "round-1.json": "a732aac5c722f76b78ed92cad93e6ccb369fa729796e83106a5c0688466efa1c",
+      "round-2.json": "65e87b7ba2064d414ad9c469806f46adbc2c364c24e48e5b692592b2b167b032",
+      "round-3.json": "75e64c26afd1ebf1e18621fe4621a775132db9f92067e8dae28d678e96b4c57a",
+      "round-4.json": "543c0c67c538244a35d37e620cb4181ed57254a5e3f3e1c045030d083866333c",
+      "round-5.json": "faf7e3a859e59930891ec1af310c8ac813bbfba3ee881eb008815f6bbf20bf18",
+      "round-6.json": "75e13b71184eff5da413daf8979bdb262ae38da4f5d5036c2d9d5968e5b4e044",
+      "round-7.json": "a0bfe1028b9c539ae1a74fc3bffc8f3c3cdfc52fb088be5b9c163557cc352f5c",
+      "round-8.json": "9bcd60be6543975ca194801483ff761176482f01819f82112b854888da1b628e",
+      "round-9.json": "b161d67d9476baf5b4a3710cd348b2d5ce06ce5748c0f825ab39b18a2023888c",
+      "round-10.json": "0ed090046a8b3e71475f02fc424f44e0c9d48b580a3574ae82269be242b2d649",
+      "round-11.json": "d91210c05f79c8c3d12dde65534ad2fc128aebb11709f72d10d99127206ed996",
+      "round-12.json": "d51bfb99c9a27aa360aaa12b1ecd6c8b169e70a33a278bd2e5461e0a4cf363e5"
+    },
+    "FAFF-1570": {
+      "round-1.json": "f64557bbee13ab38dea4670a741757ec19406be7a806f62de7dcb7fb6dc613da",
+      "round-2.json": "ab607daef3b32f51c37469b9b590582d8ac1632e359cf8207df8414229253c1d"
+    },
+    "FAFF-1575": {
+      "round-1.json": "5a0c7a35f7e44b8274fdaa7c71a86fc0b7cf705204f085e01bbe024c56d49ada",
+      "round-2.json": "c7582b9f570a9d11aeed7bbd02c528258d4e08f8a41f4eaf2427269f827f92f6",
+      "round-3.json": "a9693a0a012c1e607cbb880dfefc066739a79e5181e9fcf92eae43473ae8902f",
+      "round-4.json": "fafcbeccec3a0a674b2ccd14c15fea0496d247ece8e47c6d4322365d9ac26ac5",
+      "round-5.json": "402fa90cd1ec4f6a9d8a6d4577b64902a21d59da2cac43a8d7dd5a5b15b1655f",
+      "round-6.json": "34f3e074cf3dea1cd3055bc205a6d53cb576ab1527a1bf932652144f87f04bd2",
+      "round-7.json": "e4b6a6045ff740f7a2f7ba06eee55682ea1278963e29f593f0225c53fa359099",
+      "round-8.json": "9d8e4b5641f2e6916ea284417bf85450cd40d0894c9c84b5e73f82939a6fa652",
+      "round-9.json": "88b85b64d56e451e6663ddd54a6f426d2de806534db68d754d505010988c96eb",
+      "round-10.json": "9f3378fa5046762953b52bae1b93dd547264010cd08af007ae3dc79fdcc01a88",
+      "round-11.json": "2dbdb40fd4992b1f96c5ce5b64f78a846ebf35d9c6e9c64956c7bfc8977dee94",
+      "round-12.json": "73ab29107357df76e9ee5e49ae948b908a958b64823584955eb989eb7694687b",
+      "round-13.json": "074c528585ac87d5316beffddbe1129852ca425f981b684bd4be75fea6276762"
+    },
+    "FAFF-1608": {
+      "round-1.json": "a08da297b0df03a3c659fb85fd6e9f626f3714198bbb5b899cd7034a1089fa80",
+      "round-2.json": "bdee02449447316aa4d12ec2c428df592e37eba3584a0feb9be4640354db244d",
+      "round-3.json": "0a0aced4c7a0127fc383883051bf172a18f463236ae3c5a91c08f733491ca5e0",
+      "round-4.json": "cf421c128296024149b02cb4ee8a9ac6d236c484b729abbe628e301482ef453a",
+      "round-5.json": "b70ff1d535d77e60c0f37df4725e63b03df7a0a8bf19af82c5765166c36d73b1"
+    },
+    "FAFF-1615": {
+      "round-1.json": "9729e08d416389dfdfdbdcc02b0109d83c86db2903f9bd6cd2201c0432c22d09",
+      "round-2.json": "575a70c646d3f653bd2b5e00f76014159e7e12b82c609a3285558518f9b09ed7",
+      "round-3.json": "c6b754ebca4bff511dac95ce490a6d6548d2afda838468cc17248b508c3257ad"
+    },
+    "FAFF-1616": {
+      "round-1.json": "e4885e2eb34b8bf3366dbc021bd6e39b4441a291bb78babdf063290c1744a3db",
+      "round-2.json": "c1bf7f5189b765fe463f86c6618e21bd3c0e61b0df8f2db6e7dbd7fde003c255",
+      "round-3.json": "c2cc951ee217fb7a62606c6e8a6895a5e2b266e00e1ca58bc8a954bc76386f53",
+      "round-4.json": "a79aa305c68c9a1f469a0d2e5c66e5fd94d9006fe99f5c8c319da195065cbe7b",
+      "round-5.json": "0e3bca7c373712b4ad36d56d6b214219c1fb67f4b189033eeab91764e5eedc9d",
+      "round-6.json": "36c2787b90cbf3ec2d03c71ce76dbe8e2ea952a99bd1a58bc7542404d57587a6"
+    },
+    "FAFF-1617": {
+      "round-1.json": "547104dc6e8cac49bbf32ae867e0e17637fe25cf7c5c84734c9002c89a2b707b",
+      "round-2.json": "60bccd1b9c199507df473afa75526f7fbee6a7041a87c554c942e3e5a46f74ba",
+      "round-3.json": "07b16922797ad6c13db85f45355fdddaf8906fcb19424a9c26a06faace3a7844",
+      "round-4.json": "9c2bbc84373d423169dc845c3455bf29ee0e195678d209450d7bc066c01a28e2",
+      "round-5.json": "90fed483cee9e57de8a0cf59dc0deeb05531e8b739a2ea7308ef512cc054acd0",
+      "round-6.json": "f0ad4eb66a365578f89475341e25377d8c8463dbe7e6d2d1a26526d33619c2fb"
+    },
+    "FAFF-1620": {
+      "round-1.json": "affaf9a17ed1ef44e740ccf11991d7cdbab3de9aecb7aa1d4e2ae2fa7161456d",
+      "round-2.json": "5759a42273714b0564e61e174a84279446937554ad48bb2d79289c7f2c0bc4cf",
+      "round-3.json": "af9a27d978ad7fa55d578c9d59eb2dafefe5fb5dd3ea4ba10b6307869950c53d",
+      "round-4.json": "caf5a066bd88fe9c4811638b2e57037d01ed4f72f48f65c3f70e6bcaffc731be",
+      "round-5.json": "84d2ae5df93394784124c3c32687153a1206049ce8cca7be83059bfbac371778"
+    },
+    "FAFF-1622": {
+      "round-1.json": "2a5d91e7f93e7c8cfec8c31246244ca9ff9e8bac2eea342e1942556348304160",
+      "round-2.json": "a6796574dc1517946b78bb6476f0d1084d44707b293ec18424e1894412bf23f0"
+    },
+    "FAFF-1623": {
+      "round-1.json": "73b827ed9b766edab8a690e3409dc4d0c0e867a5773c9be26cb51a45a518266a",
+      "round-2.json": "6c098dbea4468b3e73a8844b95953eb155396cbe02578ea9eb5e07a93bfbcb35",
+      "round-3.json": "cb9787726d1b80d35806fe5c9a566d976af33911b04d12370d7d12387026104e",
+      "round-4.json": "4f3f6e62492cf1a106b8fcc9b16f9d988e5bfd257180111ef7aed3fc97c6b247",
+      "round-5.json": "110cc26922022d33c5e4ed6ee68eb4f7c0cfe0c68e6ad47854a7d53dbbf592eb"
+    },
+    "FAFF-1624": {
+      "round-1.json": "06237151080ff5606eb4ecd06aeb965211c1b75ab26e1965e83116e1540665fc",
+      "round-2.json": "5b35d10315760b281a380d666e64118fcc43b328517787721ad2b8120b59d22d",
+      "round-3.json": "0f1cb2c883fa57ea54364d31e201e2e511055a63ccd45e5c6ed3b2bcdfc9a757",
+      "round-4.json": "751218e00cc0e7e50ee2634a631933860bd1cfaed0f616c62e97c3dca22b11a1",
+      "round-5.json": "722c91e5adb2c864e06ff3b24d7b7a77f6ddc07e86240b45362872bbb9be128e",
+      "round-6.json": "93791bae2b4d327a335dc81cd71f8820be052f83c0d570c4f6a50f8642af5ed8",
+      "round-7.json": "45d2bf9ce6b699749d5228fcd0208c0c45df2e9c637df2bc4011b01e7ef7f701"
+    },
+    "FAFF-1630": {
+      "round-1.json": "c43cc3f4d5d7fd9c8040b8f5dc4a9b1cfb45963fd76bf9f7da9e60c9abd7b075",
+      "round-2.json": "d435d50fbf17591d4cacd5254af567eb933da7b73ce1eddcb0dbbe32d826a9eb",
+      "round-3.json": "f1be4a989892f3e42fe8446e7196c4aeab09e4e488f20955353a0825703970eb",
+      "round-4.json": "1ff2e05fac88fcce36a66858a36dd8abae3172b81be99116f66418cfdbe71f81",
+      "round-5.json": "a69e1129f6cb32aaf3ffc22fa0d604e2eaa3c0e7c0e43db2bad8272c58de63db",
+      "round-6.json": "732d217226ff2a6a711851a00f31f694d76859ad37d258286485e196cc3adc95",
+      "round-7.json": "ecc6a5a6a226a898362b16d764c55c13034bc34e8614bd0d815d6ab1259e193f",
+      "round-8.json": "b59d0cb22c1f0f9b74c3679cf391742d3a7f8a319bd67be6a4e3c89831417342",
+      "round-9.json": "918f57e36ffad0fbfc402297aba9e0d481197421ae343e906cae5dc4353c86c3",
+      "round-10.json": "0966e1e09f5b89b6c5aa5b137c185133f976a1348ad14ad84600432228b35369"
+    },
+    "FAFF-1635": {
+      "round-1.json": "c44057096253b8775fd4b5d85ec92cf4c285758eb3ca3ee2a5c7a542b3598e80",
+      "round-2.json": "ae5595f5b4050f6158bcddf77f5a64fb808aad486d0ad9533e0ba9371e160317",
+      "round-3.json": "445bfcdc0ec0e162ed257dd60699a7c60d5d0f562d96166aedf0f63e98ee650c"
+    },
+    "FAFF-1639": {
+      "round-1.json": "9597bc51c0b0de2f3434dc0a14da21048cc37533f17e675dd087d5615e8cf297",
+      "round-2.json": "91728447f87e5ecae99a47839874a406bae2c3a043a033d4767cfd11109f9af4",
+      "round-3.json": "58538574436214e893a68de9acf6205b670951686b640e77b77dabab4fe546dd",
+      "round-4.json": "f7ae40492d23dfa43608dc42601f38d46627bb989fe315c77bab5b7ec77e7474",
+      "round-5.json": "f2549f2ba59a7fb954b9f4d2b66a2b3925bee6902fba7c0a564c2ceae43bc0e1"
+    }
+  },
+  "cases": [
+    {
+      "ticket": "FAFF-1545",
+      "round": 2,
+      "window_start": 1,
+      "new_lenses": [
+        "methodology"
+      ],
+      "parking_lenses": [
+        "methodology"
+      ],
+      "interactive": "park",
+      "l3": "judge",
+      "park_cause": "churn"
+    },
+    {
+      "ticket": "FAFF-1545",
+      "round": 5,
+      "window_start": 3,
+      "new_lenses": [
+        "methodology"
+      ],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1545",
+      "round": 8,
+      "window_start": 7,
+      "new_lenses": [
+        "QA"
+      ],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1559",
+      "round": 3,
+      "window_start": 1,
+      "new_lenses": [],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1559",
+      "round": 8,
+      "window_start": 4,
+      "new_lenses": [],
+      "parking_lenses": [],
+      "interactive": "park",
+      "l3": "judge",
+      "park_cause": "cap"
+    },
+    {
+      "ticket": "FAFF-1559",
+      "round": 12,
+      "window_start": 11,
+      "new_lenses": [
+        "infosec"
+      ],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1570",
+      "round": 2,
+      "window_start": 1,
+      "new_lenses": [
+        "architectural",
+        "infosec"
+      ],
+      "parking_lenses": [
+        "infosec"
+      ],
+      "interactive": "park",
+      "l3": "judge",
+      "park_cause": "churn"
+    },
+    {
+      "ticket": "FAFF-1575",
+      "round": 9,
+      "window_start": 6,
+      "new_lenses": [],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1575",
+      "round": 11,
+      "window_start": 10,
+      "new_lenses": [
+        "infosec"
+      ],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1575",
+      "round": 13,
+      "window_start": 12,
+      "new_lenses": [
+        "infosec"
+      ],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1608",
+      "round": 5,
+      "window_start": 1,
+      "new_lenses": [
+        "infosec"
+      ],
+      "parking_lenses": [],
+      "interactive": "park",
+      "l3": "judge",
+      "park_cause": "cap"
+    },
+    {
+      "ticket": "FAFF-1615",
+      "round": 3,
+      "window_start": 1,
+      "new_lenses": [
+        "QA",
+        "methodology"
+      ],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1616",
+      "round": 4,
+      "window_start": 1,
+      "new_lenses": [],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1616",
+      "round": 6,
+      "window_start": 5,
+      "new_lenses": [
+        "infosec"
+      ],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1617",
+      "round": 2,
+      "window_start": 1,
+      "new_lenses": [
+        "infosec"
+      ],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1617",
+      "round": 6,
+      "window_start": 3,
+      "new_lenses": [],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1620",
+      "round": 3,
+      "window_start": 1,
+      "new_lenses": [
+        "architectural",
+        "infosec"
+      ],
+      "parking_lenses": [
+        "infosec"
+      ],
+      "interactive": "park",
+      "l3": "judge",
+      "park_cause": "churn"
+    },
+    {
+      "ticket": "FAFF-1620",
+      "round": 5,
+      "window_start": 4,
+      "new_lenses": [
+        "architectural"
+      ],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1622",
+      "round": 2,
+      "window_start": 1,
+      "new_lenses": [
+        "QA"
+      ],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1623",
+      "round": 2,
+      "window_start": 1,
+      "new_lenses": [
+        "QA"
+      ],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1623",
+      "round": 5,
+      "window_start": 3,
+      "new_lenses": [],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1624",
+      "round": 2,
+      "window_start": 1,
+      "new_lenses": [
+        "QA"
+      ],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1624",
+      "round": 5,
+      "window_start": 3,
+      "new_lenses": [],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1624",
+      "round": 7,
+      "window_start": 6,
+      "new_lenses": [
+        "QA"
+      ],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1630",
+      "round": 3,
+      "window_start": 1,
+      "new_lenses": [],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1630",
+      "round": 7,
+      "window_start": 4,
+      "new_lenses": [],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1630",
+      "round": 10,
+      "window_start": 8,
+      "new_lenses": [
+        "infosec"
+      ],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1635",
+      "round": 3,
+      "window_start": 1,
+      "new_lenses": [],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1639",
+      "round": 3,
+      "window_start": 1,
+      "new_lenses": [],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    },
+    {
+      "ticket": "FAFF-1639",
+      "round": 5,
+      "window_start": 4,
+      "new_lenses": [
+        "QA",
+        "infosec"
+      ],
+      "parking_lenses": [],
+      "interactive": "fix-and-rerun",
+      "l3": "fix-and-rerun",
+      "park_cause": null
+    }
+  ]
+}

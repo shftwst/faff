@@ -15,6 +15,7 @@ import {
   detectSpecReviewChurnInWindow,
   earlierLensSet,
   lensSet,
+  parkingLenses,
   readRoundRecord,
   roundNumberFromPath,
 } from "../plugin/skills/faff/bin/lib/spec-review-churn.js";
@@ -58,9 +59,17 @@ const SPEC_REVIEW_CHURN_CASES = [
     ["infosec"],
   ],
   [
-    "a fully disjoint lens-set swap — churn",
+    "a fully disjoint lens-set swap with a minor only — no churn",
     { verdict: "revise", objections: [{ lens: "architectural", severity: "major" }] },
     { verdict: "revise", objections: [{ lens: "QA", severity: "minor" }] },
+    2,
+    false,
+    ["QA"],
+  ],
+  [
+    "a fully disjoint lens-set swap with a major — churn",
+    { verdict: "revise", objections: [{ lens: "architectural", severity: "major" }] },
+    { verdict: "revise", objections: [{ lens: "QA", severity: "major" }] },
     2,
     true,
     ["QA"],
@@ -325,6 +334,7 @@ test("faff-prep/SKILL.md: the count-cap and convergence yield run inside `spec-r
 
 const obj = (lens, extra = {}) => ({ lens, severity: "minor", ...extra });
 const revise = (...lenses) => ({ verdict: "revise", objections: lenses.map((l) => obj(l)) });
+const reviseMajor = (...lenses) => ({ verdict: "revise", objections: lenses.map((l) => obj(l, { severity: "major" })) });
 
 function writeRounds(t, files) {
   const dir = tmpDir(t);
@@ -347,19 +357,31 @@ test("window: a lens absent from every earlier round is new and the reason names
     [{ round: 1, record: revise("architectural") }, { round: 2, record: revise("architectural") }],
     revise("architectural", "infosec"),
   );
+  assert.equal(r.churn, false);
+  assert.deepEqual(r.new_lenses, ["infosec"]);
+  assert.deepEqual(r.parking_lenses, []);
+  assert.equal(r.reason, "new objecting lens(es) since round 2 raised minor objections only: infosec");
+});
+
+test("window: a new lens with a major parks and the reason names the highest round", () => {
+  const earlier = [{ round: 1, record: revise("architectural") }, { round: 2, record: revise("architectural") }];
+  const r = detectSpecReviewChurnInWindow(earlier, { verdict: "revise", objections: [obj("architectural"), obj("infosec", { severity: "major" })] });
   assert.equal(r.churn, true);
   assert.deepEqual(r.new_lenses, ["infosec"]);
+  assert.deepEqual(r.parking_lenses, ["infosec"]);
   assert.equal(r.reason, "new objecting lens(es) since round 2: infosec");
 });
 
 test("window: an empty earlier list is no churn with no prior round on disk", () => {
   const r = detectSpecReviewChurnInWindow([], revise("QA"));
-  assert.deepEqual(r, { churn: false, prev_lenses: [], curr_lenses: ["QA"], new_lenses: [], reason: "no prior round on disk" });
+  assert.deepEqual(r, { churn: false, prev_lenses: [], curr_lenses: ["QA"], new_lenses: [], parking_lenses: [], reason: "no prior round on disk" });
 });
 
 test("window reason: no round number gives the previous-round label for churn and for steady", () => {
-  const churned = detectSpecReviewChurnInWindow([{ round: null, record: revise("A") }], revise("A", "B"));
+  const churned = detectSpecReviewChurnInWindow([{ round: null, record: revise("A") }], reviseMajor("A", "B"));
   assert.equal(churned.reason, "new objecting lens(es) since the previous round: B");
+  const minorOnly = detectSpecReviewChurnInWindow([{ round: null, record: revise("A") }], revise("A", "B"));
+  assert.equal(minorOnly.reason, "new objecting lens(es) since the previous round raised minor objections only: B");
   const steady = detectSpecReviewChurnInWindow([{ round: null, record: revise("A") }], revise("A"));
   assert.equal(steady.reason, "objecting lens-set held steady or shrank since the previous round");
 });
@@ -409,8 +431,20 @@ test("CLI: one missing --prev among others is skipped and can make churn more li
   const r = runCli(["spec-review-churn", "--prev", join(dir, "round-1.json"), "--prev", join(dir, "round-2.json"), "--curr", join(dir, "round-3.json")]);
   assert.equal(r.code, 0);
   const out = JSON.parse(r.stdout);
+  assert.equal(out.churn, false);
+  assert.deepEqual(out.new_lenses, ["infosec"]);
+  assert.deepEqual(out.parking_lenses, []);
+  assert.equal(out.reason, "new objecting lens(es) since round 1 raised minor objections only: infosec");
+});
+
+test("CLI: one missing --prev among others, a new lens with a major parks", (t) => {
+  const dir = writeRounds(t, { "round-1.json": revise("QA"), "round-3.json": { verdict: "revise", objections: [obj("QA"), obj("infosec", { severity: "major" })] } });
+  const r = runCli(["spec-review-churn", "--prev", join(dir, "round-1.json"), "--prev", join(dir, "round-2.json"), "--curr", join(dir, "round-3.json")]);
+  assert.equal(r.code, 0);
+  const out = JSON.parse(r.stdout);
   assert.equal(out.churn, true);
   assert.deepEqual(out.new_lenses, ["infosec"]);
+  assert.deepEqual(out.parking_lenses, ["infosec"]);
   assert.equal(out.reason, "new objecting lens(es) since round 1: infosec");
 });
 
@@ -453,7 +487,93 @@ test("CLI: a single unavailable --prev counts only the entry with a claim", (t) 
   const r = runCli(["spec-review-churn", "--prev", join(dir, "round-1.json"), "--curr", join(dir, "round-2.json")]);
   assert.equal(r.code, 0);
   const out = JSON.parse(r.stdout);
-  assert.equal(out.churn, true);
+  assert.equal(out.churn, false);
   assert.deepEqual(out.new_lenses, ["QA"]);
+  assert.deepEqual(out.parking_lenses, []);
   assert.deepEqual(out.prev_lenses, ["architectural"]);
+});
+
+test("CLI: a single unavailable --prev counts only the entry with a claim, a new lens with a major parks", (t) => {
+  const dir = writeRounds(t, {
+    "round-1.json": { verdict: "unavailable", objections: [obj("QA"), obj("architectural", { claim: "c" })] },
+    "round-2.json": reviseMajor("QA"),
+  });
+  const r = runCli(["spec-review-churn", "--prev", join(dir, "round-1.json"), "--curr", join(dir, "round-2.json")]);
+  assert.equal(r.code, 0);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.churn, true);
+  assert.deepEqual(out.parking_lenses, ["QA"]);
+  assert.deepEqual(out.prev_lenses, ["architectural"]);
+});
+
+// --- FAFF-1650: a new lens stops the review only with a major or a blocker ---
+
+test("parkingLenses: names the new lenses with a non-minor objection, sorted, and tolerates bad input", () => {
+  const curr = { objections: [obj("QA"), obj("infosec", { severity: "blocker" }), obj("architectural", { severity: "major" }), obj("methodology")] };
+  assert.deepEqual(parkingLenses(["QA", "infosec", "methodology", "architectural"], curr), ["architectural", "infosec"]);
+  assert.deepEqual(parkingLenses(["QA"], curr), []);
+  assert.deepEqual(parkingLenses(["QA"], undefined), []);
+  assert.deepEqual(parkingLenses(["QA"], { objections: "no" }), []);
+  assert.deepEqual(parkingLenses(["QA"], { objections: [null, { lens: 3, severity: "major" }, { severity: "major" }] }), []);
+});
+
+test("window: a new lens with minors only does not churn; it stays in new_lenses with no parking lens", () => {
+  const r = detectSpecReviewChurnInWindow([{ round: 1, record: revise("architectural", "architectural") }], revise("architectural", "QA"));
+  assert.equal(r.churn, false);
+  assert.deepEqual(r.new_lenses, ["QA"]);
+  assert.deepEqual(r.parking_lenses, []);
+});
+
+test("window: a new lens with a major and a minor parks, and parking_lenses is a subset of new_lenses", () => {
+  const curr = { verdict: "revise", objections: [obj("QA"), obj("QA", { severity: "major" }), obj("architectural")] };
+  const r = detectSpecReviewChurnInWindow([{ round: 1, record: revise("architectural") }], curr);
+  assert.equal(r.churn, true);
+  assert.deepEqual(r.parking_lenses, ["QA"]);
+  assert.ok(r.parking_lenses.every((l) => r.new_lenses.includes(l)));
+});
+
+test("window: two new lenses, one with a major and one with minors only, name only the major one in the reason", () => {
+  const curr = { verdict: "revise", objections: [obj("QA"), obj("infosec", { severity: "major" })] };
+  const r = detectSpecReviewChurnInWindow([{ round: 1, record: revise("architectural") }], curr);
+  assert.equal(r.churn, true);
+  assert.deepEqual(r.new_lenses, ["QA", "infosec"]);
+  assert.deepEqual(r.parking_lenses, ["infosec"]);
+  assert.equal(r.reason, "new objecting lens(es) since round 1: infosec");
+});
+
+test("window: a new lens with a blocker parks", () => {
+  const r = detectSpecReviewChurnInWindow([{ round: 1, record: revise("architectural") }], { objections: [obj("QA", { severity: "blocker" })] });
+  assert.equal(r.churn, true);
+  assert.deepEqual(r.parking_lenses, ["QA"]);
+});
+
+test("window: a new lens with a severity other than blocker, major or minor is a parking lens", () => {
+  for (const severity of ["critical", "", "Minor", undefined, null, 3]) {
+    const r = detectSpecReviewChurnInWindow([{ round: 1, record: revise("architectural") }], { objections: [{ lens: "QA", severity }] });
+    assert.equal(r.churn, true, String(severity));
+    assert.deepEqual(r.parking_lenses, ["QA"], String(severity));
+  }
+});
+
+test("window: a returning lens with a blocker is not new and does not churn", () => {
+  const r = detectSpecReviewChurnInWindow([{ round: 1, record: revise("architectural") }], { objections: [obj("architectural", { severity: "blocker" })] });
+  assert.equal(r.churn, false);
+  assert.deepEqual(r.parking_lenses, []);
+});
+
+test("window reason: no new lens keeps the steady and union wordings", () => {
+  const one = detectSpecReviewChurnInWindow([{ round: 1, record: revise("A") }], revise("A"));
+  assert.equal(one.reason, "objecting lens-set held steady or shrank since round 1");
+  assert.deepEqual(one.parking_lenses, []);
+});
+
+test("CLI scenario: a minor-only new lens prints churn false, new_lenses, empty parking_lenses and the minor-only reason", (t) => {
+  const dir = writeRounds(t, { "round-1.json": revise("QA"), "round-2.json": revise("QA", "infosec") });
+  const r = runCli(["spec-review-churn", "--prev", join(dir, "round-1.json"), "--curr", join(dir, "round-2.json")]);
+  assert.equal(r.code, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.churn, false);
+  assert.deepEqual(out.new_lenses, ["infosec"]);
+  assert.deepEqual(out.parking_lenses, []);
+  assert.equal(out.reason, "new objecting lens(es) since round 1 raised minor objections only: infosec");
 });

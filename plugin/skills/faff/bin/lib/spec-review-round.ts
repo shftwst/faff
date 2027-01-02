@@ -292,7 +292,7 @@ function decideRound(i: DecideInputs): Decision {
   if (last !== undefined) {
     churn = churnApi.detectSpecReviewChurnInWindow(earlier, curr);
     if (field(churn, "churn") === true) {
-      const lenses = field(churn, "new_lenses");
+      const lenses = field(churn, "parking_lenses");
       const named = Array.isArray(lenses) ? lenses.filter((l): l is string => typeof l === "string").join(", ") : "";
       return wouldPark(`spec-review churn detected — new objecting lens(es) since round ${last.round}: ${named}`, { churn });
     }

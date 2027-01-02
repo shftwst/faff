@@ -15,6 +15,7 @@ const require = createRequire(import.meta.url);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "..", "plugin", "skills", "faff", "bin", "faff");
 const CORPUS = join(HERE, "fixtures", "spec-review-round-corpus");
+const PARKS = join(HERE, "fixtures", "spec-review-churn-parks");
 const srr = require("../plugin/skills/faff/bin/lib/spec-review-round.js");
 
 // --- Fixtures ---
@@ -71,9 +72,21 @@ function adversarialFx(records = {}, n = Object.keys(records).length + 1) {
 
 // --- The six spec scenarios ---
 
-test("scenario 1: churn at round 3 parks with the exact cause and keeps round-3.json", () => {
+test("scenario 1: a minor-only new lens at round 3 continues with fix-and-rerun and keeps round-3.json", () => {
   const fx = scratch({ 1: REVISE_ARCH, 2: rec("revise", [o("architectural", "minor")]) });
   const { code, res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("QA", "minor")])), { appetite: "high" });
+  assert.equal(code, 0);
+  assert.equal(res.action, "fix-and-rerun");
+  assert.equal(res.cause, null);
+  assert.equal(res.churn.churn, false);
+  assert.deepEqual(res.churn.new_lenses, ["QA"]);
+  assert.deepEqual(res.churn.parking_lenses, []);
+  assert.equal(readJson(join(fx.dir, "round-3.json")).verdict, "revise");
+});
+
+test("scenario 1 twin: churn at round 3 from a new lens with a major parks with the exact cause and keeps round-3.json", () => {
+  const fx = scratch({ 1: REVISE_ARCH, 2: rec("revise", [o("architectural", "minor")]) });
+  const { code, res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("QA", "major")])), { appetite: "high" });
   assert.equal(code, 0);
   assert.equal(res.action, "park");
   assert.equal(res.cause, "spec-review churn detected — new objecting lens(es) since round 2: QA");
@@ -703,6 +716,12 @@ test("corpus replay: every historical round re-records identically and churn and
   const dirs = readdirSync(CORPUS).sort();
   assert.ok(dirs.length >= 12, `need >= 12 corpus dirs, have ${dirs.length}`);
   const seen = { churn: false, cap: false, outage: false, plot: false };
+  const pinned = new Map([
+    ["FAFF-1014 round 2", { churn: true, parking: ["architectural"] }],
+    ["FAFF-1058 round 2", { churn: false, minorOnlyNew: true }],
+    ["FAFF-1112 round 3", { churn: false, minorOnlyNew: true }],
+  ]);
+  const pinSeen = new Set();
   for (const name of dirs) {
     const src = join(CORPUS, name);
     const ns = readdirSync(src).map((f) => /^round-(\d+)\.json$/.exec(f)).filter(Boolean).map((m) => Number(m[1])).sort((a, b) => a - b);
@@ -719,6 +738,16 @@ test("corpus replay: every historical round re-records identically and churn and
       const where = `${name} round ${k}`;
       assert.equal(code, 0, where);
       assert.deepEqual(readJson(join(fx.dir, `round-${k}.json`)), orig, `${where}: written record`);
+      const pin = pinned.get(where);
+      if (pin) {
+        pinSeen.add(where);
+        assert.equal(res.churn.churn, pin.churn, `${where}: churn`);
+        if (pin.parking) assert.deepEqual(res.churn.parking_lenses, pin.parking, `${where}: parking lenses`);
+        if (pin.minorOnlyNew) {
+          assert.ok(res.churn.new_lenses.length > 0, `${where}: a new lens`);
+          assert.deepEqual(res.churn.parking_lenses, [], `${where}: minor-only new lens`);
+        }
+      }
       if (res.churn !== null) {
         const prevs = ns.filter((n) => n < k && n >= ws).flatMap((n) => ["--prev", join(src, `round-${n}.json`)]);
         const c = cli(["spec-review-churn", ...prevs, "--curr", join(src, `round-${k}.json`)]);
@@ -735,6 +764,16 @@ test("corpus replay: every historical round re-records identically and churn and
     }
   }
   assert.deepEqual(seen, { churn: true, cap: true, outage: true, plot: true });
+  assert.deepEqual([...pinSeen].sort(), [...pinned.keys()].sort(), "every pinned corpus round was replayed");
+});
+
+test("FAFF-1014 round 2 parks on churn naming architectural", () => {
+  const src = join(CORPUS, "FAFF-1014");
+  const fx = scratch();
+  cpSync(join(src, "round-1.json"), join(fx.dir, "round-1.json"));
+  const { res } = round(fx, block(readJson(join(src, "round-2.json"))), { appetite: "medium", mode: "interactive" });
+  assert.equal(res.action, "park");
+  assert.equal(res.cause, "spec-review churn detected — new objecting lens(es) since round 1: architectural");
 });
 
 test("revisable methodology rejection keeps its objection and runs another full review", () => {
@@ -761,37 +800,209 @@ test("FAFF-1559 sequence: a lens quiet for one round that objects again is not c
   assert.deepEqual(res.churn.prev_lenses, ["QA", "architectural", "infosec"]);
 });
 
-test("a lens objecting for the first time in the window still parks, naming the latest earlier round", () => {
+test("a lens objecting for the first time in the window with minors only continues, naming it in new_lenses", () => {
   const fx = scratch({ 1: REVISE_ARCH, 2: REVISE_ARCH });
   const { res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("infosec", "minor")])), { appetite: "high" });
+  assert.equal(res.action, "fix-and-rerun");
+  assert.deepEqual(res.churn.new_lenses, ["infosec"]);
+  assert.deepEqual(res.churn.parking_lenses, []);
+});
+
+test("a lens objecting for the first time in the window with a major still parks, naming the latest earlier round", () => {
+  const fx = scratch({ 1: REVISE_ARCH, 2: REVISE_ARCH });
+  const { res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("infosec", "major")])), { appetite: "high" });
   assert.equal(res.action, "park");
   assert.equal(res.cause, "spec-review churn detected — new objecting lens(es) since round 2: infosec");
 });
 
-test("two first-time lenses are named sorted by code point", () => {
+test("two first-time lenses with majors are named sorted by code point", () => {
   const fx = scratch({ 1: REVISE_ARCH, 2: REVISE_ARCH });
-  const { res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("infosec", "minor"), o("QA", "minor")])), { appetite: "high" });
+  const { res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("infosec", "major"), o("QA", "blocker")])), { appetite: "high" });
   assert.equal(res.action, "park");
   assert.equal(res.cause, "spec-review churn detected — new objecting lens(es) since round 2: QA, infosec");
 });
 
-test("a lens that objected only before window_start is new and parks", () => {
+test("two first-time lenses with minors only continue and are both listed in new_lenses", () => {
+  const fx = scratch({ 1: REVISE_ARCH, 2: REVISE_ARCH });
+  const { res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("infosec", "minor"), o("QA", "minor")])), { appetite: "high" });
+  assert.equal(res.action, "fix-and-rerun");
+  assert.deepEqual(res.churn.new_lenses, ["QA", "infosec"]);
+  assert.deepEqual(res.churn.parking_lenses, []);
+});
+
+test("a lens that objected only before window_start is new and, with minors only, continues", () => {
   const fx = scratch(
     { 1: rec("revise", [o("QA", "minor")]), 3: REVISE_ARCH },
     { "window.json": { window_start: 3 } },
   );
   const { res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("QA", "minor")])), { appetite: "high" });
-  assert.equal(res.action, "park");
+  assert.equal(res.action, "fix-and-rerun");
   assert.deepEqual(res.churn.new_lenses, ["QA"]);
+  assert.deepEqual(res.churn.parking_lenses, []);
   assert.deepEqual(res.churn.prev_lenses, ["architectural"]);
 });
 
-test("a down lens in an unavailable earlier round is not an earlier objection", () => {
+test("a lens that objected only before window_start is new and, with a major, parks", () => {
+  const fx = scratch(
+    { 1: rec("revise", [o("QA", "minor")]), 3: REVISE_ARCH },
+    { "window.json": { window_start: 3 } },
+  );
+  const { res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("QA", "major")])), { appetite: "high" });
+  assert.equal(res.action, "park");
+  assert.deepEqual(res.churn.new_lenses, ["QA"]);
+  assert.deepEqual(res.churn.parking_lenses, ["QA"]);
+  assert.deepEqual(res.churn.prev_lenses, ["architectural"]);
+});
+
+test("a down lens in an unavailable earlier round is not an earlier objection (minors only continue)", () => {
   const fx = scratch({
     1: rec("revise", [o("architectural", "minor", { claim: "c" })]),
     2: rec("unavailable", [o("infosec", "minor")]),
   });
   const { res } = round(fx, block(rec("revise", [o("architectural", "minor", { claim: "c" }), o("infosec", "minor", { claim: "c" })])), { appetite: "high" });
-  assert.equal(res.action, "park");
+  assert.equal(res.action, "fix-and-rerun");
   assert.deepEqual(res.churn.new_lenses, ["infosec"]);
 });
+
+test("a down lens in an unavailable earlier round is not an earlier objection (a major parks)", () => {
+  const fx = scratch({
+    1: rec("revise", [o("architectural", "minor", { claim: "c" })]),
+    2: rec("unavailable", [o("infosec", "minor")]),
+  });
+  const { res } = round(fx, block(rec("revise", [o("architectural", "minor", { claim: "c" }), o("infosec", "major", { claim: "c" })])), { appetite: "high" });
+  assert.equal(res.action, "park");
+  assert.deepEqual(res.churn.new_lenses, ["infosec"]);
+  assert.deepEqual(res.churn.parking_lenses, ["infosec"]);
+});
+
+// --- FAFF-1650: a lens new to the window stops the review only with a major or a blocker ---
+
+test("a minor-only new lens at L4 continues with fix-and-rerun, not the judge", () => {
+  const fx = scratch({ 1: rec("revise", [o("architectural", "minor")]) });
+  const { res } = round(fx, block(rec("revise", [o("QA", "minor")])), { "run-dir": runDirAt(fx.root, "L4") });
+  assert.equal(res.action, "fix-and-rerun");
+  assert.deepEqual(res.churn.new_lenses, ["QA"]);
+  assert.deepEqual(res.churn.parking_lenses, []);
+});
+
+test("a new lens with a blocker goes to the judge at L3, naming the lens", () => {
+  const fx = scratch({ 1: rec("revise", [o("architectural", "minor")]) });
+  const { res } = round(fx, block(rec("revise", [o("QA", "blocker")])), { "run-dir": runDirAt(fx.root, "L3") });
+  assert.equal(res.action, "judge");
+  assert.match(res.cause, /new objecting lens\(es\) since round 1: QA$/);
+});
+
+test("a new lens with a blocker goes to the judge at L4, naming the lens", () => {
+  const fx = scratch({ 1: rec("revise", [o("architectural", "minor")]) });
+  const { res } = round(fx, block(rec("revise", [o("QA", "blocker")])), { "run-dir": runDirAt(fx.root, "L4") });
+  assert.equal(res.action, "judge");
+  assert.match(res.cause, /new objecting lens\(es\) since round 1: QA$/);
+});
+
+test("scenario: a minor QA new lens beside a repeated minor architectural objection is fix-and-rerun in interactive mode", () => {
+  const fx = scratch({ 1: rec("revise", [o("architectural", "minor"), o("architectural", "minor")]) });
+  const { res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("QA", "minor")])), { mode: "interactive", appetite: "high" });
+  assert.equal(res.action, "fix-and-rerun");
+  assert.equal(res.churn.churn, false);
+  assert.deepEqual(res.churn.new_lenses, ["QA"]);
+  assert.deepEqual(res.churn.parking_lenses, []);
+});
+
+test("scenario: a major infosec new lens parks with a cause that names only infosec, though QA and architectural are also there", () => {
+  const fx = scratch({ 1: rec("revise", [o("QA", "minor")]) });
+  const { res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("infosec", "major")])), { mode: "interactive", appetite: "high" });
+  assert.equal(res.action, "park");
+  assert.equal(res.cause, "spec-review churn detected — new objecting lens(es) since round 1: infosec");
+});
+
+test("a round with one parking lens and one minor-only new lens names only the parking lens", () => {
+  const fx = scratch({ 1: rec("revise", [o("architectural", "minor")]) });
+  const { res } = round(fx, block(rec("revise", [o("QA", "minor"), o("infosec", "major")])), { mode: "interactive" });
+  assert.equal(res.action, "park");
+  assert.equal(res.cause, "spec-review churn detected \u2014 new objecting lens(es) since round 1: infosec");
+  assert.deepEqual(res.churn.new_lenses, ["QA", "infosec"]);
+  assert.deepEqual(res.churn.parking_lenses, ["infosec"]);
+});
+
+test("scenario: a minor-only new lens at L3 is fix-and-rerun", () => {
+  const fx = scratch({ 1: rec("revise", [o("architectural", "minor")]) });
+  const { res } = round(fx, block(rec("revise", [o("QA", "minor")])), { "run-dir": runDirAt(fx.root, "L3") });
+  assert.equal(res.action, "fix-and-rerun");
+});
+
+test("scenario: a blocker QA new lens at L3 goes to the judge and the cause names QA", () => {
+  const fx = scratch({ 1: rec("revise", [o("architectural", "minor")]) });
+  const { res } = round(fx, block(rec("revise", [o("QA", "blocker")])), { "run-dir": runDirAt(fx.root, "L3") });
+  assert.equal(res.action, "judge");
+  assert.match(res.cause, /QA/);
+});
+
+test("holdout scenario: a minor-only new lens at the cap parks on the cap, not on churn", () => {
+  const fx = scratch({ 1: rec("revise", [o("architectural", "minor")]) });
+  const { res } = round(fx, block(rec("revise", [o("architectural", "minor"), o("methodology", "minor")])), { mode: "interactive", appetite: "low" });
+  assert.equal(res.action, "park");
+  assert.equal(res.cause, "spec-review loop cap reached \u2014 revise");
+  assert.equal(res.churn.churn, false);
+  assert.deepEqual(res.churn.new_lenses, ["methodology"]);
+});
+
+// --- FAFF-1650 replay of the recorded churn parks (the merge gate) ---
+
+const PARK_CASES = readJson(join(PARKS, "cases.json"));
+
+test("replay fixture: the parks directory holds one directory per source and 30 cases", () => {
+  assert.equal(PARK_CASES.cases.length, 30);
+  assert.equal(Object.keys(PARK_CASES.sources).length, 15);
+  for (const [ticket, files] of Object.entries(PARK_CASES.sources)) {
+    const rounds = readdirSync(join(PARKS, ticket)).filter((f) => /^round-\d+\.json$/.test(f)).sort();
+    assert.deepEqual(rounds.sort(), Object.keys(files).sort(), `${ticket}: reduced rounds match the recorded sources`);
+    for (const f of rounds) assert.notEqual(readJson(join(PARKS, ticket, f)).verdict, "unavailable", `${ticket} ${f}`);
+    for (const [f, digest] of Object.entries(files)) assert.match(digest, /^[0-9a-f]{64}$/, `${ticket} ${f}: sha256 of the source`);
+  }
+});
+
+test("replay fixture: every reduced round matches the summary faff wrote at the time", () => {
+  const sevRank = { blocker: 3, major: 2, minor: 1 };
+  for (const ticket of Object.keys(PARK_CASES.sources)) {
+    const dir = join(PARKS, ticket);
+    const summaries = readdirSync(dir).filter((f) => /^summary-\d+\.json$/.test(f));
+    assert.equal(summaries.length, Object.keys(PARK_CASES.sources[ticket]).length, `${ticket}: one summary per round`);
+    for (const f of summaries) {
+      const k = /^summary-(\d+)\.json$/.exec(f)[1];
+      const summary = readJson(join(dir, f));
+      const { objections } = readJson(join(dir, `round-${k}.json`));
+      const counts = { blocker: 0, major: 0, minor: 0 };
+      for (const ob of objections) counts[ob.severity] += 1;
+      let max = null;
+      for (const ob of objections) if (max === null || sevRank[ob.severity] > sevRank[max]) max = ob.severity;
+      assert.deepEqual(summary.counts, counts, `${ticket} round ${k}: counts`);
+      assert.equal(summary.max_severity, max, `${ticket} round ${k}: max_severity`);
+      assert.deepEqual(summary.lenses, [...new Set(objections.map((ob) => ob.lens))].sort(), `${ticket} round ${k}: lenses`);
+    }
+  }
+});
+
+function replayRow(c, level) {
+  const fx = scratch();
+  const src = join(PARKS, c.ticket);
+  for (let n = 1; n < c.round; n++) cpSync(join(src, `round-${n}.json`), join(fx.dir, `round-${n}.json`));
+  writeFileSync(join(fx.dir, "window.json"), JSON.stringify({ window_start: c.window_start }));
+  writeFileSync(join(fx.dir, "cap-reset.json"), JSON.stringify({ from_round: c.window_start, reason: "human-unpark", after_decision: c.round - 1, ts: "2027-01-02T00:00:00.000Z" }));
+  const flags = level ? { "run-dir": runDirAt(fx.root, level) } : { mode: "interactive" };
+  return round(fx, block(readJson(join(src, `round-${c.round}.json`))), { appetite: "high", ...flags });
+}
+
+for (const c of PARK_CASES.cases) {
+  test(`replay ${c.ticket} round ${c.round}: interactive ${c.interactive}, L3 ${c.l3}, new ${c.new_lenses.join(",") || "none"}, parking ${c.parking_lenses.join(",") || "none"}`, () => {
+    const a = replayRow(c, null);
+    assert.equal(a.code, 0, a.stderr);
+    assert.equal(a.res.action, c.interactive);
+    assert.deepEqual([...a.res.churn.new_lenses].sort(), [...c.new_lenses].sort());
+    assert.deepEqual([...a.res.churn.parking_lenses].sort(), [...c.parking_lenses].sort());
+    if (c.park_cause === "churn") assert.match(a.res.cause, /^spec-review churn detected /);
+    if (c.park_cause === "cap") assert.match(a.res.cause, /^spec-review loop cap reached /);
+    const b = replayRow(c, "L3");
+    assert.equal(b.code, 0, b.stderr);
+    assert.equal(b.res.action, c.l3);
+  });
+}

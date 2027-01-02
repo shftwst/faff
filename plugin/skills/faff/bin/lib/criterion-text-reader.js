@@ -15,8 +15,7 @@ function gitRoot(cwd) {
     const root = (0, node_child_process_1.spawnSync)("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" });
     return root.status === 0 ? root.stdout.trim() : cwd;
 }
-const { parseYamlSubset } = require("./shared-infra");
-const CONFIG_PATH = ".faff/config.yaml";
+const { parseYamlSubset, selectNamed, CANONICAL_CONFIG, DEPRECATED_CONFIG, LEGACY_CONFIG } = require("./shared-infra");
 const UNSAFE_FOLDER = /[\\\u0000-\u001F\u007F]/;
 // The committed config is untrusted: a folder that is absolute, climbs out, or is not one plain scalar is refused.
 function folderFromConfig(text) {
@@ -47,8 +46,10 @@ function committedSpec(cwd, ref, ticket) {
         return file === undefined ? [] : [file];
     });
     let configured = null;
-    if (blobs.includes(CONFIG_PATH)) {
-        const config = (0, node_child_process_1.spawnSync)("git", ["show", `${ref}:${CONFIG_PATH}`], { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+    const present = new Set(blobs);
+    const picked = selectNamed((name) => present.has(name), CANONICAL_CONFIG, DEPRECATED_CONFIG, LEGACY_CONFIG, "legacy-config-name");
+    if (picked !== null) {
+        const config = (0, node_child_process_1.spawnSync)("git", ["show", `${ref}:${picked.name}`], { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
         if (config.status !== 0)
             throw new Error("config unreadable");
         configured = folderFromConfig(config.stdout);

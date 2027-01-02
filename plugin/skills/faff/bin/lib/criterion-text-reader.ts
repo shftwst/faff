@@ -20,8 +20,11 @@ function gitRoot(cwd: string): string {
 
 type CommittedSpec = { text: string } | { problem: string };
 
-const { parseYamlSubset }: { parseYamlSubset(text: string): unknown } = require("./shared-infra");
-const CONFIG_PATH = ".faff/config.yaml";
+const { parseYamlSubset, selectNamed, CANONICAL_CONFIG, DEPRECATED_CONFIG, LEGACY_CONFIG }: {
+  parseYamlSubset(text: string): unknown;
+  selectNamed(isFile: (name: string) => boolean, canonical: string, deprecated: string[], legacy: string[], tag: string): { name: string } | null;
+  CANONICAL_CONFIG: string; DEPRECATED_CONFIG: string[]; LEGACY_CONFIG: string[];
+} = require("./shared-infra");
 const UNSAFE_FOLDER = /[\\\u0000-\u001F\u007F]/;
 
 // The committed config is untrusted: a folder that is absolute, climbs out, or is not one plain scalar is refused.
@@ -51,8 +54,10 @@ function committedSpec(cwd: string, ref: string, ticket: string): CommittedSpec 
     return file === undefined ? [] : [file];
   });
   let configured: string | null = null;
-  if (blobs.includes(CONFIG_PATH)) {
-    const config = spawnSync("git", ["show", `${ref}:${CONFIG_PATH}`], { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+  const present = new Set(blobs);
+  const picked = selectNamed((name) => present.has(name), CANONICAL_CONFIG, DEPRECATED_CONFIG, LEGACY_CONFIG, "legacy-config-name");
+  if (picked !== null) {
+    const config = spawnSync("git", ["show", `${ref}:${picked.name}`], { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
     if (config.status !== 0) throw new Error("config unreadable");
     configured = folderFromConfig(config.stdout);
   }

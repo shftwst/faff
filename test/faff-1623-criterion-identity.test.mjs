@@ -281,6 +281,16 @@ test("the text reader reads the config from the head and not from the working tr
   assert.deepEqual(read(repo, checklist, { headSha: "HEAD" }), [], "HEAD is the committed config too");
 });
 
+test("the text reader honours a config committed under the deprecated name and refuses a legacy name", () => {
+  const checklist = checklistOf(rows());
+  const deprecated = scratchRepo({ ".faffrc.yaml": CONFIG_FOR("specs/custom"), [`specs/custom/${SPEC_FILE}`]: SPEC9 });
+  assert.deepEqual(read(deprecated, checklist), []);
+  const legacy = scratchRepo({ ".faffrc.yml": CONFIG_FOR("specs/custom"), [`docs/specs/${SPEC_FILE}`]: SPEC9 });
+  assert.deepEqual(read(legacy, checklist), ["criterion text could not be verified"], "selectNamed throws for a legacy name");
+  const canonicalWins = scratchRepo({ ".faff/config.yaml": CONFIG_FOR("specs/custom"), ".faffrc.yaml": CONFIG_FOR("elsewhere"), [`specs/custom/${SPEC_FILE}`]: SPEC9 });
+  assert.deepEqual(read(canonicalWins, checklist), []);
+});
+
 test("the text reader refuses an unusable spec folder in the committed config", () => {
   const checklist = checklistOf(rows());
   const bad = {

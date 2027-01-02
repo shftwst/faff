@@ -122,7 +122,7 @@ The writer, not the schema, enforces that a row with an exception has `passed: f
 `ac_id`, and a `text_sha256` equal to the text digest of its `ac`. A row with an exception and
 `passed: true` validates against the schema, and the writer refuses it.
 
-The merge floor compares the digests with the spec committed at the head being merged, found under the spec folder named by the committed `.faff/config.yaml` (default `docs/specs`). When any row
+The merge floor compares the digests with the spec committed at the head being merged, found under the spec folder named by the committed faff config (default `docs/specs`). When any row
 carries `text_sha256`, every row must, each digest must match its `ac`, each `ac_id` must be a DONE
 criterion of that spec with the same text digest (or a scenario row whose text occurs in the spec), and
 a checklist that is not a split delivery needs a row for every DONE criterion. A checklist with no

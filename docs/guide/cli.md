@@ -241,6 +241,8 @@ faff evidence render ac-checklist --run-dir "$run_dir" --issue APP-42
 faff commissaire contract status --run-dir "$run_dir" --json
 ```
 
+On a run folder, the acceptance check reads the committed spec from `HEAD` of the checkout that holds the folder. For a build not yet merged it reports "committed spec not found"; read the anchored check in the pull request before merging.
+
 An **anchor** is a snapshot of evidence committed with a change. Use it
 to check a PR when you don't have the runner's private files. A consistent
 event chain alone cannot tell you who approved an action. For signed

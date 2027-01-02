@@ -101,9 +101,11 @@ runs:
     - name: Check for in-checkout faff binary
       id: check-binary
       shell: bash
+      env:
+        FAFF_BINARY: ${{ inputs.faff-binary }}
       run: |
         set -euo pipefail
-        BIN="${{ inputs.faff-binary }}"
+        BIN="$FAFF_BINARY"
         if [ -f "$BIN" ]; then
           echo "in-checkout=true" >> "$GITHUB_OUTPUT"
         else
@@ -116,9 +118,11 @@ runs:
       id: use-in-checkout
       if: steps.check-binary.outputs.in-checkout == 'true'
       shell: bash
+      env:
+        FAFF_BINARY: ${{ inputs.faff-binary }}
       run: |
         set -euo pipefail
-        BIN="${{ inputs.faff-binary }}"
+        BIN="$FAFF_BINARY"
         echo "faff governance-check: using in-checkout binary: $BIN"
         chmod +x "$BIN" 2>/dev/null || true
         echo "bin=$BIN" >> "$GITHUB_OUTPUT"
@@ -132,18 +136,21 @@ runs:
       id: fetch-pinned
       if: steps.check-binary.outputs.in-checkout == 'false'
       shell: bash
+      env:
+        FAFF_BINARY: ${{ inputs.faff-binary }}
+        FAFF_VERSION: ${{ inputs.faff-version }}
       run: |
         set -euo pipefail
-        BIN="${{ inputs.faff-binary }}"
-        if [ -z "${{ inputs.faff-version }}" ]; then
+        BIN="$FAFF_BINARY"
+        if [ -z "$FAFF_VERSION" ]; then
           echo "::error::faff governance-check: setup fault — no in-checkout binary at $BIN and no faff-version pinned to fetch one (pin a commit sha, preferably, or a tag)"
           exit 1
         fi
         BIN="${RUNNER_TEMP}/faff-governance-check-bin"
-        URL="https://raw.githubusercontent.com/shftwst/faff/${{ inputs.faff-version }}/plugin/skills/faff/bin/faff"
-        echo "faff governance-check: no in-checkout binary at ${{ inputs.faff-binary }} — fetching pinned ref from $URL"
+        URL="https://raw.githubusercontent.com/shftwst/faff/${FAFF_VERSION}/plugin/skills/faff/bin/faff"
+        echo "faff governance-check: no in-checkout binary at $FAFF_BINARY — fetching pinned ref from $URL"
         if ! curl -fsSL "$URL" -o "$BIN"; then
-          echo "::error::faff governance-check: setup fault — failed to fetch the faff binary from $URL (faff-version=${{ inputs.faff-version }})"
+          echo "::error::faff governance-check: setup fault — failed to fetch the faff binary from $URL (faff-version=$FAFF_VERSION)"
           exit 1
         fi
         chmod +x "$BIN"
@@ -156,11 +163,12 @@ runs:
     - name: Discover carried run dirs
       id: discover
       shell: bash
+      env:
+        ARTIFACTS_PATH: ${{ inputs.artifacts-path }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       run: |
         set -euo pipefail
-        ARTIFACTS_PATH="${{ inputs.artifacts-path }}"
-        BASE_SHA="${{ github.event.pull_request.base.sha }}"
-        HEAD_SHA="${{ github.event.pull_request.head.sha }}"
         DIRS=""
         if [ -n "$BASE_SHA" ] && [ -n "$HEAD_SHA" ]; then
           CHANGED="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" -- "$ARTIFACTS_PATH" || true)"
@@ -216,12 +224,14 @@ runs:
     - name: Discover carried anchor dirs
       id: discover-anchors
       shell: bash
+      env:
+        FAFF_BIN: ${{ steps.use-in-checkout.outputs.bin || steps.fetch-pinned.outputs.bin }}
+        ANCHORS_PATH: ${{ inputs.anchors-path }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       run: |
         set -euo pipefail
-        BIN="${{ steps.use-in-checkout.outputs.bin || steps.fetch-pinned.outputs.bin }}"
-        ANCHORS_PATH="${{ inputs.anchors-path }}"
-        BASE_SHA="${{ github.event.pull_request.base.sha }}"
-        HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+        BIN="$FAFF_BIN"
         DIRS=""
         if [ -n "$BASE_SHA" ] && [ -n "$HEAD_SHA" ]; then
           CHANGED="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" -- "$ANCHORS_PATH" || true)"
@@ -241,9 +251,11 @@ runs:
     - name: Derive issue from head branch (fallback default)
       id: derive-issue
       shell: bash
+      env:
+        ISSUE_INPUT: ${{ inputs.issue }}
       run: |
         set -euo pipefail
-        ISSUE="${{ inputs.issue }}"
+        ISSUE="$ISSUE_INPUT"
         if [ -z "$ISSUE" ]; then
           BRANCH="${GITHUB_HEAD_REF:-}"
           ISSUE="$(printf '%s' "$BRANCH" | grep -ioE '[a-z]+-[0-9]+' | head -n1 | tr '[:lower:]' '[:upper:]' || true)"
@@ -260,10 +272,14 @@ runs:
       id: anchor-missing
       if: steps.discover.outputs.found == 'true' && steps.discover-anchors.outputs.found == 'false'
       shell: bash
+      env:
+        ARTIFACTS_PATH: ${{ inputs.artifacts-path }}
+        ANCHORS_PATH: ${{ inputs.anchors-path }}
+        ON_MISSING: ${{ inputs.on-missing }}
       run: |
         set -euo pipefail
-        LINE="anchor-missing-for-run-dir: the PR carries run dir(s) under \`${{ inputs.artifacts-path }}\` but no chain anchor under \`${{ inputs.anchors-path }}\` — on-missing: \`${{ inputs.on-missing }}\`"
-        if [ "${{ inputs.on-missing }}" = "fail" ]; then
+        LINE="anchor-missing-for-run-dir: the PR carries run dir(s) under \`$ARTIFACTS_PATH\` but no chain anchor under \`$ANCHORS_PATH\` — on-missing: \`$ON_MISSING\`"
+        if [ "$ON_MISSING" = "fail" ]; then
           # Fail path: the check step never runs, so this step owns the summary heading.
           {
             echo "## faff governance-check"
@@ -285,14 +301,17 @@ runs:
       id: on-missing
       if: steps.discover.outputs.found == 'false' && steps.discover-anchors.outputs.found == 'false'
       shell: bash
+      env:
+        ARTIFACTS_PATH: ${{ inputs.artifacts-path }}
+        ON_MISSING: ${{ inputs.on-missing }}
       run: |
         set -euo pipefail
         {
           echo "## faff governance-check"
           echo ""
-          echo "_no governance artifacts carried under \`${{ inputs.artifacts-path }}\` — on-missing: \`${{ inputs.on-missing }}\`_"
+          echo "_no governance artifacts carried under \`$ARTIFACTS_PATH\` — on-missing: \`$ON_MISSING\`_"
         } >> "$GITHUB_STEP_SUMMARY"
-        if [ "${{ inputs.on-missing }}" = "fail" ]; then
+        if [ "$ON_MISSING" = "fail" ]; then
           echo "verdict=fail" >> "$GITHUB_OUTPUT"
           echo "::error::faff governance-check: no governance artifacts carried and on-missing is 'fail'"
           exit 1
@@ -309,30 +328,39 @@ runs:
       env:
         PR_BODY: ${{ github.event.pull_request.body }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        FAFF_BIN: ${{ steps.use-in-checkout.outputs.bin || steps.fetch-pinned.outputs.bin }}
+        RUN_DIRS: ${{ steps.discover.outputs.dirs }}
+        ANCHOR_DIRS: ${{ steps.discover-anchors.outputs.dirs }}
+        ANCHORS_FOUND: ${{ steps.discover-anchors.outputs.found }}
+        ISSUE: ${{ steps.derive-issue.outputs.issue }}
+        LEVEL: ${{ inputs.level }}
+        LEGACY_POLICY: ${{ inputs.legacy-policy }}
+        EVIDENCE_SCHEMA: ${{ inputs.evidence-schema }}
+        ANCHORS_PATH: ${{ inputs.anchors-path }}
       run: |
         set -uo pipefail
-        BIN="${{ steps.use-in-checkout.outputs.bin || steps.fetch-pinned.outputs.bin }}"
+        BIN="$FAFF_BIN"
         ARGS=()
         while IFS= read -r d; do
           [ -n "$d" ] && ARGS+=(--run-dir "$d")
-        done <<< "${{ steps.discover.outputs.dirs }}"
+        done <<< "$RUN_DIRS"
         # FAFF-568/623: anchors are --anchor-dir targets (integrity + merge-floor legs), never a
         # full run-dir sweep (completeness/budget/liveness stay run-scoped).
         while IFS= read -r d; do
           [ -n "$d" ] && ARGS+=(--anchor-dir "$d")
-        done <<< "${{ steps.discover-anchors.outputs.dirs }}"
-        if [ -n "${{ steps.derive-issue.outputs.issue }}" ]; then
-          ARGS+=(--issue "${{ steps.derive-issue.outputs.issue }}")
+        done <<< "$ANCHOR_DIRS"
+        if [ -n "$ISSUE" ]; then
+          ARGS+=(--issue "$ISSUE")
         fi
-        ARGS+=(--level "${{ inputs.level }}")
-        ARGS+=(--legacy-policy "${{ inputs.legacy-policy }}")
-        if [ "${{ inputs.evidence-schema }}" = "require" ]; then
+        ARGS+=(--level "$LEVEL")
+        ARGS+=(--legacy-policy "$LEGACY_POLICY")
+        if [ "$EVIDENCE_SCHEMA" = "require" ]; then
           ARGS+=(--require-evidence-schema)
         fi
         # FAFF-568 fix pass: the CLI re-asserts anchors-path containment on every
         # --anchor-dir (defence-in-depth behind the discovery step's own check).
-        if [ "${{ steps.discover-anchors.outputs.found }}" = "true" ]; then
-          ARGS+=(--anchors-root "${{ inputs.anchors-path }}")
+        if [ "$ANCHORS_FOUND" = "true" ]; then
+          ARGS+=(--anchors-root "$ANCHORS_PATH")
         fi
         # FAFF-1633: the PR description reaches the command as data, through an env var and a file.
         if [ -n "$HEAD_SHA" ]; then

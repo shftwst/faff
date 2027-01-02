@@ -224,9 +224,10 @@ jobs:
           # Reserve live Docker tests for env-rootless. Leave FAFF_REQUIRE_DOCKER unset here.
           DOCKER_HOST: "unix:///nonexistent/faff987.sock"
           NODE_V8_COVERAGE: ${{ runner.temp }}/v8-coverage-shard-${{ matrix.shard }}
+          SHARD: ${{ matrix.shard }}
         run: |
           mkdir -p "$NODE_V8_COVERAGE"
-          node --import ./test/hermetic-env.mjs --test --test-shard=${{ matrix.shard }}/8
+          node --import ./test/hermetic-env.mjs --test --test-shard="$SHARD"/8
 
       - name: Compress raw V8 dumps for inspection
         if: always()
@@ -275,7 +276,7 @@ jobs:
           merge-multiple: true
 
       - name: Publish CLI coverage number (advisory — never gates — FAFF-581/FAFF-987)
-        run: node scripts/coverage-aggregate.mjs --dir "${{ runner.temp }}/v8-coverage-all" --merge-parts 8 | tee -a "$GITHUB_STEP_SUMMARY"
+        run: node scripts/coverage-aggregate.mjs --dir "$RUNNER_TEMP/v8-coverage-all" --merge-parts 8 | tee -a "$GITHUB_STEP_SUMMARY"
 
   # FAFF-762 exercises real Git worktrees, Bash and the BSD utilities.
   # Use the Intel pool for PRs after repeated ARM capacity cancellations.
@@ -601,7 +602,8 @@ jobs:
           # Docker unreachable so the docker-gated tests self-skip (mirrors the Node 20 unit job);
           # FAFF_REQUIRE_DOCKER stays unset — real-container stand-ups stay on the env-rootless lane.
           DOCKER_HOST: "unix:///nonexistent/faff1171.sock"
+          SHARD: ${{ matrix.shard }}
         # FAFF-1200: the .ts compiler-API fixtures live in testdata/typescript/, outside Node's default
         # test glob, and test/no-typescript-under-test.test.mjs keeps .ts files out of test/, so this
         # is the same pathless command developers and the Node 20 unit lane run.
-        run: node --import ./test/hermetic-env.mjs --test --test-shard=${{ matrix.shard }}/6
+        run: node --import ./test/hermetic-env.mjs --test --test-shard="$SHARD"/6
